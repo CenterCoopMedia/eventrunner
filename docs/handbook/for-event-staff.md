@@ -29,7 +29,7 @@ A **Banner** block gives any page the look of the home page's opening: a big hea
 2. Select **Add a block** and pick **Banner**.
 3. Write the **Heading**. Keep it short; it is set large. Add one or two sentences in **Text** if you want them.
 4. Choose a **Background**:
-   - **Picture beside the text** puts a picture from the media library next to the words, as the home page does. Choose a wide picture and describe it in **Alt text**. On a phone the picture shows above the text, as on the home page.
+   - **Picture beside the text** puts a picture from the media library next to the words, as the home page does, with the same shaded edge where the picture meets the text. Choose a wide picture and describe it in **Alt text**. On a phone the picture shows above the text, as on the home page.
    - **Brand color** puts the text on the site's brand color.
    - **Band** puts the text on the site's plain background band.
 5. To add a button, fill in both **Button text** and **Button destination**, or leave both empty.
