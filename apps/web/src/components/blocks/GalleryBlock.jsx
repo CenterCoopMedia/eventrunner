@@ -16,6 +16,7 @@
 // are drawn, and an unknown layout draws as a grid.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
+import { observeSize } from '../../lib/observeSize.js';
 import { useSizedImageSources } from '../../lib/useImageSizeSrcSet.js';
 import { secondaryActionClass } from '../controlClasses.js';
 import ImageFigure from '../media/ImageFigure.jsx';
@@ -104,14 +105,11 @@ function Slides({ images, layout, name }) {
     };
     measure();
     scroller.addEventListener('scroll', onChange, { passive: true });
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(onChange) : null;
-    resize?.observe(scroller);
-    if (!resize) window.addEventListener('resize', onChange);
+    const resize = observeSize(scroller, measure);
     return () => {
       cancelAnimationFrame(frame);
       scroller.removeEventListener('scroll', onChange);
-      resize?.disconnect();
-      if (!resize) window.removeEventListener('resize', onChange);
+      resize.disconnect();
     };
   }, [measure, count, layout]);
 
