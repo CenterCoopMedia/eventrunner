@@ -15,6 +15,12 @@ const PLACE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EMPTY_REFERENCES = Object.freeze([]);
 const EMPTY_MAP = Object.freeze({ image: '', alt: '', markers: EMPTY_REFERENCES });
 
+/** The map fields after the picture changes: library alt text fills alt; clearing clears the rest. */
+function mapImagePatch(image, libraryAlt) {
+  if (!image) return { image: '', alt: '', markers: [], captionMode: '', captionAlign: '' };
+  return libraryAlt ? { image, alt: libraryAlt } : { image };
+}
+
 /**
  * A place that kept its old id while it collided can take those references
  * once its current id belongs to no other row. Two places waiting on the
@@ -672,9 +678,8 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
             // sentence, with the old dots over rooms it does not show. The
             // fields stop rendering either way; this is what makes them
             // stop existing.
-            onChange={(value) =>
-              changeMap(value ? { image: value } : { image: '', alt: '', markers: [], captionMode: '', captionAlign: '' })
-            }
+            onChange={(value) => changeMap(mapImagePatch(value, ''))}
+            onSelectionChange={(value, libraryAlt) => changeMap(mapImagePatch(value, libraryAlt))}
             
             error={errorFor('venue.map.image')}
           />
