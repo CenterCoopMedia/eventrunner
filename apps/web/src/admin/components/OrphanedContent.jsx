@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { sectionBlockTypes } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from '../blockTypes.js';
-import { contentSectionPath } from '../contentBrowser.js';
+import { pageSectionPath } from '../../lib/adminPaths.js';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';
 import { useAdminContent } from '../useAdminContent.js';
@@ -163,7 +163,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
     sectionsOf(page.current).filter((section) => section?.id).map((section) => {
       const sectionRows = rows.filter(({ live, draft }) => live?.section === section.id || draft?.section === section.id);
       return {
-        value: contentSectionPath(page.id, section.id),
+        value: pageSectionPath(page.id, section.id),
         pageId: page.id,
         sectionId: section.id,
         label: `${page.current.label || copy.untitledPage} · ${section.label || copy.untitledSection}`,

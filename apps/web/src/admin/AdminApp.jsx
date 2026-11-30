@@ -16,7 +16,8 @@
 // the layout hides the rest and refuses their routes (issue #186).
 import { Fragment, Suspense, useContext, useEffect, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
+import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
 import { clearReloadFlag } from '../lib/chunkReload.js';
 import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -26,7 +27,6 @@ import AdminLayout, { AdminRecoveryReadyContext } from './AdminLayout.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
 import AdminSpeakerEditor from './pages/AdminSpeakerEditor.jsx';
-import AdminContentSections from './pages/AdminContentSections.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
 import AdminSystemErrors from './pages/AdminSystemErrors.jsx';
@@ -66,13 +66,11 @@ const AdminFeatureSettings = lazy(() => import('./pages/AdminFeatureSettings.jsx
 // Lazy, as the other large pages: with its sync and account actions the page
 // put the admin entry chunk over the lazy-chunk budget.
 const AdminTicketing = lazy(() => import('./pages/AdminTicketing.jsx'), 'AdminTicketing');
-const AdminContentSection = lazy(() => import('./pages/AdminContentSection.jsx'), 'AdminContentSection');
 const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // The block editor carries a form for every block type, and each new type
 // (the fact and the quote, design wave 2) added its fields to the entry
 // chunk. It opens from one link in a section list, so it loads the same way.
 const AdminContentBlockEditor = lazy(() => import('./pages/AdminContentBlockEditor.jsx'), 'AdminContentBlockEditor');
-const AdminContentPages = lazy(() => import('./pages/AdminContentPages.jsx'), 'AdminContentPages');
 // Branding is the largest page left in the entry chunk (the style picker,
 // the option groups and the preview frame), and only an operator opens it.
 const AdminBranding = lazy(() => import('./pages/AdminBranding.jsx'), 'AdminBranding');
@@ -152,6 +150,21 @@ function AdminPageBoundary() {
 function RecordRoute({ children }) {
   const { pathname } = useLocation();
   return <Fragment key={pathname}>{children}</Fragment>;
+}
+
+// The page editor owns a page's blocks (issue #1153). Staff bookmarks still
+// hold /admin/content addresses; each opens the same page, section or block
+// there.
+function ContentLinkRedirect() {
+  const { pageId, sectionId, field } = useParams();
+  const { search } = useLocation();
+  const to = new URL(!pageId ? '/admin/pages'
+    : !sectionId ? `/admin/pages/${encodeURIComponent(pageId)}`
+      : field ? blockEditorPath(pageId, sectionId, field)
+        : pageSectionPath(pageId, sectionId), 'http://admin.invalid');
+  // The old link's own query (a block editor's ?mapEmbed=) comes along.
+  new URLSearchParams(search).forEach((value, name) => to.searchParams.set(name, value));
+  return <Navigate to={`${to.pathname}${to.search}`} replace />;
 }
 
 export function AdminGate({ children }) {
@@ -242,6 +255,19 @@ export default function AdminApp({ routeAttempt }) {
           <Route path="pages/new" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="create" /></DeferredAdminPage>} />
           <Route path="pages/links/:linkId" element={<DeferredAdminPage label="navigation link editor"><AdminNavigationLinkEditor /></DeferredAdminPage>} />
           <Route path="pages/:pageId" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" /></DeferredAdminPage>} />
+          {/* '_new', not 'new': a cmsContent field id may legitimately BE
+              'new' (SECTION_FIELD_RE only requires an alnum first
+              character), which would collide with a static 'new' segment.
+              A leading underscore can never be a valid field id, so this
+              route can never collide with one. */}
+          <Route
+            path="pages/:pageId/sections/:sectionId/blocks/_new"
+            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="create" /></RecordRoute></DeferredAdminPage>}
+          />
+          <Route
+            path="pages/:pageId/sections/:sectionId/blocks/:field"
+            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="edit" /></RecordRoute></DeferredAdminPage>}
+          />
           <Route
             path="sessions"
             element={<DeferredAdminPage label="sessions"><AdminSessionsList /></DeferredAdminPage>}
@@ -316,25 +342,11 @@ export default function AdminApp({ routeAttempt }) {
             path="updates/:updateId"
             element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="edit" /></DeferredAdminPage>}
           />
-          <Route path="content" element={<DeferredAdminPage label="content"><AdminContentPages /></DeferredAdminPage>} />
-          <Route path="content/:pageId" element={<StaticAdminPage><AdminContentSections /></StaticAdminPage>} />
-          <Route path="content/:pageId/:sectionId" element={<DeferredAdminPage label="section content"><RecordRoute><AdminContentSection /></RecordRoute></DeferredAdminPage>} />
-          {/* '_new', not 'new': a cmsContent field id may legitimately BE
-              'new' (SECTION_FIELD_RE only requires an alnum first
-              character), which would collide with a static 'new' segment —
-              the edit route for that real field would then always resolve
-              to this blank creation form instead, making the field
-              uneditable. A leading underscore can never be a valid field
-              id (the regex requires an alnum first character), so this
-              route can never collide with one. */}
-          <Route
-            path="content/:pageId/:sectionId/_new"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="create" /></RecordRoute></DeferredAdminPage>}
-          />
-          <Route
-            path="content/:pageId/:sectionId/:field"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="edit" /></RecordRoute></DeferredAdminPage>}
-          />
+          {/* Saved links from before the page editor owned blocks (#1153). */}
+          <Route path="content" element={<ContentLinkRedirect />} />
+          <Route path="content/:pageId" element={<ContentLinkRedirect />} />
+          <Route path="content/:pageId/:sectionId" element={<ContentLinkRedirect />} />
+          <Route path="content/:pageId/:sectionId/:field" element={<ContentLinkRedirect />} />
           <Route
             path="settings"
             element={

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import AuthContext from '../contexts/AuthContext.jsx';
-import SectionEditLink, { sectionEditPath } from './SectionEditLink.jsx';
+import SectionEditLink from './SectionEditLink.jsx';
+import { pageSectionPath } from '../lib/adminPaths.js';
 
 function renderLink(auth, props = {}) {
   const link = <SectionEditLink pageId="home" sectionId="details" label="Details" {...props} />;
@@ -29,10 +30,10 @@ describe('SectionEditLink', () => {
     }
   });
 
-  it('opens the section’s blocks in the admin for a signed-in admin, named for the section', () => {
+  it('opens the section in the page editor for a signed-in admin, named for the section', () => {
     renderLink({ adminStatus: 'admin' });
     const link = screen.getByRole('link', { name: 'Edit section: Details' });
-    expect(link).toHaveAttribute('href', '/admin/content/home/details');
+    expect(link).toHaveAttribute('href', '/admin/pages/home?section=details');
     // The visible words stay short, and the name starts with them.
     expect(link).toHaveTextContent(/^Edit section$/);
     // It never reaches paper.
@@ -48,11 +49,11 @@ describe('SectionEditLink', () => {
   });
 
   it('encodes a section id that carries a space or a slash', () => {
-    expect(sectionEditPath('home', 'a b/c')).toBe('/admin/content/home/a%20b%2Fc');
+    expect(pageSectionPath('home', 'a b/c')).toBe('/admin/pages/home?section=a%20b%2Fc');
     renderLink({ adminStatus: 'admin' }, { sectionId: 'a b/c', label: 'Odd one' });
     expect(screen.getByRole('link', { name: 'Edit section: Odd one' })).toHaveAttribute(
       'href',
-      '/admin/content/home/a%20b%2Fc',
+      '/admin/pages/home?section=a%20b%2Fc',
     );
   });
 });

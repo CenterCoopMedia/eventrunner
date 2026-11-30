@@ -42,9 +42,11 @@ async function fixture(kind) {
     pageFields.sections = [{ id: section, label: 'Undo proof', description: null, allowedBlocks: ['text'], maxBlocks: 4, reorderable: true, defaultBlocks: [] }];
     await store.writeDraft({ db, collection: 'cmsPages', docId: id, fields: pageFields, actor });
     records.push({ collection: 'cmsPages', id });
-    const list = `/admin/content/${id}/${section}`;
+    // The page editor holds the section's blocks (issue #1153).
+    const list = `/admin/pages/${id}?section=${encodeURIComponent(section)}`;
+    const route = `/admin/pages/${id}/sections/${encodeURIComponent(section)}/blocks/title`;
     id = `${section}__title`;
-    options.block = { collection: 'cmsContent', fields: { section, field: 'title', blockType: 'text', value: title, order: 0 }, route: `${list}/title`, list, field: 'Text', key: 'value', remove: 'Delete this block' };
+    options.block = { collection: 'cmsContent', fields: { section, field: 'title', blockType: 'text', value: title, order: 0 }, route, list, field: 'Text', key: 'value', remove: 'Delete this block' };
   }
   const record = { ...options[kind], id };
   records.push(record);

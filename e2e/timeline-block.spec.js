@@ -61,7 +61,7 @@ test('publish a linked and illustrated timeline on a page other than Home', asyn
     entryId = new URL(page.url()).pathname.split('/').at(-1);
     expect((await db.doc(`cmsTimeline/${entryId}`).get()).data()).toMatchObject({ image: imagePath, alt });
 
-    await page.goto(`/admin/content/${pageId}/${section}/_new`);
+    await page.goto(`/admin/pages/${pageId}/sections/${section}/blocks/_new`);
     const timelineOption = page.getByRole('radio', { name: 'Timeline', exact: true });
     await expect(timelineOption).toHaveAccessibleDescription('Past editions in order, with optional links and images.');
     await timelineOption.check();

@@ -144,7 +144,7 @@ export default function AdminTimelineList() {
 
       {showPlacementNotice ? (
         <Notice tone="caution" message={(
-          <>Published entries have no place to appear yet. Add a Timeline block in <Link to="/admin/content" className="underline">page content</Link>.</>
+          <>Published entries have no place to appear yet. Add a Timeline block to a page section in <Link to="/admin/pages" className="underline">Pages</Link>.</>
         )} />
       ) : null}
 

@@ -80,7 +80,7 @@ test('first press, dirty-form choices and rich-editor shortcuts use the native m
   console.log('command-menu first/document open ms:', JSON.stringify(firstTimings));
   await testInfo.attach('first-and-editor-command-open-ms', { body: JSON.stringify(firstTimings), contentType: 'application/json' });
 
-  await page.goto('/admin/content/city_guide/city_guide_intro/welcome');
+  await page.goto('/admin/pages/city_guide/sections/city_guide_intro/blocks/welcome');
   const editor = page.locator('.ql-editor').first();
   await expect(editor).toBeVisible();
   await editor.focus();

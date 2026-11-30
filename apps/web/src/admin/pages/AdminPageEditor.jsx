@@ -19,7 +19,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_NAV_PLACEMENT, resolveNavPlacement } from 'shared/theme';
 import { firstPathSegment, isCanonicalPagePath, isReservedPathSegment } from 'shared/routing';
 import { generateSlug } from 'shared/slug';
@@ -33,7 +33,7 @@ import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { useAdminContent } from '../useAdminContent.js';
 import { useAdminPages } from '../useAdminPages.js';
-import { contentSectionPath } from '../contentBrowser.js';
+import SectionBlocks from '../components/SectionBlocks.jsx';
 import SectionLayoutChoice from '../components/SectionLayoutChoice.jsx';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
 import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentContext.jsx';
@@ -411,7 +411,21 @@ function PageEditor({ mode }) {
   const errorRef = useRef(null);
   const formRef = useRef(null);
   const unsaved = savedSnapshot !== null && pageSnapshot(page) !== savedSnapshot;
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy !== null });
+  // Each section's block list reports an unsaved order or a running inline
+  // edit, so one leave guard covers the page and its blocks.
+  const [blockEdits, setBlockEdits] = useState({});
+  const reportBlockEdit = useCallback((sectionId, state) => setBlockEdits((current) => (
+    current[sectionId]?.dirty === state.dirty && current[sectionId]?.busy === state.busy
+      ? current
+      : { ...current, [sectionId]: state }
+  )), []);
+  const blocksDirty = Object.values(blockEdits).some((state) => state.dirty);
+  const blocksBusy = Object.values(blockEdits).some((state) => state.busy);
+  const leaveGuard = useUnsavedNavigation(unsaved || blocksDirty || blocksBusy, { blocked: busy !== null || blocksBusy });
+  // A link to one section (?section=) opens it and scrolls to it once.
+  const [searchParams] = useSearchParams();
+  const requestedSectionId = searchParams.get('section');
+  const scrolledSectionRef = useRef(null);
   // Load the stored revision once; later listener updates (e.g. the echo of
   // our own save) must not clobber whatever is being typed.
   const loadedIdRef = useRef(null);
@@ -421,12 +435,12 @@ function PageEditor({ mode }) {
   const rejectedPageIds = useRef(new Set());
 
   const row = mode === 'edit' ? findRow(pageId) : null;
-  // A section's content screen exists only once a save has stored it. Ids
-  // are assigned before the server answers, so a refused save leaves ids
-  // here that no stored revision has; those sections get no link.
+  // A section holds blocks only once a save has stored it. Ids are assigned
+  // before the server answers, so a refused save leaves ids here that no
+  // stored revision has; those sections get no block list.
   const storedRow = findRow(savedId ?? pageId);
   const revisionConflict = error?.code === 'page-revision-conflict';
-  const savedSectionIds = new Set((storedRow?.current?.sections ?? []).map((section) => section.id));
+  const storedSections = new Map((storedRow?.current?.sections ?? []).map((section) => [section.id, section]));
   const localDraft = useLocalDraft({
     accountId: user?.uid,
     docPath: `cmsPages/${savedId ?? pageId ?? 'new'}`,
@@ -449,6 +463,15 @@ function PageEditor({ mode }) {
   useEffect(() => {
     if (mode === 'edit' && ready && row && loadedIdRef.current !== pageId) loadPage(row);
   }, [mode, pageId, ready, row, loadPage]);
+
+  useEffect(() => {
+    if (!requestedSectionId || scrolledSectionRef.current === requestedSectionId) return;
+    const node = [...(formRef.current?.querySelectorAll('[data-section-id]') ?? [])]
+      .find((candidate) => candidate.dataset.sectionId === requestedSectionId);
+    if (!node) return;
+    scrolledSectionRef.current = requestedSectionId;
+    node.scrollIntoView?.({ block: 'start' });
+  });
 
   useEffect(() => {
     if (!error) return;
@@ -1013,9 +1036,9 @@ function PageEditor({ mode }) {
 
       </div>
 
-      <Panel help="Open a section to change its name or where it sits on the page."
+      <Panel help="Open a section to edit its blocks, its name or where it sits on the page."
         title="Sections"
-        description="Open a section to change its name or where it sits on the page."
+        description="Open a section to edit its blocks, its name or where it sits on the page."
         actions={
           <button
             type="button"
@@ -1040,15 +1063,41 @@ function PageEditor({ mode }) {
                 <li
                   key={section[EDITOR_SECTION_KEY]}
                   data-editor-section={section[EDITOR_SECTION_KEY]}
+                  data-section-id={section.id || undefined}
                   className="min-w-0"
                   {...bindReorderDrop('section:', sectionIndex, moveSections)}
                 >
-                  <EditorDisclosure help="Open this section to change its name, its place on the page and its guidance for staff."
+                  <EditorDisclosure help="Open this section to edit its blocks, its name, its place on the page and its guidance for staff."
                     title={section.label || `Section ${sectionIndex + 1}`}
                     description={sectionBlockCount(section)}
                     defaultOpen={!section.id}
-                    reveal={[...fieldErrors.keys()].some((field) => field.startsWith(`${at}.`))}
+                    reveal={[...fieldErrors.keys()].some((field) => field.startsWith(`${at}.`))
+                      || (Boolean(section.id) && section.id === requestedSectionId)}
                   >
+                  {/* What this section SAYS: its stored blocks. The page
+                      document's starter list only seeds a brand-new site
+                      (scripts/init-event.cjs), so it is not offered here.
+                      Stored starter entries pass through a save unchanged.
+                      Blocks belong to a stored section, so a section gets
+                      its list once a save has stored it. */}
+                  <div className="mb-md border-admin-rule-hairline border-b-admin-hairline pb-md">
+                    {storedSections.has(section.id) ? (
+                      <SectionBlocks
+                        page={storedRow}
+                        section={storedSections.get(section.id)}
+                        pageRows={rows}
+                        pagesReady={ready}
+                        contentRows={contentRows}
+                        contentReady={contentReady}
+                        contentError={contentError}
+                        onEditStateChange={reportBlockEdit}
+                      />
+                    ) : (
+                      <p className="text-admin-sm text-admin-ink-secondary">
+                        Save the page, then add blocks to this section.
+                      </p>
+                    )}
+                  </div>
                   <div className="mb-md flex flex-wrap items-center justify-between gap-xs">
                     <p className="text-admin-sm text-admin-ink-secondary">Section {sectionIndex + 1} settings</p>
                     <div className="flex flex-wrap gap-2xs">
@@ -1154,23 +1203,6 @@ function PageEditor({ mode }) {
                     </div>
                   )}
 
-                  {/* What this section SAYS is written under Content. The page
-                      document's starter list only seeds a brand-new site
-                      (scripts/init-event.cjs), so it is not offered here: an
-                      "Add block" in this form changed nothing on a running
-                      site (issue #1153). Stored starter entries pass through
-                      a save unchanged. */}
-                  <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-                    {savedSectionIds.has(section.id) ? (
-                      <Link to={contentSectionPath(page.id, section.id)} className={linkButtonClass}>
-                        Add or edit the content in {section.label || `section ${sectionIndex + 1}`}
-                      </Link>
-                    ) : (
-                      <p className="text-admin-sm text-admin-ink-secondary">
-                        Save the page, then add its content.
-                      </p>
-                    )}
-                  </div>
                   </EditorDisclosure>
                 </li>
               );

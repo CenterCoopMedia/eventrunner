@@ -217,7 +217,7 @@ test.describe.serial('rich text editor -> publish -> public formatting', () => {
   test('a formatted FAQ answer survives draft save, publish, and public render', async ({ page, browser }) => {
     test.setTimeout(90_000);
     await signIn(page, ADMIN_EMAIL);
-    await page.goto('/admin/content/faq/faq_items/_new');
+    await page.goto('/admin/pages/faq/sections/faq_items/blocks/_new');
     await expect(page.getByRole('heading', { level: 1, name: 'New content block' })).toBeVisible();
     // The picker names types in plain words and starts on the type this
     // section's starter content uses.
@@ -293,7 +293,7 @@ test('moves a Google Maps paste from Paragraphs to a Map block and publishes it 
     await page.context().route('https://www.google.com/maps/embed?*', stubMap);
     await visitor.route('https://www.google.com/maps/embed?*', stubMap);
     await signIn(page, ADMIN_EMAIL);
-    await page.goto(`/admin/content/travel/${section}/_new`);
+    await page.goto(`/admin/pages/travel/sections/${section}/blocks/_new`);
     await page.getByRole('radio', { name: 'Text', exact: true }).check();
     const richText = page.getByRole('textbox', { name: 'Text', exact: true });
     await richText.fill('Keep these directions.');
@@ -312,7 +312,7 @@ test('moves a Google Maps paste from Paragraphs to a Map block and publishes it 
       page.context().waitForEvent('page'),
       mapAction.press('Enter'),
     ]);
-    await expect(mapPage).toHaveURL((url) => url.pathname === `/admin/content/travel/${section}/_new`);
+    await expect(mapPage).toHaveURL((url) => url.pathname === `/admin/pages/travel/sections/${section}/blocks/_new`);
     await expect(mapPage.getByRole('radio', { name: 'Map', exact: true })).toBeChecked();
     await expect(richText).toHaveText('Keep these directions.');
 
@@ -487,19 +487,21 @@ test.describe('editor tour and section edit links', () => {
     const link = page.getByRole('link', { name: `Edit section: ${FAQ_ITEMS}` });
     await expect(link).toBeVisible();
     await expect(link).toHaveText('Edit section');
-    await expect(link).toHaveAttribute('href', '/admin/content/faq/faq_items');
+    await expect(link).toHaveAttribute('href', '/admin/pages/faq?section=faq_items');
     // It follows its heading, in the section's head.
     const headRow = page.getByRole('heading', { level: 2, name: FAQ_ITEMS }).locator('..');
     await expect(headRow.getByRole('link', { name: `Edit section: ${FAQ_ITEMS}` })).toBeVisible();
 
-    // Enter on the focused link opens the editor that holds the section's
-    // blocks: its title band names the section, the page label, and the section label.
+    // Enter on the focused link opens the page editor that holds the
+    // section's blocks (issue #1153), with that section open and its block list shown.
     await link.focus();
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/admin/content/faq/faq_items');
-    await expect(page.getByRole('heading', { level: 1, name: FAQ_ITEMS })).toBeVisible();
-    await expect(page.locator('main header').getByText(/^FAQ · Questions and answers · \d+ blocks?$/)).toBeVisible();
-    await expect(page.getByText('No such section')).toHaveCount(0);
+    await page.waitForURL((url) => url.pathname === '/admin/pages/faq' && url.searchParams.get('section') === 'faq_items');
+    await expect(page.getByRole('heading', { level: 1, name: 'FAQ', exact: true })).toBeVisible();
+    const sectionToggle = page.getByRole('button', { name: /^Questions and answers \d+ blocks?$/ });
+    await expect(sectionToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('region', { name: 'Blocks', exact: true })).toBeVisible();
+    await expect(page.getByText('No such page')).toHaveCount(0);
   });
 
   test('the tour is walked to its end with Tab and Enter alone, and stays ended after a reload', async ({ page }) => {

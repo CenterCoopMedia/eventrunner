@@ -20,7 +20,7 @@ import { Figure } from './figures.jsx';
 /** The rows, in the order an operator meets them on the rail. */
 const COLLECTIONS = Object.freeze([
   ['cmsPages', 'Pages', '/admin/pages'],
-  ['cmsContent', 'Content blocks', '/admin/content'],
+  ['cmsContent', 'Content blocks', '/admin/pages'],
   ['cmsSchedule', 'Sessions', '/admin/sessions'],
   ['cmsOrganizations', 'Organizations', '/admin/organizations'],
   ['cmsTimeline', 'Timeline', '/admin/timeline'],

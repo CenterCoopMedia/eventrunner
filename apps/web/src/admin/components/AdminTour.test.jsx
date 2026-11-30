@@ -161,7 +161,7 @@ describe('AdminTour', () => {
     // the sentence. The rail's first two Content pages open it.
     const content = docketForTier('staff').find((group) => group.label === 'Content');
     const labels = content.items.map((item) => item.label);
-    expect(labels.slice(0, 2)).toEqual(['Pages', 'Content']);
+    expect(labels.slice(0, 2)).toEqual(['Pages', 'Updates']);
     expect(screen.getByText(`In this group: ${listWords(labels)}.`)).toBeInTheDocument();
   });
 

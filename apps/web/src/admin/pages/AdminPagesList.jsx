@@ -24,6 +24,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
+import OrphanedContent from '../components/OrphanedContent.jsx';
+import { pageSectionPath } from '../../lib/adminPaths.js';
 import { contentError } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import usePublishRun from '../usePublishRun.js';
@@ -300,11 +302,13 @@ export default function AdminPagesList() {
   }
 
   const dirtyCount = pendingIds.length;
+  const contentPages = rows.filter((row) => !isNavigationLink(row.current));
+  const hasFooter = rows.some((row) => row.id === 'home' && row.current?.sections?.some(({ id }) => id === 'footer'));
 
   return (
     <div ref={frameRef} className="flex flex-col gap-md">
       <AdminPendingSave busy={savingOrder || publishing !== null} />
-      <AdminPageHeader help="Manage page names, web addresses and structure. Edit their text and images under Content."
+      <AdminPageHeader help="Manage pages, their web addresses and the menu order. Open a page to edit its sections and blocks."
         title="Pages"
         identifiers={`${pageCount} page${pageCount === 1 ? '' : 's'}${linkCount ? ` · ${linkCount} navigation link${linkCount === 1 ? '' : 's'}` : ''}`}
         actions={
@@ -346,6 +350,7 @@ export default function AdminPagesList() {
             <Link to="links/new" className={secondaryButtonClass}>
               Add a navigation link
             </Link>
+            {hasFooter ? <Link to={pageSectionPath('home', 'footer')} className={secondaryButtonClass}>Edit footer</Link> : null}
           </>
         }
       />
@@ -402,6 +407,7 @@ export default function AdminPagesList() {
           </ul>
         </Panel>
       )}
+      <OrphanedContent pages={contentPages} pagesReady={ready && !error} />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog
           onStay={leaveGuard.stay}

@@ -79,7 +79,8 @@ test('long CMS pages keep save and row outcomes with the action at desktop and p
         status: 'done', results: { cmsContent: { published: [], skipped: [{ docId: body.docIds[0], reason: 'conflict' }] } },
       }) });
     });
-    await page.goto(`/admin/content/${id}/${sectionId}`);
+    // The page editor holds the section's block list (issue #1153).
+    await page.goto(`/admin/pages/${id}?section=${encodeURIComponent(sectionId)}`);
     const row = page.getByRole('link', { name: 'Feedback block 18', exact: true }).locator('xpath=ancestor::li[1]');
     await expect(row).toBeVisible();
     for (const width of [1440, 390, 320]) {

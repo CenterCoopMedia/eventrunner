@@ -60,7 +60,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 900 });
     await signIn(page, ADMIN_EMAIL);
-    await page.goto('/admin/content/home/hero/_new');
+    await page.goto('/admin/pages/home/sections/hero/blocks/_new');
     await endTour(page);
     await page.getByRole('radio', { name: 'Button', exact: true }).check();
     await page.getByLabel('Button text', { exact: true }).fill(LABEL);
@@ -108,7 +108,7 @@ test.describe.serial('links to a switched-off section, page visibility, and the 
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await signIn(page, ADMIN_EMAIL);
-    await page.goto('/admin/content/home/hero/_new');
+    await page.goto('/admin/pages/home/sections/hero/blocks/_new');
     await endTour(page);
     await page.getByRole('radio', { name: 'Button', exact: true }).check();
     await page.getByLabel('Button text', { exact: true }).fill(NO_PAGE_LABEL);

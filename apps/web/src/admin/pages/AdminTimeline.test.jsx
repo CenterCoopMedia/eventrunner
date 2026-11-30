@@ -212,7 +212,7 @@ describe('the timeline list', () => {
       pageListener.onConfirmed(true);
       blockListener.onNext([{ ...block, visible: false }]);
     });
-    expect(within(notice()).getByRole('link', { name: 'page content' })).toHaveAttribute('href', '/admin/content');
+    expect(within(notice()).getByRole('link', { name: 'Pages' })).toHaveAttribute('href', '/admin/pages');
     act(() => blockListener.onNext([{ ...block, visible: true }]));
     expect(notice()).toBeNull();
     act(() => pageListener.onNext([{ ...page, visible: false }]));

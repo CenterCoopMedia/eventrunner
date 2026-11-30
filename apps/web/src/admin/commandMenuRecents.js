@@ -3,7 +3,7 @@ import { eventStorageKey } from '../lib/eventBrowserState.js';
 
 // Only the six publishable collections' existing editors belong in recents.
 // Account records, list pages and unsaved new records never do.
-const EDITOR = /^\/admin\/(?:pages\/(?!new(?:\/|$))[^/?#]+|(?:sessions|organizations|updates|timeline)\/[^/?#]+|content\/[^/?#]+\/[^/?#]+\/(?!_new(?:\/|$))[^/?#]+)$/i;
+const EDITOR = /^\/admin\/(?:pages\/(?!new(?:\/|$))[^/?#]+(?:\/sections\/[^/?#]+\/blocks\/(?!_new(?:\/|$))[^/?#]+)?|(?:sessions|organizations|updates|timeline)\/[^/?#]+)$/i;
 const LIMIT = 10;
 const memory = new Map();
 export const CommandMenuAccount = createContext(null);

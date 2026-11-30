@@ -250,7 +250,7 @@ describe('the Unpublished changes page', () => {
     const [row] = within(table).getAllByRole('row').slice(1);
     expect(within(row).getByRole('link', { name: 'x' })).toHaveAttribute(
       'href',
-      '/admin/content/home/hero/subtitle',
+      '/admin/pages/home/sections/hero/blocks/subtitle',
     );
     expect(row).not.toHaveTextContent('hero__subtitle');
     expect(row).toHaveTextContent('Live with unpublished changes');

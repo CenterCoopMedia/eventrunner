@@ -153,7 +153,6 @@ export const DOCKET = Object.freeze([
     icon: 'content',
     items: [
       { to: 'pages', label: 'Pages', tier: 'staff' },
-      { to: 'content', label: 'Content', tier: 'staff' },
       { to: 'updates', label: 'Updates', tier: 'staff' },
       { to: 'timeline', label: 'Timeline', tier: 'staff' },
       { to: 'media', label: 'Media', tier: 'staff' },

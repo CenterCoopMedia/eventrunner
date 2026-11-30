@@ -896,10 +896,10 @@ describe('Home section edit links', () => {
     const { container } = renderAs({ adminStatus: 'admin', adminTier: 'staff' });
     // Four drawn sections and six blocks: the count is the sections'.
     expect(editLinks(container).map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/content/home/hero',
-      '/admin/content/home/info',
-      '/admin/content/home/details',
-      '/admin/content/home/sponsors',
+      '/admin/pages/home?section=hero',
+      '/admin/pages/home?section=info',
+      '/admin/pages/home?section=details',
+      '/admin/pages/home?section=sponsors',
     ]);
     // The lead's link is its last child, after the action row and the line.
     const lead = screen.getByRole('heading', { level: 1, name: 'The headline' }).parentElement;
@@ -920,7 +920,7 @@ describe('Home section edit links', () => {
     const head = screen.getByRole('heading', { level: 2, name: 'History' }).parentElement;
     expect(within(head).getByRole('link', { name: 'Edit section: History' })).toHaveAttribute(
       'href',
-      '/admin/content/home/history',
+      '/admin/pages/home?section=history',
     );
   });
 
@@ -934,7 +934,7 @@ describe('Home section edit links', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Dates' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Key facts' })).toBeNull();
     const link = screen.getByRole('link', { name: 'Edit section: Key facts' });
-    expect(link).toHaveAttribute('href', '/admin/content/home/info');
+    expect(link).toHaveAttribute('href', '/admin/pages/home?section=info');
     // After the row, never inside one of its cells.
     const row = screen.getByRole('heading', { level: 2, name: 'Dates' }).closest('.stage-row');
     expect(row.contains(link)).toBe(false);

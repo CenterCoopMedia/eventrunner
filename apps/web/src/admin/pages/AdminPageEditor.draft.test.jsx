@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import AdminPageEditor from './AdminPageEditor.jsx';
 import { openLocalDraft } from '../../lib/localDraft.js';
 import { pageSnapshot, toEditablePage } from '../pageDoc.js';
+import { ToastProvider } from '../../contexts/ToastContext.jsx';
 
 const state = vi.hoisted(() => ({ uid: 'alice', source: null, demo: false, call: vi.fn() }));
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ user: { uid: state.uid } }) }));
@@ -11,7 +12,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ theme: {}, eventConfig: { historicalDemo: state.demo } }),
 }));
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => state.call }));
-vi.mock('../deletionUndo.jsx', () => ({ useDeletedRecord: () => vi.fn() }));
+vi.mock('../deletionUndo.jsx', () => ({ useDeletedRecord: () => vi.fn(), DeletedRecordResult: ({ fallback = null }) => fallback }));
 vi.mock('../useAdminPages.js', () => ({
   useAdminPages: () => {
     const row = { id: state.source.id, draft: state.source, current: state.source, state: 'draft' };
@@ -31,10 +32,11 @@ function SignInDestination() {
   return <p>Sign-in destination: {state?.from}</p>;
 }
 function renderEditor(path = '/admin/pages/faq') {
-  return render(<MemoryRouter initialEntries={[path]}><Routes>
+  // The section's block list (issue #1153) reports its order saves as toasts.
+  return render(<ToastProvider><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/admin/pages/:pageId" element={<AdminPageEditor mode={path.endsWith('/new') ? 'create' : 'edit'} />} />
     <Route path="/signin" element={<SignInDestination />} />
-  </Routes></MemoryRouter>);
+  </Routes></MemoryRouter></ToastProvider>);
 }
 beforeEach(() => {
   localStorage.clear();

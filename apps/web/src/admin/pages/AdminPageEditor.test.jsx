@@ -337,7 +337,10 @@ describe('page list', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent(/could not refresh/i);
+      // The page list and its unplaced-blocks panel (issue #1153) each say so.
+      const notices = screen.getAllByRole('status').map((status) => status.textContent);
+      expect(notices).toContain('The page list could not refresh. Check your connection.');
+      expect(notices).toContain('Blocks could not refresh. Check your connection.');
     });
   });
 
@@ -440,12 +443,12 @@ describe('page editor', () => {
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Scholarships' } });
     expect(screen.getByLabelText('Path')).toHaveValue('/scholarships');
 
-    // One section. Its content is written under Content once the page exists.
+    // One section. It takes blocks once a save has stored it.
     fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
     fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Intro' } });
     expect(screen.queryByLabelText('Section 1 id')).not.toBeInTheDocument();
-    expect(screen.getByText('Save the page, then add its content.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Add or edit the content in/ })).toBeNull();
+    expect(screen.getByText('Save the page, then add blocks to this section.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add a block' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
@@ -1154,14 +1157,16 @@ describe('page editor', () => {
     expect(screen.queryByLabelText('Section 1 position')).toBeNull();
   });
 
-  // A section's content is written under Content. The section counts the
-  // blocks it holds there, not its starter list, and links to them.
+  // The page editor owns a section's blocks (issue #1153). The section counts
+  // the blocks it holds, not its starter list, and lists them.
   it('counts a section’s content blocks and links to them, without a palette disclosure', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'richtext', value: '<p>Body</p>' }];
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 1 block' }));
-    expect(screen.getByRole('link', { name: 'Add or edit the content in Intro' })).toHaveAttribute('href', '/admin/content/scholarships/intro');
-    expect(screen.queryByText('Save the page, then add its content.')).toBeNull();
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    expect(blocks.getByRole('link', { name: 'Body' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
+    expect(blocks.getByRole('link', { name: 'Add a block' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/_new');
+    expect(screen.queryByText('Save the page, then add blocks to this section.')).toBeNull();
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Add block to section/ })).toBeNull();
   });
@@ -1173,7 +1178,9 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'home', status: 'dirty' }));
     await renderAt('/admin/pages/home');
     fireEvent.click(await screen.findByRole('button', { name: 'Hero 0 blocks' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    // The section's Hero image slot has its own Save draft; the page's is the form's.
+    expect(screen.getByRole('heading', { name: 'Hero image' })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save draft' }).find((button) => button.type === 'submit'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].allowedBlocks).toEqual(['text', 'cta', 'image']);
   });
