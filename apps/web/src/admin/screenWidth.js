@@ -2,7 +2,7 @@
 //
 // The workspace was bounded at 64rem on every screen (#1042), so at 1920px a
 // table or the page editor used about half the screen. The bound now belongs
-// to the screen type: lists, dashboards and the page and content editors use
+// to the screen type: lists, dashboards and the page and block editors use
 // the whole workspace; plain forms and single-record editors keep 64rem.
 // Text keeps its 64ch measure on every screen (adminWorkspace.css).
 
@@ -15,7 +15,7 @@ const FORM_SECTIONS = new Set([
 ]);
 // Sections whose record screens are editors that draw the site beside the
 // fields.
-const WIDE_EDITOR_SECTIONS = new Set(['pages', 'content']);
+const WIDE_EDITOR_SECTIONS = new Set(['pages']);
 
 /**
  * @param {string} pathname a router pathname under /admin

@@ -140,7 +140,7 @@ export default function AdminVersionRecords() {
       <AdminEmptyState
         title={`No current ${choice.plural}`}
         description="Removed records with published versions appear below."
-        action={<Link to={choice.id === 'cmsContent' ? '/admin/content' : ({ cmsPages: '/admin/pages', cmsSchedule: '/admin/sessions', cmsOrganizations: '/admin/organizations', cmsUpdates: '/admin/updates', cmsTimeline: '/admin/timeline' })[choice.id]} className={secondaryButtonClass}>Manage {choice.plural}</Link>}
+        action={<Link to={choice.id === 'cmsContent' ? '/admin/pages' : ({ cmsPages: '/admin/pages', cmsSchedule: '/admin/sessions', cmsOrganizations: '/admin/organizations', cmsUpdates: '/admin/updates', cmsTimeline: '/admin/timeline' })[choice.id]} className={secondaryButtonClass}>Manage {choice.plural}</Link>}
       />
     );
   } else if (shown.length === 0) {

@@ -14,7 +14,7 @@ vi.mock('../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ theme: {}, eventConfig: { historicalDemo: false } }),
 }));
 vi.mock('../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: () => {} }) }));
-vi.mock('../admin/deletionUndo.jsx', () => ({ useDeletedRecord: () => vi.fn() }));
+vi.mock('../admin/deletionUndo.jsx', () => ({ useDeletedRecord: () => vi.fn(), DeletedRecordResult: ({ fallback = null }) => fallback }));
 vi.mock('../admin/useAdminContent.js', () => ({ useAdminContent: () => ({ rows: [], ready: true }) }));
 vi.mock('../admin/useAdminPages.js', () => ({
   useAdminPages: () => {

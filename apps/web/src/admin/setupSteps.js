@@ -45,7 +45,7 @@ export const SETUP_STEPS = Object.freeze([
     owner: 'you',
     todo: 'Some content blocks still show placeholder text that starts with [Replace]. Edit and save each one.',
     done: 'No placeholder text is left.',
-    link: { to: '/admin/content', label: 'Open Content' },
+    link: { to: '/admin/pages', label: 'Open Pages' },
   },
   {
     id: 'legal',
@@ -54,7 +54,7 @@ export const SETUP_STEPS = Object.freeze([
     owner: 'you',
     todo: 'The site has a first draft of your privacy policy and terms. Your legal counsel must review and edit them. Then an operator marks the review complete here.',
     done: 'Your counsel approved the privacy policy and terms.',
-    link: { to: '/admin/content/privacy', label: 'Open the privacy policy' },
+    link: { to: '/admin/pages/privacy', label: 'Open the privacy policy' },
   },
   {
     id: 'sender',

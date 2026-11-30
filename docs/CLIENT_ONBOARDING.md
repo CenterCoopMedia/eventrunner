@@ -242,7 +242,7 @@ Not numbered in §5.6 (it's set at seed time, not checked off separately), but i
 policy-dependent clause marked `[Client legal review required]`. While that flag is set, the admin
 panel shows a persistent banner and the public pages carry a visible notice. There is no script for
 this step — it is a human sign-off: the client's counsel reviews the seeded pages (edited in the
-admin Content editor like any other page) and an operator clears `legal.reviewRequired` from **admin
+admin page editor like any other page) and an operator clears `legal.reviewRequired` from **admin
 → Set up your event** once they're comfortable (a confirmation box, then **Mark the review
 complete**). Nothing in the platform ever asserts another organization's
 terms on the client's behalf; the templates are a starting point, not a finished document.

@@ -172,7 +172,7 @@ describe('the admin overview', () => {
     // a count can lead straight to the work without another menu search.
     const readiness = screen.getByRole('table', { name: /by content type/ });
     for (const [name, href] of [
-      ['Pages', '/admin/pages'], ['Content blocks', '/admin/content'],
+      ['Pages', '/admin/pages'], ['Content blocks', '/admin/pages'],
       ['Sessions', '/admin/sessions'], ['Organizations', '/admin/organizations'],
       ['Timeline', '/admin/timeline'], ['Updates', '/admin/updates'],
     ]) {

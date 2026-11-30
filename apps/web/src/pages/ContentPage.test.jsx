@@ -1218,7 +1218,7 @@ describe('ContentPage section edit links', () => {
     renderFaqAs({ adminStatus: 'admin' });
     const heading = await screen.findByRole('heading', { level: 2, name: items.label });
     const link = within(heading.parentElement).getByRole('link', { name: `Edit section: ${items.label}` });
-    expect(link).toHaveAttribute('href', '/admin/content/faq/faq_items');
+    expect(link).toHaveAttribute('href', '/admin/pages/faq?section=faq_items');
   });
 
   it('puts the link after the content of a section whose heading is for screen readers only', async () => {
@@ -1227,7 +1227,7 @@ describe('ContentPage section edit links', () => {
     expect(heading).toHaveClass('sr-only');
     const section = heading.closest('section');
     const link = within(section).getByRole('link', { name: `Edit section: ${intro.label}` });
-    expect(link).toHaveAttribute('href', '/admin/content/faq/faq_intro');
+    expect(link).toHaveAttribute('href', '/admin/pages/faq?section=faq_intro');
     // Last in the section's body, so nothing it draws sits under a control.
     expect(link.parentElement.lastElementChild).toBe(link);
     expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

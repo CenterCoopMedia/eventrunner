@@ -157,7 +157,7 @@ describe('the setup stepper', () => {
     fireEvent.click(within(step).getByRole('link', { name: 'Next: Approve the privacy policy and terms' }));
     const next = await openStep('Approve the privacy policy and terms');
     await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('heading', { level: 2 })));
-    expect(within(next).getByRole('link', { name: 'Open the privacy policy' })).toHaveAttribute('href', '/admin/content/privacy');
+    expect(within(next).getByRole('link', { name: 'Open the privacy policy' })).toHaveAttribute('href', '/admin/pages/privacy');
     // One check for the whole visit, not one per step.
     expect(endpoints()).toEqual(['webMcpCheckEventReadiness']);
   });

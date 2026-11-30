@@ -10,6 +10,7 @@ import { summarizePublish } from './publishResult.js';
 import { state } from './recordState.js';
 import { sectionTier } from './AdminLayout.jsx';
 import { toMillis } from './publishRunWords.js';
+import { blockEditorPath } from '../lib/adminPaths.js';
 
 /** Newest first; a missing time sorts after every known one. */
 function newestFirst(aMs, bMs) {
@@ -92,8 +93,8 @@ export function editorPathFor(collection, row, pages = []) {
         )
       : null;
     path = owner && row.field
-      ? `/admin/content/${encode(owner.id)}/${encode(row.section)}/${encode(row.field)}`
-      : '/admin/content';
+      ? blockEditorPath(owner.id, row.section, row.field)
+      : '/admin/pages';
   } else if (collection === 'cmsPages' && row?.id &&
     isNavigationLink(pages.find((page) => page.id === row.id)?.current)) {
     path = `/admin/pages/links/${encode(row.id)}`;

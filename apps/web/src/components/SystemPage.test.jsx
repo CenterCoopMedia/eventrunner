@@ -335,9 +335,9 @@ describe('SystemPage section edit links', () => {
     const { container } = renderAs({ adminStatus: 'admin' });
     // Three drawn sections, four blocks: one link per section, not per block.
     expect(editLinks(container).map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/content/schedule/above-one',
-      '/admin/content/schedule/main-one',
-      '/admin/content/schedule/below-one',
+      '/admin/pages/schedule?section=above-one',
+      '/admin/pages/schedule?section=main-one',
+      '/admin/pages/schedule?section=below-one',
     ]);
     for (const id of ['above-one', 'main-one', 'below-one']) {
       const head = screen.getByRole('heading', { name: `${id} label` }).parentElement;
@@ -354,8 +354,8 @@ describe('SystemPage section edit links', () => {
     const { container } = renderAs({ adminStatus: 'admin' }, { renderSection });
     expect(renderSection).toHaveBeenCalledWith(page.sections[0], [], expect.anything());
     expect(editLinks(container).map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/content/schedule/custom',
-      '/admin/content/schedule/one',
+      '/admin/pages/schedule?section=custom',
+      '/admin/pages/schedule?section=one',
     ]);
   });
 

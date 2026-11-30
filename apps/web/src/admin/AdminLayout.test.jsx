@@ -468,7 +468,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(33);
+    expect(nav.querySelectorAll('a')).toHaveLength(32);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -546,7 +546,7 @@ describe('the admin shell', () => {
     expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access', 'system-errors']);
     expect(byTier('staff')).toEqual([
       'overview', 'setup',
-      'pages', 'content', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
+      'pages', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
       'sessions', 'pitches', 'speakers', 'organizations',
       'attendees', 'ticketing', 'invoices', 'badges',
       'announcements', 'reminders', 'live-updates', 'email-log',
@@ -816,8 +816,8 @@ describe('the editor tour in the shell', () => {
     const tour = await tourPanel();
     fireEvent.click(within(tour).getByRole('button', { name: 'Next' }));
     expect(within(tour).getByText('Step 2 of 9')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Content' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Content' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Updates' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Updates' })).toBeInTheDocument();
     expect(within(await tourPanel()).getByText('Step 2 of 9')).toBeInTheDocument();
   });
 

@@ -10,8 +10,8 @@ describe('adminScreenWidth', () => {
     }
   });
 
-  it('gives the page and content editors the whole workspace', () => {
-    for (const path of ['/admin/pages/travel', '/admin/pages/new', '/admin/content/home', '/admin/content/home/hero', '/admin/content/home/hero/title', '/admin/content/home/hero/_new']) {
+  it('gives the page and block editors the whole workspace', () => {
+    for (const path of ['/admin/pages/travel', '/admin/pages/new', '/admin/pages/home/sections/hero/blocks/title', '/admin/pages/home/sections/hero/blocks/_new']) {
       expect(adminScreenWidth(path), path).toBe('wide');
     }
   });

@@ -120,7 +120,7 @@ const CLEAN_LINE_BREAK = `<p>${SEED_LINK}</p><p>${SEED_BODY}</p>`;
 function restoreTextDraft(value) {
   pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'intro', allowedBlocks: ['richtext'] }] }];
   contentDrafts = [{ id: 'intro__hub', section: 'intro', field: 'hub', blockType: 'richtext', value, visible: true, status: 'dirty' }];
-  return renderAt('/admin/content/home/intro/hub');
+  return renderAt('/admin/pages/home/sections/intro/blocks/hub');
 }
 
 function expectCleanEditor() {
@@ -187,7 +187,7 @@ beforeEach(() => {
 
 describe('AdminContentBlockEditor value fields', () => {
   it('routes the image block’s url field through ImagePicker, not a plain text field', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
 
     const picker = within(await screen.findByRole('group', { name: 'Block type' }));
     fireEvent.click(picker.getByRole('radio', { name: 'Image' }));
@@ -213,7 +213,7 @@ describe('AdminContentBlockEditor value fields', () => {
 
   it('saves image size and alignment for an image in the page body', async () => {
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'welcome', allowedBlocks: ['image'] }] }];
-    await renderAt('/admin/content/home/welcome/_new');
+    await renderAt('/admin/pages/home/sections/welcome/blocks/_new');
     const size = await screen.findByLabelText('Image size');
     const alignment = screen.getByLabelText('Image alignment');
     expect(size).toHaveValue('full');
@@ -231,7 +231,7 @@ describe('AdminContentBlockEditor value fields', () => {
   // The Home hero takes text, a button and an image. The picker lists those
   // first and keeps the rest visible but disabled, with the reason.
   it('keeps the Home hero restriction in the picker: only its own types can be chosen', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     const picker = await screen.findByRole('group', { name: 'Block type' });
     const radios = within(picker).getAllByRole('radio');
     expect(radios.map((radio) => radio.value)).toEqual([
@@ -249,7 +249,7 @@ describe('AdminContentBlockEditor value fields', () => {
   });
 
   it('keeps cta.url as a plain text field, never the image picker', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
 
     await chooseBlockType('Button');
 
@@ -262,7 +262,7 @@ describe('AdminContentBlockEditor value fields', () => {
 
   it('keeps link_group.url as a plain text field, never the image picker', async () => {
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [] }] }];
-    await renderAt('/admin/content/home/resources/_new');
+    await renderAt('/admin/pages/home/sections/resources/blocks/_new');
 
     await chooseBlockType('Link');
 
@@ -278,7 +278,7 @@ describe('AdminContentBlockEditor value fields', () => {
     ['Link', 'link_group', 'Link text'],
   ])('previews and saves an HTTPS destination for a bare domain in a %s block', async (name, blockType, label) => {
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [blockType] }] }];
-    await renderAt('/admin/content/home/resources/_new');
+    await renderAt('/admin/pages/home/sections/resources/blocks/_new');
     await chooseBlockType(name);
     fireEvent.change(screen.getByLabelText(label), { target: { value: 'Get directions' } });
     if (blockType === 'link_group') fireEvent.change(screen.getByLabelText('Group'), { target: { value: 'Getting here' } });
@@ -301,7 +301,7 @@ describe('AdminContentBlockEditor value fields', () => {
   // schedule off and no word from the editor (admin-09b-cta-saved.png).
   it('warns when a cta leads to a section that is off, and still saves it', async () => {
     liveFeatures = { schedule: false, speakers: true };
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await chooseBlockType('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Explore the program' } });
     const urlInput = screen.getByLabelText('Destination');
@@ -325,7 +325,7 @@ describe('AdminContentBlockEditor value fields', () => {
   it('warns on a link group item too, and says nothing while the section is on', async () => {
     liveFeatures = { schedule: true, speakers: false };
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [] }] }];
-    await renderAt('/admin/content/home/resources/_new');
+    await renderAt('/admin/pages/home/sections/resources/blocks/_new');
     await chooseBlockType('Link');
     const urlInput = screen.getByLabelText('Destination');
     fireEvent.change(urlInput, { target: { value: '/schedule' } });
@@ -345,7 +345,7 @@ describe('AdminContentBlockEditor value fields', () => {
       { id: 'guidelines', label: 'Guidelines', path: '/guidelines', order: 13, visible: false, systemPage: false, sections: [] },
       { id: 'travel', label: 'Travel', path: '/travel', order: 2, visible: true, systemPage: false, sections: [] },
     ];
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await chooseBlockType('Button');
     const urlInput = screen.getByLabelText('Destination');
     fireEvent.change(urlInput, { target: { value: '/travel' } });
@@ -369,7 +369,7 @@ describe('AdminContentBlockEditor value fields', () => {
   // only if it lands in a live region that was on the page before it.
   it('announces the warning through a polite live region that is there before it appears', async () => {
     liveFeatures = { schedule: false };
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await chooseBlockType('Button');
     const urlInput = screen.getByLabelText('Destination');
     const region = urlInput.parentElement.querySelector('[aria-live="polite"]');
@@ -401,7 +401,7 @@ describe('AdminContentBlockEditor value fields', () => {
         defaultBlocks: [],
       }],
     }];
-    await renderAt('/admin/content/sponsors/sponsor_packages/_new');
+    await renderAt('/admin/pages/sponsors/sections/sponsor_packages/blocks/_new');
 
     await chooseBlockType('Sponsor package');
     const limit = screen.getByLabelText('Limit (optional)');
@@ -440,7 +440,7 @@ describe('AdminContentBlockEditor value fields', () => {
       systemPage: false,
       sections: [{ ...HOME_PAGE.sections[0], id: 'travel_map', allowedBlocks: [] }],
     }];
-    await renderAt('/admin/content/travel/travel_map/_new');
+    await renderAt('/admin/pages/travel/sections/travel_map/blocks/_new');
     expect(await screen.findByRole('radio', { name: 'Map' })).toHaveAccessibleDescription(
       'An interactive street map for the event venue or another place.',
     );
@@ -484,7 +484,7 @@ describe('AdminContentBlockEditor value fields', () => {
         defaultBlocks: [],
       }],
     }];
-    await renderAt('/admin/content/about/intro/_new');
+    await renderAt('/admin/pages/about/sections/intro/blocks/_new');
     await chooseBlockType('Text');
     const editor = await screen.findByRole('textbox', { name: 'Text' });
     await pasteHtml(editor, '<p><strong>Formatted</strong> body</p>', 'Formatted body');
@@ -505,13 +505,15 @@ describe('AdminContentBlockEditor value fields', () => {
     const quill = Quill.find(editor.parentElement);
     act(() => quill.insertText(0, 'New ', 'user'));
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Back to section' }));
+    // Back opens the page editor at this block's section (issue #1153).
+    expect(screen.getByRole('link', { name: 'Back to the page' })).toHaveAttribute('href', '/admin/pages/home?section=intro');
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
 
     act(() => quill.history.undo());
     expectCleanEditor();
-    fireEvent.click(screen.getByRole('link', { name: 'Back to section' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
     expect(screen.queryByRole('alertdialog', { name: 'Unsaved changes' })).not.toBeInTheDocument();
     await waitFor(() => expect(editor).not.toBeInTheDocument());
   });
@@ -549,7 +551,7 @@ describe('AdminContentBlockEditor value fields', () => {
       sections: [{ ...HOME_PAGE.sections[0], id: 'travel_map', allowedBlocks: [] }],
     }];
     const mapUrl = 'https://www.google.com/maps/embed?pb=fixture&hl=en';
-    await renderAt(`/admin/content/travel/travel_map/_new?${new URLSearchParams({ mapEmbed: mapUrl })}`);
+    await renderAt(`/admin/pages/travel/sections/travel_map/blocks/_new?${new URLSearchParams({ mapEmbed: mapUrl })}`);
 
     await screen.findByRole('radio', { name: 'Map', checked: true });
     expect(screen.getByRole('textbox', { name: 'Google Maps embed' })).toHaveValue(mapUrl);
@@ -605,7 +607,7 @@ describe('AdminContentBlockEditor value fields', () => {
       visible: true,
       status: 'dirty',
     }];
-    await renderAt('/admin/content/faq/faq_items/what_is_this');
+    await renderAt('/admin/pages/faq/sections/faq_items/blocks/what_is_this');
     const editor = await screen.findByRole('textbox', { name: 'Answer' });
     expect(editor).toHaveTextContent('Saved draft answer.');
     expect(editor.querySelector('strong')).toHaveTextContent('Saved draft answer.');
@@ -651,7 +653,7 @@ describe('AdminContentBlockEditor value fields', () => {
       order: 1,
       visible: true,
     }];
-    await renderAt('/admin/content/sponsors/sponsor_packages/supporting');
+    await renderAt('/admin/pages/sponsors/sections/sponsor_packages/blocks/supporting');
     const limit = await screen.findByLabelText('Limit (optional)');
     expect(limit).toHaveValue(3);
     fireEvent.change(limit, { target: { value: '' } });
@@ -674,7 +676,7 @@ describe('content editing workspace', () => {
   });
 
   it('puts content first and keeps type and visibility behind a summary', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     expect(screen.getByLabelText('Button text')).toBeVisible();
     const valueHeading = screen.getByRole('heading', { name: 'Content' });
     const settingsHeading = screen.getByRole('heading', { name: 'Block settings' });
@@ -705,7 +707,7 @@ describe('content editing workspace', () => {
   it('leaves a teammate’s Spanish draft alone when saving an English block edit', async () => {
     const draft = { ...contentLive[0], status: 'dirty', translations: { es: { label: 'Inscríbete' } } };
     contentDrafts = [draft];
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     await act(async () => {
       adminSubscriptions.get('cmsContent_drafts')([{ ...draft, translations: { es: { label: 'Reserva tu plaza' } } }]);
     });
@@ -731,7 +733,7 @@ describe('content editing workspace', () => {
   });
 
   it('keeps creation setup visible before the value and retains it after saving', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     const setupHeading = screen.getByRole('heading', { name: 'Content type' });
     const valueHeading = screen.getByRole('heading', { name: 'Content' });
     expect(setupHeading.compareDocumentPosition(valueHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -748,7 +750,7 @@ describe('content editing workspace', () => {
   });
 
   it('reuses the generated field id when the first save fails and the text changes', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await chooseBlockType('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Register now' } });
     fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
@@ -773,7 +775,7 @@ describe('content editing workspace', () => {
   });
 
   it('gives a recovery message without exposing a setting people cannot change', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fetch.mockImplementation((url) => Promise.resolve(String(url).includes('cmsUpdateContent')
       ? { ok: false, status: 400, json: async () => ({ error: { code: 'bad-request', message: 'order: must be a non-negative number' } }) }
       : okResponse({})));
@@ -786,7 +788,7 @@ describe('content editing workspace', () => {
   });
 
   it('keeps value validation in view without expanding unrelated settings', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByRole('alert')).toHaveFocus();
@@ -797,7 +799,7 @@ describe('content editing workspace', () => {
   });
 
   it('shows unsaved changes until the field returns or a draft save lands', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     expect(screen.getAllByText('Live').length).toBeGreaterThan(0);
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 
@@ -817,7 +819,7 @@ describe('content editing workspace', () => {
   });
 
   it('keeps the text and the unsaved state when save fails', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     const label = screen.getByLabelText('Button text');
     fireEvent.change(label, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -839,7 +841,7 @@ describe('content editing workspace', () => {
   });
 
   it('asks before leaving and can stay, then discard', async () => {
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     const label = screen.getByLabelText('Button text');
     fireEvent.change(label, { target: { value: 'Reserve a place' } });
 
@@ -847,19 +849,19 @@ describe('content editing workspace', () => {
     window.dispatchEvent(blocked);
     expect(blocked.defaultPrevented).toBe(true);
 
-    fireEvent.click(screen.getByRole('link', { name: 'Back to section' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(label).toHaveValue('Reserve a place');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Back to section' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(screen.queryByLabelText('Button text')).not.toBeInTheDocument());
   });
 
   it('marks a new block unsaved only after the operator edits it', async () => {
-    await renderAt('/admin/content/home/hero/_new');
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     await screen.findByRole('radio', { name: 'Short text', checked: true });
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Text' }), { target: { value: 'Banner' } });
@@ -869,7 +871,7 @@ describe('content editing workspace', () => {
   });
 
   it('still reports a saved draft after the development remount', async () => {
-    await renderAt('/admin/content/home/hero/register', { strict: true });
+    await renderAt('/admin/pages/home/sections/hero/blocks/register', { strict: true });
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('Draft saved. It is not public until you publish.')).toBeInTheDocument();
@@ -880,11 +882,11 @@ describe('content editing workspace', () => {
     fetch.mockImplementation(() => new Promise((resolve) => {
       release = resolve;
     }));
-    await renderAt('/admin/content/home/hero/register');
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('button', { name: 'Saving the draft…' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Back to section' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');

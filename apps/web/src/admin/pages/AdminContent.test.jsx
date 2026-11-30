@@ -1,22 +1,17 @@
-// Content-block editor flows (issue #61). AdminPageEditor already lets staff
-// shape a page's structure; this suite covers the screens that let them fill
-// in what a block actually says — browse page → section → block, edit its
-// registry-driven VALUE, save as draft or publish, create, and delete —
-// following the same mocked-HTTP-seam pattern as AdminPageEditor.test.jsx.
+// Content-block editor flows (issue #61). The page editor owns a page's
+// blocks (issue #1153); its block list is in
+// components/SectionBlocks.test.jsx. This suite covers the block editor at
+// /admin/pages/<page>/sections/<section>/blocks/<field> — edit a block's
+// registry-driven VALUE, save as draft or publish, create, and delete — the
+// Pages list's panel for blocks no page holds, and the old /admin/content
+// addresses. Same mocked-HTTP-seam pattern as AdminPageEditor.test.jsx.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import Quill from 'quill/core.js';
 
-let footerPageGroup;
 vi.mock('../../lib/configSource.js', () => ({
-  subscribeConfigDoc: (id, next, status) => {
-    if (id === 'event' && footerPageGroup !== undefined) {
-      next({ footerPageGroup });
-      status('confirmed');
-    }
-    return () => {};
-  },
+  subscribeConfigDoc: () => () => {},
 }));
 vi.mock('../../lib/contentSource.js', () => ({
   subscribeContentCollection: () => () => {},
@@ -64,7 +59,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { BLOCK_TYPE_IDS } from '../blockTypes.js';
-import { sectionEditPath } from '../../components/SectionEditLink.jsx';
+import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 
 const SCHOLARSHIPS_PAGE = {
   id: 'scholarships',
@@ -155,8 +150,7 @@ async function renderAt(path) {
     () => {
       expect(screen.queryByText('Loading admin…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
       expect(screen.queryByText('Checking your access…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
-      expect(screen.queryByText('Loading content…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
-      expect(screen.queryByText('Loading section content…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Loading the block editor…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
     },
     // The admin chunk now pulls the whole public app in with it (the theme
     // editor's frame renders real pages), so the first mount in a file can
@@ -197,7 +191,6 @@ async function chooseBlockType(label) {
 
 beforeEach(() => {
   sources = { cmsPages: [], cmsPages_drafts: [], cmsContent: [], cmsContent_drafts: [] };
-  footerPageGroup = undefined;
   listenerError = null;
   silentCollections = [];
   adminSubscriptions.clear();
@@ -214,222 +207,7 @@ const HERO_TEXT = ['title', 'subtitle'].map((field, order) => ({
   id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field, order,
 }));
 
-it('opens footer editing from Content and saves a page selection beside existing custom links', async () => {
-  footerPageGroup = null;
-  sources.cmsPages = [
-    { ...HOME_PAGE, systemPage: true, visible: true, sections: [{ id: 'footer', label: 'Footer links' }] },
-    SCHOLARSHIPS_PAGE,
-    { ...SCHOLARSHIPS_PAGE, id: 'faq', path: '/faq', label: 'FAQ', order: 8 },
-    { ...SCHOLARSHIPS_PAGE, id: 'hidden', path: '/hidden', label: 'Hidden page', visible: false },
-    { id: 'help-desk', label: 'Help desk', url: 'https://example.org/help', visible: true, systemPage: false },
-  ];
-  sources.cmsContent = [{
-    id: 'footer__contact', section: 'footer', field: 'contact', blockType: 'link_group',
-    group: 'Resources', label: 'Contact us', url: 'https://example.org/contact',
-  }];
-  fetch.mockResolvedValue(okResponse());
-  await renderAt('/admin/content');
-  fireEvent.click(await screen.findByRole('link', { name: 'Edit footer' }));
-  const editor = within((await screen.findByRole('heading', { name: 'Footer pages' })).closest('section'));
-  expect(screen.getByRole('link', { name: 'Contact us' })).toBeVisible();
-  fireEvent.change(editor.getByRole('textbox', { name: 'Group heading' }), { target: { value: 'Explore' } });
-  fireEvent.click(editor.getByRole('checkbox', { name: 'Choose which pages appear' }));
-  expect(editor.queryByText('Hidden page')).toBeNull();
-  expect(editor.queryByText('Help desk')).toBeNull();
-  fireEvent.click(editor.getByRole('button', { name: 'Remove Home' }));
-  fireEvent.click(editor.getByRole('button', { name: 'Move FAQ up' }));
-  fireEvent.click(editor.getByRole('button', { name: 'Save footer pages' }));
-  await editor.findByText('Footer pages saved.');
-  expect(urlOf(0)).toMatch(/\/updateEventConfig$/);
-  expect(bodyOf(0)).toEqual({ event: {
-    changes: { footerPageGroup: { heading: 'Explore', pageIds: ['faq', 'scholarships'] } },
-    expected: { footerPageGroup: { heading: null, pageIds: null } },
-  } });
-});
-
-function heroUnloadBlocked() {
-  const event = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-}
-
-describe('the Home hero image slot', () => {
-  beforeEach(() => {
-    sources.cmsPages = [HOME_PAGE];
-    sources.cmsContent = HERO_TEXT;
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-  });
-
-  it('creates a draft without a block type choice and can replace it after deletion', async () => {
-    fetch.mockResolvedValue(okResponse({ docId: 'hero__image', status: 'dirty' }));
-    await renderAt('/admin/content/home/hero');
-    const hero = within((await screen.findByRole('heading', { name: 'Hero image' })).closest('section'));
-    expect(hero.getByLabelText('Hero image')).toHaveAttribute('placeholder', 'Choose an image');
-    expect(hero.getByLabelText('Alt text')).toHaveAttribute('aria-required', 'true');
-    fireEvent.change(hero.getByLabelText('Hero image'), { target: { value: 'cms-images/hero.jpg' } });
-    fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
-    fireEvent.click(hero.getByRole('button', { name: 'Save draft' }));
-    await hero.findByText('Draft saved. Publish to show it on your site.');
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(urlOf(0)).toMatch(/\/cmsCreateContent$/);
-    expect(bodyOf(0)).toEqual({
-      pageId: 'home', section: 'hero', field: 'image', visible: true,
-      fields: { blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', order: 2 },
-    });
-    // Keep this session's editor/result as the listener adds the normal row.
-    act(() => adminSubscriptions.get('cmsContent_drafts')([
-      { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event' },
-    ]));
-    expect(hero.getByLabelText('Hero image')).toHaveValue('cms-images/hero.jpg');
-    expect(hero.getByText('Draft saved. Publish to show it on your site.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'People at the event' })).toHaveAttribute('href', '/admin/content/home/hero/image');
-    const imageRow = screen.getByRole('link', { name: 'People at the event' }).closest('li');
-    fetch.mockResolvedValueOnce(okResponse({ entries: [], nextCursor: null }));
-    fireEvent.click(within(imageRow).getByRole('button', { name: 'Delete', exact: true }));
-    await within(imageRow).findByText(/has no published version and cannot be restored after deletion/);
-    fireEvent.click(within(imageRow).getByRole('button', { name: 'Delete this block' }));
-    await within(imageRow).findByText(/deleted. The live block and its draft were removed/);
-    act(() => adminSubscriptions.get('cmsContent_drafts')([]));
-    expect(hero.getByLabelText('Hero image')).toHaveValue('');
-    expect(hero.getByLabelText('Alt text')).toHaveValue('');
-    expect(heroUnloadBlocked()).toBe(false);
-    fireEvent.change(hero.getByLabelText('Hero image'), { target: { value: 'cms-images/replacement.jpg' } });
-    fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'A replacement picture' } });
-    fireEvent.click(hero.getByRole('button', { name: 'Save draft' }));
-    await hero.findByText('Draft saved. Publish to show it on your site.');
-    expect(fetch).toHaveBeenCalledTimes(4);
-    expect(urlOf(1)).toMatch(/\/cmsGetVersionHistory$/);
-    expect(urlOf(2)).toMatch(/\/cmsDeleteContent$/);
-    expect(urlOf(3)).toMatch(/\/cmsCreateContent$/);
-    expect(bodyOf(3).fields).toMatchObject({ url: 'cms-images/replacement.jpg', alt: 'A replacement picture' });
-  });
-
-  it.each(['success', 'failure'])('keeps a delayed publish %s after the draft listener adds the image', async (outcome) => {
-    let finishPublish;
-    const publication = new Promise((resolve) => { finishPublish = resolve; });
-    fetch.mockResolvedValueOnce(okResponse({ docId: 'hero__image' }))
-      .mockImplementationOnce(() => publication);
-    await renderAt('/admin/content/home/hero');
-    fireEvent.change(screen.getByLabelText('Hero image'), { target: { value: 'cms-images/hero.jpg' } });
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    act(() => adminSubscriptions.get('cmsContent_drafts')([
-      { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
-    ]));
-    const stayedMounted = screen.queryByLabelText('Hero image') !== null;
-    const reloadWhilePublishing = heroUnloadBlocked();
-    await act(async () => finishPublish(okResponse({ results: { cmsContent: outcome === 'success'
-      ? { published: ['hero__image'], skipped: [] }
-      : { published: [], skipped: [{ docId: 'hero__image', reason: 'conflict' }] } } })));
-    expect(stayedMounted).toBe(true);
-    expect(reloadWhilePublishing).toBe(true);
-    if (outcome === 'success') expect(await screen.findByText('Published. The public site picks it up live.')).toBeInTheDocument();
-    else expect(await screen.findByText(/The image draft is saved, but it was not published\./)).toBeInTheDocument();
-    expect(screen.getByLabelText('Hero image')).toHaveValue('cms-images/hero.jpg');
-  });
-
-  it.each([['Hero image', 'cms-images/unsaved.jpg'], ['Alt text', 'Unsaved description']])('guards route navigation and reload for local %s edits', async (label, value) => {
-    await renderAt('/admin/content/home/hero');
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    expect(heroUnloadBlocked()).toBe(true);
-    const editTitle = screen.getAllByRole('link').find((link) => link.getAttribute('href') === '/admin/content/home/hero/title');
-    fireEvent.click(editTitle);
-    const dialog = screen.getByRole('alertdialog', { name: 'Unsaved changes' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
-    expect(screen.getByLabelText(label)).toHaveValue(value);
-    fireEvent.click(editTitle);
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
-    await waitFor(() => expect(screen.queryByLabelText('Hero image')).not.toBeInTheDocument());
-    expect(heroUnloadBlocked()).toBe(false);
-  });
-
-  it('keeps edits dirty through listener readback and a failed save, clearing only after confirmation', async () => {
-    let finishSave;
-    fetch.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
-    await renderAt('/admin/content/home/hero');
-    fireEvent.change(screen.getByLabelText('Hero image'), { target: { value: 'cms-images/hero.jpg' } });
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    act(() => adminSubscriptions.get('cmsContent_drafts')([
-      { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
-    ]));
-    const dirtyDuringSave = heroUnloadBlocked();
-    await act(async () => finishSave({ ok: false, json: async () => ({ error: { message: 'Save could not be confirmed.' } }) }));
-    expect(dirtyDuringSave).toBe(true);
-    expect(await screen.findByText(/Save could not be confirmed/)).toBeInTheDocument();
-    expect(heroUnloadBlocked()).toBe(true);
-    fetch.mockResolvedValueOnce(okResponse({ docId: 'hero__image' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await screen.findByText('Draft saved. Publish to show it on your site.');
-    await waitFor(() => expect(heroUnloadBlocked()).toBe(false));
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'A newer local edit' } });
-    expect(heroUnloadBlocked()).toBe(true);
-  });
-
-  it('requires non-empty alt text before it creates an image', async () => {
-    await renderAt('/admin/content/home/hero');
-    fireEvent.change(screen.getByLabelText('Hero image'), { target: { value: 'cms-images/hero.jpg' } });
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByLabelText('Alt text')).toHaveAttribute('aria-invalid', 'true');
-    expect(fetch).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Hero image'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByLabelText('Hero image')).toHaveAttribute('aria-invalid', 'true');
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('shows the slot with a plain message when all four places are used', async () => {
-    sources.cmsContent = [...HERO_TEXT, ...['extra', 'another'].map((field) => ({
-      id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
-    }))];
-    await renderAt('/admin/content/home/hero');
-    expect(screen.getByLabelText('Hero image')).toBeDisabled();
-    expect(screen.getByText('The top of your home page is full (4 items). Remove one to add a picture.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-  });
-
-  it('waits for draft content before it permits creation', async () => {
-    silentCollections = ['cmsContent_drafts'];
-    await renderAt('/admin/content/home/hero');
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    expect(screen.getByText('Loading the home page…')).toBeInTheDocument();
-  });
-
-  it('keeps an existing image in the normal editor and updates the same field', async () => {
-    sources.cmsContent_drafts = [{
-      id: 'hero__photo', section: 'hero', field: 'photo', blockType: 'image',
-      url: 'cms-images/old.jpg', alt: 'The old picture', order: 2,
-    }];
-    fetch.mockResolvedValue(okResponse({ docId: 'hero__photo', status: 'dirty' }));
-    await renderAt('/admin/content/home/hero');
-    expect(screen.queryByLabelText('Hero image')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'The old picture' }));
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Image' }), { target: { value: 'cms-images/new.jpg' } });
-    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'The new picture' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(urlOf(0)).toMatch(/\/cmsUpdateContent$/);
-    expect(bodyOf(0)).toMatchObject({ section: 'hero', field: 'photo', fields: { url: 'cms-images/new.jpg', alt: 'The new picture' } });
-  });
-});
-
-describe('content browsing', () => {
-  it('opens the new timeline entry form from Home History', async () => {
-    sources.cmsPages = [{
-      ...HOME_PAGE,
-      sections: [...HOME_PAGE.sections, { id: 'history', label: 'History' }],
-    }];
-    fetch.mockResolvedValue(okResponse());
-    await renderAt('/admin/content/home/history');
-
-    fireEvent.click(await screen.findByRole('link', { name: 'Add a timeline entry' }));
-    expect(await screen.findByRole('heading', { name: 'New entry' })).toBeVisible();
-  });
-
+describe('blocks not on any page', () => {
   it('recovers a block once both page revisions confirm it has no section', async () => {
     const sectionStillLive = {
       ...SCHOLARSHIPS_PAGE.sections[0], id: 'still-live', label: 'Still live',
@@ -445,8 +223,8 @@ describe('content browsing', () => {
     sources.cmsContent = [owned, orphan, hero];
     sources.cmsContent_drafts = [orphanDraft];
     silentCollections = ['cmsPages_drafts'];
-    await renderAt('/admin/content');
-    expect(await screen.findByRole('heading', { name: 'Content' })).toBeInTheDocument();
+    await renderAt('/admin/pages');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pages' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Not on any page' })).not.toBeInTheDocument();
 
     act(() => adminSubscriptions.get('cmsPages_drafts')([SCHOLARSHIPS_PAGE]));
@@ -462,7 +240,7 @@ describe('content browsing', () => {
     expect(within(recovery).getByRole('button', { name: 'Move as draft' })).toBeDisabled();
     expect(within(recovery).getByText('Publishing now moves the published version. Its saved changes stay in a draft.')).toBeInTheDocument();
 
-    const target = '/admin/content/scholarships/intro';
+    const target = pageSectionPath('scholarships', 'intro');
     fireEvent.change(within(recovery).getByRole('combobox', { name: 'Destination section' }), { target: { value: target } });
     globalThis.fetch.mockImplementationOnce(async () => errorResponse(409, 'conflict', 'Choose another section.'));
     fireEvent.click(submit);
@@ -482,17 +260,17 @@ describe('content browsing', () => {
     expect(screen.getByText('Moved “', { exact: false })).toHaveTextContent('Moved “Bring a notebook.” and published the block.');
   });
 
-  it('moves recovered content as a draft and opens it in the normal section editor', async () => {
+  it('moves recovered content as a draft and opens it in its section in the page editor', async () => {
     const locale = vi.spyOn(navigator, 'language', 'get').mockReturnValue('es-MX');
     const orphan = { ...BODY_BLOCK_DRAFT, id: 'removed__body', section: 'removed', status: undefined };
     const moved = { ...BODY_BLOCK_DRAFT, basedOnRevision: null };
     sources.cmsPages = [SCHOLARSHIPS_PAGE];
     sources.cmsContent = [orphan];
-    const target = '/admin/content/scholarships/intro';
+    const target = pageSectionPath('scholarships', 'intro');
     fetch.mockResolvedValueOnce(okResponse({ docId: moved.id, status: 'dirty' }));
 
     try {
-      await renderAt('/admin/content');
+      await renderAt('/admin/pages');
       const recovery = within(await screen.findByRole('region', { name: 'Sin página asignada' }));
       expect(recovery.getByText('Oculto')).toBeInTheDocument();
       fireEvent.click(recovery.getByRole('button', { name: 'Mover a una sección…' }));
@@ -513,7 +291,9 @@ describe('content browsing', () => {
       });
       expect(screen.queryByRole('region', { name: 'Sin página asignada' })).not.toBeInTheDocument();
       fireEvent.click(open);
-      const link = await screen.findByRole('link', { name: 'Scholarships open in spring.' });
+      // The page editor opens at the section, with the moved block in its list.
+      const blocks = within(await screen.findByRole('region', { name: 'Blocks' }));
+      const link = blocks.getByRole('link', { name: 'Scholarships open in spring.' });
       const row = within(link.closest('li'));
       expect(row.getByText('Draft', { selector: '[data-record-state]' })).toBeInTheDocument();
       expect(row.getByRole('button', { name: 'Publish' })).toBeEnabled();
@@ -541,7 +321,7 @@ describe('content browsing', () => {
     sources.cmsContent_drafts = [
       { id: 'hero__art', section: 'hero', field: 'art', blockType: 'image', status: 'dirty' },
     ];
-    await renderAt('/admin/content');
+    await renderAt('/admin/pages');
     const recovery = await screen.findByRole('region', { name: 'Not on any page' });
     for (const title of ['Opening copy', 'The old headline', 'The old subtitle', 'The old photo']) {
       const row = within(within(recovery).getByText(title).closest('li'));
@@ -555,201 +335,55 @@ describe('content browsing', () => {
       }
     }
   });
+});
 
-  it('lists pages, then the sections of the one chosen, then its blocks', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
+// Staff bookmarks and old links still name /admin/content (issue #1153).
+describe('old /admin/content addresses', () => {
+  function Location() {
+    const { pathname, search } = useLocation();
+    return <output data-testid="location">{pathname + search}</output>;
+  }
 
-    await renderAt('/admin/content');
-    expect(screen.getByRole('heading', { name: 'Content' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('link', { name: 'Scholarships', exact: true }));
-    expect(await screen.findByRole('link', { name: 'Intro' })).toBeInTheDocument();
-    expect(screen.getByText(/1 block/)).toBeInTheDocument();
-    expect(screen.getByText('Who the scholarships are for.')).toBeInTheDocument();
-    expect(screen.getByText('Any content', { exact: false })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Edit content in Intro' })).toHaveAttribute('href', '/admin/content/scholarships/intro');
-
-    fireEvent.click(screen.getByRole('link', { name: 'Intro', exact: true }));
-    expect(await screen.findByRole('link', { name: 'Scholarships open in spring.' })).toBeInTheDocument();
-    expect(screen.getByText('Text', { exact: true })).toBeInTheDocument();
-    // The title band names the section and its identifiers (the editor a
-    // public "Edit section" link opens, issue #198).
-    expect(screen.getByRole('heading', { level: 1, name: 'Intro' })).toBeInTheDocument();
-    expect(screen.getByText('Scholarships · Intro · 1 block')).toBeInTheDocument();
-  });
-
-  it('searches page names, paths, and section names without changing page order, and clears back to the field', async () => {
-    sources.cmsPages = [
-      SCHOLARSHIPS_PAGE,
-      { ...SCHOLARSHIPS_PAGE, id: 'about', label: 'About the event', path: '/about', order: 1, sections: [] },
-      { ...SCHOLARSHIPS_PAGE, id: 'travel', label: 'Travel', path: '/getting-here', order: 5, sections: [{ id: 'travel_intro', label: 'Intro and directions' }] },
-    ];
-    await renderAt('/admin/content');
-    const search = screen.getByRole('searchbox', { name: 'Search pages and sections' });
-    const names = () => within(screen.getByRole('table')).getAllByRole('rowheader')
-      .map((cell) => within(cell).getByRole('link').textContent);
-    expect(names()).toEqual(['About the event', 'Travel', 'Scholarships']);
-    expect(search).toHaveAccessibleDescription('3 pages');
-
-    fireEvent.change(search, { target: { value: '  INTRO  ' } });
-    expect(names()).toEqual(['Travel', 'Scholarships']);
-    expect(search).toHaveAccessibleDescription('2 of 3 pages');
-    fireEvent.change(search, { target: { value: 'travel directions' } });
-    expect(names()).toEqual(['Travel']);
-    fireEvent.change(search, { target: { value: '/getting-here' } });
-    expect(names()).toEqual(['Travel']);
-    fireEvent.change(search, { target: { value: 'SCHOLARSHIPS' } });
-    expect(names()).toEqual(['Scholarships']);
-
-    fireEvent.change(search, { target: { value: 'nothing matches this' } });
-    expect(screen.getByRole('heading', { name: 'No matching pages' })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(search).toHaveAccessibleDescription('0 of 3 pages');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
-    expect(search).toHaveValue('');
-    expect(search).toHaveFocus();
-    expect(search).toHaveAccessibleDescription('3 pages');
-    expect(names()).toEqual(['About the event', 'Travel', 'Scholarships']);
-    expect(screen.getByRole('link', { name: 'Manage page structure' })).toHaveAttribute('href', '/admin/pages');
-  });
-
-  it('opens an encoded section directly from the page index', async () => {
+  beforeEach(() => {
     const odd = { ...SCHOLARSHIPS_PAGE.sections[0], id: 'a b/c', label: 'Odd section' };
-    sources.cmsPages_drafts = [{ ...SCHOLARSHIPS_PAGE, sections: [odd] }];
-    await renderAt('/admin/content');
-
-    const directLink = screen.getByRole('link', { name: 'Odd section' });
-    expect(directLink).toHaveAttribute('href', '/admin/content/scholarships/a%20b%2Fc');
-    fireEvent.click(directLink);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Odd section' })).toBeInTheDocument();
-    expect(screen.getByText('Scholarships · Odd section · 0 blocks')).toBeInTheDocument();
-  });
-
-  it('keeps the page publication state separate from its content drafts', async () => {
-    sources.cmsPages = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined, value: '<p>The published introduction.</p>' }];
+    sources.cmsPages_drafts = [{ ...SCHOLARSHIPS_PAGE, sections: [...SCHOLARSHIPS_PAGE.sections, odd] }];
     sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
-    await renderAt('/admin/content');
-
-    const row = within(screen.getByRole('table')).getByRole('link', { name: 'Scholarships', exact: true }).closest('tr');
-    expect(within(row).getByText('Live', { exact: true })).toBeInTheDocument();
-    expect(within(row).queryByText('Live with unpublished changes')).not.toBeInTheDocument();
-    expect(screen.queryByText('Page state is for the page’s structure. Open a section to review its content drafts.')).not.toBeInTheDocument();
-    fireEvent.click(within(row).getByRole('link', { name: 'Intro' }));
-    const block = (await screen.findByRole('link', { name: 'Scholarships open in spring.' })).closest('li');
-    expect(within(block).getByText('Live with unpublished changes')).toBeInTheDocument();
   });
 
-  it('offers verified destinations for sectionless system pages without guessing from editable labels or paths', async () => {
-    const targets = [
-      ['schedule', 'Program', '/admin/sessions', 'Manage sessions'],
-      ['speakers', 'Presenters', '/admin/speakers', 'Manage speakers'],
-      ['sponsors', 'Partners', '/admin/organizations', 'Manage organizations'],
-      ['attendees', 'People', '/admin/attendees', 'Manage attendees'],
-      ['updates', 'News', '/admin/updates', 'Manage updates'],
-    ];
-    sources.cmsPages = [
-      ...targets.map(([id, label], order) => ({ ...SCHOLARSHIPS_PAGE, id, label, path: `/old-${id}`, systemPage: true, sections: [], order })),
-      { ...SCHOLARSHIPS_PAGE, id: 'custom', label: 'Speakers', path: '/speakers', sections: [], order: 10 },
-      { ...SCHOLARSHIPS_PAGE, id: 'unknown', label: 'Unknown system page', systemPage: true, sections: [], order: 11 },
-    ];
-    await renderAt('/admin/content');
-    const index = within(screen.getByRole('table'));
-
-    for (const [, label, to, action] of targets) {
-      const row = index.getByRole('link', { name: label, exact: true }).closest('tr');
-      expect(within(row).getByRole('link', { name: action })).toHaveAttribute('href', to);
+  it.each([
+    ['the content index', '/admin/content', '/admin/pages'],
+    ['a page', '/admin/content/scholarships', '/admin/pages/scholarships'],
+    ['a section', '/admin/content/scholarships/intro', pageSectionPath('scholarships', 'intro')],
+    ['a section whose id needs encoding', '/admin/content/scholarships/a%20b%2Fc', pageSectionPath('scholarships', 'a b/c')],
+    ['a block', '/admin/content/scholarships/intro/body', blockEditorPath('scholarships', 'intro', 'body')],
+    ['a new block', '/admin/content/scholarships/intro/_new', blockEditorPath('scholarships', 'intro', '_new')],
+    ['a new block with its query', '/admin/content/scholarships/intro/_new?mapEmbed=x', `${blockEditorPath('scholarships', 'intro', '_new')}?mapEmbed=x`],
+  ])('sends %s to its place under Pages', async (_name, from, to) => {
+    render(
+      <MemoryRouter initialEntries={[from]}>
+        <App />
+        <Location />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(to), { timeout: 5000 });
+    expect(screen.getByTestId('location').textContent).toBe(to);
+    if (to === '/admin/pages') {
+      expect(await screen.findByRole('heading', { level: 1, name: 'Pages' })).toBeInTheDocument();
+    } else if (to.includes('/blocks/_new')) {
+      expect(await screen.findByRole('group', { name: 'Block type' })).toBeInTheDocument();
+    } else if (to.includes('/blocks/')) {
+      expect((await findRichText()).innerHTML).toBe('<p>Scholarships open in spring.</p>');
+    } else if (to.includes('?section=')) {
+      const label = to.endsWith('intro') ? 'Intro 1 block' : 'Odd section 0 blocks';
+      expect(await screen.findByRole('button', { name: label })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getAllByRole('region', { name: 'Blocks' })).toHaveLength(1);
+    } else {
+      expect(await screen.findByRole('button', { name: 'Intro 1 block' })).toHaveAttribute('aria-expanded', 'false');
     }
-    for (const [id, label] of [['custom', 'Speakers'], ['unknown', 'Unknown system page']]) {
-      const row = index.getByRole('link', { name: label, exact: true }).closest('tr');
-      expect(within(row).getByText('No sections yet.')).toBeInTheDocument();
-      expect(within(row).getByRole('link', { name: 'Edit page structure' })).toHaveAttribute('href', `/admin/pages/${id}`);
-    }
-    fireEvent.click(index.getByRole('link', { name: 'Program', exact: true }));
-    expect(await screen.findByText('This page’s main content is managed in Sessions.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Manage sessions' })).toHaveAttribute('href', '/admin/sessions');
   });
+});
 
-  it('withholds section counts until both content revisions arrive and counts a live block plus its draft once', async () => {
-    sources.cmsPages = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined }];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
-    silentCollections = ['cmsContent_drafts'];
-    await renderAt('/admin/content/scholarships');
-
-    expect(screen.getByText('Loading blocks…')).toBeInTheDocument();
-    expect(screen.queryByText('0 blocks', { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByText('1 block', { exact: true })).not.toBeInTheDocument();
-    act(() => adminErrors.get('cmsContent_drafts')(new Error('draft listener failed')));
-    expect(screen.getByText('Block count unavailable')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Intro', exact: true })).toBeInTheDocument();
-    act(() => adminSubscriptions.get('cmsContent_drafts')(sources.cmsContent_drafts));
-    expect(await screen.findByText('1 block', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('Limit: 2 blocks')).toBeInTheDocument();
-    expect(screen.queryByText('Block count unavailable')).not.toBeInTheDocument();
-  });
-
-  it('does not call a draft-only page missing when its listener has not recovered', async () => {
-    silentCollections = ['cmsPages_drafts'];
-    await renderAt('/admin/content/scholarships');
-    expect(screen.getByText('Loading page…', { selector: '.loading-status__label' })).toBeInTheDocument();
-    act(() => adminErrors.get('cmsPages_drafts')(new Error('draft listener failed')));
-    expect(screen.getByRole('heading', { name: 'The page is not available yet' })).toBeInTheDocument();
-    expect(screen.queryByText('No such page')).not.toBeInTheDocument();
-    act(() => adminSubscriptions.get('cmsPages_drafts')([SCHOLARSHIPS_PAGE]));
-    expect(await screen.findByRole('link', { name: 'Intro', exact: true })).toBeInTheDocument();
-  });
-
-  it('opens the right section from the path a public edit link builds, even for an id that needs encoding', async () => {
-    const odd = { ...SCHOLARSHIPS_PAGE.sections[0], id: 'a b/c', label: 'Odd section' };
-    sources.cmsPages_drafts = [
-      { ...SCHOLARSHIPS_PAGE, sections: [...SCHOLARSHIPS_PAGE.sections, odd] },
-    ];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
-
-    await renderAt(sectionEditPath('scholarships', 'a b/c'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Odd section' })).toBeInTheDocument();
-    expect(screen.getByText('Scholarships · Odd section · 0 blocks')).toBeInTheDocument();
-    expect(screen.queryByText('No such section')).toBeNull();
-  });
-
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
-    sources.cmsPages = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined }];
-    listenerError = new Error('permission denied');
-
-    await renderAt('/admin/content/scholarships/intro');
-    expect(await screen.findByRole('link', { name: 'Scholarships open in spring.' })).toBeInTheDocument();
-    expect(screen.getAllByRole('status').some((el) => /lost the connection/i.test(el.textContent))).toBe(true);
-  });
-
-  it.each(['cmsContent_drafts', 'cmsPages_drafts'])('blocks creation until the failed %s listener recovers', async (collection) => {
-    sources.cmsPages = [SCHOLARSHIPS_PAGE];
-    silentCollections = [collection];
-    await renderAt('/admin/content/scholarships/intro');
-
-    act(() => adminErrors.get(collection)(new Error('draft listener failed')));
-    for (const button of screen.getAllByRole('button', { name: 'Add a block' })) {
-      expect(button).toBeDisabled();
-    }
-
-    act(() => adminSubscriptions.get(collection)([]));
-    await waitFor(() => {
-      expect(screen.getAllByRole('link', { name: 'Add a block' }).length).toBeGreaterThan(0);
-    });
-  });
-
-  it('reports no such page/section cleanly instead of crashing', async () => {
-    await renderAt('/admin/content/nope');
-    expect(await screen.findByText('No such page')).toBeInTheDocument();
-
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    await renderAt('/admin/content/scholarships/nope');
-    expect(await screen.findByText('No such section')).toBeInTheDocument();
-  });
-
+describe('the block editor at its page address', () => {
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
     // If the live listener reports before cmsContent_drafts, `existingRow`
     // is already truthy (live-only) while the real dirty draft is still in
@@ -762,7 +396,7 @@ describe('content browsing', () => {
     sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
     silentCollections = ['cmsContent_drafts'];
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
 
     expect(await screen.findByText('Loading block…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull();
@@ -781,7 +415,7 @@ describe('content browsing', () => {
     sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, value: '<p>STALE live content</p>', status: undefined }];
     silentCollections = ['cmsContent_drafts'];
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     await waitFor(() => expect(adminErrors.has('cmsContent_drafts')).toBe(true));
     act(() => adminErrors.get('cmsContent_drafts')(new Error('permission denied')));
 
@@ -797,38 +431,11 @@ describe('content browsing', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     sources.cmsContent_drafts = [{ ...BODY_BLOCK_DRAFT, id: 'intro__new', field: 'new' }];
 
-    await renderAt('/admin/content/scholarships/intro/new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/new');
 
     expect((await findRichText()).innerHTML).toBe('<p>Scholarships open in spring.</p>');
     expect(screen.queryByLabelText('Field id')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete this block' })).toBeInTheDocument();
-  });
-});
-
-describe('content block order', () => {
-  it('saves a moved block order as drafts and does not publish', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
-    fetch.mockResolvedValue(okResponse({ status: 'dirty' }));
-    await renderAt('/admin/content/scholarships/intro');
-    fireEvent.click(await screen.findByRole('button', { name: 'Move Apply now up' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    // Apply now was order 2 and is now first. The other block already sits at index 1.
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      section: 'intro', field: 'cta1', visible: true, fields: { order: 0 },
-    });
-    expect(fetch.mock.calls.some((call) => String(call[0]).includes('cmsPublish'))).toBe(false);
-  });
-
-  it('does not move blocks until both content revisions have loaded', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
-    silentCollections = ['cmsContent'];
-    await renderAt('/admin/content/scholarships/intro');
-    const up = await screen.findByRole('button', { name: 'Move Apply now up' });
-    expect(up).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
   });
 });
 
@@ -837,7 +444,7 @@ describe('creating and editing a block', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__body', status: 'dirty' }));
 
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
 
     expect(screen.queryByLabelText('Field id')).not.toBeInTheDocument();
     await chooseBlockType('Text');
@@ -862,14 +469,14 @@ describe('creating and editing a block', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined }];
     silentCollections = ['cmsContent_drafts'];
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
     expect(await screen.findByText('Loading block…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
   });
 
   it('offers every block type for a custom section, driven by the registry', async () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
 
     const picker = await screen.findByRole('group', { name: 'Block type' });
     await waitFor(() => {
@@ -900,7 +507,7 @@ describe('creating and editing a block', () => {
     sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
     fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__body', status: 'dirty' }));
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
 
     const editor = await findRichText();
     expect(editor.innerHTML).toBe('<p>Scholarships open in spring.</p>');
@@ -932,7 +539,7 @@ describe('creating and editing a block', () => {
         }),
       );
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
@@ -944,7 +551,7 @@ describe('creating and editing a block', () => {
 
   it('blocks the save when a required registry field is left blank', async () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
 
     await chooseBlockType('Number');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -965,7 +572,7 @@ describe('creating and editing a block', () => {
   // the server rejects a write that misses one.
   it('requires all four parts of the stat contract, and says what each is for', async () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
 
     await chooseBlockType('Number');
     fireEvent.change(screen.getByLabelText(/^Figure/), { target: { value: '42' } });
@@ -995,7 +602,7 @@ describe('creating and editing a block', () => {
     sources.cmsContent_drafts = [SHORT_TEXT_BLOCK_DRAFT];
     fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__note', status: 'dirty' }));
 
-    await renderAt('/admin/content/scholarships/intro/note');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     const picker = screen.getByRole('group', { name: 'Block type' });
     expect(within(picker).getByRole('radio', { name: 'Short text' })).toBeChecked();
@@ -1024,7 +631,7 @@ describe('creating and editing a block', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     sources.cmsContent_drafts = [SHORT_TEXT_BLOCK_DRAFT];
 
-    await renderAt('/admin/content/scholarships/intro/note');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     await chooseBlockType('Text');
     fireEvent.click(screen.getByRole('button', { name: 'Spanish translation' }));
@@ -1044,7 +651,7 @@ describe('creating and editing a block', () => {
     sources.cmsContent_drafts = [SHORT_TEXT_BLOCK_DRAFT];
     fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__note', status: 'dirty' }));
 
-    await renderAt('/admin/content/scholarships/intro/note');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     await chooseBlockType('Text');
     fireEvent.click(screen.getByRole('button', { name: 'Spanish translation' }));
@@ -1069,7 +676,7 @@ describe('creating and editing a block', () => {
     sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
     sources.cmsContent_drafts = [SHORT_TEXT_BLOCK_DRAFT];
 
-    await renderAt('/admin/content/scholarships/intro/note');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     await chooseBlockType('Text');
     fireEvent.click(screen.getByRole('button', { name: 'Spanish translation' }));
@@ -1090,7 +697,7 @@ describe('creating and editing a block', () => {
     let finishSave;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
 
-    await renderAt('/admin/content/scholarships/intro/note');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/note');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     await chooseBlockType('Text');
     await chooseBlockType('Short text');
@@ -1116,7 +723,7 @@ describe('creating and editing a block', () => {
       translations: { es: { value: '<p>Las becas abren en primavera.</p>' } },
     }];
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     expect(screen.getByRole('radio', { name: 'Text' })).toBeChecked();
     await chooseBlockType('Number');
@@ -1133,7 +740,7 @@ describe('creating and editing a block', () => {
     sources.cmsContent_drafts = [CTA_BLOCK_DRAFT];
     fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__cta1', status: 'dirty' }));
 
-    await renderAt('/admin/content/scholarships/intro/cta1');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/cta1');
     // An existing block keeps its type behind the settings summary.
     fireEvent.click(await screen.findByRole('button', { name: 'Edit block settings' }));
     await chooseBlockType('Number');
@@ -1179,7 +786,7 @@ describe('creating and editing a block', () => {
     fetch.mockResolvedValueOnce(okResponse({ entries: [], nextCursor: null }));
     fetch.mockResolvedValueOnce(okResponse({ deleted: ['cmsContent/intro__body', 'cmsContent_drafts/intro__body'] }));
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     // Moment 3: the first press states the cost, the second does the work.
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete this block' }));
@@ -1202,7 +809,7 @@ describe('server errors and publish skips', () => {
       errorResponse(400, 'bad-request', 'fields may not set reserved keys: revision, status.'),
     );
 
-    await renderAt('/admin/content/scholarships/intro/_new');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/_new');
     // Fill the required value field so this reaches the network call at
     // all — an empty one is caught by client-side validation first, which
     // has its own test.
@@ -1232,7 +839,7 @@ describe('server errors and publish skips', () => {
         }),
       );
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
 
     expect(
@@ -1262,7 +869,7 @@ describe('server errors and publish skips', () => {
         }),
       );
 
-    await renderAt('/admin/content/scholarships/intro/body');
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
     fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
     const resume = await screen.findByRole('button', { name: 'Resume publish' });
 
@@ -1270,97 +877,5 @@ describe('server errors and publish skips', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(bodyOf(2)).toEqual({ queueId: 'queue-9' });
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
-  });
-});
-
-
-describe('contextual block actions', () => {
-  it('keeps inline Undo and its result as the draft returns, preserving the unsaved reorder guard', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
-    await renderAt('/admin/content/scholarships/intro');
-    fireEvent.click(await screen.findByRole('button', { name: 'Move Apply now up' }));
-    const row = screen.getByRole('link', { name: 'Scholarships open in spring.', exact: true }).closest('li');
-    const fields = { section: 'intro', field: 'body', blockType: 'richtext', value: '<p>Published introduction.</p>', order: 1 };
-    const entry = { revision: 2, fields, visible: true };
-    fetch.mockResolvedValueOnce(okResponse({ entries: [entry], nextCursor: null }));
-    fireEvent.click(within(row).getByRole('button', { name: 'Delete', exact: true }));
-    await within(row).findByText(/Published versions can be restored as a draft/);
-    fetch.mockResolvedValueOnce(okResponse({ publishedRevision: 2 }));
-    fireEvent.click(within(row).getByRole('button', { name: 'Delete this block' }));
-    const undo = await within(row).findByRole('button', { name: 'Undo' });
-    expect(undo).toHaveFocus();
-    expect(screen.queryByRole('alertdialog', { name: 'Unsaved changes' })).toBeNull();
-    act(() => {
-      adminSubscriptions.get('cmsContent')([CTA_BLOCK_DRAFT]);
-      adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT]);
-    });
-    let finish;
-    fetch.mockResolvedValueOnce(okResponse({ entries: [entry] }));
-    fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(undo);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
-    expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true });
-    act(() => adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT, { ...fields, id: 'intro__body', status: 'dirty' }]));
-    expect(within(row).getByRole('button', { name: 'Restoring…' })).toBeDisabled();
-    await act(async () => finish(okResponse({ status: 'dirty' })));
-    const link = await within(row).findByRole('link', { name: 'Open draft' });
-    expect(link).toHaveFocus();
-    expect(within(row).getAllByRole('status')).toHaveLength(1);
-    expect(within(row).getByRole('link', { name: 'Edit Published introduction.' })).toBeInTheDocument();
-    fireEvent.click(link);
-    const guard = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
-    fireEvent.click(within(guard).getByRole('button', { name: 'Stay' }));
-    expect(link).toBeInTheDocument();
-  });
-
-  it('keeps publishing feedback on its row and restores focus when the publish control leaves', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
-    await renderAt('/admin/content/scholarships/intro');
-    const row = (await screen.findByRole('link', { name: 'Scholarships open in spring.', exact: true })).closest('li');
-    let answer;
-    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
-    const publish = within(row).getByRole('button', { name: 'Publish' });
-    publish.focus();
-    fireEvent.click(publish);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(publish).toHaveAttribute('aria-busy', 'true');
-    expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
-    act(() => {
-      adminSubscriptions.get('cmsContent')([{ ...BODY_BLOCK_DRAFT, status: undefined }]);
-      adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, status: 'clean' }]);
-    });
-    expect(publish.isConnected).toBe(false);
-    await act(async () => { answer(okResponse({ results: { cmsContent: { published: ['intro__body'], skipped: [] } } })); });
-    const result = within(row).getByRole('status');
-    expect(result).toHaveTextContent('Published. The public site picks it up live.');
-    expect(result.parentElement).toHaveFocus();
-  });
-
-  it('retains a deletion receipt where the removed block was', async () => {
-    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
-    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT];
-    await renderAt('/admin/content/scholarships/intro');
-    fetch.mockResolvedValueOnce(okResponse({ entries: [], nextCursor: null }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete', exact: true }));
-    await screen.findByText(/has no published version and cannot be restored after deletion/);
-    const confirm = screen.getByRole('button', { name: 'Delete this block' });
-    confirm.focus();
-    fetch.mockResolvedValueOnce(okResponse({}));
-    fireEvent.click(confirm);
-    const result = await screen.findByText(/deleted. The live block and its draft were removed/);
-    act(() => adminSubscriptions.get('cmsContent_drafts')([]));
-    expect(result).toBeInTheDocument();
-    expect(result.parentElement).toHaveFocus();
-    expect(screen.getByText('Deleted', { exact: true })).toBeInTheDocument();
-    act(() => adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, value: '<p>Recreated introduction.</p>' }]));
-    const restored = await screen.findByRole('link', { name: 'Recreated introduction.', exact: true });
-    const row = restored.closest('li');
-    expect(within(row).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Edit Recreated introduction.' })).toBeInTheDocument();
-    expect(screen.queryByText('Deleted', { exact: true })).not.toBeInTheDocument();
-    expect(within(row).getByRole('status')).toHaveTextContent('This block is available again.');
   });
 });

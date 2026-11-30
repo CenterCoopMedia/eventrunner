@@ -38,7 +38,7 @@ async function capture(page, stage, locator) {
 async function signInForEditing(page) {
   const [token] = await Promise.all([
     ensureUser(ADMIN_EMAIL).then((uid) => adminAuth().createCustomToken(uid)),
-    page.goto(`/admin/content/${pageId}/${section}/${field}`, { waitUntil: 'domcontentloaded' })
+    page.goto(`/admin/pages/${pageId}/sections/${section}/blocks/${field}`, { waitUntil: 'domcontentloaded' })
       .then(() => expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()),
   ]);
   const moduleUrl = `/@fs/${path.resolve('e2e/browser-auth.js').split(path.sep).join('/')}`;

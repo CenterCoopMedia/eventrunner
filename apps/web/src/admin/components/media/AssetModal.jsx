@@ -48,7 +48,7 @@ function usageLocation(reference) {
   const collection = stored?.replace(/_drafts$/, '');
   const locations = {
     cmsPages: ['Page', `/admin/pages/${encodeURIComponent(id ?? '')}`],
-    cmsContent: ['Content block', '/admin/content'],
+    cmsContent: ['Content block', '/admin/pages'],
     cmsSchedule: ['Session', `/admin/sessions/${encodeURIComponent(id ?? '')}`],
     cmsOrganizations: ['Organization', `/admin/organizations/${encodeURIComponent(id ?? '')}`],
     cmsUpdates: ['Update', `/admin/updates/${encodeURIComponent(id ?? '')}`],
@@ -56,7 +56,7 @@ function usageLocation(reference) {
     speakers: ['Speaker', `/admin/speakers/${encodeURIComponent(id ?? '')}`],
   };
   if (collection === 'config') return id === 'theme' ? ['Branding', '/admin/branding'] : ['Event settings', '/admin/settings'];
-  return locations[collection] ?? ['Event content', '/admin/content'];
+  return locations[collection] ?? ['Event content', '/admin/pages'];
 }
 
 function UsageList({ references, error, onRetry }) {

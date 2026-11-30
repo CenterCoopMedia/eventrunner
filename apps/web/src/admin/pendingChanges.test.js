@@ -138,20 +138,20 @@ describe('editorPathFor', () => {
   it('links a content block to its block editor through the page that lists its section', () => {
     expect(
       editorPathFor('cmsContent', { id: 'hero__subtitle', section: 'hero', field: 'subtitle' }, pages),
-    ).toBe('/admin/content/home/hero/subtitle');
+    ).toBe('/admin/pages/home/sections/hero/blocks/subtitle');
     // The section comes from the draft, never from splitting the id.
     expect(editorPathFor('cmsContent', { id: 'a__b__c', section: 'a__b', field: 'c' }, pages)).toBe(
-      '/admin/content/home/a__b/c',
+      '/admin/pages/home/sections/a__b/blocks/c',
     );
     expect(editorPathFor('cmsContent', { id: 'story__lead', section: 'story', field: 'lead' }, pages)).toBe(
-      '/admin/content/about%20page/story/lead',
+      '/admin/pages/about%20page/sections/story/blocks/lead',
     );
   });
 
-  it('sends a content block no page lists to the content index', () => {
-    expect(editorPathFor('cmsContent', { id: 'gone__x', section: 'gone', field: 'x' }, pages)).toBe('/admin/content');
-    expect(editorPathFor('cmsContent', { id: 'hero__x', section: 'hero', field: 'x' }, [])).toBe('/admin/content');
-    expect(editorPathFor('cmsContent', { id: 'odd' }, pages)).toBe('/admin/content');
+  it('sends a content block no page lists to the pages list', () => {
+    expect(editorPathFor('cmsContent', { id: 'gone__x', section: 'gone', field: 'x' }, pages)).toBe('/admin/pages');
+    expect(editorPathFor('cmsContent', { id: 'hero__x', section: 'hero', field: 'x' }, [])).toBe('/admin/pages');
+    expect(editorPathFor('cmsContent', { id: 'odd' }, pages)).toBe('/admin/pages');
   });
 
   it('encodes every segment, and gives no link where a segment would leave its section', () => {

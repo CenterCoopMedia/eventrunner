@@ -525,7 +525,7 @@ describe('section edit links on the public site', () => {
     });
     expect(
       await screen.findByRole('link', { name: `Edit section: ${details.label}` }),
-    ).toHaveAttribute('href', '/admin/content/home/details');
+    ).toHaveAttribute('href', '/admin/pages/home?section=details');
     // Never more links than the page has sections.
     expect(screen.getAllByRole('link', { name: /^Edit section/ }).length).toBeLessThanOrEqual(
       home.sections.length,

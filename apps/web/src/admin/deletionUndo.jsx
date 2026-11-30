@@ -9,7 +9,7 @@ import { plannerMessage } from './plannerErrors.js';
 const DeletionContext = createContext(null);
 
 export function DeletionUndoProvider({ children }) {
-  const { key, pathname } = useLocation();
+  const { key, pathname, search } = useLocation();
   const navigate = useNavigate();
   const pending = useRef(null);
   const [result, setResult] = useState(null);
@@ -26,10 +26,11 @@ export function DeletionUndoProvider({ children }) {
   useEffect(() => {
     const next = pending.current;
     pending.current = null;
-    setResult((current) => next?.destination === pathname
+    // A destination may name a query too (the page editor at one section).
+    setResult((current) => next?.destination === `${pathname}${search}`
       ? { ...next, key }
       : current?.key === key ? current : null);
-  }, [key, pathname]);
+  }, [key, pathname, search]);
 
   const value = useMemo(() => ({ result: result?.key === key ? result : null, reportDeleted }), [result, key, reportDeleted]);
   return <DeletionContext.Provider value={value}>{children}</DeletionContext.Provider>;

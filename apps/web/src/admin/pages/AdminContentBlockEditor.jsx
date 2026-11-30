@@ -80,6 +80,7 @@ import AdminPageHeader, {
   RecordState,
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -485,8 +486,8 @@ export default function AdminContentBlockEditor({ mode }) {
         title="No such section"
         description="This section is no longer available. Choose another section."
         action={
-          <Link to="../../.." relative="path" className={primaryButtonClass}>
-            Back to content
+          <Link to={pageId ? `/admin/pages/${encodeURIComponent(pageId)}` : '/admin/pages'} className={primaryButtonClass}>
+            Back to the page
           </Link>
         }
       />
@@ -498,8 +499,8 @@ export default function AdminContentBlockEditor({ mode }) {
         title="No such block"
         description="This block is no longer available. Choose another block."
         action={
-          <Link to=".." relative="path" className={primaryButtonClass}>
-            Back to section
+          <Link to={pageSectionPath(pageId, sectionId)} className={primaryButtonClass}>
+            Back to the page
           </Link>
         }
       />
@@ -710,8 +711,7 @@ export default function AdminContentBlockEditor({ mode }) {
     setErrorTitle(undefined);
     try {
       const deleted = await call('cmsDeleteContent', { section: sectionId, field: currentFieldId });
-      const listPath = `/admin/content/${encodeURIComponent(pageId)}/${encodeURIComponent(sectionId)}`;
-      reportDeleted({ ...deleted, collection: 'cmsContent', docId: `${sectionId}__${currentFieldId}`, pageId, editorPath: `${listPath}/${encodeURIComponent(currentFieldId)}` }, listPath);
+      reportDeleted({ ...deleted, collection: 'cmsContent', docId: `${sectionId}__${currentFieldId}`, pageId, editorPath: blockEditorPath(pageId, sectionId, currentFieldId) }, pageSectionPath(pageId, sectionId));
     } catch (err) {
       setErrorTitle('Could not delete. Try again.');
       setError(contentError(err, { fallback: 'This item could not be deleted. Try again.', labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
@@ -827,8 +827,8 @@ export default function AdminContentBlockEditor({ mode }) {
         feedback={status || error ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} /> : null}
         actions={
           <>
-            <Link to=".." relative="path" className={linkButtonClass}>
-              Back to section
+            <Link to={pageSectionPath(pageId, sectionId)} className={linkButtonClass}>
+              Back to the page
             </Link>
             <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the draft…">Save draft</BusyLabel>
@@ -846,7 +846,7 @@ export default function AdminContentBlockEditor({ mode }) {
         }
       />
 
-      <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? `/admin/content/${encodeURIComponent(pageId)}/${encodeURIComponent(sectionId)}` : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+      <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? pageSectionPath(pageId, sectionId) : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       <ServerErrorSummary
         error={error}
         errorRef={errorRef}

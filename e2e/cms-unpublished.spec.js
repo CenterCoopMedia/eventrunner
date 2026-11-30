@@ -26,7 +26,7 @@ async function heroPageId() {
 
 /** Open the hero subtitle's block editor, change its value, and save a draft. */
 async function saveSubtitle(page, pageId, value) {
-  await page.goto(`/admin/content/${pageId}/hero/subtitle`);
+  await page.goto(`/admin/pages/${pageId}/sections/hero/blocks/subtitle`);
   const field = page.getByLabel('Text', { exact: true });
   await expect(field).toBeVisible();
   // The editor adopts the stored block once both listeners answer; typing
