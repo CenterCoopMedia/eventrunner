@@ -198,7 +198,11 @@ async function reserveCommerceOrder({
   const compCsv = comp && request.compCsv === true;
   const id = request.orderId || orderIdFor(actor.uid, request.requestId);
   const attemptId = attemptIdFor(id);
-  const fingerprint = request.resume ? null : requestFingerprint(request, source, compCsv ? '' : reason);
+  // A CSV comp order is keyed by ticket type and email, so a rerun with a
+  // changed name or reason reopens it instead of conflicting.
+  const fingerprint = request.resume ? null : compCsv
+    ? requestFingerprint({ lines: request.lines.map((line) => ({ ticketTypeId: line.ticketTypeId, emails: line.attendees.map((person) => person.email) })) }, source)
+    : requestFingerprint(request, source, reason);
   const config = typeof getConfig === 'function' ? await getConfig() : {};
   // Free and comp orders have no external redirect; paid configuration is
   // checked before their reservation below, once the catalog establishes price.
@@ -526,16 +530,14 @@ async function createCompOrder({ db, provider, getConfig, actorUid, ticketTypeId
   if (!parsed.ok) throw new CommerceError('invalid-comp', parsed.issues[0].message, 400);
   const request = parsed.value;
   if (csvUpload) {
-    const line = request.lines[0];
-    const rows = line.attendees.map((person) => JSON.stringify(person)).sort();
-    if (line.attendees.some((person) => person.answers !== undefined) || new Set(rows).size !== rows.length) {
-      throw new CommerceError('invalid-comp', 'Use one distinct attendee row per complimentary ticket.', 400);
+    const [person, ...rest] = request.lines[0].attendees;
+    if (rest.length || person.answers !== undefined) {
+      throw new CommerceError('invalid-comp', 'Use one attendee per complimentary CSV row.', 400);
     }
-    // Claim the canonical batch in the order transaction, even across operators.
-    const batch = JSON.stringify([providerScope(provider), ticketTypeId, rows]);
-    request.orderId = orderIdFor('comp-csv', batch);
+    // One order per attendee email and ticket type, claimed in the order
+    // transaction across operators, so any rerun reopens the rows it issued.
+    request.orderId = orderIdFor('comp-csv', JSON.stringify([providerScope(provider), ticketTypeId, person.email]));
     request.compCsv = true;
-    line.attendees = rows.map((row) => JSON.parse(row));
   }
   const result = await reserveCommerceOrder({
     db, provider, getConfig, actor: { uid: actorUid, email: null }, request,

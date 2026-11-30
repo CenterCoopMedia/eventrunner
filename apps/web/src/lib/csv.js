@@ -86,3 +86,19 @@ export function parseCsvFile(text) {
     .map((cells) => Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ''])));
   return { headers, rows };
 }
+
+/**
+ * Write rows as CSV for a spreadsheet. Every cell is quoted, and a cell a
+ * spreadsheet would read as a formula gets a leading apostrophe.
+ *
+ * @param {unknown[][]} rows
+ * @returns {string}
+ */
+export function writeCsv(rows) {
+  const cell = (value) => {
+    const text = String(value ?? '');
+    const safe = /^[\t\r\n]|^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
