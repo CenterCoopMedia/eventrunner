@@ -2,6 +2,8 @@
 
 Cloud Functions, one domain module per directory under `src/`. `index.js` is an export barrel only — no logic, no handler bodies (spec §1.3).
 
+`index.js` lists the domain modules; every module's `handlers` are deployed. A deployed function's instance loads only the module that defines it: Cloud Run sets `FUNCTION_TARGET` to the export name, and `src/core/functionModules.json` names its module (`src/core/functionExports.cjs`). Deploy discovery and tests load every module. After adding, moving or removing an export, run `node functions/src/core/functionExports.cjs`; the test beside it fails while the map is stale. A target missing from the map still works and loads every module (#1152).
+
 Landed so far (M2 backend foundation):
 
 - `src/core/` — config loader/cache (`getEventConfig`, Tier A env accessors), CORS, error responses, lazy firebase-admin init
