@@ -233,6 +233,7 @@ test('a seat given to another person loses the first person\'s registration answ
   const order = (await orderRef.get()).data();
   await orderRef.update({ seats: order.seats.map((seat) => (seat.externalId === 'ticket-1' ? { ...seat, answers: { accessNeeds: 'Step-free stage.' } } : seat)) });
   const base = { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'Corrected', lastName: 'Guest', reason: 'Correction' };
+  assert.equal((await call(admin(db), { ...base, lastName: ' ', email: ticket.email })).statusCode, 400, 'a last name is required');
   assert.equal((await call(admin(db), { ...base, email: ticket.email })).statusCode, 200);
   const seatOf = async () => (await orderRef.get()).data().seats.find((seat) => seat.externalId === 'ticket-1');
   assert.deepEqual((await seatOf()).answers, { accessNeeds: 'Step-free stage.' }, 'same person, same answers');
@@ -389,7 +390,7 @@ test('a concurrent demo switch prevents every transactional organizer mutation',
   const operations = [
     { action: 'saveCatalog', catalog: catalog(), expectedRevision: 1 },
     { action: 'pauseSales', paused: true, reason: 'Pausing intake.' },
-    { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'Edited', email: ticket.email, reason: 'Correction.' },
+    { action: 'updateAttendee', ticketId: 'ticket-1', firstName: 'Edited', lastName: 'Guest', email: ticket.email, reason: 'Correction.' },
     { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
     { action: 'allocateRefund', orderId: 'order-1', refundId: 're_synthetic', ticketIds: ['ticket-1'], reason: 'Requested.', confirmed: true },
     { action: 'reconcile', orderId: 'order-1' },

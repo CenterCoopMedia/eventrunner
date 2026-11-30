@@ -35,7 +35,7 @@ export function readCompCsv(text, ticketTypes, defaultTypeId) {
     const fields = cells.length === names.length ? Object.fromEntries(names.map((name, column) => [name, cells[column]])) : null;
     const attendee = fields && normalizeAttendee({ firstName: fields.firstName, lastName: fields.lastName, email: fields.email });
     if (!attendee) {
-      errors.push({ row, message: 'Enter a first name and a valid email. Last name is optional.' });
+      errors.push({ row, message: 'Enter a first name, a last name and a valid email.' });
       continue;
     }
     const type = typeFor(fields.ticketType || '');

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, normalizePromoCode, hasOpenPaidSales } = require('./ticketCommerce.cjs');
+const { validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, normalizePromoCode, hasOpenPaidSales, normalizeAttendee } = require('./ticketCommerce.cjs');
 
 const catalog = (patch = {}) => ({
   currency: 'usd', capacity: 100, taxTreatment: 'not_collected',
@@ -198,4 +198,12 @@ test('paid sales count a paid type or a free type with a paid add-on, while open
   assert.equal(hasOpenPaidSales(catalog({ ticketTypes: [{ ...free, unitAmount: 2500, salesStartAt: '2026-11-01T00:00:00Z' }] }), at), true);
   assert.equal(hasOpenPaidSales(catalog({ ticketTypes: [{ ...free, unitAmount: 2500, salesEndAt: '2026-10-01T00:00:00Z' }] }), at), false);
   assert.equal(hasOpenPaidSales(catalog({ addOns: [reception], salesPaused: true }), at), false);
+});
+
+test('an attendee needs a last name, except when an older checkout request is read', () => {
+  const nameless = { firstName: 'Ada', lastName: ' ', email: 'ada@example.com' };
+  assert.equal(normalizeAttendee(nameless), null);
+  assert.equal(normalizeAttendee({ firstName: 'Ada', email: 'ada@example.com' }), null);
+  assert.deepEqual(normalizeAttendee(nameless, { lastNameOptional: true }), { firstName: 'Ada', lastName: '', email: 'ada@example.com' });
+  assert.equal(validateCheckoutRequest(request({ lines: [{ ...request().lines[0], attendees: [nameless] }] })).ok, true);
 });

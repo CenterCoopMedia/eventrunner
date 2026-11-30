@@ -71,6 +71,25 @@ test('checkout persists the registration language through a repeat request', asy
   assert.equal(db.read('ticket_orders', first.body.orderId).registrationLanguage, 'es');
 });
 
+test('a new order needs each last name, and a retry of an order made before that rule still finds it', async () => {
+  const { db, deps } = setup();
+  const nameless = request({ lines: [{ ticketTypeId: 'general', quantity: 1, attendees: [{ ...PERSON, lastName: '' }] }] });
+  const refused = await checkout(deps, nameless);
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.error.message, 'Enter each attendee’s last name.');
+
+  // An order accepted before last names were required: same request, stored fingerprint.
+  const first = await checkout(deps, request());
+  assert.equal(first.statusCode, 200);
+  const { validateCheckoutRequest } = require('shared/ticketCommerce');
+  const { requestFingerprint } = require('./stripeCommerce.cjs');
+  await db.collection('ticket_orders').doc(first.body.orderId)
+    .set({ requestFingerprint: requestFingerprint(validateCheckoutRequest(nameless).value) }, { merge: true });
+  const replay = await checkout(deps, nameless);
+  assert.equal(replay.statusCode, 200);
+  assert.equal(replay.body.orderId, first.body.orderId);
+});
+
 test('past events close paid and free checkout even when the catalog has no deadline', async () => {
   for (const daysAfter of [31, 366]) {
     for (const archived of [false, true]) {

@@ -314,6 +314,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
   const firstName = textOf(body.firstName, 100);
   const lastName = textOf(body.lastName, 100);
   if (!firstName) fail(400, 'bad-request', 'Enter the attendee first name.');
+  if (!lastName) fail(400, 'bad-request', 'Enter the attendee last name.');
   const logRef = auditRef(db);
   let orderId;
   await db.runTransaction(async (tx) => {
