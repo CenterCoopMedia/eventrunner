@@ -1594,19 +1594,33 @@
      widths so a run of pairs reads as a table of facts, and stacks over its
      description at narrow ones. The face, the case and the width of the
      term are what a style moves. */
+  /* The list's own width, not the window's, decides when the term moves
+     beside its description (#1419): a list in a narrow column, one package
+     of three, a card, stacks however wide the window is. */
+  .definition-list {
+    container-type: inline-size;
+  }
   .definition-list__pair {
     display: grid;
     gap: var(--space-3xs) var(--space-md);
     padding-block: var(--definition-list-pad-block);
     border-block-start: var(--definition-list-rule-width) solid rgb(var(--definition-list-rule-rgb));
   }
-  @media (min-width: 40rem) {
+  @container (min-width: 30rem) {
     .definition-list__pair {
       grid-template-columns: minmax(0, var(--definition-list-term-width)) minmax(0, 1fr);
     }
     .definition-list__pair > dd {
       grid-column: 2;
     }
+  }
+  /* A run of sponsorship packages, as many columns as the list's own width
+     holds, up to three (#1419). Breakpoints on the window gave a package in
+     a reading-width section a third of that narrow column. */
+  .sponsor-packages {
+    display: grid;
+    gap: var(--space-lg);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15rem, (100% - 2 * var(--space-lg)) / 3)), 1fr));
   }
   .definition-list__term {
     font-family: var(--definition-list-term-font);

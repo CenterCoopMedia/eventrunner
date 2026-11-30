@@ -6,7 +6,8 @@
 // through the definition list, and what the package includes is rich text
 // through the same sanitizer as every richtext value. No box, no card, no
 // shadow: SponsorPackages sets a run of packages in a grid of entries ruled
-// on top, the way every list in the system is ruled.
+// on top, the way every list in the system is ruled. The grid's columns
+// follow the list's own width (index.css .sponsor-packages).
 import { DefinitionPair } from '../editorial/DefinitionList.jsx';
 import PublicRichText from '../PublicRichText.jsx';
 
@@ -43,7 +44,7 @@ export default function SponsorPackageBlock({ block, run }) {
 
 function SponsorPackages({ blocks }) {
   return (
-    <ul className="grid gap-lg sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="sponsor-packages">
       {blocks.filter((block) => text(block?.name)).map((block, index) => (
         <li key={block.id ?? `${block.section}__${block.field ?? index}`} className="border-t-hairline border-t-rule-hairline pt-sm">
           <SponsorPackageBlock block={block} />

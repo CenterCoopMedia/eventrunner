@@ -1,7 +1,7 @@
 // Section layout (issue #1153): an organizer picks a layout for one section
 // by picture in the page editor, publishes, and the public page draws it.
 // Two columns stay one column on a phone.
-/* global getComputedStyle */
+/* global getComputedStyle, window */
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
 import { expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';
@@ -71,6 +71,29 @@ test('section layout choices give their descriptions room at phone widths and en
   await wide.press('Space');
   await expect(wide).toBeChecked();
   await layout.screenshot({ path: 'test-results/admin-visual-evidence/section-layout-320-large-text.png' });
+});
+
+test('the layout preview opens without a ResizeObserver loop error and fits its page', async ({ page }) => {
+  // The preview measured its page from the admin document across the
+  // frame boundary, and each opening raised this error (#1419, five NC
+  // Local records). The browser reports it as a window error event.
+  await page.addInitScript(() => {
+    window.resizeObserverErrors = [];
+    window.addEventListener('error', (event) => {
+      if (/ResizeObserver loop/i.test(event.message)) window.resizeObserverErrors.push(event.message);
+    });
+  });
+  await signIn(page, ADMIN_EMAIL);
+  await openVenueLayout(page);
+  const preview = page.getByRole('group', { name: 'Preview of Venue' });
+  for (const title of ['On a computer', 'On a phone']) {
+    await expect(preview.frameLocator(`iframe[title="${title}"]`).locator('body')).toContainText('Example Hall');
+    // Each frame is as tall as the page drawn in it.
+    await expect.poll(() => preview.locator(`iframe[title="${title}"]`).evaluate((frame) => (
+      Math.abs(frame.offsetHeight - frame.contentDocument.querySelector('.admin-section-layout__page')?.offsetHeight)
+    ))).toBeLessThanOrEqual(1);
+  }
+  expect(await page.evaluate(() => window.resizeObserverErrors)).toEqual([]);
 });
 
 test.describe.serial('section layout chosen in the page editor', () => {
