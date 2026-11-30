@@ -33,6 +33,8 @@ export EVENT_TICKETING_EVENT_ID=<provider event ID>
 export GOOGLE_APPLICATION_CREDENTIALS=<operator key file>
 ```
 
+With no key file, an operator whose saved `gcloud` login may impersonate the project's service account can set `EVENT_GCLOUD_TOKEN=<service account email>` instead of `GOOGLE_APPLICATION_CREDENTIALS`. The script then asks `gcloud` for short-lived tokens and keeps them in memory.
+
 The provider and event ID must be the deployment's own values. A backfill refuses to run when they do not match the stored policy revision.
 
 Reports and receipts contain counts, class IDs and account uids. They do not contain email addresses or names. Keep them with the project's operator records. A command never overwrites an existing file.

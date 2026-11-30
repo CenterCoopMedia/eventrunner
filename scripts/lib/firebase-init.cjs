@@ -4,14 +4,18 @@
  * Credentials for the operator scripts (spec §2.1, §2.3: no hardcoded
  * project ids).
  *
- * Three ways in, resolved in this order, none of them interactive:
+ * Four ways in, resolved in this order, none of them interactive:
  *
  *   1. `FIRESTORE_EMULATOR_HOST` (and optionally `FIREBASE_STORAGE_EMULATOR_HOST`)
  *      — the emulator path. The Admin SDK talks to the emulator with
  *      throwaway credentials, so no service account is needed or wanted.
  *   2. `GOOGLE_APPLICATION_CREDENTIALS` — a service-account key file, the
  *      form CI has (FIREBASE_SERVICE_ACCOUNT written to a temp file).
- *   3. Application-default credentials already on the machine.
+ *   3. `EVENT_GCLOUD_TOKEN` — short-lived access tokens from a saved gcloud
+ *      login, for an operator machine with no key file. Set it to a service
+ *      account email to impersonate that account, or to `active` for the
+ *      active gcloud account. Tokens stay in this process's memory.
+ *   4. Application-default credentials already on the machine.
  *
  * There is deliberately no `gcloud auth login` prompt and no browser
  * flow: these scripts run in CI and over SSH, where an interactive login
@@ -32,7 +36,7 @@ function usingEmulator(env = process.env) {
  *
  * @param {Record<string,string|undefined>} [env]
  * @returns {{ ok: boolean, errors: string[], projectId: string|null,
- *             mode: 'emulator'|'service-account'|'application-default',
+ *             mode: 'emulator'|'service-account'|'gcloud'|'application-default',
  *             storageBucket: string|null, emulatorHost: string|null }}
  */
 function resolveCredentials(env = process.env) {
@@ -45,6 +49,7 @@ function resolveCredentials(env = process.env) {
   let mode = 'application-default';
   if (emulator) mode = 'emulator';
   else if ((env.GOOGLE_APPLICATION_CREDENTIALS || '').trim()) mode = 'service-account';
+  else if ((env.EVENT_GCLOUD_TOKEN || '').trim()) mode = 'gcloud';
 
   return {
     ok: errors.length === 0,
@@ -53,7 +58,32 @@ function resolveCredentials(env = process.env) {
     mode,
     storageBucket: (env.EVENT_STORAGE_BUCKET || '').trim() || null,
     emulatorHost: emulator ? env.FIRESTORE_EMULATOR_HOST.trim() : null,
+    gcloudAccount: mode === 'gcloud' ? env.EVENT_GCLOUD_TOKEN.trim() : null,
   };
+}
+
+/**
+ * An auth client that asks gcloud for a fresh access token when the last one
+ * is near its end. gcloud does not report the expiry, so the client treats
+ * each token as good for four minutes; gcloud serves its own cache until then.
+ *
+ * @param {string} account `active`, or a service account email to impersonate
+ */
+function gcloudAuthClient(account) {
+  const { execFileSync } = require('node:child_process');
+  // The Firestore client's own copy, so the client class matches its gax.
+  const firestoreEntry = require.resolve('@google-cloud/firestore');
+  const { OAuth2Client } = require(require.resolve('google-auth-library', { paths: [firestoreEntry] }));
+  const args = ['auth', 'print-access-token'];
+  if (account !== 'active') args.push(`--impersonate-service-account=${account}`);
+  // Reuse a token until one minute before its four-minute life ends; the
+  // default five-minute threshold would call gcloud on every request.
+  const client = new OAuth2Client({ eagerRefreshThresholdMillis: 60 * 1000 });
+  client.refreshHandler = async () => ({
+    access_token: execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
+    expiry_date: Date.now() + 4 * 60 * 1000,
+  });
+  return client;
 }
 
 /**
@@ -82,6 +112,10 @@ function initFirebase({ env = process.env } = {}) {
 
   const app = existing.length > 0 ? existing[0] : initializeApp(options);
   const db = getFirestore(app);
+  // gax builds `new GoogleAuth(settings)`, and GoogleAuth uses `authClient` as
+  // its credential, so no ADC lookup happens. Checked Nov. 30, 2026 (#1008): a
+  // live read with no ADC file and no key file succeeded through this path.
+  if (resolved.mode === 'gcloud') db.settings({ authClient: gcloudAuthClient(resolved.gcloudAccount) });
 
   return {
     app,
@@ -91,6 +125,9 @@ function initFirebase({ env = process.env } = {}) {
     bucket() {
       if (!resolved.storageBucket) {
         throw new Error('EVENT_STORAGE_BUCKET is not set — no Storage bucket to write to');
+      }
+      if (resolved.mode === 'gcloud') {
+        throw new Error('EVENT_GCLOUD_TOKEN covers Firestore only; use a credentials file for Storage');
       }
       const { getStorage } = require('firebase-admin/storage');
       return getStorage(app).bucket(resolved.storageBucket);
