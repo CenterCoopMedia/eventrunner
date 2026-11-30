@@ -1,7 +1,7 @@
 // The home page's `footer` section, drawn in the site footer on every page.
 //
-// The seed describes the section as "Grouped links rendered in the page
-// footer" (scripts/lib/seed.cjs), and an operator edits it under the home
+// The seed describes the section as "Grouped links, text and images
+// rendered in the page footer" (scripts/lib/seed.cjs), and an operator edits it under the home
 // page in Content. The footer never drew it; the home body did, under a
 // "Footer links" heading (launch rehearsal, v1280-home.png). Now the home
 // body leaves it out (Home.jsx) and this draws it here.

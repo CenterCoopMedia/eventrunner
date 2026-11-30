@@ -931,8 +931,8 @@ describe('Layout footer', () => {
     expect(labels).toContain('Travel');
   });
 
-  // The seed's `footer` section is "Grouped links rendered in the page
-  // footer" (scripts/lib/seed.cjs). The footer never drew it; the home body
+  // The seed's `footer` section is "Grouped links, text and images
+  // rendered in the page footer" (scripts/lib/seed.cjs). The footer never drew it; the home body
   // drew it under a "Footer links" heading (launch rehearsal).
   describe('the home page footer section', () => {
     const HOME_DOC = {

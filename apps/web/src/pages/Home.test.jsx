@@ -1008,8 +1008,8 @@ describe('Home links to a section that is off', () => {
   });
 });
 
-// The seed's `footer` section is "Grouped links rendered in the page
-// footer" (scripts/lib/seed.cjs). The home body drew it again under a
+// The seed's `footer` section is "Grouped links, text and images
+// rendered in the page footer" (scripts/lib/seed.cjs). The home body drew it again under a
 // "Footer links" heading (rehearsal v1280-home.png).
 describe('Home footer section', () => {
   it('leaves the footer section to the site footer', () => {
