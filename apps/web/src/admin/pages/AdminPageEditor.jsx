@@ -333,7 +333,7 @@ function PageEditor({ mode }) {
   const previewHasTimeline = contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
   if (previewHasTimeline && timelineError) {
-    pagePreviewNotes.push('The timeline could not be read, so its entries are missing from this preview.');
+    pagePreviewNotes.push('The timeline could not be read, so its entries here may be missing or out of date.');
   } else if (previewHasTimeline && liveTimeline === null) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
