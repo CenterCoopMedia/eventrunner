@@ -125,3 +125,37 @@ describe('catalog add-ons', () => {
     expect(await screen.findByText('To stop selling this add-on, turn it off. Orders keep the add-ons they were sold with.')).toBeInTheDocument();
   });
 });
+
+describe('catalog validation messages', () => {
+  it('names the unticked commercial terms next to the checkbox and does not send the save', async () => {
+    const call = vi.fn();
+    function Surface() {
+      return <StripeCatalogPanel call={call} data={{ catalog: { ...CATALOG, published: false, commercialTermsConfirmed: false }, mode: 'live' }} isOperator timezone="UTC" onSaved={() => {}} />;
+    }
+    render(<Surface />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Publish tickets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    const message = 'Tick “Commercial terms are approved for this event” before you publish tickets.';
+    expect(await screen.findByText(`Correct this field before saving. Commercial terms: ${message}`)).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('marks the ticket field a server refusal names and keeps the edits saveable', async () => {
+    const { AdminApiError } = await import('../adminApi.js');
+    let saves = 0;
+    const call = vi.fn(async (_name, body) => {
+      saves += 1;
+      if (saves === 1) throw new AdminApiError({ code: 'bad-request', status: 400, message: 'Invalid catalog: ticketTypes.0.capacity: Use a positive ticket capacity.' });
+      return { catalog: { ...body.catalog, revision: 2 }, mode: 'test' };
+    });
+    render(<CatalogSurface call={call} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    expect(await screen.findByText('Correct this field before saving. General admission, Ticket-type capacity: Use a positive ticket capacity.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Ticket-type capacity')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('button', { name: 'Discard unsaved edits and reload catalog' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
+    expect(saves).toBe(2);
+  });
+});

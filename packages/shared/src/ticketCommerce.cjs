@@ -94,7 +94,7 @@ function validateTicketCatalog(input) {
   if (!integer(value.maxPerOrder, 1, MAX_ORDER_SEATS)) problem('maxPerOrder', `Allow between 1 and ${MAX_ORDER_SEATS} seats per order.`);
   if (value.refundPolicy === null) problem('refundPolicy', 'Refund policy must be text of at most 2,000 characters.');
   if (!TAX_TREATMENTS.includes(value.taxTreatment)) problem('taxTreatment', 'Choose inclusive or not_collected.');
-  if (value.published && !value.commercialTermsConfirmed) problem('commercialTermsConfirmed', 'Confirm the organizer’s commercial terms before publishing.');
+  if (value.published && !value.commercialTermsConfirmed) problem('commercialTermsConfirmed', 'Tick “Commercial terms are approved for this event” before you publish tickets.');
   if (value.published && !value.refundPolicy) problem('refundPolicy', 'State a refund policy before publishing.');
   function windowCheck(object, path) {
     for (const field of ['salesStartAt', 'salesEndAt']) {
@@ -132,7 +132,7 @@ function validateTicketCatalog(input) {
       seen.add(type.id);
       if (!type.name) problem(`${path}name`, 'A ticket name of at most 120 characters is required.');
       if (type.description === null) problem(`${path}description`, 'Use text of at most 1,000 characters.');
-      if (!integer(type.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units; zero is free.');
+      if (!integer(type.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units. Zero is free.');
       if (!integer(type.capacity, 1, MAX_CAPACITY)) problem(`${path}capacity`, 'Use a positive ticket capacity.');
       if (typeof type.active !== 'boolean') problem(`${path}active`, 'Use true or false.');
       if (!['public', 'hidden'].includes(type.visibility)) problem(`${path}visibility`, 'Choose public or hidden.');
@@ -179,7 +179,7 @@ function validateAddOns(input, value, problem) {
     seen.add(addOn.id);
     if (!addOn.name) problem(`${path}name`, 'An add-on name of at most 120 characters is required.');
     if (addOn.description === null) problem(`${path}description`, 'Use text of at most 1,000 characters.');
-    if (!integer(addOn.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units; zero is free.');
+    if (!integer(addOn.unitAmount, 0, MAX_AMOUNT)) problem(`${path}unitAmount`, 'Use an integer price in minor currency units. Zero is free.');
     if (addOn.capacity !== null && !integer(addOn.capacity, 1, MAX_CAPACITY)) problem(`${path}capacity`, 'Use a positive capacity, or none for no limit.');
     if (typeof addOn.active !== 'boolean') problem(`${path}active`, 'Use true or false.');
     if (addOn.acknowledgement === null) problem(`${path}acknowledgement`, 'Use text of at most 300 characters.');

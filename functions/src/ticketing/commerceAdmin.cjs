@@ -158,7 +158,9 @@ async function readCatalog({ db, provider }) {
 async function saveCatalog({ db, provider, actor, body, now }) {
   const { validateTicketCatalog } = require('shared/ticketCommerce');
   const verdict = validateTicketCatalog(body.catalog);
-  if (!verdict.ok) fail(400, 'bad-request', 'Check ticket prices, capacities, sales dates, currency, and commercial terms.');
+  // Each issue keeps its field path (`ticketTypes.0.maxPerOrder`), so the
+  // admin client can mark the field (adminApi fieldErrorsOf, #1431).
+  if (!verdict.ok) fail(400, 'bad-request', `Invalid catalog: ${verdict.issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`);
   if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0) fail(400, 'bad-request', 'A catalog revision is required.');
   const logRef = auditRef(db);
   await db.runTransaction(async (tx) => {
