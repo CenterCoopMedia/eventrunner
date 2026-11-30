@@ -36,7 +36,7 @@ function StripeOrderContext({ orgId, appId }) {
   else {
     const paid = checkouts.more ? `${checkouts.paid} or more paid orders` : `${checkouts.paid} paid ${checkouts.paid === 1 ? 'order' : 'orders'}`;
     parts.push(`Recent Stripe orders: ${paid}${checkouts.lastPaidAt ? `, the latest on ${formatDate(checkouts.lastPaidAt)}` : ''}.`);
-    parts.push(`Buyers paying now: ${checkouts.open}.`);
+    parts.push(`Buyers paying now: ${checkouts.openMore ? `${checkouts.open} or more` : checkouts.open}.`);
   }
   if (context?.nextEventDay) parts.push(`Next event day: ${formatDate(`${context.nextEventDay}T12:00:00Z`)}.`);
   return <p role="status">{parts.join(' ')}</p>;

@@ -315,12 +315,17 @@ function isSalesWindowOpen(object, at = new Date()) {
     && (!object.salesEndAt || Date.parse(object.salesEndAt) > ms);
 }
 
-/** Published, not paused, and a public paid type whose sales are open or scheduled. */
+/**
+ * Published, not paused, and a public type whose sales are open or scheduled
+ * that charges: a paid type, or a free type with an active paid add-on.
+ */
 function hasOpenPaidSales(catalog, at = new Date()) {
   const ms = at instanceof Date ? at.getTime() : Date.parse(at);
   const ended = (sales) => Boolean(sales.salesEndAt) && Date.parse(sales.salesEndAt) <= ms;
-  return Boolean(catalog?.published && !catalog.salesPaused && !ended(catalog)
-    && catalog.ticketTypes?.some((type) => type.active && type.visibility === 'public' && type.unitAmount > 0 && !ended(type)));
+  if (!catalog?.published || catalog.salesPaused || ended(catalog)) return false;
+  const selling = (catalog.ticketTypes || []).filter((type) => type.active && type.visibility === 'public' && !ended(type));
+  const paidAddOn = (type) => (catalog.addOns || []).some((addOn) => addOn.active && addOn.unitAmount > 0 && addOn.ticketTypeIds?.includes(type.id));
+  return selling.some((type) => type.unitAmount > 0 || paidAddOn(type));
 }
 
 /*
