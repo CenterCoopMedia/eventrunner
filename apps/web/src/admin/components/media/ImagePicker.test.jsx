@@ -7,6 +7,7 @@ vi.mock('./MediaLibrary.jsx', () => ({
     <div>
       <button type="button" onClick={() => onSelect({ path: 'cms-images/a/stage.jpg', alt: ' A speaker on stage ' })}>Pick stage</button>
       <button type="button" onClick={() => onSelect({ path: 'cms-images/b/plain.jpg' })}>Pick plain</button>
+      <button type="button" onClick={() => onSelect({ path: 'cms-images/c/lines.jpg', alt: 'Two speakers\non stage,\r\n smiling' })}>Pick lines</button>
     </div>
   ),
 }));
@@ -27,6 +28,10 @@ describe('ImagePicker library alt text', () => {
 
   it('passes no alt text for an asset without one', () => {
     expect(pick('', 'Pick plain')).toHaveBeenCalledWith('cms-images/b/plain.jpg', '');
+  });
+
+  it('puts a multiline library description on one line', () => {
+    expect(pick('', 'Pick lines')).toHaveBeenCalledWith('cms-images/c/lines.jpg', 'Two speakers on stage, smiling');
   });
 
   it('passes no alt text when the same image is chosen again', () => {

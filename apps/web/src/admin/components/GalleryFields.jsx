@@ -3,6 +3,7 @@
 // an order set by drag or by the Up and Down buttons; an optional name for
 // screen readers; and a preview drawn by the public renderer in the site's
 // theme, so the block looks here as it will on the page.
+import { libraryAltText } from './media/ImagePicker.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import SectionBlocks from '../../components/blocks/SectionBlocks.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -85,7 +86,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
     if (images.some((image) => image.url === asset.path)) {
       setImages(images.filter((image) => image.url !== asset.path));
     } else {
-      setImages([...images, { url: asset.path, alt: typeof asset.alt === 'string' ? asset.alt : '' }]);
+      setImages([...images, { url: asset.path, alt: libraryAltText(asset) }]);
     }
   };
 

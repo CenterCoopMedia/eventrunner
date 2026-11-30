@@ -19,7 +19,8 @@
 //
 // ALT TEXT FOLLOWS THE LIBRARY. Choosing a different library image calls
 // onSelectionChange(path, libraryAlt) with the alt text saved on that asset
-// ('' when it has none). A form with an alt field fills it from libraryAlt
+// ('' when it has none), on one line: alt fields are single-line inputs and
+// some forms refuse line breaks. A form with an alt field fills it from libraryAlt
 // when it is not empty, so staff do not type a description the library
 // already has. A typed path or a cleared slot passes ''.
 import { useId, useRef, useState } from 'react';
@@ -47,6 +48,11 @@ function slotSrc(folder, value) {
 // The frame clips the picture only. The status sentence is a sibling below the row.
 const frameClass =
   'asset-slot-frame flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-soft';
+
+/** A library asset's alt text on one line, or ''. */
+export function libraryAltText(asset) {
+  return typeof asset?.alt === 'string' ? asset.alt.replace(/\s+/g, ' ').trim() : '';
+}
 
 function initialPhase(value, src) {
   if (!value) return 'idle';
@@ -211,7 +217,7 @@ export default function ImagePicker({
             folder={folder}
             selectedPath={value || null}
             onSelect={(asset) => {
-              const libraryAlt = asset && asset.path !== value && typeof asset.alt === 'string' ? asset.alt.trim() : '';
+              const libraryAlt = asset && asset.path !== value ? libraryAltText(asset) : '';
               select(asset ? asset.path : '', libraryAlt);
               if (asset) setBrowsing(false);
             }}
