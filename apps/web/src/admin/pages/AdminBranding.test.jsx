@@ -535,12 +535,12 @@ describe('the staff workflow', () => {
       .toEqual(['Identity', 'Page style', 'Workspace', 'Advanced']);
     const proof = previewIframe();
     expect(screen.getByRole('button', { name: 'Identity', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    expect(panelTitles()).toEqual(['Logo and icon', 'Homepage hero image', 'Main brand colour', 'Page preview']);
+    expect(panelTitles()).toEqual(['Logo and icon', 'Homepage hero image', 'Page preview']);
 
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/draft.svg' } });
     expect(screen.getByText('Active site style').parentElement).toHaveTextContent('Broadsheet');
     fireEvent.click(screen.getByRole('button', { name: 'Change site style', exact: true }));
-    expect(panelTitles()).toEqual(['Site style', 'Header and schedule', 'Navigation', 'Light or dark', 'Page preview']);
+    expect(panelTitles()).toEqual(['Site style', 'Main brand colour', 'Header and schedule', 'Navigation', 'Light or dark', 'Page preview']);
     expect(screen.getByLabelText('Where the navigation sits')).toBeVisible();
     expect(screen.getByLabelText('Primary logo')).not.toBeVisible();
     expect(screen.getByLabelText('Site style')).toBeVisible();
@@ -741,6 +741,7 @@ describe('advanced colour settings', () => {
 it('previews readable background and accent controls and publishes the existing theme roles', async () => {
   const light = { surface: hex('f7f4ee'), ink: hex('112233'), inkMuted: hex('223344') };
   await renderBranding({ ...PRESET_THEME, tokens: { light } });
+  fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
   const background = screen.getByLabelText('Background colour');
   const picker = screen.getByLabelText('Background colour picker');
   const accent = screen.getByLabelText('Accent / secondary colour');

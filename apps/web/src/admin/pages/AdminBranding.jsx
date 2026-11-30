@@ -8,8 +8,9 @@
 //
 // BROAD UNDERNEATH, SIMPLE AT FIRST CONTACT. Task navigation groups the
 // choices by what staff are trying to do, keeping one useful set in view:
-//   • Identity: logo, icon and brand colours; extra image slots disclose.
-//   • Page style: complete styles, header, schedule, navigation and light/dark policy.
+//   • Identity: logo and icon; extra image slots disclose.
+//   • Page style: complete styles, brand colours, header, schedule, navigation
+//     and light/dark policy.
 //   • Workspace: the admin's own colour scheme.
 //   • Advanced: typography, illustrations, shape and overrides.
 // All controls stay mounted, and the real preview stays beside the work.
@@ -431,8 +432,8 @@ const MOTIF_SET_LABELS = {
 };
 
 const BRANDING_TASKS = [
-  { id: 'identity', label: 'Identity', description: 'Logos and brand colour' },
-  { id: 'page-style', label: 'Page style', description: 'Style, layout and light or dark' },
+  { id: 'identity', label: 'Identity', description: 'Logos and icon' },
+  { id: 'page-style', label: 'Page style', description: 'Style, colours, layout and light or dark' },
   { id: 'workspace', label: 'Workspace', description: 'Colours for the admin' },
   { id: 'advanced', label: 'Advanced', description: 'Type, shape and colour overrides' },
 ];
@@ -441,9 +442,9 @@ const STORED_PALETTE_LABEL = 'Stored palette';
 
 /** Route a rejected field back to its task, including nested overrides. */
 function brandingTaskForField(field) {
-  if (field === 'theme.brandColor' || field?.startsWith('theme.logos')
+  if (field?.startsWith('theme.logos')
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo'].includes(field)) return 'identity';
-  if (/^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'identity';
+  if (field === 'theme.brandColor' || /^theme\.tokens\.(light|dark)\.(surfaceAlt|accent)$/.test(field)) return 'page-style';
   if (field === 'theme.adminScheme') return 'workspace';
   if (['theme.preset', 'theme.mode', 'theme.header', 'theme.navPlacement', 'theme.optionPicks.nameplate',
     'theme.optionPicks.component'].includes(field)) return 'page-style';
@@ -794,6 +795,50 @@ export default function AdminBranding() {
               branding
             />
 
+
+          </section>
+
+          <section
+            id="admin-theme-page-style"
+            aria-labelledby="admin-theme-task-page-style"
+            hidden={activeTask !== 'page-style'}
+            className="admin-branding-section"
+          >
+            {/* 1 ------------------------------------------------ site style */}
+            <Panel
+              title="Site style"
+              description="Six complete styles. Each one arrives set up and ready — you can publish it as it stands. Picking a style replaces every value you have not set yourself."
+            >
+              <div ref={siteStylePicker} className="flex flex-col gap-sm">
+                <SelectField
+                  label="Site style"
+                  value={form.preset}
+                  options={[
+                    { value: '', label: 'None — this deployment’s stored palette' },
+                    ...PRESET_IDS.map((id) => ({ value: id, label: presetCopy(id).label })),
+                  ]}
+                  onChange={(value) =>
+                    setForm((c) => ({
+                      ...c,
+                      preset: value,
+                      // A pick from another style's groups means nothing here,
+                      // and the server rejects it by name.
+                      optionPicks: value ? resolveOptionPicks({ preset: value }) : {},
+                    }))
+                  }
+                  error={fieldErrors.get('theme.preset')}
+                />
+                {copy ? (
+                  <p className="text-admin-sm text-admin-ink-secondary">
+                    {copy.summary}
+                    <span className="mt-3xs block text-admin-ink-data">
+                      Best for: {copy.bestFor}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            </Panel>
+
             {/* 3 ----------------------------------------- main brand colour */}
             <Panel
               title="Main brand colour"
@@ -845,49 +890,6 @@ export default function AdminBranding() {
                       backgroundFailure={backgroundFailure} />;
                   })}
                 </div>
-              </div>
-            </Panel>
-
-          </section>
-
-          <section
-            id="admin-theme-page-style"
-            aria-labelledby="admin-theme-task-page-style"
-            hidden={activeTask !== 'page-style'}
-            className="admin-branding-section"
-          >
-            {/* 1 ------------------------------------------------ site style */}
-            <Panel
-              title="Site style"
-              description="Six complete styles. Each one arrives set up and ready — you can publish it as it stands. Picking a style replaces every value you have not set yourself."
-            >
-              <div ref={siteStylePicker} className="flex flex-col gap-sm">
-                <SelectField
-                  label="Site style"
-                  value={form.preset}
-                  options={[
-                    { value: '', label: 'None — this deployment’s stored palette' },
-                    ...PRESET_IDS.map((id) => ({ value: id, label: presetCopy(id).label })),
-                  ]}
-                  onChange={(value) =>
-                    setForm((c) => ({
-                      ...c,
-                      preset: value,
-                      // A pick from another style's groups means nothing here,
-                      // and the server rejects it by name.
-                      optionPicks: value ? resolveOptionPicks({ preset: value }) : {},
-                    }))
-                  }
-                  error={fieldErrors.get('theme.preset')}
-                />
-                {copy ? (
-                  <p className="text-admin-sm text-admin-ink-secondary">
-                    {copy.summary}
-                    <span className="mt-3xs block text-admin-ink-data">
-                      Best for: {copy.bestFor}
-                    </span>
-                  </p>
-                ) : null}
               </div>
             </Panel>
 

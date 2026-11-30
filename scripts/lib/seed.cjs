@@ -184,8 +184,8 @@ function defaultPages() {
           ['text'], 1, [
             block('lede', 'text', 'One line thanking the organizations that support the event.'),
           ]),
-        section('footer', 'Footer links', 'Grouped links rendered in the page footer.',
-          ['link_group'], 12, [
+        section('footer', 'Footer links', 'Grouped links, text and images rendered in the page footer.',
+          ['link_group', 'richtext', 'image'], 12, [
             block('contact_link', 'link_group', 'How to reach the organizers.'),
           ]),
       ],

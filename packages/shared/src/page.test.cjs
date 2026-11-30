@@ -123,7 +123,7 @@ test('isPublicPage refuses anything that is not a page document', () => {
 test('only sections with dedicated Home renderers restrict block types', () => {
   const home = { id: 'home', systemPage: true };
   const all = ['text', 'cta', 'image', 'fact', 'stat', 'list_item', 'link_group', 'richtext'];
-  for (const [id, expected] of Object.entries({ hero: ['text', 'cta', 'image'], info: ['fact', 'stat', 'list_item'], sponsors: ['text'], footer: ['link_group'] })) {
+  for (const [id, expected] of Object.entries({ hero: ['text', 'cta', 'image'], info: ['fact', 'stat', 'list_item'], sponsors: ['text'], footer: ['link_group', 'richtext', 'image'] })) {
     const section = { id, allowedBlocks: [] };
     assert.deepEqual(builtInSectionBlockTypes(home, section), expected);
     assert.deepEqual(sectionBlockTypes(home, section, all), expected);

@@ -988,6 +988,27 @@ describe('Layout footer', () => {
       const unsafe = renderShell({}, { pageDoc: HOME_DOC });
       expect(footer(unsafe.container).querySelector(FOOTER_NAV)).toBeNull();
     });
+
+    // #1192: organizers add formatted text and images to the footer. Stored
+    // rich text is untrusted on read, so the footer sanitizes it again.
+    it('draws sanitized text and images from the footer section beside its links', async () => {
+      sectionBlocks = {
+        footer: [
+          { id: 'footer__credit', section: 'footer', field: 'credit', blockType: 'richtext', visible: true, order: 0,
+            value: '<p>Made with <strong>our funders</strong><img src="x" onerror="alert(1)"></p><script>alert(2)</script>' },
+          { id: 'footer__badge', section: 'footer', field: 'badge', blockType: 'image', visible: true, order: 1,
+            url: 'https://example.org/badge.png', alt: 'Funder badge' },
+          link('contact', 'About', 'Contact the organizers', 'mailto:help@example.org', 2),
+        ],
+      };
+      const { container } = renderShell({}, { pageDoc: HOME_DOC });
+      const site = footer(container);
+      expect(await within(site).findByText('our funders')).toBeInTheDocument();
+      expect(within(site).getByRole('img', { name: 'Funder badge' })).toHaveAttribute('src', expect.stringContaining('badge.png'));
+      expect(site.querySelector('script')).toBeNull();
+      expect(site.querySelector('[onerror]')).toBeNull();
+      expect(within(site.querySelector(FOOTER_NAV)).getByRole('link', { name: 'Contact the organizers' })).toBeInTheDocument();
+    });
   });
 
   it('renders no page list at all when no page is navigable', () => {
