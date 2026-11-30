@@ -232,9 +232,12 @@ export function denseSchedule(sessions, dayId) {
 
 export { syncProofStyles };
 
-// A page taller than this is cut off in a fitted frame rather than laying
-// out an unbounded document inside the admin.
-const FIT_HEIGHT_MAX = 20000;
+// A fitted frame stops growing here: about 125 phone screens, past any page
+// an organizer writes. The page surface's viewport height is off in a fitted
+// frame (pagePreview.css), so a page settles at its own height; the limit
+// only stops a stray viewport-sized element from growing the frame forever,
+// and the frame says so when it is reached.
+const FIT_HEIGHT_MAX = 100000;
 
 /**
  * One rendered frame, at one width, in one mode. The page editor's preview
