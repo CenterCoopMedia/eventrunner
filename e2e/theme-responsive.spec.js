@@ -453,8 +453,11 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   const populatedBrandColor = `#${[18, 52, 86]
     .map((channel) => channel.toString(16).padStart(2, '0'))
     .join('')}`;
+  // The brand colour sits in Page style, under the site style (#1192).
+  await page.getByRole('button', { name: 'Page style', exact: true }).click();
   await page.getByLabel('Main brand colour').fill(populatedBrandColor);
   await expect(page.getByLabel('Main brand colour picker')).toBeVisible();
+  await page.getByRole('button', { name: 'Identity', exact: true }).click();
   await page.getByRole('textbox', { name: 'Primary logo' }).fill(
     'branding/a-populated-logo-path-with-a-long-unbroken-file-name-for-phone-width.svg',
   );
