@@ -339,6 +339,31 @@ describe('Attendees', () => {
     expect(screen.getByRole('link', { name: 'Public Person' })).toBeVisible();
   });
 
+  it('hides a refused full directory during a deferred search until the public rows arrive (issue 1136)', () => {
+    renderPage();
+    const publicRow = { id: 'u2', displayName: 'Public Person' };
+    pushProfiles([{ id: 'u1', displayName: 'Hidden Person' }, publicRow]);
+    const input = screen.getByRole('searchbox', { name: 'Search the directory' });
+    fireEvent.change(input, { target: { value: 'Hidden' } });
+    expect(screen.getByRole('link', { name: 'Hidden Person' })).toBeVisible();
+
+    const [, onNext] = subscribeDirectoryMock.mock.calls.at(-1);
+    act(() => {
+      flushSync(() => fireEvent.change(input, { target: { value: 'Person' } }));
+      // The rules refuse the full directory while the new query is deferred.
+      flushSync(() => onNext(null));
+      expect(screen.queryByRole('link', { name: 'Hidden Person' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Public Person' })).toBeNull();
+      expect(screen.getByText('Loading the attendee directory…', { selector: '.loading-status__label' }))
+        .toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: 'Hidden Person' })).toBeNull();
+
+    pushProfiles([publicRow]);
+    expect(screen.queryByRole('link', { name: 'Hidden Person' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Public Person' })).toBeVisible();
+  });
+
   it('waits for a fresh snapshot when the directory is disabled and re-enabled', () => {
     const view = renderPage();
     pushProfiles([{ id: 'u1', displayName: 'Hidden Person' }]);
