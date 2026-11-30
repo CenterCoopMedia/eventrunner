@@ -111,11 +111,10 @@ test('storage rules deploy does not grant project IAM', () => {
 test('provision lets only the allowed origins read Storage media', () => {
   const cors = step("Let the site's origins read Storage media");
   assert.match(cors, /EVENT_ALLOWED_ORIGINS: \$\{\{ vars\.EVENT_ALLOWED_ORIGINS \}\}/);
-  // The site's own addresses come from the deploy values, as in
-  // functions/src/core/http.cjs eventAllowedOrigins (#1462).
+  // The functions' own origin list builds the rule (#1462).
   assert.match(cors, /EVENT_HOSTING_SITE: \$\{\{ vars\.EVENT_HOSTING_SITE \}\}/);
   assert.match(cors, /EVENT_PUBLIC_URL: \$\{\{ vars\.EVENT_PUBLIC_URL \}\}/);
-  assert.match(cors, /\.web\.app", "https:\/\/\\\(\$site\)\.firebaseapp\.com"/);
+  assert.match(cors, /require\("\.\/packages\/shared\/src\/config\/origins\.cjs"\)/);
   assert.match(cors, /method: \["GET", "HEAD"\]/);
   assert.match(cors, /gcloud storage buckets update "gs:\/\/\$EVENT_STORAGE_BUCKET" --cors-file=/);
   assert.doesNotMatch(cors, /"\*"/);

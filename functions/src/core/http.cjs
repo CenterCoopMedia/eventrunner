@@ -1,6 +1,7 @@
 'use strict';
 
 const { languageFromSearch } = require('shared/languageUrls');
+const { eventAllowedOrigins } = require('shared/config/origins');
 
 /** Use the same query parsing as the reader, including repeated parameters. */
 function requestedContentLanguage(req) {
@@ -13,45 +14,10 @@ function requestedContentLanguage(req) {
 /**
  * CORS handling for onRequest handlers (spec §1.3 core/).
  *
- * Exact origins only, no wildcard support on purpose.
+ * Exact origins only, no wildcard support on purpose. Handlers pass
+ * eventAllowedOrigins() (shared/config/origins): the event's own Hosting
+ * addresses, its public address and EVENT_ALLOWED_ORIGINS.
  */
-
-/** @param {string|undefined} raw @returns {string[]} */
-function parseAllowedOrigins(raw) {
-  if (typeof raw !== 'string') return [];
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-/** @param {string|undefined} raw @returns {string|null} */
-function originOf(raw) {
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The origins this event's functions answer. Firebase Hosting serves the
- * event on both of its site's default addresses and on EVENT_PUBLIC_URL, so
- * those come from the deploy values and cannot be left out of a hand-kept
- * list (#1462). EVENT_ALLOWED_ORIGINS (Tier A, spec §2.1) adds any other
- * address the event is served on, such as an earlier `*.eventrunner.org`
- * address after a move to a custom domain.
- *
- * @param {Record<string, string|undefined>} [env]
- * @returns {string[]}
- */
-function eventAllowedOrigins(env = process.env) {
-  const site = env.EVENT_HOSTING_SITE || env.EVENT_FIREBASE_PROJECT_ID;
-  const origins = site ? [`https://${site}.web.app`, `https://${site}.firebaseapp.com`] : [];
-  const publicOrigin = originOf(env.EVENT_PUBLIC_URL);
-  if (publicOrigin) origins.push(publicOrigin);
-  return [...new Set([...origins, ...parseAllowedOrigins(env.EVENT_ALLOWED_ORIGINS)])];
-}
 
 /**
  * Apply CORS headers and answer preflights.

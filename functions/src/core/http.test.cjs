@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { applyCors, eventAllowedOrigins } = require('./http.cjs');
+const { applyCors } = require('./http.cjs');
 
 function fakeRes() {
   return {
@@ -15,28 +15,6 @@ function fakeRes() {
     send(body) { this.sent = body; return this; },
   };
 }
-
-test('eventAllowedOrigins adds the hosting site and public address to the extras', () => {
-  assert.deepEqual(
-    eventAllowedOrigins({
-      EVENT_HOSTING_SITE: 'er-demo',
-      EVENT_FIREBASE_PROJECT_ID: 'er-project',
-      EVENT_PUBLIC_URL: 'https://demo.example.org/2026/',
-      EVENT_ALLOWED_ORIGINS: ' https://old.eventrunner.org ,https://demo.example.org,, ',
-    }),
-    [
-      'https://er-demo.web.app',
-      'https://er-demo.firebaseapp.com',
-      'https://demo.example.org',
-      'https://old.eventrunner.org',
-    ],
-  );
-  assert.deepEqual(
-    eventAllowedOrigins({ EVENT_FIREBASE_PROJECT_ID: 'er-project', EVENT_PUBLIC_URL: 'not a url' }),
-    ['https://er-project.web.app', 'https://er-project.firebaseapp.com'],
-  );
-  assert.deepEqual(eventAllowedOrigins({}), []);
-});
 
 test('allowed origin gets CORS headers', () => {
   const res = fakeRes();
