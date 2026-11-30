@@ -232,11 +232,21 @@ export function denseSchedule(sessions, dayId) {
 
 export { syncProofStyles };
 
-/** One rendered frame, at one width, in one mode. */
-function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title }) {
+// A page taller than this is cut off in a fitted frame rather than laying
+// out an unbounded document inside the admin.
+const FIT_HEIGHT_MAX = 20000;
+
+/**
+ * One rendered frame, at one width, in one mode. The page editor's preview
+ * (#1451) uses it too, with `fitHeight`: the frame grows to the page's own
+ * height, up to FIT_HEIGHT_MAX, so a reader scrolls the whole page instead
+ * of the first screen of it.
+ */
+export function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title, fitHeight = false }) {
   const iframeRef = useRef(null);
   const previewRootRef = useRef(null);
   const [host, setHost] = useState(null);
+  const [pageHeight, setPageHeight] = useState(null);
 
   const prepare = useCallback(() => {
     const iframe = iframeRef.current;
@@ -269,6 +279,16 @@ function PreviewFrame({ path, scopeId, onReady, width, height, scale, identifica
   useLayoutEffect(() => {
     if (proofHead) return syncProofStyles(document.head, proofHead);
   }, [proofHead]);
+
+  useLayoutEffect(() => {
+    if (!fitHeight || !host?.view.ResizeObserver) return undefined;
+    const measure = () => setPageHeight(host.body.scrollHeight);
+    measure();
+    const observer = new host.view.ResizeObserver(measure);
+    observer.observe(host.body);
+    return () => observer.disconnect();
+  }, [fitHeight, host]);
+  const frameHeight = fitHeight && pageHeight ? Math.min(Math.max(height, pageHeight), FIT_HEIGHT_MAX) : height;
 
   const page = host
     ? createPortal(
@@ -306,14 +326,14 @@ function PreviewFrame({ path, scopeId, onReady, width, height, scale, identifica
           390px page. */}
       <div
         className="overflow-auto rounded-admin border-admin-hairline border-admin-rule-control"
-        style={{ height: `${Math.round(height * scale)}px` }}
+        style={{ height: `${Math.round(frameHeight * scale)}px` }}
       >
         <div
           aria-hidden="true"
           style={{
             position: 'relative',
             width: `${Math.round(width * scale)}px`,
-            height: `${Math.round(height * scale)}px`,
+            height: `${Math.round(frameHeight * scale)}px`,
           }}
         >
           <iframe
@@ -321,7 +341,7 @@ function PreviewFrame({ path, scopeId, onReady, width, height, scale, identifica
             srcDoc={PREVIEW_DOCUMENT}
             title={title}
             width={width}
-            height={height}
+            height={frameHeight}
             tabIndex={-1}
             inert=""
             sandbox="allow-same-origin"
@@ -331,7 +351,7 @@ function PreviewFrame({ path, scopeId, onReady, width, height, scale, identifica
               inset: 0,
               display: 'block',
               width: `${width}px`,
-              height: `${height}px`,
+              height: `${frameHeight}px`,
               border: 0,
               transform: scale === 1 ? undefined : `scale(${scale})`,
               transformOrigin: 'top left',
@@ -351,7 +371,7 @@ function PreviewFrame({ path, scopeId, onReady, width, height, scale, identifica
 }
 
 /** A short set of pressed choices. The selected one is not a publish button. */
-function ControlGroup({ label, options, value, onChange }) {
+export function ControlGroup({ label, options, value, onChange }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2xs">
       {options.map((option) => (

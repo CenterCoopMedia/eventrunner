@@ -35,6 +35,8 @@ import { useAdminContent } from '../useAdminContent.js';
 import { useAdminPages } from '../useAdminPages.js';
 import SectionBlocks from '../components/SectionBlocks.jsx';
 import SectionLayoutChoice from '../components/SectionLayoutChoice.jsx';
+import PagePreviewDialog from '../components/PagePreviewDialog.jsx';
+import { pagePreviewContent } from '../pagePreviewContent.js';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
 import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentContext.jsx';
 import { readAdminPage, subscribeAdminCollection } from '../adminSource.js';
@@ -307,6 +309,19 @@ function PageEditor({ mode }) {
   const previewContent = useMemo(
     () => (contentContext ? { ...contentContext, timeline: publishedTimeline } : null),
     [contentContext, publishedTimeline],
+  );
+  // The whole-page preview (#1451): this form as it stands, unsaved, with
+  // each block's newest saved draft. It opens only at an address the page
+  // could save under.
+  const [pagePreviewOpen, setPagePreviewOpen] = useState(false);
+  const pagePreviewButtonRef = useRef(null);
+  const canPreviewPage = Boolean(previewContent) && contentReady && !isNavigationLink(page)
+    && !addressError(address, page.systemPage);
+  const pagePreview = useMemo(
+    () => (pagePreviewOpen && canPreviewPage
+      ? pagePreviewContent(previewContent, { page, path: address, contentRows })
+      : null),
+    [pagePreviewOpen, canPreviewPage, previewContent, page, address, contentRows],
   );
   // The pages a link can lead to once this page is published: the
   // published pages, with this page as it is being edited in place of its
@@ -788,6 +803,17 @@ function PageEditor({ mode }) {
             <Link to=".." relative="path" className={linkButtonClass}>
               Back to pages
             </Link>
+            {!isNavigationLink(page) ? (
+              <button
+                ref={pagePreviewButtonRef}
+                type="button"
+                className={secondaryButtonClass}
+                disabled={!canPreviewPage}
+                onClick={() => setPagePreviewOpen(true)}
+              >
+                Preview
+              </button>
+            ) : null}
             <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null || Boolean(localDraft.recovery) || revisionConflict} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the page draft…">Save draft</BusyLabel>
             </button>
@@ -804,6 +830,15 @@ function PageEditor({ mode }) {
         }
       />
 
+      {pagePreview ? (
+        <PagePreviewDialog
+          content={pagePreview}
+          path={address}
+          label={page.label}
+          onClose={() => setPagePreviewOpen(false)}
+          returnFocusRef={pagePreviewButtonRef}
+        />
+      ) : null}
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} /> : null}
       {revisionConflict ? (
