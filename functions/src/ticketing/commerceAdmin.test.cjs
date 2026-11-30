@@ -511,6 +511,13 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
   const renamed = await call(handler, { ...body, rows: [{ row: 3, ticketTypeId: 'speaker', attendee: { ...guest('Two'), firstName: 'Renamed' } }] }, 'operator');
   assert.deepEqual(renamed.body.results.map(({ status: result, orderId }) => [result, orderId]), [['existing', first.body.results[1].orderId]]);
   assert.equal(await sold(), before + 4);
+
+  // A storage fault may follow a commit that landed: the row's outcome is unknown, not "not issued".
+  const runTransaction = db.runTransaction.bind(db);
+  db.runTransaction = async () => { throw new Error('deadline exceeded'); };
+  const faulted = await call(handler, { ...body, rows: [{ row: 7, ticketTypeId: 'general', attendee: guest('Seven') }] }, 'operator');
+  db.runTransaction = runTransaction;
+  assert.deepEqual(faulted.body.results.map(({ row, status: result }) => [row, result]), [[7, 'unknown']]);
 });
 
 // An order whose checkout outcome is unknown sits in 'exception' with its

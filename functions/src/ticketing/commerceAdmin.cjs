@@ -500,7 +500,9 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
     } catch (error) {
       const known = ORGANIZER_ERRORS.has(error) || (Number.isInteger(error.status) && error.status >= 400 && error.status < 500);
       if (!known) log.error('complimentary CSV row failed', { code: error?.code || 'internal' });
-      results.push({ row, status: 'failed', message: known ? error.message : 'Ticketing could not issue this row. Upload the same file again to retry.' });
+      // An unrecognized error can follow a commit that landed, so its outcome is unknown.
+      results.push(known ? { row, status: 'failed', message: error.message }
+        : { row, status: 'unknown', message: 'Ticketing could not confirm this row. Upload the same file again to learn its outcome.' });
     }
   }
   return { results };
