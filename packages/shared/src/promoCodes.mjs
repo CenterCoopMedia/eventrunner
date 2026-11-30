@@ -7,5 +7,6 @@ export const {
   normalizePromoCode,
   validatePromoCode,
   discountedUnitAmount,
+  promoCodeState,
   applyPromoCode,
 } = promoCodes;

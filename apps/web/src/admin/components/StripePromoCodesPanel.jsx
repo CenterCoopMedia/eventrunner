@@ -4,6 +4,7 @@ import { plannerMessage } from '../plannerErrors.js';
 // used code cannot be deleted: its orders name it, so it is made inactive.
 import AdminIconControl from './AdminIconControl.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { promoCodeState } from 'shared/promoCodes';
 import { formatTicketMoney, formatTicketTime } from '../../lib/ticketingDetails.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { DestructiveConfirm, Notice, Panel, secondaryButtonClass } from './formControls.jsx';
@@ -20,6 +21,20 @@ function ticketsText(code, catalog) {
   if (!code.ticketTypeIds?.length) return 'All paid tickets';
   const names = new Map((catalog?.ticketTypes || []).map((type) => [type.id, type.name]));
   return code.ticketTypeIds.map((id) => names.get(id) || 'Unavailable ticket type').join(', ');
+}
+
+// The same state checkout uses: a code before its start or after its end is
+// refused, so it is not shown as active.
+const STATE_BADGES = Object.freeze({
+  active: { tone: 'ok', label: 'Active' },
+  scheduled: { tone: 'info', label: 'Scheduled' },
+  ended: { tone: 'neutral', label: 'Ended' },
+  inactive: { tone: 'caution', label: 'Inactive' },
+});
+
+function StateBadge({ code }) {
+  const { tone, label } = STATE_BADGES[promoCodeState(code)];
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
 function windowText(code, timezone) {
@@ -90,7 +105,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
                 <div className="min-w-0 space-y-2xs">
                   <p className="flex flex-wrap items-center gap-xs">
                     <span className="font-admin-data text-admin-base font-bold text-admin-ink">{code.code}</span>
-                    <StatusBadge tone={code.active ? 'ok' : 'caution'}>{code.active ? 'Active' : 'Inactive'}</StatusBadge>
+                    <StateBadge code={code} />
                   </p>
                   <p className="text-admin-sm text-admin-ink">{discountText(code, currency)}</p>
                   <p className="text-admin-sm text-admin-ink-secondary">{ticketsText(code, catalog)}</p>

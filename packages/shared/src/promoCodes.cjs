@@ -77,15 +77,24 @@ function discountedUnitAmount(promo, unitAmount) {
 }
 
 /**
+ * Where a code stands at `at`: 'inactive', 'scheduled' (before its start),
+ * 'ended' (at or after its end) or 'active'. Checkout accepts only 'active';
+ * the admin list shows the same state, so an organizer sees why a test fails.
+ */
+function promoCodeState(promo, at = new Date()) {
+  if (!promo || promo.active !== true) return 'inactive';
+  if (isSalesWindowOpen({ salesStartAt: promo.startsAt, salesEndAt: promo.endsAt }, at)) return 'active';
+  const ms = at instanceof Date ? at.getTime() : Date.parse(at);
+  return promo.startsAt && Date.parse(promo.startsAt) > ms ? 'scheduled' : 'ended';
+}
+
+/**
  * Apply a stored code to priced lines ({ ticketTypeId, quantity, unitAmount,
  * lineAmount, ... }). Free types are never discounted. Limits count
  * discounted tickets, and `used` holds the ones already held or sold.
  */
 function applyPromoCode({ promo, lines, at }) {
-  if (!promo || promo.active !== true
-      || !isSalesWindowOpen({ salesStartAt: promo.startsAt, salesEndAt: promo.endsAt }, at)) {
-    return { ok: false, ...PROMO_ERRORS.invalid };
-  }
+  if (promoCodeState(promo, at) !== 'active') return { ok: false, ...PROMO_ERRORS.invalid };
   const eligible = (item) => item.unitAmount > 0
     && (!promo.ticketTypeIds?.length || promo.ticketTypeIds.includes(item.ticketTypeId));
   const discountedSeats = lines.filter(eligible).reduce((sum, item) => sum + item.quantity, 0);
@@ -109,5 +118,5 @@ function applyPromoCode({ promo, lines, at }) {
 
 module.exports = {
   PROMO_ERRORS, PROMO_KINDS: KINDS, MAX_PROMO_USES: MAX_USES,
-  normalizePromoCode, validatePromoCode, discountedUnitAmount, applyPromoCode,
+  normalizePromoCode, validatePromoCode, discountedUnitAmount, promoCodeState, applyPromoCode,
 };
