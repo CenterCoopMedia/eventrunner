@@ -237,6 +237,12 @@ export { syncProofStyles };
 // frame (pagePreview.css), so a page settles at its own height; the limit
 // only stops a stray viewport-sized element from growing the frame forever,
 // and the frame says so when it is reached.
+//
+// Review decision (#1451, coordinator-approved, Nov. 30, 2026): content
+// past this limit is not made reachable. No real page reaches 100,000px,
+// the note shows if one does, and reaching it would need either a frame
+// that grows without bound or a non-inert, scrollable copy of the site
+// inside the admin.
 const FIT_HEIGHT_MAX = 100000;
 
 /**
