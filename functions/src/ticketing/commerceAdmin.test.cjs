@@ -92,8 +92,17 @@ test('a promo redemption report counts completed tickets by historical type and 
   ]));
   const db = dbFor({ ...holds,
     'ticket_orders/elsewhere': { ...discounted, stripeAccountId: 'acct_other' },
-    'ticket_orders/order-1': { ...discounted, checkoutUrl: 'private-attempt-fixture' },
-    'ticket_orders/order-2': { ...discounted, purchaserEmail: 'second@example.org', refundStatus: 'full', status: 'refunded' },
+    'ticket_orders/order-1': { ...discounted, checkoutUrl: 'private-attempt-fixture', purchaserUid: 'buyer-1',
+      seats: [{ externalId: 'order-1_0_0', email: 'BUYER@example.org', answers: { organization: ' Gazette ' } }] },
+    'ticket_orders/order-2': { ...discounted, purchaserEmail: 'second@example.org', refundStatus: 'full', status: 'refunded', purchaserUid: 'buyer-2',
+      seats: [{ externalId: 'order-2_0_0', email: 'second@example.org' }, { externalId: 'order-2_0_1', email: 'second@example.org', answers: { organization: 'Gazette' } }] },
+    'ticket_orders/order-4': { ...discounted, purchaserEmail: 'third@example.org', purchaserUid: 'buyer-3', seats: [
+      { externalId: 'order-4_0_0', email: 'third@example.org', answers: { organization: 'Gazette' } },
+      { externalId: 'order-4_0_1', email: 'third@example.org', answers: { organization: 'Ledger' } },
+    ] },
+    'ticket_answers/order-2_0_0': { answers: {} },
+    'users/buyer-1': { organization: 'Profile News' },
+    'users/buyer-2': { organization: 'Ledger' },
     'ticket_orders/order-3': { ...discounted, promo: { code: 'PRESS', discountedSeats: 2 } },
   });
   const handler = admin(db);
@@ -106,9 +115,15 @@ test('a promo redemption report counts completed tickets by historical type and 
   const type = { id: 'general', name: 'Original pass', quantity: 2 };
   assert.equal(second.headers['Cache-Control'], 'private, no-store');
   assert.deepEqual(second.body, { redemptions: [
-    { orderId: 'order-1', purchaserEmail: 'buyer@example.org', count: 2, types: [type] },
-    { orderId: 'order-2', purchaserEmail: 'second@example.org', count: 2, types: [type] },
+    { orderId: 'order-1', purchaserEmail: 'buyer@example.org', purchaserOrganization: 'Gazette', count: 2, types: [type] },
+    { orderId: 'order-2', purchaserEmail: 'second@example.org', purchaserOrganization: 'Ledger', count: 2, types: [type] },
+    { orderId: 'order-4', purchaserEmail: 'third@example.org', purchaserOrganization: '', count: 2, types: [type] },
   ], nextCursor: null });
+  // After the buyer claims their seat, the answer lives in ticket_answers.
+  await db.collection('ticket_orders').doc('order-1').set({ ...discounted, purchaserUid: 'buyer-1', seats: [{ externalId: 'order-1_0_0', email: 'buyer@example.org' }] });
+  await db.collection('ticket_answers').doc('order-1_0_0').set({ answers: { organization: 'Claimed Press' } });
+  const claimed = await call(handler, { ...body, cursor: first.body.nextCursor });
+  assert.equal(claimed.body.redemptions[0].purchaserOrganization, 'Claimed Press');
 });
 
 test('order reads redact attempt/session credentials and isolate account/event/mode', async () => {

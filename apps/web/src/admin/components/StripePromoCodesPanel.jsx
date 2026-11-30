@@ -38,7 +38,7 @@ function editable(code) {
 /**
  * @param {{ call: (name: string, body: object) => Promise<any>, catalog: object, timezone: string }} props
  */
-export default function StripePromoCodesPanel({ call, catalog, timezone }) {
+export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenOrder }) {
   const [codes, setCodes] = useState(null);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -108,7 +108,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone }) {
                     />
                   ) : null}
                 </div>
-                <StripePromoRedemptions call={call} code={code.code} />
+                <StripePromoRedemptions call={call} code={code.code} onOpenOrder={onOpenOrder} />
               </li>
             ))}
           </ul>

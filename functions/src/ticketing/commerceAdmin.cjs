@@ -258,6 +258,25 @@ async function listCommerce({ db, provider, body, kind }) {
   return { [kind]: rows, nextCursor: snap.docs.length > examined ? last : null };
 }
 
+// The buyer's organization: the checkout answer of the seats with the buyer's
+// email (on the order until claimed, then in ticket_answers) when every one of
+// them gives the same answer, else the organization on the buyer's account.
+// Seats can share an email, and a blank answer may be the buyer's own.
+async function buyerOrganization(db, order) {
+  const email = String(order.purchaserEmail || '').toLowerCase();
+  const seats = (order.seats || []).filter((entry) => String(entry?.email || '').toLowerCase() === email);
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  const given = new Set();
+  for (const seat of seats) {
+    const answers = safeDocId(seat.externalId) ? await db.collection('ticket_answers').doc(seat.externalId).get() : null;
+    given.add(text(seat.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : ''));
+  }
+  if (given.size === 1 && !given.has('')) return [...given][0];
+  if (!safeDocId(order.purchaserUid)) return '';
+  const profile = await db.collection('users').doc(order.purchaserUid).get();
+  return text(profile.exists ? profile.data().organization : '');
+}
+
 async function listPromoRedemptions({ db, provider, body }) {
   const code = normalizePromoCode(body.code);
   if (!code) fail(400, 'bad-request', 'Choose a promo code.');
@@ -278,7 +297,7 @@ async function listPromoRedemptions({ db, provider, body }) {
     if (!count || count !== order.promo.discountedSeats) {
       fail(409, 'promo-report-incomplete', 'A completed order is missing its promo ticket breakdown.');
     }
-    redemptions.push({ orderId: doc.id, purchaserEmail: order.purchaserEmail || '', count, types });
+    redemptions.push({ orderId: doc.id, purchaserEmail: order.purchaserEmail || '', purchaserOrganization: await buyerOrganization(db, order), count, types });
   }
   return { redemptions, nextCursor: snapshot.docs.length > docs.length ? docs.at(-1).id : null };
 }

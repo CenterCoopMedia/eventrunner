@@ -10,13 +10,13 @@ function cell(value) {
 }
 
 function exportRedemptions(code, rows) {
-  const heading = ['Code', 'Order', 'Buyer email', 'Ticket type ID', 'Ticket type', 'Redeemed tickets'];
-  const lines = rows.flatMap((row) => row.types.map((type) => [code, row.orderId, row.purchaserEmail, type.id, type.name, type.quantity]));
+  const heading = ['Code', 'Order', 'Buyer email', 'Buyer organization', 'Ticket type ID', 'Ticket type', 'Redeemed tickets'];
+  const lines = rows.flatMap((row) => row.types.map((type) => [code, row.orderId, row.purchaserEmail, row.purchaserOrganization, type.id, type.name, type.quantity]));
   const csv = [heading, ...lines].map((line) => line.map(cell).join(',')).join('\r\n');
   saveTextFile(`promo-${code.toLowerCase()}-redemptions.csv`, `${csv}\r\n`);
 }
 
-export default function StripePromoRedemptions({ call, code }) {
+export default function StripePromoRedemptions({ call, code, onOpenOrder }) {
   const [visible, setVisible] = useState(false);
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
@@ -56,8 +56,9 @@ export default function StripePromoRedemptions({ call, code }) {
         <p role="status">{total} redeemed {total === 1 ? 'ticket' : 'tickets'}{report.nextCursor ? ' loaded so far' : ''}.</p>
         {report.rows.length ? <ul className="space-y-sm">
           {report.rows.map((row) => <li key={row.orderId} className="wrap-anywhere">
-            <p>{row.purchaserEmail || 'Buyer email unavailable'}</p>
+            <p>{row.purchaserEmail || 'Buyer email unavailable'}{row.purchaserOrganization ? ` — ${row.purchaserOrganization}` : ''}</p>
             <p className="text-admin-sm text-admin-ink-secondary">{row.types.map((type) => `${type.quantity} × ${type.name}`).join(', ')}</p>
+            <button type="button" className={secondaryButtonClass} onClick={() => onOpenOrder(row.orderId)}>Open order {row.orderId}</button>
           </li>)}
         </ul> : null}
         <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => {

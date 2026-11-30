@@ -35,23 +35,26 @@ function setup(codes = [EARLY, PRESS], redemptions) {
     }
     throw new Error(`Unexpected action: ${body.action}`);
   });
-  render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" />);
-  return { call };
+  const onOpenOrder = vi.fn();
+  render(<StripePromoCodesPanel call={call} catalog={CATALOG} timezone="America/New_York" onOpenOrder={onOpenOrder} />);
+  return { call, onOpenOrder };
 }
 
 describe('promo codes panel', () => {
-  it('shows buyer and redeemed ticket types, and exports the entire code report after paging', async () => {
+  it('shows buyer, organization and redeemed ticket types, opens an order, and exports the entire code report after paging', async () => {
     vi.mocked(saveTextFile).mockClear();
-    const { call } = setup([EARLY], ({ cursor }) => cursor ? {
+    const { call, onOpenOrder } = setup([EARLY], ({ cursor }) => cursor ? {
       redemptions: [{ orderId: 'order-2', purchaserEmail: 'two@example.org', count: 1, types: [{ id: 'student', name: 'Student', quantity: 1 }] }],
       nextCursor: null,
     } : {
-      redemptions: [{ orderId: 'order-1', purchaserEmail: 'one@example.org', count: 2, types: [{ id: 'general', name: '=Historical "pass"', quantity: 2 }] }],
+      redemptions: [{ orderId: 'order-1', purchaserEmail: 'one@example.org', purchaserOrganization: 'Gazette', count: 2, types: [{ id: 'general', name: '=Historical "pass"', quantity: 2 }] }],
       nextCursor: 'order-1',
     });
     fireEvent.click(await screen.findByRole('button', { name: 'View redemptions for EARLY' }));
     await screen.findByText('2 redeemed tickets loaded so far.');
-    expect(screen.getByText('one@example.org')).toBeInTheDocument();
+    expect(screen.getByText('one@example.org — Gazette')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open order order-1' }));
+    expect(onOpenOrder).toHaveBeenCalledExactlyOnceWith('order-1');
     expect(screen.getByText('2 × =Historical "pass"')).toBeInTheDocument();
     expect(saveTextFile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Download redemptions CSV' }));
@@ -59,9 +62,9 @@ describe('promo codes panel', () => {
     expect(screen.getByText('1 × Student')).toBeInTheDocument();
     expect(call).toHaveBeenLastCalledWith('ticketingCommerceAdmin', { action: 'promoRedemptions', code: 'EARLY', cursor: 'order-1' });
     expect(saveTextFile).toHaveBeenCalledExactlyOnceWith('promo-early-redemptions.csv',
-      '"Code","Order","Buyer email","Ticket type ID","Ticket type","Redeemed tickets"\r\n'
-      + '"EARLY","order-1","one@example.org","general","\'=Historical ""pass""","2"\r\n'
-      + '"EARLY","order-2","two@example.org","student","Student","1"\r\n');
+      '"Code","Order","Buyer email","Buyer organization","Ticket type ID","Ticket type","Redeemed tickets"\r\n'
+      + '"EARLY","order-1","one@example.org","Gazette","general","\'=Historical ""pass""","2"\r\n'
+      + '"EARLY","order-2","two@example.org","","student","Student","1"\r\n');
   });
 
   it('lists each code with its discount, its tickets, its uses and its end on the event clock', async () => {
