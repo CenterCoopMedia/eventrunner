@@ -76,7 +76,9 @@ function gcloudAuthClient(account) {
   const { OAuth2Client } = require(require.resolve('google-auth-library', { paths: [firestoreEntry] }));
   const args = ['auth', 'print-access-token'];
   if (account !== 'active') args.push(`--impersonate-service-account=${account}`);
-  const client = new OAuth2Client();
+  // Reuse a token until one minute before its four-minute life ends; the
+  // default five-minute threshold would call gcloud on every request.
+  const client = new OAuth2Client({ eagerRefreshThresholdMillis: 60 * 1000 });
   client.refreshHandler = async () => ({
     access_token: execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
     expiry_date: Date.now() + 4 * 60 * 1000,
