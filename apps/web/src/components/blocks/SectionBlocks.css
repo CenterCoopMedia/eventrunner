@@ -27,9 +27,10 @@
     grid-column: 1 / -1;
   }
 }
-/* A run of stats, links or sponsor packages (column > run wrapper > grid)
-   keeps its own grid, sized by its column rather than by the screen: one track in a narrow column, two
-   once the column is 30rem wide. */
+/* A run of stats or links (column > run wrapper > grid) keeps its own
+   grid, sized by its column rather than by the screen: one track in a
+   narrow column, two once the column is 30rem wide. Sponsor packages size
+   their own grid by their width everywhere (index.css .sponsor-packages). */
 .section-blocks--columns > * {
   container-type: inline-size;
 }

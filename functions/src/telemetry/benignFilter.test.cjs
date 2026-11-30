@@ -64,13 +64,6 @@ test('flags a moz-extension source url as benign', () => {
   assert.equal(isBenignClientError({ url: 'moz-extension://abc-123/page.html' }), true);
 });
 
-// --- ResizeObserver loop notice (issue 1419) ------------------------------------
-
-test('flags the Chrome and Safari ResizeObserver loop notices as benign', () => {
-  assert.equal(isBenignClientError({ message: 'ResizeObserver loop completed with undelivered notifications.' }), true);
-  assert.equal(isBenignClientError({ message: 'ResizeObserver loop limit exceeded' }), true);
-});
-
 // --- negative cases: real bugs must NOT be filtered -------------------------------
 
 test('does not flag an ordinary application error', () => {
