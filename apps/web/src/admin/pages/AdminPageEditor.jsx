@@ -377,9 +377,11 @@ function PageEditor({ mode }) {
   const longReadSectionId = longReadSection(page);
   const firstShownSectionId = firstShownSection(page);
   // ContentPage hides a heading that repeats the page title, after the
-  // reader's language is applied to both.
+  // reader's language is applied to both. Any page hides the heading of a
+  // section whose label the organizer hid (issue #1461).
   const shownPage = inPublicLanguage(page, 'page');
   const headingHidden = (section) => {
+    if (section.hideLabel === true) return true;
     const shown = inPublicLanguage(section, 'section') ?? section;
     return !page.systemPage && (shown.label === shownPage?.label
       || shown.label === pageHeading(shownPage)
