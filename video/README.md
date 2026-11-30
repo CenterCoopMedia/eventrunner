@@ -63,7 +63,7 @@ In terminal one, from the repository root:
 
 ```sh
 source video/local-env.sh
-npx firebase emulators:start --only firestore,storage,auth,functions --project demo-run-of-show
+npm run firebase -- emulators:start --only firestore,storage,auth,functions --project demo-run-of-show
 ```
 
 In terminal two:

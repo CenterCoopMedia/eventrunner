@@ -129,7 +129,7 @@ EVENT_FIREBASE_PROJECT_ID=demo-run-of-show \
 EVENT_EMAIL_PROVIDER=console \
 EVENT_ALLOWED_ORIGINS=http://127.0.0.1:5173 \
 FUNCTIONS_EMULATOR=true \
-npx firebase emulators:start --only functions,firestore,auth,storage --project demo-run-of-show
+npm run firebase -- emulators:start --only functions,firestore,auth,storage --project demo-run-of-show
 
 # 2. In another shell, run Vite against them.
 cd apps/web

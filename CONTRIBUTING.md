@@ -53,7 +53,7 @@ npm test
 npm run test:rules   # needs Java 21+ for the Firebase emulators
 ```
 
-The Firebase CLI is `firebase-tools` 15, a root devDependency, so `npx firebase` runs the pinned version. Version 15 does not start the emulators on Java below 21. It is held at `~15.22.4`. Later 15.x releases send emulator calls to `127.0.0.1` through `HTTPS_PROXY` and ignore `NO_PROXY`. Do not raise the range until a release fixes that; `scripts/ci/audit-exceptions.json` has the detail.
+The Firebase CLI is `firebase-tools` 15, a root devDependency, so `npx firebase` runs the pinned version. Version 15 does not start the emulators on Java below 21. It is held at `~15.22.4`. Later 15.x releases send emulator calls to `127.0.0.1` through `HTTPS_PROXY` and ignore `NO_PROXY`. Do not raise the range until a release fixes that; `scripts/ci/audit-exceptions.json` has the detail. Start the emulators with `npm run firebase -- emulators:…`, which runs the same CLI with Firestore emulator v1.22.0: the v1.21.0 that 15.22.4 ships fails racing transactions at random (#1435). `scripts/dev/firebase.cjs` pins that jar until #1436 closes.
 
 No `.env` and no cloud credentials are required for any of these — `test:rules` starts local Firestore and Storage emulators against a `demo-*` project id.
 

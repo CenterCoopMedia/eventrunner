@@ -46,7 +46,7 @@ export EVENT_PUBLIC_URL="$E2E_APP_URL"
 export EVENT_ALLOWED_ORIGINS="$E2E_APP_URL"
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
 export FUNCTIONS_EMULATOR=true
-npx firebase emulators:exec \
+npm run firebase -- emulators:exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
   "npx playwright test${PLAYWRIGHT_SHARD:+ --shard=$PLAYWRIGHT_SHARD}" 2>&1 | tee "$LOG"
