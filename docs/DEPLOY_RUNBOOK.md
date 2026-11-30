@@ -1768,6 +1768,45 @@ suffix, while retries and cleanup use the recorded project id.
 
 Each step reads and checks its result. Retry a failed purge with the same id.
 The script does not turn off Firestore delete protection or Storage retention.
+
+**Firestore delete protection.** New and retried client databases turn on
+delete protection. Every purge (`purge-now`, the daily schedule, and a retried
+purge) reads the default database first and stops with
+`database: turn off database delete protection before purge` before it writes
+a deletion record or removes anything. A scheduled run fails that application,
+keeps it archived, and continues with the other expired archives; it fails
+again each day until protection is off. Turn protection off only when the
+purge is approved:
+
+1. Read the project from the application's private build record
+   (`console_builds/{applicationId}.resources.projectId`). Confirm the project
+   before you change it:
+
+   ```sh
+   gcloud projects describe <project-id> --format='value(lifecycleState,labels.eventrunner-request,parent.id)'
+   gcloud firestore databases describe --project=<project-id> --database='(default)' --format='value(name,deleteProtectionState)'
+   ```
+
+   The project must be `ACTIVE`, carry the application's `eventrunner-request`
+   label, and sit in the folder recorded in `resources.gcpFolder`. The database must show
+   `DELETE_PROTECTION_ENABLED`. Stop on any other result.
+2. Turn protection off with an account that has
+   `datastore.databases.update` on that project (the provisioner's Owner
+   grant from section 12.1 includes it):
+
+   ```sh
+   gcloud firestore databases update --project=<project-id> --database='(default)' --no-delete-protection
+   ```
+
+3. Read it back. The second command must print `DELETE_PROTECTION_DISABLED`:
+
+   ```sh
+   gcloud firestore databases describe --project=<project-id> --database='(default)' --format='value(deleteProtectionState)'
+   ```
+
+4. Run the purge as above, or wait for the next scheduled run. If you stop
+   the purge, turn protection on again with `--delete-protection` and read it
+   back.
 `verify` prints a read-only JSON report for an application or tombstone. Purge
 runs it at the end and fails for resources still present or reads it cannot
 complete. When the project is `DELETE_REQUESTED` or absent, Hosting, buckets,
