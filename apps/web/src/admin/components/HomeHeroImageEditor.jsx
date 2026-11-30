@@ -133,6 +133,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
           folder="cms-images"
           value={values.url}
           onChange={(value) => change('url', value)}
+          onSelectionChange={(value, libraryAlt) => {
+            change('url', value);
+            if (libraryAlt) change('alt', libraryAlt);
+          }}
           hint={branding ? 'The picture at the top of your home page.' : null}
           error={fieldErrors.get('url')}
         />

@@ -16,6 +16,12 @@
 // (`branding/logo.svg`) or served from the bundle have no media_assets row
 // to click, and a picker that could not express them would be a downgrade
 // from the plain field it replaces.
+//
+// ALT TEXT FOLLOWS THE LIBRARY. Choosing a different library image calls
+// onSelectionChange(path, libraryAlt) with the alt text saved on that asset
+// ('' when it has none). A form with an alt field fills it from libraryAlt
+// when it is not empty, so staff do not type a description the library
+// already has. A typed path or a cleared slot passes ''.
 import { useId, useRef, useState } from 'react';
 import HelpTooltip from '../HelpTooltip.jsx';
 import {
@@ -52,13 +58,15 @@ export default function ImagePicker({
   label,
   value,
   onChange,
-  onSelectionChange = onChange,
+  onSelectionChange,
   folder = 'cms-images',
   hint = null,
   help,
   error = null,
 }) {
   const id = useId();
+  // Without onSelectionChange a pick is an ordinary change of the path.
+  const select = onSelectionChange ?? ((path) => onChange(path));
   const src = slotSrc(folder, value);
   const identity = `${value ?? ''}\0${src ?? ''}`;
   const generation = useRef(0);
@@ -176,7 +184,7 @@ export default function ImagePicker({
               Choose or upload…
             </button>
             {value ? (
-              <AdminIconControl label={`Remove ${label.toLowerCase()}`} icon="remove" className={secondaryButtonClass} onClick={() => onSelectionChange('')} />
+              <AdminIconControl label={`Remove ${label.toLowerCase()}`} icon="remove" className={secondaryButtonClass} onClick={() => select('', '')} />
             ) : null}
           </div>
         </div>
@@ -203,7 +211,8 @@ export default function ImagePicker({
             folder={folder}
             selectedPath={value || null}
             onSelect={(asset) => {
-              onSelectionChange(asset ? asset.path : '');
+              const libraryAlt = asset && asset.path !== value && typeof asset.alt === 'string' ? asset.alt.trim() : '';
+              select(asset ? asset.path : '', libraryAlt);
               if (asset) setBrowsing(false);
             }}
           />

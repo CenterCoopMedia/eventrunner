@@ -245,6 +245,10 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                   folder="cms-images"
                   value={value}
                   onChange={(next) => onChange(field.id, next)}
+                  onSelectionChange={(next, libraryAlt) => {
+                    onChange(field.id, next);
+                    if (libraryAlt) onChange('alt', libraryAlt);
+                  }}
                   error={error}
                 />
               </div>

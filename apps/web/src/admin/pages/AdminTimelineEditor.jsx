@@ -353,9 +353,9 @@ export default function AdminTimelineEditor({ mode }) {
             help="Choose a photo or illustration for this edition from the media library."
             value={form.image}
             onChange={(value) => set('image', value)}
-            onSelectionChange={(value) => {
+            onSelectionChange={(value, libraryAlt) => {
               set('image', value);
-              if (value !== form.image) setForm((current) => ({ ...current, alt: '' }));
+              if (value !== form.image) setForm((current) => ({ ...current, alt: libraryAlt }));
             }}
             error={errorFor('image')}
           />
