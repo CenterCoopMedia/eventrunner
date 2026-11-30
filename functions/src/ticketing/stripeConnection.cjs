@@ -31,6 +31,9 @@ async function alertEndedStripeConnection({ db, provider, notifyOperator, now = 
   if (provider?.name !== 'stripe' || typeof notifyOperator !== 'function') return false;
   const connectionRef = db.collection(CATALOG).doc(CONNECTION);
   const claimed = await db.runTransaction(async (tx) => {
+    const policy = await checkDemoWrites({ db, transaction: tx });
+    throwIfDemoPolicyUnavailable(policy);
+    if (!policy.ok) return null;
     const [connectionSnap, catalogSnap] = await tx.getAll(connectionRef, db.collection(CATALOG).doc(CURRENT));
     const connection = connectionSnap.data();
     if (connection?.ended !== true || connection.alertedAt) return null;
