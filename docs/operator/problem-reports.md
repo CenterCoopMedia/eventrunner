@@ -10,7 +10,9 @@ removed.
 
 1. The browser posts to the console function `reportProblem`
    (`/api/reportProblem` on the console host). A client admin panel calls it
-   cross-origin.
+   cross-origin. Any https origin on the default port may call it, so a client
+   site on its own domain works; the ID token, not the origin, decides who may
+   send a report.
 2. The function checks the Firebase ID token. A console token is checked with
    revocation. A client token is accepted only for a project this console
    built (a request that is building, ready or launched) or one listed in
