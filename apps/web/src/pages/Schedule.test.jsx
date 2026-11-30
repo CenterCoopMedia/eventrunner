@@ -4,7 +4,8 @@
 // is fictional and distinct from the committed snapshot so nothing here
 // accidentally passes by matching demo copy.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { onSnapshot } from 'firebase/firestore';
 import EventConfigContext from '../contexts/EventConfigContext.jsx';
@@ -130,8 +131,9 @@ function renderSchedule({
   initialEntries = ['/schedule'],
   historyControls = false,
   runtimeContent = false,
+  onCommit = null,
 } = {}) {
-  return render(
+  const page = (
     <MemoryRouter initialEntries={initialEntries}>
       {historyControls ? <HistoryControls /> : null}
       <EventConfigContext.Provider
@@ -163,8 +165,11 @@ function renderSchedule({
           </ProfileContext.Provider>
         </AuthContext.Provider>
       </EventConfigContext.Provider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  // A Profiler's onRender runs in the commit, after the DOM is updated, so
+  // a test can read every state a reader could have seen.
+  return render(onCommit ? <Profiler id="schedule" onRender={onCommit}>{page}</Profiler> : page);
 }
 
 function HistoryControls() {
@@ -880,6 +885,72 @@ describe('schedule search', () => {
     });
     expect(screen.getByLabelText('Current URL')).toHaveTextContent('/schedule?q=morning');
     expect(input).toHaveValue('morning');
+  });
+
+  it('keeps rows, count and empty wording on one query while typing outruns a slow result set', async () => {
+    // A dense day: each result render spans many scheduler slices, so the
+    // next keystroke interrupts it (#1136). The rows are plain titles, so a
+    // substring of the title is the whole match.
+    const words = ['data', 'dance', 'design'];
+    const dense = Array.from({ length: 300 }, (_, index) => ({
+      id: `fx-slot-${index}`,
+      dayId: 'fx-day-1',
+      startTime: '09:00',
+      endTime: '09:30',
+      title: `[Fixture] Slot ${index} ${words[index % words.length]}`,
+      location: null,
+      type: null,
+      speakerIds: [],
+      visible: true,
+      order: index,
+    }));
+    const expected = (q) => dense.filter((session) => session.title.toLowerCase().includes(q))
+      .map((session) => session.id).sort().join();
+    const failures = [];
+    let pendingCommits = 0;
+    // Every commit: the shown rows, the count and the empty wording all
+    // describe one query. The field alone may be newer.
+    function check() {
+      const shown = document.querySelector('.schedule-screen');
+      const input = shown?.querySelector('input[type="search"]');
+      if (!input) return;
+      const line = [...shown.querySelectorAll('[role="status"]')]
+        .map((node) => node.textContent).find((text) => text.includes('match')) ?? '';
+      const [, count = null, q = ''] = line.match(/^(\d+) sessions match “(.*)”$/) ?? [];
+      const results = shown.querySelector('[data-schedule-results]');
+      const ids = [...results.querySelectorAll('h3[id]')].map((node) => node.id).sort().join();
+      const state = `field “${input.value}”, status “${line}”, ${ids ? ids.split(',').length : 0} rows`;
+      if (ids !== expected(q)) failures.push(`rows are not the rows for “${q}”: ${state}`);
+      if (count !== null && Number(count) !== (ids ? ids.split(',').length : 0)) failures.push(`count disagrees: ${state}`);
+      if (!ids && !results.textContent.includes(`match “${q}”`)) failures.push(`empty wording names another query: ${state}`);
+      if (input.value.trim() !== q) pendingCommits += 1;
+    }
+    renderSchedule({ scheduleData: dense, onCommit: check });
+    const input = screen.getByRole('searchbox', { name: 'Search this day' });
+    // Outside act(), React yields between rows the way a browser does, so a
+    // keystroke can land while the previous result render is in flight.
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const keystroke = (value) => {
+      setValue.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      for (const value of ['d', 'da', 'dat', 'data', 'dataq', 'data', 'dat', 'da', 'de']) {
+        keystroke(value);
+        expect(input).toHaveValue(value);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      await waitFor(() => expect(screen.getByText('100 sessions match “de”')).toBeInTheDocument());
+      keystroke('dataq');
+      await waitFor(() => expect(onScreen().getByText(/No sessions on Day one match “dataq”/)).toBeInTheDocument());
+    } finally {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+    }
+    expect(failures).toEqual([]);
+    // The field ran ahead of the results, so the deferred path was exercised.
+    expect(pendingCommits).toBeGreaterThan(0);
   });
 
   it('narrows the grid too', () => {
