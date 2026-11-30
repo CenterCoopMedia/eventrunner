@@ -14,8 +14,9 @@
 // frame out again, the frame's node is left undelivered and the browser
 // reports the loop error (Chrome and Safari, #1419). The frame's own
 // ResizeObserver never runs: the preview sandbox has no scripts. Such a node,
-// and every node where ResizeObserver is missing, follows its own window's
-// resize event instead.
+// and every node where ResizeObserver is missing, is measured again when its
+// window resizes and when its document loads a stylesheet, image or font,
+// which lays the document out again without resizing the window.
 
 /**
  * @param {Element|Element[]} targets
@@ -33,25 +34,31 @@ export function observeSize(targets, onResize) {
     });
   };
   const observer = typeof Observer === 'function' ? new Observer(schedule) : null;
-  const views = new Set();
+  const documents = new Set();
   const observe = (node) => {
     if (!node) return;
-    if (observer && node.ownerDocument === globalThis.document) {
+    const doc = node.ownerDocument;
+    if (observer && doc === globalThis.document) {
       observer.observe(node);
       return;
     }
-    const view = node.ownerDocument?.defaultView;
-    if (!view || views.has(view)) return;
-    views.add(view);
-    view.addEventListener('resize', schedule);
+    if (!doc?.defaultView || documents.has(doc)) return;
+    documents.add(doc);
+    doc.defaultView.addEventListener('resize', schedule);
+    doc.addEventListener('load', schedule, true);
+    doc.fonts?.addEventListener('loadingdone', schedule);
   };
   (Array.isArray(targets) ? targets : [targets]).forEach(observe);
   return {
     observe,
     disconnect() {
       observer?.disconnect();
-      views.forEach((view) => view.removeEventListener('resize', schedule));
-      views.clear();
+      documents.forEach((doc) => {
+        doc.defaultView?.removeEventListener('resize', schedule);
+        doc.removeEventListener('load', schedule, true);
+        doc.fonts?.removeEventListener('loadingdone', schedule);
+      });
+      documents.clear();
       cancelAnimationFrame(frame);
       frame = 0;
     },

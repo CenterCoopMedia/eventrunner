@@ -70,29 +70,22 @@ function PreviewFrame({ width, label, scopeId, sideNav, children }) {
     if (frameHead) return syncProofStyles(document.head, frameHead);
   }, [frameHead]);
 
-  // The window's width is observed on this document's element; the page's
-  // height is read again whenever the preview page changes or loads a
-  // stylesheet, font or image, because a node in the preview's document is
-  // not observed from here (lib/observeSize.js).
+  // The page's height is read again whenever the window or the preview page
+  // changes size (lib/observeSize.js) and whenever the preview page changes.
   useLayoutEffect(() => {
     const outer = outerRef.current;
     if (!outer || !content) return undefined;
-    const doc = content.ownerDocument;
     const measure = () => {
       const next = { scale: Math.min(1, outer.clientWidth / width), height: content.offsetHeight };
       setBox((previous) => (previous.scale === next.scale && previous.height === next.height ? previous : next));
     };
-    const resize = observeSize(outer, measure);
+    const resize = observeSize([outer, content], measure);
     const changes = new MutationObserver(measure);
     changes.observe(content, { subtree: true, childList: true, characterData: true, attributes: true });
-    doc.addEventListener('load', measure, true);
-    doc.fonts?.addEventListener('loadingdone', measure);
     measure();
     return () => {
       resize.disconnect();
       changes.disconnect();
-      doc.removeEventListener('load', measure, true);
-      doc.fonts?.removeEventListener('loadingdone', measure);
     };
   }, [width, content]);
 

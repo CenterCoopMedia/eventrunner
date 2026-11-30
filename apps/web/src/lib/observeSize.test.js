@@ -41,18 +41,25 @@ describe('observeSize', () => {
     expect(onResize).toHaveBeenCalledOnce();
   });
 
-  it('follows a node in another document by its own window, not by observing it', () => {
+  it('follows a node in another document by its window and its loads, not by observing it', () => {
     const onResize = vi.fn();
     const frame = document.body.appendChild(document.createElement('iframe'));
-    const node = frame.contentDocument.body.appendChild(frame.contentDocument.createElement('div'));
+    const doc = frame.contentDocument;
+    const node = doc.body.appendChild(doc.createElement('div'));
+    const sheet = doc.head.appendChild(doc.createElement('link'));
     const observer = observeSize(node, onResize);
     expect(observers[0].observe).not.toHaveBeenCalled();
     frame.contentWindow.dispatchEvent(new Event('resize'));
     frames.forEach((callback) => callback?.());
     expect(onResize).toHaveBeenCalledOnce();
+    // A stylesheet that loads late lays the page out again at the same window size.
+    sheet.dispatchEvent(new Event('load'));
+    frames.forEach((callback, index) => { if (index > 0) callback?.(); });
+    expect(onResize).toHaveBeenCalledTimes(2);
     observer.disconnect();
     frame.contentWindow.dispatchEvent(new Event('resize'));
-    expect(frames).toHaveLength(1);
+    sheet.dispatchEvent(new Event('load'));
+    expect(frames).toHaveLength(2);
   });
 
   it('drops a pending measure on disconnect', () => {
