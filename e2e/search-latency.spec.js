@@ -520,7 +520,7 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       const page = await openListFixture(browser, '/attendees', viewport);
       try {
         if (mode === 'visible') {
-          await page.addStyleTag({ content: '.attendee-index__entry { content-visibility: visible !important; }' });
+          await page.addStyleTag({ content: '.attendee-index__group, .attendee-index__entry { content-visibility: visible !important; }' });
         }
         await expect(page.locator('.attendee-index__entry')).toHaveCount(fixtureData.fixture.directory.length);
         reports[mode] = await scrollDirectory(page);
@@ -560,8 +560,10 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
         await longName.focus();
         await expect(longName).toBeFocused();
         await expect(longName.locator('xpath=ancestor::li[1]')).toHaveCSS('content-visibility', 'visible');
+        await expect(longName.locator('xpath=ancestor::section[1]')).toHaveCSS('content-visibility', 'visible');
         await page.emulateMedia({ media: 'print' });
         expect(await match.evaluate((link) => globalThis.getComputedStyle(link.closest('li')).contentVisibility)).toBe('visible');
+        expect(await match.evaluate((link) => globalThis.getComputedStyle(link.closest('section')).contentVisibility)).toBe('visible');
       } finally {
         await page.close();
       }

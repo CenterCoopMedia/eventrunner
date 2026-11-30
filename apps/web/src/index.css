@@ -789,6 +789,18 @@
     padding-block: var(--directory-entry-pad-block);
   }
   @media screen {
+    /* A letter group off screen skips style and layout as a whole. A search
+       that widens the results back to the full list (Backspace from "ma"
+       to "m") then restyles a few groups, not every entry. The estimate
+       is one-line rows under a head; `auto` keeps the measured size. */
+    .attendee-index__group {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto
+        calc(3rem + var(--attendee-group-rows, 1) * (1.75rem + 2 * var(--directory-entry-pad-block)));
+    }
+    .attendee-index__group:focus-within {
+      content-visibility: visible;
+    }
     .attendee-index__entry {
       content-visibility: auto;
       /* The avatar sets the one-line row height. Keep the measured size

@@ -227,7 +227,8 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
         <section
           key={group.letter}
           aria-labelledby={`attendee-letter-${group.letter}`}
-          className="mt-lg first:mt-0"
+          className="attendee-index__group mt-lg first:mt-0"
+          style={{ '--attendee-group-rows': group.members.length }}
         >
           {/* The letter as a standing head, sticking while its group
               is on screen. `#` files the names this alphabet does not
