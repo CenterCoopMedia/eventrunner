@@ -9,7 +9,7 @@ const CONTENT_TIMEOUT_MS = RETRY_DELAY_MS + 15_000;
 test('the page editor previews an unsaved page through the public renderers', async ({ page }) => {
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin/pages/travel');
-  const label = page.getByLabel('Navigation label');
+  const label = page.getByLabel('Navigation label', { exact: true });
   await expect(label).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
   await label.fill('Travel and stays');
 
