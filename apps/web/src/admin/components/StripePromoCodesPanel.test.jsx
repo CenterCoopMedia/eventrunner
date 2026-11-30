@@ -41,6 +41,14 @@ function setup(codes = [EARLY, PRESS], redemptions) {
 }
 
 describe('promo codes panel', () => {
+  it('shows an active code before its start as scheduled, with its start on the event clock', async () => {
+    setup([{ ...EARLY, code: 'LATER', startsAt: '2099-12-02T13:00:00.000Z', endsAt: null }]);
+    const later = await screen.findByRole('listitem', { name: 'LATER' });
+    expect(within(later).getByText('Scheduled')).toBeInTheDocument();
+    expect(within(later).queryByText('Active')).not.toBeInTheDocument();
+    expect(within(later).getByText(/Starts .*Dec.*2, 2099.*8:00/)).toBeInTheDocument();
+  });
+
   it('shows buyer, organization and redeemed ticket types, opens an order, and exports the entire code report after paging', async () => {
     vi.mocked(saveTextFile).mockClear();
     const { call, onOpenOrder } = setup([EARLY], ({ cursor }) => cursor ? {
@@ -78,6 +86,7 @@ describe('promo codes panel', () => {
     expect(within(press).getByText('$5.00 off each ticket')).toBeInTheDocument();
     expect(within(press).getByText('Student pass')).toBeInTheDocument();
     expect(within(press).getByText('Inactive')).toBeInTheDocument();
+    expect(within(early).getByText('Ended')).toBeInTheDocument();
     // A used code is kept for its orders; only an unused one can be deleted.
     expect(within(early).queryByRole('button', { name: 'Delete EARLY' })).not.toBeInTheDocument();
     expect(within(press).getByRole('button', { name: 'Delete PRESS' })).toBeInTheDocument();

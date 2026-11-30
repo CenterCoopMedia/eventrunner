@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  normalizePromoCode, validatePromoCode, applyPromoCode, discountedUnitAmount, PROMO_ERRORS,
+  normalizePromoCode, validatePromoCode, applyPromoCode, discountedUnitAmount, promoCodeState, PROMO_ERRORS,
 } = require('./promoCodes.cjs');
 
 const AT = new Date('2026-11-04T15:00:00.000Z');
@@ -93,6 +93,18 @@ test('applyPromoCode gives one message for unknown, inactive and out-of-window c
   assert.deepEqual(applyPromoCode({ promo: promo({ startsAt: '2026-11-05T00:00:00.000Z' }), lines, at: AT }), { ok: false, ...invalid });
   assert.deepEqual(applyPromoCode({ promo: promo({ endsAt: AT.toISOString() }), lines, at: AT }), { ok: false, ...invalid });
   assert.equal(applyPromoCode({ promo: promo({ endsAt: '2026-11-04T15:00:00.001Z' }), lines, at: AT }).ok, true);
+});
+
+test('promoCodeState names why checkout refuses an active code before or after its window', () => {
+  // A code saved active with a later start (the shape a client hit on Nov. 30, 2026).
+  const later = promo({ startsAt: '2026-12-02T13:00:00.000Z', endsAt: '2027-03-10T22:00:00.000Z' });
+  const at = new Date('2026-11-30T21:55:00.000Z');
+  assert.equal(promoCodeState(later, at), 'scheduled');
+  assert.equal(applyPromoCode({ promo: later, lines: [line('general', 2500)], at }).code, PROMO_ERRORS.invalid.code);
+  assert.equal(promoCodeState(later, new Date('2026-12-02T13:00:00.000Z')), 'active');
+  assert.equal(promoCodeState(later, new Date('2027-03-10T22:00:00.000Z')), 'ended');
+  assert.equal(promoCodeState({ ...later, active: false }, at), 'inactive');
+  assert.equal(promoCodeState(null, at), 'inactive');
 });
 
 test('applyPromoCode refuses carts the code does not fit', () => {
