@@ -41,6 +41,41 @@ function blockType(def) {
 }
 
 /**
+ * Where a banner's text sits (issue #1453). The first is the default.
+ * `picture` is the home hero's composition: the text on the theme band and a
+ * media-library picture beside it, never under the words. `gradient` puts
+ * the text on the brand gradient; `band` on the plain theme band.
+ */
+const BANNER_BACKGROUNDS = Object.freeze(['picture', 'gradient', 'band']);
+
+/**
+ * A banner's picture comes from the media library and carries alt text, and
+ * its button has both words and a destination or neither.
+ *
+ * @param {object} fields the block's fields as they will be stored
+ * @returns {string[]}
+ */
+function bannerErrors(fields) {
+  if (!fields || fields.blockType !== 'banner') return [];
+  const errors = [];
+  const background = fields.background ?? BANNER_BACKGROUNDS[0];
+  if (background === 'picture') {
+    const path = storageObjectPath(fields.image);
+    if (!path || path !== fields.image || !isMediaLibraryPath(path)) {
+      errors.push('image: choose the picture from the media library, or pick another background.');
+    }
+    if (typeof fields.alt !== 'string' || !fields.alt.trim()) {
+      errors.push('alt: describe the picture for people who cannot see it.');
+    }
+  }
+  const hasLabel = typeof fields.buttonLabel === 'string' && fields.buttonLabel.trim().length > 0;
+  const hasUrl = typeof fields.buttonUrl === 'string' && fields.buttonUrl.trim().length > 0;
+  if (hasLabel && !hasUrl) errors.push('buttonUrl: add where the button goes, or clear the button text.');
+  if (hasUrl && !hasLabel) errors.push('buttonLabel: add the button text, or clear the destination.');
+  return errors;
+}
+
+/**
  * v1 block-type registry. Keys are the canonical block type ids stored in
  * cmsContent docs and cmsPages section definitions.
  */
@@ -101,6 +136,22 @@ const BLOCK_TYPES = Object.freeze({
       field('corners', 'string', false, BUTTON_CORNERS),
       field('color', 'string', false, BUTTON_COLORS),
       field('textColor', 'string', false, BUTTON_TEXT_COLORS),
+    ],
+  }),
+  banner: blockType({
+    id: 'banner',
+    label: 'Banner',
+    description:
+      'A heading and short text in the home page hero\'s style, beside a picture or on the ' +
+      'theme\'s brand gradient or band, with an optional button.',
+    fields: [
+      field('heading', 'string', true),
+      field('text', 'string', false),
+      field('background', 'string', false, BANNER_BACKGROUNDS),
+      field('image', 'url', false),
+      field('alt', 'string', false),
+      field('buttonLabel', 'string', false),
+      field('buttonUrl', 'url', false),
     ],
   }),
   stat: blockType({
@@ -368,7 +419,9 @@ function requiredBlockErrors(fields) {
         || String(fields[entry.id]).trim().length === 0;
     })
     .map((entry) => `${entry.id}: is required for block type "${blockType}".`);
-  return [...missingErrors, ...choiceErrors, ...galleryErrors(fields), ...buttonStyleErrors(fields)];
+  return [
+    ...missingErrors, ...choiceErrors, ...galleryErrors(fields), ...buttonStyleErrors(fields), ...bannerErrors(fields),
+  ];
 }
 
 /**
@@ -413,7 +466,9 @@ module.exports = {
   requiredBlockErrors,
   statContractErrors,
   galleryErrors,
+  bannerErrors,
   GALLERY_LAYOUTS,
+  BANNER_BACKGROUNDS,
   PUBLISHABLE_COLLECTIONS,
   draftCollectionFor,
   internals: { FIELD_TYPES, STAT_CONTRACT, GALLERY_MAX_IMAGES },

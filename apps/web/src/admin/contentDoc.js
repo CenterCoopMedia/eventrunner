@@ -142,6 +142,11 @@ export function toContentFields(content) {
     const raw = content.values?.[field.id];
     if (field.id === 'embedUrl' && content.values?.useEventVenue) {
       fields[field.id] = DELETE_FIELD_SENTINEL;
+    } else if (content.blockType === 'banner' && ['image', 'alt'].includes(field.id)
+      && (content.values?.background || 'picture') !== 'picture') {
+      // A banner on theme colors keeps no picture, so the media library does
+      // not count it as in use.
+      fields[field.id] = DELETE_FIELD_SENTINEL;
     } else if (field.type === 'boolean') {
       fields[field.id] = Boolean(raw);
     } else if (field.choices) {
@@ -166,7 +171,8 @@ export function toContentFields(content) {
       fields[field.id] = Number.isFinite(n) ? n : raw;
     } else if (field.id === 'captionMode' || field.id === 'captionAlign') {
       fields[field.id] = raw || DELETE_FIELD_SENTINEL;
-    } else if (field.id === 'url' && (content.blockType === 'cta' || content.blockType === 'link_group')) {
+    } else if ((field.id === 'url' && (content.blockType === 'cta' || content.blockType === 'link_group'))
+      || (field.id === 'buttonUrl' && content.blockType === 'banner')) {
       fields[field.id] = inferredHttpsDestination(raw) || (raw ?? '');
     } else {
       fields[field.id] = raw ?? '';
@@ -231,6 +237,15 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
     corners: 'Corners',
     color: 'Button color',
     textColor: 'Text color',
+  },
+  banner: {
+    heading: 'Heading',
+    text: 'Text',
+    background: 'Background',
+    image: 'Picture',
+    alt: 'Alt text',
+    buttonLabel: 'Button text',
+    buttonUrl: 'Button destination',
   },
   stat: {
     value: 'Figure',
@@ -321,6 +336,21 @@ export function validateRequiredContent(content) {
       errors.push({ field: field.id, message: `${name}: is required.` });
     } else if (content.blockType === 'map' && field.id === 'embedUrl' && googleMapsEmbedUrl(raw) !== raw) {
       errors.push({ field: field.id, message: 'Paste the embed code or link from Google Maps.' });
+    }
+  }
+  if (content.blockType === 'banner') {
+    // The same rules the server applies (blockTypes.cjs bannerErrors).
+    const values = content.values ?? {};
+    const filled = (id) => typeof values[id] === 'string' && values[id].trim() !== '';
+    if ((values.background || 'picture') === 'picture') {
+      if (!filled('image')) errors.push({ field: 'image', message: 'Picture: choose one, or pick another background.' });
+      if (!filled('alt')) errors.push({ field: 'alt', message: 'Alt text: is required.' });
+    }
+    if (filled('buttonLabel') && !filled('buttonUrl')) {
+      errors.push({ field: 'buttonUrl', message: 'Button destination: add where the button goes, or clear the button text.' });
+    }
+    if (filled('buttonUrl') && !filled('buttonLabel')) {
+      errors.push({ field: 'buttonLabel', message: 'Button text: add it, or clear the destination.' });
     }
   }
   if (content.blockType === 'gallery') {

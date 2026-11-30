@@ -7,7 +7,8 @@ import ImageFigure from './media/ImageFigure.jsx';
 
 // One live content contract; each preset composes its own artwork and marks.
 // Home owns the h1. Schedule's compact treatment supplies artwork only;
-// its page introduction owns the event dateline.
+// its page introduction owns the event dateline. A Banner block (#1453)
+// draws further down a page, so it passes `lazy` and its picture waits.
 export default function EventHero({
   name,
   dates,
@@ -15,6 +16,7 @@ export default function EventHero({
   tagline,
   image,
   compact = false,
+  lazy = false,
   nameAs: Name = 'p',
   nameId,
   logo = null,
@@ -39,7 +41,7 @@ export default function EventHero({
     mediaClassName="event-hero__media"
     legacyCaptionClass="event-hero__caption"
   >
-      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} fetchpriority="high" />
+      <img className="event-hero__art" src={art.src} srcSet={art.srcSet} sizes={art.srcSet ? '100vw' : undefined} onError={art.onError} alt={alt} style={{ objectPosition: focalPosition(image), ...(art.pending ? { visibility: 'hidden' } : null) }} fetchpriority={lazy ? undefined : 'high'} loading={lazy ? 'lazy' : undefined} />
       {image.demoTransitSign ? (
         <div className="event-hero__sign" aria-hidden="true">
           <WayfindingIcon name="transit" /><span>→</span>

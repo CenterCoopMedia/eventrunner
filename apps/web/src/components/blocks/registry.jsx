@@ -7,6 +7,7 @@ import { createContext, lazy, Suspense, useContext } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { mapBlockFields, mapVenueFields } from './mapBlockFields.js';
 import { galleryImages, galleryLayout } from './galleryBlockFields.js';
+import { bannerFields } from './bannerBlockFields.js';
 import { reloadPage } from '../../lib/pageReload.js';
 import LoadingState from '../LoadingState.jsx';
 import TextBlock from './TextBlock.jsx';
@@ -39,6 +40,7 @@ export const BLOCK_RENDERERS = Object.freeze({
   sponsor_package: lazy(() => import('./SponsorPackageBlock.jsx')),
   gallery: lazy(() => import('./GalleryBlock.jsx')),
   timeline: lazy(() => import('./TimelineBlock.jsx')),
+  banner: lazy(() => import('./BannerBlock.jsx')),
 });
 
 function MapPlaceholder({ address }) {
@@ -82,6 +84,13 @@ function GalleryPlaceholder({ block }) {
 }
 
 function BlockPlaceholder({ block }) {
+  if (block.blockType === 'banner') {
+    // The hero's own band holds the banner's height while its chunk loads.
+    const banner = bannerFields(block);
+    return banner ? (
+      <div aria-hidden="true" className={`invisible event-hero${banner.image ? ' event-hero--illustrated' : ''}`} />
+    ) : null;
+  }
   if (block.blockType === 'map') {
     const fields = mapBlockFields(block);
     if (!fields) return null;

@@ -19,6 +19,7 @@ function imagePlacements(collection, id, doc) {
   switch (collection.replace(/_drafts$/, '')) {
     case 'cmsContent':
       if (doc?.blockType === 'image') add(['url'], 'library');
+      if (doc?.blockType === 'banner') add(['image'], 'alt');
       if (doc?.blockType === 'gallery' && Array.isArray(doc.images)) {
         doc.images.forEach((_, index) => add(['images', index, 'url'], 'alt'));
       }

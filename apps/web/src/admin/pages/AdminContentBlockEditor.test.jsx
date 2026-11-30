@@ -290,6 +290,27 @@ describe('AdminContentBlockEditor value fields', () => {
     });
   });
 
+  it('asks for a banner picture only on the picture background, and saves a gradient banner without one', async () => {
+    pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'welcome', allowedBlocks: [] }] }];
+    await renderAt('/admin/pages/home/sections/welcome/blocks/_new');
+    await chooseBlockType('Banner');
+    fireEvent.change(screen.getByLabelText('Heading'), { target: { value: 'Join us this spring' } });
+    expect(screen.getByRole('textbox', { name: 'Picture' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Alt text')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect((await screen.findAllByText(/Picture: choose one, or pick another background\./)).length).toBeGreaterThan(0);
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('cmsCreateContent'))).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Background'), { target: { value: 'gradient' } });
+    expect(screen.queryByRole('textbox', { name: 'Picture' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Alt text')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    const save = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));
+    expect(JSON.parse(save[1].body).fields).toMatchObject({ blockType: 'banner', heading: 'Join us this spring', background: 'gradient' });
+  });
+
   it('keeps link_group.url as a plain text field, never the image picker', async () => {
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [] }] }];
     await renderAt('/admin/pages/home/sections/resources/blocks/_new');

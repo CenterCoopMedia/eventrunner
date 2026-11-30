@@ -69,6 +69,22 @@ export const BLOCK_TYPES = Object.freeze({
       { id: 'textColor', type: 'string', required: false, choices: [...BUTTON_TEXT_COLORS] },
     ],
   },
+  banner: {
+    id: 'banner',
+    label: 'Banner',
+    description:
+      'A heading and short text in the home page hero\'s style, beside a picture or on the ' +
+      'theme\'s brand gradient or band, with an optional button.',
+    fields: [
+      { id: 'heading', type: 'string', required: true },
+      { id: 'text', type: 'string', required: false },
+      { id: 'background', type: 'string', required: false, choices: ['picture', 'gradient', 'band'] },
+      { id: 'image', type: 'url', required: false },
+      { id: 'alt', type: 'string', required: false },
+      { id: 'buttonLabel', type: 'string', required: false },
+      { id: 'buttonUrl', type: 'url', required: false },
+    ],
+  },
   stat: {
     id: 'stat',
     label: 'Number',
