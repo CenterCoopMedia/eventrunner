@@ -157,7 +157,9 @@ const DEVICE_CLASSES = [
   // literal string, and a purged rule here would leave the device as an
   // unruled list, an unlabelled bar, or a native progress element painted
   // by the operating system.
+  '.definition-list',
   '.definition-list__pair',
+  '.sponsor-packages',
   '.definition-list__term',
   '.pull-quote',
   '.pull-quote__mark',

@@ -4,7 +4,7 @@
  * Benign-error filter for client-error telemetry (spec §9, issue #10:
  * "the SafeLinks and stale-bundle patterns are deployment-independent").
  *
- * Three sources of noise that are not actionable bugs, in any deployment:
+ * Four sources of noise that are not actionable bugs, in any deployment:
  *
  *  - Microsoft SafeLinks / link-scanner crawlers: Outlook rewrites links
  *    through safelinks.protection.outlook.com and pre-fetches them from a
@@ -17,6 +17,8 @@
  *    content scripts (chrome-extension://, moz-extension://, ...) or an
  *    extension's own context being invalidated mid-session — not code this
  *    repository ships.
+ *  - The browser's ResizeObserver loop notice: size changes held for the
+ *    next frame, not an error in this code (#1419).
  *
  * A benign match is filtered before it reaches `system_errors` at all: it
  * is not a rare event worth a durable row, and letting it through would
@@ -48,6 +50,13 @@ const BROWSER_EXTENSION_RE = new RegExp(
   'i',
 );
 
+// A browser's notice that ResizeObserver held some size changes for the
+// next frame (#1419). Chrome and Safari raise it as a window error, but
+// the notifications still arrive, so it marks no fault. The section
+// layout preview raises it each time it opens, because it measures a
+// page inside its preview frame from the admin page.
+const RESIZE_OBSERVER_RE = /ResizeObserver loop/i;
+
 /**
  * @param {{ message?: string, stack?: string, url?: string, userAgent?: string }} report
  * @returns {boolean} true when the report matches a known-benign pattern in
@@ -58,11 +67,12 @@ function isBenignClientError(report = {}) {
   const haystacks = [report.message, report.stack, report.url, report.userAgent]
     .filter((value) => typeof value === 'string' && value.length > 0);
   return haystacks.some(
-    (value) => SAFELINKS_RE.test(value) || STALE_BUNDLE_RE.test(value) || BROWSER_EXTENSION_RE.test(value),
+    (value) => SAFELINKS_RE.test(value) || STALE_BUNDLE_RE.test(value)
+      || BROWSER_EXTENSION_RE.test(value) || RESIZE_OBSERVER_RE.test(value),
   );
 }
 
 module.exports = {
   isBenignClientError,
-  internals: { SAFELINKS_RE, STALE_BUNDLE_RE, BROWSER_EXTENSION_RE },
+  internals: { SAFELINKS_RE, STALE_BUNDLE_RE, BROWSER_EXTENSION_RE, RESIZE_OBSERVER_RE },
 };

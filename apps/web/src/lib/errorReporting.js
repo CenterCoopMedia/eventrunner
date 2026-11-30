@@ -4,8 +4,9 @@
 // make that forwarding safe to run unattended in every visitor's tab:
 //
 //   - a local benign filter (mirrors functions/src/telemetry/benignFilter.cjs
-//     — SafeLinks / stale-bundle / browser-extension noise) so a page left
-//     open across a deploy doesn't fire a report on every failed chunk load;
+//     — SafeLinks / stale-bundle / browser-extension / ResizeObserver-loop
+//     noise) so a page left open across a deploy doesn't fire a report on
+//     every failed chunk load;
 //   - a per-session cap plus a short dedupe window, so a script that throws
 //     in a loop cannot flood the endpoint from one tab; and
 //   - every reporting path is wrapped so a failure IN reporting (network
@@ -49,12 +50,20 @@ const BROWSER_EXTENSION_RE = new RegExp(
   'i',
 );
 
+// A browser's notice that ResizeObserver held some size changes for the
+// next frame (#1419). Chrome and Safari raise it as a window error, but
+// the notifications still arrive, so it marks no fault. The section
+// layout preview raises it each time it opens, because it measures a
+// page inside its preview frame from the admin page.
+const RESIZE_OBSERVER_RE = /ResizeObserver loop/i;
+
 /** @param {{message?: string, stack?: string, url?: string, userAgent?: string}} report */
 export function isBenignClientError(report = {}) {
   const haystacks = [report.message, report.stack, report.url, report.userAgent]
     .filter((value) => typeof value === 'string' && value.length > 0);
   return haystacks.some(
-    (value) => SAFELINKS_RE.test(value) || STALE_BUNDLE_RE.test(value) || BROWSER_EXTENSION_RE.test(value),
+    (value) => SAFELINKS_RE.test(value) || STALE_BUNDLE_RE.test(value)
+      || BROWSER_EXTENSION_RE.test(value) || RESIZE_OBSERVER_RE.test(value),
   );
 }
 

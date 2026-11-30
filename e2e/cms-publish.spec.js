@@ -454,9 +454,23 @@ test.describe.serial('organizations: admin editor -> publish -> sponsor pages', 
       for (const [index, ref] of refs.entries()) {
         await ref.set({ section: 'sponsor_packages', field: `e2e-${index}`, blockType: 'sponsor_package', name: names[index], price: 'Test only', benefits: '<p>Synthetic emulator package.</p>', visible: true, order: index });
       }
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('/sponsors');
       const packages = page.getByRole('region', { name: 'Sponsorship packages', exact: true });
       await expect(packages.getByRole('heading', { level: 3 })).toHaveText(names);
+      // The section keeps the reading width, a narrow column on a wide
+      // window (#1419). Each package gets at least 15rem of it, or all of
+      // it, and its price stays inside the package.
+      const fit = await packages.locator('ul > li').evaluateAll((items) => items.map((item) => {
+        const box = item.getBoundingClientRect();
+        const price = item.querySelector('[data-numeric]').getBoundingClientRect();
+        const rem = Number.parseFloat(item.ownerDocument.defaultView.getComputedStyle(item.ownerDocument.documentElement).fontSize);
+        return {
+          wideEnough: box.width >= Math.min(15 * rem, item.parentElement.clientWidth) - 1,
+          priceInside: price.left >= box.left - 1 && price.right <= box.right + 1,
+        };
+      }));
+      expect(fit).toEqual(names.map(() => ({ wideEnough: true, priceInside: true })));
     } finally {
       await Promise.all(refs.map((ref) => ref.delete()));
       await pageRef.set(originalPage);
