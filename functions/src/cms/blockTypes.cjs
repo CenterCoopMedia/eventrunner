@@ -43,10 +43,11 @@ function blockType(def) {
 /**
  * Where a banner's text sits (issue #1453). The first is the default.
  * `picture` is the home hero's composition: the text on the theme band and a
- * media-library picture beside it, never under the words. `gradient` puts
- * the text on the brand gradient; `band` on the plain theme band.
+ * media-library picture beside it, never under the words. `brand` puts the
+ * text on the flat brand color; `band` on the plain theme band. There is no
+ * gradient: design brief §2.4 bans a gradient that shades as a background.
  */
-const BANNER_BACKGROUNDS = Object.freeze(['picture', 'gradient', 'band']);
+const BANNER_BACKGROUNDS = Object.freeze(['picture', 'brand', 'band']);
 
 /**
  * A banner's picture comes from the media library and carries alt text, and
@@ -143,7 +144,7 @@ const BLOCK_TYPES = Object.freeze({
     label: 'Banner',
     description:
       'A heading and short text in the home page hero\'s style, beside a picture or on the ' +
-      'theme\'s brand gradient or band, with an optional button.',
+      'theme\'s brand color or band, with an optional button.',
     fields: [
       field('heading', 'string', true),
       field('text', 'string', false),

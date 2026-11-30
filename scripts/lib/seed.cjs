@@ -643,6 +643,8 @@ function placeholderBlock(blockType, description) {
       return { embedUrl: 'https://www.google.com/maps/embed?pb=[Replace]', label: text };
     case 'cta':
       return { label: '[Replace] Button label', url: 'https://example.org', external: true };
+    case 'banner':
+      return { heading: text, background: 'band' };
     case 'stat':
       return { value: '0', label: text, ...statContract('this number') };
     case 'fact':

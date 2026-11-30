@@ -1,28 +1,29 @@
 /* A Banner block (#1453) is the home hero's composition (index.css
-   .event-hero) inside a page section. These rules only add the gradient
-   ground; the band and picture backgrounds are the hero's own.
+   .event-hero) inside a page section. These rules only add the brand
+   ground, one flat color: a gradient that shades is banned (design brief
+   §2.4). The band and picture backgrounds are the hero's own.
 
    Screen only: on paper the hero's print rules apply (index.css, @media
    print), which drop the ground. Light text kept there would print white
    on white. */
 @media screen {
-  .banner-block--gradient .event-hero {
-    background: linear-gradient(135deg, rgb(var(--color-accent-rgb)), rgb(var(--color-accent-strong-rgb)));
+  .banner-block--brand .event-hero {
+    background: rgb(var(--color-accent-rgb));
     border-block-color: transparent;
   }
 
   /* Text in the page background color: the publish gate holds it at 4.5:1
-     on both ends of the gradient in every mode. */
-  .banner-block--gradient :is(.event-hero__title, .event-hero__tagline) {
+     on the brand color in every mode. */
+  .banner-block--brand :is(.event-hero__title, .event-hero__tagline) {
     color: rgb(var(--color-surface-rgb));
   }
 
-  .banner-block--gradient .event-hero__copy {
+  .banner-block--brand .event-hero__copy {
     border-inline-start-color: rgb(var(--color-surface-rgb));
   }
 
   /* The accent focus ring would vanish on the accent ground. */
-  .banner-block--gradient :focus-visible {
+  .banner-block--brand :focus-visible {
     outline-color: rgb(var(--color-surface-rgb));
   }
 }

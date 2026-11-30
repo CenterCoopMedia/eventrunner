@@ -1,7 +1,7 @@
 // What a banner block draws (#1453), read once for the renderer and its
 // loading placeholder. Stored data is CMS-authored and world-readable, so
 // every field is checked here rather than trusted.
-const BACKGROUNDS = ['picture', 'gradient', 'band'];
+const BACKGROUNDS = ['picture', 'brand', 'band'];
 
 function words(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : '';

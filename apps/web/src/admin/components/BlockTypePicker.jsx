@@ -41,7 +41,7 @@ const SAMPLE_BLOCKS = Object.freeze({
   richtext: { value: '<p>Two days of talks and workshops for <strong>local newsrooms</strong>.</p>' },
   image: { url: 'demo/summit-gathering.webp', alt: '' },
   cta: { label: 'See the program', url: '/schedule' },
-  banner: { heading: 'Join us', text: 'Two days of talks and workshops.', background: 'gradient' },
+  banner: { heading: 'Join us', text: 'Two days of talks and workshops.', background: 'brand' },
   stat: {
     value: '420',
     label: 'Attendees expected',

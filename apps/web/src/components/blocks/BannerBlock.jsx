@@ -3,19 +3,19 @@
 // It draws through EventHero itself, so it keeps the hero's composition in
 // every site style: the text on the theme band and the picture beside it,
 // with the veil between them, never words over the photograph (#345). On a
-// phone the picture stacks under the text, as the hero's does.
+// phone the picture stacks above the text, as the hero's does.
 //
-// The gradient background runs from the brand color to its strong step with
-// the text in the page background color. The theme publish gate holds both
-// of those pairs at 4.5:1 in every mode (THEME_CONTRAST_PAIRS), and the
-// button switches to the light ground with strong brand text for the same
-// reason (shared/buttonStyle).
+// The brand background is the flat brand color with the text in the page
+// background color; a gradient that shades is banned (design brief §2.4).
+// The theme publish gate holds that pair at 4.5:1 in every mode
+// (THEME_CONTRAST_PAIRS), and the button switches to the light ground with
+// strong brand text for the same reason (shared/buttonStyle).
 import EventHero from '../EventHero.jsx';
 import CtaBlock from './CtaBlock.jsx';
 import { bannerFields } from './bannerBlockFields.js';
 import './banner.css';
 
-const GRADIENT_BUTTON = Object.freeze({ color: 'surface', textColor: 'accent-strong' });
+const BRAND_BUTTON = Object.freeze({ color: 'surface', textColor: 'accent-strong' });
 
 export default function BannerBlock({ block }) {
   const banner = bannerFields(block);
@@ -26,7 +26,7 @@ export default function BannerBlock({ block }) {
         ...banner.button,
         size: 'large',
         publicLanguage: block.publicLanguage,
-        ...(banner.background === 'gradient' ? GRADIENT_BUTTON : null),
+        ...(banner.background === 'brand' ? BRAND_BUTTON : null),
       }} />
     </div>
   ) : null;

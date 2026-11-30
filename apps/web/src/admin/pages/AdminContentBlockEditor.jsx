@@ -106,7 +106,7 @@ const CHOICE_LABELS = {
     alignment: { left: 'Left', center: 'Centre', right: 'Right' },
   },
   banner: {
-    background: { picture: 'Picture beside the text', gradient: 'Brand gradient', band: 'Band' },
+    background: { picture: 'Picture beside the text', brand: 'Brand color', band: 'Band' },
   },
   cta: {
     size: { standard: 'Standard', small: 'Small', large: 'Large' },

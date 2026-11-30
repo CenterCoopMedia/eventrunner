@@ -28,9 +28,9 @@ describe('BannerBlock', () => {
     expect(container.querySelector('img.event-hero__art')).toHaveAttribute('loading', 'lazy');
   });
 
-  it('puts the text and a light button on the brand gradient', () => {
-    const { container } = draw({ ...BANNER, background: 'gradient' });
-    expect(container.querySelector('.banner-block')).toHaveClass('banner-block--gradient');
+  it('puts the text and a light button on the brand color', () => {
+    const { container } = draw({ ...BANNER, background: 'brand' });
+    expect(container.querySelector('.banner-block')).toHaveClass('banner-block--brand');
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByRole('link', { name: 'Register' })).toHaveClass('bg-surface', 'text-accent-strong');
   });

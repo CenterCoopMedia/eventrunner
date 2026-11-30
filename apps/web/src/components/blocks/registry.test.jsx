@@ -46,7 +46,7 @@ const SAMPLE_BLOCKS = {
   latest_updates: { blockType: 'latest_updates', updates: [{ id: 'program', title: 'The program is out' }] },
   sponsor_package: { blockType: 'sponsor_package', name: 'Coffee break', price: 'Illustrative', limit: 2, benefits: '<p>Signs</p>' },
   timeline: { blockType: 'timeline' },
-  banner: { blockType: 'banner', heading: 'Join us', text: 'Two days of talks.', background: 'gradient' },
+  banner: { blockType: 'banner', heading: 'Join us', text: 'Two days of talks.', background: 'brand' },
 };
 
 afterEach(() => {

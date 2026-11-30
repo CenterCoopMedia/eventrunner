@@ -87,7 +87,7 @@ function BlockPlaceholder({ block }) {
   if (block.blockType === 'banner') {
     // Hold about the banner's height while its chunk loads: the hero's
     // 30rem band on a wide screen; on a phone its 14rem picture over the
-    // copy; for a gradient or band, the copy alone.
+    // copy; for a brand color or band, the copy alone.
     const banner = bannerFields(block);
     if (!banner) return null;
     return (
