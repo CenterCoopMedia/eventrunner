@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
+import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
+import { REPLACED_IMAGE_NOTE, replacesStoredImage } from '../imageReplacement.js';
 import { MEDIA_LIBRARY_PREFIXES, isMediaLibraryPath, resolveVenueMap, storageObjectPath } from 'shared/venue';
 import VenueMap, { useVenueMapImage } from '../../components/VenueMap.jsx';
 import {
@@ -15,9 +17,13 @@ const PLACE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EMPTY_REFERENCES = Object.freeze([]);
 const EMPTY_MAP = Object.freeze({ image: '', alt: '', markers: EMPTY_REFERENCES });
 
-/** The map fields after the picture changes: library alt text fills alt; clearing clears the rest. */
-function mapImagePatch(image, libraryAlt) {
-  if (!image) return { image: '', alt: '', markers: [], captionMode: '', captionAlign: '' };
+/**
+ * The map fields after the picture changes. Library alt text fills alt;
+ * clearing the picture clears everything that belonged to it. A different
+ * picture's caption and credit are settled at save (imageReplacement.js).
+ */
+export function mapImagePatch(image, libraryAlt) {
+  if (!image) return { image: '', alt: '', markers: [], caption: '', credit: '', captionMode: '', captionAlign: '' };
   return libraryAlt ? { image, alt: libraryAlt } : { image };
 }
 
@@ -112,6 +118,8 @@ export function normalizeVenueReferences(venue) {
     map: {
       image: map?.image ?? '',
       alt: map?.alt ?? '',
+      ...(map?.caption ? { caption: map.caption } : {}),
+      ...(map?.credit ? { credit: map.credit } : {}),
       ...(map?.captionMode ? { captionMode: map.captionMode } : {}),
       ...(map?.captionAlign ? { captionAlign: map.captionAlign } : {}),
       ...(map?.descriptionOverride ? { descriptionOverride: map.descriptionOverride } : {}),
@@ -195,6 +203,8 @@ function venueMapPayload(map) {
   return {
     image,
     alt: String(map?.alt ?? '').trim(),
+    ...(map.caption !== undefined ? { caption: map.caption.trim() || null } : {}),
+    ...(map.credit !== undefined ? { credit: map.credit.trim() || null } : {}),
     ...(map.captionMode !== undefined ? { captionMode: map.captionMode === '' ? null : map.captionMode } : {}),
     ...(map.captionAlign !== undefined ? { captionAlign: map.captionAlign === '' ? null : map.captionAlign } : {}),
     ...(map.descriptionOverride ? { descriptionOverride: map.descriptionOverride } : {}),
@@ -327,7 +337,7 @@ function afterRender(callback) {
   setTimeout(callback, 0);
 }
 
-export default function VenueReferenceEditor({ venue, onChange, errorFor, placeUsage }) {
+export default function VenueReferenceEditor({ venue, onChange, errorFor, placeUsage, storedMapImage = '' }) {
   const [notice, setNotice] = useState('');
   const addPlaceRef = useRef(null);
   const addMovementRef = useRef(null);
@@ -692,8 +702,22 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
               
             />
           ) : null}
+          {replacesStoredImage(storedMapImage, map.image) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
           {map.image ? (
             <div className="grid gap-sm sm:grid-cols-2">
+              <TextField help="Leave this blank to use the caption from the media library."
+                label="Map caption (optional)"
+                value={map.caption ?? ''}
+                onChange={(value) => changeMap({ caption: value })}
+                error={errorFor('venue.map.caption')}
+              />
+              <TextField help="Name the photographer or source here. Leave this blank to use the credit from the media library."
+                label="Map credit (optional)"
+                value={map.credit ?? ''}
+                maxLength={MAX_CREDIT_LENGTH}
+                onChange={(value) => changeMap({ credit: value })}
+                error={errorFor('venue.map.credit')}
+              />
               <ImagePlacementFields
                 values={map}
                 onChange={(field, value) => changeMap({ [field]: value })}

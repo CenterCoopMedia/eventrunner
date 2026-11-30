@@ -143,6 +143,21 @@ describe('media action feedback', () => {
     expect(screen.queryByRole('button', { name: 'Delete this file anyway' })).not.toBeInTheDocument();
   });
 
+  it('sends a caption and credit with an upload, and asks for neither on a branding upload', async () => {
+    const upload = vi.fn(async () => asset);
+    const { unmount } = render(<UploadModal folder="cms-images" upload={upload} onClose={() => {}} onUploaded={() => {}} />);
+    fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['x'], 'room.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText('Caption (optional)'), { target: { value: ' Opening night ' } });
+    fireEvent.change(screen.getByLabelText('Credit (optional)'), { target: { value: ' Photo desk ' } });
+    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: 'Upload' }).closest('form')); });
+    expect(upload).toHaveBeenCalledWith(expect.objectContaining({ caption: 'Opening night', credit: 'Photo desk' }));
+    unmount();
+
+    render(<UploadModal folder="branding" upload={vi.fn()} onClose={() => {}} onUploaded={() => {}} />);
+    expect(screen.queryByLabelText('Caption (optional)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Credit (optional)')).not.toBeInTheDocument();
+  });
+
   it('keeps upload inputs and dismissal consistent during a delayed upload', async () => {
     const request = deferred();
     const upload = vi.fn(() => request.promise);

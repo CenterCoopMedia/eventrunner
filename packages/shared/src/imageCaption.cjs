@@ -30,6 +30,10 @@ function captionPlacementErrors(placement, prefix = '') {
   if (placement.captionAlign !== undefined && !CAPTION_ALIGNMENTS.includes(placement.captionAlign)) {
     errors.push(`${prefix}captionAlign: choose left, center or right.`);
   }
+  if (placement.credit !== undefined
+      && (typeof placement.credit !== 'string' || placement.credit.trim().length > MAX_CREDIT_LENGTH)) {
+    errors.push(`${prefix}credit: use at most ${MAX_CREDIT_LENGTH} characters.`);
+  }
   if (placement.descriptionOverride !== undefined && !validDescriptionOverride(placement.descriptionOverride)) {
     errors.push(`${prefix}descriptionOverride: invalid saved image description.`);
   }

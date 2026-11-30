@@ -534,11 +534,30 @@ test('validateEventConfig refuses two markers for one room, and a malformed map'
     ...VALID_EVENT,
     venue: {
       places: MAP_PLACES,
-      map: { image: 'cms-images/a/plan.png', alt: 'A floor plan.', caption: 'Level one' },
+      map: { image: 'cms-images/a/plan.png', alt: 'A floor plan.', legend: 'Level one' },
     },
   });
   assert.equal(unknown.ok, false);
-  assert.ok(unknown.errors.includes('venue.map.caption: unknown map field'));
+  assert.ok(unknown.errors.includes('venue.map.legend: unknown map field'));
+
+  const placed = validateEventConfig({
+    ...VALID_EVENT,
+    venue: {
+      places: MAP_PLACES,
+      map: { image: 'cms-images/a/plan.png', alt: 'A floor plan.', caption: 'Level one', credit: 'Venue staff' },
+    },
+  });
+  assert.equal(placed.ok, true, JSON.stringify(placed.errors));
+
+  const long = validateEventConfig({
+    ...VALID_EVENT,
+    venue: {
+      places: MAP_PLACES,
+      map: { image: 'cms-images/a/plan.png', alt: 'A floor plan.', caption: 'c'.repeat(501), credit: 'x'.repeat(161) },
+    },
+  });
+  assert.ok(long.errors.includes('venue.map.caption: use at most 500 characters.'));
+  assert.ok(long.errors.includes('venue.map.credit: use at most 160 characters.'));
 });
 
 test('validateEventConfig: tagline must be a string when present, but is optional', () => {

@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { replacedImageText, replacesStoredImage } from './imageReplacement.js';
+
+const stored = { url: 'cms-images/a/old.jpg', caption: 'Old stage', credit: 'Old photographer' };
+const RESET = '__reset__';
+
+describe('caption and credit when a save replaces the picture', () => {
+  it('changes nothing while the picture is the stored one, even after an undone edit', () => {
+    expect(replacedImageText(stored, { ...stored, caption: 'Edited' }, { reset: RESET })).toBeNull();
+    expect(replacesStoredImage('cms-images/a/old.jpg', ' cms-images/a/old.jpg ')).toBe(false);
+  });
+
+  it('resets the old picture’s untouched caption and credit', () => {
+    expect(replacedImageText(stored, { ...stored, url: 'cms-images/b/new.jpg' }, { reset: RESET }))
+      .toEqual({ caption: RESET, credit: RESET });
+  });
+
+  it('keeps text typed for the new picture and resets the rest', () => {
+    expect(replacedImageText(stored, { ...stored, url: 'cms-images/b/new.jpg', credit: ' New photographer ' }, { reset: RESET }))
+      .toEqual({ caption: RESET, credit: 'New photographer' });
+  });
+
+  it('resets a credit saved meanwhile for the old picture, and sends nothing for text never set', () => {
+    expect(replacedImageText({ url: 'cms-images/a/old.jpg', credit: 'Added by a teammate' }, { url: 'cms-images/b/new.jpg' }, { reset: null }))
+      .toEqual({ credit: null });
+  });
+
+  it('reads the venue map’s image key, and ignores a first picture or a cleared one', () => {
+    expect(replacedImageText({ image: 'a.png', caption: 'Level one' }, { image: 'b.png', caption: 'Level one' }, { imageKey: 'image', reset: null }))
+      .toEqual({ caption: null });
+    expect(replacedImageText({ url: '' }, { url: 'cms-images/b/new.jpg', caption: 'x' }, { reset: RESET })).toBeNull();
+    expect(replacedImageText(stored, { url: '' }, { reset: RESET })).toBeNull();
+  });
+});

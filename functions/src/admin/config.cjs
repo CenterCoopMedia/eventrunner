@@ -75,6 +75,7 @@ const {
 } = require('shared/config');
 const { findThemeContrastFailures, resolveLegacyColors } = require('shared/theme');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
+const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
 
 /** The shared event checks, plus the lifecycle stamps this endpoint saves. */
 function validateEventWithStamps(event) {
@@ -404,8 +405,7 @@ function deepMerge(base, patch) {
 function comparableVenueMap(value) {
   if (!isPlainObject(value)) return value;
   const map = { ...value };
-  if (map.captionMode === null) delete map.captionMode;
-  if (map.captionAlign === null) delete map.captionAlign;
+  for (const key of VENUE_MAP_RESETTABLE_KEYS) if (map[key] === null) delete map[key];
   return map;
 }
 
@@ -612,12 +612,12 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         // the validator accepts a partial shape, so validating (or writing)
         // the payload alone would let a partial save erase venue/legal/etc.
         written = deepMerge(stored, merged);
-        const { captionMode, captionAlign } = merged.venue?.map ?? {};
-        if (captionMode === null || captionAlign === null) {
+        const sentMap = merged.venue?.map ?? {};
+        const reset = VENUE_MAP_RESETTABLE_KEYS.filter((key) => sentMap[key] === null);
+        if (reset.length) {
           // The settings editor sends null to reset one choice to its default.
           const map = { ...written.venue.map };
-          if (captionMode === null) delete map.captionMode;
-          if (captionAlign === null) delete map.captionAlign;
+          for (const key of reset) delete map[key];
           written.venue = { ...written.venue, map };
         }
         // The merge already preserves a stored verification record (the

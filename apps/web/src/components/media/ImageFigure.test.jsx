@@ -46,6 +46,19 @@ describe('image captions', () => {
     expect(screen.queryByRole('figure')).not.toBeInTheDocument();
   });
 
+  it('shows a placement credit over the library credit, and on an image with no library asset', async () => {
+    const { rerender } = render(
+      <ImageFigure placement={{ credit: ' Placement credit ' }} assetPath="cms-images/asset/image.webp">
+        <img src={block.url} alt={block.alt} />
+      </ImageFigure>,
+    );
+    expect(await screen.findByText('Credit: Placement credit')).toBeVisible();
+    expect(screen.queryByText('Credit: Library credit')).not.toBeInTheDocument();
+    expect(screen.getByRole('figure').querySelector('figcaption')).toHaveTextContent('Library caption');
+    rerender(<ImageBlock block={{ ...block, caption: undefined, credit: 'Photo desk' }} />);
+    expect(await screen.findByText('Credit: Photo desk')).toBeVisible();
+  });
+
   it.each([
     ['below', 'left'],
     ['overlay', 'center'],

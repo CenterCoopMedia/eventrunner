@@ -104,7 +104,10 @@ const VENUE_MOVEMENT_KEYS = Object.freeze([
  * a page an unlabelled picture — the same rule the lead image device
  * follows.
  */
-const VENUE_MAP_KEYS = Object.freeze(['image', 'alt', 'markers', 'captionMode', 'captionAlign', 'descriptionOverride']);
+const VENUE_MAP_KEYS = Object.freeze(['image', 'alt', 'markers', 'caption', 'credit', 'captionMode', 'captionAlign', 'descriptionOverride']);
+
+/** Optional map placement settings; the settings editor sends null to reset one. */
+const VENUE_MAP_RESETTABLE_KEYS = Object.freeze(['caption', 'credit', 'captionMode', 'captionAlign']);
 
 /** Keys a `config/event.venue.map.markers[]` entry may carry. */
 const VENUE_MARKER_KEYS = Object.freeze(['placeId', 'x', 'y']);
@@ -388,6 +391,8 @@ function resolveVenueMap(eventConfig) {
     image,
     alt: map.alt.trim(),
     rooms,
+    ...(typeof map.caption === 'string' && map.caption.trim() ? { caption: map.caption.trim() } : {}),
+    ...(typeof map.credit === 'string' && map.credit.trim() ? { credit: map.credit.trim() } : {}),
     ...(map.captionMode ? { captionMode: map.captionMode } : {}),
     ...(map.captionAlign ? { captionAlign: map.captionAlign } : {}),
     ...(map.descriptionOverride ? { descriptionOverride: map.descriptionOverride } : {}),
@@ -398,6 +403,7 @@ module.exports = {
   VENUE_PLACE_KEYS,
   VENUE_MOVEMENT_KEYS,
   VENUE_MAP_KEYS,
+  VENUE_MAP_RESETTABLE_KEYS,
   VENUE_MARKER_KEYS,
   VENUE_MAP_SECTION_ID,
   VENUE_MAP_PAGE_ID,

@@ -51,7 +51,9 @@ import {
   toEditableContent,
   validateRequiredContent,
   valueFieldsOf,
+  DELETE_FIELD_SENTINEL,
 } from '../contentDoc.js';
+import { REPLACED_IMAGE_NOTE, replacedImageText, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -185,7 +187,7 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
 }
 
 /** One control per registry field, chosen by the field's declared type. */
-function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref }) {
+function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImageUrl = '' }) {
   const fields = valueFieldsOf(blockTypeId);
   if (!blockTypeFor(blockTypeId)) {
     return (
@@ -303,6 +305,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                   }}
                   error={error}
                 />
+                {replacesStoredImage(storedImageUrl, value) ? <p className="mt-2xs text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
               </div>
             );
           }
@@ -688,6 +691,12 @@ export default function AdminContentBlockEditor({ mode }) {
       ...toContentFields(savedContent),
       ...staleFieldDeletions(savedBlockTypeRef.current, savedContent.blockType),
     };
+    // A different picture drops the old one's untouched caption and credit,
+    // read against the latest saved block (imageReplacement.js).
+    const replaced = savedContent.blockType === 'image'
+      ? replacedImageText(existingRow?.current, savedContent.values, { reset: DELETE_FIELD_SENTINEL })
+      : null;
+    if (replaced) Object.assign(fields, replaced);
     const nextEdit = contentEditSnapshot(nextFieldId, savedContent);
     // Leave unchanged translations to the server's merge with the latest draft.
     if (isExisting && nextEdit.blockType === savedEdit?.blockType
@@ -845,6 +854,7 @@ export default function AdminContentBlockEditor({ mode }) {
         pageRows={pagesLoading ? null : pageRows}
         fixedHero={sectionId === 'hero' && page?.current?.path === '/'}
         newMapBlockHref={canAddMap ? newBlockHref : undefined}
+        storedImageUrl={existingRow?.current?.blockType === 'image' ? existingRow.current.url : ''}
       />
       {content.blockType === 'map' ? (
         <MapBlock block={content.values} preview />

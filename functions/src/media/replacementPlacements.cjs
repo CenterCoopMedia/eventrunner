@@ -103,6 +103,7 @@ function withReplacement(object, keys, offset, placement, source, target, keepDe
     return next;
   }
   delete next.caption;
+  delete next.credit;
   delete next.descriptionOverride;
   if (next.translations) {
     next.translations = Object.fromEntries(Object.entries(next.translations).flatMap(([language, fields]) => {

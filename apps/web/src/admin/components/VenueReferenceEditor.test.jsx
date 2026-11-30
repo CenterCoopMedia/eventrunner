@@ -17,6 +17,7 @@ import VenueReferenceEditor, {
   validateVenueMap,
   validateVenueReferences,
   venueReferencesPayload,
+  mapImagePatch,
 } from './VenueReferenceEditor.jsx';
 
 describe('venue reference helpers', () => {
@@ -166,6 +167,22 @@ describe('venue map helpers', () => {
       },
     });
     expect(payload.map.markers[0]).toEqual({ placeId: 'studio', x: null, y: null });
+  });
+
+  it('keeps a map caption and credit, and resets a cleared one', () => {
+    const form = normalizeVenueReferences({
+      map: { image: 'cms-images/a/plan.png', alt: 'A floor plan.', markers: [], caption: 'Level one', credit: 'Venue staff' },
+    });
+    expect(form.map).toMatchObject({ caption: 'Level one', credit: 'Venue staff' });
+    expect(venueReferencesPayload(form).map).toMatchObject({ caption: 'Level one', credit: 'Venue staff' });
+    form.map.credit = '  ';
+    expect(venueReferencesPayload(form).map).toMatchObject({ caption: 'Level one', credit: null });
+  });
+
+  it('keeps typed map text when the picture changes, and clears it with the picture', () => {
+    expect(mapImagePatch('cms-images/b/new.png', 'New plan')).toEqual({ image: 'cms-images/b/new.png', alt: 'New plan' });
+    expect(mapImagePatch('cms-images/b/new.png', '')).toEqual({ image: 'cms-images/b/new.png' });
+    expect(mapImagePatch('', '')).toMatchObject({ image: '', alt: '', markers: [], caption: '', credit: '' });
   });
 
   it('sends an explicit reset when a map caption choice returns to default', () => {

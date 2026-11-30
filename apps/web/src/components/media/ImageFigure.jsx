@@ -23,7 +23,8 @@ export default function ImageFigure({
       {legacyCaption ? <figcaption className={legacyCaptionClass}>{legacyCaption}</figcaption> : null}
     </figure>
   ) : children;
-  if (!assetPath && !placement.captionMode && !placement.captionAlign) return plain;
+  const placedCredit = typeof placement.credit === 'string' ? placement.credit.trim() : '';
+  if (!assetPath && !placement.captionMode && !placement.captionAlign && !placedCredit) return plain;
 
   return (
     <Suspense fallback={plain}>
@@ -31,6 +32,7 @@ export default function ImageFigure({
         assetPath={assetPath}
         placement={placement}
         placedCaption={placedCaption}
+        placedCredit={placedCredit}
         className={className}
         style={style}
         mediaClassName={mediaClassName}

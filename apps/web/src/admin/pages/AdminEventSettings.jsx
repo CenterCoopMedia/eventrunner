@@ -17,6 +17,7 @@
 //     text and the form never sends them for staff.
 //   • Current values come from EventConfigContext, whose onSnapshot listener
 //     also delivers the saved result back — no reload, nothing optimistic.
+import { replacedImageText } from '../imageReplacement.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { senderDomainVerified } from 'shared/readiness';
@@ -489,7 +490,13 @@ export default function AdminEventSettings() {
     const sentLetters = submittedTrackLetters(form.tracks);
     const sentPlaceIds = new Set(form.venue.places.map((place) => String(place.id ?? '').trim()));
     const loaded = baseline.current;
-    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(form, payloadOptions), loaded.stored);
+    const next = toPayload(form, payloadOptions);
+    // A different map picture drops the old caption and credit unless they
+    // were changed (imageReplacement.js); null resets a map field.
+    const storedMap = loaded.stored?.venue?.map;
+    const replaced = next.venue.map && replacedImageText(storedMap, next.venue.map, { imageKey: 'image', reset: null });
+    if (replaced) next.venue = { ...next.venue, map: { ...next.venue.map, ...replaced } };
+    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
     try {
       await call('updateEventConfig', { event: edit });
       if (baseline.current === loaded) {
@@ -669,6 +676,7 @@ export default function AdminEventSettings() {
               onChange={(patch) => setGroup('venue', patch)}
               errorFor={errorFor}
               placeUsage={placeUsage}
+              storedMapImage={baseline.current.stored?.venue?.map?.image ?? ''}
             />
           </div>
         </div>

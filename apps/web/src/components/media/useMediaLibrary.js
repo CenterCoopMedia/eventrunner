@@ -65,7 +65,7 @@ export function useMediaLibrary({ folder = null } = {}) {
   );
 
   const upload = useCallback(
-    async ({ file, folder: target, alt = '', title = '' }) => {
+    async ({ file, folder: target, alt = '', title = '', caption = '', credit = '' }) => {
       const data = await fileToBase64(file);
       const response = await call('mediaUpload', {
         folder: target,
@@ -74,6 +74,8 @@ export function useMediaLibrary({ folder = null } = {}) {
         data,
         alt,
         title,
+        caption,
+        credit,
       });
       return response?.asset ?? null;
     },

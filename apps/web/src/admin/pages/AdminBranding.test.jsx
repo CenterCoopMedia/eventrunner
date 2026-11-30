@@ -291,7 +291,8 @@ describe('the Homepage hero image field', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      section: 'hero', field: 'photo', fields: { url: 'cms-images/new.jpg', alt: 'Guests in the hall' },
+      // A new picture drops the old picture's untouched caption (imageReplacement.js).
+      section: 'hero', field: 'photo', fields: { url: 'cms-images/new.jpg', alt: 'Guests in the hall', caption: '__cms_delete_field__' },
     });
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsPublish$/);
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collection: 'cmsContent', docIds: [photo.id] });

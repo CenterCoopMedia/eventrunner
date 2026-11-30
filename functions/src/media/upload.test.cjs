@@ -207,6 +207,29 @@ test('mediaUpload writes the object and indexes it in media_assets', async () =>
   assert.deepEqual(row.createdAt, new Date(NOW));
 });
 
+test('mediaUpload saves a caption and credit and publishes them for pages', async () => {
+  const db = makeFakeDb({});
+  const res = fakeRes();
+  await createMediaUploadHandler(deps(db, fakeBucket()))(
+    post({ folder: 'cms-images', contentType: 'image/png', data: PNG, alt: 'Stage', caption: ' Opening night ', credit: ' Photo desk ' }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  const row = db.read('media_assets', ASSET_ID);
+  assert.equal(row.caption, 'Opening night');
+  assert.equal(row.credit, 'Photo desk');
+  assert.deepEqual(db.read('media_captions', ASSET_ID), { caption: 'Opening night', credit: 'Photo desk' });
+});
+
+test('mediaUpload without a caption or credit writes no public caption record', async () => {
+  const db = makeFakeDb({});
+  await createMediaUploadHandler(deps(db, fakeBucket()))(
+    post({ folder: 'cms-images', contentType: 'image/png', data: PNG, alt: 'Stage' }),
+    fakeRes(),
+  );
+  assert.equal(db.read('media_captions', ASSET_ID), undefined);
+});
+
 test('mediaUpload stamps seeded=false so an init --force re-run cannot clobber it', async () => {
   const db = makeFakeDb({});
   const bucket = fakeBucket();
@@ -235,15 +258,7 @@ test('mediaUpload writes an admin_logs row', async () => {
 test('mediaUpload removes the object again when the index write fails', async () => {
   const bucket = fakeBucket();
   const db = makeFakeDb({});
-  const broken = {
-    ...db,
-    collection(name) {
-      if (name === 'media_assets') {
-        return { doc: () => ({ async set() { throw new Error('firestore down'); } }) };
-      }
-      return db.collection(name);
-    },
-  };
+  const broken = { ...db, batch: () => ({ set() {}, async commit() { throw new Error('firestore down'); } }) };
   const res = fakeRes();
   await createMediaUploadHandler(deps(broken, bucket))(
     post({ folder: 'cms-images', contentType: 'image/png', data: PNG }),

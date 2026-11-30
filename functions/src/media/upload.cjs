@@ -38,6 +38,7 @@ const {
 } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { sendError, badRequest, methodNotAllowed, notFound, internal } = require('../core/errors.cjs');
+const { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } = require('shared/imageCaption');
 const { scanUsage } = require('./usage.cjs');
 
 /**
@@ -247,6 +248,8 @@ function validateUpload(body, newId) {
 
   const alt = trimmedText(body.alt, MAX_ALT_LENGTH);
   const title = trimmedText(body.title, MAX_TITLE_LENGTH);
+  const caption = trimmedText(body.caption, MAX_CAPTION_LENGTH);
+  const credit = trimmedText(body.credit, MAX_CREDIT_LENGTH);
   const assetId = newId();
   const name = safeObjectName(body.filename, contentType);
 
@@ -264,6 +267,8 @@ function validateUpload(body, newId) {
       size: decoded.buffer.length,
       alt,
       title,
+      ...(caption ? { caption } : {}),
+      ...(credit ? { credit } : {}),
     },
   };
 }
@@ -308,6 +313,8 @@ async function storeAsset({ db, bucket, asset, buffer, actor, now = Date.now, lo
     size: asset.size,
     alt: asset.alt,
     title: asset.title,
+    ...(asset.caption ? { caption: asset.caption } : {}),
+    ...(asset.credit ? { credit: asset.credit } : {}),
     uploadedBy: actor.email,
     uploadedByUid: actor.uid,
     createdAt: at,
@@ -315,7 +322,13 @@ async function storeAsset({ db, bucket, asset, buffer, actor, now = Date.now, lo
     updatedBy: actor.email,
   };
   try {
-    await db.collection('media_assets').doc(asset.assetId).set(row);
+    // Caption and credit are public; media_captions is the copy pages read.
+    const batch = db.batch();
+    batch.set(db.collection('media_assets').doc(asset.assetId), row);
+    if (row.caption || row.credit) {
+      batch.set(db.collection('media_captions').doc(asset.assetId), { caption: row.caption ?? '', credit: row.credit ?? '' });
+    }
+    await batch.commit();
   } catch (err) {
     try {
       await file.delete();
