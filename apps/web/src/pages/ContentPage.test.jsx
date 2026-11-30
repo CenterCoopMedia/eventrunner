@@ -906,6 +906,25 @@ describe('ContentPage — search and section index on long pages', () => {
     expect(screen.queryByRole('heading', { name: 'Introduction' })).not.toBeInTheDocument();
   });
 
+  it('keeps a section label an organizer hid for screen readers only and out of the index (issue 1461)', async () => {
+    renderAt(LONG_SECTIONS_PAGE.path);
+    pushPage({
+      ...LONG_SECTIONS_PAGE,
+      sections: LONG_SECTIONS_PAGE.sections.map((section) =>
+        section.id === 'ls_middle' ? { ...section, hideLabel: true } : section),
+    });
+    pushContent(LONG_SECTIONS_BLOCKS);
+    await screen.findByRole('heading', { level: 1, name: 'Long sections fixture' });
+
+    const hidden = screen.getByRole('heading', { name: 'Middle notes' });
+    expect(hidden.className).toMatch(/sr-only/);
+    expect(hidden.closest('section')).toHaveAttribute('aria-labelledby', hidden.id);
+    expect(screen.getByRole('heading', { name: 'Closing' }).className).not.toMatch(/sr-only/);
+    const index = screen.getByRole('navigation', { name: 'Sections on this page' });
+    expect(within(index).queryByRole('link', { name: 'Middle notes' })).not.toBeInTheDocument();
+    expect(within(index).getByRole('link', { name: 'Closing' })).toBeInTheDocument();
+  });
+
   it('omits the page-first section from the index — its heading has nothing visible to land on', async () => {
     renderLongSectionsPage();
     await screen.findByRole('heading', { level: 1, name: 'Long sections fixture' });

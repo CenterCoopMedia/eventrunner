@@ -377,9 +377,11 @@ function PageEditor({ mode }) {
   const longReadSectionId = longReadSection(page);
   const firstShownSectionId = firstShownSection(page);
   // ContentPage hides a heading that repeats the page title, after the
-  // reader's language is applied to both.
+  // reader's language is applied to both. Any page hides the heading of a
+  // section whose label the organizer hid (issue #1461).
   const shownPage = inPublicLanguage(page, 'page');
   const headingHidden = (section) => {
+    if (section.hideLabel === true) return true;
     const shown = inPublicLanguage(section, 'section') ?? section;
     return !page.systemPage && (shown.label === shownPage?.label
       || shown.label === pageHeading(shownPage)
@@ -1129,7 +1131,7 @@ function PageEditor({ mode }) {
                   </div>
 
                   <div className="admin-section-fields">
-                    <TextField help="Name this section so staff can find it when editing page content."
+                    <TextField help="Visitors see this as the section heading unless you hide it below. Staff use it to find the section."
                       label={`Section ${sectionIndex + 1} label`}
                       value={section.label}
                       onChange={(value) => updateSection(sectionIndex, { label: value })}
@@ -1158,6 +1160,13 @@ function PageEditor({ mode }) {
                         onChange={(checked) =>
                           updateSection(sectionIndex, { reorderable: checked })
                         }
+                      />
+                    </div>
+                    <div className="flex items-center">
+                      <CheckboxField help="The label stays for screen readers and in this editor."
+                        label={`Hide section ${sectionIndex + 1} label on the site`}
+                        checked={section.hideLabel}
+                        onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
                       />
                     </div>
                     {/* A custom page has no built-in feature component, so

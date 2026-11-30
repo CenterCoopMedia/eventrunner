@@ -110,6 +110,16 @@ function isTitleRepeatingSection(section, page) {
   );
 }
 
+/**
+ * A section shows no visible heading when its label repeats the page's
+ * title (above) or when an organizer chose to hide the label (issue #1461).
+ * Either way the label stays as a screen-reader heading and leaves the
+ * section index.
+ */
+function hasHiddenHeading(section, page) {
+  return section.hideLabel === true || isTitleRepeatingSection(section, page);
+}
+
 /** The page's sections whose block list still has something matching `query`
  * (an empty query matches every block, so this is the identity map then).
  * A block matches on its own text OR its section's label, so a query for
@@ -313,7 +323,7 @@ export default function ContentPage() {
   // keyboard user who activates it would land on a heading with nothing to
   // see, which reads as a bug, not a jump.
   const indexSections = filteredSections
-    .filter(({ section }) => !isTitleRepeatingSection(section, page))
+    .filter(({ section }) => !hasHiddenHeading(section, page))
     .map(({ section }) => ({ id: `section-${section.id}`, label: section.label, language: section.publicLanguage }));
 
   const clearFilterLabel = text('Clear filter', 'Quitar filtro');
@@ -413,31 +423,24 @@ export default function ContentPage() {
               aria-labelledby={`section-${section.id}`}
               className={index === 0 ? undefined : 'mt-2xl'}
             >
-              {/* A section whose label repeats the page title, or whose id
-                  marks it as an intro/header stand-in
-                  (isTitleRepeatingSection above), keeps it for screen readers
-                  only — and with no visible heading there is no section
-                  boundary to draw either. Data-driven, never render position:
-                  a filter can put a different section at index 0, and that
-                  section still needs its real, visible heading. tabIndex={-1}
-                  on both heading forms lets the section index (above) move
-                  focus here without pulling either into the tab order
-                  (interface guidelines: Accessibility — only tabindex 0 and
-                  -1). */}
-              {isTitleRepeatingSection(section, page) ? (
-                <h2 id={`section-${section.id}`} lang={section.publicLanguage} tabIndex={-1} className="sr-only">
-                  {section.label}
-                </h2>
-              ) : (
-                <SectionHead
-                  level={2}
-                  id={`section-${section.id}`}
-                  title={section.label}
-                  lang={section.publicLanguage}
-                  tabIndex={-1}
-                  action={<SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} />}
-                />
-              )}
+              {/* A section whose label repeats the page title, whose id
+                  marks it as an intro/header stand-in, or whose label an
+                  organizer hid (hasHiddenHeading above) keeps it for screen
+                  readers only. Data-driven, never render position: a filter
+                  can put a different section at index 0, and that section
+                  still needs its real, visible heading. tabIndex={-1} lets
+                  the section index (above) move focus here without pulling
+                  the heading into the tab order (interface guidelines:
+                  Accessibility — only tabindex 0 and -1). */}
+              <SectionHead
+                level={2}
+                id={`section-${section.id}`}
+                title={section.label}
+                lang={section.publicLanguage}
+                tabIndex={-1}
+                hidden={hasHiddenHeading(section, page)}
+                action={<SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} />}
+              />
               <div className={index === 0 ? undefined : 'mt-md'}>
                 {/* The long read opening (expansion record §3.1): the first
                     block of the first section of a page that STATES the
@@ -456,7 +459,7 @@ export default function ContentPage() {
                 />
                 {/* A section with no visible head carries its edit link
                     (issue #198) after its content, never above it. */}
-                {isTitleRepeatingSection(section, page) ? (
+                {hasHiddenHeading(section, page) ? (
                   <SectionEditLink
                     pageId={page.id}
                     sectionId={section.id}

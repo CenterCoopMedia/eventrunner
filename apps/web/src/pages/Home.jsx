@@ -51,7 +51,7 @@ import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
  *   days: object[],
  *   timezone?: string,
  *   eventConfig: object,
- *   facts: { id: string, title: string, cards: object[], action?: import('react').ReactNode } | null,
+ *   facts: { id: string, title: string, titleHidden?: boolean, cards: object[], action?: import('react').ReactNode } | null,
  *   action?: import('react').ReactNode,
  *   className?: string,
  * }} props
@@ -90,12 +90,13 @@ export function SummaryRow({ days, timezone, eventConfig, facts, action = null, 
       )}
       {facts ? (
         <section aria-labelledby={facts.id}>
-          <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} action={facts.action} />
+          <SectionHead level={2} id={facts.id} title={facts.title} lang={facts.language} hidden={facts.titleHidden} action={facts.action} />
           <div className="mt-sm">
             {/* One cell wide, so the cards run down it rather than across
                 a track that cannot hold three of them. */}
             <InfoCards cards={facts.cards} columns="single" />
           </div>
+          {facts.titleHidden && facts.action ? <div className="mt-sm">{facts.action}</div> : null}
         </section>
       ) : null}
       <EventCountdown eventConfig={eventConfig} />
@@ -229,7 +230,7 @@ export default function Home() {
           days={days}
           timezone={eventConfig.timezone}
           eventConfig={eventConfig}
-          facts={cards.length ? { id: `section-${section.id}`, title: section.label, language: section.publicLanguage, cards, action: editLink } : null}
+          facts={cards.length ? { id: `section-${section.id}`, title: section.label, titleHidden: section.hideLabel === true, language: section.publicLanguage, cards, action: editLink } : null}
           action={
             <SectionEditLink pageId={page.id} sectionId={section.id} label={section.label} className="mt-sm" />
           }
@@ -252,6 +253,7 @@ export default function Home() {
         <SponsorStrip
           id={`section-${section.id}`}
           title={section.label}
+          titleHidden={section.hideLabel === true}
           lede={lede?.value ?? null}
           action={editLink}
         />
@@ -264,6 +266,7 @@ export default function Home() {
         <HistorySection
           id={`section-${section.id}`}
           title={section.label}
+          titleHidden={section.hideLabel === true}
           blocks={blocks}
           arrangement={resolvePageLayout(page).arrangement}
           layout={sectionLayoutOf(section)}

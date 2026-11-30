@@ -24,15 +24,16 @@ import PublishedTimeline from './timeline/PublishedTimeline.jsx';
  *   arrangement: 'grid' | 'list',     // the page's arrangement
  *   layout?: 'reading'|'wide'|'columns', // the section's layout (issue #1153)
  *   action?: import('react').ReactNode, // the section's edit link (issue #198)
+ *   titleHidden?: boolean,            // heading for screen readers only (issue #1461)
  *   showTimeline?: boolean,
  * }} props
  */
-export default function HistorySection({ id, title, blocks, arrangement, layout = 'reading', action = null, showTimeline = true }) {
+export default function HistorySection({ id, title, blocks, arrangement, layout = 'reading', action = null, titleHidden = false, showTimeline = true }) {
   const { timeline } = useContent();
   if (blocks.length === 0 && (!showTimeline || !timeline?.length)) return null;
   return (
     <section aria-labelledby={id} className="page-section">
-      <SectionHead level={2} id={id} title={title} action={action} />
+      <SectionHead level={2} id={id} title={title} hidden={titleHidden} action={action} />
       {/* The same wrapper the default section draws (SystemPage), so the
           operator's blocks keep the width the page's arrangement gives them.
           A Wide or Two columns layout is for the blocks only: the timeline
@@ -54,6 +55,7 @@ export default function HistorySection({ id, title, blocks, arrangement, layout 
           ) : null}
         </>
       )}
+      {titleHidden && action ? <div className="mt-sm">{action}</div> : null}
     </section>
   );
 }

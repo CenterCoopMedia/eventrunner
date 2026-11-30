@@ -254,16 +254,16 @@ export default function SponsorWall({
  *
  * `action` is the section's edit link (issue #198), drawn in its head.
  *
- * @param {{ id: string, title: string, level?: 2 | 3, lede?: string | null, action?: import('react').ReactNode }} props
+ * @param {{ id: string, title: string, titleHidden?: boolean, level?: 2 | 3, lede?: string | null, action?: import('react').ReactNode }} props
  */
-export function SponsorStrip({ id, title, level = 2, lede = null, action = null }) {
+export function SponsorStrip({ id, title, titleHidden = false, level = 2, lede = null, action = null }) {
   const { organizationsData } = useContent();
   const visible = visibleOrganizations(organizationsData);
   if (visible.length === 0) return null;
 
   return (
     <section aria-labelledby={id} className="page-section">
-      <SectionHead level={level} id={id} title={title} action={action} />
+      <SectionHead level={level} id={id} title={title} hidden={titleHidden} action={action} />
       {lede ? (
         <p className="mt-sm max-w-prose text-body text-text-secondary text-pretty">{lede}</p>
       ) : null}
@@ -272,6 +272,7 @@ export function SponsorStrip({ id, title, level = 2, lede = null, action = null 
           page is not where a directory belongs. Tier heads sit a level
           under this section's own heading. */}
       <SponsorWall organizations={visible} arrangement="grid" level={3} idPrefix={`${id}-tier`} />
+      {titleHidden && action ? <div className="mt-sm">{action}</div> : null}
     </section>
   );
 }
