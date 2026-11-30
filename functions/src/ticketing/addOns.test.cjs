@@ -109,7 +109,7 @@ test('checkout requests accept add-on choices only, never prices', () => {
   }
 });
 
-test('add-ons are priced from the catalog, and promo codes discount tickets only', () => {
+test('add-ons are priced from the catalog, and a code without add-ons discounts tickets only', () => {
   const catalog = validCatalog();
   const priced = priceSelections({
     catalog, at: START, request: { lines: [{ ticketTypeId: 'general', quantity: 2, attendees: [withReception(PERSON), withReception(BEN)] }], promoCode: 'HALF' },
@@ -123,6 +123,40 @@ test('add-ons are priced from the catalog, and promo codes discount tickets only
   assert.equal(comp.addOnLines[0].unitAmount, 0);
   const plain = priceSelections({ catalog, at: START, request: { lines: [{ ticketTypeId: 'general', quantity: 1, attendees: [PERSON] }] } });
   assert.equal(Object.hasOwn(plain, 'addOnLines'), false);
+});
+
+// The shape of a client code on Nov. 30, 2026: tickets plus the reception,
+// at most one per order, applied when the code is in its window.
+const WITH_RECEPTION = {
+  code: 'GUEST', kind: 'percent', value: 50, ticketTypeIds: ['general'], addOnIds: ['reception'],
+  maxUses: null, maxPerOrder: 1, startsAt: null, endsAt: null, active: true, used: 0,
+};
+
+test('a code that lists an add-on discounts it in Stripe and on the order, and reconciles', async () => {
+  const env = addOnSetup({}, { seed: { 'ticket_promo_codes/GUEST': WITH_RECEPTION } });
+  const { orderId, order } = await paidOrder(env, request({ promoCode: 'guest', lines: [{ ticketTypeId: 'general', quantity: 1, attendees: [withReception(PERSON)] }] }));
+  assert.equal(order.totalAmount, 2000);
+  assert.deepEqual(order.addOnLines, [{ addOnId: 'reception', name: 'Evening reception', quantity: 1, unitAmount: 750, lineAmount: 750, listUnitAmount: 1500 }]);
+  assert.deepEqual(order.promo, { code: 'GUEST', kind: 'percent', value: 50, discountedSeats: 1, discountAmount: 2000 });
+  assert.equal(order.seats[0].addOns[0].unitAmount, 750);
+  assert.deepEqual(env.calls[0].params.line_items.map((item) => item.price_data.unit_amount), [1250, 750]);
+  assert.equal(env.db.read('ticket_promo_codes', 'GUEST').used, 1, 'the use limit counts tickets');
+  const result = await reconcile(env, orderId, paidState(order));
+  assert.equal(result.status, 'paid');
+});
+
+test('a code limits each listed add-on per order and needs a discounted ticket', async () => {
+  const env = addOnSetup({}, { seed: { 'ticket_promo_codes/GUEST': WITH_RECEPTION } });
+  const twoReceptions = await checkout(env.deps, request({ promoCode: 'GUEST', lines: [
+    { ticketTypeId: 'general', quantity: 1, attendees: [withReception(PERSON)] },
+    { ticketTypeId: 'student', quantity: 1, attendees: [withReception(BEN)] },
+  ] }));
+  assert.equal(twoReceptions.statusCode, 400);
+  assert.equal(twoReceptions.body.error.code, 'promo-order-limit');
+  assert.match(twoReceptions.body.error.message, /at most 1 of Evening reception in one order/);
+  const receptionOnly = await checkout(env.deps, request({ promoCode: 'GUEST', lines: [{ ticketTypeId: 'student', quantity: 1, attendees: [withReception(CARA)] }] }));
+  assert.equal(receptionOnly.body.error.code, 'promo-not-applicable');
+  assert.equal(env.db.ids('ticket_orders').length, 0);
 });
 
 test('a free ticket with a paid add-on goes to Stripe for the add-on amount only', async () => {

@@ -18,9 +18,13 @@ function discountText(code, currency) {
 }
 
 function ticketsText(code, catalog) {
-  if (!code.ticketTypeIds?.length) return 'All paid tickets';
-  const names = new Map((catalog?.ticketTypes || []).map((type) => [type.id, type.name]));
-  return code.ticketTypeIds.map((id) => names.get(id) || 'Unavailable ticket type').join(', ');
+  const types = new Map((catalog?.ticketTypes || []).map((type) => [type.id, type.name]));
+  const addOns = new Map((catalog?.addOns || []).map((addOn) => [addOn.id, addOn.name]));
+  const tickets = code.ticketTypeIds?.length
+    ? code.ticketTypeIds.map((id) => types.get(id) || 'Unavailable ticket type').join(', ')
+    : 'All paid tickets';
+  if (!code.addOnIds?.length) return tickets;
+  return `${tickets} · Add-ons: ${code.addOnIds.map((id) => addOns.get(id) || 'Unavailable add-on').join(', ')}`;
 }
 
 // The same state checkout uses: a code before its start or after its end is
@@ -46,8 +50,8 @@ function windowText(code, timezone) {
 
 /** The fields an admin sends: never the use count or the timestamps. */
 function editable(code) {
-  const { code: name, kind, value, ticketTypeIds, maxUses, maxPerOrder, startsAt, endsAt, active } = code;
-  return { code: name, kind, value, ticketTypeIds, maxUses, maxPerOrder, startsAt, endsAt, active };
+  const { code: name, kind, value, ticketTypeIds, addOnIds = [], maxUses, maxPerOrder, startsAt, endsAt, active } = code;
+  return { code: name, kind, value, ticketTypeIds, addOnIds, maxUses, maxPerOrder, startsAt, endsAt, active };
 }
 
 /**

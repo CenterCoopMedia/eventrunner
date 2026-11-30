@@ -11,7 +11,7 @@ const {
 
 const MAX_USES = 100000;
 const KINDS = Object.freeze(['percent', 'amount']);
-const FIELDS = Object.freeze(['code', 'kind', 'value', 'ticketTypeIds', 'maxUses', 'maxPerOrder', 'startsAt', 'endsAt', 'active']);
+const FIELDS = Object.freeze(['code', 'kind', 'value', 'ticketTypeIds', 'addOnIds', 'maxUses', 'maxPerOrder', 'startsAt', 'endsAt', 'active']);
 
 // An unknown, inactive or out-of-window code gets one answer, so a guess
 // learns nothing about which codes exist.
@@ -44,6 +44,8 @@ function validatePromoCode(input) {
   if (kind === 'amount' && !wholeNumber(input.value, 1, MAX_AMOUNT)) errors.value = 'Enter an amount off greater than zero.';
   const ids = input.ticketTypeIds === undefined ? [] : input.ticketTypeIds;
   if (!Array.isArray(ids) || !ids.every(isTicketTypeId)) errors.ticketTypeIds = 'Choose ticket types from the catalog.';
+  const addOnIds = input.addOnIds === undefined ? [] : input.addOnIds;
+  if (!Array.isArray(addOnIds) || !addOnIds.every(isTicketTypeId)) errors.addOnIds = 'Choose add-ons from the catalog.';
   const optional = (field, max, message) => {
     const value = input[field] ?? null;
     if (value !== null && !wholeNumber(value, 1, max)) errors[field] = message;
@@ -63,7 +65,8 @@ function validatePromoCode(input) {
   return {
     ok: true,
     value: {
-      code, kind, value: input.value, ticketTypeIds: [...new Set(ids)].sort(), maxUses, maxPerOrder,
+      code, kind, value: input.value, ticketTypeIds: [...new Set(ids)].sort(), addOnIds: [...new Set(addOnIds)].sort(),
+      maxUses, maxPerOrder,
       startsAt: startsAt.value, endsAt: endsAt.value, active: input.active,
     },
     errors: {},
@@ -89,31 +92,41 @@ function promoCodeState(promo, at = new Date()) {
 }
 
 /**
- * Apply a stored code to priced lines ({ ticketTypeId, quantity, unitAmount,
- * lineAmount, ... }). Free types are never discounted. Limits count
- * discounted tickets, and `used` holds the ones already held or sold.
+ * Apply a stored code to priced ticket lines ({ ticketTypeId, quantity,
+ * unitAmount, lineAmount, ... }) and add-on lines ({ addOnId, name, ... }).
+ * Free tickets and free add-ons are never discounted. A listed add-on is
+ * discounted on every unit in the order, so each add-on line keeps one price,
+ * and only when the order has a discounted ticket. `maxPerOrder` limits the
+ * discounted tickets and each listed add-on separately; `maxUses` and `used`
+ * count discounted tickets only.
  */
-function applyPromoCode({ promo, lines, at }) {
+function applyPromoCode({ promo, lines, addOnLines = [], at }) {
   if (promoCodeState(promo, at) !== 'active') return { ok: false, ...PROMO_ERRORS.invalid };
   const eligible = (item) => item.unitAmount > 0
     && (!promo.ticketTypeIds?.length || promo.ticketTypeIds.includes(item.ticketTypeId));
+  const eligibleAddOn = (item) => item.unitAmount > 0 && Boolean(promo.addOnIds?.includes(item.addOnId));
   const discountedSeats = lines.filter(eligible).reduce((sum, item) => sum + item.quantity, 0);
   if (!discountedSeats) return { ok: false, ...PROMO_ERRORS.notApplicable };
-  if (promo.maxPerOrder && discountedSeats > promo.maxPerOrder) {
+  const limit = promo.maxPerOrder;
+  const overLimit = limit ? addOnLines.find((item) => eligibleAddOn(item) && item.quantity > limit) : null;
+  if (limit && (discountedSeats > limit || overLimit)) {
+    const what = overLimit ? `of ${overLimit.name}` : (limit === 1 ? 'ticket' : 'tickets');
     return {
       ok: false, code: 'promo-order-limit', status: 400,
-      message: `This code applies to at most ${promo.maxPerOrder} ${promo.maxPerOrder === 1 ? 'ticket' : 'tickets'} in one order.`,
+      message: `This code applies to at most ${limit} ${what} in one order.`,
     };
   }
   if (promo.maxUses && (promo.used || 0) + discountedSeats > promo.maxUses) return { ok: false, ...PROMO_ERRORS.exhausted };
   let discountAmount = 0;
-  const priced = lines.map((item) => {
-    if (!eligible(item)) return item;
+  const discount = (isEligible) => (item) => {
+    if (!isEligible(item)) return item;
     const unitAmount = discountedUnitAmount(promo, item.unitAmount);
     discountAmount += (item.unitAmount - unitAmount) * item.quantity;
     return { ...item, unitAmount, lineAmount: unitAmount * item.quantity, listUnitAmount: item.unitAmount };
-  });
-  return { ok: true, lines: priced, discountedSeats, discountAmount };
+  };
+  const priced = lines.map(discount(eligible));
+  const pricedAddOns = addOnLines.map(discount(eligibleAddOn));
+  return { ok: true, lines: priced, addOnLines: pricedAddOns, discountedSeats, discountAmount };
 }
 
 module.exports = {

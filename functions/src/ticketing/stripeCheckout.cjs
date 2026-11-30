@@ -628,7 +628,9 @@ async function readPurchaserOrder({ db, provider, actor, orderId, requestId, now
       ticketTypeId, name, quantity, unitAmount, lineAmount, ...(listUnitAmount !== undefined ? { listUnitAmount } : {}),
     })),
     ...(order.addOnLines ? {
-      addOnLines: order.addOnLines.map(({ addOnId, name, quantity, unitAmount, lineAmount }) => ({ addOnId, name, quantity, unitAmount, lineAmount })),
+      addOnLines: order.addOnLines.map(({ addOnId, name, quantity, unitAmount, lineAmount, listUnitAmount }) => ({
+        addOnId, name, quantity, unitAmount, lineAmount, ...(listUnitAmount !== undefined ? { listUnitAmount } : {}),
+      })),
     } : {}),
     ...(order.promo ? { promo: { code: order.promo.code, discountAmount: order.promo.discountAmount } } : {}),
     tickets, updatedAt: iso(order.updatedAt), checkedAt: now().toISOString(),

@@ -12,6 +12,10 @@ const CATALOG = {
     { id: 'student', name: 'Student pass', unitAmount: 1000 },
     { id: 'free', name: 'Volunteer', unitAmount: 0 },
   ],
+  addOns: [
+    { id: 'reception', name: 'Evening reception', unitAmount: 1500 },
+    { id: 'lanyard', name: 'Lanyard', unitAmount: 0 },
+  ],
 };
 const EARLY = {
   code: 'EARLY', kind: 'percent', value: 20, ticketTypeIds: [], maxUses: 10, maxPerOrder: null,
@@ -92,7 +96,7 @@ describe('promo codes panel', () => {
     expect(within(press).getByRole('button', { name: 'Delete PRESS' })).toBeInTheDocument();
   });
 
-  it('creates an amount code in major units, limited to the chosen paid tickets', async () => {
+  it('creates an amount code in major units, limited to the chosen paid tickets and add-ons', async () => {
     const { call } = setup([]);
     fireEvent.click(await screen.findByRole('button', { name: 'New promo code' }));
     fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'speaker' } });
@@ -101,6 +105,8 @@ describe('promo codes panel', () => {
     // A free ticket type cannot be discounted, so it is not offered.
     expect(screen.queryByLabelText('Volunteer')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Full event pass'));
+    expect(screen.queryByLabelText('Lanyard')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Evening reception'));
     fireEvent.change(screen.getByLabelText('Use limit (tickets)'), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
     await screen.findByText('Promo code saved.');
@@ -108,11 +114,12 @@ describe('promo codes panel', () => {
     expect(save).toEqual({
       action: 'savePromoCode', create: true,
       promo: {
-        code: 'speaker', kind: 'amount', value: 1250, ticketTypeIds: ['general'], maxUses: 25, maxPerOrder: null,
+        code: 'speaker', kind: 'amount', value: 1250, ticketTypeIds: ['general'], addOnIds: ['reception'], maxUses: 25, maxPerOrder: null,
         startsAt: null, endsAt: null, active: true,
       },
     });
-    expect(screen.getByRole('listitem', { name: 'SPEAKER' })).toBeInTheDocument();
+    const speaker = screen.getByRole('listitem', { name: 'SPEAKER' });
+    expect(within(speaker).getByText('Full event pass · Add-ons: Evening reception')).toBeInTheDocument();
   });
 
   it('marks a bad value and sends nothing', async () => {

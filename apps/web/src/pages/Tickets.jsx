@@ -266,7 +266,7 @@ export default function Tickets() {
   });
   const cartKey = JSON.stringify([catalog?.catalogRevision, cart]);
   const applied = promo?.owner === promoOwner && promo?.cartKey === cartKey ? promo.preview : null;
-  // The preview prices tickets and add-ons; a code discounts tickets only.
+  // The preview prices tickets and add-ons, with any discount the code gives each.
   const payable = applied ? applied.totalAmount : total;
   const attempt = saved && user && saved.uid === user.uid ? saved.attempt : null;
   // Every attendee in order, numbered across ticket types.

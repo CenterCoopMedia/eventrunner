@@ -204,12 +204,13 @@ function priceSelections({ catalog, request, at, comp = false, promo = null }) {
       ...(comp ? { originalUnitAmount: type.unitAmount } : {}),
     };
   });
-  const addOnLines = priceAddOns({ catalog, request, comp });
+  let addOnLines = priceAddOns({ catalog, request, comp });
   let promoSummary = null;
   if (!comp && request.promoCode) {
-    const applied = applyPromoCode({ promo, lines, at });
+    const applied = applyPromoCode({ promo, lines, addOnLines, at });
     if (!applied.ok) throw new CommerceError(applied.code, applied.message, applied.status);
     lines = applied.lines;
+    addOnLines = applied.addOnLines;
     promoSummary = {
       code: request.promoCode, kind: promo.kind, value: promo.value,
       discountedSeats: applied.discountedSeats, discountAmount: applied.discountAmount,
@@ -217,7 +218,6 @@ function priceSelections({ catalog, request, at, comp = false, promo = null }) {
   }
   const seats = lines.reduce((sum, line) => sum + line.quantity, 0);
   if (seats > catalog.maxPerOrder) throw new CommerceError('quantity-out-of-range', 'This order exceeds the ticket quantity limit.', 400);
-  // Promo codes discount tickets only; add-ons keep their catalog price.
   const totalAmount = [...lines, ...addOnLines].reduce((sum, line) => sum + line.lineAmount, 0);
   if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_AMOUNT) {
     throw new CommerceError('amount-out-of-range', 'This order exceeds the payment amount limit.', 400);
