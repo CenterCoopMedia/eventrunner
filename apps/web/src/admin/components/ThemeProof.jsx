@@ -280,13 +280,20 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
     if (proofHead) return syncProofStyles(document.head, proofHead);
   }, [proofHead]);
 
+  // A fitted frame reads the page's height again whenever the page changes
+  // size (lib/observeSize.js: the frame's own observer never runs, since
+  // the sandbox has no scripts) and whenever the page changes.
   useLayoutEffect(() => {
-    if (!fitHeight || !host?.view.ResizeObserver) return undefined;
+    if (!fitHeight || !host) return undefined;
     const measure = () => setPageHeight(host.body.scrollHeight);
+    const resize = observeSize(host.body, measure);
+    const changes = new MutationObserver(measure);
+    changes.observe(host.body, { subtree: true, childList: true, characterData: true, attributes: true });
     measure();
-    const observer = new host.view.ResizeObserver(measure);
-    observer.observe(host.body);
-    return () => observer.disconnect();
+    return () => {
+      resize.disconnect();
+      changes.disconnect();
+    };
   }, [fitHeight, host]);
   const frameHeight = fitHeight && pageHeight ? Math.min(Math.max(height, pageHeight), FIT_HEIGHT_MAX) : height;
 
