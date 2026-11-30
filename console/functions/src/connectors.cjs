@@ -9,6 +9,8 @@
  *   livemode -> Stripe's configured OAuth mode, known before exchanging a code
  *   authorizeUrl({ state, redirectUri }) -> the provider's page to send the client to
  *   exchangeCode({ code, redirectUri }) -> { token, accountId, displayName, details }
+ *   recentCheckouts(accountId) -> { open, paid, more, lastPaidAt } from the account's 100 newest
+ *     Stripe Checkout Sessions (Stripe only)
  *   revoke(accountId) -> true when the provider ended the connection, false when it has no way to
  *   listEvents(token) -> the client's events (Eventbrite only)
  *
@@ -104,6 +106,24 @@ function createStripeConnector({ clientId, secretKey, fetch }) {
         accountId,
         displayName: shortName(account?.settings?.dashboard?.display_name) || shortName(account?.business_profile?.name),
         details: { livemode: answer.livemode === true },
+      };
+    },
+
+    // Read-only, with the platform key on the connected account. Open sessions
+    // are buyers still paying; Stripe expires them within a day.
+    async recentCheckouts(accountId) {
+      if (!STRIPE_ACCOUNT.test(accountId)) throw new Error('stripe checkouts: no account id');
+      const page = await request(fetch, 'stripe checkouts', withQuery(`${STRIPE_API}/checkout/sessions`, { limit: '100' }), {
+        headers: { Authorization: authorization, 'Stripe-Account': accountId },
+      });
+      const sessions = Array.isArray(page?.data) ? page.data : [];
+      const paid = sessions.filter((session) => session?.payment_status === 'paid');
+      const last = Math.max(0, ...paid.map((session) => (Number.isSafeInteger(session.created) ? session.created : 0)));
+      return {
+        open: sessions.filter((session) => session?.status === 'open').length,
+        paid: paid.length,
+        more: page?.has_more === true,
+        lastPaidAt: last ? new Date(last * 1000).toISOString() : null,
       };
     },
 

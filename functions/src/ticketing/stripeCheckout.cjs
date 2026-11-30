@@ -463,7 +463,10 @@ async function recoverCheckoutAttempt({ db, provider, orderId, now = () => new D
     // session. Keep inventory held and keep the same key and request forever.
     // Stripe refusing the key says the client ended the connection, so paid
     // tickets close for the next buyer. docs/DEPLOY_RUNBOOK.md §12.5 reopens them.
-    if (err?.statusCode === 401) await db.collection(CATALOG).doc(CONNECTION).set({ ended: true, at: now() }).catch(() => {});
+    if (err?.statusCode === 401) {
+      const { endStripeConnection } = require('./stripeConnection.cjs');
+      await endStripeConnection(db, now).catch(() => {});
+    }
   }
   return db.runTransaction(async (tx) => {
     const attemptRef = db.collection(ATTEMPTS).doc(lease.order.attemptId);

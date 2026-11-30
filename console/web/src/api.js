@@ -12,7 +12,7 @@ const READ_ACTIONS = new Set([
   'listOrganizations', 'getTeam', 'getApplication', 'listApplications',
   'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getAgreement',
   'listApplicationsForReview', 'getApplicationForReview', 'getConsoleSettings',
-  'listEventbriteEvents',
+  'listEventbriteEvents', 'stripeDisconnectContext',
   'listDeployments', 'deploymentHistory',
   'getProblemReportReceipts', 'readProblemReportScreenshot',
 ]);

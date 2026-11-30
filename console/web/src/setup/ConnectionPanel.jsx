@@ -19,8 +19,31 @@ export function ConnectionNotice({ message }) {
   return <p className={message.kind === 'success' ? 'message success' : 'message'} role="status">{message.text}</p>;
 }
 
+/** What a built site's Stripe disconnect would interrupt, read when the Owner asks to disconnect. */
+function StripeOrderContext({ orgId, appId }) {
+  const [context, setContext] = useState(undefined);
+  useEffect(() => {
+    let current = true;
+    callApi('stripeDisconnectContext', { orgId, appId })
+      .then((reply) => { if (current) setContext(reply); })
+      .catch(() => { if (current) setContext(null); });
+    return () => { current = false; };
+  }, [orgId, appId]);
+  if (context === undefined) return <p role="status">Checking recent Stripe orders…</p>;
+  const checkouts = context?.checkouts;
+  const parts = [];
+  if (!checkouts) parts.push('We could not read recent Stripe orders. Check your Stripe dashboard before you disconnect.');
+  else {
+    const paid = checkouts.more ? `${checkouts.paid} or more paid orders` : `${checkouts.paid} paid ${checkouts.paid === 1 ? 'order' : 'orders'}`;
+    parts.push(`Recent Stripe orders: ${paid}${checkouts.lastPaidAt ? `, the latest on ${formatDate(checkouts.lastPaidAt)}` : ''}.`);
+    parts.push(`Buyers paying now: ${checkouts.open}.`);
+  }
+  if (context?.nextEventDay) parts.push(`Next event day: ${formatDate(`${context.nextEventDay}T12:00:00Z`)}.`);
+  return <p role="status">{parts.join(' ')}</p>;
+}
+
 /** Disconnect asks once, in place. Cancel returns the focus to Disconnect. */
-function Disconnect({ name, warning, requireConfirmation, onDisconnect, disabled }) {
+function Disconnect({ name, warning, requireConfirmation, orderContext, onDisconnect, disabled }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState('');
@@ -32,6 +55,7 @@ function Disconnect({ name, warning, requireConfirmation, onDisconnect, disabled
   return (
     <div className="confirm" role="group" aria-label={`Disconnect your ${name} account`}>
       <span>Disconnect your {name} account?{warning ? ` ${warning}` : ''}</span>
+      {orderContext}
       {requireConfirmation ? <label>
         Type DISCONNECT to confirm
         <input type="text" value={confirmation} autoComplete="off" spellCheck={false} autoFocus disabled={busy || disabled} onChange={(event) => setConfirmation(event.target.value)} />
@@ -252,7 +276,7 @@ export default function ConnectionPanel({
           {canConnect || mayDisconnect ? (
             <div className="step-actions">
               {canConnect ? <button type="button" className="button" disabled={leaving || disconnecting} aria-busy={leaving || undefined} onClick={connect}>{leaving ? 'Opening account provider…' : connectLabel || 'Connect again'}</button> : null}
-              {mayDisconnect ? <Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} onDisconnect={disconnect} disabled={leaving} /> : null}
+              {mayDisconnect ? <Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} orderContext={requireConfirmation ? <StripeOrderContext orgId={orgId} appId={appId} /> : null} onDisconnect={disconnect} disabled={leaving} /> : null}
             </div>
           ) : null}
         </>
@@ -261,7 +285,7 @@ export default function ConnectionPanel({
           {account.unfinished && mayDisconnect ? (
             <>
               <p>An earlier change to this account did not finish, so we may still have access to it. Disconnect to end that access.</p>
-              <div className="step-actions"><Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} onDisconnect={disconnect} disabled={leaving} /></div>
+              <div className="step-actions"><Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} orderContext={requireConfirmation ? <StripeOrderContext orgId={orgId} appId={appId} /> : null} onDisconnect={disconnect} disabled={leaving} /></div>
             </>
           ) : null}
           {connections.built ? (

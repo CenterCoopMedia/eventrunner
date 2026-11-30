@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const {
-  STATE_TTL_MS, chooseEventbriteEvent, completeConnection, connectionSecretId, deleteStoredConnection, disconnectAccount,
+  STATE_TTL_MS, chooseEventbriteEvent, completeConnection, connectionSecretId, deleteStoredConnection, disconnectAccount, stripeDisconnectContext,
   listEventbriteEvents, readStoredConnection, recordStripeDeauthorization, retryTokenDeletions, startConnection,
 } = require('./connections.cjs');
 const { getApplication } = require('./applications.cjs');
@@ -681,6 +681,21 @@ test('a built site keeps its connection until the Owner types the confirmation',
   assert.equal(stored(db).stripe.connected, true);
   assert.equal(stored(db).stripe.change, undefined);
   assert.equal(privateRow(db).stripe.accountId, 'acct_client1');
+});
+
+test('an Owner sees recent Stripe orders and the next event day before a built disconnect', async () => {
+  const days = [{ date: '2020-01-01', startTime: '09:00', endTime: '17:00' }, { date: '2099-03-05', startTime: '09:00', endTime: '17:00' }];
+  const { stripe, deps } = setup({ application: { status: 'ready', connections: { stripe: stripeConnection() }, answers: { event: { days } } } });
+  stripe.checkouts = { open: 2, paid: 7, more: false, lastPaidAt: '2026-11-28T15:00:00.000Z' };
+  const { body } = await stripeDisconnectContext(deps, { body: BASE, user: ana });
+  assert.deepEqual(body, { nextEventDay: '2099-03-05', checkouts: stripe.checkouts });
+  assert.deepEqual(stripe.checked, ['acct_client1']);
+  stripe.checkoutsError = new Error('stripe checkouts: HTTP 500');
+  assert.equal((await stripeDisconnectContext(deps, { body: BASE, user: ana })).body.checkouts, null);
+  for (const user of [ben, cy, ops]) {
+    await assert.rejects(stripeDisconnectContext(deps, { body: BASE, user }), (err) => [403, 404].includes(err.status));
+  }
+  assert.equal(stripe.checked.length, 2);
 });
 
 test('a released Stripe account can connect and route to another request', async (t) => {

@@ -345,10 +345,13 @@ describe('ApplicationStatus', () => {
       serveApi({
         getApplication: () => ({ application: linked }),
         disconnectAccount: () => ({ connections: { ...built, stripe: notConnected }, errors: {}, revoked: true, shared: false }),
+        stripeDisconnectContext: () => ({ nextEventDay: '2026-12-04', checkouts: { open: 2, paid: 7, more: false, lastPaidAt: '2026-11-28T15:00:00.000Z' } }),
       });
       page();
       fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
       const confirmation = screen.getByRole('group', { name: 'Disconnect your Stripe account' });
+      expect(await within(confirmation).findByText(/Recent Stripe orders: 7 paid orders, the latest on 28 November 2026\. Buyers paying now: 2\. Next event day: 4 December 2026\./)).toBeInTheDocument();
+      expect(callsTo('stripeDisconnectContext')).toEqual([{ orgId: 'o1', appId: 'a1' }]);
       expect(confirmation).toHaveTextContent('Open and scheduled paid ticket sales stop');
       expect(confirmation).toHaveTextContent('Reconnecting is not guaranteed.');
       const input = screen.getByRole('textbox', { name: 'Type DISCONNECT to confirm' });

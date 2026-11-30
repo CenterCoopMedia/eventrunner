@@ -54,7 +54,7 @@ const { deploymentHistory, listDeployments, redeploySite, stopBuild } = require(
 const { createDeploymentRuns } = require('./deploymentRuns.cjs');
 const { checkSiteHealth } = require('./siteHealth.cjs');
 const {
-  chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection,
+  chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
 const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
 const { reportOriginAllowed, reportProblemHandler } = require('./problemReports.cjs');
@@ -115,6 +115,7 @@ const ENDPOINTS = Object.freeze({
   startConnection: { action: startConnection, connect: true },
   completeConnection: { action: completeConnection, connect: true },
   disconnectAccount: { action: disconnectAccount, connect: true },
+  stripeDisconnectContext: { action: stripeDisconnectContext, connect: true },
   listEventbriteEvents: { action: listEventbriteEvents, connect: true },
   chooseEventbriteEvent: { action: chooseEventbriteEvent, connect: true },
 });

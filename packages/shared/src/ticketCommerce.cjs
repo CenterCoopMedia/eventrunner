@@ -315,6 +315,14 @@ function isSalesWindowOpen(object, at = new Date()) {
     && (!object.salesEndAt || Date.parse(object.salesEndAt) > ms);
 }
 
+/** Published, not paused, and a public paid type whose sales are open or scheduled. */
+function hasOpenPaidSales(catalog, at = new Date()) {
+  const ms = at instanceof Date ? at.getTime() : Date.parse(at);
+  const ended = (sales) => Boolean(sales.salesEndAt) && Date.parse(sales.salesEndAt) <= ms;
+  return Boolean(catalog?.published && !catalog.salesPaused && !ended(catalog)
+    && catalog.ticketTypes?.some((type) => type.active && type.visibility === 'public' && type.unitAmount > 0 && !ended(type)));
+}
+
 /*
  * Stripe ticketing statuses (ADR 0004; state machine map, 01-ticketing).
  * Each list is in the order the admin filters show it. The functions,
@@ -350,5 +358,5 @@ module.exports = {
   MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
-  normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen,
+  normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
 };
