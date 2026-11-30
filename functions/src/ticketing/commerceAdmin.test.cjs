@@ -503,6 +503,14 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
   assert.deepEqual(cancelled.body.results.map(({ status: result, orderId }) => [result, orderId]), [['failed', manual.body.order.id]]);
   assert.match(cancelled.body.results[0].message, /cancelled or refunded/);
   assert.equal(await sold(), before + 4);
+
+  // After staff move a CSV ticket to another email, the original row with a new
+  // name reopens its order instead of conflicting.
+  const [moved] = (await db.collection('tickets').where('email', '==', 'two@example.org').get()).docs;
+  await moved.ref.set({ email: 'moved@example.org' }, { merge: true });
+  const renamed = await call(handler, { ...body, rows: [{ row: 3, ticketTypeId: 'speaker', attendee: { ...guest('Two'), firstName: 'Renamed' } }] }, 'operator');
+  assert.deepEqual(renamed.body.results.map(({ status: result, orderId }) => [result, orderId]), [['existing', first.body.results[1].orderId]]);
+  assert.equal(await sold(), before + 4);
 });
 
 // An order whose checkout outcome is unknown sits in 'exception' with its

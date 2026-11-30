@@ -483,6 +483,9 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
     try {
       const email = typeof attendee?.email === 'string' ? attendee.email.trim().toLowerCase() : '';
       const held = email && typeof ticketTypeId === 'string' ? await heldComp({ ...deps, email, ticketTypeId }) : null;
+      // A cancelled or refunded comp is reported, not replaced: a CSV replacement
+      // would need a second order key per email and ticket type. Staff issue the
+      // replacement by hand (coordinator ruling on review, Nov. 30, 2026).
       if (held) {
         results.push(held.admits ? { row, status: 'existing', orderId: held.orderId } : {
           row, status: 'failed', orderId: held.orderId,

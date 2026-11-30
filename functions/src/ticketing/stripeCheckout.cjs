@@ -198,7 +198,11 @@ async function reserveCommerceOrder({
   const compCsv = comp && request.compCsv === true;
   const id = request.orderId || orderIdFor(actor.uid, request.requestId);
   const attemptId = attemptIdFor(id);
-  const fingerprint = request.resume ? null : requestFingerprint(request, source, compCsv ? '' : reason);
+  // A CSV comp order is keyed by ticket type and email, so a rerun with a
+  // changed name or reason reopens it instead of conflicting.
+  const fingerprint = request.resume ? null : compCsv
+    ? requestFingerprint({ lines: request.lines.map((line) => ({ ticketTypeId: line.ticketTypeId, emails: line.attendees.map((person) => person.email) })) }, source)
+    : requestFingerprint(request, source, reason);
   const config = typeof getConfig === 'function' ? await getConfig() : {};
   // Free and comp orders have no external redirect; paid configuration is
   // checked before their reservation below, once the catalog establishes price.

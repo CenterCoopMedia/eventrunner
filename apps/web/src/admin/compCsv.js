@@ -21,7 +21,9 @@ export function readCompCsv(text, ticketTypes, defaultTypeId) {
     const wanted = value.trim().toLowerCase();
     if (!wanted) return types.find((type) => type.id === defaultTypeId);
     const id = wanted.startsWith('id:') ? wanted.slice(3).trim() : null;
-    const matches = ticketTypes.filter((type) => (id === null ? [type.id, type.name.trim()] : [type.id]).some((value) => value.toLowerCase() === (id ?? wanted)));
+    // A type may be named like id:<ID>, so every reading of the value counts.
+    const matches = ticketTypes.filter((type) => [type.id, type.name.trim()].some((value) => value.toLowerCase() === wanted)
+      || (id !== null && type.id.toLowerCase() === id));
     return matches.length === 1 && matches[0].active ? matches[0] : null;
   };
   const entries = [];

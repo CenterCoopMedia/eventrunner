@@ -105,7 +105,7 @@ describe('complimentary tickets and online check-in', () => {
   });
   it('maps a ticket type per CSV row, issues rows in batches of 50 and offers a per-row result file', async () => {
     const onComplete = vi.fn();
-    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }, { ...TYPE, id: 'board', name: 'Board pass' }, { ...TYPE, id: 'board-2', name: 'board' }] };
+    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }, { ...TYPE, id: 'board', name: 'Board pass' }, { ...TYPE, id: 'board-2', name: 'board' }, { ...TYPE, id: 'press', name: 'id:speaker' }] };
     render(<StripeCompPanel call={call} catalog={catalog} onComplete={onComplete} />);
     fireEvent.change(screen.getByLabelText('Reason for complimentary admission'), { target: { value: 'Speaker admission.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Upload attendees from CSV' }));
@@ -115,11 +115,12 @@ describe('complimentary tickets and online check-in', () => {
       const text = `firstName,lastName,email,ticketType\n${body}`;
       fireEvent.change(input, { target: { files: [{ size: text.length, text: async () => text }] } });
     };
-    load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,board\nGuest,Three,three@example.org,');
+    load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,board\nGuest,Three,three@example.org,\nGuest,Four,four@example.org,id:speaker');
     await screen.findByText(/Row 2: Enter a first name/);
     expect(screen.getByText(/Row 4: This email and ticket type appear earlier/)).toBeInTheDocument();
     expect(screen.getByText(/Row 5: Use the unique name of an active ticket type, or its ID written as id:ID/)).toBeInTheDocument();
     expect(screen.getByText(/Row 6: Choose a ticket type for this row/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 7: Use the unique name/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
