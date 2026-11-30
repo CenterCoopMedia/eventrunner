@@ -7,10 +7,11 @@
 // catches that on its own: the admin route just fails to render.
 //
 // One reload fetches the current entry bundle and the correct chunk names with
-// it, which fixes every ordinary case. It has to be exactly one: if the reload
-// does not help (offline, a genuinely broken deploy), reloading again would
-// loop forever, so the attempt is recorded in sessionStorage and the second
-// failure is left for ErrorBoundary to show as a retry panel instead.
+// it, which fixes every ordinary case. It has to be one per build: if the
+// reload does not help (offline, a genuinely broken deploy), reloading again
+// would loop forever, so the attempt and its build are recorded in
+// sessionStorage and a second failure on that build is left for ErrorBoundary
+// to show as a retry panel instead.
 
 import { eventStorageKey } from './eventBrowserState.js';
 import { readSavedPublicBuild } from './savedPublicBuild.js';
@@ -113,14 +114,22 @@ export function chunkRecoveryFailureMessage(error) {
 }
 
 /**
- * Reload once to pick up the current bundle.
+ * Reload once per build to pick up the current bundle.
+ *
+ * The stored attempt names the build that reloaded. An attempt from another
+ * build means that reload reached a newer build, and this failure follows a
+ * later deploy (every CMS publish redeploys Hosting), so it gets its own
+ * reload (issue 1420). An attempt from this build is spent: reloading again
+ * could loop.
  *
  * @param {{ storage?: Storage|null, reload?: () => void }} [options]
  * @returns {boolean} true when a reload was started
  */
 export function reloadOnce({ storage = safeStorage(), reload } = {}) {
-  if (readSavedPublicBuild() || hasReloaded(storage)) return false;
+  if (readSavedPublicBuild()) return false;
   const attempt = currentBuildId() || '1';
+  const previous = readReloadAttempt(storage);
+  if (previous === undefined || previous === attempt) return false;
   try {
     storage.setItem(RELOAD_FLAG, attempt);
   } catch {
