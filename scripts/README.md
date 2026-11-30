@@ -11,7 +11,10 @@ CI and over SSH where a browser prompt is a hang.
 1. `FIRESTORE_EMULATOR_HOST` — the emulator path; the Admin SDK needs no key.
 2. `GOOGLE_APPLICATION_CREDENTIALS` — a credentials file. In CI it is the Workload Identity
    Federation file that `google-github-actions/auth` writes; there is no `FIREBASE_SERVICE_ACCOUNT` key.
-3. Application-default credentials already on the machine.
+3. `EVENT_GCLOUD_TOKEN` — short-lived Firestore access tokens from a saved `gcloud` login, with no
+   key file. Set it to the service account to impersonate, or to `active` for the active gcloud
+   account. Tokens stay in the script's memory. Storage needs a credentials file.
+4. Application-default credentials already on the machine.
 
 The project id always comes from `EVENT_FIREBASE_PROJECT_ID` (Tier A, `.env.example`). No script
 hardcodes one.
