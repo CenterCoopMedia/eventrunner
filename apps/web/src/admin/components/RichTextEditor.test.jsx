@@ -93,7 +93,7 @@ describe('RichTextEditor', () => {
     ['escaped HTML-only source', '<p>&lt;div&gt;source&lt;/div&gt;</p>', ''],
     ['HTML-only object', '<object data="https://example.org/file">fallback</object>', ''],
   ])('rejects %s without changing selected text', async (_name, html, text) => {
-    const { onChange } = renderEditor({ newMapBlockHref: '/admin/content/travel/travel_map/_new' });
+    const { onChange } = renderEditor({ newMapBlockHref: '/admin/pages/travel/sections/travel_map/blocks/_new' });
     const editor = await screen.findByRole('textbox', { name: 'answer' });
     Quill.find(editor.parentElement).setSelection(0, 8, 'user');
 
@@ -106,14 +106,14 @@ describe('RichTextEditor', () => {
   });
 
   it.each(['text/plain', 'text/html'])('offers the validated Map link for an iframe on %s', async (clipboardType) => {
-    renderEditor({ newMapBlockHref: '/admin/content/travel/travel_map/_new' });
+    renderEditor({ newMapBlockHref: '/admin/pages/travel/sections/travel_map/blocks/_new' });
     const editor = await screen.findByRole('textbox', { name: 'answer' });
 
     fireEvent.paste(editor, { clipboardData: { getData: (type) => type === clipboardType ? MAP_IFRAME : '' } });
 
     const action = screen.getByRole('link', { name: 'Add a Map block with this map (opens in a new tab)' });
     const url = new URL(action.href);
-    expect(url.pathname).toBe('/admin/content/travel/travel_map/_new');
+    expect(url.pathname).toBe('/admin/pages/travel/sections/travel_map/blocks/_new');
     expect(url.searchParams.get('mapEmbed')).toBe(MAP_URL);
     expect(action).toHaveAttribute('target', '_blank');
     expect(editor).toHaveTextContent('Starting text');
@@ -123,7 +123,7 @@ describe('RichTextEditor', () => {
   });
 
   it('keeps ordinary plain clipboard text and clears the previous Map offer', async () => {
-    renderEditor({ value: '', newMapBlockHref: '/admin/content/travel/travel_map/_new' });
+    renderEditor({ value: '', newMapBlockHref: '/admin/pages/travel/sections/travel_map/blocks/_new' });
     const editor = await screen.findByRole('textbox', { name: 'answer' });
     Quill.find(editor.parentElement).setSelection(0, 0, 'user');
     const paste = (text) => fireEvent.paste(editor, {
