@@ -59,7 +59,7 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations']);
 const NAVIGATION_EDIT_KEYS = Object.freeze(['id', 'label', 'url', 'visible']);
 const NAVIGATION_LINK_KEYS = Object.freeze([...NAVIGATION_EDIT_KEYS, 'order', 'systemPage']);
-const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'defaultBlocks', 'slot', 'layout', 'translations']);
+const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'defaultBlocks', 'slot', 'layout', 'translations']);
 const DEFAULT_BLOCK_KEYS = Object.freeze(['field', 'blockType', 'description']);
 
 /**
@@ -288,6 +288,11 @@ function validatePageDoc(doc) {
     }
     if (typeof section.reorderable !== 'boolean') {
       errors.push(`${at}.reorderable: must be a boolean`);
+    }
+    // Optional, and absent means the label shows as the section's public
+    // heading (issue #1461).
+    if (section.hideLabel !== undefined && typeof section.hideLabel !== 'boolean') {
+      errors.push(`${at}.hideLabel: must be a boolean`);
     }
     // Optional, and absent means `main`. A custom page ignores the slot
     // because it has no core component, but the value is still checked

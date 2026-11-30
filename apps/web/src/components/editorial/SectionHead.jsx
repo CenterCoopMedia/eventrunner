@@ -21,6 +21,13 @@
 // `action` is one control that belongs to the section, such as the admin's
 // "Edit section" link (issue #198). It is drawn LAST in the head row, after
 // the running rule and the folio, so it is never above the heading.
+//
+// `hidden` keeps the heading for screen readers only (issue #1461): an
+// organizer who names a section for staff can hide that name from visitors,
+// and the section still has the name its aria-labelledby points at. With no
+// visible heading there is no boundary to draw, so the rule, the folio and
+// the action go too. The caller draws the action after the section's
+// content, never above it.
 import Rule from './Rule.jsx';
 
 /**
@@ -48,8 +55,16 @@ export default function SectionHead({
   tabIndex,
   action = null,
   lang,
+  hidden = false,
 }) {
   const Tag = `h${level >= 2 && level <= 6 ? level : 2}`;
+  if (hidden) {
+    return (
+      <Tag id={id} lang={lang} tabIndex={tabIndex} className="sr-only">
+        {title}
+      </Tag>
+    );
+  }
   const isFolioHead = variant === 'folio';
   return (
     <div className={className}>

@@ -1129,7 +1129,7 @@ function PageEditor({ mode }) {
                   </div>
 
                   <div className="admin-section-fields">
-                    <TextField help="Name this section so staff can find it when editing page content."
+                    <TextField help="Visitors see this as the section heading unless you hide it below. Staff use it to find the section."
                       label={`Section ${sectionIndex + 1} label`}
                       value={section.label}
                       onChange={(value) => updateSection(sectionIndex, { label: value })}
@@ -1158,6 +1158,13 @@ function PageEditor({ mode }) {
                         onChange={(checked) =>
                           updateSection(sectionIndex, { reorderable: checked })
                         }
+                      />
+                    </div>
+                    <div className="flex items-center">
+                      <CheckboxField help="The label stays for screen readers and in this editor."
+                        label={`Hide section ${sectionIndex + 1} label on the site`}
+                        checked={section.hideLabel}
+                        onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
                       />
                     </div>
                     {/* A custom page has no built-in feature component, so

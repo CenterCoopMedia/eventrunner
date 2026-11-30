@@ -95,7 +95,7 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection, arran
           <section aria-labelledby={`section-${section.id}`} className="page-section">
             {/* The head runs to the stage whatever the arrangement: a
                 section boundary is the width of the page it opens. */}
-            <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} action={editLink} />
+            <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} hidden={section.hideLabel === true} action={editLink} />
             {/* THE ARRANGEMENT ON THE STAGE (2026-09-10 vocabulary
                 expansion): `grid` gives the section the stage's own
                 columns, `list` sets it on the text measure — which is what
@@ -108,6 +108,9 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection, arran
             <div className={arrangement === 'grid' || sectionLayoutOf(section) !== 'reading' ? 'mt-md' : 'measure mt-md'}>
               <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} />
             </div>
+            {/* A hidden heading takes its edit link along; the link comes
+                after the content instead (issue #1461). */}
+            {section.hideLabel === true ? <div className="mt-sm">{editLink}</div> : null}
           </section>
         ),
       };

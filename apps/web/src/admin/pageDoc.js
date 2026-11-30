@@ -35,6 +35,7 @@ export const SECTION_KEYS = Object.freeze([
   'allowedBlocks',
   'maxBlocks',
   'reorderable',
+  'hideLabel',
   'defaultBlocks',
   'slot',
   'layout',
@@ -111,6 +112,7 @@ export function toEditablePage(doc) {
             allowedBlocks: [...(builtInSectionBlockTypes(base, s) ?? [])],
             maxBlocks: Number.isInteger(s.maxBlocks) ? s.maxBlocks : 1,
             reorderable: s.reorderable !== false,
+            hideLabel: s.hideLabel === true,
             slot: slotOf(s),
             // Absent stays absent: a section that never chose keeps the
             // reading layout and stores nothing new on save.
@@ -146,6 +148,7 @@ export function blankSection() {
     allowedBlocks: [],
     maxBlocks: 6,
     reorderable: true,
+    hideLabel: false,
     slot: DEFAULT_SECTION_SLOT,
     layout: null,
     defaultBlocks: [],
@@ -200,6 +203,9 @@ export function toPagePayload(page) {
         allowedBlocks: [...(builtInSectionBlockTypes(page, section) ?? [])],
         maxBlocks: Number.isInteger(maxBlocks) ? maxBlocks : section.maxBlocks,
         reorderable: Boolean(section.reorderable),
+        // Absent means shown, so a section that never hid its label stores
+        // nothing new on save.
+        ...(section.hideLabel === true ? { hideLabel: true } : {}),
         slot: slotOf(section),
         ...(SECTION_LAYOUTS.includes(section.layout) ? { layout: section.layout } : {}),
         defaultBlocks: (section.defaultBlocks ?? []).map((block) => ({

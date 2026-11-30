@@ -184,6 +184,15 @@ test('validatePageDoc accepts a spec-shaped page', () => {
   assert.deepEqual(validatePageDoc(validPage()), { ok: true, errors: [] });
 });
 
+test('validatePageDoc takes hideLabel as an optional boolean (issue 1461)', () => {
+  const hidden = validPage();
+  hidden.sections[0].hideLabel = true;
+  assert.deepEqual(validatePageDoc(hidden), { ok: true, errors: [] });
+  const wrong = validPage();
+  wrong.sections[0].hideLabel = 'yes';
+  assert.deepEqual(validatePageDoc(wrong).errors, ['sections[0].hideLabel: must be a boolean']);
+});
+
 test('validatePageDoc rejects unknown block ids BY NAME in allowedBlocks', () => {
   const page = validPage();
   page.sections[0].allowedBlocks = ['text', 'carousel'];
