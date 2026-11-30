@@ -155,13 +155,48 @@ describe('ErrorBoundary', () => {
     }
   });
 
-  it('reports the page chunk and both builds when Safari omits the asset URL after reload', async () => {
+  // Issue 1420. Every CMS publish redeploys Hosting with new chunk names. A
+  // reload that reached build new1 can leave its attempt stored when the
+  // landing page clears nothing. A later deploy then removes new1's chunks.
+  it('reloads again after a later deploy removes the chunks of the build an earlier reload reached', async () => {
     const fetch = captureReports();
     const entry = document.createElement('link');
     entry.setAttribute('data-app-entry', '');
     entry.href = '/assets/index-new1.js';
     document.head.append(entry);
     sessionStorage.setItem(RELOAD_FLAG, 'index-old2.js');
+    const reload = vi.fn();
+    const remove = installChunkReload(window, { reload });
+    // Vite's preload helper: a removed chunk rejects its import, and the
+    // import resolves without a module when a listener starts a reload.
+    const removedChunk = () => {
+      const error = new TypeError('Importing a module script failed.');
+      const event = new Event('vite:preloadError', { cancelable: true });
+      event.payload = error;
+      if (window.dispatchEvent(event)) return Promise.reject(error);
+      return Promise.resolve(undefined);
+    };
+    try {
+      const Page = lazyPage(removedChunk, 'AdminTicketing');
+      renderBoundary(<Suspense fallback={null}><Page /></Suspense>, { reload });
+      expect(await screen.findByRole('alert')).toHaveTextContent('A page file did not load.');
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new1.js');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      remove();
+      entry.remove();
+      clearReloadFlag();
+    }
+  });
+
+  it('reports the page chunk and build when Safari omits the asset URL after reload', async () => {
+    const fetch = captureReports();
+    const entry = document.createElement('link');
+    entry.setAttribute('data-app-entry', '');
+    entry.href = '/assets/index-new1.js';
+    document.head.append(entry);
+    sessionStorage.setItem(RELOAD_FLAG, 'index-new1.js');
     const reload = vi.fn();
     const Page = lazyPage(() => Promise.reject(new TypeError('Importing a module script failed.')), 'AdminOverview');
     try {
@@ -170,7 +205,7 @@ describe('ErrorBoundary', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe(
-        'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-old2.js. Current build index-new1.js.',
+        'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-new1.js. Current build index-new1.js.',
       );
     } finally {
       entry.remove();
