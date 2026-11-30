@@ -93,6 +93,7 @@ import {
 import { markTourDone, readTourDone } from './tourState.js';
 import { DeletionUndoProvider } from './deletionUndo.jsx';
 import { SOCIAL_FEED_RELEASED } from './socialFeedRelease.js';
+import { observeSize } from '../lib/observeSize.js';
 
 /** Every docket item is an ABSOLUTE path. A relative `to` resolves against
  * the current LOCATION inside this nested `<Routes>`, so on /admin/branding
@@ -661,15 +662,9 @@ function AdminDesk() {
       }
     };
     measure();
-    let frame;
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(measure);
-    }) : null;
-    observer?.observe(rail);
+    const observer = observeSize(rail, measure);
     return () => {
-      observer?.disconnect();
-      window.cancelAnimationFrame(frame);
+      observer.disconnect();
       delete rail.dataset.phoneReflow;
       rail.style.removeProperty('--admin-phone-bar-height');
     };

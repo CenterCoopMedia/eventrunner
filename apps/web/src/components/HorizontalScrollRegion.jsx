@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { observeSize } from '../lib/observeSize.js';
 
 export function hasHorizontalOverflow(node) {
   return Boolean(node) && node.scrollWidth > node.clientWidth;
@@ -28,12 +29,10 @@ export default function HorizontalScrollRegion({
     const node = regionRef.current;
     if (!node) return undefined;
 
-    const ResizeObserverType = globalThis.ResizeObserver;
-    const resizeObserver =
-      typeof ResizeObserverType === 'function' ? new ResizeObserverType(measure) : null;
+    const resizeObserver = observeSize([], measure);
     const observeContent = () => {
-      resizeObserver?.observe(node);
-      if (node.firstElementChild) resizeObserver?.observe(node.firstElementChild);
+      resizeObserver.observe(node);
+      resizeObserver.observe(node.firstElementChild);
     };
     observeContent();
 
@@ -51,12 +50,9 @@ export default function HorizontalScrollRegion({
       subtree: true,
     });
 
-    const view = typeof window === 'undefined' ? null : window;
-    view?.addEventListener('resize', measure);
     return () => {
-      resizeObserver?.disconnect();
+      resizeObserver.disconnect();
       mutationObserver?.disconnect();
-      view?.removeEventListener('resize', measure);
     };
   }, [measure]);
 

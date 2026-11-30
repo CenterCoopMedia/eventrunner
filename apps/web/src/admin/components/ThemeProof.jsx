@@ -72,6 +72,7 @@ import {
 import { PREVIEW_DOCUMENT, syncProofStyles } from '../previewDocument.js';
 import { COMPARE_SPLIT_KEY, readSplit, writeSplit } from '../layoutPreference.js';
 import PaneSplitter, { SPLITTER_WIDTH } from './PaneSplitter.jsx';
+import { observeSize } from '../../lib/observeSize.js';
 import {
   CheckboxField,
   Notice,
@@ -399,9 +400,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
     if (!element) return undefined;
     const measure = () => setColumnWidth(element.clientWidth || 0);
     measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    const observer = observeSize(element, measure);
     return () => observer.disconnect();
   }, []);
 

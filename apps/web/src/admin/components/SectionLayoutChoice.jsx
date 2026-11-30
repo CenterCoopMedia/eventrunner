@@ -14,6 +14,7 @@ import SectionHead from '../../components/editorial/SectionHead.jsx';
 import LongReadOpening from '../../components/editorial/LongReadOpening.jsx';
 import { DEFAULT_SECTION_LAYOUT, SECTION_LAYOUTS } from '../../lib/pageLayout.js';
 import { ViewportProvider } from '../../lib/viewport.js';
+import { observeSize } from '../../lib/observeSize.js';
 import { PREVIEW_DOCUMENT, syncProofStyles } from '../previewDocument.js';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import './sectionLayoutChoice.css';
@@ -69,32 +70,22 @@ function PreviewFrame({ width, label, scopeId, sideNav, children }) {
     if (frameHead) return syncProofStyles(document.head, frameHead);
   }, [frameHead]);
 
-  // The window's width comes from a ResizeObserver on this document's
-  // element; the page's height is read again whenever the preview page
-  // changes or loads a stylesheet, font or image. Observing the page itself
-  // from here, across documents, raised a ResizeObserver loop error each
-  // time a preview opened (#1419), and an observer of the preview's own
-  // never runs: the sandbox has no scripts.
+  // The page's height is read again whenever the window or the preview page
+  // changes size (lib/observeSize.js) and whenever the preview page changes.
   useLayoutEffect(() => {
     const outer = outerRef.current;
     if (!outer || !content) return undefined;
-    const doc = content.ownerDocument;
     const measure = () => {
       const next = { scale: Math.min(1, outer.clientWidth / width), height: content.offsetHeight };
       setBox((previous) => (previous.scale === next.scale && previous.height === next.height ? previous : next));
     };
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    resize?.observe(outer);
+    const resize = observeSize([outer, content], measure);
     const changes = new MutationObserver(measure);
     changes.observe(content, { subtree: true, childList: true, characterData: true, attributes: true });
-    doc.addEventListener('load', measure, true);
-    doc.fonts?.addEventListener('loadingdone', measure);
     measure();
     return () => {
-      resize?.disconnect();
+      resize.disconnect();
       changes.disconnect();
-      doc.removeEventListener('load', measure, true);
-      doc.fonts?.removeEventListener('loadingdone', measure);
     };
   }, [width, content]);
 
@@ -179,10 +170,9 @@ export default function SectionLayoutChoice({ value, onChange, label, blocks, bl
       setShown(true);
       return undefined;
     }
-    const observer = new ResizeObserver(() => {
+    const observer = observeSize(element, () => {
       if (element.clientWidth > 0) setShown(true);
     });
-    observer.observe(element);
     return () => observer.disconnect();
   }, [shown]);
   const current = SECTION_LAYOUTS.includes(value) ? value : DEFAULT_SECTION_LAYOUT;

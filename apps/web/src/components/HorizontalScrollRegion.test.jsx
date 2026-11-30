@@ -37,11 +37,17 @@ beforeEach(() => {
   originalMutationObserver = globalThis.MutationObserver;
   globalThis.ResizeObserver = ResizeObserverDouble;
   globalThis.MutationObserver = MutationObserverDouble;
+  // Size changes are measured at the next frame (lib/observeSize.js).
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0);
+    return 0;
+  });
 });
 
 afterEach(() => {
   globalThis.ResizeObserver = originalResizeObserver;
   globalThis.MutationObserver = originalMutationObserver;
+  vi.restoreAllMocks();
 });
 
 describe('HorizontalScrollRegion', () => {

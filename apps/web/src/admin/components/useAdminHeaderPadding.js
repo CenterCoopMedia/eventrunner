@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { observeSize } from '../../lib/observeSize.js';
 
 /** Keep browser-driven focus and anchor scrolling clear of the title band. */
 export default function useAdminHeaderPadding() {
@@ -37,8 +38,7 @@ export default function useAdminHeaderPadding() {
       root.style.setProperty(property, sticky ? `calc(${height}px + var(--space-xs))` : '0px');
     }
     measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(header);
+    const observer = observeSize(header, measure);
     window.addEventListener('resize', measure);
     document.addEventListener('pointerdown', pointerStarted, true);
     document.addEventListener('pointerup', pointerEnded, true);
@@ -46,7 +46,7 @@ export default function useAdminHeaderPadding() {
     document.addEventListener('keydown', pointerEnded, true);
     document.addEventListener('focusin', keepFocusVisible);
     return () => {
-      observer?.disconnect();
+      observer.disconnect();
       cancelAnimationFrame(focusFrame);
       window.removeEventListener('resize', measure);
       document.removeEventListener('pointerdown', pointerStarted, true);
