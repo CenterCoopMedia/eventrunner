@@ -153,6 +153,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/invoice',
       'shared/imageSizes',
       'shared/imageCaption',
+      'shared/buttonStyle',
       'shared/ticketCommerce',
       'shared/ticketAccess',
       'shared/webVitals',

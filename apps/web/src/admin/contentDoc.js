@@ -223,7 +223,15 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
     alignment: 'Image alignment',
   },
   map: { useEventVenue: 'Use the event’s venue', embedUrl: 'Google Maps embed', label: 'Map label', address: 'Address' },
-  cta: { label: 'Button text', url: 'Destination', external: 'Open in a new tab' },
+  cta: {
+    label: 'Button text',
+    url: 'Destination',
+    external: 'Open in a new tab',
+    size: 'Button size',
+    corners: 'Corners',
+    color: 'Button color',
+    textColor: 'Text color',
+  },
   stat: {
     value: 'Figure',
     label: 'Caption',

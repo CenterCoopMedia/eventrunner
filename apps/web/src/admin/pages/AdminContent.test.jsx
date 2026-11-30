@@ -763,7 +763,7 @@ describe('creating and editing a block', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    // cta's `url`/`external` are not part of stat's fields — cmsUpdateContent
+    // cta's `url`, `external` and style fields are not part of stat's fields — cmsUpdateContent
     // merges submitted fields onto the prior draft, so without an explicit
     // clear they would otherwise survive under the new block type forever.
     expect(bodyOf(0).fields).toEqual({
@@ -777,6 +777,10 @@ describe('creating and editing a block', () => {
       alt: 'The fund awarded 42 scholarships in 2026.',
       url: '__cms_delete_field__',
       external: '__cms_delete_field__',
+      size: '__cms_delete_field__',
+      corners: '__cms_delete_field__',
+      color: '__cms_delete_field__',
+      textColor: '__cms_delete_field__',
     });
   });
 

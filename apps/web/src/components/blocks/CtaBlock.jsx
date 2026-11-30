@@ -12,20 +12,23 @@
 // unvalidated server-side beyond reserved-key checks), so it goes through
 // the same href allowlist as richtext links before it ever reaches the DOM.
 //
-// The shape is the site's one filled action, so it reads that class string
-// from controlClasses.js rather than restating it. Restating it is exactly
-// how the drift that module's header describes got started.
+// The shape is the site's one filled action unless the organizer styled the
+// block (issue #1450). Either way it reads its class string from
+// controlClasses.js rather than restating it. Restating it is exactly how
+// the drift that module's header describes got started.
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { isSafeHref } from '../../lib/sanitizeHtml.js';
 import { internalRoutePath } from 'shared/languageUrls';
-import { primaryActionClass } from '../controlClasses.js';
+import { resolveButtonStyle } from 'shared/buttonStyle';
+import { ctaActionClass } from '../controlClasses.js';
 import ExternalLink from '../ExternalLink.jsx';
 
 export default function CtaBlock({ block }) {
   if (!block?.url || !block?.label || !isSafeHref(block.url)) return null;
+  const className = ctaActionClass(resolveButtonStyle(block));
   if (internalRoutePath(block.url)) {
     return (
-      <Link to={block.url} className={primaryActionClass} lang={block.publicLanguage}>
+      <Link to={block.url} className={className} lang={block.publicLanguage}>
         {block.label}
       </Link>
     );
@@ -35,13 +38,13 @@ export default function CtaBlock({ block }) {
   // string nobody can see (components/ExternalLink.jsx).
   if (block.external) {
     return (
-      <ExternalLink href={block.url} className={primaryActionClass} lang={block.publicLanguage}>
+      <ExternalLink href={block.url} className={className} lang={block.publicLanguage}>
         {block.label}
       </ExternalLink>
     );
   }
   return (
-    <a href={block.url} rel="noreferrer" className={primaryActionClass} lang={block.publicLanguage}>
+    <a href={block.url} rel="noreferrer" className={className} lang={block.publicLanguage}>
       {block.label}
     </a>
   );

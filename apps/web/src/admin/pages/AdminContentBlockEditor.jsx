@@ -23,6 +23,9 @@ import { Link, useHref, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import MapBlock from '../../components/blocks/MapBlock.jsx';
+import CtaBlock from '../../components/blocks/CtaBlock.jsx';
+import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
+import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
@@ -87,10 +90,57 @@ import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 // text, which keeps the existing public and lazy-chunk budgets intact.
 const RichTextEditor = lazy(() => import('../components/RichTextEditor.jsx'));
 
-const IMAGE_LAYOUT_CHOICES = {
-  full: 'Full width', small: 'Small (320 px)', medium: 'Medium (640 px)', large: 'Large (1280 px)',
-  left: 'Left', center: 'Centre', right: 'Right',
+const BUTTON_COLOR_NAMES = {
+  accent: 'Brand color',
+  'accent-strong': 'Strong brand color',
+  ink: 'Text color',
+  'ink-muted': 'Muted text color',
+  surface: 'Background color',
+  'surface-alt': 'Tinted background color',
 };
+
+/** What each choice is called in the editor, by block type and field. */
+const CHOICE_LABELS = {
+  image: {
+    size: { full: 'Full width', small: 'Small (320 px)', medium: 'Medium (640 px)', large: 'Large (1280 px)' },
+    alignment: { left: 'Left', center: 'Centre', right: 'Right' },
+  },
+  cta: {
+    size: { standard: 'Standard', small: 'Small', large: 'Large' },
+    corners: { theme: 'Site default', square: 'Square', rounded: 'Rounded' },
+    color: BUTTON_COLOR_NAMES,
+    textColor: BUTTON_COLOR_NAMES,
+  },
+};
+
+/**
+ * A Button block's choices for one field. Text color offers only the colors
+ * that stay readable on the chosen button color (shared/buttonStyle).
+ */
+function choicesFor(blockTypeId, field, values) {
+  if (blockTypeId === 'cta' && field.id === 'textColor') {
+    return BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color];
+  }
+  return field.choices;
+}
+
+/**
+ * The Button block as the site draws it, in the site's theme. The example is
+ * a picture only: inert, so its link cannot take focus or navigate.
+ */
+function ButtonPreview({ values }) {
+  const [frame, setFrame] = useState(null);
+  usePublicThemeScope(frame, 'admin-button-preview');
+  const label = typeof values.label === 'string' && values.label.trim() ? values.label : 'Button text';
+  return (
+    <div className="grid gap-2xs sm:col-span-2">
+      <p className="text-admin-sm text-admin-ink-secondary">How the button looks on the site</p>
+      <div ref={setFrame} className="bg-surface p-md" inert="" aria-hidden="true">
+        <CtaBlock block={{ ...values, label, url: '/', external: false }} />
+      </div>
+    </div>
+  );
+}
 
 /**
  * What the public site does with a link that leads nowhere a reader can
@@ -161,11 +211,13 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         const error = errorFor(field.id);
         const hint = contentFieldHelp(blockTypeId, field.id);
         if (field.choices) {
-          if (fixedHero) return null;
+          // The home hero sizes its own picture.
+          if (fixedHero && blockTypeId === 'image') return null;
+          const choices = choicesFor(blockTypeId, field, values);
           return (
             <SelectField key={field.id} label={name} help={hint} error={error}
-              value={value || field.choices[0]}
-              options={field.choices.map((choice) => ({ value: choice, label: IMAGE_LAYOUT_CHOICES[choice] }))}
+              value={choices.includes(value) ? value : choices[0]}
+              options={choices.map((choice) => ({ value: choice, label: CHOICE_LABELS[blockTypeId]?.[field.id]?.[choice] ?? choice }))}
               onChange={(next) => onChange(field.id, next)} />
           );
         }
@@ -548,6 +600,12 @@ export default function AdminContentBlockEditor({ mode }) {
   function changeValue(name, value) {
     setContent((current) => {
       const values = { ...current.values, [name]: value };
+      // A text color the new button color cannot carry goes back to that
+      // color's default, so the editor never holds a pair the server refuses.
+      if (current.blockType === 'cta' && name === 'color'
+        && values.textColor && !BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color].includes(values.textColor)) {
+        values.textColor = '';
+      }
       if (name === 'useEventVenue' && value && !values.label.trim()) {
         const venueName = eventConfig?.venue?.name;
         if (typeof venueName === 'string' && venueName.trim()) values.label = `Map of ${venueName.trim()}`;
@@ -787,6 +845,7 @@ export default function AdminContentBlockEditor({ mode }) {
       {content.blockType === 'map' ? (
         <MapBlock block={content.values} preview />
       ) : null}
+      {content.blockType === 'cta' ? <ButtonPreview values={content.values} /> : null}
       {content.blockType === 'image' ? (
         <ImagePlacementPreview
           image={{ ...toContentFields(content), descriptionOverride: existingRow?.current?.descriptionOverride }}
