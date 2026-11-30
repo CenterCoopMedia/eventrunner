@@ -141,9 +141,14 @@ function routeOf(url) {
   return `/${segments.map((segment, i) => (known(segment, i) ? segment : '*')).join('/')}`;
 }
 
-/** Browser family from a user agent string. Order matters: Edge and Chrome both say Safari. */
+/**
+ * Browser family from a user agent string. Order matters: Edge and Chrome both
+ * say Safari. A headless browser (agent traffic, e.g. HeadlessChrome) is its own
+ * family so triage can tell it from people.
+ */
 function browserFamily(userAgent) {
   if (typeof userAgent !== 'string' || !userAgent) return null;
+  if (/\bHeadless\w*\//.test(userAgent)) return 'headless';
   if (/\bEdg(?:A|iOS)?\//.test(userAgent)) return 'edge';
   if (/\b(?:Firefox|FxiOS)\//.test(userAgent)) return 'firefox';
   if (/\b(?:Chrome|CriOS)\//.test(userAgent)) return 'chrome';

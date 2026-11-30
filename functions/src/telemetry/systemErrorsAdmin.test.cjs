@@ -629,6 +629,20 @@ test('getSystemError: route keeps only known route names, never caller-chosen se
   assert.equal(internals.routeOf(null), null);
 });
 
+test('browserFamily: headless Chrome is its own family, not Safari', () => {
+  const cases = [
+    // Tail as recorded on a client site, Nov. 30, 2026 (#1442).
+    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36', 'headless'],
+    // Read from system Chrome --headless on macOS.
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36', 'headless'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', 'chrome'],
+    ['Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0', 'edge'],
+    ['Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', 'safari'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', 'firefox'],
+  ];
+  for (const [ua, family] of cases) assert.equal(internals.browserFamily(ua), family, ua);
+});
+
 test('getSystemError: signed-out, non-admin and staff callers are refused without the row', async () => {
   const db = seedLookup();
   const staffAuth = {
