@@ -41,7 +41,14 @@ const HOUR = 60 * 60 * 1000;
 const PER_HOUR = 10;
 const INTAKE_TIMEOUT_MS = 15000;
 
-/** An origin a report may come from: the console, any eventrunner.org site, or a Firebase default host. */
+/**
+ * An origin a report may come from: any https origin on the default port, or
+ * one in CONSOLE_ALLOWED_ORIGINS (a local dev server). Client sites can run on
+ * their own domains, which this console does not record. The request carries
+ * its Firebase ID token in the Authorization header and no cookie, and the
+ * token must belong to a project this console knows, so a host list here would
+ * only refuse real client sites.
+ */
 function reportOriginAllowed(origin, extra = []) {
   if (typeof origin !== 'string') return false;
   if (extra.includes(origin)) return true;
@@ -51,10 +58,7 @@ function reportOriginAllowed(origin, extra = []) {
   } catch {
     return false;
   }
-  if (url.protocol !== 'https:' || url.port || url.origin !== origin) return false;
-  const host = url.hostname;
-  return host === 'eventrunner.org' || host.endsWith('.eventrunner.org')
-    || host.endsWith('.web.app') || host.endsWith('.firebaseapp.com');
+  return url.protocol === 'https:' && !url.port && url.origin === origin;
 }
 
 /** A page address the triage service will accept: https, a report origin, no query. */

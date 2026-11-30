@@ -197,14 +197,18 @@ test('screenshots stay in the Console receipt, out of the relay, and require ope
 test('origins, page addresses and fields are bounded', () => {
   assert.ok(reportOriginAllowed('https://console.eventrunner.org'));
   assert.ok(reportOriginAllowed('https://er-x.web.app'));
-  assert.ok(!reportOriginAllowed('https://eventrunner.org.evil.test'));
+  assert.ok(reportOriginAllowed('https://summit.example.org'), 'a client site on its own domain');
   assert.ok(!reportOriginAllowed('http://nclocal.eventrunner.org'));
+  assert.ok(!reportOriginAllowed('https://x.eventrunner.org:8443'));
+  assert.ok(!reportOriginAllowed('https://x.eventrunner.org/'), 'an origin, not a page address');
+  assert.ok(reportOriginAllowed('http://localhost:5173', ['http://localhost:5173']));
   assert.equal(cleanPageUrl('https://x.eventrunner.org/a?b=c#d'), 'https://x.eventrunner.org/a');
+  assert.equal(cleanPageUrl('https://summit.example.org/admin/media?x=1'), 'https://summit.example.org/admin/media');
   assert.equal(cleanPageUrl('https://user:pw@x.eventrunner.org/'), null);
-  assert.equal(cleanPageUrl('https://example.com/'), null);
+  assert.equal(cleanPageUrl('http://example.com/'), null);
   assert.equal(redact('see ?oobCode=123&x=1 token eyJabcdefghij.abcdefghij.sig'), 'see ?oobCode=[removed]&x=1 token [token removed]');
   assert.throws(() => readReport({ ...BODY, category: 'other' }), (err) => err.field === 'category');
-  assert.throws(() => readReport({ ...BODY, url: 'https://example.com/' }), { status: 400 });
+  assert.throws(() => readReport({ ...BODY, url: 'http://example.com/' }), { status: 400 });
 });
 
 test('signup and invitation fragments are never sent to triage', async () => {
