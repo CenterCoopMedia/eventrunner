@@ -722,6 +722,18 @@
   .page-section {
     margin-block-start: var(--page-section-gap);
   }
+  /* The gap belongs between things, so it never opens a page: a section in
+     the `above` slot starts at the shell's own top padding, like a heading
+     does (issue #1439). */
+  .page-section:first-child {
+    margin-block-start: 0;
+  }
+  /* Whatever follows a section keeps the same gap, so the core of a system
+     page (its h1, most of all) never runs into an `above` section's last
+     block, such as an image caption (issue #1439). */
+  .page-section + :not(.page-section) {
+    margin-block-start: var(--page-section-gap);
+  }
 
   /* FOUR DIRECTORIES, FOUR COMPOSITIONS (design brief §5.1, §6.1).
      ------------------------------------------------------------------
