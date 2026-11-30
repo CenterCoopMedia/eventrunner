@@ -28,7 +28,7 @@ test('validatePromoCode accepts a full record and fills defaults', () => {
   const result = validatePromoCode({ code: 'early', kind: 'percent', value: 25, active: true });
   assert.equal(result.ok, true);
   assert.deepEqual(result.value, {
-    code: 'EARLY', kind: 'percent', value: 25, ticketTypeIds: [], maxUses: null, maxPerOrder: null,
+    code: 'EARLY', kind: 'percent', value: 25, ticketTypeIds: [], addOnIds: [], maxUses: null, maxPerOrder: null,
     startsAt: null, endsAt: null, active: true,
   });
   const amount = validatePromoCode({
@@ -105,6 +105,23 @@ test('promoCodeState names why checkout refuses an active code before or after i
   assert.equal(promoCodeState(later, new Date('2027-03-10T22:00:00.000Z')), 'ended');
   assert.equal(promoCodeState({ ...later, active: false }, at), 'inactive');
   assert.equal(promoCodeState(null, at), 'inactive');
+});
+
+test('applyPromoCode discounts listed add-ons with the tickets and limits each per order', () => {
+  // The client code's shape: 100% off two ticket types, at most one per order, plus the reception.
+  const code = promo({ value: 100, ticketTypeIds: ['general', 'early'], addOnIds: ['reception'], maxPerOrder: 1 });
+  const reception = (quantity) => ({ addOnId: 'reception', name: 'Reception', quantity, unitAmount: 3000, lineAmount: 3000 * quantity });
+  const one = applyPromoCode({ promo: code, lines: [line('general', 12500)], addOnLines: [reception(1)], at: AT });
+  assert.equal(one.ok, true);
+  assert.deepEqual(one.addOnLines, [{ ...reception(1), unitAmount: 0, lineAmount: 0, listUnitAmount: 3000 }]);
+  assert.equal(one.discountAmount, 15500);
+  assert.equal(one.discountedSeats, 1);
+  const two = applyPromoCode({ promo: code, lines: [line('general', 12500), line('student', 0)], addOnLines: [reception(2)], at: AT });
+  assert.deepEqual([two.code, two.message], ['promo-order-limit', 'This code applies to at most 1 of Reception in one order.']);
+  assert.equal(applyPromoCode({ promo: code, lines: [line('student', 0)], addOnLines: [reception(1)], at: AT }).code, 'promo-not-applicable');
+  const ticketsOnly = applyPromoCode({ promo: promo(), lines: [line('general', 2500)], addOnLines: [reception(1)], at: AT });
+  assert.deepEqual(ticketsOnly.addOnLines, [reception(1)]);
+  assert.deepEqual(validatePromoCode({ code: 'x1y', kind: 'percent', value: 5, active: true, addOnIds: ['Bad id'] }).errors, { addOnIds: 'Choose add-ons from the catalog.' });
 });
 
 test('applyPromoCode refuses carts the code does not fit', () => {

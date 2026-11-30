@@ -77,7 +77,7 @@ async function listPromoCodes({ db }) {
     const data = doc.data();
     return {
       confirmationVersion: confirmationVersion(doc.ref.path, data),
-      code: doc.id, kind: data.kind, value: data.value, ticketTypeIds: data.ticketTypeIds || [],
+      code: doc.id, kind: data.kind, value: data.value, ticketTypeIds: data.ticketTypeIds || [], addOnIds: data.addOnIds || [],
       maxUses: data.maxUses ?? null, maxPerOrder: data.maxPerOrder ?? null,
       startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null, active: data.active === true,
       used: Number.isSafeInteger(data.used) ? data.used : 0,
@@ -103,6 +103,10 @@ async function savePromoCode({ db, actor, body, now }) {
     const typeIds = new Set((catalogSnap.data()?.ticketTypes || []).map((type) => type.id));
     if (next.ticketTypeIds.some((id) => !typeIds.has(id))) {
       throw new CommerceError('bad-request', 'Choose each ticket type from the current catalog.', 400);
+    }
+    const addOnIds = new Set((catalogSnap.data()?.addOns || []).map((addOn) => addOn.id));
+    if (next.addOnIds.some((id) => !addOnIds.has(id))) {
+      throw new CommerceError('bad-request', 'Choose each add-on from the current catalog.', 400);
     }
     if (body.create === true && snap.exists) throw new CommerceError('conflict', 'A code with this name already exists.', 409);
     if (body.create !== true && !snap.exists) throw new CommerceError('not-found', 'This code no longer exists. Reload the list.', 404);

@@ -464,8 +464,9 @@ card minimum check sees the checkout total.
 **Price.** The reservation prices add-ons from the catalog inside its transaction. A chosen
 add-on must be active and offered for its seat's ticket type. An add-on with acknowledgement
 text needs `acknowledged: true` for every seat that chooses it. The order gains `addOnLines`, one
-line per add-on in catalog order, and the total is tickets plus add-ons. Promo codes discount
-tickets only. A comp prices its add-ons at zero. A free ticket with a paid add-on is a paid
+line per add-on in catalog order, and the total is tickets plus add-ons. A promo code
+discounts the add-ons it lists on every unit in the order, only when the order has a discounted
+ticket; its per-order limit applies to tickets and to each listed add-on separately (#1449). A comp prices its add-ons at zero. A free ticket with a paid add-on is a paid
 order: Checkout receives the free ticket line at zero and the add-on line at its price, and the
 free-ticket guards still apply to the free seat.
 
