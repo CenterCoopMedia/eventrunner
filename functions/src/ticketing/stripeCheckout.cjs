@@ -231,6 +231,11 @@ async function reserveCommerceOrder({
       return { order, created: false };
     }
     if (request.resume) throw new CommerceError('not-found', 'Order not found.', 404);
+    // A new order needs every attendee's last name. A retry of an order made
+    // before last names were required resolves above, before this check.
+    if (request.lines.some((line) => line.attendees.some((person) => !person.lastName))) {
+      throw new CommerceError('invalid-checkout', 'Enter each attendee’s last name.', 400);
+    }
     if (!comp && (!Number.isSafeInteger(request.catalogRevision) || request.catalogRevision < 0)) {
       throw new CommerceError('invalid-checkout', 'Review the current ticket prices and terms before starting this order.', 400);
     }

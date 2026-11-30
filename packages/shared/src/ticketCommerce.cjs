@@ -204,13 +204,19 @@ function normalizeAddOnChoices(input) {
   return choices.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function normalizeAttendee(input) {
+/**
+ * One attendee's name and email, or null. A last name is required unless
+ * `lastNameOptional`: the checkout request parser reads requests made before
+ * last names were required, so a retry can still find its order; the server
+ * requires the last name when it creates a new order.
+ */
+function normalizeAttendee(input, { lastNameOptional = false } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (Object.keys(input).some((key) => !['firstName', 'lastName', 'email'].includes(key))) return null;
   const firstName = text(input.firstName, 100, true);
-  const lastName = text(input.lastName, 100, true);
+  const lastName = text(input.lastName, 100, !lastNameOptional);
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  if (!firstName || !lastName || email.length > 254 || !isEmailAddress(email)) return null;
+  if (!firstName || lastName === null || email.length > 254 || !isEmailAddress(email)) return null;
   return { firstName, lastName, email };
 }
 
@@ -279,7 +285,7 @@ function validateCheckoutRequest(input) {
         delete identity.answers;
         delete identity.addOns;
       }
-      const person = normalizeAttendee(identity);
+      const person = normalizeAttendee(identity, { lastNameOptional: true });
       if (!person) return issue('Every ticket needs a valid attendee name and email.');
       // Answers are kept as given; the server checks them against the form.
       // No key without answers or add-ons, so existing request fingerprints do not change.
