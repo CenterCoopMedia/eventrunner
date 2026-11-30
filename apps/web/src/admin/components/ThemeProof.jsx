@@ -361,6 +361,11 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
           {page}
         </div>
       </div>
+      {fitHeight && pageHeight > FIT_HEIGHT_MAX ? (
+        <p className="mt-2xs text-admin-sm text-admin-ink-secondary">
+          The page is longer than the preview can show, so the preview stops partway down.
+        </p>
+      ) : null}
       <p
         className={`mt-2xs border-admin-rule-hairline border-t-admin-hairline pt-3xs ${rowMetaClass}`}
       >

@@ -8,10 +8,18 @@
 import { useMemo, useState } from 'react';
 import ContentContext from '../../contexts/ContentContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
+import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
 import ModalShell from './media/ModalShell.jsx';
 import { ControlGroup, PreviewFrame } from './ThemeProof.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import './pagePreview.css';
+
+// A site that opens in Spanish previews in Spanish, as its visitors first
+// see it. The public language runtime is not mounted here: it writes the
+// document language and the visitor's saved choice, and both belong to the
+// admin. Its pure projection and the Spanish interface words are enough.
+const SPANISH = Object.freeze({ ...englishLanguage, language: 'es', available: ['es'], text: (_en, es) => es });
 
 const VIEWPORTS = {
   desktop: { name: 'desktop', width: 1280, height: 800, scale: 0.8 },
@@ -20,14 +28,18 @@ const VIEWPORTS = {
 
 /**
  * @param {{ content: object, path: string, label: string, onClose: () => void,
- *   featureGate?: string|null, notes?: string[],
+ *   featureGate?: string|null, notes?: string[], language?: 'en'|'es',
  *   returnFocusRef?: { current: HTMLElement|null } }} props
  *   `featureGate` is the feature a built-in page's route needs. The frame
  *   draws with it on, so a page whose feature is off can still be checked;
  *   `notes` says so, and anything else the preview cannot show.
  */
-export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], returnFocusRef }) {
+export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], language = 'en', returnFocusRef }) {
   const config = useEventConfig();
+  const shown = useMemo(
+    () => (language === 'es' ? projectContent(content, config.eventConfig) : content),
+    [language, content, config.eventConfig],
+  );
   const frameConfig = useMemo(
     () => (featureGate ? { ...config, features: { ...config.features, [featureGate]: true } } : config),
     [config, featureGate],
@@ -61,20 +73,22 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         className="mt-sm max-h-[70dvh] overflow-auto"
       >
         <EventConfigContext.Provider value={frameConfig}>
-          <ContentContext.Provider value={content}>
-            <PreviewFrame
-              key={width}
-              path={path}
-              scopeId="admin-page-preview"
-              onReady={setRoot}
-              width={viewport.width}
-              height={viewport.height}
-              scale={viewport.scale}
-              fitHeight
-              identification={`${name} page at ${viewport.name} width`}
-              title={`${name} page preview`}
-            />
-          </ContentContext.Provider>
+          <LanguageContext.Provider value={language === 'es' ? SPANISH : englishLanguage}>
+            <ContentContext.Provider value={shown}>
+              <PreviewFrame
+                key={width}
+                path={path}
+                scopeId="admin-page-preview"
+                onReady={setRoot}
+                width={viewport.width}
+                height={viewport.height}
+                scale={viewport.scale}
+                fitHeight
+                identification={`${name} page at ${viewport.name} width`}
+                title={`${name} page preview`}
+              />
+            </ContentContext.Provider>
+          </LanguageContext.Provider>
         </EventConfigContext.Provider>
       </div>
     </ModalShell>

@@ -330,7 +330,8 @@ function PageEditor({ mode }) {
   if (previewGate && features?.[previewGate] !== true) {
     pagePreviewNotes.push(`${featureLabel(previewGate)} is switched off, so visitors cannot open this page. The preview shows it as if the feature were on.`);
   }
-  const previewHasTimeline = contentRows.some((row) => row.current?.blockType === 'timeline'
+  // Home's History section draws the timeline even without a timeline block.
+  const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
   if (previewHasTimeline && timelineError) {
     pagePreviewNotes.push('The timeline could not be read, so its entries here may be missing or out of date.');
@@ -849,6 +850,7 @@ function PageEditor({ mode }) {
           content={pagePreview}
           featureGate={previewGate}
           notes={pagePreviewNotes}
+          language={opensInSpanish ? 'es' : 'en'}
           path={address}
           label={page.label}
           onClose={() => setPagePreviewOpen(false)}
