@@ -1110,14 +1110,17 @@ function PageEditor({ mode }) {
                       />
                       {/* Removing the section unmounts its block list, so an
                           unsaved block order or footer or hero edit would go
-                          without the leave guard. Save or cancel it first. */}
+                          without the leave guard. Save it first. Keeping those
+                          edits alive across a removal was considered and
+                          rejected (#1153 review, coordinator ruling Nov. 30,
+                          2026): the guard loses nothing and costs one save. */}
                       <button
                         type="button"
                         className={dangerButtonClass}
                         aria-label={`Remove section ${sectionIndex + 1}`}
                         disabled={Boolean(blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy)}
                         title={blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy
-                          ? 'Save or cancel this section’s block changes first.' : undefined}
+                          ? 'Save this section’s block changes first.' : undefined}
                         onClick={() => removeSection(sectionIndex)}
                       >
                         Remove
