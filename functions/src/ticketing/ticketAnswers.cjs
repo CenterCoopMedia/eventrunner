@@ -223,11 +223,11 @@ async function syncAnswerStatus({ db, ticketId }) {
 
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
-  const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+  const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   return {
     saveTicketAnswers: onRequest({ region }, async (req, res) => {
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');

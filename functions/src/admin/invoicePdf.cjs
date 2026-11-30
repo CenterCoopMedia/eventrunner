@@ -361,8 +361,8 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   return {
     invoicePdf: onRequest({ region }, async (req, res) => {
-      const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+      const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getEventConfig } = require('../core/config.cjs');
       const { getAuth } = require('firebase-admin/auth');

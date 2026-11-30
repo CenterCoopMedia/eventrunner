@@ -234,7 +234,7 @@ the normal main push can start client deployments. Do not print the value or put
 | `EVENT_HOSTING_SITE` | the Firebase Hosting site ID (Console → Hosting) |
 | `EVENT_PUBLIC_URL` | canonical origin, e.g. `https://summit.example.org` |
 | `EVENT_STORAGE_BUCKET` | the project's default Storage bucket |
-| `EVENT_ALLOWED_ORIGINS` | comma-separated CORS origins |
+| `EVENT_ALLOWED_ORIGINS` | comma-separated extra CORS origins. Functions and Storage already accept the Hosting site's `web.app` and `firebaseapp.com` addresses and the origin of `EVENT_PUBLIC_URL`; list only other addresses the site is served on, such as its `*.eventrunner.org` address after a move to a custom domain |
 | `EVENT_EMAIL_PROVIDER` | `postmark` \| `webhook`. `console` is valid only when the GitHub Environment name is exactly `demo` |
 | `EVENT_TICKETING_PROVIDER` | `eventbrite` \| `stripe` \| `manual` \| `none` |
 | `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID or stable internal event ID for Stripe; required for either provider |
@@ -383,7 +383,7 @@ Actions tab → Deploy → Run workflow
 
 `deploy-client.yml`'s `provision` job deploys `firestore:rules`, `firestore:indexes`, and `storage`
 on **every** run regardless of the `provision` input (spec §8.1) — that input exists for operator
-intent and log clarity, not as a gate. The same job sets the Storage bucket's CORS rule to GET and HEAD from `EVENT_ALLOWED_ORIGINS`, replacing any earlier rule, so pages can read image display-size manifests (#1128). The Storage rules role in §2 is required before this dispatch. `bootstrap: true` is the actual gate: it is what skips
+intent and log clarity, not as a gate. The same job sets the Storage bucket's CORS rule to GET and HEAD from the site's own origins and `EVENT_ALLOWED_ORIGINS`, replacing any earlier rule, so pages can read image display-size manifests (#1128). The Storage rules role in §2 is required before this dispatch. `bootstrap: true` is the actual gate: it is what skips
 `content` (and, transitively, `build`/`hosting`/`post`/`smoke`) on this run. A dispatch run always deploys
 functions regardless of `bootstrap`, because a fresh project has none yet and gating that on a paths
 filter would provision an empty, broken deployment (spec §8.1).
@@ -942,8 +942,8 @@ function log names the refusal.
 When the page says **Ready to switch**, finish the change by deploy, because the public address
 is a deploy-time value:
 
-1. Set `EVENT_PUBLIC_URL` to `https://<domain>` in the client's GitHub Environment (§3), and add
-   the same origin to `EVENT_ALLOWED_ORIGINS`.
+1. Set `EVENT_PUBLIC_URL` to `https://<domain>` in the client's GitHub Environment (§3). Add the
+   previous public address to `EVENT_ALLOWED_ORIGINS` if it is still served.
 2. Deploy from `main`.
 3. Run `node scripts/init-event.cjs --check`. The page shows **In use** after the next check.
 

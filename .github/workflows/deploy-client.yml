@@ -248,18 +248,31 @@ jobs:
         # (apps/web/src/lib/mediaSource.js). Without a CORS rule Storage
         # sends no Access-Control-Allow-Origin, the browser blocks the
         # read and the page loads the full original (#1128). The rule
-        # allows GET and HEAD from EVENT_ALLOWED_ORIGINS only; Storage
+        # allows GET and HEAD from the same origins the functions answer
+        # (functions/src/core/http.cjs eventAllowedOrigins, #1462): the
+        # Hosting site's web.app and firebaseapp.com addresses, the
+        # origin of EVENT_PUBLIC_URL, and EVENT_ALLOWED_ORIGINS. Storage
         # rules still decide what each object serves. The file replaces
-        # the bucket's CORS on every deploy, so the Environment variable
-        # is the only source.
+        # the bucket's CORS on every deploy.
         env:
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
+          EVENT_HOSTING_SITE: ${{ vars.EVENT_HOSTING_SITE }}
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
           EVENT_ALLOWED_ORIGINS: ${{ vars.EVENT_ALLOWED_ORIGINS }}
         run: |
           set -euo pipefail
           cors="$RUNNER_TEMP/storage-cors.json"
-          jq -n --arg origins "$EVENT_ALLOWED_ORIGINS" '[{
-            origin: ($origins | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))),
+          jq -n \
+            --arg site "${EVENT_HOSTING_SITE:-$EVENT_FIREBASE_PROJECT_ID}" \
+            --arg public "$EVENT_PUBLIC_URL" \
+            --arg origins "$EVENT_ALLOWED_ORIGINS" '[{
+            origin: (
+              ["https://\($site).web.app", "https://\($site).firebaseapp.com"]
+              + [$public | capture("^(?<o>https?://[^/]+)").o]
+              + ($origins | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))
+              | unique
+            ),
             method: ["GET", "HEAD"],
             maxAgeSeconds: 3600
           }]' > "$cors"

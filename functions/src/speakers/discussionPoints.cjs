@@ -223,8 +223,8 @@ function buildHandlers() {
   const providerName = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
   const secrets = (SEND_SECRETS_BY_PROVIDER[providerName] || []).map(defineSecret);
   const handle = (createHandler) => async (req, res) => {
-    const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
-    if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
     const { getDb } = require('../core/firestore.cjs');
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');

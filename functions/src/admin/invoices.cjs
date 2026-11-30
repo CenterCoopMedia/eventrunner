@@ -888,8 +888,8 @@ function buildHandlers() {
   return {
     // The send secrets are bound because send emails the PDF (part 4).
     invoiceAdmin: onRequest({ region, secrets }, async (req, res) => {
-      const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+      const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getEventConfig } = require('../core/config.cjs');
       const { getAuth } = require('firebase-admin/auth');

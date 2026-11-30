@@ -330,8 +330,8 @@ function buildHandlers() {
   };
   return {
     webAddress: onRequest({ region }, async (req, res) => {
-      const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+      const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
       await createWebAddressHandler(deps())(req, res);
     }),
     webAddressCheck: onSchedule({ region, schedule: 'every 60 minutes' }, async () => {

@@ -715,13 +715,13 @@ function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');
   const { ticketingSecretNames } = require('./providers/index.cjs');
-  const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+  const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const options = { region, secrets: ticketingSecretNames(process.env).map(defineSecret) };
   const { internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
   const emailSecrets = SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || [];
   const wrap = (factory, sendsEmail = false) => onRequest({ ...options, secrets: sendsEmail ? [...options.secrets, ...emailSecrets.map(defineSecret)] : options.secrets }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
     const { invokeCommerceHandler } = require('./commerceHttp.cjs');
     await invokeCommerceHandler(factory, req, res);
   });

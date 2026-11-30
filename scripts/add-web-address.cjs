@@ -35,7 +35,7 @@ function nextSteps(domain, records) {
     'The hourly check and Check now on Settings → Web address move the status. It shows Waiting for the records',
     'until Hosting serves the domain with a certificate (minutes to about a day after the records are in).',
     `The first check that finds it served adds ${domain} to the sign-in authorized domains. Then it shows Ready to switch.`,
-    `Then set EVENT_PUBLIC_URL to https://${domain}, add it to EVENT_ALLOWED_ORIGINS, and deploy (docs/DEPLOY_RUNBOOK.md).`,
+    `Then set EVENT_PUBLIC_URL to https://${domain} and deploy (docs/DEPLOY_RUNBOOK.md).`,
     `To take the domain away again, run: node scripts/remove-web-address.cjs ${domain}`,
   ];
 }

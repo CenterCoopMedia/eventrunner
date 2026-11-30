@@ -280,13 +280,13 @@ function createQueueHandler({ db, auth, getConfig, sendEmail, now = Date.now, lo
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');
-  const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+  const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   // Conversion can send the speaker invites, so it binds the send secrets.
   const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
   const expose = (action, options = {}) => onRequest({ region, ...options }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS) })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins() })) return;
     const { getDb } = require('../core/firestore.cjs');
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');

@@ -196,9 +196,9 @@ function buildHandlers() {
   const secrets = systemErrorsInternals.notifierSecretNames(process.env).map(defineSecret);
 
   const withCors = (handler) => async (req, res) => {
-    const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
     const handled = applyCors(req, res, {
-      allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS),
+      allowedOrigins: eventAllowedOrigins(),
     });
     if (handled) return;
     await handler(req, res);
