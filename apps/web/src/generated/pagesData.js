@@ -133,9 +133,11 @@ export const pagesData = [
       {
         id: 'footer',
         label: 'Footer links',
-        description: 'Grouped links rendered in the page footer.',
+        description: 'Grouped links, text and images rendered in the page footer.',
         allowedBlocks: [
           'link_group',
+          'richtext',
+          'image',
         ],
         maxBlocks: 12,
         reorderable: true,

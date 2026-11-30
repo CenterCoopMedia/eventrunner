@@ -231,7 +231,7 @@ export default function AdminContentSection() {
     }
   }
 
-  const addBlockLabel = homeFooterSection ? 'Add a custom link' : 'Add a block';
+  const addBlockLabel = homeFooterSection ? 'Add a link, text or image' : 'Add a block';
   const addBlockButton =
     atMax ? (
       <button
@@ -267,7 +267,7 @@ export default function AdminContentSection() {
             <span id={blockedReasonId} className="admin-prose mt-2xs block font-admin-ui text-admin-sm text-admin-ink-secondary">{blockedReason}</span>
           ) : null}
         </>}
-        description={homeFooterSection ? 'Choose the pages in the footer and manage custom links below.'
+        description={homeFooterSection ? 'Choose the pages in the footer. Add custom links, text and images below.'
           : allowed.length === BLOCK_TYPE_IDS.length ? 'Add and edit content in this section.' : `Available content: ${allowed.map(blockTypeLabel).join(', ')}.`}
         feedback={notice?.message ? <ActionFeedback message={notice.message} tone={notice.tone} className="admin-editor-action-feedback" /> : null}
         actions={
@@ -322,8 +322,8 @@ export default function AdminContentSection() {
 
       {displayed.length === 0 ? (
         <AdminEmptyState
-          title={homeFooterSection ? 'No custom links yet' : 'No blocks yet'}
-          description={homeFooterSection ? 'Add a destination and choose its link group.' : 'Add the first content block for this section.'}
+          title={homeFooterSection ? 'No custom footer content yet' : 'No blocks yet'}
+          description={homeFooterSection ? 'Add a link with its group, a paragraph of text or an image.' : 'Add the first content block for this section.'}
           action={addBlockButton}
         />
       ) : (

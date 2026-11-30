@@ -76,7 +76,7 @@ export default function AdminContentPages() {
         title="Content"
         identifiers={`${rows.length} page${rows.length === 1 ? '' : 's'}`}
         actions={<>
-          {hasFooter ? <Link to={contentSectionPath('home', 'footer')} className={secondaryButtonClass}>Edit footer links</Link> : null}
+          {hasFooter ? <Link to={contentSectionPath('home', 'footer')} className={secondaryButtonClass}>Edit footer</Link> : null}
           <Link to="/admin/pages" className={linkButtonClass}>Manage page structure</Link>
         </>}
       />

@@ -229,7 +229,7 @@ it('opens footer editing from Content and saves a page selection beside existing
   }];
   fetch.mockResolvedValue(okResponse());
   await renderAt('/admin/content');
-  fireEvent.click(await screen.findByRole('link', { name: 'Edit footer links' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Edit footer' }));
   const editor = within((await screen.findByRole('heading', { name: 'Footer pages' })).closest('section'));
   expect(screen.getByRole('link', { name: 'Contact us' })).toBeVisible();
   fireEvent.change(editor.getByRole('textbox', { name: 'Group heading' }), { target: { value: 'Explore' } });

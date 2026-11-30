@@ -931,8 +931,8 @@ describe('Layout footer', () => {
     expect(labels).toContain('Travel');
   });
 
-  // The seed's `footer` section is "Grouped links rendered in the page
-  // footer" (scripts/lib/seed.cjs). The footer never drew it; the home body
+  // The seed's `footer` section is "Grouped links, text and images
+  // rendered in the page footer" (scripts/lib/seed.cjs). The footer never drew it; the home body
   // drew it under a "Footer links" heading (launch rehearsal).
   describe('the home page footer section', () => {
     const HOME_DOC = {
@@ -987,6 +987,27 @@ describe('Layout footer', () => {
       sectionBlocks = { footer: [link('bad', 'About', 'Bad', 'javascript:alert(1)')] };
       const unsafe = renderShell({}, { pageDoc: HOME_DOC });
       expect(footer(unsafe.container).querySelector(FOOTER_NAV)).toBeNull();
+    });
+
+    // #1192: organizers add formatted text and images to the footer. Stored
+    // rich text is untrusted on read, so the footer sanitizes it again.
+    it('draws sanitized text and images from the footer section beside its links', async () => {
+      sectionBlocks = {
+        footer: [
+          { id: 'footer__credit', section: 'footer', field: 'credit', blockType: 'richtext', visible: true, order: 0,
+            value: '<p>Made with <strong>our funders</strong><img src="x" onerror="alert(1)"></p><script>alert(2)</script>' },
+          { id: 'footer__badge', section: 'footer', field: 'badge', blockType: 'image', visible: true, order: 1,
+            url: 'https://example.org/badge.png', alt: 'Funder badge' },
+          link('contact', 'About', 'Contact the organizers', 'mailto:help@example.org', 2),
+        ],
+      };
+      const { container } = renderShell({}, { pageDoc: HOME_DOC });
+      const site = footer(container);
+      expect(await within(site).findByText('our funders')).toBeInTheDocument();
+      expect(within(site).getByRole('img', { name: 'Funder badge' })).toHaveAttribute('src', expect.stringContaining('badge.png'));
+      expect(site.querySelector('script')).toBeNull();
+      expect(site.querySelector('[onerror]')).toBeNull();
+      expect(within(site.querySelector(FOOTER_NAV)).getByRole('link', { name: 'Contact the organizers' })).toBeInTheDocument();
     });
   });
 

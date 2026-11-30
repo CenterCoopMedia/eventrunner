@@ -31,7 +31,7 @@ const HOME_SECTION_BLOCK_TYPES = Object.freeze({
   hero: Object.freeze(['text', 'cta', 'image']),
   info: Object.freeze(['fact', 'stat', 'list_item']),
   sponsors: Object.freeze(['text']),
-  footer: Object.freeze(['link_group']),
+  footer: Object.freeze(['link_group', 'richtext', 'image']),
 });
 
 function builtInSectionBlockTypes(page, section) {

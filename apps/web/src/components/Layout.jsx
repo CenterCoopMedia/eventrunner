@@ -122,6 +122,7 @@ export function optionalOnDemand(importer, label) {
 const AccountMenu = optionalOnDemand(() => import('./AccountMenu.jsx'), 'account menu');
 const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'language controls');
 const FooterPageLinks = optionalOnDemand(() => import('./FooterPageLinks.jsx'), 'footer page links');
+const FooterContent = optionalOnDemand(() => import('./FooterContent.jsx'), 'footer content');
 const FeedbackModal = onDemand(() => import('./FeedbackModal.jsx'));
 const ChangeRequestModal = onDemand(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
@@ -441,12 +442,10 @@ export default function Layout() {
   // (FooterLinkGroups.jsx). Its label names the landmark.
   const homePage = getPage('home') ?? getPage('/');
   const footerSection = (homePage?.sections ?? []).find((section) => section?.id === FOOTER_SECTION_ID);
-  const footerGroups = footerLinkGroups({
-    homePage,
-    blocks: getSectionBlocks(FOOTER_SECTION_ID),
-    features,
-    pages,
-  });
+  const footerBlocks = footerSection ? getSectionBlocks(FOOTER_SECTION_ID) : [];
+  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages });
+  // Text and images in the same section (FooterContent.jsx, #1192).
+  const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
   const moreNavItems = compactHeader || navPlacement === 'side' ? [] : navItems.slice(TOP_MENU_SIZE);
   const accountInHeader = navPlacement === 'side' && !compactHeader;
@@ -702,6 +701,11 @@ export default function Layout() {
             <p className="font-heading text-body font-semibold text-text-primary">
               {eventConfig?.name}
             </p>
+            {footerContent.length > 0 ? (
+              <Suspense fallback={null}>
+                <FooterContent blocks={footerContent} />
+              </Suspense>
+            ) : null}
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
             <Suspense fallback={null}>
               <FooterPageLinks pages={pages} defaultItems={navItems} linkClass={FOOTER_LINK_CLASS} />
