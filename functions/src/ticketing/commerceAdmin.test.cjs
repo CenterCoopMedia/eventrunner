@@ -495,6 +495,14 @@ test('a complimentary CSV batch issues each row once per email and ticket type, 
   assert.deepEqual(later.body.results.map(({ status: result, orderId }) => [result, orderId]), [['existing', first.body.results[0].orderId], ['existing', manual.body.order.id]]);
   assert.equal(await sold(), before + 4);
   assert.equal((await db.collection('admin_logs').get()).size, 4);
+
+  // A cancelled comp is not admission: the row reports it instead of skipping it as issued.
+  const [manualTicket] = (await db.collection('tickets').where('email', '==', 'six@example.org').get()).docs;
+  await manualTicket.ref.set({ status: 'cancelled' }, { merge: true });
+  const cancelled = await call(handler, { ...body, rows: [{ row: 3, ticketTypeId: 'general', attendee: guest('Six') }] }, 'operator');
+  assert.deepEqual(cancelled.body.results.map(({ status: result, orderId }) => [result, orderId]), [['failed', manual.body.order.id]]);
+  assert.match(cancelled.body.results[0].message, /cancelled or refunded/);
+  assert.equal(await sold(), before + 4);
 });
 
 // An order whose checkout outcome is unknown sits in 'exception' with its

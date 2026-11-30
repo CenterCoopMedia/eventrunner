@@ -16,6 +16,7 @@ const AUDIT = 'admin_logs';
 const MAX_PAGE = 50;
 const MAX_SCAN = 250;
 const COMP_CSV_BATCH = 50;
+const ADMITTING = ['valid', 'pending_info'];
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold']);
 const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
@@ -448,17 +449,22 @@ async function changeAdmission({ db, provider, actor, body, now, allocate = fals
  * an expired checkout gets, done by hand with a reason. If the buyer did pay
  * after all, reconciliation flags 'payment-after-capacity-release' for review.
  */
-// The comp order holding a ticket of this type for this email, if any. It
-// covers comps issued by hand and by earlier CSV uploads with other order keys.
+// A comp ticket of this type for this email, from any issue path: by hand, by
+// this CSV import or by an earlier one with other order keys. An admitting
+// ticket wins over a cancelled or refunded one. One email holds few tickets,
+// so the lookup reads all of them.
 async function heldComp({ db, provider, email, ticketTypeId }) {
-  const snap = await db.collection(TICKETS).where('email', '==', email).limit(MAX_PAGE).get();
+  const snap = await db.collection(TICKETS).where('email', '==', email).get();
+  let ended = null;
   for (const doc of snap.docs) {
     const ticket = doc.data();
     if (ticket.ticketTypeId !== ticketTypeId || !safeDocId(ticket.orderId)) continue;
     const order = await db.collection(ORDERS).doc(ticket.orderId).get();
-    if (order.exists && order.data().source === 'comp' && scopeMatches(order.data(), provider)) return ticket.orderId;
+    if (!order.exists || order.data().source !== 'comp' || !scopeMatches(order.data(), provider)) continue;
+    if (ADMITTING.includes(ticket.status)) return { orderId: ticket.orderId, admits: true };
+    ended ||= { orderId: ticket.orderId, admits: false };
   }
-  return null;
+  return ended;
 }
 
 // Each CSV row is its own comp order (createCompOrder keys it by email and
@@ -478,7 +484,10 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
       const email = typeof attendee?.email === 'string' ? attendee.email.trim().toLowerCase() : '';
       const held = email && typeof ticketTypeId === 'string' ? await heldComp({ ...deps, email, ticketTypeId }) : null;
       if (held) {
-        results.push({ row, status: 'existing', orderId: held });
+        results.push(held.admits ? { row, status: 'existing', orderId: held.orderId } : {
+          row, status: 'failed', orderId: held.orderId,
+          message: 'This email’s complimentary ticket of this type was cancelled or refunded. Issue a replacement by hand if it is still needed.',
+        });
         continue;
       }
       const created = await createCompOrder({

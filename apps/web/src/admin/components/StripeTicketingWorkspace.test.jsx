@@ -105,7 +105,7 @@ describe('complimentary tickets and online check-in', () => {
   });
   it('maps a ticket type per CSV row, issues rows in batches of 50 and offers a per-row result file', async () => {
     const onComplete = vi.fn();
-    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }, { ...TYPE, id: 'board', name: 'Board pass' }, { ...TYPE, id: 'board-2', name: 'Board pass' }] };
+    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }, { ...TYPE, id: 'board', name: 'Board pass' }, { ...TYPE, id: 'board-2', name: 'board' }] };
     render(<StripeCompPanel call={call} catalog={catalog} onComplete={onComplete} />);
     fireEvent.change(screen.getByLabelText('Reason for complimentary admission'), { target: { value: 'Speaker admission.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Upload attendees from CSV' }));
@@ -115,16 +115,16 @@ describe('complimentary tickets and online check-in', () => {
       const text = `firstName,lastName,email,ticketType\n${body}`;
       fireEvent.change(input, { target: { files: [{ size: text.length, text: async () => text }] } });
     };
-    load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,Board pass\nGuest,Three,three@example.org,');
+    load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,board\nGuest,Three,three@example.org,');
     await screen.findByText(/Row 2: Enter a first name/);
     expect(screen.getByText(/Row 4: This email and ticket type appear earlier/)).toBeInTheDocument();
-    expect(screen.getByText(/Row 5: Use the ID or unique name of an active ticket type/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 5: Use the unique name of an active ticket type, or its ID written as id:ID/)).toBeInTheDocument();
     expect(screen.getByText(/Row 6: Choose a ticket type for this row/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     const guests = Array.from({ length: 49 }, (_, index) => `Guest,${index},guest${index}@example.org,`);
-    load(['Guest,Speaker,speaker@example.org,Speaker pass', ...guests, 'Guest,Board,board@example.org,board-2', 'Guest,Late,late@example.org,'].join('\n'));
+    load(['Guest,Speaker,speaker@example.org,Speaker pass', ...guests, 'Guest,Board,board@example.org,id:board', 'Guest,Late,late@example.org,'].join('\n'));
     await screen.findByText('2 valid rows.');
     expect(screen.getByText(/Row 3: Choose a ticket type/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Comp ticket type'), { target: { value: 'general' } });
@@ -133,7 +133,7 @@ describe('complimentary tickets and online check-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/speaker@example.org — Speaker pass/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/board@example.org — Board pass \(board-2\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/board@example.org — Board pass$/)).toBeInTheDocument();
     expect(call).not.toHaveBeenCalled();
     call.mockImplementationOnce(async (_name, body) => ({ results: body.rows.map(({ row }) => ({ row, status: row === 2 ? 'existing' : 'issued', orderId: `order-${row}` })) }));
     call.mockRejectedValueOnce(new Error('The network response was lost.'));
@@ -145,7 +145,7 @@ describe('complimentary tickets and online check-in', () => {
     expect(first.rows).toHaveLength(50);
     expect(first.rows[0]).toEqual({ row: 2, ticketTypeId: 'speaker', attendee: { firstName: 'Guest', lastName: 'Speaker', email: 'speaker@example.org' } });
     expect(second.rows).toEqual([
-      { row: 52, ticketTypeId: 'board-2', attendee: { firstName: 'Guest', lastName: 'Board', email: 'board@example.org' } },
+      { row: 52, ticketTypeId: 'board', attendee: { firstName: 'Guest', lastName: 'Board', email: 'board@example.org' } },
       { row: 53, ticketTypeId: 'general', attendee: { firstName: 'Guest', lastName: 'Late', email: 'late@example.org' } },
     ]);
     expect(screen.getByText(/Upload the same file again to finish/)).toBeInTheDocument();

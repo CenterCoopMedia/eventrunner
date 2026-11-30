@@ -5,9 +5,10 @@ const columns = ['firstName', 'lastName', 'email', 'ticketType'];
 export const COMP_CSV_BATCH = 50;
 export const compCsvTemplate = writeCsv([columns]);
 
-// ticketType names an active ticket type by its ID or name. A value that
-// matches more than one ticket type is refused. A blank cell, or a file
-// without the column, uses the ticket type chosen in the form.
+// ticketType names an active ticket type by its ID or name, or by ID alone
+// as id:<ID>. A value that matches more than one ticket type is refused. A
+// blank cell, or a file without the column, uses the ticket type chosen in
+// the form.
 export function readCompCsv(text, ticketTypes, defaultTypeId) {
   const [header = [], ...rows] = parseCsv(text);
   const names = header.map((value) => value.trim());
@@ -19,7 +20,8 @@ export function readCompCsv(text, ticketTypes, defaultTypeId) {
   const typeFor = (value) => {
     const wanted = value.trim().toLowerCase();
     if (!wanted) return types.find((type) => type.id === defaultTypeId);
-    const matches = ticketTypes.filter((type) => type.id.toLowerCase() === wanted || type.name.trim().toLowerCase() === wanted);
+    const id = wanted.startsWith('id:') ? wanted.slice(3).trim() : null;
+    const matches = ticketTypes.filter((type) => (id === null ? [type.id, type.name.trim()] : [type.id]).some((value) => value.toLowerCase() === (id ?? wanted)));
     return matches.length === 1 && matches[0].active ? matches[0] : null;
   };
   const entries = [];
@@ -36,7 +38,7 @@ export function readCompCsv(text, ticketTypes, defaultTypeId) {
     }
     const type = typeFor(fields.ticketType || '');
     if (!type) {
-      errors.push({ row, message: fields.ticketType?.trim() ? 'Use the ID or unique name of an active ticket type.' : 'Choose a ticket type for this row or for the whole file.' });
+      errors.push({ row, message: fields.ticketType?.trim() ? 'Use the unique name of an active ticket type, or its ID written as id:ID.' : 'Choose a ticket type for this row or for the whole file.' });
       continue;
     }
     const key = JSON.stringify([type.id, attendee.email]);
