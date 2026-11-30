@@ -325,7 +325,7 @@ function buildHandlers() {
     cmsGetVersionHistory: onRequest({ region }, async (req, res) => {
       const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
       const handled = applyCors(req, res, {
-        allowedOrigins: eventAllowedOrigins(),
+        allowedOrigins: eventAllowedOrigins(process.env),
       });
       if (handled) return;
       const { getDb } = require('../core/firestore.cjs');

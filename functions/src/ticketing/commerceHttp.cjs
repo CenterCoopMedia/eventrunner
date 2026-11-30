@@ -38,7 +38,7 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const secrets = ticketingSecretNames(process.env).map(defineSecret);
   const wrap = (factory, methods) => onRequest({ region, secrets }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods })) return;
     await invokeCommerceHandler(factory, req, res);
   });
   return {

@@ -352,7 +352,7 @@ function buildHandlers() {
   };
   const withCors = (handler) => async (req, res) => {
     const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins() })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
     await handler(req, res);
   };
   return {

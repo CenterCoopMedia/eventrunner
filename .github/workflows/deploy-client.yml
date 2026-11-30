@@ -263,7 +263,7 @@ jobs:
         run: |
           set -euo pipefail
           cors="$RUNNER_TEMP/storage-cors.json"
-          origins="$(node -e 'const { eventAllowedOrigins } = require("./packages/shared/src/config/origins.cjs"); process.stdout.write(JSON.stringify(eventAllowedOrigins()))')"
+          origins="$(node -e 'const { eventAllowedOrigins } = require("./packages/shared/src/config/origins.cjs"); process.stdout.write(JSON.stringify(eventAllowedOrigins(process.env)))')"
           jq -n --argjson origins "$origins" '[{
             origin: $origins,
             method: ["GET", "HEAD"],

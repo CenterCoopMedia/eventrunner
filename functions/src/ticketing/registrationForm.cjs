@@ -65,7 +65,7 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   return {
     updateRegistrationForm: onRequest({ region }, async (req, res) => {
-      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods: ['POST'] })) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');

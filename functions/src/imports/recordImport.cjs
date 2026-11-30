@@ -572,7 +572,7 @@ function buildHandlers() {
     importRecordsCsv: onRequest({ region, timeoutSeconds: 300 }, async (req, res) => {
       const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
       const handled = applyCors(req, res, {
-        allowedOrigins: eventAllowedOrigins(),
+        allowedOrigins: eventAllowedOrigins(process.env),
         methods: ['POST'],
       });
       if (handled) return;

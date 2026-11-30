@@ -286,7 +286,7 @@ function buildHandlers() {
   // Conversion can send the speaker invites, so it binds the send secrets.
   const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
   const expose = (action, options = {}) => onRequest({ region, ...options }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins() })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
     const { getDb } = require('../core/firestore.cjs');
     const { getAuth } = require('firebase-admin/auth');
     const { getEventConfig } = require('../core/config.cjs');

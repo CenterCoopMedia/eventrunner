@@ -721,7 +721,7 @@ function buildHandlers() {
   const { internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
   const emailSecrets = SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || [];
   const wrap = (factory, sendsEmail = false) => onRequest({ ...options, secrets: sendsEmail ? [...options.secrets, ...emailSecrets.map(defineSecret)] : options.secrets }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(), methods: ['POST'] })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods: ['POST'] })) return;
     const { invokeCommerceHandler } = require('./commerceHttp.cjs');
     await invokeCommerceHandler(factory, req, res);
   });

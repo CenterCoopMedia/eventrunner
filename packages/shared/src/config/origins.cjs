@@ -21,10 +21,10 @@ function parseOriginList(raw) {
  * (functions/src/core/http.cjs) and the Storage CORS deploy step both use
  * this list.
  *
- * @param {Record<string, string|undefined>} [env]
+ * @param {Record<string, string|undefined>} env
  * @returns {string[]}
  */
-function eventAllowedOrigins(env = process.env) {
+function eventAllowedOrigins(env) {
   const site = (env.EVENT_HOSTING_SITE || env.EVENT_FIREBASE_PROJECT_ID || '').trim();
   const origins = site ? [`https://${site}.web.app`, `https://${site}.firebaseapp.com`] : [];
   try {

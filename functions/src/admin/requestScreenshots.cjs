@@ -37,7 +37,7 @@ function buildHandlers() {
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   return {
     readRequestScreenshot: onRequest({ region }, async (req, res) => {
-      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins() })) return;
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
       const db = getDb();
       await createReadRequestScreenshotHandler({ db, auth: getAuth() })(req, res);
     }),

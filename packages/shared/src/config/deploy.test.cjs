@@ -31,7 +31,7 @@ test('valid env passes', () => {
   assert.deepEqual(result.errors, []);
 });
 
-test('an empty list of extra origins passes (#1462)', () => {
+test('an empty list of extra origins passes (issue 1462)', () => {
   const result = validateDeployEnv({ ...VALID_ENV, EVENT_ALLOWED_ORIGINS: '' });
   assert.equal(result.ok, true);
   assert.deepEqual(result.missing, []);
