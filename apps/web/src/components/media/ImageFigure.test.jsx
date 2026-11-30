@@ -59,6 +59,15 @@ describe('image captions', () => {
     expect(await screen.findByText('Credit: Photo desk')).toBeVisible();
   });
 
+  it('keeps a placement credit in the plain figure when the caption code is unavailable', () => {
+    render(
+      <ImageFigure placement={{ credit: 'Photo desk' }} assetPath="">
+        <img src={block.url} alt={block.alt} />
+      </ImageFigure>,
+    );
+    expect(screen.getByRole('figure').querySelector('figcaption')).toHaveTextContent('Credit: Photo desk');
+  });
+
   it.each([
     ['below', 'left'],
     ['overlay', 'center'],

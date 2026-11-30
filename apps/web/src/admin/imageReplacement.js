@@ -35,4 +35,32 @@ export function replacedImageText(stored, current, { imageKey = 'url', reset }) 
   return out;
 }
 
+const TRANSLATED_KEYS = ['alt', 'caption'];
+
+/**
+ * The translations to save when a save replaces the stored picture, or null
+ * when it does not or nothing changes. A translated alt text or caption
+ * that still matches the stored one was written for the old picture and is
+ * dropped, so the page falls back to the source text; one staff changed is
+ * kept. A language left with no fields is dropped.
+ */
+export function replacedImageTranslations(stored, current, { imageKey = 'url', image } = {}) {
+  if (!replacesStoredImage(stored?.[imageKey], image)) return null;
+  const before = stored?.translations ?? {};
+  const after = current?.translations ?? {};
+  let changed = false;
+  const out = {};
+  for (const [language, fields] of Object.entries(after)) {
+    const kept = { ...(fields ?? {}) };
+    for (const key of TRANSLATED_KEYS) {
+      if (Object.hasOwn(kept, key) && trimmed(kept[key]) === trimmed(before?.[language]?.[key])) {
+        delete kept[key];
+        changed = true;
+      }
+    }
+    if (Object.keys(kept).length) out[language] = kept;
+  }
+  return changed ? out : null;
+}
+
 export const REPLACED_IMAGE_NOTE = 'Saving with a different picture clears the old caption and credit, unless you change them.';

@@ -13,7 +13,7 @@ import ImagePicker from './media/ImagePicker.jsx';
 import { ImagePlacementFields, ImagePlacementPreview } from './media/ImagePlacementEditor.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
 // holds a second copy. Read merged live/draft rows, as the content editor does.
@@ -86,8 +86,15 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     // A save that replaces the saved picture follows imageReplacement.js,
     // read against the latest saved block.
     const replaced = replacedImageText(image?.current, cleanValues, { reset: DELETE_FIELD_SENTINEL });
-    if (replaced) Object.assign(fields, replaced);
-    else {
+    if (replaced) {
+      Object.assign(fields, replaced);
+      // The form and its baseline show what the save leaves.
+      for (const [key, value] of Object.entries(replaced)) cleanValues[key] = value === DELETE_FIELD_SENTINEL ? '' : value;
+      // This editor does not edit translations, so every stored translated
+      // description belongs to the old picture.
+      const translations = replacedImageTranslations(image?.current, image?.current, { image: cleanValues.url });
+      if (translations) fields.translations = Object.keys(translations).length ? translations : DELETE_FIELD_SENTINEL;
+    } else {
       for (const key of ['caption', 'credit']) {
         const value = typeof values[key] === 'string' ? values[key].trim() : '';
         if (edit === null || value === String(baseline?.[key] ?? '').trim()) continue;

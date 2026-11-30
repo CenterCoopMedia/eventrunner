@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replacedImageText, replacesStoredImage } from './imageReplacement.js';
+import { replacedImageText, replacedImageTranslations, replacesStoredImage } from './imageReplacement.js';
 
 const stored = { url: 'cms-images/a/old.jpg', caption: 'Old stage', credit: 'Old photographer' };
 const RESET = '__reset__';
@@ -30,5 +30,24 @@ describe('caption and credit when a save replaces the picture', () => {
       .toEqual({ caption: null });
     expect(replacedImageText({ url: '' }, { url: 'cms-images/b/new.jpg', caption: 'x' }, { reset: RESET })).toBeNull();
     expect(replacedImageText(stored, { url: '' }, { reset: RESET })).toBeNull();
+  });
+});
+
+describe('translated descriptions when a save replaces the picture', () => {
+  const storedBlock = { url: 'old.jpg', translations: { es: { alt: 'Escenario', caption: 'Noche', label: 'Etiqueta' } } };
+
+  it('drops translated alt text and caption written for the old picture, keeping other fields', () => {
+    expect(replacedImageTranslations(storedBlock, storedBlock, { image: 'new.jpg' })).toEqual({ es: { label: 'Etiqueta' } });
+  });
+
+  it('keeps a translation staff changed, and changes nothing for the same picture', () => {
+    const edited = { translations: { es: { alt: 'Nueva foto', caption: 'Noche' } } };
+    expect(replacedImageTranslations(storedBlock, edited, { image: 'new.jpg' })).toEqual({ es: { alt: 'Nueva foto' } });
+    expect(replacedImageTranslations(storedBlock, storedBlock, { image: 'old.jpg' })).toBeNull();
+  });
+
+  it('drops a language left empty', () => {
+    const only = { url: 'old.jpg', translations: { es: { alt: 'Escenario' } } };
+    expect(replacedImageTranslations(only, only, { image: 'new.jpg' })).toEqual({});
   });
 });

@@ -51,9 +51,8 @@ import {
   toEditableContent,
   validateRequiredContent,
   valueFieldsOf,
-  DELETE_FIELD_SENTINEL,
 } from '../contentDoc.js';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -680,6 +679,23 @@ export default function AdminContentBlockEditor({ mode }) {
       savedContent = { ...savedContent, order: nextStoredOrder(siblings) };
       setContent(savedContent);
     }
+    // A different picture drops the old one's untouched caption, credit and
+    // translated descriptions, read against the latest saved block
+    // (imageReplacement.js). The form and its saved baseline take the same
+    // values, so a later save cannot send the old text again.
+    if (savedContent.blockType === 'image') {
+      const stored = existingRow?.current;
+      const text = replacedImageText(stored, savedContent.values, { reset: '' });
+      const translations = replacedImageTranslations(stored, savedContent, { image: savedContent.values.url });
+      if (text || translations) {
+        savedContent = {
+          ...savedContent,
+          values: { ...savedContent.values, ...(text ?? {}) },
+          ...(translations ? { translations } : {}),
+        };
+        setContent(savedContent);
+      }
+    }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
     // cmsUpdateContent merges submitted fields onto the prior draft/live
@@ -691,12 +707,6 @@ export default function AdminContentBlockEditor({ mode }) {
       ...toContentFields(savedContent),
       ...staleFieldDeletions(savedBlockTypeRef.current, savedContent.blockType),
     };
-    // A different picture drops the old one's untouched caption and credit,
-    // read against the latest saved block (imageReplacement.js).
-    const replaced = savedContent.blockType === 'image'
-      ? replacedImageText(existingRow?.current, savedContent.values, { reset: DELETE_FIELD_SENTINEL })
-      : null;
-    if (replaced) Object.assign(fields, replaced);
     const nextEdit = contentEditSnapshot(nextFieldId, savedContent);
     // Leave unchanged translations to the server's merge with the latest draft.
     if (isExisting && nextEdit.blockType === savedEdit?.blockType
