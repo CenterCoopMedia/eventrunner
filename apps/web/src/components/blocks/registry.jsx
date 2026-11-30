@@ -85,11 +85,14 @@ function GalleryPlaceholder({ block }) {
 
 function BlockPlaceholder({ block }) {
   if (block.blockType === 'banner') {
-    // The hero's own band holds the banner's height while its chunk loads.
+    // Hold about the banner's height while its chunk loads: the hero's
+    // 30rem band on a wide screen; on a phone its 14rem picture over the
+    // copy; for a gradient or band, the copy alone.
     const banner = bannerFields(block);
-    return banner ? (
-      <div aria-hidden="true" className={`invisible event-hero${banner.image ? ' event-hero--illustrated' : ''}`} />
-    ) : null;
+    if (!banner) return null;
+    return (
+      <div aria-hidden="true" className={banner.image ? 'invisible min-h-[26rem] sm:min-h-[30rem]' : 'invisible min-h-[12rem]'} />
+    );
   }
   if (block.blockType === 'map') {
     const fields = mapBlockFields(block);

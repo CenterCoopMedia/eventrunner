@@ -33,7 +33,15 @@ import {
 import { isPublicPage } from 'shared/page';
 
 /** The block types whose `url` is a link a reader follows. */
-const LINK_BLOCK_TYPES = new Set(['cta', 'link_group']);
+// Where each block type keeps a link, and what goes when the link leads
+// nowhere. A button or a link IS its link, so the whole block goes. A
+// banner (#1453) is a heading and text with a button, so only the button
+// goes and the banner stays.
+const BLOCK_LINKS = Object.freeze({
+  cta: { field: 'url' },
+  link_group: { field: 'url' },
+  banner: { field: 'buttonUrl', drop: ['buttonLabel', 'buttonUrl'] },
+});
 
 /**
  * The `config/features` key that is off and that `url` needs, or null.
@@ -98,7 +106,7 @@ export function leadsToNoPublicPage(url, pages, features) {
 /**
  * The blocks a reader can use: every block except a cta or link_group that
  * leads to a section that is off, or to a page address no public page
- * holds. Callers filter before they decide whether a section has anything
+ * holds. A banner with such a button keeps its words and loses the button. Callers filter before they decide whether a section has anything
  * to draw, so a section left with no block draws no heading either.
  *
  * @param {Array<object>|null|undefined} blocks
@@ -108,8 +116,13 @@ export function leadsToNoPublicPage(url, pages, features) {
  * @returns {Array<object>}
  */
 export function withoutSwitchedOffLinks(blocks, features, pages) {
-  return (blocks ?? []).filter(
-    (block) => !LINK_BLOCK_TYPES.has(block?.blockType)
-      || (!switchedOffSectionFor(block.url, features) && !leadsToNoPublicPage(block.url, pages, features)),
-  );
+  return (blocks ?? []).flatMap((block) => {
+    const link = Object.hasOwn(BLOCK_LINKS, block?.blockType) ? BLOCK_LINKS[block.blockType] : null;
+    const url = link ? block[link.field] : undefined;
+    if (!link || (!switchedOffSectionFor(url, features) && !leadsToNoPublicPage(url, pages, features))) return [block];
+    if (!link.drop) return [];
+    const kept = { ...block };
+    for (const field of link.drop) delete kept[field];
+    return [kept];
+  });
 }

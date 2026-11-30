@@ -78,6 +78,16 @@ function replacementReferences(doc, docPath, paths, bucket) {
   ));
 }
 
+// A translated description written for the old picture does not describe
+// the new one, so a replacement that takes the new picture's description
+// drops it in every language.
+function withoutTranslated(translations, fields) {
+  return Object.fromEntries(Object.entries(translations).flatMap(([language, values]) => {
+    const kept = Object.fromEntries(Object.entries(values ?? {}).filter(([field]) => !fields.includes(field)));
+    return Object.keys(kept).length ? [[language, kept]] : [];
+  }));
+}
+
 function withReplacement(object, keys, offset, placement, source, target, keepDescription) {
   const key = keys[offset];
   const next = Array.isArray(object) ? [...object] : { ...object };
@@ -90,7 +100,10 @@ function withReplacement(object, keys, offset, placement, source, target, keepDe
   if (!keepDescription || typeof object.alt !== 'string') {
     next.alt = keepDescription ? source.alt : target.alt;
   }
-  if (placement.description === 'alt') return next;
+  if (placement.description === 'alt') {
+    if (!keepDescription && next.translations) next.translations = withoutTranslated(next.translations, ['alt']);
+    return next;
+  }
   if (keepDescription) {
     // Preserve the text inherited from the old asset, including an empty
     // caption or credit. The placement's own caption and translations stay.
@@ -105,12 +118,7 @@ function withReplacement(object, keys, offset, placement, source, target, keepDe
   }
   delete next.caption;
   delete next.descriptionOverride;
-  if (next.translations) {
-    next.translations = Object.fromEntries(Object.entries(next.translations).flatMap(([language, fields]) => {
-      const kept = Object.fromEntries(Object.entries(fields ?? {}).filter(([field]) => !DESCRIPTION_FIELDS.includes(field)));
-      return Object.keys(kept).length ? [[language, kept]] : [];
-    }));
-  }
+  if (next.translations) next.translations = withoutTranslated(next.translations, DESCRIPTION_FIELDS);
   return next;
 }
 

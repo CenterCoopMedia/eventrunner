@@ -5,6 +5,7 @@ const test = require('node:test');
 const { createCmsPublishHandler } = require('../cms/publish.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { scanReplacementUsage } = require('./usage.cjs');
+const { replaceImageFields } = require('./replacementPlacements.cjs');
 
 const source = 'cms-images/old/old.png';
 const target = 'cms-images/new/new.png';
@@ -173,6 +174,23 @@ test('keeping descriptions retains authored text and pins the old inherited text
   const timelineDraft = db.read('cmsTimeline_drafts', 'first-edition');
   assert.deepEqual([timeline.image, timeline.alt], [target, 'Live timeline photo']);
   assert.deepEqual([timelineDraft.image, timelineDraft.alt], [target, 'Draft timeline photo']);
+});
+
+test('a banner picture takes the new description and drops the translated one for the old picture', () => {
+  const doc = {
+    blockType: 'banner', heading: 'Join us', image: source, alt: 'Old description',
+    translations: { es: { heading: 'Únase', alt: 'Descripción antigua' }, fr: { alt: 'Ancienne' } },
+  };
+  const replace = (keepDescription) => replaceImageFields({
+    collection: 'cmsContent', id: 'welcome__banner', doc, expected: ['image'],
+    source: { id: 'old', path: source, alt: 'Old description' },
+    target: { id: 'new', path: target, alt: 'New description' },
+    bucket: bucketName, keepDescription,
+  });
+  const { next, changed, failed } = replace(false);
+  assert.deepEqual([changed, failed], [['image'], []]);
+  assert.deepEqual([next.image, next.alt, next.translations], [target, 'New description', { es: { heading: 'Únase' } }]);
+  assert.deepEqual(replace(true).next.translations, doc.translations);
 });
 
 test('a timeline image without replacement alt text refuses the whole request before any writes', async () => {
