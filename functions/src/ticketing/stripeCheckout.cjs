@@ -526,16 +526,14 @@ async function createCompOrder({ db, provider, getConfig, actorUid, ticketTypeId
   if (!parsed.ok) throw new CommerceError('invalid-comp', parsed.issues[0].message, 400);
   const request = parsed.value;
   if (csvUpload) {
-    const line = request.lines[0];
-    const rows = line.attendees.map((person) => JSON.stringify(person)).sort();
-    if (line.attendees.some((person) => person.answers !== undefined) || new Set(rows).size !== rows.length) {
-      throw new CommerceError('invalid-comp', 'Use one distinct attendee row per complimentary ticket.', 400);
+    const [person, ...rest] = request.lines[0].attendees;
+    if (rest.length || person.answers !== undefined) {
+      throw new CommerceError('invalid-comp', 'Use one attendee per complimentary CSV row.', 400);
     }
-    // Claim the canonical batch in the order transaction, even across operators.
-    const batch = JSON.stringify([providerScope(provider), ticketTypeId, rows]);
-    request.orderId = orderIdFor('comp-csv', batch);
+    // One order per attendee and ticket type, claimed in the order transaction
+    // across operators, so any rerun of a file reopens the rows it issued.
+    request.orderId = orderIdFor('comp-csv', JSON.stringify([providerScope(provider), ticketTypeId, person]));
     request.compCsv = true;
-    line.attendees = rows.map((row) => JSON.parse(row));
   }
   const result = await reserveCommerceOrder({
     db, provider, getConfig, actor: { uid: actorUid, email: null }, request,

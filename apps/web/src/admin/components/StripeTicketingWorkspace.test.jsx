@@ -6,6 +6,9 @@ import StripeCompPanel from './StripeCompPanel.jsx';
 import StripeCheckInPanel from './StripeCheckInPanel.jsx';
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 import StripePromoCodeEditor, { EMPTY_PROMO } from './StripePromoCodeEditor.jsx';
+import { saveTextFile } from '../downloadFile.js';
+
+vi.mock('../downloadFile.js', () => ({ saveTextFile: vi.fn() }));
 
 const TYPE = { id: 'general', name: 'General admission', description: '', unitAmount: 2500, capacity: 100, active: true, visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null };
 const CATALOG = { schemaVersion: 1, revision: 1, published: true, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10, refundPolicy: 'Contact the organizer.', taxTreatment: 'inclusive', commercialTermsConfirmed: true, salesStartAt: null, salesEndAt: null, ticketTypes: [TYPE] };
@@ -100,39 +103,56 @@ describe('complimentary tickets and online check-in', () => {
     expect(call.mock.calls[0][1]).toEqual(call.mock.calls[1][1]);
     expect(call.mock.calls[0][1]).toMatchObject({ action: 'issueComp', confirmed: true, requestId: expect.any(String), attendees: [{ firstName: 'Synthetic', lastName: 'Attendee', email: 'comp@example.test' }] });
   });
-  it('shows CSV row errors and reviews the corrected batch before any issue request', async () => {
+  it('maps a ticket type per CSV row, issues rows in batches of 50 and offers a per-row result file', async () => {
     const onComplete = vi.fn();
-    call.mockResolvedValue({ reused: true, order: { orderId: 'saved-comp-order' }, tickets: [TICKET] });
-    render(<StripeCompPanel call={call} catalog={CATALOG} onComplete={onComplete} />);
-    fireEvent.change(screen.getByLabelText('Comp ticket type'), { target: { value: 'general' } });
+    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }] };
+    render(<StripeCompPanel call={call} catalog={catalog} onComplete={onComplete} />);
     fireEvent.change(screen.getByLabelText('Reason for complimentary admission'), { target: { value: 'Speaker admission.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Upload attendees from CSV' }));
     expect(screen.getByRole('button', { name: 'Download complimentary ticket CSV template' })).toBeInTheDocument();
     const input = screen.getByLabelText('Complimentary ticket CSV');
     const load = (body) => {
-      const text = `firstName,lastName,email\n${body}`;
+      const text = `firstName,lastName,email,ticketType\n${body}`;
       fireEvent.change(input, { target: { files: [{ size: text.length, text: async () => text }] } });
     };
-    load('Synthetic,Guest,not-an-email\nGuest,One,guest@example.org\nGuest,One,GUEST@EXAMPLE.ORG');
+    load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,Board pass\nGuest,Three,three@example.org,');
     await screen.findByText(/Row 2: Enter a first name/);
-    expect(screen.getByText(/Row 4: This attendee appears earlier/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 4: This attendee and ticket type appear earlier/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 5: Use the name of an active ticket type/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 6: Choose a ticket type for this row/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(call).not.toHaveBeenCalled();
 
-    load('Guest,One,GUEST@EXAMPLE.ORG');
-    await screen.findByText('1 valid attendee.');
+    const guests = Array.from({ length: 50 }, (_, index) => `Guest,${index},guest${index}@example.org,`);
+    load(['Guest,Speaker,speaker@example.org,Speaker pass', ...guests].join('\n'));
+    await screen.findByText('1 valid row.');
+    expect(screen.getByText(/Row 3: Choose a ticket type/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Comp ticket type'), { target: { value: 'general' } });
+    expect(screen.getByText('51 valid rows.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('CSV row errors')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/guest@example.org/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/speaker@example.org — Speaker pass/)).toBeInTheDocument();
     expect(call).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 1 complimentary tickets' }));
-    await screen.findByText('This CSV matches an existing complimentary order. Review the current tickets in that order.');
-    expect(call).toHaveBeenCalledExactlyOnceWith('ticketingCommerceAdmin', {
-      action: 'issueCompCsv', ticketTypeId: 'general', reason: 'Speaker admission.', confirmed: true,
-      attendees: [{ firstName: 'Guest', lastName: 'One', email: 'guest@example.org' }],
-    });
-    expect(onComplete).toHaveBeenCalledWith('saved-comp-order');
+    call.mockImplementationOnce(async (_name, body) => ({ results: body.rows.map(({ row }) => ({ row, status: row === 2 ? 'existing' : 'issued', orderId: `order-${row}` })) }));
+    call.mockRejectedValueOnce(new Error('The network response was lost.'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 51 complimentary tickets' }));
+    await screen.findByText(/49 issued, 1 already issued, 0 not issued, 1 not sent/);
+    expect(call).toHaveBeenCalledTimes(2);
+    const [first, second] = call.mock.calls.map(([, body]) => body);
+    expect(first).toMatchObject({ action: 'issueCompCsv', reason: 'Speaker admission.', confirmed: true });
+    expect(first.rows).toHaveLength(50);
+    expect(first.rows[0]).toEqual({ row: 2, ticketTypeId: 'speaker', attendee: { firstName: 'Guest', lastName: 'Speaker', email: 'speaker@example.org' } });
+    expect(second.rows).toEqual([{ row: 52, ticketTypeId: 'general', attendee: { firstName: 'Guest', lastName: '49', email: 'guest49@example.org' } }]);
+    expect(screen.getByText(/Upload the same file again to finish/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Download complimentary ticket results' }));
+    const [name, text] = saveTextFile.mock.calls.at(-1);
+    expect(name).toBe('complimentary-ticket-results.csv');
+    const lines = text.split('\r\n');
+    expect(lines[0]).toBe('"row","firstName","lastName","email","ticketType","result","orderId","message"');
+    expect(lines[1]).toBe('"2","Guest","Speaker","speaker@example.org","Speaker pass","Already issued","order-2",""');
+    expect(lines[51]).toBe('"52","Guest","49","guest49@example.org","General admission","Not sent","",""');
   });
   it('states duplicate scans and requires operator confirmation before undoing a check-in', async () => {
     call.mockResolvedValue({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });

@@ -451,32 +451,39 @@ test('an operator comp uses the shared reservation and one ticket per assigned a
   assert.equal((await db.collection('admin_logs').get()).size, 1);
 });
 
-test('a confirmed complimentary CSV reserves a canonical batch once across operators', async () => {
-  const db = dbFor({ 'ticket_catalog/current': catalog(),
+test('a complimentary CSV batch issues each row once, by attendee and ticket type, across operators', async () => {
+  const speaker = { id: 'speaker', name: 'Speaker pass', unitAmount: 0, capacity: 1, active: true, visibility: 'hidden' };
+  const db = dbFor({ 'ticket_catalog/current': catalog({ ticketTypes: [catalog().ticketTypes[0], speaker] }),
     'config/bootstrap': { adminEmails: ['operator@example.org', 'second-operator@example.org'], staffEmails: ['staff@example.org'] },
   });
-  const attendees = [
-    { firstName: 'Guest', lastName: 'One', email: 'guest@example.org' },
-    { firstName: 'Guest', lastName: 'Two', email: 'second@example.org' },
+  const guest = (name) => ({ firstName: 'Guest', lastName: name, email: `${name.toLowerCase()}@example.org` });
+  const rows = [
+    { row: 2, ticketTypeId: 'general', attendee: guest('One') },
+    { row: 3, ticketTypeId: 'speaker', attendee: guest('Two') },
+    { row: 4, ticketTypeId: 'speaker', attendee: guest('Three') },
+    { row: 5, ticketTypeId: 'missing', attendee: guest('Four') },
   ];
-  const body = { action: 'issueCompCsv', ticketTypeId: 'general', attendees, reason: 'Speaker invitation.', confirmed: true };
+  const body = { action: 'issueCompCsv', rows, reason: 'Speaker invitation.', confirmed: true };
   const handler = admin(db);
+  const sold = async () => (await db.collection('ticket_inventory').doc('current').get()).data().sold;
+  const before = await sold();
   assert.equal((await call(handler, body)).statusCode, 403);
   assert.equal((await call(handler, { ...body, confirmed: false }, 'operator')).statusCode, 400);
-  assert.equal((await call(handler, { ...body, attendees: [attendees[0], { ...attendees[0], email: 'GUEST@EXAMPLE.ORG' }] }, 'operator')).statusCode, 400);
-  assert.equal((await db.collection('ticket_inventory').doc('current').get()).data().sold, 2);
+  assert.equal((await call(handler, { ...body, rows: Array.from({ length: 51 }, (_, index) => ({ ...rows[0], row: index + 2 })) }, 'operator')).statusCode, 400);
+  assert.equal(await sold(), before);
 
   const first = await call(handler, body, 'operator');
   assert.equal(first.statusCode, 200);
-  assert.equal(first.body.reused, false);
-  assert.equal(first.body.tickets.length, 2);
-  assert.equal(first.body.order.totalAmount, 0);
-  const repeat = await call(handler, { ...body, reason: 'Same attendee list.', attendees: [...attendees].reverse() }, 'second-operator');
+  assert.deepEqual(first.body.results.map(({ row, status }) => [row, status]), [[2, 'issued'], [3, 'issued'], [4, 'failed'], [5, 'failed']]);
+  assert.equal(await sold(), before + 2);
+
+  const repeat = await call(handler, { ...body, reason: 'Same file again.', rows: [...rows, { row: 6, ticketTypeId: 'general', attendee: guest('Five') }].reverse() }, 'second-operator');
   assert.equal(repeat.statusCode, 200);
-  assert.equal(repeat.body.reused, true);
-  assert.equal(repeat.body.order.id, first.body.order.id);
-  assert.equal((await db.collection('ticket_inventory').doc('current').get()).data().sold, 4);
-  assert.equal((await db.collection('admin_logs').get()).size, 1);
+  const status = Object.fromEntries(repeat.body.results.map((result) => [result.row, result]));
+  assert.deepEqual([2, 3, 4, 5, 6].map((row) => status[row].status), ['existing', 'existing', 'failed', 'failed', 'issued']);
+  assert.equal(status[2].orderId, first.body.results[0].orderId);
+  assert.equal(await sold(), before + 3);
+  assert.equal((await db.collection('admin_logs').get()).size, 3);
 });
 
 // An order whose checkout outcome is unknown sits in 'exception' with its

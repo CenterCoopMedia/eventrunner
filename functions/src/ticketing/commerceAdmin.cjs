@@ -15,6 +15,7 @@ const { internals: { scopeMatches } } = require('./providers/stripe.cjs');
 const AUDIT = 'admin_logs';
 const MAX_PAGE = 50;
 const MAX_SCAN = 250;
+const COMP_CSV_BATCH = 50;
 const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'issueCompCsv', 'allocateRefund', 'releaseHold']);
 const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
@@ -447,6 +448,33 @@ async function changeAdmission({ db, provider, actor, body, now, allocate = fals
  * an expired checkout gets, done by hand with a reason. If the buyer did pay
  * after all, reconciliation flags 'payment-after-capacity-release' for review.
  */
+// Each CSV row is its own comp order (createCompOrder keys it by attendee and
+// ticket type), so a failed row never blocks the others and a rerun reports
+// the rows already issued instead of issuing them again.
+async function issueCompCsv({ actor, body, log, ...deps }) {
+  confirm(body);
+  const reason = reasonOf(body);
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length || rows.length > COMP_CSV_BATCH || rows.some((entry) => !Number.isSafeInteger(entry?.row) || entry.row < 1)) {
+    fail(400, 'bad-request', `Send between 1 and ${COMP_CSV_BATCH} numbered CSV rows.`);
+  }
+  const { createCompOrder } = require('./stripeCheckout.cjs');
+  const results = [];
+  for (const { row, ticketTypeId, attendee } of rows) {
+    try {
+      const created = await createCompOrder({
+        ...deps, actorUid: actor.uid, ticketTypeId, attendees: [attendee], reason, csvUpload: true, expectedRevision: body.expectedRevision,
+      });
+      results.push({ row, status: created.created ? 'issued' : 'existing', orderId: created.orderId });
+    } catch (error) {
+      const known = ORGANIZER_ERRORS.has(error) || (Number.isInteger(error.status) && error.status >= 400 && error.status < 500);
+      if (!known) log.error('complimentary CSV row failed', { code: error?.code || 'internal' });
+      results.push({ row, status: 'failed', message: known ? error.message : 'Ticketing could not issue this row. Upload the same file again to retry.' });
+    }
+  }
+  return { results };
+}
+
 async function releaseHold({ db, provider, actor, body, now }) {
   if (body.confirmed !== true) fail(400, 'confirmation-required', 'Confirm that the buyer has not paid for this order.');
   const orderId = idOf(body.orderId, 'Order');
@@ -503,17 +531,16 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
       else if (action === 'updateAttendee') result = await correctAttendee(deps);
       else if (action === 'releaseHold') result = await releaseHold(deps);
       else if (action === 'cancelTickets' || action === 'allocateRefund') result = await changeAdmission({ ...deps, allocate: action === 'allocateRefund' });
-      else if (action === 'issueComp' || action === 'issueCompCsv') {
+      else if (action === 'issueCompCsv') result = await issueCompCsv({ ...deps, log });
+      else if (action === 'issueComp') {
         confirm(body);
         const { createCompOrder } = require('./stripeCheckout.cjs');
-        const csvUpload = action === 'issueCompCsv';
         const created = await createCompOrder({
           ...deps, actorUid: actor.uid, ticketTypeId: body.ticketTypeId, attendees: body.attendees,
-          requestId: body.requestId, reason: reasonOf(body), csvUpload, expectedRevision: body.expectedRevision,
+          requestId: body.requestId, reason: reasonOf(body), expectedRevision: body.expectedRevision,
         });
         const orderId = created.orderId || created.id || created.order?.id;
         result = await readOrderDetail({ ...deps, orderId });
-        if (csvUpload) result.reused = !created.created;
       } else if (action === 'reconcile') {
         const orderId = idOf(body.orderId, 'Order');
         const logRef = auditRef(db);

@@ -1,10 +1,10 @@
 import { plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
 import AdminIconControl from './AdminIconControl.jsx';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MAX_ORDER_SEATS, normalizeAttendee } from 'shared/ticketCommerce';
 import { formatTicketMoney, newTicketingRequestId } from '../../lib/ticketingDetails.js';
-import { compCsvTemplate, readCompCsv } from '../compCsv.js';
+import { COMP_CSV_BATCH, compCsvResults, compCsvTemplate, readCompCsv } from '../compCsv.js';
 import { saveTextFile } from '../downloadFile.js';
 import { Notice, Panel, secondaryButtonClass, SelectField, TextAreaField, TextField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
@@ -19,15 +19,25 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
   const busyRef = useRef(false);
   const [notice, setNotice] = useState('');
   const [uploadMode, setUploadMode] = useState(false);
-  const [upload, setUpload] = useState(null);
+  const [csvText, setCsvText] = useState(null);
+  const [progress, setProgress] = useState('');
+  const [outcome, setOutcome] = useState(null);
   const inputRef = useRef(null);
   const uploadVersion = useRef(0);
   const type = catalog?.ticketTypes?.find((candidate) => candidate.id === ticketTypeId);
   const maximum = Math.min(catalog?.maxPerOrder || MAX_ORDER_SEATS, type?.maxPerOrder || MAX_ORDER_SEATS, MAX_ORDER_SEATS);
+  const ticketTypes = useMemo(() => catalog?.ticketTypes || [], [catalog]);
+  const upload = useMemo(() => {
+    if (csvText === null) return null;
+    try { return readCompCsv(csvText, ticketTypes, ticketTypeId); }
+    catch (err) { return { failure: err.message }; }
+  }, [csvText, ticketTypes, ticketTypeId]);
+  const typeName = (id) => ticketTypes.find((candidate) => candidate.id === id)?.name || id;
 
   async function loadCsv(file) {
     const version = ++uploadVersion.current;
-    setUpload(null);
+    setCsvText(null);
+    setOutcome(null);
     setError('');
     setNotice('');
     if (!file) return;
@@ -36,27 +46,26 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
     try { text = await file.text(); }
     catch { if (version === uploadVersion.current) setError('The CSV file could not be read.'); return; }
     if (version !== uploadVersion.current) return;
-    try { setUpload(readCompCsv(text)); }
-    catch (err) { setError(err.message); }
+    setCsvText(text);
   }
 
   function review(event) {
     event.preventDefault();
     setError('');
-    if (uploadMode && (!upload || upload.errors.length)) {
-      setError('Upload a CSV and correct every row error before reviewing.');
+    if (uploadMode) {
+      if (!upload?.rows || upload.errors.length || !reason.trim()) {
+        setError('Upload a CSV, correct every row error, and provide a reason before reviewing.');
+        return;
+      }
+      setConfirmation({ action: 'issueCompCsv', rows: upload.rows, reason: reason.trim(), confirmed: true });
       return;
     }
-    const assignments = uploadMode ? upload.attendees : attendees.map(normalizeAttendee);
+    const assignments = attendees.map(normalizeAttendee);
     if (!type || !reason.trim() || !assignments.length || assignments.length > maximum || assignments.some((attendee) => !attendee)) {
       setError('Choose a ticket type, enter each attendee’s name and email, and provide a reason within the per-order limit.');
       return;
     }
-    setConfirmation({
-      action: uploadMode ? 'issueCompCsv' : 'issueComp', ticketTypeId, attendees: assignments,
-      ...(uploadMode ? {} : { requestId: newTicketingRequestId() }),
-      reason: reason.trim(), confirmed: true,
-    });
+    setConfirmation({ action: 'issueComp', ticketTypeId, attendees: assignments, requestId: newTicketingRequestId(), reason: reason.trim(), confirmed: true });
   }
 
   async function issue() {
@@ -65,18 +74,44 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
     setBusy(true);
     setError('');
     try {
+      if (confirmation.action === 'issueCompCsv') { await issueCsv(confirmation); return; }
       const result = await call('ticketingCommerceAdmin', confirmation);
       setConfirmation(null);
-      if (confirmation.action === 'issueCompCsv') {
-        setUpload(null);
-        if (inputRef.current) inputRef.current.value = '';
-      } else setAttendees([{ firstName: '', lastName: '', email: '' }]);
+      setAttendees([{ firstName: '', lastName: '', email: '' }]);
       setReason('');
-      setNotice(result.reused ? 'This CSV matches an existing complimentary order. Review the current tickets in that order.' :
-        `${result.tickets?.length || confirmation.attendees.length} complimentary tickets issued. No money was collected.`);
+      setNotice(`${result.tickets?.length || confirmation.attendees.length} complimentary tickets issued. No money was collected.`);
       onComplete(result.order?.orderId || result.order?.id);
     } catch (err) { setError(plannerMessage(err.message)); }
     finally { busyRef.current = false; setBusy(false); }
+  }
+
+  // Batches go one at a time. A failed request stops the run; every row of the
+  // file is safe to send again, because the server reports issued rows as
+  // already issued.
+  async function issueCsv({ rows, reason: batchReason }) {
+    const results = [];
+    let stopped = '';
+    const batches = Math.ceil(rows.length / COMP_CSV_BATCH);
+    for (let index = 0; index < batches && !stopped; index += 1) {
+      setProgress(`Issuing batch ${index + 1} of ${batches}…`);
+      try {
+        const response = await call('ticketingCommerceAdmin', {
+          action: 'issueCompCsv', rows: rows.slice(index * COMP_CSV_BATCH, (index + 1) * COMP_CSV_BATCH), reason: batchReason, confirmed: true,
+        });
+        results.push(...(response.results || []));
+      } catch (err) { stopped = plannerMessage(err.message); }
+    }
+    setProgress('');
+    setConfirmation(null);
+    setCsvText(null);
+    if (inputRef.current) inputRef.current.value = '';
+    setReason('');
+    const count = (status) => results.filter((result) => result.status === status).length;
+    setOutcome({
+      rows, results, stopped,
+      summary: `${count('issued')} issued, ${count('existing')} already issued, ${count('failed')} not issued${rows.length > results.length ? `, ${rows.length - results.length} not sent` : ''}. No money was collected.`,
+    });
+    onComplete();
   }
 
   return <Panel title="Complimentary tickets" description="Issue free admission to named attendees. Comps reserve real capacity and do not create a payment or refund.">
@@ -89,9 +124,15 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
           Complimentary ticket CSV
           <input ref={inputRef} className="block max-w-full" type="file" accept=".csv,text/csv" onChange={(event) => loadCsv(event.target.files?.[0])} />
         </label>
-        <p>Upload up to {maximum} attendees of the selected ticket type in one batch.</p>
-        {upload?.errors.length ? <ul aria-label="CSV row errors">{upload.errors.map(({ row, message }) => <li key={row}>Row {row}: {message}</li>)}</ul> : null}
-        {upload ? <p role="status">{upload.attendees.length} valid {upload.attendees.length === 1 ? 'attendee' : 'attendees'}.</p> : null}
+        <p>Each row issues one ticket. Name an active ticket type in the ticketType column, or leave it blank to use the comp ticket type above. Uploading the same rows again never issues a second ticket.</p>
+        {upload?.failure ? <Notice tone="error" message={upload.failure} /> : null}
+        {upload?.errors?.length ? <ul aria-label="CSV row errors">{upload.errors.map(({ row, message }) => <li key={row}>Row {row}: {message}</li>)}</ul> : null}
+        {upload?.rows ? <p role="status">{upload.rows.length} valid {upload.rows.length === 1 ? 'row' : 'rows'}.</p> : null}
+        {outcome ? <div className="space-y-sm" role="status">
+          <p>{outcome.summary}</p>
+          {outcome.stopped ? <Notice tone="error" message={`${outcome.stopped} Upload the same file again to finish; issued rows are not issued twice.`} /> : null}
+          <AdminIconControl label="Download complimentary ticket results" icon="download" className={secondaryButtonClass} onClick={() => saveTextFile('complimentary-ticket-results.csv', compCsvResults(outcome.rows, outcome.results, ticketTypes))} />
+        </div> : null}
       </div> : <>
       {attendees.map((attendee, index) => <fieldset className="space-y-sm border-admin-hairline border-admin-rule-hairline p-sm" key={index}>
         <legend className="text-admin-base font-bold">Comp attendee {index + 1}</legend>
@@ -107,7 +148,13 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       {notice ? <Notice tone="ok" message={notice} /> : null}
       <button type="submit" className={secondaryButtonClass}>Review complimentary tickets</button>
     </form>
-    {confirmation ? <TicketingConfirmation title="Issue complimentary admission?" confirmLabel={`Issue ${confirmation.attendees.length} complimentary tickets`} busyLabel="Issuing complimentary tickets…" busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
+    {confirmation?.action === 'issueCompCsv' ? <TicketingConfirmation title="Issue complimentary admission from CSV?" confirmLabel={`Issue ${confirmation.rows.length} complimentary tickets`} busyLabel={progress || 'Issuing complimentary tickets…'} busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
+      <p>{confirmation.rows.length} tickets in batches of {COMP_CSV_BATCH}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
+      <ul>{confirmation.rows.map(({ row, ticketTypeId: rowType, attendee }) => <li key={row} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email} — {typeName(rowType)}</li>)}</ul>
+      <p>Each attendee must claim their own admission using a verified email.</p>
+      <p>Reason: {confirmation.reason}</p>
+    </TicketingConfirmation> : null}
+    {confirmation?.action === 'issueComp' ? <TicketingConfirmation title="Issue complimentary admission?" confirmLabel={`Issue ${confirmation.attendees.length} complimentary tickets`} busyLabel="Issuing complimentary tickets…" busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
       <p>{confirmation.attendees.length} × {type?.name}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
       <ul>{confirmation.attendees.map((attendee, index) => <li key={index} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email}</li>)}</ul>
       <p>Each attendee must claim their own admission using a verified email.</p>
