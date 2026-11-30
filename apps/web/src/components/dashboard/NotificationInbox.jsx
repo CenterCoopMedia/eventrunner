@@ -6,6 +6,7 @@ import {
   markSocialNotificationRead,
   watchSocialNotifications,
 } from '../../lib/socialNotificationSource.js';
+import { feedRefusalText } from '../../lib/ticketAccess.js';
 import LoadingState from '../LoadingState.jsx';
 import { quietActionClass, textControlStateClass } from '../controlClasses.js';
 
@@ -61,9 +62,11 @@ function OwnerInbox({ user }) {
       setWrites({});
       setNotice('');
       const signIn = failure.status === 401 || failure.code === 'unauthenticated';
+      // The inbox renders only for a qualifying account, so a refusal here
+      // is the ticket grant (#1006) unless the server names another cause.
       setError({ kind: 'access', signIn, message: signIn
         ? 'Sign in again to read your notifications.'
-        : 'Your inbox is unavailable. Reload to check your access again.' });
+        : feedRefusalText(failure.code) ?? 'Your inbox is unavailable. Reload to check your access again.' });
       return;
     }
     setError({ kind, message });
