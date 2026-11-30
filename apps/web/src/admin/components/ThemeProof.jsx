@@ -252,7 +252,7 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
     const iframe = iframeRef.current;
     const targetDocument = iframe?.contentDocument;
     if (!targetDocument?.head || !targetDocument.body || !iframe.contentWindow) return;
-    targetDocument.body.className = 'theme-preview-document';
+    targetDocument.body.className = fitHeight ? 'theme-preview-document theme-preview-document--fit' : 'theme-preview-document';
     const next = {
       root: targetDocument.documentElement,
       body: targetDocument.body,
@@ -264,7 +264,7 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
     }
     setHost(next);
     onReady(next.root);
-  }, [onReady]);
+  }, [onReady, fitHeight]);
 
   useLayoutEffect(() => {
     prepare();

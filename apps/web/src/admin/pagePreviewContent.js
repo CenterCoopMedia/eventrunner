@@ -22,8 +22,10 @@ const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 export function pagePreviewContent(content, { page, path, contentRows }) {
   const payload = toPagePayload(page);
   // A section added since the last save has no id until the save assigns
-  // one; it holds no blocks yet, so a placeholder id only keeps it apart.
-  const sections = payload.sections.map((section, index) => ({ ...section, id: section.id || `preview-section-${index + 1}` }));
+  // one, and holds no blocks yet. Its placeholder has a colon, which no
+  // stored id may (functions/src/cms/pages.cjs DOC_ID_RE), so no saved
+  // block can land in it.
+  const sections = payload.sections.map((section, index) => ({ ...section, id: section.id || `preview:${index + 1}` }));
   // Shown in the preview even while the page is hidden: seeing it is the point.
   const edited = { ...payload, sections, path, visible: true };
   const isEdited = (idOrPath) => idOrPath === edited.id || idOrPath === edited.path;

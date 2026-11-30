@@ -5,11 +5,13 @@
 // (admin/pagePreviewContent.js). It is a picture of the page: the frame is
 // inert, so its links cannot navigate and nothing inside it takes focus. The
 // region around it scrolls, by pointer or by keyboard.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import ContentContext from '../../contexts/ContentContext.jsx';
+import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import ModalShell from './media/ModalShell.jsx';
 import { ControlGroup, PreviewFrame } from './ThemeProof.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
+import './pagePreview.css';
 
 const VIEWPORTS = {
   desktop: { name: 'desktop', width: 1280, height: 800, scale: 0.8 },
@@ -18,9 +20,18 @@ const VIEWPORTS = {
 
 /**
  * @param {{ content: object, path: string, label: string, onClose: () => void,
+ *   featureGate?: string|null, notes?: string[],
  *   returnFocusRef?: { current: HTMLElement|null } }} props
+ *   `featureGate` is the feature a built-in page's route needs. The frame
+ *   draws with it on, so a page whose feature is off can still be checked;
+ *   `notes` says so, and anything else the preview cannot show.
  */
-export default function PagePreviewDialog({ content, path, label, onClose, returnFocusRef }) {
+export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], returnFocusRef }) {
+  const config = useEventConfig();
+  const frameConfig = useMemo(
+    () => (featureGate ? { ...config, features: { ...config.features, [featureGate]: true } } : config),
+    [config, featureGate],
+  );
   const [width, setWidth] = useState('desktop');
   const [root, setRoot] = useState(null);
   usePublicThemeScope(root, 'admin-page-preview');
@@ -34,6 +45,9 @@ export default function PagePreviewDialog({ content, path, label, onClose, retur
       onClose={onClose}
       returnFocusRef={returnFocusRef}
     >
+      {notes.map((note) => (
+        <p key={note} className="mb-xs text-admin-sm text-admin-ink-secondary">{note}</p>
+      ))}
       <ControlGroup
         label="Screen width"
         options={[{ value: 'desktop', label: 'Desktop' }, { value: 'phone', label: 'Phone' }]}
@@ -46,20 +60,22 @@ export default function PagePreviewDialog({ content, path, label, onClose, retur
         tabIndex={0}
         className="mt-sm max-h-[70dvh] overflow-auto"
       >
-        <ContentContext.Provider value={content}>
-          <PreviewFrame
-            key={width}
-            path={path}
-            scopeId="admin-page-preview"
-            onReady={setRoot}
-            width={viewport.width}
-            height={viewport.height}
-            scale={viewport.scale}
-            fitHeight
-            identification={`${name} page at ${viewport.name} width`}
-            title={`${name} page preview`}
-          />
-        </ContentContext.Provider>
+        <EventConfigContext.Provider value={frameConfig}>
+          <ContentContext.Provider value={content}>
+            <PreviewFrame
+              key={width}
+              path={path}
+              scopeId="admin-page-preview"
+              onReady={setRoot}
+              width={viewport.width}
+              height={viewport.height}
+              scale={viewport.scale}
+              fitHeight
+              identification={`${name} page at ${viewport.name} width`}
+              title={`${name} page preview`}
+            />
+          </ContentContext.Provider>
+        </EventConfigContext.Provider>
       </div>
     </ModalShell>
   );

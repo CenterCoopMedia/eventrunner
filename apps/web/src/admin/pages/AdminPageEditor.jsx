@@ -36,6 +36,7 @@ import { useAdminPages } from '../useAdminPages.js';
 import SectionBlocks from '../components/SectionBlocks.jsx';
 import SectionLayoutChoice from '../components/SectionLayoutChoice.jsx';
 import PagePreviewDialog from '../components/PagePreviewDialog.jsx';
+import { featureLabel } from '../featureChoices.js';
 import { pagePreviewContent } from '../pagePreviewContent.js';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
 import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentContext.jsx';
@@ -45,7 +46,7 @@ import { buildNavItems } from '../../lib/siteNavigation.js';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { useVenueMapImage } from '../../components/VenueMap.jsx';
 import { openStreetMapCoordinates } from '../../components/AreaMap.jsx';
-import { builtInSectionBlockTypes, isNavigationLink, pageEditRevision, pageHeading } from 'shared/page';
+import { builtInSectionBlockTypes, isNavigationLink, pageEditRevision, pageFeatureGate, pageHeading } from 'shared/page';
 import { isStarterContent, publicContentDoc } from 'shared/seed';
 import { assignPageIds, blankPage, blankSection, pageSnapshot, toEditablePage, toPagePayload } from '../pageDoc.js';
 import { moveItem, nextStoredOrder } from '../reorder.js';
@@ -323,6 +324,19 @@ function PageEditor({ mode }) {
       : null),
     [pagePreviewOpen, canPreviewPage, previewContent, page, address, contentRows],
   );
+  // What the preview cannot show as visitors will, said in the dialog.
+  const pagePreviewNotes = [];
+  const previewGate = pageFeatureGate(page);
+  if (previewGate && features?.[previewGate] !== true) {
+    pagePreviewNotes.push(`${featureLabel(previewGate)} is switched off, so visitors cannot open this page. The preview shows it as if the feature were on.`);
+  }
+  const previewHasTimeline = contentRows.some((row) => row.current?.blockType === 'timeline'
+    && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
+  if (previewHasTimeline && timelineError) {
+    pagePreviewNotes.push('The timeline could not be read, so its entries are missing from this preview.');
+  } else if (previewHasTimeline && liveTimeline === null) {
+    pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
+  }
   // The pages a link can lead to once this page is published: the
   // published pages, with this page as it is being edited in place of its
   // published record (a new path or visibility counts).
@@ -833,6 +847,8 @@ function PageEditor({ mode }) {
       {pagePreview ? (
         <PagePreviewDialog
           content={pagePreview}
+          featureGate={previewGate}
+          notes={pagePreviewNotes}
           path={address}
           label={page.label}
           onClose={() => setPagePreviewOpen(false)}

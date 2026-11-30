@@ -42,7 +42,7 @@ describe('pagePreviewContent', () => {
     const edited = preview.getPublicPage('/about-us', {});
     expect(edited).toMatchObject({ id: 'about', label: 'About us', path: '/about-us', visible: true });
     expect(edited.sections.map((section) => section.label)).toEqual(['Welcome', 'New section']);
-    expect(edited.sections[1].id).toBe('preview-section-2');
+    expect(edited.sections[1].id).toBe('preview:2');
     expect(preview.getPage('about')).toBe(edited);
     expect(preview.pages.filter((entry) => entry.id === 'about')).toEqual([edited]);
   });

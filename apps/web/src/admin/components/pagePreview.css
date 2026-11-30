@@ -1,0 +1,9 @@
+/* A fitted preview frame (#1451) takes the page's own height. The public
+   page surface is at least one viewport tall, and in a fitted frame the
+   viewport IS the measured height: anything drawn above the surface, such as
+   the coming-soon notice, would grow the frame on every measurement. The
+   surface takes its content's height there instead. This stylesheet is
+   copied into the frame with the admin's others (previewDocument.js). */
+.theme-preview-document--fit .page-surface {
+  min-height: 0;
+}
