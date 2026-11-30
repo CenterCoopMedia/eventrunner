@@ -99,7 +99,7 @@ export CAPTURE_OUT_DIR="$OUT_DIR"
 echo "capture.sh: worktree=$WORKTREE plan=$PLAN_JSON out=$OUT_DIR"
 
 set +e
-flock /tmp/eventrunner-heavy.lock npx firebase emulators:exec \
+flock /tmp/eventrunner-heavy.lock node --use-env-proxy "$SCRIPT_DIR/../../scripts/dev/firebase.cjs" emulators:exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
   "npx playwright test e2e/zz-capture.spec.mjs" 2>&1 | tee "$LOG"

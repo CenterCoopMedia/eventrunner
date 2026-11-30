@@ -19,14 +19,14 @@ hardcodes one.
 Against the emulator:
 
 ```sh
-firebase emulators:start --only firestore --project demo-run-of-show
+npm run firebase -- emulators:start --only firestore --project demo-run-of-show
 # in another shell
 export FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
 export EVENT_FIREBASE_PROJECT_ID=demo-run-of-show
 node scripts/init-event.cjs --answers answers.json --admin ops@example.org --skip-branding
 ```
 
-`firebase emulators:exec --only firestore --project demo-run-of-show "<command>"` does the same in
+`npm run firebase -- emulators:exec --only firestore --project demo-run-of-show "<command>"` does the same in
 one shot, which is how the scripts are smoke-tested.
 
 ## Landed
