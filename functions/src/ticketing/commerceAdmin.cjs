@@ -258,6 +258,19 @@ async function listCommerce({ db, provider, body, kind }) {
   return { [kind]: rows, nextCursor: snap.docs.length > examined ? last : null };
 }
 
+// The buyer's organization: their own seat's checkout answer (on the order
+// until they claim it, then in ticket_answers), else their account profile.
+async function buyerOrganization(db, order) {
+  const email = String(order.purchaserEmail || '').toLowerCase();
+  const seat = (order.seats || []).find((entry) => String(entry?.email || '').toLowerCase() === email);
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  const answers = seat && safeDocId(seat.externalId) ? await db.collection('ticket_answers').doc(seat.externalId).get() : null;
+  const fromSeat = text(seat?.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : '');
+  if (fromSeat || !safeDocId(order.purchaserUid)) return fromSeat;
+  const profile = await db.collection('users').doc(order.purchaserUid).get();
+  return text(profile.exists ? profile.data().organization : '');
+}
+
 async function listPromoRedemptions({ db, provider, body }) {
   const code = normalizePromoCode(body.code);
   if (!code) fail(400, 'bad-request', 'Choose a promo code.');
@@ -278,7 +291,7 @@ async function listPromoRedemptions({ db, provider, body }) {
     if (!count || count !== order.promo.discountedSeats) {
       fail(409, 'promo-report-incomplete', 'A completed order is missing its promo ticket breakdown.');
     }
-    redemptions.push({ orderId: doc.id, purchaserEmail: order.purchaserEmail || '', count, types });
+    redemptions.push({ orderId: doc.id, purchaserEmail: order.purchaserEmail || '', purchaserOrganization: await buyerOrganization(db, order), count, types });
   }
   return { redemptions, nextCursor: snapshot.docs.length > docs.length ? docs.at(-1).id : null };
 }
