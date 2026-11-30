@@ -448,7 +448,20 @@ async function changeAdmission({ db, provider, actor, body, now, allocate = fals
  * an expired checkout gets, done by hand with a reason. If the buyer did pay
  * after all, reconciliation flags 'payment-after-capacity-release' for review.
  */
-// Each CSV row is its own comp order (createCompOrder keys it by attendee and
+// The comp order holding a ticket of this type for this email, if any. It
+// covers comps issued by hand and by earlier CSV uploads with other order keys.
+async function heldComp({ db, provider, email, ticketTypeId }) {
+  const snap = await db.collection(TICKETS).where('email', '==', email).limit(MAX_PAGE).get();
+  for (const doc of snap.docs) {
+    const ticket = doc.data();
+    if (ticket.ticketTypeId !== ticketTypeId || !safeDocId(ticket.orderId)) continue;
+    const order = await db.collection(ORDERS).doc(ticket.orderId).get();
+    if (order.exists && order.data().source === 'comp' && scopeMatches(order.data(), provider)) return ticket.orderId;
+  }
+  return null;
+}
+
+// Each CSV row is its own comp order (createCompOrder keys it by email and
 // ticket type), so a failed row never blocks the others and a rerun reports
 // the rows already issued instead of issuing them again.
 async function issueCompCsv({ actor, body, log, ...deps }) {
@@ -462,6 +475,12 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
   const results = [];
   for (const { row, ticketTypeId, attendee } of rows) {
     try {
+      const email = typeof attendee?.email === 'string' ? attendee.email.trim().toLowerCase() : '';
+      const held = email && typeof ticketTypeId === 'string' ? await heldComp({ ...deps, email, ticketTypeId }) : null;
+      if (held) {
+        results.push({ row, status: 'existing', orderId: held });
+        continue;
+      }
       const created = await createCompOrder({
         ...deps, actorUid: actor.uid, ticketTypeId, attendees: [attendee], reason, csvUpload: true, expectedRevision: body.expectedRevision,
       });

@@ -451,7 +451,7 @@ test('an operator comp uses the shared reservation and one ticket per assigned a
   assert.equal((await db.collection('admin_logs').get()).size, 1);
 });
 
-test('a complimentary CSV batch issues each row once, by attendee and ticket type, across operators', async () => {
+test('a complimentary CSV batch issues each row once per email and ticket type, across operators and issue paths', async () => {
   const speaker = { id: 'speaker', name: 'Speaker pass', unitAmount: 0, capacity: 1, active: true, visibility: 'hidden' };
   const db = dbFor({ 'ticket_catalog/current': catalog({ ticketTypes: [catalog().ticketTypes[0], speaker] }),
     'config/bootstrap': { adminEmails: ['operator@example.org', 'second-operator@example.org'], staffEmails: ['staff@example.org'] },
@@ -483,7 +483,18 @@ test('a complimentary CSV batch issues each row once, by attendee and ticket typ
   assert.deepEqual([2, 3, 4, 5, 6].map((row) => status[row].status), ['existing', 'existing', 'failed', 'failed', 'issued']);
   assert.equal(status[2].orderId, first.body.results[0].orderId);
   assert.equal(await sold(), before + 3);
-  assert.equal((await db.collection('admin_logs').get()).size, 3);
+
+  // A comp issued by hand, and a changed name on a row already issued, count
+  // as the email's existing ticket of that type.
+  const manual = await call(handler, { action: 'issueComp', ticketTypeId: 'general', requestId: 'comp_manual_0001', attendees: [guest('Six')], reason: 'Invited by hand.', confirmed: true }, 'operator');
+  assert.equal(manual.statusCode, 200);
+  const later = await call(handler, { ...body, rows: [
+    { row: 2, ticketTypeId: 'general', attendee: { ...guest('One'), firstName: 'Renamed' } },
+    { row: 3, ticketTypeId: 'general', attendee: guest('Six') },
+  ] }, 'operator');
+  assert.deepEqual(later.body.results.map(({ status: result, orderId }) => [result, orderId]), [['existing', first.body.results[0].orderId], ['existing', manual.body.order.id]]);
+  assert.equal(await sold(), before + 4);
+  assert.equal((await db.collection('admin_logs').get()).size, 4);
 });
 
 // An order whose checkout outcome is unknown sits in 'exception' with its

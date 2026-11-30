@@ -105,7 +105,7 @@ describe('complimentary tickets and online check-in', () => {
   });
   it('maps a ticket type per CSV row, issues rows in batches of 50 and offers a per-row result file', async () => {
     const onComplete = vi.fn();
-    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }] };
+    const catalog = { ...CATALOG, ticketTypes: [TYPE, { ...TYPE, id: 'speaker', name: 'Speaker pass' }, { ...TYPE, id: 'board', name: 'Board pass' }, { ...TYPE, id: 'board-2', name: 'Board pass' }] };
     render(<StripeCompPanel call={call} catalog={catalog} onComplete={onComplete} />);
     fireEvent.change(screen.getByLabelText('Reason for complimentary admission'), { target: { value: 'Speaker admission.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Upload attendees from CSV' }));
@@ -117,33 +117,37 @@ describe('complimentary tickets and online check-in', () => {
     };
     load('Synthetic,Guest,not-an-email,\nGuest,One,guest@example.org,speaker pass\nGuest,One,GUEST@EXAMPLE.ORG,Speaker pass\nGuest,Two,two@example.org,Board pass\nGuest,Three,three@example.org,');
     await screen.findByText(/Row 2: Enter a first name/);
-    expect(screen.getByText(/Row 4: This attendee and ticket type appear earlier/)).toBeInTheDocument();
-    expect(screen.getByText(/Row 5: Use the name of an active ticket type/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 4: This email and ticket type appear earlier/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 5: Use the ID or unique name of an active ticket type/)).toBeInTheDocument();
     expect(screen.getByText(/Row 6: Choose a ticket type for this row/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    const guests = Array.from({ length: 50 }, (_, index) => `Guest,${index},guest${index}@example.org,`);
-    load(['Guest,Speaker,speaker@example.org,Speaker pass', ...guests].join('\n'));
-    await screen.findByText('1 valid row.');
+    const guests = Array.from({ length: 49 }, (_, index) => `Guest,${index},guest${index}@example.org,`);
+    load(['Guest,Speaker,speaker@example.org,Speaker pass', ...guests, 'Guest,Board,board@example.org,board-2', 'Guest,Late,late@example.org,'].join('\n'));
+    await screen.findByText('2 valid rows.');
     expect(screen.getByText(/Row 3: Choose a ticket type/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Comp ticket type'), { target: { value: 'general' } });
-    expect(screen.getByText('51 valid rows.')).toBeInTheDocument();
+    expect(screen.getByText('52 valid rows.')).toBeInTheDocument();
     expect(screen.queryByLabelText('CSV row errors')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review complimentary tickets' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/speaker@example.org — Speaker pass/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/board@example.org — Board pass \(board-2\)/)).toBeInTheDocument();
     expect(call).not.toHaveBeenCalled();
     call.mockImplementationOnce(async (_name, body) => ({ results: body.rows.map(({ row }) => ({ row, status: row === 2 ? 'existing' : 'issued', orderId: `order-${row}` })) }));
     call.mockRejectedValueOnce(new Error('The network response was lost.'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 51 complimentary tickets' }));
-    await screen.findByText(/49 issued, 1 already issued, 0 not issued, 1 not sent/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue 52 complimentary tickets' }));
+    await screen.findByText(/49 issued, 1 already issued, 0 not issued, 2 with an unknown outcome/);
     expect(call).toHaveBeenCalledTimes(2);
     const [first, second] = call.mock.calls.map(([, body]) => body);
     expect(first).toMatchObject({ action: 'issueCompCsv', reason: 'Speaker admission.', confirmed: true });
     expect(first.rows).toHaveLength(50);
     expect(first.rows[0]).toEqual({ row: 2, ticketTypeId: 'speaker', attendee: { firstName: 'Guest', lastName: 'Speaker', email: 'speaker@example.org' } });
-    expect(second.rows).toEqual([{ row: 52, ticketTypeId: 'general', attendee: { firstName: 'Guest', lastName: '49', email: 'guest49@example.org' } }]);
+    expect(second.rows).toEqual([
+      { row: 52, ticketTypeId: 'board-2', attendee: { firstName: 'Guest', lastName: 'Board', email: 'board@example.org' } },
+      { row: 53, ticketTypeId: 'general', attendee: { firstName: 'Guest', lastName: 'Late', email: 'late@example.org' } },
+    ]);
     expect(screen.getByText(/Upload the same file again to finish/)).toBeInTheDocument();
     expect(onComplete).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Download complimentary ticket results' }));
@@ -152,7 +156,7 @@ describe('complimentary tickets and online check-in', () => {
     const lines = text.split('\r\n');
     expect(lines[0]).toBe('"row","firstName","lastName","email","ticketType","result","orderId","message"');
     expect(lines[1]).toBe('"2","Guest","Speaker","speaker@example.org","Speaker pass","Already issued","order-2",""');
-    expect(lines[51]).toBe('"52","Guest","49","guest49@example.org","General admission","Not sent","",""');
+    expect(lines[52]).toBe('"53","Guest","Late","late@example.org","General admission","Outcome unknown","",""');
   });
   it('states duplicate scans and requires operator confirmation before undoing a check-in', async () => {
     call.mockResolvedValue({ result: 'already_checked_in', ticket: { ...TICKET, checkedInAt: '2026-01-03T10:00:00Z' } });

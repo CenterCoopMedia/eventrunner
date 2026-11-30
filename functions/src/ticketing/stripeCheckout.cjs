@@ -530,9 +530,9 @@ async function createCompOrder({ db, provider, getConfig, actorUid, ticketTypeId
     if (rest.length || person.answers !== undefined) {
       throw new CommerceError('invalid-comp', 'Use one attendee per complimentary CSV row.', 400);
     }
-    // One order per attendee and ticket type, claimed in the order transaction
-    // across operators, so any rerun of a file reopens the rows it issued.
-    request.orderId = orderIdFor('comp-csv', JSON.stringify([providerScope(provider), ticketTypeId, person]));
+    // One order per attendee email and ticket type, claimed in the order
+    // transaction across operators, so any rerun reopens the rows it issued.
+    request.orderId = orderIdFor('comp-csv', JSON.stringify([providerScope(provider), ticketTypeId, person.email]));
     request.compCsv = true;
   }
   const result = await reserveCommerceOrder({
