@@ -26,7 +26,7 @@ import MapBlock from '../../components/blocks/MapBlock.jsx';
 import CtaBlock from '../../components/blocks/CtaBlock.jsx';
 import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
-import { leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
+import { blockLinkField, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
@@ -167,11 +167,13 @@ function ButtonPreview({ values }) {
  * @returns {string|undefined}
  */
 function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
-  if (fieldId !== 'url' || (blockTypeId !== 'cta' && blockTypeId !== 'link_group')) return undefined;
+  if (fieldId !== blockLinkField(blockTypeId)) return undefined;
+  // A banner keeps its words and loses only its button (lib/linkTargets.js).
+  const thing = blockTypeId === 'banner' ? 'button' : 'link';
   const url = typeof value === 'string' ? value.trim() : value;
   const gate = switchedOffSectionFor(url, features);
   if (gate) {
-    return `${featureLabel(gate)} is off. This link is hidden until it is turned on.`;
+    return `${featureLabel(gate)} is off. This ${thing} is hidden until it is turned on.`;
   }
   // The public site reads the published pages, so this does too.
   const published = pageRows ? pageRows.map((row) => row.live).filter(Boolean) : null;
@@ -181,10 +183,10 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
   const label = (row?.live ?? row?.current)?.label;
   if (row && typeof label === 'string' && label.trim()) {
     return row.live
-      ? `The ${label.trim()} page is hidden. The public site does not show this link until you make the page visible in Pages.`
-      : `The ${label.trim()} page is not published. The public site does not show this link until you publish the page.`;
+      ? `The ${label.trim()} page is hidden. The public site does not show this ${thing} until you make the page visible in Pages.`
+      : `The ${label.trim()} page is not published. The public site does not show this ${thing} until you publish the page.`;
   }
-  return 'No page has this address. The public site does not show this link until a visible page does.';
+  return `No page has this address. The public site does not show this ${thing} until a visible page does.`;
 }
 
 /** One control per registry field, chosen by the field's declared type. */

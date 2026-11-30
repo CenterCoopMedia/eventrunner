@@ -373,6 +373,15 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(await screen.findByText('Draft saved. It is not public until you publish.')).toBeInTheDocument();
   });
 
+  it('warns when a banner button leads to a section that is off', async () => {
+    liveFeatures = { schedule: false, speakers: true };
+    pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'welcome', allowedBlocks: [] }] }];
+    await renderAt('/admin/pages/home/sections/welcome/blocks/_new');
+    await chooseBlockType('Banner');
+    fireEvent.change(screen.getByLabelText('Button destination (optional)'), { target: { value: '/schedule' } });
+    expect(screen.getByText('Public schedule is off. This button is hidden until it is turned on.')).toBeInTheDocument();
+  });
+
   it('warns on a link group item too, and says nothing while the section is on', async () => {
     liveFeatures = { schedule: true, speakers: false };
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [] }] }];

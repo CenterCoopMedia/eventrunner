@@ -44,6 +44,17 @@ const BLOCK_LINKS = Object.freeze({
 });
 
 /**
+ * The field a block type keeps its link in, or null. The editor warns on
+ * the same field the public site filters.
+ *
+ * @param {unknown} blockType
+ * @returns {string|null}
+ */
+export function blockLinkField(blockType) {
+  return typeof blockType === 'string' && Object.hasOwn(BLOCK_LINKS, blockType) ? BLOCK_LINKS[blockType].field : null;
+}
+
+/**
  * The `config/features` key that is off and that `url` needs, or null.
  *
  * Only an in-site path can lead to a system route. A link off the site, a
