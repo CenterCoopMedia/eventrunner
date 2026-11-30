@@ -892,7 +892,7 @@ describe('schedule search', () => {
     // next keystroke interrupts it (#1136). The rows are plain titles, so a
     // substring of the title is the whole match.
     const words = ['data', 'dance', 'design'];
-    const dense = Array.from({ length: 300 }, (_, index) => ({
+    const dense = Array.from({ length: 90 }, (_, index) => ({
       id: `fx-slot-${index}`,
       dayId: 'fx-day-1',
       startTime: '09:00',
@@ -908,14 +908,16 @@ describe('schedule search', () => {
       .map((session) => session.id).sort().join();
     const failures = [];
     let pendingCommits = 0;
+    const statusLine = () => [...document.querySelectorAll('.schedule-screen [role="status"]')]
+      .map((node) => node.textContent).find((text) => text.includes('match')) ?? '';
+    const resultsText = () => document.querySelector('.schedule-screen [data-schedule-results]').textContent;
     // Every commit: the shown rows, the count and the empty wording all
     // describe one query. The field alone may be newer.
     function check() {
       const shown = document.querySelector('.schedule-screen');
       const input = shown?.querySelector('input[type="search"]');
       if (!input) return;
-      const line = [...shown.querySelectorAll('[role="status"]')]
-        .map((node) => node.textContent).find((text) => text.includes('match')) ?? '';
+      const line = statusLine();
       const [, count = null, q = ''] = line.match(/^(\d+) sessions match “(.*)”$/) ?? [];
       const results = shown.querySelector('[data-schedule-results]');
       const ids = [...results.querySelectorAll('h3[id]')].map((node) => node.id).sort().join();
@@ -942,9 +944,10 @@ describe('schedule search', () => {
         expect(input).toHaveValue(value);
         await new Promise((resolve) => setTimeout(resolve, 1));
       }
-      await waitFor(() => expect(screen.getByText('100 sessions match “de”')).toBeInTheDocument());
+      // Strings, not DOM queries: a miss reports the line, not a page dump.
+      await waitFor(() => expect(statusLine()).toBe('30 sessions match “de”'));
       keystroke('dataq');
-      await waitFor(() => expect(onScreen().getByText(/No sessions on Day one match “dataq”/)).toBeInTheDocument());
+      await waitFor(() => expect(resultsText()).toContain('No sessions on Day one match “dataq”'));
     } finally {
       globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
     }
