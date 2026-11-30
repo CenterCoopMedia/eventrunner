@@ -417,6 +417,17 @@ test('a concurrent demo switch prevents every transactional organizer mutation',
   }
 });
 
+test('a refused catalog names each field by path and writes nothing', async () => {
+  const db = dbFor({ 'ticket_catalog/current': catalog() });
+  const refused = await call(admin(db), {
+    action: 'saveCatalog', expectedRevision: 1,
+    catalog: catalog({ published: true, commercialTermsConfirmed: false, ticketTypes: [{ ...catalog().ticketTypes[0], capacity: 0 }] }),
+  }, 'operator');
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.error.message, 'Invalid catalog: commercialTermsConfirmed: Tick “Commercial terms are approved for this event” before you publish tickets.; ticketTypes.0.capacity: Use a positive ticket capacity.');
+  assert.equal((await db.collection('ticket_catalog').doc('current').get()).data().revision, 1);
+});
+
 test('catalog updates preserve sold capacity, original currency, revision, and inventory scope', async () => {
   const db = dbFor({ 'ticket_catalog/current': catalog() });
   for (const patch of [{ currency: 'eur' }, { capacity: 1 }, { ticketTypes: [{ ...catalog().ticketTypes[0], capacity: 1 }] }]) {

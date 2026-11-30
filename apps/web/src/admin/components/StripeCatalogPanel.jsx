@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
 import { currencyDigits, formatTicketMoney } from '../../lib/ticketingDetails.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
-import { Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField, dangerButtonClass } from './formControls.jsx';
+import { validateTicketCatalog } from 'shared/ticketCommerce';
+import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField, dangerButtonClass } from './formControls.jsx';
 
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
@@ -19,6 +20,48 @@ function emptyCatalog() {
 const MAX_ADD_ONS = 10;
 // Add-on prices share the price inputs with ticket types under their own keys.
 const addOnKey = (id) => `addon:${id}`;
+
+// The form's own labels, for each catalog field a check can refuse.
+const FIELD_NAMES = {
+  catalog: { '': 'Ticket catalog' },
+  '': {
+    currency: 'Currency', capacity: 'Event capacity', maxPerOrder: 'Maximum tickets per order', refundPolicy: 'Refund policy',
+    taxTreatment: 'Tax treatment', commercialTermsConfirmed: 'Commercial terms', published: 'Publish tickets',
+    salesPaused: 'Ticket sales', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
+    ticketTypes: 'Ticket types', addOns: 'Add-ons',
+  },
+  ticketTypes: {
+    id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', capacity: 'Ticket-type capacity',
+    active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
+    salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end',
+  },
+  addOns: {
+    id: 'Add-on name', name: 'Add-on name', description: 'Add-on description', unitAmount: 'Add-on price', capacity: 'Add-on capacity',
+    active: 'Add-on is on sale', acknowledgement: 'Required acknowledgement', ticketTypeIds: 'Offered with',
+  },
+};
+
+// "General admission, Maximum per order" for `ticketTypes.0.maxPerOrder`:
+// the ticket or add-on and the field, so an organizer can find it (#1431).
+function issuePlace(path, catalog) {
+  const [list, index, field] = path.split('.');
+  const item = index === undefined ? null : catalog[list]?.[Number(index)];
+  if (index === undefined || !FIELD_NAMES[list]) return FIELD_NAMES[''][list] || FIELD_NAMES[list]?.[''] || list;
+  const owner = item?.name?.trim() || `${list === 'addOns' ? 'Add-on' : 'Ticket type'} ${Number(index) + 1}`;
+  return field ? `${owner}, ${FIELD_NAMES[list][field] || field}` : owner;
+}
+
+// A refused save lists every problem by place; each field shows its own.
+function issueNotice(issues, catalog) {
+  const lines = Object.entries(issues).map(([path, message]) => `${issuePlace(path, catalog)}: ${message}`);
+  return `Correct ${lines.length === 1 ? 'this field' : `these ${lines.length} fields`} before saving. ${lines.join(' ')}`;
+}
+
+// The server sends the same checks as `path: message` segments.
+function serverIssues(err) {
+  return Object.fromEntries((err?.fieldErrors || []).filter((segment) => segment.field)
+    .map((segment) => [segment.field, plannerMessage(segment.message.slice(segment.message.indexOf(': ') + 2))]));
+}
 
 function priceInputsFor(catalog) {
   const scale = 10 ** currencyDigits(catalog.currency);
@@ -51,6 +94,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
   const busyRef = useRef(false);
   const [notice, setNotice] = useState(null);
   const [priceErrors, setPriceErrors] = useState({});
+  // Catalog check failures by field path, from the shared validator or the server.
+  const [issues, setIssues] = useState({});
+  const issue = (path) => issues[path];
   // Sales windows are entered on the event's clock (#476). A time the clocks
   // skip or repeat, or half a date and time, holds the save.
   const [timeProblems, setTimeProblems] = useState({});
@@ -101,6 +147,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
       const result = await call('ticketingCommerceAdmin', { action: 'catalog' });
       loadSaved(result.catalog);
       setPriceErrors({});
+      setIssues({});
       setTimeProblems({});
       setShowTimeErrors(false);
       setLoads((count) => count + 1);
@@ -143,6 +190,13 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
       setNotice({ tone: 'error', message: `Correct the marked ${marked} before saving.` });
       return;
     }
+    const verdict = validateTicketCatalog(catalog);
+    const found = Object.fromEntries(verdict.issues.map((entry) => [entry.path, entry.message]));
+    setIssues(found);
+    if (!verdict.ok) {
+      setNotice({ tone: 'error', message: issueNotice(found, catalog) });
+      return;
+    }
     busyRef.current = true;
     setBusy(true);
     setNotice(null);
@@ -151,8 +205,17 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
       loadSaved(result.catalog);
       setNotice({ tone: 'ok', message: 'Catalog saved. Existing orders keep the prices they were issued with.' });
       onSaved(result);
-    } catch (err) { setRecoveryRequired(true); setNotice({ tone: 'error', message: plannerMessage(err.message) }); }
-    finally { busyRef.current = false; setBusy(false); }
+    } catch (err) {
+      const refused = serverIssues(err);
+      // A refused catalog wrote nothing: keep the edits open for correction.
+      if (err?.status === 400 && Object.keys(refused).length) {
+        setIssues(refused);
+        setNotice({ tone: 'error', message: issueNotice(refused, catalog) });
+      } else {
+        setRecoveryRequired(true);
+        setNotice({ tone: 'error', message: plannerMessage(err.message) });
+      }
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   if (!isOperator) return <Panel title="Ticket catalog"><p className="text-admin-sm text-admin-ink-secondary">An operator manages prices, capacity, and sales. You can manage individual tickets below.</p></Panel>;
@@ -162,35 +225,42 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         <AdminPendingSave busy={busy && !reloading} to="/admin/ticketing" />
         {recoveryRequired || revisionChanged ? <div className="space-y-sm"><Notice tone="caution" message={recoveryRequired ? 'The save could not be confirmed. Your unsaved edits are still here. Reload the saved catalog to check the current version before saving again.' : 'The saved catalog has changed. Your unsaved edits are still here; reload to use the current saved version.'} /><button type="button" className={secondaryButtonClass} aria-busy={reloading} aria-disabled={busy} onClick={reloadCatalog}>{reloading ? 'Reloading saved catalog…' : 'Discard unsaved edits and reload catalog'}</button></div> : null}
         <div className="planner-fields grid gap-md sm:grid-cols-2">
-          {data.catalog ? <p className="text-admin-base text-admin-ink"><span className="font-semibold">Currency</span> {draft.currency.toUpperCase()}</p> : <SelectField label="Currency" value={draft.currency.toLowerCase()} onChange={(value) => changed('currency', value)} options={['usd', 'cad', 'eur', 'gbp', 'aud', 'nzd'].map((currency) => ({ value: currency, label: currency.toUpperCase() }))} />}
-          <TextField label="Event capacity" type="number" inputMode="numeric" min="1" max="1000000" step="1" value={draft.capacity} onChange={(value) => changed('capacity', quantity(value))} />
-          <TextField label="Maximum tickets per order" type="number" inputMode="numeric" min="1" max="20" step="1" value={draft.maxPerOrder} onChange={(value) => changed('maxPerOrder', quantity(value))} />
-          <SelectField label="Tax treatment" value={draft.taxTreatment} onChange={(value) => changed('taxTreatment', value)} options={[{ value: 'inclusive', label: 'Tax included in ticket prices' }, { value: 'not_collected', label: 'No tax collected for this event' }]} />
+          {data.catalog ? <p className="text-admin-base text-admin-ink"><span className="font-semibold">Currency</span> {draft.currency.toUpperCase()}</p> : <SelectField label="Currency" error={issue('currency')} value={draft.currency.toLowerCase()} onChange={(value) => changed('currency', value)} options={['usd', 'cad', 'eur', 'gbp', 'aud', 'nzd'].map((currency) => ({ value: currency, label: currency.toUpperCase() }))} />}
+          <TextField label="Event capacity" error={issue('capacity')} type="number" inputMode="numeric" min="1" max="1000000" step="1" value={draft.capacity} onChange={(value) => changed('capacity', quantity(value))} />
+          <TextField label="Maximum tickets per order" error={issue('maxPerOrder')} type="number" inputMode="numeric" min="1" max="20" step="1" value={draft.maxPerOrder} onChange={(value) => changed('maxPerOrder', quantity(value))} />
+          <SelectField label="Tax treatment" error={issue('taxTreatment')} value={draft.taxTreatment} onChange={(value) => changed('taxTreatment', value)} options={[{ value: 'inclusive', label: 'Tax included in ticket prices' }, { value: 'not_collected', label: 'No tax collected for this event' }]} />
           <EventDateTimeField key={`salesStartAt-${loads}`} label="Event sales start" value={draft.salesStartAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales start" emptySummary="No start restriction." onProblemChange={timeProblem('salesStartAt')} onChange={(value) => changed('salesStartAt', value)} />
+          <FieldError message={issue('salesStartAt')} />
           <EventDateTimeField key={`salesEndAt-${loads}`} label="Event sales end" value={draft.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="No end restriction." onProblemChange={timeProblem('salesEndAt')} onChange={(value) => changed('salesEndAt', value)} />
+          <FieldError message={issue('salesEndAt')} />
         </div>
         <p className="text-admin-sm text-admin-ink-secondary">Sales times use the event’s time zone. Processing fees are paid by the organizer. No tax exemption is inferred from the tax setting.</p>
-        <TextAreaField label="Refund policy" value={draft.refundPolicy} onChange={(value) => changed('refundPolicy', value)} rows={4} maxLength={2000} hint="Attendees must see and accept these terms before proceeding to payment." />
+        <TextAreaField label="Refund policy" error={issue('refundPolicy')} value={draft.refundPolicy} onChange={(value) => changed('refundPolicy', value)} rows={4} maxLength={2000} hint="Attendees must see and accept these terms before proceeding to payment." />
         <Checkbox tone="admin" label="Commercial terms are approved for this event" checked={draft.commercialTermsConfirmed} onChange={(event) => changed('commercialTermsConfirmed', event.target.checked)} />
+        <FieldError message={issue('commercialTermsConfirmed')} />
         <p className="text-admin-sm text-admin-ink-secondary">Confirm the organizer’s merchant account, currency, taxes, refund/support responsibilities, and fee allocation before opening sales.</p>
         <PlannerSwitch label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
+        <FieldError message={issue('published')} />
         <PlannerSwitch label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
         <div className="space-y-md">
           <h3 className="text-admin-lg font-bold">Ticket types</h3>
           {draft.ticketTypes.map((type, index) => <fieldset key={type.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
             <legend className="px-xs text-admin-base font-bold">{type.name || `Ticket type ${index + 1}`}</legend>
             <div className="planner-fields grid gap-md sm:grid-cols-2">
-              <TextField label="Ticket name" value={type.name} maxLength={120} onChange={(value) => updateType(index, 'name', value)} />
-              <TextField label={`Price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[type.id] ?? '0'} error={priceErrors[type.id]} hint={`0 for free admission. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[type.id]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [type.id]: value }))} />
-              <TextField label="Ticket-type capacity" type="number" inputMode="numeric" min="1" max="1000000" step="1" value={type.capacity} onChange={(value) => updateType(index, 'capacity', quantity(value))} />
-              <SelectField label="Availability" value={type.visibility} onChange={(value) => updateType(index, 'visibility', value)} options={[{ value: 'public', label: 'Public ticket selection' }, { value: 'hidden', label: 'Staff only' }]} />
-              <TextField label="Minimum per order" type="number" inputMode="numeric" min="1" max="20" step="1" value={type.minPerOrder} onChange={(value) => updateType(index, 'minPerOrder', quantity(value))} />
-              <TextField label="Maximum per order" type="number" inputMode="numeric" min="1" max="20" step="1" value={type.maxPerOrder} onChange={(value) => updateType(index, 'maxPerOrder', quantity(value))} />
+              <TextField label="Ticket name" error={issue(`ticketTypes.${index}.name`) || issue(`ticketTypes.${index}.id`)} value={type.name} maxLength={120} onChange={(value) => updateType(index, 'name', value)} />
+              <TextField label={`Price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[type.id] ?? '0'} error={priceErrors[type.id] || issue(`ticketTypes.${index}.unitAmount`)} hint={`0 for free admission. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[type.id]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [type.id]: value }))} />
+              <TextField label="Ticket-type capacity" error={issue(`ticketTypes.${index}.capacity`)} type="number" inputMode="numeric" min="1" max="1000000" step="1" value={type.capacity} onChange={(value) => updateType(index, 'capacity', quantity(value))} />
+              <SelectField label="Availability" error={issue(`ticketTypes.${index}.visibility`)} value={type.visibility} onChange={(value) => updateType(index, 'visibility', value)} options={[{ value: 'public', label: 'Public ticket selection' }, { value: 'hidden', label: 'Staff only' }]} />
+              <TextField label="Minimum per order" error={issue(`ticketTypes.${index}.minPerOrder`)} type="number" inputMode="numeric" min="1" max="20" step="1" value={type.minPerOrder} onChange={(value) => updateType(index, 'minPerOrder', quantity(value))} />
+              <TextField label="Maximum per order" error={issue(`ticketTypes.${index}.maxPerOrder`)} type="number" inputMode="numeric" min="1" max="20" step="1" value={type.maxPerOrder} onChange={(value) => updateType(index, 'maxPerOrder', quantity(value))} />
               <EventDateTimeField key={`salesStartAt-${loads}`} label="Ticket sales start" value={type.salesStartAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales start" emptySummary="Uses the event’s start restriction." onProblemChange={timeProblem(`${type.id}.salesStartAt`)} onChange={(value) => updateType(index, 'salesStartAt', value)} />
+              <FieldError message={issue(`ticketTypes.${index}.salesStartAt`)} />
               <EventDateTimeField key={`salesEndAt-${loads}`} label="Ticket sales end" value={type.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="Uses the event’s end restriction." onProblemChange={timeProblem(`${type.id}.salesEndAt`)} onChange={(value) => updateType(index, 'salesEndAt', value)} />
+              <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
-            <TextAreaField label="Ticket description" value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
+            <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
             <PlannerSwitch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />
+            <FieldError message={issue(`ticketTypes.${index}`) || issue(`ticketTypes.${index}.active`)} />
             {!data.catalog?.ticketTypes?.some((saved) => saved.id === type.id) ? <AdminIconControl label={`Remove ${type.name || 'ticket type'}`} icon="remove" className={dangerButtonClass} onClick={() => setDraft((previous) => ({
               ...previous,
               ticketTypes: previous.ticketTypes.filter((_, current) => current !== index),
@@ -210,17 +280,19 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
           {draft.addOns.map((addOn, index) => <fieldset key={addOn.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
             <legend className="px-xs text-admin-base font-bold">{addOn.name || `Add-on ${index + 1}`}</legend>
             <div className="planner-fields grid gap-md sm:grid-cols-2">
-              <TextField label="Add-on name" value={addOn.name} maxLength={120} onChange={(value) => updateAddOn(index, 'name', value)} />
-              <TextField label={`Add-on price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[addOnKey(addOn.id)] ?? '0'} error={priceErrors[addOnKey(addOn.id)]} hint={`Charged for each ticket that adds it. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[addOnKey(addOn.id)]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [addOnKey(addOn.id)]: value }))} />
-              <TextField label="Add-on capacity" type="number" inputMode="numeric" min="1" max="1000000" step="1" value={addOn.capacity ?? ''} hint="Leave empty for no limit." onChange={(value) => updateAddOn(index, 'capacity', value === '' ? null : Number(value))} />
+              <TextField label="Add-on name" error={issue(`addOns.${index}.name`) || issue(`addOns.${index}.id`)} value={addOn.name} maxLength={120} onChange={(value) => updateAddOn(index, 'name', value)} />
+              <TextField label={`Add-on price (${draft.currency.toUpperCase()})`} type="text" inputMode="decimal" value={priceInputs[addOnKey(addOn.id)] ?? '0'} error={priceErrors[addOnKey(addOn.id)] || issue(`addOns.${index}.unitAmount`)} hint={`Charged for each ticket that adds it. Current preview: ${formatTicketMoney(Math.round(Number(priceInputs[addOnKey(addOn.id)]) * (10 ** currencyDigits(draft.currency))), draft.currency)}`} onChange={(value) => setPriceInputs((previous) => ({ ...previous, [addOnKey(addOn.id)]: value }))} />
+              <TextField label="Add-on capacity" error={issue(`addOns.${index}.capacity`)} type="number" inputMode="numeric" min="1" max="1000000" step="1" value={addOn.capacity ?? ''} hint="Leave empty for no limit." onChange={(value) => updateAddOn(index, 'capacity', value === '' ? null : Number(value))} />
             </div>
-            <TextAreaField label="Add-on description" value={addOn.description} maxLength={1000} hint="Buyers see this under the add-on name." onChange={(value) => updateAddOn(index, 'description', value)} />
-            <TextField label="Required acknowledgement" value={addOn.acknowledgement} maxLength={300} hint="Optional. Buyers must check this statement to add it, for example: I am 21 or older." onChange={(value) => updateAddOn(index, 'acknowledgement', value)} />
+            <TextAreaField label="Add-on description" error={issue(`addOns.${index}.description`)} value={addOn.description} maxLength={1000} hint="Buyers see this under the add-on name." onChange={(value) => updateAddOn(index, 'description', value)} />
+            <TextField label="Required acknowledgement" error={issue(`addOns.${index}.acknowledgement`)} value={addOn.acknowledgement} maxLength={300} hint="Optional. Buyers must check this statement to add it, for example: I am 21 or older." onChange={(value) => updateAddOn(index, 'acknowledgement', value)} />
             <fieldset className="space-y-xs">
               <legend className="text-admin-base font-semibold">Offered with</legend>
               {draft.ticketTypes.map((type) => <Checkbox key={type.id} tone="admin" label={type.name || type.id} checked={addOn.ticketTypeIds.includes(type.id)} onChange={(event) => updateAddOn(index, 'ticketTypeIds', event.target.checked ? [...addOn.ticketTypeIds, type.id] : addOn.ticketTypeIds.filter((id) => id !== type.id))} />)}
+              <FieldError message={issue(`addOns.${index}.ticketTypeIds`)} />
             </fieldset>
             <PlannerSwitch label="Add-on is on sale" checked={addOn.active} onChange={(value) => updateAddOn(index, 'active', value)} />
+            <FieldError message={issue(`addOns.${index}`) || issue(`addOns.${index}.active`)} />
             {!data.catalog?.addOns?.some((saved) => saved.id === addOn.id) ? <AdminIconControl label={`Remove ${addOn.name || 'add-on'}`} icon="remove" className={dangerButtonClass} onClick={() => changed('addOns', draft.addOns.filter((_, current) => current !== index))} /> : <p className="text-admin-sm text-admin-ink-secondary">To stop selling this add-on, turn it off. Orders keep the add-ons they were sold with.</p>}
           </fieldset>)}
           <button type="button" className={secondaryButtonClass} aria-disabled={draft.addOns.length >= MAX_ADD_ONS} onClick={() => {
