@@ -258,15 +258,21 @@ async function listCommerce({ db, provider, body, kind }) {
   return { [kind]: rows, nextCursor: snap.docs.length > examined ? last : null };
 }
 
-// The buyer's organization: their own seat's checkout answer (on the order
-// until they claim it, then in ticket_answers), else their account profile.
+// The buyer's organization: the checkout answer of the seats with the buyer's
+// email (on the order until claimed, then in ticket_answers) when they agree,
+// else the organization on the buyer's account. Seats can share an email.
 async function buyerOrganization(db, order) {
   const email = String(order.purchaserEmail || '').toLowerCase();
-  const seat = (order.seats || []).find((entry) => String(entry?.email || '').toLowerCase() === email);
+  const seats = (order.seats || []).filter((entry) => String(entry?.email || '').toLowerCase() === email);
   const text = (value) => (typeof value === 'string' ? value.trim() : '');
-  const answers = seat && safeDocId(seat.externalId) ? await db.collection('ticket_answers').doc(seat.externalId).get() : null;
-  const fromSeat = text(seat?.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : '');
-  if (fromSeat || !safeDocId(order.purchaserUid)) return fromSeat;
+  const given = new Set();
+  for (const seat of seats) {
+    const answers = safeDocId(seat.externalId) ? await db.collection('ticket_answers').doc(seat.externalId).get() : null;
+    const value = text(seat.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : '');
+    if (value) given.add(value);
+  }
+  if (given.size === 1) return [...given][0];
+  if (!safeDocId(order.purchaserUid)) return '';
   const profile = await db.collection('users').doc(order.purchaserUid).get();
   return text(profile.exists ? profile.data().organization : '');
 }

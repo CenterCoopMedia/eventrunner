@@ -96,7 +96,10 @@ test('a promo redemption report counts completed tickets by historical type and 
       seats: [{ externalId: 'order-1_0_0', email: 'BUYER@example.org', answers: { organization: ' Gazette ' } }] },
     'ticket_orders/order-2': { ...discounted, purchaserEmail: 'second@example.org', refundStatus: 'full', status: 'refunded', purchaserUid: 'buyer-2',
       seats: [{ externalId: 'order-2_0_0', email: 'second@example.org' }] },
-    'ticket_orders/order-4': { ...discounted, purchaserEmail: 'third@example.org', purchaserUid: 'buyer-3', seats: [] },
+    'ticket_orders/order-4': { ...discounted, purchaserEmail: 'third@example.org', purchaserUid: 'buyer-3', seats: [
+      { externalId: 'order-4_0_0', email: 'third@example.org', answers: { organization: 'Gazette' } },
+      { externalId: 'order-4_0_1', email: 'third@example.org', answers: { organization: 'Ledger' } },
+    ] },
     'ticket_answers/order-2_0_0': { answers: {} },
     'users/buyer-1': { organization: 'Profile News' },
     'users/buyer-2': { organization: 'Ledger' },
