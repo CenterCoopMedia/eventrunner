@@ -207,6 +207,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await expect(page.getByText('Total for 1 ticket: $25.00')).toBeVisible();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill(TICKET.firstName);
+    await page.getByLabel('Last name', { exact: true }).fill(TICKET.lastName);
     await page.getByLabel('Attendee email', { exact: true }).fill(TICKET.email);
     await page.getByRole('button', { name: 'Next: Questions' }).click();
     await page.getByLabel('Organization (required)').fill(ORGANIZATION);

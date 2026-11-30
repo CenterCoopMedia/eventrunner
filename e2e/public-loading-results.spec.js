@@ -299,6 +299,7 @@ test.describe('public wait results', () => {
     await page.getByLabel('Quantity — General admission').selectOption('1');
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill('Fixture');
+    await page.getByLabel('Last name', { exact: true }).fill('Attendee');
     await page.getByLabel('Attendee email', { exact: true }).fill(email);
     await page.getByRole('button', { name: 'Next: Questions' }).click();
     await page.getByLabel('Organization (required)').fill('Fixture newsroom');
