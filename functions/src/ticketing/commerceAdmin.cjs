@@ -259,8 +259,9 @@ async function listCommerce({ db, provider, body, kind }) {
 }
 
 // The buyer's organization: the checkout answer of the seats with the buyer's
-// email (on the order until claimed, then in ticket_answers) when they agree,
-// else the organization on the buyer's account. Seats can share an email.
+// email (on the order until claimed, then in ticket_answers) when every one of
+// them gives the same answer, else the organization on the buyer's account.
+// Seats can share an email, and a blank answer may be the buyer's own.
 async function buyerOrganization(db, order) {
   const email = String(order.purchaserEmail || '').toLowerCase();
   const seats = (order.seats || []).filter((entry) => String(entry?.email || '').toLowerCase() === email);
@@ -268,10 +269,9 @@ async function buyerOrganization(db, order) {
   const given = new Set();
   for (const seat of seats) {
     const answers = safeDocId(seat.externalId) ? await db.collection('ticket_answers').doc(seat.externalId).get() : null;
-    const value = text(seat.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : '');
-    if (value) given.add(value);
+    given.add(text(seat.answers?.organization) || text(answers?.exists ? answers.data().answers?.organization : ''));
   }
-  if (given.size === 1) return [...given][0];
+  if (given.size === 1 && !given.has('')) return [...given][0];
   if (!safeDocId(order.purchaserUid)) return '';
   const profile = await db.collection('users').doc(order.purchaserUid).get();
   return text(profile.exists ? profile.data().organization : '');
