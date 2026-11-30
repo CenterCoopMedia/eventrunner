@@ -1683,7 +1683,9 @@ Stopping a build also leaves any `Deploy <name>` run it started going, so cancel
 
 ### 12.5.1 Stripe disconnect and recovery
 
-On a built site's console status page, the Owner types `DISCONNECT` to end Stripe access. Scheduled and open paid sales stop. A buyer already in Stripe Checkout may still pay while the site's order remains pending. For a planned disconnect, pause new sales in the site's Ticketing workspace and settle outstanding Checkout Sessions first.
+On a built site's console status page, the Owner types `DISCONNECT` to end Stripe access. The dialog first shows the account's recent Stripe orders (paid count and latest sale from the 100 newest Checkout Sessions, and buyers still paying) and the next event day from the request. Scheduled and open paid sales stop. A buyer already in Stripe Checkout may still pay while the site's order remains pending. For a planned disconnect, pause new sales in the site's Ticketing workspace and settle outstanding Checkout Sessions first.
+
+When Stripe refuses the site's stored key, or Stripe reports that the account removed the platform, the site closes paid sales and writes `ticket_catalog/connection`. If paid sales are open or scheduled, the site sends one operator alert (kind `stripe-connection-ended`) for that ended connection within a few minutes. It does not repeat while the marker stays.
 
 Recovery requires the Owner's approval and an operator. The console has no self-serve reconnect for built sites. If the Owner cannot provide a compatible key, leave sales paused.
 

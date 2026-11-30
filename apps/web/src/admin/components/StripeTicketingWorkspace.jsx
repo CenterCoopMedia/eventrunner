@@ -2,6 +2,7 @@ import HelpDisclosure from './HelpDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { CONSOLE_ORIGIN } from '../consoleOrigin.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
@@ -59,10 +60,7 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     <button type="button" className={secondaryButtonClass} onClick={() => { setError(''); bump(); }}>Retry Stripe ticketing</button>
   </div> : <AdminLoadingState label="Loading Stripe ticketing…" onRetry={bump} />;
   const { catalog, connectionEnded } = data;
-  const now = Date.now();
-  const hasEnded = (sales) => sales.salesEndAt && Date.parse(sales.salesEndAt) <= now;
-  const hasPaidSales = catalog?.published && !catalog.salesPaused && !hasEnded(catalog) &&
-    catalog.ticketTypes?.some((type) => type.active && type.visibility === 'public' && type.unitAmount > 0 && !hasEnded(type));
+  const hasPaidSales = hasOpenPaidSales(catalog);
   const chargesDisabled = !connectionEnded && hasPaidSales && chargesEnabled === false;
   const chargesUnverified = !connectionEnded && hasPaidSales && chargesEnabled === null;
   const salesStatus = !catalog?.published ? 'Tickets not published'

@@ -495,6 +495,31 @@ async function endBuiltConnection(deps, { orgId, appId, provider, user }) {
   return { body: { ...reply, revoked: Boolean(accountId), shared: false } };
 }
 
+/**
+ * What a built site's Stripe disconnect would interrupt, for the Owner's
+ * confirmation. Stripe answers for its newest Checkout Sessions; the next
+ * event day comes from the request. A Stripe failure leaves `checkouts` null.
+ */
+async function stripeDisconnectContext(deps, { body, user }) {
+  const { db, connectors, now = Date.now, log = console } = deps;
+  const { orgId, appId } = body;
+  await requireOwner(db, orgId, user, ONLY_OWNER);
+  const { data } = await readApplication((r) => r.get(), db, orgId, appId);
+  if (!BUILT_STATUSES.includes(data.status)) throw new ConsoleError(409, 'locked', stillBuilding);
+  const today = new Date(now()).toISOString().slice(0, 10);
+  const nextEventDay = withDefaults(data.answers).event.days.map((day) => day.date).filter((date) => date >= today).sort()[0] || null;
+  const accountId = accountsOf(await accountsRef(db, appId).get()).stripe?.accountId;
+  let checkouts = null;
+  if (accountId && connectors?.stripe?.recentCheckouts) {
+    try {
+      checkouts = await connectors.stripe.recentCheckouts(accountId);
+    } catch (err) {
+      log.error('console could not read recent Stripe checkouts', err.message);
+    }
+  }
+  return { body: { nextEventDay, checkouts } };
+}
+
 async function disconnectAccount(deps, { body, user }) {
   const { db, now = Date.now, secrets, log = console } = deps;
   const { orgId, appId } = body;
@@ -693,6 +718,7 @@ module.exports = {
   deleteRecordedTokens,
   deleteStoredConnection,
   disconnectAccount,
+  stripeDisconnectContext,
   listEventbriteEvents,
   readConnectedAccounts,
   readStoredConnection,

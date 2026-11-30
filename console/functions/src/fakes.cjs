@@ -306,6 +306,9 @@ function makeFakeSecrets(seed = {}) {
 function makeFakeConnector({ answer, events = [], revokes = true } = {}) {
   return {
     answer,
+    checkouts: { open: 0, paid: 0, more: false, lastPaidAt: null },
+    checkoutsError: null,
+    checked: [],
     get livemode() { return this.answer?.details?.livemode; },
     exchanged: [],
     revoked: [],
@@ -321,6 +324,11 @@ function makeFakeConnector({ answer, events = [], revokes = true } = {}) {
       this.revoked.push(accountId);
       if (this.revokeError) throw this.revokeError;
       return revokes;
+    },
+    async recentCheckouts(accountId) {
+      this.checked.push(accountId);
+      if (this.checkoutsError) throw this.checkoutsError;
+      return this.checkouts;
     },
     async listEvents() {
       return events;

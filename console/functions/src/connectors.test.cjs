@@ -91,6 +91,24 @@ test('a Stripe revoke deauthorizes the account', async () => {
   assert.equal(fetch.calls[0].body, 'client_id=ca_1&stripe_user_id=acct_abc');
 });
 
+test('Stripe recent checkouts read the connected account with the platform key', async () => {
+  const fetch = fakeFetch(json(200, { has_more: true, data: [
+    { status: 'open', payment_status: 'unpaid', created: 1764400000 },
+    { status: 'complete', payment_status: 'paid', created: 1764300000 },
+    { status: 'complete', payment_status: 'paid', created: 1764200000 },
+    { status: 'expired', payment_status: 'unpaid', created: 1764100000 },
+  ] }), json(200, { has_more: false, data: [{ status: 'open' }, { status: 'open' }] }));
+  assert.deepEqual(await stripe(fetch).recentCheckouts('acct_abc'), {
+    open: 2, openMore: false, paid: 2, more: true, lastPaidAt: new Date(1764300000 * 1000).toISOString(),
+  });
+  assert.deepEqual(fetch.calls.map((call) => call.url), [
+    'https://api.stripe.com/v1/checkout/sessions?limit=100',
+    'https://api.stripe.com/v1/checkout/sessions?limit=100&status=open',
+  ]);
+  assert.ok(fetch.calls.every((call) => call.headers['Stripe-Account'] === 'acct_abc'));
+  await assert.rejects(stripe(fakeFetch()).recentCheckouts('not-an-account'), { message: 'stripe checkouts: no account id' });
+});
+
 const eventbrite = (fetch) => createEventbriteConnector({ clientId: 'key1', clientSecret: 'shh', fetch });
 
 test('the Eventbrite page is at Eventbrite, with the state', () => {

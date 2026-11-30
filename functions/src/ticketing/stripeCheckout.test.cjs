@@ -29,6 +29,31 @@ test('Stripe refusing the key closes paid tickets for the next buyer, and a lost
   assert.equal(ended.db.read('ticket_inventory', 'current').held, held);
 });
 
+test('a refused key alerts the operator once while paid sales are open', async () => {
+  const { alertEndedStripeConnection, endStripeConnection } = require('./stripeConnection.cjs');
+  const refuse = () => { throw Object.assign(new Error('Expired API Key provided'), { statusCode: 401 }); };
+  const ended = setup({ create: refuse });
+  const alerts = [];
+  const notifyOperator = async (event) => { alerts.push(event); return { delivered: true, sink: 'webhook' }; };
+  const alert = () => alertEndedStripeConnection({ ...ended.deps, notifyOperator });
+  assert.equal(await alert(), false);
+  await checkout(ended.deps, request({}));
+  assert.equal(await alert(), true);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].kind, 'stripe-connection-ended');
+  assert.equal(alerts[0].fields.endedAt, START.toISOString());
+  // Another refusal for the same ended state keeps the first record and its alert.
+  assert.equal(await endStripeConnection(ended.db, ended.deps.now), false);
+  assert.equal(await alert(), false);
+  assert.equal(alerts.length, 1);
+  // A connection that ends after paid sales close does not alert.
+  const closed = setup({ create: refuse });
+  await checkout(closed.deps, request({}));
+  await closed.db.collection('ticket_catalog').doc('current').set({ salesPaused: true }, { merge: true });
+  assert.equal(await alertEndedStripeConnection({ ...closed.deps, notifyOperator }), false);
+  assert.equal(alerts.length, 1);
+});
+
 const PAST_EVENT = {
   name: 'Example event', historicalDemo: false, timezone: 'UTC',
   announcedAt: '2026-10-01T00:00', archivedAt: null,
