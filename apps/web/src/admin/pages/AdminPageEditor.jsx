@@ -1108,10 +1108,16 @@ function PageEditor({ mode }) {
                         dragToken={`section:${sectionIndex}`}
                         onMove={moveSections}
                       />
+                      {/* Removing the section unmounts its block list, so an
+                          unsaved block order or footer or hero edit would go
+                          without the leave guard. Save or cancel it first. */}
                       <button
                         type="button"
                         className={dangerButtonClass}
                         aria-label={`Remove section ${sectionIndex + 1}`}
+                        disabled={Boolean(blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy)}
+                        title={blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy
+                          ? 'Save or cancel this section’s block changes first.' : undefined}
                         onClick={() => removeSection(sectionIndex)}
                       >
                         Remove

@@ -232,6 +232,13 @@ export default function AdminApp({ routeAttempt }) {
     <AdminGate>
       <AdminWebMcpRegistration />
       <Routes>
+        {/* Saved links from before the page editor owned blocks (#1153).
+            Outside the layout's section tier check: the rail no longer
+            names Content, and the Pages route they lead to applies its own. */}
+        <Route path="content" element={<ContentLinkRedirect />} />
+        <Route path="content/:pageId" element={<ContentLinkRedirect />} />
+        <Route path="content/:pageId/:sectionId" element={<ContentLinkRedirect />} />
+        <Route path="content/:pageId/:sectionId/:field" element={<ContentLinkRedirect />} />
         <Route element={<AdminLayout />}>
           <Route element={<AdminPageBoundary />}>
           <Route index element={<Navigate to="overview" replace />} />
@@ -342,11 +349,6 @@ export default function AdminApp({ routeAttempt }) {
             path="updates/:updateId"
             element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="edit" /></DeferredAdminPage>}
           />
-          {/* Saved links from before the page editor owned blocks (#1153). */}
-          <Route path="content" element={<ContentLinkRedirect />} />
-          <Route path="content/:pageId" element={<ContentLinkRedirect />} />
-          <Route path="content/:pageId/:sectionId" element={<ContentLinkRedirect />} />
-          <Route path="content/:pageId/:sectionId/:field" element={<ContentLinkRedirect />} />
           <Route
             path="settings"
             element={

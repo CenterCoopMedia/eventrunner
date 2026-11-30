@@ -546,6 +546,15 @@ describe('admin route gating', () => {
     expect(screen.getByText('Staff')).toBeInTheDocument();
   });
 
+  it('sends a staff admin’s saved Content link on to Pages, not to an operator refusal', async () => {
+    operatorProbeShouldSucceed = false;
+    currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
+    await renderAt('/admin/content');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pages' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
+  });
+
   it('opens the email log for a staff admin: the log is staff visible', async () => {
     operatorProbeShouldSucceed = false;
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };

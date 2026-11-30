@@ -11,7 +11,7 @@ updated public homepage in a visitor context. This is one existing page update,
 not creation of a new page or a code deployment.
 
 Sources: [staff handbook](handbook/for-event-staff.md#publish),
-[admin guide: Content](ADMIN_GUIDE.md#content-pages--content-editor),
+[admin guide: Blocks](ADMIN_GUIDE.md#blocks-pages--page--section),
 `apps/web/src/components/SectionEditLink.jsx`, and
 `apps/web/src/admin/pages/AdminContentBlockEditor.jsx`. The actual buttons
 read “Save draft” and “Save and publish”. The capture verifies the labels
