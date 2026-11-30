@@ -175,7 +175,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
     } else if (confirm === 'release') {
       run({ action: 'releaseHold', orderId, reason: reason.trim(), confirmed: true }, 'Seats released. They are on sale again, and the buyer can place a new order.');
     } else if (confirm === 'edit') {
-      if (!edit.firstName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(edit.email.trim())) { setError('Enter the attendee’s name and a valid email.'); return; }
+      if (!edit.firstName.trim() || !edit.lastName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(edit.email.trim())) { setError('Enter the attendee’s name and a valid email.'); return; }
       run({ action: 'updateAttendee', ticketId: edit.ticketId, firstName: edit.firstName.trim(), lastName: edit.lastName.trim(), email: edit.email.trim(), reason: reason.trim() }, 'Attendee details corrected. Payment ownership is unchanged.');
     }
   }
@@ -274,7 +274,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       </> : confirm === 'edit' ? <>
 
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected first name" value={edit.firstName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, firstName: value }))} />
-        <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected last name" hint="Optional for attendees who use one name." value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />
+        <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected last name" value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />
         {edit.claimed || edit.checkedIn ? <p className="text-admin-sm">Email: {edit.email}</p> : <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected attendee email" type="email" value={edit.email} maxLength={254} onChange={(value) => setEdit((previous) => ({ ...previous, email: value }))} />}
       </> : <>
         {confirm === 'cancel' && notice ? <Notice tone={notice.tone} message={notice.message} /> : null}

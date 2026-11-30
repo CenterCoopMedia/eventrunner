@@ -208,9 +208,9 @@ function normalizeAttendee(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (Object.keys(input).some((key) => !['firstName', 'lastName', 'email'].includes(key))) return null;
   const firstName = text(input.firstName, 100, true);
-  const lastName = text(input.lastName, 100);
+  const lastName = text(input.lastName, 100, true);
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  if (!firstName || lastName === null || email.length > 254 || !isEmailAddress(email)) return null;
+  if (!firstName || !lastName || email.length > 254 || !isEmailAddress(email)) return null;
   return { firstName, lastName, email };
 }
 

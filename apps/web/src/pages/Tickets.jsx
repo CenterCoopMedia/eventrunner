@@ -337,6 +337,7 @@ export default function Tickets() {
     } else if (slug === 'attendees') {
       for (const { key, attendee } of seats) {
         if (!attendee.firstName?.trim()) found[`${key}.firstName`] = 'Enter the attendee’s first name.';
+        if (!attendee.lastName?.trim()) found[`${key}.lastName`] = 'Enter the attendee’s last name.';
         if (!EMAIL_RE.test(attendee.email?.trim() || '')) found[`${key}.email`] = 'Enter the attendee’s email address.';
       }
       const taken = {};
@@ -645,7 +646,7 @@ export default function Tickets() {
                       <legend className="px-xs font-semibold">{type.name} — attendee {index + 1}</legend>
                       <div className="grid gap-md sm:grid-cols-2">
                         <TextField label="First name" value={attendee.firstName || ''} autoComplete="given-name" maxLength={100} required error={errors[`${key}.firstName`]} onChange={(value) => updateAttendee(type.id, index, 'firstName', value)} />
-                        <TextField label="Last name" hint="Optional for attendees who use one name." value={attendee.lastName || ''} autoComplete="family-name" maxLength={100} error={errors[`${key}.lastName`]} onChange={(value) => updateAttendee(type.id, index, 'lastName', value)} />
+                        <TextField label="Last name" value={attendee.lastName || ''} autoComplete="family-name" maxLength={100} required error={errors[`${key}.lastName`]} onChange={(value) => updateAttendee(type.id, index, 'lastName', value)} />
                       </div>
                       <TextField label="Attendee email" type="email" inputMode="email" autoComplete="email" maxLength={254} required value={attendee.email || ''} error={errors[`${key}.email`]} onChange={(value) => updateAttendee(type.id, index, 'email', value)} />
                       {offeredAddOns.filter((addOn) => addOn.ticketTypeIds.includes(type.id)).map((addOn) => {

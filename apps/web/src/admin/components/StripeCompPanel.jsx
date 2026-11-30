@@ -139,7 +139,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       {attendees.map((attendee, index) => <fieldset className="space-y-sm border-admin-hairline border-admin-rule-hairline p-sm" key={index}>
         <legend className="text-admin-base font-bold">Comp attendee {index + 1}</legend>
         <div className="planner-fields grid gap-sm sm:grid-cols-2">
-          {['firstName', 'lastName', 'email'].map((field) => <TextField key={field} label={field === 'firstName' ? 'First name' : field === 'lastName' ? 'Last name' : 'Attendee email'} type={field === 'email' ? 'email' : 'text'} required={field !== 'lastName'} hint={field === 'lastName' ? 'Optional for attendees who use one name.' : undefined} maxLength={field === 'email' ? 254 : 100} value={attendee[field]} onChange={(value) => setAttendees((previous) => previous.map((row, current) => current === index ? { ...row, [field]: value } : row))} />)}
+          {['firstName', 'lastName', 'email'].map((field) => <TextField key={field} label={field === 'firstName' ? 'First name' : field === 'lastName' ? 'Last name' : 'Attendee email'} type={field === 'email' ? 'email' : 'text'} required maxLength={field === 'email' ? 254 : 100} value={attendee[field]} onChange={(value) => setAttendees((previous) => previous.map((row, current) => current === index ? { ...row, [field]: value } : row))} />)}
         </div>
         {attendees.length > 1 ? <AdminIconControl label={`Remove comp attendee ${index + 1}`} icon="remove" className={secondaryButtonClass} onClick={() => setAttendees((previous) => previous.filter((_, current) => current !== index))} /> : null}
       </fieldset>)}

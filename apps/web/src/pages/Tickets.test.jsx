@@ -664,6 +664,18 @@ describe('registration questions in the ticket stepper', () => {
     expect(screen.getByRole('button', { name: 'Next: Questions' })).toBeInTheDocument();
   });
 
+  it('requires each attendee’s last name before review', async () => {
+    mount();
+    await choose(1);
+    next('Attendees');
+    nameAttendees(1);
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Next:/ }));
+    expect(screen.getByLabelText('Last name')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Enter the attendee’s last name.')).toBeInTheDocument();
+    expect(checkoutCalls()).toHaveLength(0);
+  });
+
   it('checks each attendee’s answers on Next and sends them per attendee with the form revision', async () => {
     state.form = { ...FORM, standard: { ...FORM.standard, phone: { enabled: true } } };
     mount();
