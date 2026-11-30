@@ -33,6 +33,18 @@ test('a map stores an embed URL and a text label, with an optional text address'
   assert.match(requiredBlockErrors({ ...map, address: ['100 Main Street'] })[0], /^address:/);
 });
 
+test('a button stores theme style choices and refuses an unreadable color pair', () => {
+  const button = { blockType: 'cta', label: 'Register', url: '/register' };
+  assert.deepEqual(requiredBlockErrors(button), []);
+  assert.deepEqual(
+    requiredBlockErrors({ ...button, size: 'large', corners: 'rounded', color: 'surface', textColor: 'accent' }),
+    [],
+  );
+  assert.match(requiredBlockErrors({ ...button, corners: 'pill' })[0], /^corners: choose/);
+  assert.match(requiredBlockErrors({ ...button, color: 'red' })[0], /^color: choose/);
+  assert.match(requiredBlockErrors({ ...button, color: 'accent', textColor: 'ink' })[0], /^textColor: on this button color/);
+});
+
 test('a venue map stores a source choice with no copied URL', () => {
   const block = { blockType: 'map', useEventVenue: true, label: 'Map of Test Hall' };
   assert.deepEqual(requiredBlockErrors(block), []);

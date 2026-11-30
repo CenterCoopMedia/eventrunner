@@ -8,6 +8,8 @@
 // blockTypes.test.js imports the backend module and asserts exact parity
 // (ids, labels, descriptions, and field lists), the same contract-by-test
 // pattern components/blocks/registry.jsx already uses for renderers.
+import { BUTTON_SIZES, BUTTON_CORNERS, BUTTON_COLORS, BUTTON_TEXT_COLORS } from 'shared/buttonStyle';
+
 export const BLOCK_TYPES = Object.freeze({
   text: {
     id: 'text',
@@ -54,11 +56,17 @@ export const BLOCK_TYPES = Object.freeze({
   cta: {
     id: 'cta',
     label: 'Button',
-    description: 'A button or prominent link: Label plus destination.',
+    description:
+      'A button or prominent link: Label plus destination. Size, corners and colors are ' +
+      'optional; colors are theme roles, in pairs that keep the text readable.',
     fields: [
       { id: 'label', type: 'string', required: true },
       { id: 'url', type: 'url', required: true },
       { id: 'external', type: 'boolean', required: false },
+      { id: 'size', type: 'string', required: false, choices: [...BUTTON_SIZES] },
+      { id: 'corners', type: 'string', required: false, choices: [...BUTTON_CORNERS] },
+      { id: 'color', type: 'string', required: false, choices: [...BUTTON_COLORS] },
+      { id: 'textColor', type: 'string', required: false, choices: [...BUTTON_TEXT_COLORS] },
     ],
   },
   stat: {

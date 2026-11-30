@@ -244,6 +244,9 @@ export default {
         // config/theme.radius ('sharp' | 'soft' | 'round') sets --radius-base.
         brand: 'var(--radius-base)',
         'brand-lg': 'var(--radius-large)',
+        // A Button block set to Rounded (issue #1450): soft corners on a
+        // rectangle, never a pill, whatever the theme radius is.
+        'action-round': '0.75rem',
         // Three admin radii and no pill (desk amendment, part i): a control,
         // a panel, and the small one a badge takes.
         admin: 'var(--admin-radius)',

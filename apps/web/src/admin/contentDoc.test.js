@@ -259,6 +259,10 @@ describe('staleFieldDeletions', () => {
     expect(staleFieldDeletions('cta', 'stat')).toEqual({
       url: DELETE_FIELD_SENTINEL,
       external: DELETE_FIELD_SENTINEL,
+      size: DELETE_FIELD_SENTINEL,
+      corners: DELETE_FIELD_SENTINEL,
+      color: DELETE_FIELD_SENTINEL,
+      textColor: DELETE_FIELD_SENTINEL,
     });
   });
 

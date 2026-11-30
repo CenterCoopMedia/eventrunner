@@ -80,6 +80,48 @@ export const primaryActionClass =
   `${controlStateClass} touch-target inline-flex items-center justify-center gap-xs rounded-brand ` +
   'border-hairline border-transparent bg-accent px-md py-xs font-data text-caption font-semibold text-surface';
 
+// An organizer's Button block style (issue #1450, shared/buttonStyle). Each
+// map holds whole literal class strings so Tailwind's scanner sees them.
+// A light ground takes the control boundary, so the button still reads as a
+// control on a page of the same color (WCAG 1.4.11).
+const CTA_SIZE_CLASSES = {
+  standard: 'px-md py-xs text-caption',
+  small: 'px-sm py-2xs text-caption',
+  large: 'px-lg py-sm text-body',
+};
+const CTA_CORNER_CLASSES = { theme: 'rounded-brand', square: 'rounded-none', rounded: 'rounded-action-round' };
+const CTA_COLOR_CLASSES = {
+  accent: 'bg-accent border-transparent',
+  'accent-strong': 'bg-accent-strong border-transparent',
+  ink: 'bg-text-primary border-transparent',
+  surface: 'bg-surface border-control',
+  'surface-alt': 'bg-surface-alt border-control',
+};
+const CTA_TEXT_CLASSES = {
+  surface: 'text-surface',
+  'surface-alt': 'text-surface-alt',
+  ink: 'text-text-primary',
+  'ink-muted': 'text-text-secondary',
+  accent: 'text-accent',
+  'accent-strong': 'text-accent-strong',
+};
+
+/**
+ * The class string for a Button block. The default style is the filled
+ * primary action itself, so an unstyled block renders exactly as before.
+ *
+ * @param {{ size: string, corners: string, color: string, textColor: string }} style
+ *   a resolved style (shared/buttonStyle resolveButtonStyle)
+ */
+export function ctaActionClass(style) {
+  if (style.size === 'standard' && style.corners === 'theme' && style.color === 'accent' && style.textColor === 'surface') {
+    return primaryActionClass;
+  }
+  return `${controlStateClass} touch-target inline-flex items-center justify-center gap-xs border-hairline ` +
+    `font-data font-semibold ${CTA_SIZE_CLASSES[style.size]} ${CTA_CORNER_CLASSES[style.corners]} ` +
+    `${CTA_COLOR_CLASSES[style.color]} ${CTA_TEXT_CLASSES[style.textColor]}`;
+}
+
 /** The outlined action that sits beside a primary one. */
 export const secondaryActionClass =
   `${controlStateClass} touch-target inline-flex items-center justify-center gap-xs rounded-brand ` +

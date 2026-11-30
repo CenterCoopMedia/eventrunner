@@ -15,6 +15,7 @@ const FIELD_LABELS = {
   price: 'Price', source: 'Source', takeaway: 'Takeaway', tier: 'Tier', category: 'Category',
   date: 'Date', dayId: 'Day', track: 'Track', slug: 'Page address', recordingUrl: 'Recording link',
   materialsNotNeeded: 'No materials needed', parentId: 'Parent page', placeId: 'Place',
+  size: 'Size', corners: 'Corners', color: 'Color', textColor: 'Text color',
 };
 
 export function versionFieldLabel(path) {

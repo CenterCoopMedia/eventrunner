@@ -3,6 +3,9 @@
 const { hasRichTextContent } = require('shared/richText');
 const { googleMapsEmbedUrl } = require('shared/urlSafety');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venue');
+const {
+  BUTTON_SIZES, BUTTON_CORNERS, BUTTON_COLORS, BUTTON_TEXT_COLORS, buttonStyleErrors,
+} = require('shared/buttonStyle');
 
 /**
  * Code-resident CMS registries (spec §5.2, §8.4).
@@ -87,11 +90,17 @@ const BLOCK_TYPES = Object.freeze({
   cta: blockType({
     id: 'cta',
     label: 'Button',
-    description: 'A button or prominent link: Label plus destination.',
+    description:
+      'A button or prominent link: Label plus destination. Size, corners and colors are ' +
+      'optional; colors are theme roles, in pairs that keep the text readable.',
     fields: [
       field('label', 'string', true),
       field('url', 'url', true),
       field('external', 'boolean', false),
+      field('size', 'string', false, BUTTON_SIZES),
+      field('corners', 'string', false, BUTTON_CORNERS),
+      field('color', 'string', false, BUTTON_COLORS),
+      field('textColor', 'string', false, BUTTON_TEXT_COLORS),
     ],
   }),
   stat: blockType({
@@ -359,7 +368,7 @@ function requiredBlockErrors(fields) {
         || String(fields[entry.id]).trim().length === 0;
     })
     .map((entry) => `${entry.id}: is required for block type "${blockType}".`);
-  return [...missingErrors, ...choiceErrors, ...galleryErrors(fields)];
+  return [...missingErrors, ...choiceErrors, ...galleryErrors(fields), ...buttonStyleErrors(fields)];
 }
 
 /**

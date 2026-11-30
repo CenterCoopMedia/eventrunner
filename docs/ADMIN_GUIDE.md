@@ -254,6 +254,8 @@ A page's blocks live in the page editor, beside the page's structure. Open a pag
 
 **Images in the page body.** Set **Image size** to Small, Medium, Large or Full width. The picture can shrink to fit a narrow screen. Use **Image alignment** to position the picture and caption to the left, centre or right. The home hero has its own fixed layout.
 
+**Style a button.** A **Button** block looks like the site's main button until you change it. **Button size** is Small, Standard or Large; use Large for the one action a page is for. **Corners** follow the site's theme, or set them Square or Rounded. **Button color** and **Text color** come from the site's theme, so the button follows light and dark mode. **Text color** lists only the colors that stay readable on the chosen button color; change the button color and an unreadable text color goes back to the default. The preview under the fields shows the button in your site's style.
+
 **Add a Google map to a page.** Open the page in **Pages**, open the section, then add a **Map** block. In Google Maps, choose **Share → Embed a map**. Paste the copied HTML or its embed link in **Google Maps embed**. Enter a label that names the place, such as “Map of the convention center”. Add a street address if you want it to appear below the map and be used by the **Open in Google Maps** link. Check the preview, then publish the block.
 
 **Use the event’s venue.** Select **Use the event’s venue** in a **Map** block to show the place saved in **Settings → Event settings → Venue**. The block uses the venue name and street address for the interactive map and the saved **Map URL** for its outside link. The uploaded **Venue map** image shows the building and its rooms.

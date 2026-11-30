@@ -260,6 +260,36 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(urlInput).toHaveValue('https://example.org/register');
   });
 
+  it('offers only readable text colors for the button color and saves the style', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Register' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/register' } });
+
+    const textColor = screen.getByLabelText('Text color');
+    const options = () => [...textColor.querySelectorAll('option')].map((option) => option.value);
+    expect(options()).toEqual(['surface']);
+    fireEvent.change(screen.getByLabelText('Button color'), { target: { value: 'surface' } });
+    expect(options()).toEqual(['ink', 'accent', 'accent-strong', 'ink-muted']);
+    fireEvent.change(textColor, { target: { value: 'accent' } });
+    // A text color the new button color cannot carry goes back to its default.
+    fireEvent.change(screen.getByLabelText('Button color'), { target: { value: 'surface-alt' } });
+    expect(textColor).toHaveValue('ink');
+    fireEvent.change(screen.getByLabelText('Button color'), { target: { value: 'surface' } });
+    fireEvent.change(textColor, { target: { value: 'accent' } });
+    fireEvent.change(screen.getByLabelText('Button size'), { target: { value: 'large' } });
+    fireEvent.change(screen.getByLabelText('Corners'), { target: { value: 'rounded' } });
+    expect(screen.getByText('How the button looks on the site').nextElementSibling.querySelector('a'))
+      .toHaveClass('bg-surface', 'text-accent', 'rounded-action-round');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    const save = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));
+    expect(JSON.parse(save[1].body).fields).toMatchObject({
+      blockType: 'cta', size: 'large', corners: 'rounded', color: 'surface', textColor: 'accent',
+    });
+  });
+
   it('keeps link_group.url as a plain text field, never the image picker', async () => {
     pagesLive = [{ ...HOME_PAGE, sections: [{ ...HOME_PAGE.sections[0], id: 'resources', allowedBlocks: [] }] }];
     await renderAt('/admin/pages/home/sections/resources/blocks/_new');
