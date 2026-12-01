@@ -207,3 +207,9 @@ test('an attendee needs a last name, except when an older checkout request is re
   assert.deepEqual(normalizeAttendee(nameless, { lastNameOptional: true }), { firstName: 'Ada', lastName: '', email: 'ada@example.com' });
   assert.equal(validateCheckoutRequest(request({ lines: [{ ...request().lines[0], attendees: [nameless] }] })).ok, true);
 });
+
+test('the Stripe description is optional text within the Stripe value limit (issue 1516)', () => {
+  assert.equal(validateTicketCatalog(catalog()).value.stripeDescription, '');
+  assert.equal(validateTicketCatalog(catalog({ stripeDescription: ' Summit ' })).value.stripeDescription, 'Summit');
+  assert.deepEqual(validateTicketCatalog(catalog({ stripeDescription: 'x'.repeat(501) })).issues.map((issue) => issue.path), ['stripeDescription']);
+});

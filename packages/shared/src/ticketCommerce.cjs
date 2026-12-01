@@ -47,6 +47,9 @@ function integer(value, min, max) {
   return Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
+// Stripe caps metadata values at 500 characters; descriptions use the same cap.
+const MAX_STRIPE_TEXT = 500;
+
 function text(value, max, required = false) {
   if (typeof value !== 'string') return required ? null : '';
   const clean = value.trim();
@@ -78,6 +81,8 @@ function validateTicketCatalog(input) {
     capacity: input.capacity,
     maxPerOrder: input.maxPerOrder ?? MAX_ORDER_SEATS,
     refundPolicy: text(input.refundPolicy, 2000),
+    // Organizer text for the Stripe payment; empty means the event name.
+    stripeDescription: text(input.stripeDescription, MAX_STRIPE_TEXT),
     taxTreatment: input.taxTreatment,
     salesStartAt: isoTime(input.salesStartAt),
     salesEndAt: isoTime(input.salesEndAt),
@@ -93,6 +98,7 @@ function validateTicketCatalog(input) {
   if (!integer(value.capacity, 1, MAX_CAPACITY)) problem('capacity', `Event capacity must be between 1 and ${MAX_CAPACITY}.`);
   if (!integer(value.maxPerOrder, 1, MAX_ORDER_SEATS)) problem('maxPerOrder', `Allow between 1 and ${MAX_ORDER_SEATS} seats per order.`);
   if (value.refundPolicy === null) problem('refundPolicy', 'Refund policy must be text of at most 2,000 characters.');
+  if (value.stripeDescription === null) problem('stripeDescription', `Stripe description must be text of at most ${MAX_STRIPE_TEXT} characters.`);
   if (!TAX_TREATMENTS.includes(value.taxTreatment)) problem('taxTreatment', 'Choose inclusive or not_collected.');
   if (value.published && !value.commercialTermsConfirmed) problem('commercialTermsConfirmed', 'Tick “Commercial terms are approved for this event” before you publish tickets.');
   if (value.published && !value.refundPolicy) problem('refundPolicy', 'State a refund policy before publishing.');
@@ -366,7 +372,7 @@ function isOrderFulfilled(order) {
 module.exports = {
   TICKET_STATUSES, TICKET_TERMINAL_STATUSES, ORDER_STATUSES, ORDER_COMPLETE_STATUSES,
   PAYMENT_STATUSES, INVENTORY_STATES, REFUND_STATUSES, isOrderFulfilled,
-  MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES,
+  MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES, MAX_STRIPE_TEXT,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
   normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,

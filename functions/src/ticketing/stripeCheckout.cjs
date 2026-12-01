@@ -359,7 +359,11 @@ async function reserveCommerceOrder({
     const attempt = {
       id: attemptId, orderId: id, purchaserUid: actor.uid, ...scope,
       state: paid ? 'prepared' : 'succeeded', idempotencyKey: `eventrunner:${attemptId}`,
-      stripeRequest: paid ? checkoutRequestFor(order, publicBase) : null,
+      stripeRequest: paid ? checkoutRequestFor(order, publicBase, {
+        stripeDescription: catalog.stripeDescription,
+        eventName: config?.event?.name,
+        siteId: env.EVENT_FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT,
+      }) : null,
       stripeSessionId: null, requestFingerprint: fingerprint,
       createdAt: at, updatedAt: at, lastTriedAt: null, leaseUntil: null, retryNotBefore: null,
     };
