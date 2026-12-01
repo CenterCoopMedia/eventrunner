@@ -25,7 +25,7 @@
 
 const { KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
-const { withOffSectionText } = require('../../functions/src/cms/sectionVisibility.cjs');
+const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('../../functions/src/cms/blockTypes.cjs');
 const { LEGAL_PAGE_IDS, defaultPages, internals: { CONFIG_SEEDS } } = require('./seed.cjs');
 const { BRANDING_ASSETS } = require('./branding.cjs');
@@ -388,10 +388,8 @@ async function exportTemplate({ db, projectId, pageIds = null, now = Date.now })
     }
   }
 
-  const [pagesSnap, draftsSnap] = await Promise.all([db.collection('cmsPages').get(), db.collection('cmsPages_drafts').get()]);
-  // A live page keeps no words for a switched-off section; its draft does.
-  const drafts = new Map(draftsSnap.docs.map((doc) => [doc.id, doc.data()]));
-  const allPages = pagesSnap.docs.map((doc) => ({ ...withOffSectionText(doc.data(), drafts.get(doc.id)), id: doc.id }));
+  const pagesSnap = await db.collection('cmsPages').get();
+  const allPages = pagesSnap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
   const wanted = pageIds && pageIds.length > 0 ? new Set(pageIds) : null;
   if (wanted) {
     for (const id of wanted) {
@@ -427,7 +425,9 @@ async function exportTemplate({ db, projectId, pageIds = null, now = Date.now })
   const contentSnap = await db.collection('cmsContent').get();
   const content = [];
   for (const doc of contentSnap.docs.sort((a, b) => a.id.localeCompare(b.id))) {
-    const data = { ...doc.data(), id: doc.id };
+    // A block a switched-off section holds carries its own choice.
+    const { blockVisible, ...stored } = doc.data();
+    const data = { ...stored, visible: ownVisible(doc.data()), id: doc.id };
     const owner = sectionOwner.get(data.section);
     if (!owner || LEGAL_PAGE_IDS.includes(owner)) continue;
     const picked = pickContent(data);

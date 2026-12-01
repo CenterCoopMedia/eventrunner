@@ -26,7 +26,7 @@ const { draftCollectionFor } = require('./blockTypes.cjs');
 const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
-const { liveSections, ownVisible, liveSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
+const { ownVisible, liveSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -300,9 +300,8 @@ async function maxHistoryRevision({ db, tx, docPath }) {
 /**
  * The live document and history row for one publish. `held` (a cmsContent
  * block in a switched-off page section, sectionVisibility.cjs) stores it
- * with live `visible: false` and its own choice in `blockVisible`. A page's
- * off sections go live without their words. The history row keeps the
- * draft as the editor wrote it.
+ * with live `visible: false` and its own choice in `blockVisible`. The
+ * history row keeps the draft as the editor wrote it.
  */
 function publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, held: holdBlock = false }) {
   const fields = sanitizeRichTextVariants(contentFieldsOf(draft));
@@ -310,14 +309,11 @@ function publicationOf({ collection, docId, draft, live, revision, publishedAt, 
   if (errors.length) throw new Error(`Invalid translated content: ${errors.join('; ')}`);
   const visible = isVisible(draft);
   const held = collection === 'cmsContent' && holdBlock;
-  const liveFields = collection === 'cmsPages' && Array.isArray(fields.sections)
-    ? { ...fields, sections: liveSections(fields.sections) }
-    : fields;
   const materialCountFields =
     typeof live?.materialCount === 'number' ? { materialCount: live.materialCount } : {};
   return {
     live: {
-      ...liveFields,
+      ...fields,
       ...materialCountFields,
       visible: visible && !held,
       ...(held ? { blockVisible: visible } : {}),

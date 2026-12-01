@@ -10,6 +10,7 @@ const { createCmsPublishHandler } = require('./publish.cjs');
 const { createGetSiteContentHandler } = require('./content.cjs');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
+const { publicContentDoc } = require('shared/seed');
 
 const NOW = 1_750_000_000_000;
 const now = () => NOW;
@@ -67,9 +68,11 @@ test('an off section stays editable in the admin and is left out of every public
   await publish(db, 'cmsPages', ['info']);
 
   assert.deepEqual(await publicContent(db), ['intro__body']);
+  // The live page keeps the section whole and marked off; the public
+  // shape of the page leaves it out.
   const livePage = db.read('cmsPages', 'info');
-  assert.deepEqual(livePage.sections[1], { id: 'keynote', visible: false, allowedBlocks: [], maxBlocks: 6, reorderable: true, slot: 'main' });
-  assert.equal(JSON.stringify(livePage).includes('Keynote reveal'), false);
+  assert.equal(livePage.sections[1].visible, false);
+  assert.deepEqual(publicContentDoc(livePage).sections.map((section) => section.id), ['intro']);
   // The admin's copies are untouched.
   assert.equal(db.read('cmsPages_drafts', 'info').sections[1].label, 'Keynote reveal');
   assert.equal(db.read('cmsContent_drafts', 'keynote__body').visible, true);
@@ -115,4 +118,20 @@ test('removing an off section keeps its blocks off; a section another page shows
   await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Edited' });
   await publish(db, 'cmsContent', ['keynote__body']);
   assert.deepEqual(await publicContent(db), ['intro__body']);
+});
+
+test('a page publish holds its off sections\' blocks before the page commits', async () => {
+  const { syncSectionContent } = require('./sectionVisibility.cjs');
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  await save(db, 'cmsPages', 'info', page(true));
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+  await publish(db, 'cmsPages', ['info']);
+  await publish(db, 'cmsContent', ['keynote__body']);
+
+  // Only the draft is off. Holding for it changes nothing else.
+  await save(db, 'cmsPages', 'info', page(false));
+  const result = await syncSectionContent({ db, upcoming: new Map([['info', db.read('cmsPages_drafts', 'info')]]) });
+  assert.deepEqual(result, { held: 1, released: 0 });
+  assert.deepEqual(await publicContent(db), []);
+  assert.equal(db.read('cmsPages', 'info').sections[1].visible, undefined);
 });
