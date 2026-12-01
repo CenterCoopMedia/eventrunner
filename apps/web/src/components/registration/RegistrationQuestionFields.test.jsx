@@ -96,4 +96,17 @@ describe('RegistrationQuestionFields', () => {
     fireEvent.change(phone, { target: { value: '(201) 555-0123' } });
     expect(values().phone).toBe('(201) 555-0123');
   });
+  it('opens a help-text link in a new tab and leaves a non-web address as text', () => {
+    const form = { custom: [
+      { id: 'q_conduct', kind: 'yes_no', label: 'I agree to the rules', help: 'Read the [Code of Conduct](https://example.org/coc).', required: true },
+      { id: 'q_other', kind: 'short_text', label: 'Notes', help: 'See [this](javascript:void0).', required: false },
+    ] };
+    render(<RegistrationQuestionFields form={form} values={{}} errors={{}} onChange={() => {}} />);
+    const link = screen.getByRole('link', { name: /Code of Conduct/ });
+    expect(link).toHaveAttribute('href', 'https://example.org/coc');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByText(/See \[this\]\(javascript:void0\)\./)).toBeInTheDocument();
+  });
 });

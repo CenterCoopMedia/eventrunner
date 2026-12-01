@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -314,4 +314,24 @@ test('an old snapshot without saved wording reads with the words it had, and say
     { label: 'I accept the rules', help: '', helpRecorded: false });
   assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', label: 'I accept the rules', help: '', kind: 'yes_no', choices: [] }),
     { label: 'I accept the rules', help: '', helpRecorded: true });
+});
+
+test('help text turns [words](https://address) into a link and leaves anything else as written', () => {
+  assert.deepEqual(helpTextParts('Read the [Code of Conduct](https://example.org/coc) first.'), [
+    { text: 'Read the ' }, { text: 'Code of Conduct', href: 'https://example.org/coc' }, { text: ' first.' },
+  ]);
+  assert.deepEqual(helpTextParts('[Rules](javascript:alert(1)) and [x](data:text/html,hi)'), [{ text: '[Rules](javascript:alert(1)) and [x](data:text/html,hi)' }]);
+  assert.deepEqual(helpTextParts('No link here.'), [{ text: 'No link here.' }]);
+  assert.deepEqual(helpTextParts(''), []);
+
+  const bad = validateRegistrationForm({
+    standard: { organization: { enabled: true, help: 'See [rules](javascript:void0)' } },
+    custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](ftp://example.org)' }],
+  });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.includes('standard.organization.help: a link address must start with https://'));
+  assert.ok(bad.errors.includes('custom.0.help: a link address must start with https://'));
+  assert.equal(validateRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](https://example.org/coc)' }] }).ok, true);
+  // A stored question is never dropped for its help text; attendees read it as written.
+  assert.equal(readRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](ftp://example.org)' }] }).custom.length, 1);
 });

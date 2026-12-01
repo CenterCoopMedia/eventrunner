@@ -49,7 +49,7 @@ export default function RegistrationQuestionEditor({ question, index, count, err
           error={errorFor(`${at}.kind`)}
         />
       </div>
-      <TextField label="Help text (optional)" value={question.help} onChange={(help) => onChange({ help })} maxLength={LIMITS.help} error={errorFor(`${at}.help`)} />
+      <TextField label="Help text (optional)" hint="To add a link that opens in a new tab, write [link words](https://address)." value={question.help} onChange={(help) => onChange({ help })} maxLength={LIMITS.help} error={errorFor(`${at}.help`)} />
       {isChoiceKind(question.kind) ? (
         <AddOneListField
           label="Choices"

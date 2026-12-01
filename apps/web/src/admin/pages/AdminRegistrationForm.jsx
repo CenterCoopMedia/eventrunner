@@ -203,7 +203,7 @@ export default function AdminRegistrationForm() {
                           hint={`Leave empty for “${question.label}”.`} maxLength={LIMITS.label} error={errorFor(`standard.${question.id}.label`)}
                           onChange={(label) => setStandard(question.id, { label })} />
                         <TextField label="Attendee help text" aria-label={`Attendee help text: ${question.name}`} value={entry.help ?? ''} placeholder={question.help || ''}
-                          hint={question.help ? `Leave empty for the standard help text.` : 'Leave empty for no help text.'} maxLength={LIMITS.help} error={errorFor(`standard.${question.id}.help`)}
+                          hint={`${question.help ? 'Leave empty for the standard help text.' : 'Leave empty for no help text.'} To add a link that opens in a new tab, write [link words](https://address).`} maxLength={LIMITS.help} error={errorFor(`standard.${question.id}.help`)}
                           onChange={(help) => setStandard(question.id, { help })} />
                       </div>
                     ) : null}

@@ -9,6 +9,7 @@ import { useId } from 'react';
 import { DIRECTORY_CHOICES, LIMITS, activeQuestions, answerText } from 'shared/registrationForm';
 import { Checkbox, Radio } from '../forms/Choice.jsx';
 import { TextAreaField, TextField } from '../forms/publicForm.jsx';
+import QuestionHelp from './QuestionHelp.jsx';
 
 const YES_NO = [{ value: true, label: 'Yes' }, { value: false, label: 'No' }];
 
@@ -23,7 +24,7 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, chil
   return (
     <fieldset className="min-w-0 space-y-2xs" aria-describedby={described || undefined}>
       <legend className="font-data text-caption font-semibold text-text-primary">{labelOf(question)}</legend>
-      {question.help ? <p id={`${id}-hint`} className="text-caption text-text-secondary">{question.help}</p> : null}
+      {question.help ? <p id={`${id}-hint`} className="text-caption text-text-secondary"><QuestionHelp text={question.help} /></p> : null}
       <div className="flex flex-col">
         {options.map((option) => (
           <Control
@@ -47,7 +48,7 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, chil
 const plain = (choices) => choices.map((choice) => ({ value: choice, label: choice }));
 
 function Question({ question, value, onChange, error }) {
-  const hint = question.help || undefined;
+  const hint = question.help ? <QuestionHelp text={question.help} /> : undefined;
   switch (question.kind) {
     case 'phone':
       return <TextField label={labelOf(question)} hint={hint} type="tel" autoComplete="tel" maxLength={LIMITS.phone} value={typeof value === 'string' ? value : answerText(question, value)} onChange={onChange} error={error} />;
