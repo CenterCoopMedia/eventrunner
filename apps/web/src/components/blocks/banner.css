@@ -83,8 +83,11 @@
     transform: scaleX(-1);
   }
 
+  /* The copy keeps the hero inset from the picture, as it keeps it from
+     the band edge on the other side; the copy's end padding then spaces
+     it from the band edge. */
   .banner-block--image-start .event-hero:not(:has(> .event-hero__figure.image-figure)) > .event-hero__copy {
-    margin-inline-start: calc(100% - var(--hero-copy-column));
+    margin-inline-start: calc(100% - var(--hero-copy-column) + var(--hero-inset-inline));
   }
 
   .banner-block--image-start .event-hero:not(.event-hero--compact) > .event-hero__figure.image-figure {
