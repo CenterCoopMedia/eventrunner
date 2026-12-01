@@ -159,7 +159,7 @@ Gaps for #1080 (**UNVERIFIED**, from source reading):
 
 **Considered:** a response time set per event. Rejected: the report control would make no consistent statement to attendees.
 
-**Decision: interim path before #1081 ships.** A site that keeps custom badges on names its code-of-conduct contact (`event.legal.conductEmail`) as the report route in the Admin guide and on the profile page. **UNVERIFIED:** that every site sets this field; the setup prompt marks it optional. **Escalated to the coordinator** (see the last section).
+**Decision: interim path before #1081 ships.** A site that keeps custom badges on names its code-of-conduct contact (`event.legal.conductEmail`) as the report route in the Admin guide and on the profile page. That contact is never empty on a site setup built: it falls back to the support address (`packages/shared/src/answers.cjs:419`), and setup requires the support address (`:80`). A site whose stored config has neither shows no report route; the Admin guide tells its staff to set the support address before badges stay on. **Escalated to the coordinator** (see the last section).
 
 **Considered:** sites with no report path turn the feature off. Rejected: it changes live sites without each event owner's consent.
 
