@@ -35,6 +35,9 @@ import { useAdminContent } from '../useAdminContent.js';
 import { useAdminPages } from '../useAdminPages.js';
 import SectionBlocks from '../components/SectionBlocks.jsx';
 import SectionLayoutChoice from '../components/SectionLayoutChoice.jsx';
+import PagePreviewDialog from '../components/PagePreviewDialog.jsx';
+import { featureLabel } from '../featureChoices.js';
+import { pagePreviewContent } from '../pagePreviewContent.js';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
 import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentContext.jsx';
 import { readAdminPage, subscribeAdminCollection } from '../adminSource.js';
@@ -43,7 +46,7 @@ import { buildNavItems } from '../../lib/siteNavigation.js';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { useVenueMapImage } from '../../components/VenueMap.jsx';
 import { openStreetMapCoordinates } from '../../components/AreaMap.jsx';
-import { builtInSectionBlockTypes, isNavigationLink, pageEditRevision, pageHeading } from 'shared/page';
+import { builtInSectionBlockTypes, isNavigationLink, pageEditRevision, pageFeatureGate, pageHeading } from 'shared/page';
 import { isStarterContent, publicContentDoc } from 'shared/seed';
 import { assignPageIds, blankPage, blankSection, pageSnapshot, toEditablePage, toPagePayload } from '../pageDoc.js';
 import { moveItem, nextStoredOrder } from '../reorder.js';
@@ -308,6 +311,33 @@ function PageEditor({ mode }) {
     () => (contentContext ? { ...contentContext, timeline: publishedTimeline } : null),
     [contentContext, publishedTimeline],
   );
+  // The whole-page preview (#1451): this form as it stands, unsaved, with
+  // each block's newest saved draft. It opens only at an address the page
+  // could save under.
+  const [pagePreviewOpen, setPagePreviewOpen] = useState(false);
+  const pagePreviewButtonRef = useRef(null);
+  const canPreviewPage = Boolean(previewContent) && contentReady && !isNavigationLink(page)
+    && !addressError(address, page.systemPage);
+  const pagePreview = useMemo(
+    () => (pagePreviewOpen && canPreviewPage
+      ? pagePreviewContent(previewContent, { page, path: address, contentRows })
+      : null),
+    [pagePreviewOpen, canPreviewPage, previewContent, page, address, contentRows],
+  );
+  // What the preview cannot show as visitors will, said in the dialog.
+  const pagePreviewNotes = [];
+  const previewGate = pageFeatureGate(page);
+  if (previewGate && features?.[previewGate] !== true) {
+    pagePreviewNotes.push(`${featureLabel(previewGate)} is switched off, so visitors cannot open this page. The preview shows it as if the feature were on.`);
+  }
+  // Home's History section draws the timeline even without a timeline block.
+  const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
+    && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
+  if (previewHasTimeline && timelineError) {
+    pagePreviewNotes.push('The timeline could not be read, so its entries here may be missing or out of date.');
+  } else if (previewHasTimeline && liveTimeline === null) {
+    pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
+  }
   // The pages a link can lead to once this page is published: the
   // published pages, with this page as it is being edited in place of its
   // published record (a new path or visibility counts).
@@ -790,6 +820,17 @@ function PageEditor({ mode }) {
             <Link to=".." relative="path" className={linkButtonClass}>
               Back to pages
             </Link>
+            {!isNavigationLink(page) ? (
+              <button
+                ref={pagePreviewButtonRef}
+                type="button"
+                className={secondaryButtonClass}
+                disabled={!canPreviewPage}
+                onClick={() => setPagePreviewOpen(true)}
+              >
+                Preview
+              </button>
+            ) : null}
             <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null || Boolean(localDraft.recovery) || revisionConflict} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the page draft…">Save draft</BusyLabel>
             </button>
@@ -806,6 +847,18 @@ function PageEditor({ mode }) {
         }
       />
 
+      {pagePreview ? (
+        <PagePreviewDialog
+          content={pagePreview}
+          featureGate={previewGate}
+          notes={pagePreviewNotes}
+          language={opensInSpanish ? 'es' : 'en'}
+          path={address}
+          label={page.label}
+          onClose={() => setPagePreviewOpen(false)}
+          returnFocusRef={pagePreviewButtonRef}
+        />
+      ) : null}
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} /> : null}
       {revisionConflict ? (

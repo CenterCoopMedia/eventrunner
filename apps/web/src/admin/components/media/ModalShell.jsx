@@ -17,13 +17,14 @@
 // Native dialogs keep the page inert, including when ImagePicker opens an
 // asset detail on top of its library. Only the topmost receives cancel.
 // Pending writes use the same dismissal guard for Escape, X, and Cancel.
+// `wide` gives a whole-page preview room for a desktop-width frame (#1451).
 import { useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { secondaryButtonClass } from '../formControls.jsx';
 import AdminIconControl from '../AdminIconControl.jsx';
 import useModalDialog, { wrapModalTab } from '../useModalDialog.js';
 
-export default function ModalShell({ title, description = null, onClose, busy = false, returnFocusRef, children }) {
+export default function ModalShell({ title, description = null, onClose, busy = false, returnFocusRef, wide = false, children }) {
   const headingId = useId();
   const descriptionId = useId();
   const panelRef = useRef(null);
@@ -36,7 +37,7 @@ export default function ModalShell({ title, description = null, onClose, busy = 
         aria-labelledby={headingId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className="admin-modal max-w-3xl rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink"
+        className={`admin-modal ${wide ? 'max-w-6xl' : 'max-w-3xl'} rounded-admin-panel border-admin-strong border-admin-rule-strong bg-admin-ground-raised p-md font-admin-ui text-admin-base text-admin-ink`}
         onKeyDown={wrapModalTab}
         // Keep dialog forms outside page forms in the DOM. Portal events
         // still bubble through React, so stop them before the page handler.

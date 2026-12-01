@@ -135,7 +135,9 @@ function translatedRecord(record, kind, event) {
   return { ...value, publicLanguage: language };
 }
 
-function projectContent(content, eventConfig) {
+// Also the admin page preview's projection for a site that opens in
+// Spanish (#1451); it is pure, unlike this runtime.
+export function projectContent(content, eventConfig) {
   const project = (record, kind) => translatedRecord(record, kind, eventConfig);
   const page = (record) => {
     if (!record) return record;

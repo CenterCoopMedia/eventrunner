@@ -391,6 +391,24 @@ describe('page list', () => {
 });
 
 describe('page editor', () => {
+  it('previews the unsaved page in a dialog without saving anything', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    fireEvent.change(await screen.findByLabelText('Navigation label'), { target: { value: 'Grants' } });
+
+    const button = screen.getByRole('button', { name: 'Preview' });
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Preview: Grants' });
+    expect(within(dialog).getByRole('region', { name: 'Grants page preview' })).toHaveAttribute('tabindex', '0');
+    expect(within(dialog).getByTitle('Grants page preview')).toHaveAttribute('inert');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Phone' }));
+    expect(within(dialog).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true');
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Old live label', status: undefined, revision: 2 }];
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Unpublished label' }];
