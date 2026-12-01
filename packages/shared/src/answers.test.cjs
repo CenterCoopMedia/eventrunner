@@ -58,13 +58,20 @@ test('setPath refuses a prototype key in the path', () => {
 
 
 test('new sites enable features that need no setup and keep explicit off values', () => {
-  const keys = ['badges', 'customBadges', 'liveUpdates', 'changeRequests'];
+  const keys = ['badges', 'liveUpdates', 'changeRequests'];
   const overrides = Object.fromEntries(keys.map((key) => [key, false]));
   for (const key of keys) {
     assert.equal(buildFeatures().features[key], true, key);
     assert.equal(buildFeatures(overrides).features[key], false, key);
   }
   assert.equal(buildFeatures().features.updates, false);
+});
+
+// ADR 0011 section 1: free-text custom badges start off on a new site, and
+// an explicit answer is kept.
+test('new sites start with custom badges off', () => {
+  assert.equal(buildFeatures().features.customBadges, false);
+  assert.equal(buildFeatures({ customBadges: true }).features.customBadges, true);
 });
 
 // Issue #506: a new site starts with the attendee feed off, and an explicit
