@@ -97,6 +97,13 @@
     scroll-margin-top: 5rem;
   }
 
+  /* A DIALOG KEEPS ITS SCROLL. Every native dialog that scrolls stops at its
+     own end, so the page behind it stays put. The body keeps its default,
+     so the page's own pull-to-refresh still works outside a dialog. */
+  dialog {
+    overscroll-behavior: contain;
+  }
+
   /* Dynamic values (timers, schedule columns) read in tabular figures. */
   time,
   [data-numeric] {
