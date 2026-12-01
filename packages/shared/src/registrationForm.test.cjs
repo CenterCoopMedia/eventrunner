@@ -316,7 +316,7 @@ test('an old snapshot without saved wording reads with the words it had, and say
     { label: 'I accept the rules', help: '', helpRecorded: true });
 });
 
-test('help text turns [words](https://address) into a link and leaves anything else as written', () => {
+test('help text turns [words](https://address) into a link and leaves anything else as written, never blocking a save', () => {
   assert.deepEqual(helpTextParts('Read the [Code of Conduct](https://example.org/coc) first.'), [
     { text: 'Read the ' }, { text: 'Code of Conduct', href: 'https://example.org/coc' }, { text: ' first.' },
   ]);
@@ -324,14 +324,11 @@ test('help text turns [words](https://address) into a link and leaves anything e
   assert.deepEqual(helpTextParts('No link here.'), [{ text: 'No link here.' }]);
   assert.deepEqual(helpTextParts(''), []);
 
-  const bad = validateRegistrationForm({
-    standard: { organization: { enabled: true, help: 'See [rules](javascript:void0)' } },
-    custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](ftp://example.org)' }],
-  });
-  assert.equal(bad.ok, false);
-  assert.ok(bad.errors.includes('standard.organization.help: a link address must start with https://'));
-  assert.ok(bad.errors.includes('custom.0.help: a link address must start with https://'));
-  assert.equal(validateRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](https://example.org/coc)' }] }).ok, true);
+  assert.deepEqual(helpTextParts('[Policy](https://en.wikipedia.org/wiki/Code_of_conduct_(business)).'), [
+    { text: 'Policy', href: 'https://en.wikipedia.org/wiki/Code_of_conduct_(business)' }, { text: '.' },
+  ]);
+  // A non-web address never blocks a save; it reads as written.
+  assert.equal(validateRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'Ask [staff](mailto:help@example.org)' }] }).ok, true);
   // A stored question is never dropped for its help text; attendees read it as written.
   assert.equal(readRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](ftp://example.org)' }] }).custom.length, 1);
 });

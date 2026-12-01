@@ -102,9 +102,10 @@ function readRegistrationForm(stored) {
 /**
  * Help text may hold links written as [words](https://address). A link
  * opens in a new tab. Only an http or https address becomes a link; any
- * other text reads as written.
+ * other text reads as written, in the preview too, so staff see it. The
+ * address may hold one level of parentheses, as some wiki addresses do.
  */
-const HELP_LINK_RE = /\[([^\[\]\n]{1,100})\]\(([^()\s]{1,500})\)/g;
+const HELP_LINK_RE = /\[([^[\]\n]{1,100})\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
 
 /** Help text as plain and link parts: `{ text }` or `{ text, href }`. */
 function helpTextParts(value) {
@@ -120,13 +121,6 @@ function helpTextParts(value) {
   }
   if (at < source.length) parts.push({ text: source.slice(at) });
   return parts;
-}
-
-/** A link in help text whose address is not http or https is named on save. */
-function checkHelpLinks(value, field, errors) {
-  for (const match of value.matchAll(HELP_LINK_RE)) {
-    if (!safeUrlHref(match[2])) errors.push(`${field}: a link address must start with https://`);
-  }
 }
 
 /** A standard question's own wording, kept only when it is usable text. */
@@ -223,7 +217,6 @@ function validateRegistrationForm(payload) {
       // Empty wording means the standard wording; only a change is stored.
       const label = text(entry.label, LIMITS.label, `standard.${id}.label`, errors);
       const help = text(entry.help, LIMITS.help, `standard.${id}.help`, errors);
-      checkHelpLinks(help, `standard.${id}.help`, errors);
       // A question that is off cannot be required.
       standard[id] = {
         enabled: entry.enabled,
@@ -244,8 +237,6 @@ function validateRegistrationForm(payload) {
       const checked = checkCustomQuestion(entry, index);
       errors.push(...checked.errors);
       if (!checked.question) return;
-      // Only a save is refused; a stored question keeps showing its text as written.
-      checkHelpLinks(checked.question.help, `custom.${index}.help`, errors);
       if (ids.has(checked.question.id)) errors.push(`custom.${index}.id: is used twice`);
       ids.add(checked.question.id);
       custom.push(checked.question);
