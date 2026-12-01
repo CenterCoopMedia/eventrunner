@@ -53,6 +53,7 @@ import { appCheckHeaders, loadFirebase, subscribeToFirebase, rememberSignedIn } 
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { secondaryButtonClass } from '../components/controlClasses.js';
 import { clearLocalDrafts } from '../lib/localDraft.js';
+import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
 
 const AuthContext = createContext(null);
@@ -202,6 +203,9 @@ export function AuthProvider({ children }) {
     return subscribeToFirebase(({ auth, onAuthStateChanged }) => onAuthStateChanged(auth, (nextUser) => {
       rememberSignedIn(Boolean(nextUser));
       const nextUid = nextUser?.uid ?? null;
+      // Unsaved stepper text belongs to one account. A sign-out in any tab
+      // reaches every tab here, so drafts never outlive the account's session.
+      clearStepperDrafts(nextUid);
       if (switching) return;
       if (nextUid !== null && lastUid !== null && nextUid !== lastUid) {
         switching = true;

@@ -44,8 +44,16 @@ admin panel (the admin setup page moves onto it).
 - **Next** checks only the current step. A failed check stays on the step, lists the errors, and
   puts the focus on the first field (`focusFirstError`). A later step cannot be opened before the
   earlier ones pass.
-- Answers save as the reader types: in session storage for a signed-out reader, and in a
-  server draft for a signed-in one, so a reader can come back on another device.
+- ~~Answers save as the reader types: in session storage for a signed-out reader, and in a
+  server draft for a signed-in one, so a reader can come back on another device.~~ Amended by
+  the owner on 2026-11-04: no server drafts. The session pitch keeps its whole draft in the
+  tab's session storage (`lib/pitchDraft.js`). Registration and the speaker profile save each
+  step to the server on **Next**, and keep text typed since then in the tab's session storage
+  (`lib/stepperDraft.js`), so a reload or a discarded tab brings it back. That copy belongs to
+  one account and is restored only while the server still has the value it replaced. It is
+  removed when its step saves or the profile is submitted, when another account signs in, and
+  whenever the reader is seen signed out, in this tab or another. It does not follow the
+  reader to another device.
 - The last step is **Review**: every answer, grouped by step, each group with an **Edit** link to
   its step. Submit is only on Review.
 - `docs/interface-guidelines.md` gets a "Steppers" section; it replaces the "do not page small

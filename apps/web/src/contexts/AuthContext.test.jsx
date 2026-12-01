@@ -6,6 +6,7 @@ import { getDocs } from 'firebase/firestore';
 import { auth } from '../firebase.js';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
 import { openLocalDraft } from '../lib/localDraft.js';
+import { readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
 
 const UNVERIFIED = { uid: 'existing-attendee', email: 'attendee@example.test', emailVerified: false };
@@ -54,6 +55,7 @@ function verify() { fireEvent.click(screen.getByRole('button', { name: 'Verify e
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
   vi.stubEnv('VITE_FUNCTIONS_ORIGIN', 'https://functions.example.test');
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ token: 'verified-custom-token' }) })));
@@ -86,6 +88,17 @@ describe('same-account OTP credential refresh', () => {
     await waitFor(() => expect(screen.getByLabelText('Account')).toHaveTextContent('signed out'));
     expect(draft.read()).toBeNull();
     expect(draft.write('late editor cleanup', 'saved')).toBe(false);
+  });
+
+  it('keeps only the signed-in account’s stepper drafts, and none once signed out in any tab', async () => {
+    const entries = { bio: { value: 'Typed', baseline: '' } };
+    writeStepperDraft('speaker-profile:s1', UNVERIFIED.uid, entries);
+    writeStepperDraft('registration', 'earlier-attendee', entries);
+    renderAuth();
+    expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual(entries);
+    expect(readStepperDraft('registration', 'earlier-attendee')).toEqual({});
+    await act(async () => publishAuth(null));
+    expect(readStepperDraft('speaker-profile:s1', UNVERIFIED.uid)).toEqual({});
   });
 
   it('updates the rendered verification state when Firebase replaces the same UID without an auth-state event', async () => {
