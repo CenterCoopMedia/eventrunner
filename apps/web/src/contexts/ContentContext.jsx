@@ -1,4 +1,4 @@
-// ContentProvider — runtime content overlay (spec §2.4 path 3).
+// ContentProvider — runtime content overlay (ADR 0001, decision 4).
 //
 // First paint serves the committed snapshot (via the @generated alias);
 // onSnapshot subscriptions to the published cms collections overlay it at
@@ -21,7 +21,7 @@
 //     rules-denied/offline reads must not blank the page) keeps the
 //     snapshot / last-known live values.
 //   - speakers_public: same wholesale-replace semantics, from its own
-//     subscription (spec §4.3). It is not under the publish model — no
+//     subscription (ADR 0001, decision 8). It is not under the publish model — no
 //     `_drafts` sibling, no `visible` field — so it needs neither the
 //     readSource switch nor the visibility clause; an unapproved speaker
 //     simply has no document. Without this overlay the directory would sit
@@ -152,7 +152,7 @@ export function prepareTimelineDocs(docs) {
 
 export function ContentProvider({ readSource = 'published', pathname, search = '', publicTools = IS_DEMO, languageNeedsSchedule = false, children }) {
   // One overlay slot per collection; null = no runtime result yet, so the
-  // committed snapshot stands (spec §2.4 fail-soft first paint).
+  // committed snapshot stands (fail-soft first paint).
   const [storedOverlay, setOverlay] = useState({ readSource, ...EMPTY_OVERLAY });
   const overlay = storedOverlay.readSource === readSource ? storedOverlay : EMPTY_OVERLAY;
   const [publicPagesConfirmed, setPublicPagesConfirmed] = useState(false);

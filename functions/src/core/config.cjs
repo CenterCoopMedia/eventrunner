@@ -4,7 +4,7 @@ const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
 
 /**
- * Config loader for the functions runtime (spec §2.4).
+ * Config loader for the functions runtime (ADR 0001, decision 4).
  *
  * One in-memory cache per container, 5-minute TTL, seeded from Tier A env
  * for the handful of fields that exist there. Handlers await
@@ -12,7 +12,7 @@ const { joinEventPath } = require('shared/config/publicPath');
  * module-scope read runs at deploy analysis time when Firestore is not
  * reachable.
  *
- * Tier A wins on conflict (spec §2.2): the Tier B `providers` copy exists
+ * Tier A wins on conflict (ADR 0001, decision 2): the Tier B `providers` copy exists
  * only so the admin UI can display it read-only.
  */
 
@@ -31,7 +31,7 @@ function eventPageUrl(config, path, env) {
 
 /**
  * Structured view of the Tier A env the functions runtime consumes
- * (spec §2.1). Frontend-only VITE_* keys are deliberately not read here.
+ * (ADR 0001, decision 2). Frontend-only VITE_* keys are deliberately not read here.
  *
  * @param {Record<string, string|undefined>} [env]
  */

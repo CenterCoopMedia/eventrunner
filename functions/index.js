@@ -1,6 +1,6 @@
 'use strict';
 
-// Export barrel ONLY — no logic, no handler bodies (spec §1.3).
+// Export barrel ONLY — no logic, no handler bodies.
 // Each domain module under src/ exports { handlers }. Every deployable export
 // comes from one of the modules below; later modules win on a repeated name.
 // A deployed function instance loads only the module that defines it

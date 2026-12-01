@@ -14,7 +14,7 @@ const { resolveLegacyColors, THEME_COLOR_KEYS } = require('shared/theme');
 
 // ---------------------------------------------------------------- fixtures
 
-// The workspace lint config bans hex color literals (spec §7.6); these are
+// The workspace lint config bans hex color literals (ADR 0001, decision 10); these are
 // test DATA for the shared validator, so they are assembled at runtime.
 const hex = (digits) => '#' + digits;
 

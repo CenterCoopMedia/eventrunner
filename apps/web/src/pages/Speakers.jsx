@@ -1,5 +1,5 @@
 // Speakers page — the public directory, rendered from the `speakers_public`
-// projection (spec §4.3). Every field here is one the projection carries;
+// projection (ADR 0001, decision 8). Every field here is one the projection carries;
 // the canonical `speakers/{id}` record (email, uid, inviteToken, pipeline
 // status) is server-only and never reaches this bundle, and a speaker who
 // is not `approved` has no projection at all — which is why there is no

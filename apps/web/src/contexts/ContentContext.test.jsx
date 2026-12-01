@@ -1,4 +1,4 @@
-// ContentProvider runtime behavior (spec §2.4 path 3): snapshot-first
+// ContentProvider runtime behavior (ADR 0001, decision 4): snapshot-first
 // rendering, published-collection overlays via fake snapshot callbacks, the
 // draft read source for admin preview, and the block/page accessors.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -274,7 +274,7 @@ describe('ContentProvider', () => {
     );
     for (const [name, { readSource }] of subscriptions.entries()) {
       // speakers_public has no draft revision to preview — the canonical
-      // speaker record is not under the publish model (spec §4.3) — so its
+      // speaker record is not under the publish model (ADR 0001, decision 8) — so its
       // subscription is the same in either mode.
       expect(readSource).toBe(name === 'speakers_public' ? 'published' : 'draft');
     }

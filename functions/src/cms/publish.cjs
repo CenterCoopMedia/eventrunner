@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Publish endpoints for the two-revision model (spec §8.4 step 3,
+ * Publish endpoints for the two-revision model (ADR 0001, decision 4;
  * issue #12). Publish is a Firestore revision copy, not a deploy — no
  * repository_dispatch, no PAT, no workflow.
  *
@@ -431,7 +431,7 @@ function createUpdatePublishStatusHandler({ db, auth, getConfig, now = Date.now,
   };
 }
 
-/** Deployable exports (spec §1.3 cms/). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

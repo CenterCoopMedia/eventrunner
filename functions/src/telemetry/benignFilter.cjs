@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Benign-error filter for client-error telemetry (spec §9, issue #10:
+ * Benign-error filter for client-error telemetry (issue #10:
  * "the SafeLinks and stale-bundle patterns are deployment-independent").
  *
  * Three sources of noise that are not actionable bugs, in any deployment:

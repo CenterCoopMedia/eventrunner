@@ -830,7 +830,7 @@ function createDeleteAttendeeHandler({
   };
 }
 
-/** Deployable exports (spec §1.3 users/): updateAttendee, deleteAttendee. */
+/** Deployable exports: updateAttendee, deleteAttendee. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

@@ -23,7 +23,7 @@ import CallingPoints from './CallingPoints.jsx';
 
 /**
  * Resolve a session's `speakerIds` against the live `speakers_public`
- * projection `useContent().speakers` carries (spec §4.3, issue #22).
+ * projection `useContent().speakers` carries (ADR 0001, decision 8; issue #22).
  * Returns the ordered list of `{ id, displayName, slug }` the caller
  * renders as links to `/speakers/:slug` — an id with no matching document
  * (not yet approved, or removed since the session was saved) is silently

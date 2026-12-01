@@ -100,7 +100,7 @@ describe('focalPosition', () => {
   });
 
   it('centres an axis a live write left unusable', () => {
-    // cmsContent is unvalidated at read time (spec §2.4), so a string or a
+    // cmsContent is unvalidated at read time (ADR 0001, decision 4), so a string or a
     // NaN must not reach object-position.
     expect(focalPosition({ focalX: 'left', focalY: Number.NaN })).toBe('50% 50%');
   });

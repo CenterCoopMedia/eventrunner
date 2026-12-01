@@ -2,7 +2,7 @@
 
 /**
  * `ticketingWebhook` — the ONLY place a ticketing webhook is processed
- * (spec §3.3, "centralized dedup"). It does no ticket work at all: it
+ * (ADR 0001, decision 6; "centralized dedup"). It does no ticket work at all: it
  * verifies the delivery, claims it, enqueues the order, and answers. All
  * reading of the provider happens later, in sync.cjs's drain, because the
  * provider's own APIs are eventually consistent.
@@ -290,7 +290,7 @@ function createTicketingWebhookHandler({ db, provider, now = () => new Date(), l
   };
 }
 
-/** Deployable exports (spec §1.3): ticketingWebhook. */
+/** Deployable exports: ticketingWebhook. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

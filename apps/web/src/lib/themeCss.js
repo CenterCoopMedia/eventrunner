@@ -1,4 +1,4 @@
-// Runtime theme CSS builder (spec §7.2, design brief §3.3, §3.6, §4, §5.2).
+// Runtime theme CSS builder (ADR 0001, decision 10; design brief §3.3).
 //
 // config/theme arrives from Firestore carrying hex color strings as DATA.
 // This module converts them to the same space-separated RGB triples the
@@ -6,7 +6,7 @@
 // write a <style id="event-theme-runtime"> element that overrides the same
 // custom properties — and Tailwind's rgb(var(--…-rgb) / <alpha-value>)
 // utilities (tailwind.config.js) pick the change up live, opacity modifiers
-// included. No color literals appear in this source file (spec §7.6); every
+// included. No color literals appear in this source file (ADR 0001, decision 10); every
 // value is computed from incoming data.
 //
 // This is the ONE runtime builder (brief §3.6), and it leans on the ONE
@@ -89,7 +89,7 @@ const RULE_PROPS = {
   nameplate: '--rule-nameplate-rgb',
 };
 
-// Bundled font-set allowlist (spec §7.4). config/theme.fonts names a set id;
+// Bundled font-set allowlist (ADR 0001, decision 10). config/theme.fonts names a set id;
 // the stacks must match the @font-face families self-hosted in public/fonts
 // (declared in generated/theme.css — the runtime override only swaps which
 // family a role resolves to, it never introduces a remote font).
@@ -127,7 +127,7 @@ export const FONT_SETS = {
     "'Libre Franklin', 'Franklin Gothic', 'Helvetica Neue', Helvetica, Arial, sans-serif",
 };
 
-// config/theme.radius id → [--radius-base, --radius-large] (spec §7.2).
+// config/theme.radius id → [--radius-base, --radius-large] (ADR 0001, decision 10).
 export const RADIUS_SCALES = {
   sharp: ['0px', '2px'],
   small: ['2px', '4px'],

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Build-time content snapshot generator (spec §2.4 path 1, §8.6).
+ * Build-time content snapshot generator (ADR 0001, decision 4).
  *
  * Writes the seven `apps/web/src/generated/*` files the web app renders on
  * first paint, from one of two sources:
@@ -156,7 +156,7 @@ async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
     return snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
   };
   // Every PUBLISHABLE_COLLECTIONS live doc (functions/src/cms/blockTypes.cjs)
-  // carries `visible` — unpublish (spec §8.4 point 4) sets it false WITHOUT
+  // carries `visible` — unpublish sets it false WITHOUT
   // deleting the live doc, so reading the live collection unfiltered would
   // still ship an explicitly-unpublished doc into the public JS bundle. The
   // getSiteContent HTTP endpoint filters the same way
@@ -167,7 +167,7 @@ async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
     return snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
   };
   // Speakers come from `speakers_public`, NOT from the canonical
-  // `speakers` collection (spec §4.3). The canonical record carries
+  // `speakers` collection (ADR 0001, decision 8). The canonical record carries
   // `email`, `uid`, `inviteToken`, and the pipeline `status`; emitting it
   // would compile a client's speaker email addresses and live invite
   // tokens into a publicly served JavaScript bundle. The projection is the
@@ -244,7 +244,7 @@ async function main(argv) {
     // §8.6 is about — one `git add -A` from being committed. The
     // committed-directory check alone was a spelling test, not a guard.
     console.error(
-      `Refusing to write a real deployment inside the repository (${path.relative(ROOT, outDir) || '.'}) — spec §8.6.\n` +
+      `Refusing to write a real deployment inside the repository (${path.relative(ROOT, outDir) || '.'}) — ADR 0001, decision 4.\n` +
       'Point --out (or GENERATED_DIR) at a directory outside the checkout, e.g. "$RUNNER_TEMP/generated".',
     );
     return 2;

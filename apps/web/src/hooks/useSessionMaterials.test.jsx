@@ -1,7 +1,7 @@
 // useSessionMaterials — a session switch must not keep rendering the
 // PREVIOUS session's rows until the new session's first snapshot arrives
 // (issue #23 follow-up, same class of bug as the reactions hook fix). No
-// Firebase, no network (spec §8.1); mocks lib/materialsSource.js directly.
+// Firebase, no network; mocks lib/materialsSource.js directly.
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useSessionMaterials, useSessionMaterialsCount } from './useSessionMaterials.js';

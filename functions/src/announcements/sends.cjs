@@ -533,7 +533,7 @@ function createSendAnnouncementEmailHandler(deps) {
   };
 }
 
-/** Deployable exports (spec §1.3). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

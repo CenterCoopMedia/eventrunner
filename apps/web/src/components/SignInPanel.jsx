@@ -1,5 +1,5 @@
 // The signed-out sign-in form, shared by /signin and the speaker
-// invite-acceptance page (issue #11, issue #21; spec §9 "Google + OTP only").
+// invite-acceptance page (issue #11, issue #21).
 //
 // Extracted from Login.jsx rather than reimplemented: §9 rewrites
 // SpeakerAccept's email path onto OTP, and two copies of a request-code /

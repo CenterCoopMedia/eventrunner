@@ -2,8 +2,8 @@
 
 /**
  * The registration prompt a brand-new account gets, decided entirely by the
- * configured ticketing provider (spec §3.5, §9 "New-signup registration
- * email"; issue #33).
+ * configured ticketing provider (ADR 0001, decision 6;
+ * issue #33).
  *
  * This module — not `users/lifecycle.cjs` — owns the send. §9's porting-map
  * row is explicit: the unconditional "buy on Eventbrite" mail
@@ -112,7 +112,7 @@ function buildContext({ uid, userDoc, hasClaimedTicket: claimed, trigger }) {
 }
 
 /**
- * The one entry point: decide whether to send, and send it (spec §3.5).
+ * The one entry point: decide whether to send, and send it (ADR 0001, decision 6).
  *
  * @param {{ db: object, provider: object, sendEmail: Function,
  *           getConfig: () => Promise<object>, uid: string,
@@ -241,7 +241,7 @@ function createOnUserRegistrationPromptCreated({ db, provider, sendEmail, getCon
   };
 }
 
-/** Deployable exports (spec §1.3 ticketing/): onUserRegistrationPromptCreated. */
+/** Deployable exports: onUserRegistrationPromptCreated. */
 function buildHandlers() {
   const { onDocumentCreated } = require('firebase-functions/v2/firestore');
   const { defineSecret } = require('firebase-functions/params');

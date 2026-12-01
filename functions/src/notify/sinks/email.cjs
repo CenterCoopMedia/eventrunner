@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Operator-notification email sink (spec §3.2): renders an operator
+ * Operator-notification email sink (ADR 0001, decision 6): renders an operator
  * notification in the Event Runner frame, with the same plain-text body as
  * before, and sends it through the injected email core to `config/providers.notifier.operatorEmail`. The fallback sink when
  * no webhook is configured — the only sink a client-operated deployment
@@ -13,7 +13,7 @@ const { renderOperatorMail, escapeHtml } = require('shared/operatorAlert');
 
 /**
  * @param {{ sendEmail: (message: object) => Promise<object> }} deps
- *   sendEmail is the email core's send() (spec §3.1) — it owns retry,
+ *   sendEmail is the email core's send() (ADR 0001, decision 7) — it owns retry,
  *   from-resolution, and the sent_emails audit row.
  */
 function createEmailSink({ sendEmail }) {

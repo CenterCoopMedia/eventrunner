@@ -1,6 +1,6 @@
 // SchedulePage — grouping/sorting, event-timezone rendering, feature gate,
 // keyboard day switching (issue #16 first slice). Fixture providers only:
-// no Firebase, no network (spec §8.1 credential-free CI). The fixture event
+// no Firebase, no network (credential-free CI). The fixture event
 // is fictional and distinct from the committed snapshot so nothing here
 // accidentally passes by matching demo copy.
 import { afterEach, describe, expect, it, vi } from 'vitest';

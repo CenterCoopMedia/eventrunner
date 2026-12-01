@@ -3,7 +3,7 @@
 const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
- * Feedback inbox (spec §9 "Feedback inbox", issue #28): a public bug/feedback
+ * Feedback inbox (issue #28): a public bug/feedback
  * submission endpoint, hardened the same way telemetry/clientErrors.cjs
  * hardens its own unauthenticated write path, plus the admin review actions.
  * Kept in admin/ rather than a public/ module because the review-side
@@ -13,14 +13,14 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
  *
  *   submitFeedback       POST { message, email?, category?, honeypot,
  *                         startedAt, submissionKey?, screenshots? } — unauthenticated.
- *                         Writes `feedback` (renamed from `bug_reports`,
- *                         spec §4.1) and, with an email, sends an
+ *                         Writes `feedback` (renamed from `bug_reports`)
+ *                         and, with an email, sends an
  *                         onceKey-gated confirmation.
  *   updateFeedbackStatus POST { id, status } — admin-gated. Marks a row
  *                         reviewed or archived. Audit-logged.
  *
  * Hardening on submitFeedback, same four layers as clientErrors.cjs and
- * ported as-is from the reference implementation (spec §9):
+ * ported as-is from the reference implementation:
  *   1. Size caps — every field truncated/rejected before further use.
  *   2. Honeypot — a hidden field real users never fill; a submission that
  *      does is silently accepted-looking but never written or emailed.
@@ -391,7 +391,7 @@ function createUpdateFeedbackStatusHandler({ db, auth, getConfig, now = Date.now
   };
 }
 
-/** Deployable exports (spec §1.3): submitFeedback, updateFeedbackStatus. */
+/** Deployable exports: submitFeedback, updateFeedbackStatus. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

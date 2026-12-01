@@ -1,5 +1,5 @@
 // Badge display helpers shared by every page that renders a stored badge
-// list (spec §4.5): the public profile page, the attendee directory, and
+// list: the public profile page, the attendee directory, and
 // ProfileSidebar's own-profile summary.
 //
 // Two rules apply everywhere a stored `badges` array is rendered:

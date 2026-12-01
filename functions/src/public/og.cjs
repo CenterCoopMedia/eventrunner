@@ -10,8 +10,8 @@ const { joinEventPath } = require('shared/config/publicPath');
  * `index.html`, substitute the head tags, serve it — and one per-container
  * template cache, so the deploy ordering note below governs both.
  *
- * updatesMeta — SSR OG-tag function for individual update posts (spec §9
- * "Updates + SSR OG", issue #27). Config-driven port of the reference
+ * updatesMeta — SSR OG-tag function for individual update posts (issue #27).
+ * Config-driven port of the reference
  * implementation's `updatesMeta`.
  *
  * Social crawlers (Facebook/Slack/Twitter-Bluesky link unfurlers, etc.) do
@@ -1068,7 +1068,7 @@ function createRouteMetaHandler({
   };
 }
 
-/** Deployable exports: updatesMeta and routeMeta (public GET, spec §9). */
+/** Deployable exports: updatesMeta and routeMeta (public GET). */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

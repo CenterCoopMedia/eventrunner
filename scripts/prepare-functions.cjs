@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Pack packages/shared into functions/vendor/shared.tgz (spec §1.1) and
+ * Pack packages/shared into functions/vendor/shared.tgz (ADR 0001, decision 3) and
  * into console/functions/vendor/shared.tgz (ADR 0007: the
  * console runs the same answer rules as init-event.cjs).
  *

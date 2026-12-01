@@ -1,4 +1,4 @@
-// Tailwind maps utilities onto the design tokens (spec §7.2, design brief
+// Tailwind maps utilities onto the design tokens (ADR 0001, decision 10; design brief
 // §3.6 and §3.7):
 //   design/tokens/*.json → scripts/lib/tokens.cjs
 //                        → generated theme.css custom properties
@@ -6,7 +6,7 @@
 //                        → data-mode on <html> picks the mode block
 //                        → these utilities.
 //
-// No hex here, ever (spec §7.6). The rgb(var(--…-rgb) / <alpha-value>) form
+// No hex here, ever (ADR 0001, decision 10). The rgb(var(--…-rgb) / <alpha-value>) form
 // is what keeps opacity modifiers like bg-brand-primary/10 working.
 //
 // Everything below EXTENDS the Tailwind defaults rather than replacing them.
@@ -62,7 +62,7 @@ export default {
         'brand-surface-alt': 'rgb(var(--brand-surface-alt-rgb) / <alpha-value>)',
         'brand-ink': 'rgb(var(--brand-ink-rgb) / <alpha-value>)',
         'brand-ink-muted': 'rgb(var(--brand-ink-muted-rgb) / <alpha-value>)',
-        // Semantic tokens (spec §7.2) — role names, never appearance names.
+        // Semantic tokens (ADR 0001, decision 10) — role names, never appearance names.
         success: 'rgb(var(--semantic-success-rgb) / <alpha-value>)',
         warning: 'rgb(var(--semantic-warning-rgb) / <alpha-value>)',
         danger: 'rgb(var(--semantic-danger-rgb) / <alpha-value>)',

@@ -1111,7 +1111,7 @@ test('resolveTarget routes cmsPages/cmsUpdates to their validated writers (never
   assert.deepEqual(internals.GENERIC_COLLECTIONS, ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline']);
 });
 
-// --- speakerIds referential integrity (spec §4.3 seam #1) -------------------
+// --- speakerIds referential integrity (ADR 0001, decision 8) -------------------
 
 const SPEAKERS = {
   'speakers/s1': { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', status: 'approved' },

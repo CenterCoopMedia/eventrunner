@@ -1,5 +1,5 @@
 // Attendee directory: the feature gate, the two query shapes, and the
-// fail-soft states (issue #17, spec §3.4).
+// fail-soft states (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent } from '@testing-library/react';
 import { act, render, screen, within } from '@testing-library/react';

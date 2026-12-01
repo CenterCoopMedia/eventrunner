@@ -1,5 +1,5 @@
-// One speaker's public page — /speakers/:slug (spec §4.3, §9 "Public
-// speaker pages", issue #22).
+// One speaker's public page — /speakers/:slug (ADR 0001, decision 8;
+// issue #22).
 //
 // Reads the SAME `useContent().speakers` array the directory (Speakers.jsx)
 // already subscribes to: it is the live `speakers_public` projection, and a
@@ -8,8 +8,8 @@
 // 404 identically, the same non-oracle rule AttendeeProfile.jsx follows for
 // a private profile.
 //
-// Their sessions are a QUERY, not a stored list (spec §4.3: "speaker→session
-// is a query"): `scheduleData.filter(s => s.speakerIds.includes(speaker.id))`
+// Their sessions are a QUERY, not a stored list (ADR 0001, decision 8:
+// sessions hold speaker ids): `scheduleData.filter(s => s.speakerIds.includes(speaker.id))`
 // over the same live, already-visibility-filtered schedule Schedule.jsx
 // renders from.
 //

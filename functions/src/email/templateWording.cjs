@@ -4,7 +4,7 @@ const { confirmationVersion, requireConfirmation } = require('../core/confirmati
 
 /**
  * Staff editing of one template's saved wording: the
- * `email_templates/{id}` override (spec §6.1). Read, save, reset and
+ * `email_templates/{id}` override (ADR 0001, decision 9). Read, save, reset and
  * render, for any shipped template id. The tokens a template declares and
  * the tokens it requires stay fixed in code; only subject, html and text
  * are saved for raw templates. Speaker field editors save their plain fields;

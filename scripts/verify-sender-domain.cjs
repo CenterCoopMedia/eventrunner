@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Sender-domain verification (spec §5.1 step 7, §5.6 item 4; issue #9).
+ * Sender-domain verification (ADR 0001, decision 2; issue #9).
  *
  * Wraps the configured EmailProvider's `verifySenderDomain()` as an
  * operator command, because that check is an onboarding checklist item,
@@ -283,7 +283,7 @@ async function run({ args, env = process.env, deps = {} }) {
   if (!status.verified) {
     console.log('\nNot verified yet. To fix:\n');
     console.log(remediation(status));
-    console.log('\nUntil this passes, emailed sign-in codes are unreliable (spec §5.6 item 4).');
+    console.log('\nUntil this passes, emailed sign-in codes are unreliable.');
     // A definitive failure on the domain this deployment actually sends
     // from invalidates any previously recorded pass. Leaving the old
     // `domainVerified: true` standing would let --check report a launch

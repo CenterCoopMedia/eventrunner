@@ -4,7 +4,7 @@ name: Deploy
 # names the client and whether the run is a bootstrap. A push keeps its usual title.
 run-name: ${{ inputs.client && format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') || github.event.head_commit.message }}
 
-# Caller workflow (spec §8.1). `${{ inputs.client }}` is populated only on
+# Caller workflow. `${{ inputs.client }}` is populated only on
 # workflow_dispatch — a push-triggered run would evaluate it to the empty
 # string and silently bind no environment, so `resolve` is the one place
 # that decides, per trigger shape, which client environments to fan out to

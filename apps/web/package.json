@@ -2,7 +2,7 @@
   "name": "web",
   "private": true,
   "version": "0.1.0",
-  "description": "Vite frontend. First paint renders from the committed synthetic snapshot in src/generated; runtime providers overlay Firestore config and published CMS content (spec §2.4).",
+  "description": "Vite frontend. First paint renders from the committed synthetic snapshot in src/generated; runtime providers overlay Firestore config and published CMS content (ADR 0001, decision 4).",
   "type": "module",
   "scripts": {
     "dev": "vite",

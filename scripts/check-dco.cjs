@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * DCO sign-off check (spec §1.5; CONTRIBUTING.md "Sign your commits").
+ * DCO sign-off check (CONTRIBUTING.md "Sign your commits").
  *
  * Verifies every commit added by a pull request carries a `Signed-off-by:`
  * trailer — the mechanical half of the Developer Certificate of Origin;
@@ -11,8 +11,8 @@
  * Deliberately a plain script, not a marketplace action:
  *   - zero secrets — reads only the checked-out git history, so a fork PR
  *     (no repo secrets, no write token) runs it exactly the same as a
- *     same-repo PR (spec §8.1's "every job must be runnable from a fork
- *     PR", extended here to the DCO job);
+ *     same-repo PR (every job must be runnable from a fork
+ *     PR, extended here to the DCO job);
  *   - no third-party action pinned by a mutable tag or an unverifiable SHA
  *     entering the trust boundary of a workflow that runs on every PR;
  *   - the check is six lines of git plumbing — a dependency buys nothing

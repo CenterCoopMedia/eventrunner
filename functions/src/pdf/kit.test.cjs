@@ -16,7 +16,7 @@ const {
   wrapText,
 } = kit;
 
-// Test files are not on the spec §7.6 hex-literal allowlist, so fixture
+// Test files are not on the hex-literal allowlist, so fixture
 // colors are built as data (see schedule/pdf.test.cjs).
 const hex = (digits) => `#${digits}`;
 

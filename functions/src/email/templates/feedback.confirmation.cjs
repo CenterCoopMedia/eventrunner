@@ -2,7 +2,7 @@
 
 /**
  * feedback.confirmation — sent to the submitter of a public feedback/bug
- * report when they gave an email address (spec §9 "Feedback inbox", issue
+ * report when they gave an email address (issue
  * #28). No submitted-message token: the confirmation is a plain
  * acknowledgement, not a copy of arbitrary attendee-authored text, so there
  * is nothing here for a template override to leak or mis-render.

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * PII redaction for client-error telemetry (spec §9, issue #10).
+ * PII redaction for client-error telemetry (issue #10).
  *
  * Client error reports carry free text an attacker or an honest bug can
  * fill with anything — a stack frame that happens to include a query

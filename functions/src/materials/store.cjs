@@ -5,7 +5,7 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
 const { randomUUID } = require('node:crypto');
 
 /**
- * Session materials — canonical CRUD (spec §4.4, issue #23).
+ * Session materials — canonical CRUD (issue #23).
  *
  * Two collections, not four: `session_materials/{id}` is the server-only
  * canonical record (every field, including the link URL, lives here —
@@ -18,7 +18,7 @@ const { randomUUID } = require('node:crypto');
  * because there is no second document to drift.
  *
  * `session-materials/{sessionId}/{allPaths}` Storage writes stay closed to
- * every client (spec §8.5). `uploadSessionMaterialBytes` therefore accepts
+ * every client (ADR 0001, decision 5). `uploadSessionMaterialBytes` therefore accepts
  * the speaker's bounded base64 payload, writes it through the Admin SDK to
  * a server-derived path, and registers that path through the same
  * `uploadSessionMaterial` primitive operator tooling already uses. A link
@@ -238,8 +238,8 @@ async function addSessionMaterialLink({ db, sessionId, url, label, actor, now = 
  * Register metadata for a file material whose bytes already exist at
  * `storagePath` (this function verifies but never writes the Storage
  * object). These objects stay operator-managed when the material is
- * deleted. File material filenames are NOT scrubbed
- * (spec §4.4): a URL-shaped filename like `slides.pdf` is a display label,
+ * deleted. File material filenames are NOT scrubbed:
+ * a URL-shaped filename like `slides.pdf` is a display label,
  * not a secret, because the bytes are always signed-URL gated.
  *
  * @param {{ db: object, bucket: object, sessionId: string, storagePath: string, filename: string,
@@ -610,7 +610,7 @@ function sendStoreError(res, err, log) {
 /**
  * Deployable exports: addSessionMaterialLink, uploadSessionMaterial,
  * updateSessionMaterial, deleteSessionMaterial. firebase-functions and
- * firebase-admin required lazily HERE ONLY (house rule, spec §1.3).
+ * firebase-admin required lazily HERE ONLY (house rule).
  */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');

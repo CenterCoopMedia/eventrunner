@@ -753,7 +753,7 @@ test('a parent that changes neither day nor line keeps its children', async () =
   );
 });
 
-// --- the publish set (spec §8.4 step 3) -------------------------------------
+// --- the publish set (ADR 0001, decision 4) -------------------------------------
 
 test('a child in the publish set needs its parent live or published with it', async () => {
   const db = makeFakeDb({

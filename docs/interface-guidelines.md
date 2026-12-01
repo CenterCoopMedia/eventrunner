@@ -4,7 +4,7 @@ Foundational rules for every `apps/web` surface — attendee pages, admin panel,
 
 ## How this connects to the rest of the repo
 
-- **Colors are theme tokens, never literals.** The ESLint hex sweep (spec §7.6) enforces the mechanical half; this document covers the design half. Every color you use must be a custom property from `config/theme` (spec §7) with a role-based name.
+- **Colors are theme tokens, never literals.** The ESLint hex sweep (ADR 0001, decision 10) enforces the mechanical half; this document covers the design half. Every color you use must be a custom property from `config/theme` with a role-based name.
 - **Tokens come from `design/tokens/`.** The design system's three tiers, the motif layer, and every scale live in JSON there (design brief §3.5). `scripts/lib/tokens.cjs` turns that JSON into the custom properties `apps/web/src/generated/theme.css` carries, and `tailwind.config.js` maps the utilities onto them. Change a token by editing the JSON and regenerating. Never hand-edit the generated stylesheet.
 - **Accessibility is a merge requirement, not a nicety.** CONTRIBUTING already requires a keyboard path and visible focus for UI changes; the Accessibility section below is the working checklist behind that line.
 - **Event-neutrality applies to design too.** No hardcoded brand color, font stack "for this event," or copy that assumes one venue or city. If a design decision varies per client, it belongs in `config/theme` or CMS content.
@@ -228,7 +228,7 @@ direction above applies, including the guarded 1px console press.
 
 ## Typography
 
-- Ship only `.woff2` — never TTF or OTF on the web. Fonts are self-hosted in `apps/web/public/fonts/` (spec §7.4).
+- Ship only `.woff2` — never TTF or OTF on the web. Fonts are self-hosted in `apps/web/public/fonts/` (ADR 0001, decision 10).
 - **Declare every bundled set; download only what renders.** The design brief's "a deployed site loads only the faces its active preset and its picked options use" is a statement about downloads, and a downloaded face is not a declared one. An `@font-face` block is lazy by specification: The browser fetches the file only once a rendered element resolves to that family, so declaring a family nothing renders costs the CSS bytes of the block and not one request. `scripts/lib/tokens.cjs` therefore declares the whole of `FONT_SETS` plus the two fixed admin faces. It has to, because the type map is live: `config/theme` arrives over `onSnapshot`, a picked heading-face option remaps `--font-heading`, `config/theme.fonts` may name any bundled set outright, and the admin's page preview renders a candidate document in a frame. All four go through `buildRuntimeThemeCss`, which writes a `--font-*` stack — and a stack naming a family with no `@font-face` block renders the fallback. Declaring only the build-time preset's faces meant every one of those switches silently degraded to a system serif.
 - Set type from the eight-step fluid scale: `text-nameplate`, `text-h1`, `text-h2`, `text-h3`, `text-lead`, `text-body`, `text-caption`, `text-folio` (design brief §3.7). Each step carries its own line height and tracking. Never pick a default Tailwind size instead.
 - Public text fields and selects, including the demo's site-style selector, use `text-body` with its 1rem floor. Keep native zoom available.
@@ -238,7 +238,7 @@ direction above applies, including the guarded 1px console press.
 - `text-wrap: balance` on headings, `text-wrap: pretty` on descriptions, neither on long-form. Reach for the `text-balance` and `text-pretty` utilities, never an inline `style` — a class is what the scanner, the reviewer, and a preset can all see.
 - `overflow-wrap: break-word` wherever long words, links, or IDs might overflow; `white-space: nowrap` for labels and badges.
 - Set `-webkit-font-smoothing: antialiased` and `-moz-osx-font-smoothing: grayscale` once, on the root.
-- Store copy in natural case; control presentation with `text-transform`. (This matches the email rule in spec §6 — content and presentation stay separate.)
+- Store copy in natural case; control presentation with `text-transform`. (Email templates follow the same rule: content and presentation stay separate.)
 - Smart punctuation: Curly quotes, en dashes for ranges, em dashes for asides, the single ellipsis character.
 - `text-underline-position: from-font` with `text-decoration-skip-ink: auto`.
 - The full text of truncated content must be reachable by touch and keyboard through an expanded view or a link to the record. A tooltip may repeat the text, but must not be the only route to it.
@@ -248,7 +248,7 @@ direction above applies, including the guarded 1px console press.
 ## Colors
 
 - Every palette step must earn its place — no unused steps.
-- Use semantic tokens (`--color-text-secondary`), never primitives (`blue-500`). This is the same rule the hex sweep enforces in code: Colors resolve through `config/theme` custom properties (spec §7.2).
+- Use semantic tokens (`--color-text-secondary`), never primitives (`blue-500`). This is the same rule the hex sweep enforces in code: Colors resolve through `config/theme` custom properties (ADR 0001, decision 10).
 - Name tokens by role, never by appearance or first use. Reserve `accent` for the brand color so `primary` doesn't mean both brand and body text.
 - **A client sets one color, and the supporting colors are derived from it**: The darker and lighter steps, the three rule weights and the control boundary (ink mixed into the ground at fixed shares), and the whole dark palette (authored from the light one, never inverted). Semantic colors come from the site style and are not part of the brand decision — a client's color does not get to redefine what "warning" means. A raw per-mode override is an EXCEPTIONAL control for a brand guide that names an exact value: Every use takes one token out of the derivation permanently, so it stops moving when the brand color moves. There is no second brand field: `adminAccent` is gone, and the admin's marker takes this same resolved colour rather than one of its own.
 - Don't borrow a token from another role; when a role changes color, mint a new token.
@@ -262,7 +262,7 @@ direction above applies, including the guarded 1px console press.
 - Use the rule tokens for rules: `--rule-hairline-*`, `--rule-strong-*`, `--rule-nameplate-*` (design brief §3.7). A rule never borrows an ink step and never carries brand color.
 - A form control's boundary (`input`, `select`, `textarea`) uses `--color-border-control`, never `--rule-hairline`. WCAG 1.4.11 needs 3:1 against the ground it renders on; a rule is tuned for low-contrast structure and falls well short of that bar.
 - Under `prefers-contrast: more`, public secondary ink, rules and control boundaries gain contrast through the same five existing tokens. Secondary text targets 7:1 and control boundaries target 4.5:1 on both public grounds. Hairline, strong and nameplate rules retain their order. The seven designed palettes already exceed 7:1 for primary body ink, which stays unchanged. Advanced grounds feed the derivation; an impossible pair keeps the better ink. The browser preference changes rendered values only. The admin, semantic state colours and print retain their current palettes.
-- One theme mechanism, used consistently. This repo's choice: The `config/theme`-driven custom-property chain (spec §7.2) — not ad-hoc `.dark` classes per component.
+- One theme mechanism, used consistently. This repo's choice: The `config/theme`-driven custom-property chain (ADR 0001, decision 10) — not ad-hoc `.dark` classes per component.
 - Define gradient interpolation: `in oklab` for even brightness, `in oklch` for vivid midtones.
 
 ## The admin surface

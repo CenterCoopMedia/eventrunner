@@ -2,7 +2,7 @@
 
 /**
  * Token verification and the admin gate for onRequest handlers
- * (spec §1.3 core/, §8.4).
+ * (ADR 0001, decision 4).
  *
  * Admin identity is the server-only `config/bootstrap` document — never a
  * client-writable doc and never a custom claim, so revoking an admin is a
@@ -367,7 +367,7 @@ async function requireAdmin({ auth, db, getConfig, now = Date.now }, req, { tier
 }
 
 /**
- * Attendee-access gate for endpoints spec §3.4 calls out by name (bookmarks
+ * Attendee-access gate for named endpoints (bookmarks
  * today; materials/reactions land on the same helper as they're built) —
  * "the predicate is not an authorization boundary, the rules are", but a
  * server handler still needs SOME check before it writes, and every such

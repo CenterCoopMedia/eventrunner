@@ -4,7 +4,7 @@
  * Shared PDF helpers for pdf-lib documents (issue #209).
  *
  * These helpers were written for the schedule PDF (`schedule/pdf.cjs`,
- * spec §9) and moved here unchanged so the invoice PDF can use them too.
+ * issue #27) and moved here unchanged so the invoice PDF can use them too.
  * They do not know about sessions, days or invoices:
  *
  *   - `hexToRgb01` and `resolveThemeColors` turn `config/theme.colors` into
@@ -25,7 +25,7 @@
 const { configuredThemeColor } = require('shared/theme');
 
 const DEFAULT_COLORS = Object.freeze({
-  // Fallback palette (spec §7.6 allowlist path) — used only for the fields
+  // Fallback palette (ADR 0001, decision 10) — used only for the fields
   // a configured `config/theme.colors` doc omits. A fully-configured theme
   // never reaches these.
   primary: '#1F2933',
@@ -103,7 +103,7 @@ function resolveBranding(event) {
 }
 
 /**
- * `fitText` binary search (spec §9, ported as-is): the largest integer font
+ * `fitText` binary search (ported as-is): the largest integer font
  * size in `[minSize, maxSize]` whose rendered width (per `measure`) is
  * still `<= maxWidth`. Falls back to `minSize` when even the smallest size
  * overflows — callers accept the overflow rather than lose the size floor

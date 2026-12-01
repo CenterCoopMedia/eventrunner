@@ -152,7 +152,7 @@ function demoHeadMetadata(html, { event, theme }, publicUrl) {
  * the demo never reaches the network with them: the Firestore client is taken
  * offline at startup and sign-in is disabled. They exist so this script needs
  * no credentials and no .env — same rationale as the dummy values CI passes
- * for the credential-free build (spec §8.1). The project id is the demo
+ * for the credential-free build. The project id is the demo
  * project name the repo already uses everywhere else.
  */
 const DEMO_FIREBASE_ENV = Object.freeze({

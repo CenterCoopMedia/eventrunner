@@ -3,8 +3,7 @@
 const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
 /**
- * Ticketing → registration orchestration (spec §1.3 `registration.cjs`,
- * §3.3 step 4, §3.4).
+ * Ticketing → registration orchestration (ADR 0001, decision 6).
  *
  * Two entry points, one claim path:
  *   • `ticketingVerifyOrder` — the attendee's self-service claim ("I have
@@ -456,7 +455,7 @@ function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => ne
   };
 }
 
-/** Deployable exports (spec §1.3): ticketingVerifyOrder, createUserFromTicket. */
+/** Deployable exports: ticketingVerifyOrder, createUserFromTicket. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Post-deploy smoke test (spec §8.1 `smoke` job, issue #19).
+ * Post-deploy smoke test (the deploy `smoke` job, issue #19).
  *
  * Waits up to 90 seconds for every reviewed function's OPTIONS preflight to
  * return a non-5xx status, then checks each function and the public site once.
@@ -10,7 +10,7 @@
  * domain. Browser handlers answer
  * OPTIONS with 204; POST-only webhooks reject it with 405. Also GETs the
  * deployed site's public URL. Fails loudly (no
- * `continue-on-error` anywhere per spec §8.1) so a bad deploy is caught
+ * `continue-on-error` anywhere) so a bad deploy is caught
  * before an operator finds out from a client.
  *
  * Usage:

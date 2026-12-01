@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Maintenance sweep (spec §8.4).
+ * Maintenance sweep (ADR 0001, decision 4).
  *
  * §8.4 ports one specific lesson from the workflow this platform replaces:
  * the old publish flow reconciled `cmsPublishQueue` from three separate
@@ -353,7 +353,7 @@ async function sweepExpiredWebVitals({
 }
 
 /**
- * Deployable exports (spec §1.3). Follows cleanupExpiredAuthChallenges's
+ * Deployable exports. Follows cleanupExpiredAuthChallenges's
  * conventions (auth/otp.cjs): onSchedule, region from EVENT_FIREBASE_REGION,
  * and every dependency required inside the callback so deploy analysis
  * never touches firebase-admin.

@@ -1,4 +1,4 @@
-// Attendee profile + directory Firestore access (spec §3.4, issue #17).
+// Attendee profile + directory Firestore access (issue #17).
 //
 // The one seam between the profile UI and Firebase: ProfileProvider and the
 // directory pages import this module, tests mock it, and no page holds a

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * users → users_public projection (spec §4.1, §4.5, issue #17).
+ * users → users_public projection (issue #17).
  *
  * `syncUserPublic` is a Firestore onWrite trigger over `users/{uid}`. It
  * maintains `users_public/{uid}`, the only attendee document any client
@@ -254,7 +254,7 @@ function stripStamps(data) {
   return rest;
 }
 
-/** Deployable exports (spec §1.3 users/): syncUserPublic and badge refresh. */
+/** Deployable exports: syncUserPublic and badge refresh. */
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

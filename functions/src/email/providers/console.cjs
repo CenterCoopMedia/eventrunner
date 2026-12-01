@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * Console adapter (spec §3.1): writes the rendered message to console.log
+ * Console adapter (ADR 0001, decision 6): writes the rendered message to console.log
  * and reports success. Default under the emulator; the factory REFUSES to
  * load in production unless explicitly selected, so a misconfigured
  * deployment cannot silently swallow client mail.
  *
  * No verifyDeliveryWebhook — with this adapter active the delivery-ingest
- * endpoint refuses every request (spec §3.1).
+ * endpoint refuses every request (ADR 0001, decision 6).
  */
 
 const crypto = require('node:crypto');

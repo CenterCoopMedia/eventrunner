@@ -1,4 +1,4 @@
-// Public feedback submission (issue #28, spec §9 "Feedback inbox") — the
+// Public feedback submission (issue #28) — the
 // browser side of submitFeedback. Unauthenticated by design (spec: any
 // visitor can report a bug or leave feedback), so this never throws: a
 // network failure or a non-2xx response comes back as `{ ok: false, error }`

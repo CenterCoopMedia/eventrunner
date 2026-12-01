@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Event lifecycle clock (spec §2.5).
+ * Event lifecycle clock.
  *
  * Replaces the reference implementation's hardcoded end-date boolean with a
  * pure, total function of (config, now). Two phases are editorial rather
@@ -72,7 +72,7 @@ function validDays(eventConfig) {
 /**
  * Compute the event's lifecycle phase from config and an instant.
  *
- * Implements the spec §2.5 evaluation table verbatim, first match wins:
+ * Evaluation table, first match wins:
  * archived, draft, ended, in_progress, registration_open,
  * registration_closed, announced (fallback).
  *

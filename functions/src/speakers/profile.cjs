@@ -4,7 +4,7 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
 
 /**
  * Admin CRUD over the canonical `speakers/{speakerId}` store
- * (spec §4.3, issue #20).
+ * (ADR 0001, decision 8; issue #20).
  *
  *   createSpeaker  admin POST — a new canonical record; 409 if the id or
  *                  the slug is taken
@@ -468,8 +468,8 @@ async function applyUpdateSpeaker({
 }
 
 /**
- * The self-service view of a speaker's OWN record (spec §4.3, §9 "Speaker
- * profile wizard", issue #22). Deliberately narrower than PUBLIC_SPEAKER_FIELDS
+ * The self-service view of a speaker's OWN record (ADR 0001, decision 8;
+ * issue #22). Deliberately narrower than PUBLIC_SPEAKER_FIELDS
  * PLUS PUBLIC_SPEAKER_FIELDS: it adds `status` (so the wizard can say "an
  * organizer is reviewing this" versus "this is live"), but never `email`,
  * `inviteToken`, or `approvedAt` — the module doc's "NOT anonymously or
@@ -600,7 +600,7 @@ async function applyGetOwnSpeakerProfile({ db, speakerId, uid, isAdmin }) {
 
 /**
  * Self-service edit of the caller's OWN canonical speaker record — the
- * server half of the profile wizard (spec §4.3, §9, issue #22). Same
+ * server half of the profile wizard (ADR 0001, decision 8; issue #22). Same
  * transaction shape as applyUpdateSpeaker, but:
  *
  *   - the editable surface is SELF_EDITABLE_SPEAKER_FIELDS, enforced by
@@ -618,7 +618,7 @@ async function applyGetOwnSpeakerProfile({ db, speakerId, uid, isAdmin }) {
  *     otherwise a self-service save could point the public page at a
  *     DIFFERENT speaker's photo.
  *
- * STAGED EDITS (issue #22 review finding P1-1, spec §4.3). Once a speaker
+ * STAGED EDITS (ADR 0001, decision 8; issue #22 review finding P1-1). Once a speaker
  * is `approved`, onSpeakerWritten republishes `speakers_public` on every
  * write to the canonical doc — so a self-service save that landed straight
  * on the live fields would go public immediately, bypassing the review the
@@ -1042,7 +1042,7 @@ function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = 
   };
 }
 
-/** Deployable exports (spec §1.3 speakers/). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

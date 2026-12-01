@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the Playwright e2e suite against the full Firebase emulator suite
-# (spec §8.1, issue #38). Wraps `firebase emulators:exec` the same way
+# (issue #38). Wraps `firebase emulators:exec` the same way
 # `test:rules` does, plus points the console email provider at a captured-mail
 # file — that file is the suite's "inbox" (see e2e/helpers.mjs), holding one
 # JSON line per sent message so the OTP/invite journeys can read codes and

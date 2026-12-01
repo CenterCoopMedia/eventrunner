@@ -1,5 +1,5 @@
 vi.mock('../lib/firebaseSettings.js', async (importOriginal) => ({ ...await importOriginal(), storageBucketName: 'demo.appspot.com', storageDownloadOrigin: 'https://firebasestorage.example' }));
-// Pages tests (spec §5.2, issue #52): Home renders its cmsPages sections
+// Pages tests (issue #52): Home renders its cmsPages sections
 // through the block registry, generic pages render at their own root-level
 // `path` via the catch-all route, and unknown paths get the same designed
 // 404 used everywhere else on the site.
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, act, fireEvent, within, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router';
 
-// Credential-free (spec §8.1): stub the provider seams so no Firebase env or
+// Credential-free: stub the provider seams so no Firebase env or
 // network is needed — same approach as App.test.jsx. contentSource's
 // subscription callback is captured so a couple of tests can push a fake
 // cmsPages overlay (a stale /p/... doc, a doc under a reserved prefix) that
@@ -318,7 +318,7 @@ describe('ContentPage (catch-all route)', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the unreviewed-template notice on the seeded legal pages (spec §5.5)', async () => {
+  it('shows the unreviewed-template notice on the seeded legal pages', async () => {
     // config/event.legal.reviewRequired is true on every fresh deployment,
     // and the public notice is one of the two places §5.1.1 puts the
     // enforcement an operator cannot miss.
@@ -335,7 +335,7 @@ describe('ContentPage (catch-all route)', () => {
 
   it('a system route wins over the catch-all even though both could match', async () => {
     renderAt('/schedule');
-    // Schedule is a dedicated route (spec §2.4), not routed through
+    // Schedule is a dedicated route (ADR 0001, decision 4), not routed through
     // ContentPage — its own page renders, not a 404 and not the generic
     // content article wrapper.
     //

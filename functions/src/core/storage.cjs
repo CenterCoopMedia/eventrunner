@@ -1,14 +1,14 @@
 'use strict';
 
 /**
- * Lazy firebase-admin Storage bucket handle (spec §1.3 core/, §8.5).
+ * Lazy firebase-admin Storage bucket handle (ADR 0001, decision 5).
  *
  * The Storage counterpart of core/firestore.cjs: the only module in
  * functions/ that imports firebase-admin for bucket access. Every media
  * module takes an injected `bucket` so its tests drive a fake and never
  * need an emulator.
  *
- * The bucket name comes from EVENT_STORAGE_BUCKET (Tier A, spec §2.1), the
+ * The bucket name comes from EVENT_STORAGE_BUCKET (ADR 0001, decision 2; Tier A), the
  * same variable scripts/lib/firebase-init.cjs resolves, so the functions
  * runtime and the init script write to the same bucket by construction.
  * Falling back to the app's default bucket would be worse than throwing:

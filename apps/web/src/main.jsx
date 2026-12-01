@@ -4,7 +4,7 @@ import { useLocation } from 'react-router';
 import AppRoot from './AppRoot.jsx';
 import EventRouter, { canonicalizeEventHome } from './EventRouter.jsx';
 import { IS_DEMO } from './lib/demoMode.js';
-// Theme tokens first (the @generated alias honors GENERATED_DIR, spec §2.4),
+// Theme tokens first (ADR 0001, decision 4; the @generated alias honors GENERATED_DIR),
 // then the Tailwind layers that consume them.
 import '@generated/theme.css';
 import './index.css';
@@ -36,7 +36,7 @@ if (!IS_DEMO) {
 // Recent warnings and errors ride along with a "Report a problem" report.
 startRecentMessages();
 
-// Client-error telemetry (spec §9, issue #10): on in production builds by
+// Client-error telemetry (issue #10): on in production builds by
 // default, off in dev/emulator unless VITE_ENABLE_CLIENT_ERROR_REPORTING=true.
 initErrorReporting();
 initFieldVitals(fieldVitalsRoute);

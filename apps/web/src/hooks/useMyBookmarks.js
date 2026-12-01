@@ -1,4 +1,4 @@
-// The signed-in user's bookmarked session ids (issue #16, spec §9). One
+// The signed-in user's bookmarked session ids (issue #16). One
 // listener per mount, shared by anything that needs to know "is this
 // session bookmarked" — SessionCard's bookmark pill and the "my schedule"
 // filter both use this instead of each owning a subscription.

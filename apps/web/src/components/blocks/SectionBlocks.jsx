@@ -1,4 +1,4 @@
-// SectionBlocks — renders one page section's ordered block list (spec §5.2).
+// SectionBlocks — renders one page section's ordered block list.
 //
 // Blocks arrive pre-sorted (ContentProvider.getSectionBlocks). Runs of
 // collection-shaped types are batched into the semantic parent element they

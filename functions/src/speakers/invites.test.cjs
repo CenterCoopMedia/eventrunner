@@ -589,7 +589,7 @@ test('sendSpeakerInvite mails a tokenized invite that carries the accept URL and
   assert.equal(sent[0].to, 'rae@example.org');
   assert.equal(sent[0].tag, 'speaker.invite');
   // storeRendered false: the body holds a bearer token and sent_emails is
-  // admin-readable (spec §3.1).
+  // admin-readable (ADR 0001, decision 6).
   assert.equal(sent[0].storeRendered, false);
   const match = sent[0].text.match(/\/speaker\/accept\?token=([0-9a-f]{64})/);
   assert.notEqual(match, null, 'the mail must carry the accept URL');

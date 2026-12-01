@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Account lifecycle for `users/{uid}` (spec §3.4, §4.1, issue #17).
+ * Account lifecycle for `users/{uid}` (issue #17).
  *
  *   onUserCreated           auth onCreate — seeds the account document with
  *                           the server-owned defaults: registrationStatus
@@ -39,7 +39,7 @@ const USERS_PUBLIC = 'users_public';
 const SCHEDULE_SHARES = 'schedule_shares';
 
 /**
- * The server-owned shape of a brand-new account (spec §3.4).
+ * The server-owned shape of a brand-new account.
  * Pure — no db, no clock beyond the injected `now`.
  *
  * @param {{ uid: string, email?: string|null, displayName?: string|null }} authUser
@@ -65,7 +65,7 @@ function buildNewUserDoc(authUser, now) {
     badges: [],
     profileVisibility: DEFAULT_PROFILE_VISIBILITY,
     profileComplete: false,
-    // Server-owned from here down (spec §3.4): the client rules deny every
+    // Server-owned from here down: the client rules deny every
     // one of these fields on self-update.
     registrationStatus: 'pending',
     approvalSource: null,
@@ -279,7 +279,7 @@ function createMaintainProfileComplete({ db, log = console }) {
   };
 }
 
-/** Deployable exports (spec §1.3 users/): onUserCreated, onUserDeleted,
+/** Deployable exports: onUserCreated, onUserDeleted,
  * maintainProfileComplete. */
 function buildHandlers() {
   // Auth background triggers have no v2 equivalent (v2 offers only the

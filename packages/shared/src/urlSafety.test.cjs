@@ -92,13 +92,13 @@ test('looksLikeUrl edge cases (ported regex behavior)', () => {
   assert.equal(looksLikeUrl(null), false);
   // "slides.pdf" matches the bare-domain shape ("pdf" reads as a TLD), so
   // the ported regex returns TRUE for it. That is fine by design: file
-  // materials are never passed through the scrub (spec §4.4) — their
+  // materials are never passed through the scrub — their
   // filename is a display label, not a secret — so this over-match only
   // ever affects link labels.
   assert.equal(looksLikeUrl('slides.pdf'), true);
 });
 
-// The three PR #438 pinning cases (spec §4.4): the embargo invariant that a
+// The three PR #438 pinning cases: the embargo invariant that a
 // link material's public display name can never be its URL.
 test('scrubLinkLabel: URL-shaped label becomes "External link"', () => {
   assert.equal(scrubLinkLabel('https://docs.example.org/secret-deck'), 'External link');

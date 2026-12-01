@@ -39,7 +39,7 @@ const { registerPresetRemaps, presetRemapsLoaded, loadedRemaps } = require('./pr
  * font role the server rejects.
  *
  * No hex color literal appears here. The repo lint bans them outside the
- * spec §7.6 allowlist, and this file is not on it, so every channel is a
+ * hex allowlist, and this file is not on it, so every channel is a
  * number.
  */
 
@@ -63,7 +63,7 @@ const THEME_MODES = Object.freeze(['light', 'dark']);
 const THEME_FONT_ROLES = Object.freeze(['heading', 'body', 'data', 'mono']);
 
 /**
- * The bundled font-set ids (spec §7.4). A client names a set id. A client
+ * The bundled font-set ids (ADR 0001, decision 10). A client names a set id. A client
  * never supplies a font URL, so anything outside this list is rejected at
  * the validator rather than ignored downstream.
  *
@@ -108,7 +108,7 @@ const THEME_DENSITY_STEPS = Object.freeze({
   loose: '1.15',
 });
 
-/** The branding slots `config/theme.logos` may fill (spec §7.2). */
+/** The branding slots `config/theme.logos` may fill (ADR 0001, decision 10). */
 const THEME_LOGO_SLOTS = Object.freeze(['primary', 'mark', 'footer', 'ogDefault', 'favicon']);
 
 /**
@@ -621,7 +621,7 @@ function deriveMoreContrastColors(palette) {
 
 const { PRESETS, ADMIN_TOKENS } = require('./presetCatalog.cjs');
 
-/** Hex digits, so a hex string is computed and never written (spec §7.6). */
+/** Hex digits, so a hex string is computed and never written (ADR 0001, decision 10). */
 const HEX_DIGITS = '0123456789abcdef';
 
 /** @param {unknown} hex `#rgb`, `#rrggbb`, or the same without the hash @returns {number[]|null} */

@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router';
-// AdminAttendees — the registration tab (issue #32, spec §3.4). Mocks
+// AdminAttendees — the registration tab (issue #32). Mocks
 // adminApi and adminSource directly, same convention as AdminFeedback.test.jsx.
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';

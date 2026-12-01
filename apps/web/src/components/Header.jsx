@@ -48,7 +48,7 @@ export default function Header({
   mobileControl = null,
   actions = null,
 }) {
-  // A theme document is unvalidated runtime data (spec §2.4 fail-soft
+  // A theme document is unvalidated runtime data (fail-soft
   // overlay), so an unrecognized value renders the base header.
   const treatment = THEME_HEADERS.includes(variant) ? variant : DEFAULT_HEADER;
 

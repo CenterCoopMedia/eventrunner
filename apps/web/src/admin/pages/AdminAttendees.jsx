@@ -1,5 +1,5 @@
 import { plannerMessage } from '../plannerErrors.js';
-// Attendee registration tab (issue #32, spec §3.4) — the surface where an
+// Attendee registration tab (issue #32) — the surface where an
 // organizer approves a scholarship attendee, a volunteer, or a press pass,
 // and revokes access when someone should no longer have it.
 //

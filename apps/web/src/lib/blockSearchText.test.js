@@ -30,7 +30,7 @@ describe('blockSearchText', () => {
     // Numeric entities too, decimal and hex. The decimal form is built from
     // separate literal pieces rather than written as one "#233" literal —
     // that string, on its own, is indistinguishable from a banned hex color
-    // literal to the repo's hex sweep (spec §7.6).
+    // literal to the repo's hex sweep (ADR 0001, decision 10).
     const decimalEntity = '&#' + '233' + ';';
     expect(blockSearchText({ blockType: 'richtext', value: `Caf${decimalEntity} culture` })).toBe(
       'Café culture',

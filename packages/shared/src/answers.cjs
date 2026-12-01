@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Client answers → the six config documents init writes (spec §2.2, §5.1 step b/c).
+ * Client answers → the six config documents init writes (ADR 0001, decision 2).
  *
  * Lives in the shared package so the CLI, the browser and a callable run one
  * validator (ADR 0007): an intake form refuses what init would refuse.
@@ -409,7 +409,7 @@ function buildEvent({ answers, tierA }) {
       email: orDefault(sender.email, ''),
       name: orDefault(sender.name, orDefault(src.shortName, '')),
       replyTo: orDefault(sender.replyTo, null),
-      // Written only by verify-sender-domain.cjs (spec §1.3, §5.1 step 7).
+      // Written only by verify-sender-domain.cjs (ADR 0001, decision 2).
       domainVerified: false,
       domainVerifiedAt: null,
     },

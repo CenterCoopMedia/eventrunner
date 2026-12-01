@@ -1,6 +1,6 @@
 // Smoke test: the app shell renders end to end from the committed historical
 // snapshot — providers nest, routes resolve, and the snapshot content
-// reaches the DOM with no Firebase connection (spec §2.4 first-paint path).
+// reaches the DOM with no Firebase connection (the first-paint path).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -40,7 +40,7 @@ vi.mock('./components/Layout.jsx', async (importOriginal) => {
   } };
 });
 
-// The smoke test needs no Firebase env or network (spec §8.1 credential-free
+// The smoke test needs no Firebase env or network (credential-free
 // CI): stub the two provider seams that would otherwise initialize the SDK.
 // EventConfigProvider subscribes to config docs through configSource.js —
 // capture each docId's callback so a test can fire a live config/features
@@ -219,7 +219,7 @@ describe('app shell', () => {
       'href',
       '#main-content',
     );
-    // EventConfigProvider owns the runtime theme style element (spec §7.2).
+    // EventConfigProvider owns the runtime theme style element (ADR 0001, decision 10).
     expect(document.getElementById('event-theme-runtime')).not.toBeNull();
     expect(document.title).toBe(`${siteContent.hero__title.value} · ${eventConfig.name}`);
   });
@@ -337,7 +337,7 @@ describe('app shell', () => {
     // Signed-out is the default auth state from the mock — no admin probe
     // resolves true, so App must not have asked for drafts.
     for (const [name, { readSource }] of contentSubscriptions.entries()) {
-      // speakers_public has no draft revision (spec §4.3), so it stays on
+      // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
       // the published subscription in every mode.
       if (name === 'speakers_public') continue;
       expect(readSource).toBe('published');
@@ -361,7 +361,7 @@ describe('app shell', () => {
       await Promise.resolve();
     });
     for (const [name, { readSource }] of contentSubscriptions.entries()) {
-      // speakers_public has no draft revision (spec §4.3), so it stays on
+      // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
       // the published subscription in every mode.
       if (name === 'speakers_public') continue;
       expect(readSource).toBe('draft');
@@ -398,7 +398,7 @@ describe('app shell', () => {
       screen.queryByRole('heading', { level: 1, name: 'Draft-only headline' }),
     ).toBeNull();
     for (const [name, { readSource }] of contentSubscriptions.entries()) {
-      // speakers_public has no draft revision (spec §4.3), so it stays on
+      // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
       // the published subscription in every mode.
       if (name === 'speakers_public') continue;
       expect(readSource).toBe('published');
@@ -425,7 +425,7 @@ describe('app shell', () => {
       await Promise.resolve();
     });
     for (const [name, { readSource }] of contentSubscriptions.entries()) {
-      // speakers_public has no draft revision (spec §4.3), so it stays on
+      // speakers_public has no draft revision (ADR 0001, decision 8), so it stays on
       // the published subscription in every mode.
       if (name === 'speakers_public') continue;
       expect(readSource).toBe('draft');

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * auth.otp — emailed sign-in code (spec §6.2, phase 2).
+ * auth.otp — emailed sign-in code (ADR 0001, decision 9; phase 2).
  *
  * requiredTokens: ['code'] — an override that drops {{code}} from either
  * body is rejected at save time and falls back at render time, because a

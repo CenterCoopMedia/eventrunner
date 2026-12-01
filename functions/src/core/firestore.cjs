@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Lazy firebase-admin initialization (spec §1.3 core/).
+ * Lazy firebase-admin initialization.
  *
  * The only module that imports firebase-admin for Firestore access. Every
  * other module takes a `db` handle so tests drive them with fakes and no

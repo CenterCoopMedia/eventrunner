@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Badge-set validation against per-event config (spec §4.5).
+ * Badge-set validation against per-event config.
  *
  * Badge definitions live in config/badges — nothing here knows any event's
  * badge names. A selection of configured badges is checked as a pure

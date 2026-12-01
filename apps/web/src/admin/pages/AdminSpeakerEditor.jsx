@@ -9,7 +9,7 @@ import '../plannerFields.css';
 // packages/shared/src/speaker.cjs, minus the two the invite pipeline owns:
 // `uid` and `inviteToken` are never in a payload, because both halves of the
 // users.speakerId ↔ speakers.uid pair move in one server-side transaction
-// (spec §4.3 seam #3). The server rejects them by name if one ever leaked
+// (ADR 0001, decision 8). The server rejects them by name if one ever leaked
 // in, and this form is why that rejection should never fire.
 //
 // Delete is the interesting control. `deleteSpeaker` is one transaction that

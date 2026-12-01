@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Live updates dashboard feed — admin-form authored (spec §9 "Live updates
- * card", issue #28). Migrated WITHOUT the Slack ingestion path: the original
+ * Live updates dashboard feed — admin-form authored
+ * (issue #28). Migrated WITHOUT the Slack ingestion path: the original
  * feature's `slackPushWebhook` and its four secrets are not ported (the
  * issue is explicit that this is now fed by an admin form only).
  *
@@ -228,7 +228,7 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
   };
 }
 
-/** Deployable exports (spec §1.3 admin/): saveLiveUpdate, deleteLiveUpdate. */
+/** Deployable exports: saveLiveUpdate, deleteLiveUpdate. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Seed the public demo instance (spec §1.5, §5.4; milestone issue #35).
+ * Seed the public demo instance (milestone issue #35).
  *
  * The demo is an explicitly approved public historical NC Local mock-up.
  * It uses selected published sessions and affiliations, no attendee data,

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Bootstrap a fresh deployment (spec §5.1, issue #18).
+ * Bootstrap a fresh deployment (issue #18).
  *
  * Runs after the operator has created the Firebase project and the deploy
  * workflow has pushed rules, indexes, and functions (§5.1 steps 1–3). In
@@ -216,7 +216,7 @@ async function promptForAnswers({ input = process.stdin, output = process.stdout
 /** Print the readiness table; return whether everything passed. */
 function reportReadiness(snapshot, { gate }) {
   const rows = [...evaluateReadiness(snapshot), ...templateReadinessRows(snapshot)];
-  console.log('\nLaunch readiness (spec §5.1.1)\n');
+  console.log('\nLaunch readiness\n');
   console.log(formatReadinessTable(rows));
   const ready = allReady(rows);
   if (!ready && !gate) {
@@ -412,7 +412,7 @@ async function runInit({
   if (!envCheck.ok) {
     console.error(
       '\nTier A environment is incomplete — nothing was written:\n  ' +
-      `${envCheck.fatal.join('\n  ')}\n\nSee .env.example for the full set (spec §2.1).`,
+      `${envCheck.fatal.join('\n  ')}\n\nSee .env.example for the full set (ADR 0001, decision 2).`,
     );
     return 2;
   }
@@ -751,7 +751,7 @@ async function runInit({
   }
 
   // (h) Manual checklist, then readiness — warnings only, exit 0.
-  console.log('\nManual steps a deploy cannot automate (spec §5.6)\n');
+  console.log('\nManual steps a deploy cannot automate\n');
   console.log(formatChecklist(manualChecklist({
     providers: effective.providers,
     adminEmails: effective.bootstrap.adminEmails,

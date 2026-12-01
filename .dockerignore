@@ -1,4 +1,4 @@
-# Build context for publisher/Dockerfile (spec §8.4 phase 5).
+# Build context for publisher/Dockerfile (ADR 0001, decision 4).
 #
 # node_modules is excluded so the image's dependency tree always comes from
 # `npm ci` against the committed lockfile rather than from whatever the

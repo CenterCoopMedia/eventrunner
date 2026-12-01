@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Validation for the Tier B runtime config documents (spec §2.2).
+ * Validation for the Tier B runtime config documents (ADR 0001, decision 2).
  *
- * Used by the validated admin config writers (spec §1.3) and by
+ * Used by the validated admin config writers and by
  * init-event.cjs before any seed write. Each validator is total: it never
  * throws, and returns `{ ok, errors }` where every error names the
  * offending field.
@@ -92,7 +92,7 @@ const MAX_SPEAKER_RESOURCE_LABEL_LENGTH = 80;
 // A hashtag is one word. A space would end it wherever it is posted.
 const HASHTAG_RE = /^\S+$/;
 
-// Every key config/features may carry (spec §2.2). Unknown keys are
+// Every key config/features may carry (ADR 0001, decision 2). Unknown keys are
 // rejected so a typo'd toggle fails loudly instead of silently defaulting.
 const KNOWN_FEATURE_KEYS = [
   'schedule', 'speakers', 'sponsors', 'attendeeDirectory',
@@ -206,7 +206,7 @@ function validateFooterPageGroup(value, errors) {
 }
 
 /**
- * Validate a config/event document (spec §2.2).
+ * Validate a config/event document (ADR 0001, decision 2).
  *
  * @param {object} event
  * @returns {{ ok: boolean, errors: string[] }}
@@ -828,7 +828,7 @@ function validateTheme(theme) {
     }
   }
 
-  // Font ROLES, and only bundled set ids (spec §7.4). A client names a set;
+  // Font ROLES, and only bundled set ids (ADR 0001, decision 10). A client names a set;
   // a client never supplies a font URL. The retired `accent` role is gone:
   // PR2 removed the `--font-accent` alias (brief §3.2, §7), and Zine's
   // handwritten callout runs on the `--callout-font` component token.

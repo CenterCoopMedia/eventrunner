@@ -2,7 +2,7 @@
 //
 // What each control DOES is session/SessionActions.test.jsx's subject; this
 // file is about the row: what it states, in what order, and at what weight.
-// No Firebase, no network (spec §8.1) — every source module is mocked.
+// No Firebase, no network — every source module is mocked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';

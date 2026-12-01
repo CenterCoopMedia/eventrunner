@@ -2,7 +2,7 @@
 
 /**
  * Entitlement recomputation and the ticket trigger that drives it
- * (spec §3.4, issue #32).
+ * (issue #32).
  *
  * `packages/shared/src/registration.cjs` owns the VOCABULARY — the four
  * statuses, the transition table (`isValidTransition`), and the
@@ -102,8 +102,8 @@ async function holdsPaidTicket({ db, tx, tickets }) {
 }
 
 /**
- * Recompute one account's registration state from both grant sources
- * (spec §3.4), transactionally and idempotently.
+ * Recompute one account's registration state from both grant sources,
+ * transactionally and idempotently.
  *
  * The algorithm, exactly as §3.4 states it:
  *

@@ -134,7 +134,7 @@ export function blankContent(blockTypeId = '') {
  * The `fields` object cmsCreateContent/cmsUpdateContent expect: blockType,
  * an optional numeric order, and each of the block type's own value fields
  * coerced from the form's string/boolean state. `visible` travels as a
- * separate top-level request field (spec §8.4), not inside `fields`.
+ * separate top-level request field (ADR 0001, decision 4), not inside `fields`.
  *
  * @param {{ blockType: string, order: number|string, values: object }} content
  * @returns {object}

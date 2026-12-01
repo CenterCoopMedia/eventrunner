@@ -1,4 +1,4 @@
-// The public schedule PDF (issue #166, spec §9).
+// The public schedule PDF (issue #166).
 //
 // The programme is public, so `buildSchedulePdf` is an unauthenticated GET
 // — the same correctness the schedule page itself rests on. The response is

@@ -5,7 +5,7 @@
  * from private account records (`users/{uid}`), never from the public
  * directory projection and never from a list the browser sends.
  *
- * Each audience is a rule over fields the server owns (spec §3.4):
+ * Each audience is a rule over fields the server owns:
  *
  *   registered  registrationStatus 'approved' or 'ticketed': people with
  *               attendee access, and people who claimed a ticket and wait

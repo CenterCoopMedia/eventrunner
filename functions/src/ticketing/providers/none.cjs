@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The `none` ticketing provider (spec §3.3).
+ * The `none` ticketing provider (ADR 0001, decision 6).
  *
  * "`none` is `manual` with an empty ticket set; every deployment therefore
  * has a working registration path." It is a standalone built-in, not a
@@ -27,7 +27,7 @@
 
 /**
  * @param {{ env?: Record<string, string|undefined> }} [deps]
- * @returns {object} TicketingProvider (spec §3.3)
+ * @returns {object} TicketingProvider (ADR 0001, decision 6)
  */
 function createNoneProvider({ env = process.env } = {}) {
   const externalEventId = typeof env.EVENT_TICKETING_EVENT_ID === 'string' &&

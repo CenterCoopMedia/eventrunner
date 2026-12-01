@@ -79,7 +79,7 @@ selected static settings into it, and nothing else; see "Reuse a past event as a
 1. **Deploy-time** environment variables (project id, providers, public URL). Documented in [`.env.example`](.env.example).
 2. **Runtime** Firestore `config/*` documents that client admins edit: name, dates, venue, theme, badges.
 
-See spec §2.
+See ADR 0001, decision 2.
 
 ## Repo layout
 

@@ -503,7 +503,7 @@ test('every face a live switch can reach is declared, whatever the build-time pr
     );
     assert.ok(fs.existsSync(bundled), `${file}.woff2 is bundled, so no request 404s`);
   }
-  assert.doesNotMatch(css, /src: url\('https?:/, 'no font CDN at runtime (spec §7.4)');
+  assert.doesNotMatch(css, /src: url\('https?:/, 'no font CDN at runtime (ADR 0001, decision 10)');
 });
 
 test('a picked heading option changes the face the heading role resolves to', () => {

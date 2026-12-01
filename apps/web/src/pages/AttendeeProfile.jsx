@@ -1,4 +1,4 @@
-// One attendee's public profile (issue #17, spec §3.4).
+// One attendee's public profile (issue #17).
 //
 // Reads users_public/{uid} — the trigger-maintained projection, the only
 // document about another attendee any client may read. A profile the rules

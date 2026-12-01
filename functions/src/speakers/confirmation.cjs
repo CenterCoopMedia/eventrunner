@@ -2,7 +2,7 @@
 
 /**
  * speaker.confirmation sender — the per-SESSION confirmation naming what an
- * organizer has locked in for a speaker (spec §6.2/§6.3, phase 3, issue #22).
+ * organizer has locked in for a speaker (ADR 0001, decision 9; phase 3, issue #22).
  *
  * Staff send it from the speaker editor with `sendSessionConfirmation`
  * (./sessionConfirmations.cjs), after a preview (owner decision,

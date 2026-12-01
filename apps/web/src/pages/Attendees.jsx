@@ -1,4 +1,4 @@
-// Attendee directory (issue #17, spec §3.4).
+// Attendee directory (issue #17).
 //
 // Feature-gated by config/features.attendeeDirectory — the route gates too,
 // not just the nav link, since direct navigation bypasses the nav (matches

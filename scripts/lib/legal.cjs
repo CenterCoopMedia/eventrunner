@@ -3,7 +3,7 @@
 const { WEB_VITALS_NOTICE } = require('shared/webVitals');
 
 /**
- * Provider-aware privacy and terms templates (spec §5.5).
+ * Provider-aware privacy and terms templates.
  *
  * The pre-v1 site shipped both documents as React components with prose
  * naming one university as operator, describing a magic-link sign-in the

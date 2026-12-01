@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * logClientError — the browser's early-warning endpoint (spec §9, issue
+ * logClientError — the browser's early-warning endpoint (issue
  * #10). Unauthenticated on purpose: a signed-out attendee hitting a broken
  * page is exactly the report the operator needs, and gating it on auth
  * would drop that class of report silently. Everything else in this file
@@ -184,7 +184,7 @@ function createLogClientErrorHandler({ db, notifyOperator, now = Date.now, log =
   };
 }
 
-/** Deployable exports (spec §1.3): logClientError. */
+/** Deployable exports: logClientError. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

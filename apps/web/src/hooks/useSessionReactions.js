@@ -1,5 +1,5 @@
 // One session's reaction counts, plus the signed-in caller's own reaction
-// (issue #25, spec §9 "Session reactions"). One listener pair per mounted
+// (issue #25). One listener pair per mounted
 // ReactionGroup — one session's detail page only needs its own counts, unlike
 // useMyBookmarks.js which fans one subscription out to every card via a
 // shared "my schedule" set.

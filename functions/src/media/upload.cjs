@@ -3,7 +3,7 @@
 const { confirmationVersion, requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
- * `mediaUpload` and `mediaDelete` (spec §1.3 media/, §8.5) — the server
+ * `mediaUpload` and `mediaDelete` (ADR 0001, decision 5) — the server
  * half of the media library.
  *
  * WHY THE BYTES COME THROUGH THE FUNCTION. §8.5 offers two shapes for a
@@ -121,7 +121,7 @@ function referencedByBranding(references) {
 }
 
 /**
- * Speaker headshots (spec §8.5, §9 "Speaker profile wizard", issue #22).
+ * Speaker headshots (ADR 0001, decision 5; issue #22).
  *
  * NOT one of FOLDERS above: this namespace is scoped by `speakerId`, not by
  * a generated `assetId`, and it is not indexed in `media_assets` — a

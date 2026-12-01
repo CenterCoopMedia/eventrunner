@@ -2,7 +2,7 @@
   "name": "functions",
   "private": true,
   "version": "0.1.0",
-  "description": "Cloud Functions, one domain module per directory. index.js is an export barrel only (spec §1.3).",
+  "description": "Cloud Functions, one domain module per directory. index.js is an export barrel only.",
   "type": "commonjs",
   "main": "index.js",
   "scripts": {

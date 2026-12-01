@@ -2,7 +2,7 @@
 
 /**
  * Shared draft-write and publish primitives for the two-revision CMS
- * (spec §8.4). content.cjs, publish.cjs, and the other builders'
+ * (ADR 0001, decision 4). content.cjs, publish.cjs, and the other builders'
  * pages.cjs/updates.cjs all go through these so the invariants live in
  * exactly one place:
  *
@@ -75,7 +75,7 @@ const RESERVED_FIELDS = Object.freeze([
   'updatedBy',
   'publishedAt',
   'publishedBy',
-  // materialCount (cmsSchedule only, spec §4.4/issue #23 follow-up) is
+  // materialCount (cmsSchedule only, issue #23 follow-up) is
   // maintained transactionally by functions/src/materials/store.cjs, never
   // by a draft edit. Reserving it here does two things: contentFieldsOf
   // strips it out of whatever a draft happens to carry (so a stray/forged
@@ -145,7 +145,7 @@ function writeConfigVersion({ tx, ref, historyRef, docPath, fields, at, actor })
  * the id, and forking a draft from it would replace that page on publish.
  *
  * Pass `tx` to make this write part of the CALLER'S transaction. That is
- * what the session-save seam needs (spec §4.3 rule 1): validating
+ * what the session-save seam needs (ADR 0001, decision 8): validating
  * `speakerIds` in one round trip and writing the draft in another leaves a
  * window in which deleteSpeaker can remove a speaker that this write is
  * about to reference — and deleteSpeaker's own transaction cannot see a
@@ -238,7 +238,7 @@ function isAlreadyExistsError(err) {
 }
 
 /**
- * Delete the live doc and its draft ATOMICALLY (spec §8.4 step 4) — never
+ * Delete the live doc and its draft ATOMICALLY (ADR 0001, decision 4) — never
  * one without the other. cmsVersionHistory rows are deliberately kept
  * (audit trail); a later recreation of the same docId publishes above the
  * historical max revision (see publishDocs), never back at 1.
@@ -372,7 +372,7 @@ function remainingPublishIds(docIds, progress) {
 }
 
 /**
- * Publish drafts to the live collection (spec §8.4 step 3).
+ * Publish drafts to the live collection (ADR 0001, decision 4).
  *
  * Per doc, one atomic batch carries: live copy of the draft's content
  * fields with `revision = live.revision + 1` (+ visible, publishedAt,

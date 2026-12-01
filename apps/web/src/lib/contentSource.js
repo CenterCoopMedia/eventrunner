@@ -1,4 +1,4 @@
-// Runtime content subscriptions (spec §2.4 path 3).
+// Runtime content subscriptions (ADR 0001, decision 4).
 //
 // ContentProvider overlays the committed snapshot with the published cms
 // collections. The published collection is queried with visible == true —
@@ -30,7 +30,7 @@ const NO_OVERLAY = () => {};
 
 /**
  * Subscribe to `speakers_public`, the one-way projection of the canonical
- * speaker store (spec §4.3).
+ * speaker store (ADR 0001, decision 8).
  *
  * Its own function rather than a case in subscribeContentCollection,
  * because none of that function's shape applies: speakers are not under

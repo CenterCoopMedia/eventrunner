@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Tiny argv parser shared by the operator scripts (spec §5.1, §5.6).
+ * Tiny argv parser shared by the operator scripts.
  *
  * Deliberately not a dependency: these scripts run on a fresh clone, from
  * CI, and from a laptop with only the workspace installed, so the argument

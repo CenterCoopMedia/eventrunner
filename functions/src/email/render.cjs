@@ -7,7 +7,7 @@ const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 
 /**
- * Template renderer (spec §6.1–6.2).
+ * Template renderer (ADR 0001, decision 9).
  *
  * Escaping rule, mechanical and enforced by the token name: a token whose
  * name ends in `_html` is substituted raw into the html body and stripped
@@ -29,7 +29,7 @@ const PLACEHOLDER_RE = /\{\{([^{}]*)\}\}/g;
 const TOKEN_NAME_RE = /^[a-z0-9_]+$/i;
 
 /**
- * Conditional block syntax: `{{#if token}}...{{/if}}` (spec §6.2 —
+ * Conditional block syntax: `{{#if token}}...{{/if}}` (ADR 0001, decision 9:
  * `ticket.get_ticket`/`ticket.claim_prompt` "omit the CTA button block
  * entirely when `cta_url` is null"). This is the ONE piece of template
  * logic the renderer supports, and it exists for exactly that
@@ -134,7 +134,7 @@ function buildSocialLinksText(social) {
 }
 
 /**
- * The fixed resolver map for `_html` tokens (spec §6.1). Values come only
+ * The fixed resolver map for `_html` tokens (ADR 0001, decision 9). Values come only
  * from config (admin-authored, rules-gated) or code constants.
  * @type {Record<string, (config: object) => string>}
  */
@@ -198,7 +198,7 @@ function emailLogoUrl(theme, bucket) {
 }
 
 /**
- * Global token values available to every template (spec §6.2), from the
+ * Global token values available to every template (ADR 0001, decision 9), from the
  * loaded config (core/config.cjs shape: { event, theme, tierA, ... }).
  *
  * `_html` globals are NOT produced here — they resolve through
@@ -284,7 +284,7 @@ function requiredTokenIsPresent(body, required) {
 }
 
 /**
- * The two token checks (spec §6.1), run at render time against the
+ * The two token checks (ADR 0001, decision 9), run at render time against the
  * effective bodies and at save time by saveEmailTemplate.
  *
  * @param {{ tokens: string[], requiredTokens: string[] }} template
@@ -442,12 +442,12 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
     // The template's storage policy travels with the rendered result so
     // spreading it into send() suppresses body storage without every call
     // site re-attaching the flag — an auth.otp render must never persist
-    // the code in admin-readable sent_emails (spec §3.1, §6.1).
+    // the code in admin-readable sent_emails (ADR 0001, decisions 6 and 9).
     storeRendered: template.storeRendered !== false,
     // Footer flags are DERIVED per body from the effective (possibly
     // overridden) source, never assumed: a valid override that drops
     // {{postal_address_html}} must not tell the send core the footer is
-    // already there (spec §3.1 — footer resolution is a core duty).
+    // already there (footer resolution is a core duty).
     hasLegalFooterHtml: referencedTokens(effective.html).has('postal_address_html'),
     hasLegalFooterText: referencedTokens(effective.text).has('postal_address_html'),
     usedFallback,
@@ -457,7 +457,7 @@ function render({ template, override = null, tokenValues = {}, config, now }) {
 }
 
 /**
- * Every global token name (spec §6.2) — the vocabulary templates declare so
+ * Every global token name (ADR 0001, decision 9) — the vocabulary templates declare so
  * overrides may reference any of them without tripping the unknown-token
  * check. Includes config, presentation and global `_html` values.
  */

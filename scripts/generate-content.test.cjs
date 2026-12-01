@@ -41,7 +41,7 @@ function readFake({ config = {}, collections = {}, failing = [] } = {}) {
           } };
         },
         // readVisibleCollection queries `visible == true` server-side
-        // (spec §8.4 point 4) — filtered in-memory here, '==' only, which
+        // — filtered in-memory here, '==' only, which
         // is all generate-content.cjs issues.
         where(field, op, value) {
           if (op !== '==') throw new Error(`readFake: unsupported operator ${op}`);
@@ -191,7 +191,7 @@ test('a missing config document names itself rather than emitting a broken bundl
 });
 
 // Regression guard for the bug this section exists to catch: unpublish
-// (spec §8.4 point 4) sets `visible: false` on the LIVE doc without
+// sets `visible: false` on the LIVE doc without
 // deleting it — reading the live collection unfiltered would ship an
 // explicitly-unpublished doc into the public JS bundle.
 test('readDeployment filters every publishable collection to visible docs only', async () => {
@@ -282,7 +282,7 @@ test('publishes library image dimensions and gives hero copies priority', async 
 });
 
 // Speakers come from the one-way `speakers_public` projection, never from
-// the canonical `speakers` store (spec §4.3): the canonical record carries
+// the canonical `speakers` store (ADR 0001, decision 8): the canonical record carries
 // `email`, `uid`, and `inviteToken`, and the bundle is publicly served
 // JavaScript. The projection also has no `visible` field — a speaker who
 // is not `approved` simply has no document there — so it is read

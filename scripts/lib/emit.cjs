@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The `apps/web/src/generated/*` emitters (spec §2.4 path 1, §8.6).
+ * The `apps/web/src/generated/*` emitters (ADR 0001, decision 4).
  *
  * `generate-content.cjs` reads a deployment (or the in-repo demo fixture)
  * and writes ES modules and a stylesheet. Everything
@@ -151,7 +151,7 @@ function emitEventConfig({ event, features, theme, launch = null }) {
     .replace(/'#([0-9a-fA-F]{3,8})'/g, "'#' + '$1'");
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       'At deploy time the same script reads config/event + config/features from',
@@ -193,7 +193,7 @@ function emitSiteContent(contentDocs, imageDimensions = {}, heroImageSizes = {})
   }
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
@@ -228,7 +228,7 @@ function emitPagesData(pages) {
   const sorted = [...pages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.2–5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
@@ -238,7 +238,7 @@ function emitPagesData(pages) {
       '/faq) through the generic catch-all route (issue #52). A system page may',
       'carry no sections at all — the route IS the page, and the sections are',
       'what an operator adds around it. Section ids are generic vocabulary',
-      '(spec §5.3) and tie to cmsContent docs via each block `section` field;',
+      'and tie to cmsContent docs via each block `section` field;',
       'ids are unique across pages because cmsContent is keyed',
       '`<section>__<field>` globally, not per page.',
     ]),
@@ -284,7 +284,7 @@ function emitScheduleData({ sessions, speakers }) {
   const sortedSpeakers = [...speakers].sort((a, b) => a.id.localeCompare(b.id));
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
@@ -314,7 +314,7 @@ function emitOrganizationsData(organizations) {
   );
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
@@ -342,7 +342,7 @@ function emitTimelineData(timeline = []) {
   );
   return [
     header([
-      'GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).',
+      'GENERATED FILE — committed public demo copy (ADR 0001, decision 4).',
       '',
       'Regenerate with:  node scripts/generate-content.cjs --demo',
       '',
@@ -375,16 +375,16 @@ function emitTimelineData(timeline = []) {
 function emitThemeCss(theme) {
   const lines = [];
   lines.push('/*');
-  lines.push(' * GENERATED FILE — committed public demo copy (spec §2.4, §7.2, §8.6).');
+  lines.push(' * GENERATED FILE — committed public demo copy (ADR 0001, decisions 4 and 10).');
   lines.push(' *');
   lines.push(' * Regenerate with:  node scripts/generate-content.cjs --demo');
   lines.push(' *');
   lines.push(' * At deploy time the same script reads config/theme and writes out-of-tree');
   lines.push(' * (GENERATED_DIR); this committed copy is the approved public demo fixture that keeps');
   lines.push(' * CI builds credential-free. It is the ONLY file in apps/web allowed to carry');
-  lines.push(' * raw color values (spec §7.6 allowlist), and values are space-separated RGB');
+  lines.push(' * raw color values (ADR 0001, decision 10), and values are space-separated RGB');
   lines.push(' * triples so Tailwind rgb(var(--…-rgb) / <alpha-value>) utilities keep opacity');
-  lines.push(' * modifiers working (spec §7.2).');
+  lines.push(' * modifiers working (ADR 0001, decision 10).');
   lines.push(' *');
   lines.push(' * The tokens come from design/tokens/*.json through scripts/lib/tokens.cjs');
   lines.push(' * (design brief §3.5). Edit the JSON, never this file.');

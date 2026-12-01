@@ -3,8 +3,8 @@
 // project (scripts/README.md):
 //
 //   1. init-event.cjs   — bootstraps config/{event,features,theme,bootstrap}
-//      from e2e/fixtures/answers.json, admin e2e-admin@example.test
-//      (spec §5.1). This is also where sessionBookmarks and
+//      from e2e/fixtures/answers.json, admin e2e-admin@example.test.
+//     This is also where sessionBookmarks and
 //      autoApproveTicketHolders get turned on for the ticket-claim journey.
 //   2. seed-demo-event.cjs — layers the approved historical demo fixture on top
 //      (§5.4): selected public sessions, speakers and partner roles. It never

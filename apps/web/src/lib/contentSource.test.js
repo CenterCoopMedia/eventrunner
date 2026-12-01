@@ -167,7 +167,7 @@ describe('subscribeSpeakersPublic', () => {
   });
 
   it('reads the whole speakers_public collection with no visibility clause', () => {
-    // speakers_public is not under the publish model (spec §4.3): there is
+    // speakers_public is not under the publish model (ADR 0001, decision 8): there is
     // no `visible` field to filter on and no `_drafts` sibling. A speaker
     // who is not `approved` has no document here at all, so the collection
     // IS the published set.

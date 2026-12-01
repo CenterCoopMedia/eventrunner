@@ -1,5 +1,5 @@
-// Live-updates dashboard feed subscription (issue #28, spec §9 "Live updates
-// card"). `live_updates` is an admin-authored feed with no two-revision
+// Live-updates dashboard feed subscription (issue #28).
+// `live_updates` is an admin-authored feed with no two-revision
 // model and no `visible` filter.
 //
 // AUDIENCE (issue #200). Each row names who may read it, and

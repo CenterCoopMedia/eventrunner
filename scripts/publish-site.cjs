@@ -3,7 +3,7 @@
 
 /**
  * Site publisher entrypoint — the command the `site-publisher` Cloud Run
- * job runs (spec §8.4 phase 5, issue #36).
+ * job runs (ADR 0001, decision 4; issue #36).
  *
  * Three steps, in the order §8.4 names them, plus one write of static
  * artifacts between the second and third:

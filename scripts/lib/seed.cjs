@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The fifteen default pages and their placeholder content (spec §5.3, §5.4).
+ * The fifteen default pages and their placeholder content.
  *
  * Pure. `defaultPages()` returns cmsPages documents in exactly the shape
  * `validatePageDoc` (functions/src/cms/pages.cjs) accepts — init runs that
@@ -34,7 +34,7 @@ const { DEFAULT_LATEST_UPDATES_COUNT } = require('shared/update');
 const { buildLegalContent } = require('./legal.cjs');
 const { getDefaultTemplate } = require('../../functions/src/email/templates.cjs');
 
-/** Field-list sections seed empty (spec §5.3): zero items renders nothing. */
+/** Field-list sections seed empty: zero items renders nothing. */
 const EMPTY = [];
 
 function section(id, label, description, allowedBlocks, maxBlocks, defaultBlocks = EMPTY, reorderable = true) {
@@ -776,8 +776,8 @@ function buildSeedContent({ pages, docs, tierA = {}, seededAt = new Date(0).toIS
 }
 
 /**
- * The two `email_templates/{id}` overrides seeded at init (spec §5.1 step f,
- * §6.3): "the two client-visible templates whose copy is event-specific" —
+ * The two `email_templates/{id}` overrides seeded at init
+ * ("the two client-visible templates whose copy is event-specific" —
  * `ticket.get_ticket` and `ticket.claim_prompt` are the only templates that
  * seed a Firestore override at all; every other shipped default (§6.3's
  * phase 2/3 list) runs straight from code, no override doc, no seed step.

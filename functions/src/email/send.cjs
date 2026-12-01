@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The one send path (spec §3.1). Deliberately minimal: no queue collection,
+ * The one send path (ADR 0001, decision 7). Deliberately minimal: no queue collection,
  * no scheduler, no chunking, no pacing. A managed transactional provider
  * owns queuing, retry shaping, and suppression.
  *
@@ -19,7 +19,7 @@ const { isBareEmailAddress } = require('shared/email');
 
 const MAX_ATTEMPTS = 3;
 const BACKOFF_MS = [500, 2000];
-const BODY_STORE_LIMIT = 100 * 1024; // 100 KB, per body (spec §3.1)
+const BODY_STORE_LIMIT = 100 * 1024; // 100 KB, per body (ADR 0001, decision 6)
 
 /**
  * Attachments (issue #208, part 4: the invoice PDF). An attachment is
@@ -93,7 +93,7 @@ function claimIdForOnceKey(onceKey) {
 /**
  * Retry ONLY on adapter-reported retryable statuses: 5xx, and 429 with a
  * provider-supplied retry hint. Never a thrown exception — a throw is
- * ambiguous about whether the message was accepted (spec §3.1).
+ * ambiguous about whether the message was accepted (ADR 0001, decision 6).
  * @param {{ status: string, providerStatus?: number, retryAfterMs?: number }} result
  */
 function isRetryable(result) {
@@ -124,7 +124,7 @@ function isAlreadyExists(err) {
 
 /**
  * The html and text bodies with the configured legal block appended to any
- * body that does not already carry it (spec §3.1: footer resolution is a
+ * body that does not already carry it (footer resolution is a
  * core duty). Exported so a staff preview shows the bodies send() hands the
  * provider, footer included.
  *
@@ -172,7 +172,7 @@ function resolveMessage(message, config) {
       ?? undefined,
   };
 
-  // Footer resolution is a core duty (spec §3.1). Rendered mail carries
+  // Footer resolution is a core duty (ADR 0001, decision 6). Rendered mail carries
   // per-body flags derived from the effective template source; any body
   // that does not already carry the footer — an override that dropped
   // the token, the operator email sink, ad-hoc callers — gets the
@@ -213,7 +213,7 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
   const wait = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
   /**
-   * @param {object} message EmailMessage (spec §3.1): { to, from?, replyTo?,
+   * @param {object} message EmailMessage (ADR 0001, decision 6): { to, from?, replyTo?,
    *   subject, text?, html?, headers?, tag?, onceKey?, idempotencyKey?,
    *   source?, storeRendered?, auditRedact?, cc?, attachments?, sendId? }.
    *   Private mail omits provider failure details from the audit;
@@ -313,7 +313,7 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
 
     // Send-once claim, written BEFORE the send and never rolled back —
     // a rolled-back claim plus repeated webhook deliveries is how a
-    // recipient gets the same message a dozen times (spec §3.1).
+    // recipient gets the same message a dozen times (ADR 0001, decision 6).
     let claimRef;
     if (message.onceKey) {
       claimRef = db.collection('email_claims').doc(claimIdForOnceKey(message.onceKey));
@@ -634,7 +634,7 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
 const UNMATCHED_RETRY_MS = 15 * 60 * 1000;
 
 /**
- * Delivery-event ingest (spec §3.1): authenticates through the adapter,
+ * Delivery-event ingest (ADR 0001, decision 6): authenticates through the adapter,
  * parses events, and patches matching sent_emails rows. Writes nothing
  * else except the announcement opt-out it mirrors into
  * `email_suppressions` (issue #490). Returns 401 on a failed check and never
@@ -744,7 +744,7 @@ function createDeliveryWebhookHandler({ db, provider, now = Date.now, log = cons
 }
 
 /**
- * Secrets by provider, split by duty (spec §2.1): binding a secret the
+ * Secrets by provider, split by duty (ADR 0001, decision 2): binding a secret the
  * deployment never created would fail the deploy, so each function binds
  * only what its own runtime path reads. EMAIL_WEBHOOK_BASIC_AUTH exists
  * only for postmark deployments WITH delivery ingest enabled — it belongs
@@ -761,7 +761,7 @@ const INGEST_SECRETS_BY_PROVIDER = {
   console: [],
 };
 
-/** Deployable exports (spec §1.3): emailDeliveryWebhook only. */
+/** Deployable exports: emailDeliveryWebhook only. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

@@ -1,7 +1,7 @@
 // Pages list (issue #13): the galley — every cmsPages document with its
 // publish state, plus the entry points to create, edit, and publish.
 //
-// The two-revision model (spec §8.4) is visible rather than hidden. It is
+// The two-revision model (ADR 0001, decision 4) is visible rather than hidden. It is
 // said in the admin's three words (admin/recordState.js): a page is `Draft`
 // (draft only), `Live with unpublished changes` (a dirty draft over a live
 // doc), or `Live`. Publishing is a Firestore revision copy via cmsPublish,

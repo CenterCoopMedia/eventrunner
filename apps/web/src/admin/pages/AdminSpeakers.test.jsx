@@ -2,7 +2,7 @@
 // these assert the exact request bodies the server contract expects:
 //
 //   • Create   → createSpeaker { speaker: {...} }, never a `uid` or
-//                `inviteToken` (spec §4.3 seam #3 — both halves of the
+//                `inviteToken` (ADR 0001, decision 8 — both halves of the
 //                users.speakerId ↔ speakers.uid pair move server-side).
 //   • Update   → updateSpeaker { speakerId, speaker: {...} }.
 //   • Delete   → deleteSpeaker { speakerId, soft: false }; a 409

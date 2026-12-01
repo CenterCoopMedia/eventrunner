@@ -1,4 +1,4 @@
-// GENERATED FILE — committed public demo copy (spec §2.4, §5.4, §8.6).
+// GENERATED FILE — committed public demo copy (ADR 0001, decision 4).
 //
 // Regenerate with:  node scripts/generate-content.cjs --demo
 // At deploy time the same script reads config/event + config/features from

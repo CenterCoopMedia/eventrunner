@@ -12,7 +12,7 @@ function requestedContentLanguage(req) {
 }
 
 /**
- * CORS handling for onRequest handlers (spec §1.3 core/).
+ * CORS handling for onRequest handlers.
  *
  * Exact origins only, no wildcard support on purpose. Handlers pass
  * eventAllowedOrigins(process.env) (shared/config/origins): the event's own Hosting

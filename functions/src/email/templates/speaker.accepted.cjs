@@ -2,7 +2,7 @@
 
 /**
  * speaker.accepted — the confirmation a speaker gets the moment their
- * invitation is accepted and their account is linked (spec §6.2, phase 3;
+ * invitation is accepted and their account is linked (ADR 0001, decision 9;
  * issue #21, issue #22).
  *
  * Sent by `acceptSpeakerInvite` with `onceKey: speaker-accepted:{speakerId}`

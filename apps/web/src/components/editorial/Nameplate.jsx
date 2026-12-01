@@ -10,7 +10,7 @@ import Motif from './Motif.jsx';
  * Derive the nameplate's three lines from config/event.
  *
  * config/event is runtime data that a live write can replace with a partial
- * or malformed object (spec §2.4 fail-soft overlay), so every field is type
+ * or malformed object (fail-soft overlay), so every field is type
  * checked and a line that cannot be resolved is simply not rendered.
  *
  * @param {object} eventConfig

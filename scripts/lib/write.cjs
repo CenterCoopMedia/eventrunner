@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Firestore write paths for the seeding scripts (spec §5.1 steps b–e, §8.4).
+ * Firestore write paths for the seeding scripts (ADR 0001, decisions 2 and 4).
  *
  * Seeded CMS documents go through the SAME primitives the admin endpoints
  * use — `cms/store.cjs` `writeDraft` + `publishDocs` — rather than a
@@ -488,7 +488,7 @@ async function findPageSectionCollisions({ db, pages }) {
 }
 
 /**
- * Seed the `email_templates/{id}` overrides (spec §5.1 step f). A flat
+ * Seed the `email_templates/{id}` overrides (ADR 0001, decision 9). A flat
  * document write, not the CMS draft/publish path `seedCollection` uses —
  * `email_templates` is a code-default registry with an OPTIONAL override
  * doc (functions/src/email/templates.cjs `loadTemplate`), not a

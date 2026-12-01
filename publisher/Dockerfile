@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# The `site-publisher` Cloud Run job (spec §8.4 phase 5, issue #36).
+# The `site-publisher` Cloud Run job (ADR 0001, decision 4; issue #36).
 #
 # The image is a packaging of this repository, nothing more: the logic it
 # runs is `scripts/publish-site.cjs`, which lives in the repo precisely so

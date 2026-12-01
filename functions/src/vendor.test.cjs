@@ -7,7 +7,7 @@ const fs = require('node:fs');
 
 // Issue #7's contract: the functions runtime must resolve require('shared')
 // from its own dependency graph — Firebase uploads only functions/, so the
-// workspace sibling reaches it via vendor/shared.tgz (spec §1.1).
+// workspace sibling reaches it via vendor/shared.tgz (ADR 0001, decision 3).
 
 const functionsDir = path.resolve(__dirname, '..');
 

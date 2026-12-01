@@ -2,7 +2,7 @@
 
 /**
  * Neutral branding placeholders for the `branding/` Storage slots
- * (spec §5.1 step g, §5.4, §7.2).
+ * (ADR 0001, decision 10).
  *
  * The four assets already ship in `apps/web/public/branding/` — a wordless
  * logo, a mark, a favicon, and an OG card, all drawn from theme tokens and

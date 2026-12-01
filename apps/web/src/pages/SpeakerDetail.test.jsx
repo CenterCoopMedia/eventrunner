@@ -1,6 +1,6 @@
 // Public speaker page (issue #22): rendered from the SAME live
 // speakers_public projection Speakers.jsx reads, plus the sessions cross-
-// link (a query over scheduleData, not a stored list — spec §4.3).
+// link (a query over scheduleData, not a stored list; ADR 0001, decision 8).
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';

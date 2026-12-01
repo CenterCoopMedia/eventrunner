@@ -1,4 +1,4 @@
-// useLiveUpdates — no Firebase, no network (spec §8.1); mocks
+// useLiveUpdates — no Firebase, no network; mocks
 // lib/liveUpdatesSource.js directly and drives its callback.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';

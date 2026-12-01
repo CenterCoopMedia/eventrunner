@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The `eventbrite` ticketing provider (spec §3.3, §3.5; issue #30).
+ * The `eventbrite` ticketing provider (ADR 0001, decision 6; issue #30).
  *
  * "Provider #1 behind the seam, carrying the hard-won operational lessons":
  * webhook delivery is a thin notification ("something changed on order
@@ -82,7 +82,7 @@
  *    drop, which is the one failure mode §3.3 was written to remove.
  * 6. WEBHOOK REGISTRATION SCOPE. Eventbrite webhooks are created under an
  *    ORGANIZATION, not an event, and creation needs an organization id
- *    that the deploy-time env (spec §2.1) does not carry. The site builder
+ *    that the deploy-time env (ADR 0001, decision 2) does not carry. The site builder
  *    knows which organization holds the event and passes it as
  *    EVENT_TICKETING_ORGANIZATION_ID. Without that, `registerWebhook`
  *    discovers it via `GET /v3/users/me/organizations/` and uses the first
@@ -258,7 +258,7 @@ function claimUrl(config) {
 /**
  * @param {{ env?: Record<string, string|undefined>, fetchImpl?: typeof fetch,
  *           getConfig?: () => Promise<object> }} [deps]
- * @returns {object} TicketingProvider (spec §3.3)
+ * @returns {object} TicketingProvider (ADR 0001, decision 6)
  */
 function createEventbriteProvider({ env = process.env, fetchImpl = globalThis.fetch, getConfig = null } = {}) {
   const apiToken = env.TICKETING_API_TOKEN;

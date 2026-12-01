@@ -1,7 +1,7 @@
 # Bundled font sets
 
 Self-hosted `woff2` only. No font CDN request at runtime, and a client never
-supplies a font URL (spec §7.4, design brief §4). Every file here is a Latin
+supplies a font URL (ADR 0001, decision 10; design brief §4). Every file here is a Latin
 subset, and every face clears the four tests in brief §9:
 
 1. It carries the SIL Open Font Licence or an equivalent libre licence.

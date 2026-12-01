@@ -75,7 +75,7 @@ test.describe.serial('CMS edit -> publish -> public visibility', () => {
     expect(before).not.toBe(newSubtitle);
 
     // Edit the hero subtitle block. This writes the DRAFT revision only —
-    // the two-revision model (spec §8.4) — so the live/public doc, and this
+    // the two-revision model (ADR 0001, decision 4) — so the live/public doc, and this
     // page, must not change yet.
     const updated = await callFunction('cmsUpdateContent', {
       collection: 'cmsContent',
@@ -97,7 +97,7 @@ test.describe.serial('CMS edit -> publish -> public visibility', () => {
     await expect(liveContent).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
     await expect(subtitle).toHaveText(before);
 
-    // Publish the draft (spec §8.4 step 3) — a Firestore revision copy, not
+    // Publish the draft (ADR 0001, decision 4) — a Firestore revision copy, not
     // a deploy.
     publishStartedAt = Date.now();
     const published = await callFunction('cmsPublish', {

@@ -1,5 +1,5 @@
-// SessionMaterialsList (issue #23, spec §4.4). No Firebase, no network
-// (spec §8.1) — materialsSource.js is mocked.
+// SessionMaterialsList (issue #23). No Firebase, no network
+// — materialsSource.js is mocked.
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AuthContext from '../contexts/AuthContext.jsx';

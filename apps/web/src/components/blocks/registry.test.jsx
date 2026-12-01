@@ -1,4 +1,4 @@
-// Registry contract tests (spec §5.2): every BLOCK_TYPES id in the backend
+// Registry contract tests: every BLOCK_TYPES id in the backend
 // registry has a frontend renderer — imported from the functions source so
 // the two halves of the contract cannot drift — and unknown ids hit the
 // UnknownBlock fallback (labeled box in dev, nothing in production).

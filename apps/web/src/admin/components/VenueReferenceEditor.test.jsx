@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-// Credential-free (spec §8.1): the image picker resolves a thumbnail through
+// Credential-free: the image picker resolves a thumbnail through
 // Storage, and nothing here needs a bucket.
 vi.mock('../../firebase.js', () => ({
   app: {}, auth: {}, db: {}, storage: {},

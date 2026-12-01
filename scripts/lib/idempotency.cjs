@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Re-run rules for the seeding scripts (spec §5.1: "idempotent; safe to
+ * Re-run rules for the seeding scripts ("idempotent; safe to
  * re-run").
  *
  * The hazard is not writing twice — it is writing over a client. A second

@@ -1,11 +1,11 @@
 'use strict';
 
 /**
- * bookmarkSession — toggle a personal session bookmark (spec §9 "Bookmarks":
+ * bookmarkSession — toggle a personal session bookmark (it is
  * split out of the shared reactions/bookmarks backend block the reference
  * implementation occupied; access gated via `hasAttendeeAccess`).
  *
- * Two collections, spec §4.1:
+ * Two collections:
  *   users/{uid}/bookmarks/{sessionId}   { bookmarkedAt } — the per-user
  *     membership record. Private to its owner (firestore.rules: self-read,
  *     no client write — every write goes through this handler). The
@@ -187,7 +187,7 @@ function createCheckSessionAccessHandler({ db, auth, getConfig, log = console })
 
 /**
  * Deployable exports: bookmarkSession and checkSessionAccess. firebase-functions and firebase-admin
- * are required lazily HERE ONLY (house rule, spec §1.3).
+ * are required lazily HERE ONLY (house rule).
  */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');

@@ -5,7 +5,7 @@ import { canMoveSpeaker } from 'shared/speaker';
 import { deadMatter, state } from './recordState.js';
 
 /**
- * Field names queued in `speaker.pendingEdits` (spec §4.3): an approved
+ * Field names queued in `speaker.pendingEdits` (ADR 0001, decision 8): an approved
  * speaker's self-service edit that onSpeakerWritten did not publish, waiting
  * for staff to apply or discard it (functions/src/speakers/profile.cjs).
  */

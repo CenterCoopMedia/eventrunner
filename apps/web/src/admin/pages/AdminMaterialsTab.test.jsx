@@ -1,4 +1,4 @@
-// AdminMaterialsTab (issue #23, spec §4.4; bulk download and coverage,
+// AdminMaterialsTab (issue #23; bulk download and coverage,
 // issue #189). session_materials has no client read at all, so the page is
 // driven through mocked fetch; the sessions and speakers it reads come from
 // the admin listeners, mocked at adminSource.js the way AdminSessions.test.jsx

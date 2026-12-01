@@ -1,5 +1,5 @@
 // ProfileProvider: the account states the UI branches on, and the attendee
-// access predicate the directory query is chosen from (issue #17, spec §3.4).
+// access predicate the directory query is chosen from (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 

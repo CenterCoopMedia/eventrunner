@@ -97,7 +97,7 @@ describe('Header treatments', () => {
   });
 
   it('renders the base header for a value the theme should never have stored', () => {
-    // config/theme is a fail-soft overlay (spec §2.4): a bad live write must
+    // config/theme is a fail-soft overlay (ADR 0001, decision 4): a bad live write must
     // not leave a page with no header at all.
     const { container } = renderHeader({ variant: 'letterpress' });
     expect(container.querySelector('.nameplate')).toBeNull();

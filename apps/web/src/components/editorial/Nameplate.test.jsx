@@ -51,7 +51,7 @@ describe('buildNameplate', () => {
   });
 
   it('survives a malformed runtime config without throwing', () => {
-    // config/event is a fail-soft overlay (spec §2.4): a live write can
+    // config/event is a fail-soft overlay (ADR 0001, decision 4): a live write can
     // deliver a partial or wrongly typed document, and the shell that wraps
     // every route must still render.
     expect(buildNameplate({ name: 42, venue: 'not an object', days: null })).toEqual({

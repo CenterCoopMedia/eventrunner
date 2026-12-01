@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Ticketing registry (spec §1.3 `ticketing/index.cjs`).
+ * Ticketing registry (ADR 0001, decision 6).
  *
  * Three jobs, and no request handling beyond the last one:
  *   1. Re-export the provider registry (`providers/index.cjs`), so callers
@@ -70,7 +70,7 @@ function safeDocId(value) {
 const STATUS_SCAN_LIMIT = 100;
 
 /**
- * Operator-facing ticketing status (spec §3.3, §5.1.1).
+ * Operator-facing ticketing status (ADR 0001, decision 6).
  *
  * `webhookSupported` is the CAPABILITY test — `typeof
  * provider.registerWebhook === 'function'` — never "the provider is not
@@ -216,7 +216,7 @@ function buildTicketingDeps() {
   };
 }
 
-/** Deployable exports (spec §1.3): getTicketingStatus. */
+/** Deployable exports: getTicketingStatus. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

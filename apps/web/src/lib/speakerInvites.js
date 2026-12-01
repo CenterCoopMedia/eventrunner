@@ -1,4 +1,4 @@
-// HTTP seam for the speaker invite pipeline (issue #21, spec §4.3).
+// HTTP seam for the speaker invite pipeline (ADR 0001, decision 8; issue #21).
 //
 // Two endpoints, both reached the same way the OTP pair is (see
 // AuthContext.jsx): POST <functionsOrigin>/<name> with the App Check

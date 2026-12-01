@@ -1,4 +1,4 @@
-// The public bookmark counts (issue #165, spec §9).
+// The public bookmark counts (issue #165).
 //
 // `sessionBookmarks/{sessionId}` is a plain aggregate — `{ count,
 // updatedAt }` per session, written only by the bookmarkSession Cloud

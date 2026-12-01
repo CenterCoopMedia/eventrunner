@@ -1,4 +1,4 @@
-// Profile setup and edit (issue #17, spec §3.4, §4.5).
+// Profile setup and edit (issue #17).
 //
 // One form serves both jobs: the first sign-in lands here to complete a
 // profile, and every later visit edits the same fields. Nothing about the

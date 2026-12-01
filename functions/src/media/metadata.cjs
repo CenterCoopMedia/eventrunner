@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * `mediaUpdateMetadata` (spec §1.3 media/) — the editable half of an asset
+ * `mediaUpdateMetadata` — the editable half of an asset
  * row: alt text, title, caption and credit.
  *
  * Alt text is the reason this endpoint exists rather than being folded into

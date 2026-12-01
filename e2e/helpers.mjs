@@ -1,4 +1,4 @@
-// Shared helpers for the e2e suite (issue #38, spec §8.1).
+// Shared helpers for the e2e suite (issue #38).
 //
 // The suite runs entirely against Firebase emulators under
 // `firebase emulators:exec` (see package.json `test:e2e`), which exports

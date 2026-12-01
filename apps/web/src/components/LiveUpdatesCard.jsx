@@ -1,4 +1,4 @@
-// Live updates dashboard card (issue #28, spec §9 "Live updates card"):
+// Live updates dashboard card (issue #28):
 // renders the admin-authored `live_updates` feed. Feature-gated by the
 // caller (config/features.liveUpdates) — this component only knows how to
 // render whatever rows it is handed.

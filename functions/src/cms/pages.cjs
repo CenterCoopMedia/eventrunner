@@ -3,7 +3,7 @@
 const { ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
- * Pages-as-data admin endpoints (spec §5.2, §8.4, issue #13).
+ * Pages-as-data admin endpoints (ADR 0001, decision 4; issue #13).
  *
  *   cmsSavePage   POST { page, expectedRevision } — validate and write
  *                 the DRAFT revision only (cmsPages_drafts, status 'dirty');
@@ -135,7 +135,7 @@ function isNonEmptyString(v) {
 }
 
 /**
- * Validate a full cmsPages doc against the spec §5.2 shape. Pure — no db,
+ * Validate a full cmsPages doc against its shape. Pure — no db,
  * no clock. Returns every error, not the first one, each naming the
  * offending field (and for block ids, the unknown id itself).
  *
@@ -557,7 +557,7 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
   };
 }
 
-/** Deployable exports (spec §1.3 cms/): cmsSavePage, cmsDeletePage. */
+/** Deployable exports: cmsSavePage, cmsDeletePage. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

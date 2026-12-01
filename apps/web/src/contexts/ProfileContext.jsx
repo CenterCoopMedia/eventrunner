@@ -1,5 +1,5 @@
-// ProfileProvider — the signed-in user's own account document (spec §3.4,
-// issue #17). Sits inside AuthProvider: it subscribes to users/{uid} for the
+// ProfileProvider — the signed-in user's own account document
+// (issue #17). Sits inside AuthProvider: it subscribes to users/{uid} for the
 // signed-in user and holds nothing at all when signed out.
 //
 // What it exposes and why:

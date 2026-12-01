@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * URL safety helpers shared by web and functions (spec §4.4, §9).
+ * URL safety helpers shared by web and functions.
  *
  * Two distinct checks that must not be conflated:
  * - {@link isSafeUrl} — "may this be a link target" (protocol allowlist)
@@ -92,8 +92,8 @@ function googleMapsEmbedUrl(value) {
  * regression.
  *
  * Note the deliberate breadth: bare `domain.tld` shapes with no slash
- * (e.g. "slides.pdf") also match — file materials are never scrubbed
- * (spec §4.4), so this only ever fires on link labels, where over-matching
+ * (e.g. "slides.pdf") also match — file materials are never scrubbed,
+ * so this only ever fires on link labels, where over-matching
  * is safe.
  *
  * @param {string} s
@@ -117,7 +117,7 @@ function looksLikeUrl(s) {
  * Scrub a link material's display label. Returns the trimmed label, or
  * 'External link' when the label is empty or URL-shaped.
  *
- * This is the PR #438 embargo invariant (spec §4.4): a link material whose
+ * This is the PR #438 embargo invariant: a link material whose
  * label is blank or is itself the URL must never publish that URL as the
  * material's display name — the embargo would be defeated without the URL
  * ever touching a URL field. Applied on every write path AND in the

@@ -624,7 +624,7 @@ async function checkSessionChildren({ db, tx = null, docId, fields, children = n
 }
 
 /**
- * May this session be deleted? (spec §8.4 step 4, brief §4.6.)
+ * May this session be deleted? (ADR 0001, decision 4; brief §4.6.)
  *
  * Deleting a parent used to be the one way to build the orphan every other
  * check in this module exists to prevent: deleteBoth removes the live
@@ -729,7 +729,7 @@ function liveChildPublishErrors(parentId, parentDraft, childId, childFields) {
 
 /**
  * The publish set, checked for children that would go live ahead of their
- * parents (spec §8.4 step 3, brief §4.6).
+ * parents (ADR 0001, decision 4; brief §4.6).
  *
  * Publishing is where the draft world and the live world meet, and the
  * parent rules were only ever enforced in the draft world. A child saved

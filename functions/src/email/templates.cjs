@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Template registry + Firestore override loader (spec §6.1).
+ * Template registry + Firestore override loader (ADR 0001, decision 9).
  *
  * Defaults ship as code so a fresh deployment can send an OTP before
  * seeding completes. Speaker editors store plain fields in
@@ -100,7 +100,7 @@ function resetTemplateCacheForTest() {
 
 /**
  * Save-time validation for an email_templates/{id} override payload
- * (spec §6.1): only subject/html/text, each a non-empty string, and the
+ * (ADR 0001, decision 9): only subject/html/text, each a non-empty string, and the
  * effective merged bodies must pass both token checks.
  *
  * @param {string} id
