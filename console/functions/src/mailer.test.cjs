@@ -312,3 +312,22 @@ test('the Postmark mailer needs a token and a sender', () => {
   assert.throws(() => createPostmarkMailer({ token: '', from: 'a@b.example', fetch() {} }), TypeError);
   assert.throws(() => createPostmarkMailer({ token: 't', from: '', fetch() {} }), TypeError);
 });
+
+test('a Postmark request that does not answer stops at the time limit', async () => {
+  const mailer = createPostmarkMailer({
+    token: 'pm-token', from: 'a@b.example', timeoutMs: 20,
+    fetch: (url, request) => new Promise((resolve, reject) => {
+      request.signal.addEventListener('abort', () => reject(request.signal.reason));
+    }),
+  });
+  // AbortSignal.timeout does not hold the event loop open; a running function does.
+  const hold = setInterval(() => {}, 1000);
+  try {
+    await assert.rejects(
+      mailer.sendReportReceived({ to: 'pat@example.org', category: 'bug', url: 'https://x.example/p', description: 'The save button does nothing.', reference: 'er_1' }),
+      { name: 'TimeoutError' },
+    );
+  } finally {
+    clearInterval(hold);
+  }
+});

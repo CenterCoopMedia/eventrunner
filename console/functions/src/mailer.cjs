@@ -220,9 +220,11 @@ async function agreementAttachment(copy) {
 }
 
 /**
- * @param {{ token: string, from: string, fetch: typeof globalThis.fetch, sleep?: (ms: number) => Promise<void> }} deps
+ * Each request to Postmark stops after `timeoutMs`, so a send always ends
+ * inside the calling function's own time limit and its result is recorded.
+ * @param {{ token: string, from: string, fetch: typeof globalThis.fetch, sleep?: (ms: number) => Promise<void>, timeoutMs?: number }} deps
  */
-function createPostmarkMailer({ token, from, fetch, sleep = delay }) {
+function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 10000 }) {
   if (typeof token !== 'string' || !token) throw new TypeError('createPostmarkMailer: token is required');
   if (typeof from !== 'string' || !from) throw new TypeError('createPostmarkMailer: from is required');
 
@@ -251,9 +253,9 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay }) {
       let response;
       let failure;
       try {
-        response = await fetch(POSTMARK_URL, request);
+        response = await fetch(POSTMARK_URL, { ...request, signal: AbortSignal.timeout(timeoutMs) });
       } catch (err) {
-        if (!(err instanceof TypeError) && err?.name !== 'AbortError') throw err;
+        if (!(err instanceof TypeError) && err?.name !== 'AbortError' && err?.name !== 'TimeoutError') throw err;
         failure = err;
       }
       if (response?.ok) return;
