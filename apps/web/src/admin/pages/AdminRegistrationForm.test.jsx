@@ -88,7 +88,7 @@ describe('AdminRegistrationForm', () => {
   it('rewords a standard question for attendees and saves the wording under the same id', async () => {
     callMock.mockResolvedValue({ revision: 3 });
     await renderPage();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Question: Organization' }), { target: { value: 'Organization or school' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Attendee wording: Organization' }), { target: { value: 'Organization or school' } });
     expect(preview().getByLabelText('Organization or school (required)')).toBeInTheDocument();
     // The staff name stays, so the editor and exports still say Organization.
     expect(screen.getByRole('checkbox', { name: 'Ask: Organization' })).toBeChecked();
@@ -99,7 +99,7 @@ describe('AdminRegistrationForm', () => {
 
   it('treats cleared wording as the standard wording, so nothing is left to save', async () => {
     await renderPage();
-    const wording = screen.getByRole('textbox', { name: 'Question: Organization' });
+    const wording = screen.getByRole('textbox', { name: 'Attendee wording: Organization' });
     fireEvent.change(wording, { target: { value: 'School' } });
     fireEvent.change(wording, { target: { value: '' } });
     expect(preview().getByLabelText('Organization (required)')).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('AdminRegistrationForm', () => {
   it('sees saved wording with spaces trimmed as unchanged, so Save turns off after the save', async () => {
     callMock.mockResolvedValue({ revision: 3 });
     await renderPage();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Question: Organization' }), { target: { value: ' Organization or school ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Attendee wording: Organization' }), { target: { value: ' Organization or school ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     await act(async () => { pushForm({ ...SAVED, revision: 3, standard: { ...SAVED.standard, organization: { enabled: true, required: true, label: 'Organization or school' } } }); });

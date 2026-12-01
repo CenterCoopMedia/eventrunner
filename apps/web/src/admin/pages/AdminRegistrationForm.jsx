@@ -199,10 +199,10 @@ export default function AdminRegistrationForm() {
                     {/* Attendees read this wording; staff and exports keep the name above. */}
                     {entry.enabled ? (
                       <div className="grid gap-sm md:grid-cols-2">
-                        <TextField label="Question" aria-label={`Question: ${question.name}`} value={entry.label ?? ''} placeholder={question.label}
+                        <TextField label="Attendee wording" aria-label={`Attendee wording: ${question.name}`} value={entry.label ?? ''} placeholder={question.label}
                           hint={`Leave empty for “${question.label}”.`} maxLength={LIMITS.label} error={errorFor(`standard.${question.id}.label`)}
                           onChange={(label) => setStandard(question.id, { label })} />
-                        <TextField label="Help text" aria-label={`Help text: ${question.name}`} value={entry.help ?? ''} placeholder={question.help || ''}
+                        <TextField label="Attendee help text" aria-label={`Attendee help text: ${question.name}`} value={entry.help ?? ''} placeholder={question.help || ''}
                           hint={question.help ? `Leave empty for the standard help text.` : 'Leave empty for no help text.'} maxLength={LIMITS.help} error={errorFor(`standard.${question.id}.help`)}
                           onChange={(help) => setStandard(question.id, { help })} />
                       </div>
