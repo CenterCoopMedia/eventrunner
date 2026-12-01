@@ -67,6 +67,8 @@ export function useRecountWhenDrifted(liveCounts) {
     const timer = setTimeout(() => {
       recounted.current = drift;
       Promise.resolve(recount()).catch((error) => {
+        // A failed recount retries on the next observation (a new count or rows), never on a re-render.
+        recounted.current = null;
         console.warn('Unpublished count recount failed.', error);
       });
     }, RECOUNT_SETTLE_MS);
