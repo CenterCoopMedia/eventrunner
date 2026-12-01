@@ -38,8 +38,11 @@ function buildSpeakerResources({ eventConfig, features, getPublicPage, venueMap 
   const mapLabel = typeof mapSection?.label === 'string' && mapSection.label.trim()
     ? mapSection.label.trim()
     : venueMap?.alt;
+  // A switched-off map section draws no map (shared/seed publicContentDoc).
+  const mapOff = Array.isArray(travel?.sectionsOff) && travel.sectionsOff.includes(VENUE_MAP_SECTION_ID);
   if (
     venueMap
+    && !mapOff
     && isCanonicalPagePath(travel?.path)
     && mapLabel
   ) {

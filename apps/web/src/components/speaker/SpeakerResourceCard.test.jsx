@@ -239,6 +239,31 @@ describe('SpeakerResourceCard', () => {
     );
   });
 
+  it('links the area map instead when the travel page switches its map section off', () => {
+    contentValue = {
+      getPublicPage: publicPage([
+        { ...TRAVEL, sections: [{ id: 'travel_local', label: 'Around the venue' }], sectionsOff: ['travel_map'] },
+      ]),
+    };
+    configValue = {
+      features: {},
+      eventConfig: {
+        venue: { ...VENUE_MAP.venue, mapUrl: 'https://www.openstreetmap.org/?mlat=40.74&mlon=-74.17' },
+      },
+    };
+    render(
+      <MemoryRouter>
+        <SpeakerResourceCard />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('link', { name: 'Venue floor plan' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Around the venue' })).toHaveAttribute(
+      'href',
+      '/travel#section-travel_local',
+    );
+  });
+
   it('links the existing area map when no uploaded map is configured', () => {
     contentValue = {
       getPublicPage: publicPage([
