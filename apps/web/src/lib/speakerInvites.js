@@ -34,7 +34,7 @@ export class SpeakerInviteError extends Error {
   }
 }
 
-async function post(name, body, { idToken = null } = {}) {
+async function post(name, body, { idToken = null, unconfirmed } = {}) {
   // Static demo build: there is no functions origin behind it, and unlike
   // Firestore (taken offline wholesale in firebase.js) a bare fetch has
   // nothing switching it off. Refusing here is what makes the claim true at
@@ -65,14 +65,16 @@ async function post(name, body, { idToken = null } = {}) {
       invitedEmailMasked: typeof error.invitedEmailMasked === 'string' ? error.invitedEmailMasked : null,
     }),
     refusal: 'The invitation request could not be confirmed. Try again.',
-    unconfirmed: 'The server did not confirm your answer. It may have gone through. Reload this page to check before you try again.',
+    unconfirmed,
   });
   return payload ?? {};
 }
 
 /** @param {string} token @returns {Promise<object>} the server's answer */
 export function validateSpeakerInvite(token) {
-  return post('validateSpeakerInvite', { token });
+  return post('validateSpeakerInvite', { token }, {
+    unconfirmed: 'We could not reach the server. Check your connection and try again.',
+  });
 }
 
 /**
@@ -80,5 +82,11 @@ export function validateSpeakerInvite(token) {
  * @returns {Promise<{ speakerId: string, speakerName: string, emailMismatch: boolean }>}
  */
 export function acceptSpeakerInvite({ token, idToken }) {
-  return post('acceptSpeakerInvite', { token }, { idToken });
+  // The server answers a repeat from the same account with the original
+  // success, so a second press is how the speaker checks (#1525). A reload
+  // would not: validation treats a used invitation as invalid.
+  return post('acceptSpeakerInvite', { token }, {
+    idToken,
+    unconfirmed: 'The server did not confirm your answer. It may have gone through. Select “Accept the invitation” again to check. Repeating it from this account is safe.',
+  });
 }

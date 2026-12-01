@@ -313,8 +313,7 @@ export default function Profile() {
       if (badgeError) {
         // A lost answer may have stored the badges (#1525): read them back
         // rather than call them not saved.
-        const unconfirmed = isUnconfirmedError(badgeError);
-        const confirmed = unconfirmed
+        const confirmed = isUnconfirmedError(badgeError)
           ? await confirmOwnProfileSave(user.uid, {
             customBadges: review.customBadges,
             ...(narrows ? { profileVisibility: form.profileVisibility } : {}),
@@ -333,7 +332,7 @@ export default function Profile() {
           const slot = reason && Number.isInteger(badgeError.index) ? enteredSlots[badgeError.index] ?? null : null;
           const message = slot != null
             ? customBadgeProblemMessage(reason, slot)
-            : (!unconfirmed && typeof badgeError.message === 'string' && badgeError.message
+            : (typeof badgeError.message === 'string' && badgeError.message
               ? badgeError.message
               : 'Your custom badges could not be saved. Try again.');
           showBadgeError(slot, message);

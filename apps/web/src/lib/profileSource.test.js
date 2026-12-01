@@ -189,9 +189,10 @@ describe('confirmOwnProfileSave', () => {
     expect(getDocMock.mock.calls[0][0]).toEqual({ path: 'users/u1' });
   });
 
-  it('says not stored when a field differs, and unknown when the read fails', async () => {
+  it('stays unknown when a field differs or the read fails', async () => {
     getDocMock.mockResolvedValueOnce({ exists: () => true, data: () => ({ customBadges: ['A'] }) });
-    await expect(confirmOwnProfileSave('u1', { customBadges: ['A', 'B'] })).resolves.toBe('not-stored');
+    // The lost request may still commit, so a mismatch is not a refusal.
+    await expect(confirmOwnProfileSave('u1', { customBadges: ['A', 'B'] })).resolves.toBe('unknown');
     getDocMock.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
     await expect(confirmOwnProfileSave('u1', { customBadges: ['A'] })).resolves.toBe('unknown');
   });

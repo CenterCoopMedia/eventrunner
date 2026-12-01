@@ -84,6 +84,19 @@ export function fieldErrorsOf(message) {
     });
 }
 
+const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
+
+// Calls that only read. Their lost answer is a load failure, not an
+// unconfirmed change (#1525).
+const READ_ENDPOINT = /^(list|read|preview|scan|cmsGet|ticketingList|webMcpCheck)/;
+const READ_ACTIONS = new Set([
+  'catalog', 'check', 'export', 'get', 'list', 'load', 'order', 'preview', 'settings', 'status', 'template', 'templates',
+]);
+
+function isReadCall(name, body) {
+  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action);
+}
+
 /**
  * POST one admin endpoint with the caller's ID token.
  *
@@ -105,7 +118,11 @@ export async function callAdminEndpoint(name, body, getIdToken) {
   }
 
   const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, { token, body });
-  if (outcome === UNCONFIRMED) {
+  if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
+    // A read changes nothing, so a lost answer is only a load failure.
+    throw new AdminApiError({ code: 'unreachable', status, message: UNREACHABLE_MESSAGE });
+  }
+  if (outcome === UNCONFIRMED && !isReadCall(name, body)) {
     // No answer, or an answer that does not say (#1525): the change may be
     // stored, so it is never reported as not saved.
     throw new AdminApiError({

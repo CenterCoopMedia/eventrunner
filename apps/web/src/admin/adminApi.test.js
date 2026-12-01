@@ -64,6 +64,16 @@ describe('callAdminEndpoint', () => {
     await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 500 });
   });
 
+  it('reports a read with no answer as a load failure, not an unconfirmed change', async () => {
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'settings' }, getIdToken))
+      .rejects.toMatchObject({ code: 'unreachable', status: 0, message: expect.stringMatching(/could not reach the server/) });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('listSentEmails', {}, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'get' }, getIdToken)).rejects.toMatchObject({ code: 'unknown', status: 504 });
+  });
+
   it('keeps a server-coded 5xx as the server said it', async () => {
     fetch.mockResolvedValueOnce(response(502, { error: { code: 'delivery-unknown', message: 'We do not know if the email went out.' } }));
     await expect(callAdminEndpoint('decidePitch', {}, getIdToken)).rejects.toMatchObject({
