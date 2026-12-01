@@ -24,6 +24,7 @@ import SignInPanel from '../components/SignInPanel.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
 import { focusFirstError } from '../components/forms/publicForm.jsx';
 import RegistrationQuestionFields from '../components/registration/RegistrationQuestionFields.jsx';
+import QuestionHelp from '../components/registration/QuestionHelp.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { saveRegistrationAnswers } from '../lib/registrationAnswersApi.js';
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
@@ -67,7 +68,7 @@ function AnswerList({ form, record }) {
             {/* The wording the attendee answered, if staff have reworded it since. */}
             <dt className="font-data text-caption font-semibold text-text-secondary">
               {wording.label}
-              {wording.help ? <span className="block font-normal">{wording.help}</span> : null}
+              {wording.help ? <span className="block font-normal"><QuestionHelp text={wording.help} /></span> : null}
               {wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
             </dt>
             <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>

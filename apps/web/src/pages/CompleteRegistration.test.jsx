@@ -326,6 +326,25 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
   });
 
+  it('shows a link in saved help text as a new-tab link on the review', async () => {
+    currentForm = { standard: {}, custom: [{ id: 'q_rules', kind: 'yes_no', label: 'I agree to the rules', help: 'Read the [Code of Conduct](https://example.org/coc).', choices: [], required: true }], revision: 2 };
+    saveMock.mockImplementation(async (request) => receipt(request));
+    renderAt();
+    fireEvent.click(await screen.findByLabelText('Yes'));
+    fireEvent.click(screen.getByRole('button', { name: /Next: Ticket: Student/ }));
+    await screen.findByRole('heading', { name: 'Ticket: Student for Bo Lee' });
+    fireEvent.click(screen.getByLabelText('Yes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await screen.findByRole('heading', { name: 'Review' });
+    const links = screen.getAllByRole('link', { name: /Code of Conduct/ });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', 'https://example.org/coc');
+      expect(link).toHaveAttribute('target', '_blank');
+    }
+    expect(screen.queryByText(/\[Code of Conduct\]/)).toBeNull();
+  });
+
   it('turns read-only once registration has closed', async () => {
     provider = 'none';
     records['account-u1'] = { answers: { organization: 'Acme' }, formRevision: 2 };
