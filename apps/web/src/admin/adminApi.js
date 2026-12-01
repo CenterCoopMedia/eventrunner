@@ -87,10 +87,14 @@ export function fieldErrorsOf(message) {
 const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
 
 // Calls that only read. Their lost answer is a load failure, not an
-// unconfirmed change (#1525).
+// unconfirmed change (#1525). The actions match the servers' own read sets:
+// ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
+// reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
+// admin/webAddress.cjs and cms/organizationRepresentatives.cjs.
 const READ_ENDPOINT = /^(list|read|preview|scan|cmsGet|ticketingList|webMcpCheck)/;
 const READ_ACTIONS = new Set([
-  'catalog', 'check', 'export', 'get', 'list', 'load', 'order', 'preview', 'settings', 'status', 'template', 'templates',
+  'catalog', 'check', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
+  'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
 ]);
 
 function isReadCall(name, body) {

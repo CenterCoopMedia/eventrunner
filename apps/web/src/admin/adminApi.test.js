@@ -68,8 +68,16 @@ describe('callAdminEndpoint', () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('invoiceAdmin', { action: 'settings' }, getIdToken))
       .rejects.toMatchObject({ code: 'unreachable', status: 0, message: expect.stringMatching(/could not reach the server/) });
+    for (const action of ['orders', 'tickets', 'promoCodes', 'promoRedemptions']) {
+      fetch.mockRejectedValueOnce(new Error('offline'));
+      await expect(callAdminEndpoint('ticketingCommerceAdmin', { action }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    }
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'previewSend' }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
     fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('listSentEmails', {}, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('ticketingCommerceAdmin', { action: 'saveCatalog' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
     fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
     await expect(callAdminEndpoint('invoiceAdmin', { action: 'get' }, getIdToken)).rejects.toMatchObject({ code: 'unknown', status: 504 });
   });
