@@ -61,7 +61,7 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   try {
     response = await send(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       body: JSON.stringify(body ?? {}),
       ...(signal ? { signal } : {}),
     });
@@ -74,7 +74,9 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   } catch {
     parsed = null;
   }
-  return { outcome: responseOutcome(response.status, parsed), status: response.status, body: parsed };
+  // A Response always has a status; `ok` covers a minimal stand-in.
+  const status = typeof response.status === 'number' ? response.status : (response.ok ? 200 : 0);
+  return { outcome: responseOutcome(status, parsed), status, body: parsed };
 }
 
 // Firestore client SDK codes that leave a write's commit state unknown. A
@@ -102,4 +104,31 @@ export function isUnconfirmedFirestoreError(error) {
  */
 export function isUnconfirmedError(error) {
   return error?.code === UNCONFIRMED || error?.code === 'network';
+}
+
+/**
+ * {@link postAuthed} for a module with its own error class: returns the
+ * confirmed answer's body, or throws `toError({ code, status, message })`.
+ * An unconfirmed write throws code `unconfirmed` with `unconfirmed` as its
+ * message; a refusal keeps the server's code and message, or `refusal`
+ * when the answer carries none.
+ *
+ * @param {string} url
+ * @param {{ token: string|null, body?: object, fetchImpl?: typeof fetch,
+ *           headers?: Record<string, string>,
+ *           toError: (fields: { code: string, status: number, message: string, error: object }) => Error,
+ *           refusal: string, unconfirmed?: string }} options
+ * @returns {Promise<any>}
+ */
+export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE }) {
+  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers });
+  if (outcome === CONFIRMED) return answer;
+  if (outcome === UNCONFIRMED) throw toError({ code: UNCONFIRMED, status, message: unconfirmed, error: {} });
+  const error = answer?.error ?? {};
+  throw toError({
+    code: typeof error.code === 'string' ? error.code : 'unknown',
+    status,
+    message: typeof error.message === 'string' && error.message ? error.message : refusal,
+    error,
+  });
 }

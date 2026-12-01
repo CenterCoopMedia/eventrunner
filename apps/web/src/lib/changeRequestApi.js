@@ -5,11 +5,12 @@
 //
 // The caller must be signed in: the server takes the identity from the ID
 // token and refuses a call without one. Neither call throws. A missing
-// token, a network failure, or a refusal comes back as `{ ok: false, error }`
+// token, an unconfirmed request, or a refusal comes back as `{ ok: false, error }`
 // for the page to state inline, the same fail-soft contract as
 // lib/feedbackApi.js.
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { IS_DEMO } from './demoMode.js';
+import { CONFIRMED, UNCONFIRMED, postAuthed } from './authedWrite.js';
 
 /** Match Feedback's deadline and include the token lookup. */
 export const CHANGE_REQUEST_TIMEOUT_MS = 20_000;
@@ -28,7 +29,7 @@ const DEPLOYMENT_ENV = {
  * @param {string} name the endpoint
  * @param {object} payload
  * @param {{ user: object|null, env?: object, fetchImpl?: typeof fetch,
- *           words: { signedOut: string, noBrowser: string, noServer: string, unconfirmed: string },
+ *           words: { signedOut: string, noBrowser: string, noServer: string, unconfirmed: string, refused: string },
  *           signal?: AbortSignal, stopped?: () => boolean }} deps
  *   `words` name each refusal and an unconfirmed or failed request
  * @returns {Promise<{ ok: true, body: object|null } | { ok: false, error: string }>}
@@ -58,30 +59,12 @@ async function post(name, payload, deps) {
     return { ok: false, error: words.noServer };
   }
 
-  let response;
-  try {
-    response = await fetchImpl(`${origin}/${name}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
-      ...(signal ? { signal } : {}),
-    });
-  } catch {
-    return { ok: false, error: 'We could not reach the server. Check your connection and try again.' };
-  }
-
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
+  const { outcome, body } = await postAuthed(`${origin}/${name}`, { token, body: payload, fetchImpl, signal });
+  // No answer, or a catch-all 5xx: the write may have landed (#1525).
+  if (outcome === UNCONFIRMED) return { ok: false, error: words.unconfirmed };
+  if (outcome !== CONFIRMED) {
     const message = typeof body?.error?.message === 'string' ? body.error.message : null;
-    return { ok: false, error: message || words.unconfirmed };
+    return { ok: false, error: message || words.refused };
   }
   return { ok: true, body };
 }
@@ -100,7 +83,8 @@ export async function submitChangeRequest(payload, deps = {}) {
     signedOut: 'Sign in to send a change request.',
     noBrowser: 'This browser cannot send a change request right now.',
     noServer: 'Your request could not be sent. Try again later.',
-    unconfirmed: 'Your change request could not be confirmed. Try again.',
+    unconfirmed: 'The server did not confirm your change request. It may have been sent. Send it again: the same request is stored only once.',
+    refused: 'Your change request could not be sent. Try again.',
   };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   let expired = false;
@@ -140,7 +124,8 @@ export async function listMyChangeRequests(deps = {}) {
       signedOut: 'Sign in to see your change requests.',
       noBrowser: 'This browser cannot load your change requests right now.',
       noServer: 'Your change requests could not be loaded. Try again later.',
-      unconfirmed: 'Your change requests could not be loaded. Try again.',
+      unconfirmed: 'Your change requests could not be loaded. Check your connection and try again.',
+      refused: 'Your change requests could not be loaded. Try again.',
     },
   });
   if (!result.ok) return result;

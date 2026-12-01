@@ -108,6 +108,16 @@ describe('ShareSchedule', () => {
     expect(copyMock.lastText).toBe('');
   });
 
+  it('says a visibility change with no answer may be saved', async () => {
+    setVisibilityMock.mockRejectedValueOnce(Object.assign(
+      new Error('The server did not confirm the schedule visibility. It may be saved. The setting shows what is stored.'),
+      { code: 'unconfirmed' },
+    ));
+    renderPanel({ share: { scheduleVisibility: 'public', sessionIds: ['s1'] } });
+    fireEvent.click(screen.getByRole('radio', { name: /Nobody/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('It may be saved. The setting shows what is stored.');
+  });
+
   it('a refusal from the server is stated, not swallowed', async () => {
     setVisibilityMock.mockRejectedValueOnce(new Error('The schedule visibility could not be saved.'));
     renderPanel({ share: { scheduleVisibility: 'public', sessionIds: ['s1'] } });

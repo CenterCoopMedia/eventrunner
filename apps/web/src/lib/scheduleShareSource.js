@@ -10,6 +10,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase.js';
 import { functionsOrigin } from './firebaseSettings.js';
 import { afterServerConfirms, SERVER_CONFIRMATION, subscribeWithRetry } from './retrySubscription.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 /** The closed list the rules read. One definition, mirrored server-side. */
 export const SCHEDULE_VISIBILITIES = Object.freeze(['private', 'attendees_only', 'public']);
@@ -73,9 +74,10 @@ export function subscribeScheduleShare(uid, onNext, onError) {
 
 /** Thrown by {@link setScheduleVisibility} on any non-2xx response. */
 export class ScheduleShareError extends Error {
-  constructor({ message, status }) {
+  constructor({ message, status, code = 'unknown' }) {
     super(message);
     this.name = 'ScheduleShareError';
+    this.code = code;
     this.status = status;
   }
 }
@@ -93,38 +95,11 @@ export async function setScheduleVisibility({ user, visibility }) {
     throw new ScheduleShareError({ message: 'Sign in first.', status: 401 });
   }
   const token = await user.getIdToken();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/setScheduleVisibility`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ visibility }),
-    });
-  } catch {
-    throw new ScheduleShareError({
-      message: 'We could not reach the server. Check your connection and try again.',
-      status: 0,
-    });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new ScheduleShareError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message:
-        typeof error.message === 'string'
-          ? error.message
-          : 'The schedule visibility could not be saved. Try again.',
-    });
-  }
-  return payload;
+  return postAuthedOrThrow(`${functionsOrigin()}/setScheduleVisibility`, {
+    token,
+    body: { visibility },
+    toError: (fields) => new ScheduleShareError(fields),
+    refusal: 'The schedule visibility could not be saved. Try again.',
+    unconfirmed: 'The server did not confirm the schedule visibility. It may be saved. The setting shows what is stored.',
+  });
 }

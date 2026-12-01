@@ -133,4 +133,15 @@ describe('markSocialNotificationRead', () => {
       message: 'This notification is not available.',
     });
   });
+
+  it('reports a lost answer as unconfirmed, never as a refusal', async () => {
+    const send = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    const error = await markSocialNotificationRead({
+      user: { getIdToken: async () => 'owner-token' },
+      notificationId: 'reply-1',
+      env: { VITE_FUNCTIONS_ORIGIN: 'https://functions.example.test/' },
+      fetchImpl: send,
+    }).catch((failure) => failure);
+    expect(error).toMatchObject({ code: 'unconfirmed', status: 0 });
+  });
 });

@@ -33,6 +33,7 @@ import LoadingStatus from '../components/LoadingStatus.jsx';
 import { TicketClaimError, verifyTicketOrder } from '../lib/ticketClaim.js';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
+import { isUnconfirmedError } from '../lib/authedWrite.js';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -163,10 +164,12 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
         // see the module doc. A network failure gets its own honest
         // message instead of being folded into "no ticket matches",
         // because that IS distinguishable and recoverable by trying again.
+        // A claim with no answer may have gone through (#1525), so it says
+        // where to check rather than "try again".
         setError({
           message:
-            err instanceof TicketClaimError && err.code === 'network'
-              ? 'We could not reach the server. Check your connection and try again.'
+            err instanceof TicketClaimError && isUnconfirmedError(err)
+              ? err.message
               : 'No ticket matches that order number. Check it against your confirmation email, or contact the organizers.',
         });
       } finally {

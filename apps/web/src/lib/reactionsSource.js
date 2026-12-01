@@ -11,6 +11,7 @@
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
 import { subscribeWithRetry } from './retrySubscription.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 /** The fixed reaction vocabulary — must match functions/src/schedule/reactions.cjs REACTION_KINDS. */
 export const REACTION_KINDS = Object.freeze(['👍', '❤️', '🎉', '💡', '👏']);
@@ -123,36 +124,11 @@ export async function setSessionReaction({ user, sessionId, emoji }) {
     });
   }
   const token = await user.getIdToken();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/reactToSession`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ sessionId, emoji }),
-    });
-  } catch {
-    throw new ReactionRequestError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
-    });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new ReactionRequestError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message: typeof error.message === 'string' ? error.message : 'The reaction could not be saved. Try again.',
-    });
-  }
-  return payload;
+  return postAuthedOrThrow(`${functionsOrigin()}/reactToSession`, {
+    token,
+    body: { sessionId, emoji },
+    toError: (fields) => new ReactionRequestError(fields),
+    refusal: 'The reaction could not be saved. Try again.',
+    unconfirmed: 'The server did not confirm the reaction. It may be saved. The session shows what is stored.',
+  });
 }

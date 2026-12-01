@@ -190,6 +190,18 @@ describe('accepting', () => {
     expect(acceptCall[1].headers.Authorization).toBe('Bearer id-token');
   });
 
+  it('says an answer with no reply may have gone through, not that it failed', async () => {
+    routeFetch({
+      validate: jsonResponse(200, VALID_INVITE),
+      accept: () => { throw new TypeError('Failed to fetch'); },
+    });
+    renderAccept();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept the invitation' }));
+
+    expect(await screen.findByText(/did not confirm your answer\. It may have gone through\. Reload this page/)).toBeInTheDocument();
+  });
+
   it('turns an address mismatch into the instruction that resolves it', async () => {
     // The server refuses to link an account at any address other than the
     // invited one, so a retry button could never succeed here — the page

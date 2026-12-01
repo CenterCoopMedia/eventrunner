@@ -14,11 +14,12 @@
 import { functionsOrigin } from './firebaseSettings.js';
 import { appCheckHeaders } from './firebaseLoader.js';
 import { IS_DEMO } from './demoMode.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 /**
  * Error shape both calls normalize to. `code` mirrors the server's
  * `error.code` ('link-occupied', 'account-not-ready', 'invite-expired',
- * 'invite-invalid', …) plus 'network' for a fetch that never landed.
+ * 'invite-invalid', …) plus 'unconfirmed' for a request with no answer.
  */
 export class SpeakerInviteError extends Error {
   constructor({ code, message, status, invitedEmailMasked = null }) {
@@ -52,47 +53,20 @@ async function post(name, body, { idToken = null } = {}) {
     });
   }
   const attestation = await appCheckHeaders();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/${name}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        ...attestation,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new SpeakerInviteError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
-    });
-  }
-
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null; // non-JSON body (proxy error page); fall through
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new SpeakerInviteError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      // Verbatim: these messages are the actionable part (which account is
-      // linked, whether to wait and retry), and rewriting them client-side
-      // would throw that away.
-      message:
-        typeof error.message === 'string' && error.message
-          ? error.message
-          : 'The invitation request could not be confirmed. Try again.',
-      invitedEmailMasked:
-        typeof error.invitedEmailMasked === 'string' ? error.invitedEmailMasked : null,
-    });
-  }
+  const payload = await postAuthedOrThrow(`${functionsOrigin()}/${name}`, {
+    token: idToken,
+    headers: attestation,
+    body,
+    // Verbatim: these messages are the actionable part (which account is
+    // linked, whether to wait and retry), and rewriting them client-side
+    // would throw that away.
+    toError: ({ error, ...fields }) => new SpeakerInviteError({
+      ...fields,
+      invitedEmailMasked: typeof error.invitedEmailMasked === 'string' ? error.invitedEmailMasked : null,
+    }),
+    refusal: 'The invitation request could not be confirmed. Try again.',
+    unconfirmed: 'The server did not confirm your answer. It may have gone through. Reload this page to check before you try again.',
+  });
   return payload ?? {};
 }
 

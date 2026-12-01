@@ -25,6 +25,7 @@
 // decides access and idempotency on every call: a repeated report returns
 // 200 with the same body as the first one's 201. This module never throws;
 // every failure comes back as `{ ok: false, error }` for the feed to state.
+import { CONFIRMED, UNCONFIRMED, postAuthed } from './authedWrite.js';
 import {
   collection,
   doc,
@@ -165,13 +166,16 @@ export async function fetchAuthorName(uid) {
   }
 }
 
+const UNCONFIRMED_REPORT =
+  'The server did not confirm the report. It may have been sent. You can send it again: a post takes one report from each person.';
+
 /**
  * Report one post. Sends only the post id; the server takes the reporter
  * from the ID token.
  *
  * @param {{ user: { getIdToken: () => Promise<string> }|null, postId: string,
  *           env?: object, fetchImpl?: typeof fetch }} input
- * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ * @returns {Promise<{ ok: true } | { ok: false, error: string, unconfirmed?: true }>}
  */
 export async function reportSocialPost({ user, postId, env = import.meta.env, fetchImpl }) {
   if (IS_DEMO) return { ok: false, error: 'Reports are off in this read-only demo.' };
@@ -189,24 +193,16 @@ export async function reportSocialPost({ user, postId, env = import.meta.env, fe
   } catch {
     return { ok: false, error: 'Your session has expired. Sign in again.' };
   }
-  let response;
-  try {
-    response = await send(`${origin}/reportSocialPost`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ postId }),
-    });
-  } catch {
-    return { ok: false, error: 'We could not reach the server. Check your connection and try again.' };
+  const { outcome, status, body } = await postAuthed(`${origin}/reportSocialPost`, {
+    token, body: { postId }, fetchImpl: send,
+  });
+  if (outcome === UNCONFIRMED) {
+    // The report may be stored (#1525). The server keeps one report per
+    // person and post, so sending it again is safe.
+    return { ok: false, unconfirmed: true, error: UNCONFIRMED_REPORT };
   }
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  if (response.ok && body?.reported === true) return { ok: true };
-  const ticket = response.status === 403 ? ticketAccessState(body?.error?.code) : null;
+  if (outcome === CONFIRMED && body?.reported === true) return { ok: true };
+  const ticket = status === 403 ? ticketAccessState(body?.error?.code) : null;
   if (ticket) return { ok: false, error: ticketAccessText(ticket, 'feed') };
   const message = typeof body?.error?.message === 'string' ? body.error.message : null;
   return { ok: false, error: message || 'The report could not be sent. Try again.' };

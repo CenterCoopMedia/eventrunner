@@ -446,7 +446,19 @@ describe('signed in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Claim ticket' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('We could not reach the server');
+    expect(alert).toHaveTextContent('The server did not confirm the claim. It may have gone through. Open My tickets to check before you try again.');
+    expect(alert).not.toHaveTextContent('No ticket matches');
+  });
+
+  it('says a claim behind a gateway error could not be confirmed', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 502, json: async () => { throw new Error('html'); } }));
+    renderClaim();
+
+    fireEvent.change(await screen.findByLabelText('Order number'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Claim ticket' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('may have gone through');
     expect(alert).not.toHaveTextContent('No ticket matches');
   });
 });

@@ -318,6 +318,23 @@ describe('BookmarkAction', () => {
     expect(getDeviceBookmarks().ids).toEqual([]);
   });
 
+  it('does not put a browser save back after a removal with no answer', async () => {
+    setDeviceBookmarked('fx-1', true);
+    setSessionBookmarkedMock.mockRejectedValue(Object.assign(
+      new Error('The server did not confirm the bookmark. It may be saved. Your schedule shows what is stored.'),
+      { code: 'unconfirmed' },
+    ));
+    renderActions({
+      features: { sessionBookmarks: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: true },
+      bookmarked: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /bookmark/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('It may be saved. Your schedule shows what is stored.');
+    expect(getDeviceBookmarks().ids).toEqual([]);
+  });
+
   it('reverts the optimistic toggle when the request fails', async () => {
     setSessionBookmarkedMock.mockRejectedValue(new Error('The bookmark could not be saved.'));
     renderActions({
@@ -647,6 +664,21 @@ describe('ReactionGroup, on the detail surface', () => {
 
     resolveRequest({ emoji: null, counts: EMPTY_COUNTS });
     await screen.findByRole('button', { name: /^React with 👍$/i });
+  });
+
+  it('says a reaction with no answer may be saved and shows the stored state', async () => {
+    setSessionReactionMock.mockRejectedValue(Object.assign(
+      new Error('The server did not confirm the reaction. It may be saved. The session shows what is stored.'),
+      { code: 'unconfirmed' },
+    ));
+    onDetail({
+      features: { sessionReactions: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: true },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /react with 👍/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('It may be saved. The session shows what is stored.');
+    expect(screen.getByRole('button', { name: /react with 👍/i })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('reverts the optimistic pick when the request fails', async () => {
