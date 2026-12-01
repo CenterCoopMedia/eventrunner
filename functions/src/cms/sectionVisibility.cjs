@@ -114,22 +114,18 @@ async function liveSectionStates(db, token, upcoming = null, tx = null) {
   return visitorSectionStates(pages, token);
 }
 
-function sectionIdsOf(page) {
-  return Array.isArray(page?.sections) ? page.sections.map((section) => section?.id).filter(Boolean) : [];
-}
-
 /**
  * The holds a page change needs: `upcoming` maps page ids to their next
- * live document (null when deleted), `previous` to their current one. Every
- * section either side names is checked, so a section a page removes or
- * deletes, that no visible page shows any more, is held too. The caller
- * commits these with the page change and writes `offSections`, the token's
- * next record, to the section token in the same commit.
+ * live document (null when deleted). Every section that is off after the
+ * change is checked, so a section a page removes, deletes, hides or stops
+ * showing implicitly (Home's hero) is held too when no visible page shows
+ * it. The caller commits these with the page change and writes
+ * `offSections`, the token's next record, to the section token in the same
+ * commit.
  */
-async function pageChangeHolds(db, upcoming, previous, token, tx = null) {
-  const touched = new Set([...upcoming.values(), ...previous.values()].flatMap(sectionIdsOf));
+async function pageChangeHolds(db, upcoming, token, tx = null) {
   const { off } = await liveSectionStates(db, token, upcoming, tx);
-  const holds = await holdChanges(db, new Set([...off].filter((id) => touched.has(id))), tx);
+  const holds = await holdChanges(db, off, tx);
   return { holds, offSections: [...off].sort() };
 }
 

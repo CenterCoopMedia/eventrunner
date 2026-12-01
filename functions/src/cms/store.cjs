@@ -505,8 +505,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // match exactly the drafts the batch's preconditions bind.
       if (collection === 'cmsPages' && keptIds.length > 0) {
         const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
-        const previous = new Map(keptIds.map((id) => [id, liveSnaps[chunkIds.indexOf(id)].data() ?? null]));
-        ({ holds, offSections } = await pageChangeHolds(db, upcoming, previous, token));
+        ({ holds, offSections } = await pageChangeHolds(db, upcoming, token));
         if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
           // Fails before any write; nothing goes live. The organizer can
           // switch off fewer full sections in one publish.

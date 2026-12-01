@@ -158,6 +158,24 @@ test('a page commits with the holds of the sections it switches off', async () =
   assert.deepEqual(await publicContent(db), []);
 });
 
+test('hiding Home holds its implicit hero in the same batch when another page has hero off', async () => {
+  const { publishDocs } = require('./store.cjs');
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  const home = { id: 'home', label: 'Home', path: '/', order: 0, visible: true, systemPage: true, sections: [] };
+  const hero = { ...page(true).sections[0], id: 'hero', visible: false };
+  await save(db, 'cmsPages', 'home', home);
+  await save(db, 'cmsPages', 'more', { ...page(true), id: 'more', path: '/more', sections: [hero] });
+  await save(db, 'cmsContent', 'hero__title', { section: 'hero', field: 'title', blockType: 'text', value: 'Welcome' });
+  await publish(db, 'cmsPages', ['home', 'more']);
+  await publish(db, 'cmsContent', ['hero__title']);
+  assert.deepEqual(await publicContent(db), ['hero__title']);
+
+  // The store alone, with no sync after it.
+  await save(db, 'cmsPages', 'home', home, false);
+  await publishDocs({ db, collection: 'cmsPages', docIds: ['home'], actor: ADMIN, now });
+  assert.deepEqual(await publicContent(db), []);
+});
+
 test('a hidden page does not keep a shared section on', async () => {
   const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
   const hidden = { ...page(true), id: 'draft-page', label: 'Later', path: '/later', order: 3, visible: false };

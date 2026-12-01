@@ -533,7 +533,7 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
         if (!draft.exists && !live.exists) return 'missing';
         if (draft.data()?.systemPage === true || live.data()?.systemPage === true) return 'system';
         const { holds, offSections } = live.exists
-          ? await pageChangeHolds(db, new Map([[id, null]]), new Map([[id, live.data()]]), token, tx)
+          ? await pageChangeHolds(db, new Map([[id, null]]), token, tx)
           : { holds: [], offSections: null };
         const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
         for (const { doc, fields } of holds) tx.update(doc.ref, fields);
