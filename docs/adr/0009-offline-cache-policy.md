@@ -1,4 +1,4 @@
-# ADR 0009: Offline public pages
+# ADR 0009: Offline public pages and attendee data
 
 ## Decision
 
@@ -17,7 +17,12 @@
   read for five minutes.
 - A served policy file is the kill switch. It ships disabled; when disabled, the worker deletes
   its own caches and unregisters.
-- Firestore keeps its memory-only cache. Signed-in data is not persisted for offline use.
+- Signed-in attendee data, limited to the reader's own `users/{uid}` record and bookmarks, is
+  kept offline through a separate read-only Firestore client with a persistent cache, scoped to
+  the current account. Persistence starts only after the reader says the device is trusted. Sign-out
+  or an account change stops that client and clears its storage in every open tab. Ticket,
+  registration-answer and admin data stay online only. Not built yet: #634 tracks it, and the app
+  still uses the memory-only cache (`apps/web/src/firebase.js`).
 
 ## Why
 
@@ -29,8 +34,10 @@ so readers must see that it may be out of date; five minutes is a conservative p
 changing logistics. The kill switch stops a bad build or a privacy fault for every device that can
 still reach the site.
 
-Firestore persistence stores whole documents and cannot exclude fields, and browser storage is
-not reliably erasable on shared devices. Ticket and account data therefore stay online only.
+Attendees need their own saved sessions at a venue with no network. Firestore persistence stores
+whole documents and cannot exclude fields, and browser storage is not reliably erasable on shared
+devices. A separate client limited to two paths keeps privileged documents out of durable storage,
+and the trusted-device question leaves shared devices on memory-only reads. Tickets stay online only.
 
 ## Options considered
 
@@ -39,9 +46,8 @@ not reliably erasable on shared devices. Ticket and account data therefore stay 
   page.
 - **Precache everything:** rejected because it would include privileged chunks and compete with
   the foreground visit.
-- **Persistent Firestore cache for attendee data:** proposed with a separate read-only client and
-  a trusted-device prompt, but not built. It would put personal records into durable browser
-  storage that sign-out cannot securely erase.
+- **Persistence on the main Firestore client:** rejected; it would put every document the app
+  reads, including privileged ones, into durable browser storage.
 - **Offline tickets:** rejected; ticket routes and data stay online only.
 - **Light view as the offline copy:** rejected because the light view requires live logistics.
 - **Retention guarantees:** browsers, especially Safari, may evict saved storage. A saved copy is

@@ -6,7 +6,7 @@ Event Runner is a public Apache-2.0 project operated by the Center for Cooperati
 
 - **Product and license:** CCM. The working name and mark stay with CCM even though the code is Apache-2.0.
 - **Operator:** the person running deployments and GitHub admin (currently Joe Amditis). Releases, branch protection, and environment secrets live here so they do not depend on a third-party account.
-- **Architecture:** the [v1 spec](docs/adr/0001-event-platform-v1.md) and [triage record](docs/plans/2026-08-16-event-platform-v1-triage.md) are the contract. Changes to those decisions land as a new ADR, not a drive-by PR.
+- **Architecture:** the [decision records](docs/adr/), starting with [ADR 0001](docs/adr/0001-event-platform-v1.md), and the [triage record](docs/plans/2026-08-16-event-platform-v1-triage.md) hold the reasons. A changed decision replaces its ADR in the same PR, not in a drive-by change.
 
 ## What belongs where
 
