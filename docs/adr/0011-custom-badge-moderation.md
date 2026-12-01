@@ -1,15 +1,15 @@
 # ADR 0011: Custom badge moderation and the new-site default
 
 **Date:** 2026-12-01  
-**Status:** Proposed. Awaiting the product owner's acceptance or amendments on [#1079](https://github.com/CenterCoopMedia/eventrunner/issues/1079).  
+**Status:** Accepted on December 1, 2026. The decisions under "Escalated to the coordinator" apply pending the coordinator's sign-off.  
 **Issue:** [#1079](https://github.com/CenterCoopMedia/eventrunner/issues/1079). Parent: [#338](https://github.com/CenterCoopMedia/eventrunner/issues/338). Implementation belongs to [#1080](https://github.com/CenterCoopMedia/eventrunner/issues/1080) (server saves and removals) and [#1081](https://github.com/CenterCoopMedia/eventrunner/issues/1081) (reports and acceptance).  
-**Scope:** The moderation contract for attendee-entered custom badges. This record changes no live event, default, feature flag, policy, stored data, provider or deployment.
+**Scope:** The moderation contract for attendee-entered custom badges. This record changes no live event, default, feature flag, policy, stored data, provider or deployment. #1080 and #1081 make the code changes.
 
 ## How to read this record
 
-Each point that needs the owner's choice is marked **Owner decision**. It gives a recommended answer and the alternative. The owner can accept the recommendation, pick the alternative or write an amendment on #1079. Points marked **UNVERIFIED** come from reading source; no browser, emulator or deployed check confirmed them.
+Each **Decision** states the rule. **Considered** names the rejected alternative and the reason. Points marked **UNVERIFIED** come from reading source; no browser, emulator or deployed check confirmed them.
 
-The examples below are synthetic. The owner's accepted examples become the expected values for #1080 and #1081. Current code output is not the expected value. Where current code differs from the proposed rule, the difference is listed as a gap for #1080.
+The examples below are synthetic. The "Rule" column gives the expected values for #1080 and #1081. Current code output is not the expected value. Where current code differs from the rule, the difference is listed as a gap for #1080.
 
 ## Current behavior
 
@@ -30,15 +30,13 @@ Source read at main `5aa12cacacb9e1d59bde201cc38313d501c8bc40` on December 1, 20
 
 #338 asks to keep free-text badges off until an event selects a reviewed policy. `d28579a2a` later turned the feature on for new sites. The two rules conflict for every site created after November 5.
 
-**Owner decision: new sites.**
+**Decision: new sites.** New sites start with `customBadges` off. An operator turns it on after the event owner accepts a policy version for that site and the report path from #1081 exists. #1080 changes the default in code.
 
-- **Recommended:** New sites start with `customBadges` off. An operator turns it on after the event owner accepts a policy version for that site and the report path from #1081 exists. Changing the default is a code change that follows acceptance; this record does not make it.
-- **Alternative:** Keep the November 5 default on. The Admin guide and the Badges page then state that the default list blocks role words only, and the report path from #1081 becomes a release blocker for the default.
+**Considered:** keep the November 5 default on, with the Admin guide and the Badges page stating that the default list blocks role words only. Rejected: attendees could publish free text with no report path and no offensive-language list.
 
-**Owner decision: sites that already have the feature on.**
+**Decision: sites that already have the feature on.** No automatic change. Nothing in this record turns off, migrates or edits an existing event's flag or stored labels. The coordinator asks each event's owner to accept a policy version or to turn the feature off. Until then the site keeps its current behavior, and its owner is told which protections it lacks. **Escalated to the coordinator** (see the last section).
 
-- **Recommended:** Make no automatic change. This record gives nobody authority to turn off, migrate or edit an existing event's flag or stored labels. The coordinator asks each event's owner to accept a policy version or to turn the feature off. Until then the site keeps its current behavior, and its owner is told which protections it lacks.
-- **Alternative:** The owner names a date. After that date, a site with no accepted policy version refuses new or changed labels and keeps showing labels already saved. This still needs that event owner's consent before any live change.
+**Considered:** a cutoff date after which a site with no accepted policy version refuses new or changed labels. Rejected: it changes live sites without each event owner's consent.
 
 Sites with the flag missing or off stay off. No migration writes a value to them.
 
@@ -46,23 +44,21 @@ Sites with the flag missing or off stay off. No migration writes a value to them
 
 **Scope.** The policy covers free-text custom badges only. Catalogue badges, names, pronouns, bios and organization names are outside it. A policy version records its scope, supported languages, list maintainer, approving role, version number and review date.
 
-**Owner decision: supported languages.**
+**Decision: supported languages.** English is the only reviewed language for the configured list. The validator keeps accepting letters from every script. Labels in other languages are allowed but are not reviewed against any list; staff removal and reports are the only controls for them. The Admin guide says so.
 
-- **Recommended:** English is the only reviewed language for the configured list. The validator keeps accepting letters from every script. Labels in other languages are allowed but are not reviewed against any list; staff removal and reports are the only controls for them. The Admin guide says so.
-- **Alternative:** English and Spanish, matching the site content languages the product supports. This needs a named reviewer for Spanish terms before acceptance.
+**Considered:** English and Spanish, matching the site content languages the product supports. Rejected for now: no reviewer for Spanish terms is named. A later policy version can add Spanish once one is.
 
-Every other language is **unresolved**. No offensive-word list is selected. No term beyond the twelve role words is approved by this record. The owner adds approved terms on #1079 or in a later policy version.
+**Open.** Review of every language other than English. No offensive-word list is selected, and this record approves no term beyond the twelve role words. A later policy version adds approved terms.
 
-**Owner decision: list maintainer and approving role.**
+**Decision: list maintainer and approving role.** The event owner approves each policy version. The site's operator maintains `customBadgeBlockList` and records the version that list belongs to. Staff edit the badge catalogue but cannot change the configured list.
 
-- **Recommended:** The event owner approves each policy version. The site's operator maintains `customBadgeBlockList` and records the version that list belongs to. Staff edit the badge catalogue but cannot change the configured list.
-- **Alternative:** Staff may also change the list, and each change records the editor and time in `admin_logs`.
+**Considered:** staff may also change the list, with each change logged in `admin_logs`. Rejected: the list is policy, and a log after the fact does not separate catalogue edits from policy changes.
 
 **Catalogue edits and policy approval.** A catalogue edit changes the badges attendees pick from. It needs no policy approval. A list change, a matching rule change or a language change is a policy change. It needs the approving role and a new version number. Gap for #1080: today one staff-tier write to `config/badges` can change both the catalogue and the list (`config.cjs:293-298`).
 
 ## 3. Normalization and matching
 
-Proposed rule, in order:
+**Decision.** The rule, in order:
 
 1. Trim the label and collapse runs of white space to one space (current behavior).
 2. Convert the label to Unicode Normalization Form C (NFC). Store the NFC form. Count length and check characters after this step.
@@ -72,35 +68,32 @@ Proposed rule, in order:
 6. Reject the label when a word equals a blocked term, or when a run of consecutive words equals a multi-word blocked term. For the role-impersonation terms, also compare each word with its digits and symbols removed, so `admin123`, `123admin` and `admin_` read as `admin` and are rejected, as the current substring check rejects them. Letters next to a role term keep it a different word: `badminton` stays allowed.
 7. Reject the label when the whole folded label, with separators removed, equals a blocked term.
 8. Treat two labels as duplicates when their folded forms are equal.
+9. Match exact words only. The default list includes its plural forms (`speakers`, `sponsors` and so on). The configured list lists each form it blocks.
 
-The rule keeps diacritics. `café` and `cafe` are different words. The rule rejects no script. It does not handle look-alike letters from other scripts; that gap is **unresolved**, and staff removal covers it.
+The rule keeps diacritics. `café` and `cafe` are different words. The rule rejects no script.
 
-**Owner decision: compatibility folding (step 3).**
+**Considered:** NFC only, without step 3. Rejected: fullwidth and mathematical role words would pass the check.
 
-- **Recommended:** Fold for matching, as above.
-- **Alternative:** Use NFC only. Fullwidth role words then pass the check and rely on staff removal.
+**Considered:** substring matching for the twelve role words and whole-word matching for configured terms. Rejected: it keeps rejecting legitimate words such as `Impressionist`.
 
-**Owner decision: plural and other word forms.**
-
-- **Recommended:** Match exact words only. The default list adds its plural forms (`speakers`, `sponsors` and so on). The configured list lists each form it blocks.
-- **Alternative:** Keep substring matching for the twelve role words only, and use whole-word matching for configured terms. This keeps rejecting some legitimate words, such as `Impressionist`.
+**Open.** Look-alike letters from other scripts. The rule does not handle them; staff removal covers them.
 
 Synthetic examples. `zzterm` stands for one configured term. "Current" is the output of `validateCustomBadges` at `5aa12cac`, run with `blockList: ['zzterm']`.
 
-| Label | Proposed | Current | Note |
+| Label | Rule | Current | Note |
 | --- | --- | --- | --- |
 | `Data nerd` | Accept | Accept | |
 | `Speaker` | Reject | Reject | Role word |
 | `SPEAKER` | Reject | Reject | Case folds |
 | `Press pass` | Reject | Reject | Word `press` |
 | `Admin-ish` | Reject | Reject | Hyphen splits words |
-| `Speakers` | Reject | Reject | Needs the plural on the list (recommended option) |
+| `Speakers` | Reject | Reject | Needs the plural on the list |
 | `Impressionist` | Accept | Reject | Gap: contains `press` |
 | `Staffordshire` | Accept | Reject | Gap: contains `staff` |
 | `Ownership` | Accept | Reject | Gap: contains `owner` |
 | `Vipassana` | Accept | Reject | Gap: contains `vip` |
 | `ad min` | Reject | Accept | Gap: step 7 |
-| `Ａdmin` (fullwidth A, U+FF21) | Reject | Accept | Gap: step 3 (recommended option) |
+| `Ａdmin` (fullwidth A, U+FF21) | Reject | Accept | Gap: step 3 |
 | `𝐀dmin` (mathematical bold A, U+1D400) | Reject | UNVERIFIED | Step 3 then step 4: lowercasing first would miss it |
 | `admin123` | Reject | Reject | Step 6: digits removed for role terms |
 | `Badminton` | Accept | Reject | Gap: contains `admin`; letters next to a role term make another word |
@@ -117,36 +110,31 @@ The same rule applies in the browser, on the server save from #1080 and in the p
 
 **Who removes.** Staff and operators, as today.
 
-**Owner decision: lifetime of a removal.**
+**Decision: lifetime of a removal.** A removal records a private decision for that account and that folded label. The attendee cannot save the same folded label again until the decision is reversed. The decision lasts until reversal, account deletion or site retirement.
 
-- **Recommended:** A removal records a private decision for that account and that folded label. The attendee cannot save the same folded label again until the decision is reversed. The decision lasts until reversal, account deletion or site retirement.
-- **Alternative:** Keep today's one-time deletion. The attendee can save the label again, and staff remove it again.
+**Considered:** today's one-time deletion. Rejected: the attendee can save the label again at once, and staff repeat the removal.
 
-**Owner decision: who reverses.**
+**Decision: who reverses.** Operators reverse a removal. A reversal is a new decision row; the old row stays.
 
-- **Recommended:** Operators reverse a removal. A reversal is a new decision row; the old row stays.
-- **Alternative:** Any staff member reverses a removal.
+**Considered:** any staff member reverses. Rejected: the staff member who removed a label could also undo another's removal with no second check.
 
 **Decision data.** Each row holds: account id, folded label, action (`removed` or `reversed`), reason code, actor id, time, policy version and report id when a report led to it. Reason codes are a fixed short list: `role-impersonation`, `listed-term`, `other`. No free-text notes. The rows are private to staff and operators and never appear in `users_public`. Gap for #1080: today's `admin_logs` row has no label, reason or version.
 
-**Owner decision: retention.**
+**Decision: retention.** Decision rows stay until the account is deleted or the site is retired, and are deleted with the account or site. **Escalated to the coordinator** (see the last section).
 
-- **Recommended:** Keep decision rows until the account is deleted or the site is retired, then delete them with the account or site.
-- **Alternative:** Delete decision rows a fixed time after the event's last day. The owner names the period.
+**Considered:** delete decision rows a fixed time after the event's last day. Rejected: a removal would stop working after that time, and no period has a basis yet.
 
-**Owner decision: retained text after disable, re-enable or a list change.**
+**Decision: retained text after disable, re-enable or a list change.** Turning the feature off hides custom badges from the public projection and keeps the text on the account, as today. Re-enabling, or changing the list, publishes a stored label only if it passes the current policy and has no removal decision. A label that fails stays on the account, hidden. The attendee sees it marked on the profile form and can remove it.
 
-- **Recommended:** Turning the feature off hides custom badges from the public projection and keeps the text on the account, as today. Re-enabling, or changing the list, publishes a stored label only if it passes the current policy and has no removal decision. A label that fails stays on the account, hidden. The attendee sees it marked on the profile form and can remove it.
-- **Alternative:** Turning the feature off deletes stored custom badges from every account. This is a bulk data change and needs separate owner consent for each live site.
+**Considered:** turning the feature off deletes stored custom badges from every account. Rejected: it is a bulk change to attendee data on live sites.
 
 Removal does not recall copies that people already saw, saved or exported (`export.cjs:151`). The Admin guide states that limit.
 
 ## 5. Policy changes and unavailable policy
 
-**Owner decision: when a policy change takes effect.**
+**Decision: when a policy change takes effect.** At once. New saves use the new version. The existing refresh on `config/badges` writes (`projection.cjs:265-274`) applies it to public profiles. If the policy is stored outside `config/badges`, #1080 connects it to that same refresh.
 
-- **Recommended:** At once. New saves use the new version. The existing refresh on `config/badges` writes (`projection.cjs:265-274`) applies it to public profiles. If the policy is stored outside `config/badges`, #1080 connects it to that same refresh.
-- **Alternative:** At an effective date in the policy version, with notice to attendees before that date.
+**Considered:** an effective date in each policy version, with notice to attendees before it. Rejected: a blocked term would stay public until that date.
 
 **Unavailable or stale policy.**
 
@@ -163,30 +151,35 @@ Gaps for #1080 (**UNVERIFIED**, from source reading):
 
 ## 6. Reporting and staff response
 
-**Owner decision: report path.**
+**Decision: report path.** Each public custom badge has a report control for signed-in attendees. It sends a private report with the attendee and label as its target. It works whenever `customBadges` is on, whatever the `feedbackInbox` setting. #1081 builds it. The reporter's identity is private to staff and operators and is never shown to the reported attendee.
 
-- **Recommended:** Each public custom badge has a report control for signed-in attendees. It sends a private report with the attendee and label as its target. It works whenever `customBadges` is on, whatever the `feedbackInbox` setting. #1081 builds it. The reporter's identity is private to staff and operators and is never shown to the reported attendee.
-- **Alternative:** Use the generic feedback form with a badge target. Then `feedbackInbox` must be on whenever `customBadges` is on, and the Features page must enforce that.
+**Considered:** the generic feedback form with a badge target. Rejected: `feedbackInbox` would have to be on whenever `customBadges` is on, and the Features page would have to enforce that.
 
-**Owner decision: staff response.**
+**Decision: staff response.** Staff review each report within one business day, and the same day during the event's dates. They record one disposition: removed, kept or reversed. No message is sent to the reporter or the reported attendee automatically. **Escalated to the coordinator** (see the last section).
 
-- **Recommended:** Staff review each report within one business day, and the same day during the event's dates. They record one disposition: removed, kept or reversed. No message is sent to the reporter or the reported attendee automatically.
-- **Alternative:** The owner names a different response time for each event.
+**Considered:** a response time set per event. Rejected: the report control would make no consistent statement to attendees.
 
-**Owner decision: interim path before #1081 ships.**
+**Decision: interim path before #1081 ships.** A site that keeps custom badges on names its code-of-conduct contact (`event.legal.conductEmail`) as the report route in the Admin guide and on the profile page. **UNVERIFIED:** that every site sets this field; the setup prompt marks it optional. **Escalated to the coordinator** (see the last section).
 
-- **Recommended:** A site that keeps custom badges on names its code-of-conduct contact (`event.legal.conductEmail`) as the report route in the Admin guide and on the profile page. **UNVERIFIED:** that every site sets this field; the setup prompt marks it optional.
-- **Alternative:** Sites with no report path turn the feature off, with each event owner's consent.
+**Considered:** sites with no report path turn the feature off. Rejected: it changes live sites without each event owner's consent.
 
-Reports follow the retention choice in section 4.
+Reports follow the retention decision in section 4.
 
-## Unresolved
+## Open items
 
-- Languages other than the accepted ones.
+- Languages other than English.
 - Offensive-language terms. No list is selected.
 - Look-alike letters across scripts.
-- Response times beyond the one the owner accepts.
 
 ## Consequences
 
-#1080 implements sections 3 to 5 on the server and in the rules. #1081 implements section 6 and gathers the browser, server, rules and deployed acceptance. Both use the owner's accepted examples as expected values. All five acceptance criteria on #338 stay open until that work and its acceptance are complete.
+#1080 implements sections 3 to 5 on the server and in the rules, and changes the new-site default. #1081 implements section 6 and gathers the browser, server, rules and deployed acceptance. Both use the "Rule" column above as expected values. All five acceptance criteria on #338 stay open until that work and its acceptance are complete.
+
+## Escalated to the coordinator
+
+These decisions apply pending the coordinator's sign-off.
+
+- **Already enabled sites (section 1).** Decision: no automatic change; the coordinator asks each event's owner to accept a policy version or turn the feature off. Escalated because it contacts a named client's people about their live site.
+- **Retention of removal decisions and reports (sections 4 and 6).** Decision: keep rows until account deletion or site retirement. Escalated because it sets a retention period for personal data.
+- **Staff response time (section 6).** Decision: one business day, and the same day during the event's dates. Escalated because it is a response-time promise to attendees.
+- **Interim report route (section 6).** Decision: the code-of-conduct contact receives badge reports until #1081 ships. Escalated because it adds to each event's code-of-conduct obligations.
