@@ -31,7 +31,10 @@
  *
  * A held block is released only into a section a live page shows. A block
  * whose off section was removed, or whose page was deleted, stays held: it
- * was never made ready, and nothing switched it on.
+ * was never made ready, and nothing switched it on. The section token
+ * records the ids of switched-off sections (`offSections`) until a visible
+ * page shows them again, so a block first published after its off section
+ * was removed is held too.
  */
 
 const { sectionStates } = require('shared/page');
@@ -48,7 +51,8 @@ const MAX_ATTEMPTS = 5;
  * reads the live pages, and commits with a write to it conditioned on that
  * read. Two such writes therefore cannot both commit on the same page
  * state: the later one fails its condition, reads the pages again and
- * recomputes. Nothing reads its contents.
+ * recomputes. Its `offSections` field is written only by page changes
+ * (publish and delete), in the same commit.
  */
 function sectionTokenRef(db) {
   return db.collection('cmsMeta').doc('sections');
@@ -64,8 +68,19 @@ async function ensureSectionToken(db) {
 }
 
 /** Add the conditioned token write to a batch built on `token` (a snapshot). */
-function bindToSectionToken(batch, token) {
-  batch.update(token.ref, { updatedAt: new Date() }, { lastUpdateTime: token.updateTime });
+function bindToSectionToken(batch, token, fields = {}) {
+  batch.update(token.ref, { updatedAt: new Date(), ...fields }, { lastUpdateTime: token.updateTime });
+}
+
+/**
+ * Page section states with the token's record: a section switched off stays
+ * off, even after a page removes it, until a visible live page shows it.
+ */
+function withOffRecord(states, token) {
+  const recorded = token?.data?.()?.offSections;
+  const off = new Set([...states.off, ...(Array.isArray(recorded) ? recorded : [])]);
+  for (const id of states.shown) off.delete(id);
+  return { off, shown: states.shown };
 }
 
 function isLostRace(err) {
@@ -82,18 +97,19 @@ function read(tx, query) {
 }
 
 /**
- * Section states of the live pages (shared/page sectionStates). `upcoming`
- * maps page ids to the documents about to replace their live copies, or to
- * null for a page about to be deleted.
+ * Section states of the live pages (shared/page sectionStates) with the
+ * record in `token`, the section token snapshot read first. `upcoming` maps
+ * page ids to the documents about to replace their live copies, or to null
+ * for a page about to be deleted.
  */
-async function liveSectionStates(db, upcoming = null, tx = null) {
+async function liveSectionStates(db, token, upcoming = null, tx = null) {
   const snap = await read(tx, db.collection(PAGES));
   const pages = new Map(snap.docs.map((doc) => [doc.id, doc.data()]));
   for (const [id, page] of upcoming ?? []) {
     if (page) pages.set(id, page);
     else pages.delete(id);
   }
-  return sectionStates([...pages.values()]);
+  return withOffRecord(sectionStates([...pages.values()]), token);
 }
 
 function sectionIdsOf(page) {
@@ -105,25 +121,23 @@ function sectionIdsOf(page) {
  * live document (null when deleted), `previous` to their current one. Every
  * section either side names is checked, so a section a page removes or
  * deletes, that no visible page shows any more, is held too. The caller
- * commits these with the page change, bound to the section token.
+ * commits these with the page change and writes `offSections`, the token's
+ * next record, to the section token in the same commit.
  */
-async function pageChangeHolds(db, upcoming, previous, tx = null) {
+async function pageChangeHolds(db, upcoming, previous, token, tx = null) {
   const touched = new Set([...upcoming.values(), ...previous.values()].flatMap(sectionIdsOf));
-  const { off } = await liveSectionStates(db, upcoming, tx);
-  return holdChanges(db, new Set([...off].filter((id) => touched.has(id))), tx);
+  const { off } = await liveSectionStates(db, token, upcoming, tx);
+  const holds = await holdChanges(db, new Set([...off].filter((id) => touched.has(id))), tx);
+  return { holds, offSections: [...off].sort() };
 }
 
 /**
  * Whether a live block in `section` is held. `live` is its current live
  * document, if any: a held block stays held until a live page shows its
- * section. A block published for the first time into a section no visible
- * live page shows is held too: its section may be off, removed or on a
- * deleted or hidden page, and no visitor has seen it. The release sync frees
- * it when a visible page shows that section.
+ * section.
  */
 function holdsBlock(states, section, live = null) {
   if (states.off.has(section)) return true;
-  if (!live && !states.shown.has(section)) return true;
   return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
 }
 
@@ -172,7 +186,7 @@ async function syncSectionContent({ db }) {
   let released = 0;
   for (let lost = 0; ;) {
     const token = await sectionTokenRef(db).get();
-    const changes = (await plannedChanges(db, await liveSectionStates(db))).slice(0, WRITES_PER_BATCH - 1);
+    const changes = (await plannedChanges(db, await liveSectionStates(db, token))).slice(0, WRITES_PER_BATCH - 1);
     if (changes.length === 0) return { held, released };
     const batch = db.batch();
     for (const { doc, fields } of changes) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
@@ -192,5 +206,5 @@ async function syncSectionContent({ db }) {
 
 module.exports = {
   ownVisible, liveSectionStates, holdsBlock, holdChanges, pageChangeHolds, syncSectionContent,
-  sectionTokenRef, ensureSectionToken, bindToSectionToken,
+  sectionTokenRef, ensureSectionToken, bindToSectionToken, withOffRecord,
 };

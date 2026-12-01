@@ -139,6 +139,7 @@ test('a block saved but never published in a removed off section stays off', asy
   await save(db, 'cmsPages', 'info', page(true));
   await publish(db, 'cmsPages', ['info']);
   assert.deepEqual(await publicContent(db), ['keynote__body']);
+  assert.deepEqual(db.read('cmsMeta', 'sections').offSections, []);
 });
 
 test('a page commits with the holds of the sections it switches off', async () => {

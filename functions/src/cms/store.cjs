@@ -432,7 +432,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // The token first, then the pages: the batch commits only if no other
       // block-visibility write committed in between.
       const token = sectionBound ? await sectionTokenRef(db).get() : null;
-      const sectionStates = collection === 'cmsContent' ? await liveSectionStates(db) : null;
+      const sectionStates = collection === 'cmsContent' ? await liveSectionStates(db, token) : null;
+      // A page chunk's holds, and the token's next switched-off record.
+      let holds = [];
+      let offSections = null;
       const draftRefs = chunkIds.map((id) => db.collection(draftCol).doc(id));
       const liveRefs = chunkIds.map((id) => db.collection(collection).doc(id));
       const draftSnaps = await db.getAll(...draftRefs);
@@ -503,7 +506,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       if (collection === 'cmsPages' && keptIds.length > 0) {
         const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
         const previous = new Map(keptIds.map((id) => [id, liveSnaps[chunkIds.indexOf(id)].data() ?? null]));
-        const holds = await pageChangeHolds(db, upcoming, previous);
+        ({ holds, offSections } = await pageChangeHolds(db, upcoming, previous, token));
         if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
           // Fails before any write; nothing goes live. The organizer can
           // switch off fewer full sections in one publish.
@@ -557,7 +560,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       }
 
       try {
-        if (token && chunkPublished.length > 0) bindToSectionToken(batch, token);
+        if (token && chunkPublished.length > 0) bindToSectionToken(batch, token, offSections ? { offSections } : {});
         if (chunkPublished.length > 0 || queueRef) await batch.commit();
         published.push(...chunkPublished);
         skipped.push(...attemptSkipped);
