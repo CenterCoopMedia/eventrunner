@@ -15,7 +15,7 @@ const {
 
 const TYPE_IDS = [
   'text', 'richtext', 'image', 'cta', 'stat', 'fact', 'quote', 'list_item', 'faq_item', 'link_group',
-  'gallery', 'sponsor_package', 'map', 'timeline', 'latest_updates',
+  'gallery', 'sponsor_package', 'map', 'timeline', 'latest_updates', 'banner',
 ];
 
 test('registry ships exactly the supported block types', () => {
@@ -43,6 +43,20 @@ test('a button stores theme style choices and refuses an unreadable color pair',
   assert.match(requiredBlockErrors({ ...button, corners: 'pill' })[0], /^corners: choose/);
   assert.match(requiredBlockErrors({ ...button, color: 'red' })[0], /^color: choose/);
   assert.match(requiredBlockErrors({ ...button, color: 'accent', textColor: 'ink' })[0], /^textColor: on this button color/);
+});
+
+test('a banner needs a library picture with alt text, or another background, and a whole button', () => {
+  const banner = { blockType: 'banner', heading: 'Join us', image: 'cms-images/abc/hall.jpg', alt: 'The hall' };
+  assert.deepEqual(requiredBlockErrors(banner), []);
+  assert.deepEqual(requiredBlockErrors({ blockType: 'banner', heading: 'Join us', background: 'brand' }), []);
+  assert.deepEqual(requiredBlockErrors({ blockType: 'banner', heading: 'Join us', background: 'gradient' }), []);
+  assert.match(requiredBlockErrors({ ...banner, heading: ' ' })[0], /^heading:/);
+  assert.match(requiredBlockErrors({ ...banner, image: 'https://example.org/hall.jpg' })[0], /^image: choose the picture/);
+  assert.match(requiredBlockErrors({ ...banner, alt: '' })[0], /^alt:/);
+  assert.match(requiredBlockErrors({ ...banner, background: 'video' })[0], /^background: choose/);
+  assert.match(requiredBlockErrors({ ...banner, buttonLabel: 'Register' })[0], /^buttonUrl:/);
+  assert.match(requiredBlockErrors({ ...banner, buttonUrl: '/register' })[0], /^buttonLabel:/);
+  assert.deepEqual(requiredBlockErrors({ ...banner, buttonLabel: 'Register', buttonUrl: '/register' }), []);
 });
 
 test('a venue map stores a source choice with no copied URL', () => {

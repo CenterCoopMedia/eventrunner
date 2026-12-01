@@ -310,7 +310,11 @@ Reject these patterns:
   label. Never "fix" a form label to satisfy this rule. A meaningful image caption or credit
   inside the homepage hero's figure below 640px stays with its image before the title.
 - **Decorative gradients.** No gradient blobs. No purple-heavy gradients. No gradient as a
-  background event.
+  background event. One exception (#1453): a Banner block's **Brand gradient** section
+  background, between two brand tokens (the brand color and its strong step), with its text
+  gated at 4.5:1 against every stop. A client asked for it, and it is the hero's brand ground
+  given direction, not a free-form blob. `motionContract.test.js` allows that one declaration
+  and still bans every other background gradient.
 - **Glassmorphism.** No frosted panels. No blurred translucent overlays used as style.
 - **Zero-padded decorative numbers.** No `01` / `02` / `03` motifs.
 - **Headline tricks.** No italicized single word in a headline. No underlined single word in a

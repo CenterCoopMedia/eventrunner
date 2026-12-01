@@ -8,6 +8,7 @@ const ENGLISH_ONLY = Object.freeze({ default: 'en', available: Object.freeze(['e
 // Identifiers, URLs, prices, figures, attributions and proper names are shared.
 const BLOCK_FIELDS = Object.freeze({
   text: ['value'], richtext: ['value'], image: ['alt', 'caption'], map: ['label'], cta: ['label'],
+  banner: ['heading', 'text', 'alt', 'buttonLabel'],
   stat: ['label', 'takeaway', 'description', 'alt'], fact: ['label', 'note'],
   quote: ['text'], list_item: ['text'], faq_item: ['question', 'answer'],
   link_group: ['label'], latest_updates: ['label'], sponsor_package: ['benefits'],

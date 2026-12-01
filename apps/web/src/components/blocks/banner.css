@@ -1,0 +1,41 @@
+/* A Banner block (#1453) is the home hero's composition (index.css
+   .event-hero) inside a page section. These rules add the two brand
+   grounds: the flat brand color, and the brand gradient. The band and
+   picture backgrounds are the hero's own.
+
+   The gradient is the one background gradient the design brief allows
+   (§2.4, amended for #1453): it runs between two brand tokens, the brand
+   color and its strong step, and the theme publish gate holds the page
+   background text at 4.5:1 on both (THEME_CONTRAST_PAIRS). motionContract
+   .test.js allows exactly this declaration and bans every other background
+   gradient.
+
+   Screen only: on paper the hero's print rules apply (index.css, @media
+   print), which drop the ground. Light text kept there would print white
+   on white. */
+@media screen {
+  .banner-block--brand .event-hero {
+    background: rgb(var(--color-accent-rgb));
+    border-block-color: transparent;
+  }
+
+  .banner-block--gradient .event-hero {
+    background: linear-gradient(135deg in oklab, rgb(var(--color-accent-rgb)), rgb(var(--color-accent-strong-rgb)));
+    border-block-color: transparent;
+  }
+
+  /* Text in the page background color, held at 4.5:1 on both brand
+     tokens in every mode. */
+  :is(.banner-block--brand, .banner-block--gradient) :is(.event-hero__title, .event-hero__tagline) {
+    color: rgb(var(--color-surface-rgb));
+  }
+
+  :is(.banner-block--brand, .banner-block--gradient) .event-hero__copy {
+    border-inline-start-color: rgb(var(--color-surface-rgb));
+  }
+
+  /* The accent focus ring would vanish on the accent ground. */
+  :is(.banner-block--brand, .banner-block--gradient) :focus-visible {
+    outline-color: rgb(var(--color-surface-rgb));
+  }
+}

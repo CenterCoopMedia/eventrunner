@@ -58,6 +58,15 @@ describe('withoutSwitchedOffLinks', () => {
     expect(withoutSwitchedOffLinks(blocks, OFF).map((block) => block.field)).toEqual(['c', 'd', 'e']);
   });
 
+  it('keeps a banner and drops only its button when the button leads nowhere', () => {
+    const banner = { field: 'f', blockType: 'banner', heading: 'Join us', buttonLabel: 'Program', buttonUrl: '/schedule' };
+    const [kept] = withoutSwitchedOffLinks([banner], OFF);
+    expect(kept).toEqual({ field: 'f', blockType: 'banner', heading: 'Join us' });
+    expect(withoutSwitchedOffLinks([banner], ON)).toEqual([banner]);
+    const toHidden = { ...banner, buttonUrl: '/hidden-page' };
+    expect(withoutSwitchedOffLinks([toHidden], ON, [])[0]).not.toHaveProperty('buttonUrl');
+  });
+
   it('keeps every block when the features are on', () => {
     expect(withoutSwitchedOffLinks(blocks, ON)).toEqual(blocks);
   });

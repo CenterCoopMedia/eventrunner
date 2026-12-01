@@ -7,6 +7,7 @@ import { createContext, lazy, Suspense, useContext } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { mapBlockFields, mapVenueFields } from './mapBlockFields.js';
 import { galleryImages, galleryLayout } from './galleryBlockFields.js';
+import { bannerFields } from './bannerBlockFields.js';
 import { reloadPage } from '../../lib/pageReload.js';
 import LoadingState from '../LoadingState.jsx';
 import TextBlock from './TextBlock.jsx';
@@ -39,6 +40,7 @@ export const BLOCK_RENDERERS = Object.freeze({
   sponsor_package: lazy(() => import('./SponsorPackageBlock.jsx')),
   gallery: lazy(() => import('./GalleryBlock.jsx')),
   timeline: lazy(() => import('./TimelineBlock.jsx')),
+  banner: lazy(() => import('./BannerBlock.jsx')),
 });
 
 function MapPlaceholder({ address }) {
@@ -82,6 +84,16 @@ function GalleryPlaceholder({ block }) {
 }
 
 function BlockPlaceholder({ block }) {
+  if (block.blockType === 'banner') {
+    // Hold about the banner's height while its chunk loads: the hero's
+    // 30rem band on a wide screen; on a phone its 14rem picture over the
+    // copy; for a brand color or band, the copy alone.
+    const banner = bannerFields(block);
+    if (!banner) return null;
+    return (
+      <div aria-hidden="true" className={banner.image ? 'invisible min-h-[26rem] sm:min-h-[30rem]' : 'invisible min-h-[12rem]'} />
+    );
+  }
   if (block.blockType === 'map') {
     const fields = mapBlockFields(block);
     if (!fields) return null;

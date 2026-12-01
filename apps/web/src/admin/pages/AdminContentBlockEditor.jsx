@@ -26,7 +26,7 @@ import MapBlock from '../../components/blocks/MapBlock.jsx';
 import CtaBlock from '../../components/blocks/CtaBlock.jsx';
 import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
-import { leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
+import { blockLinkField, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
@@ -106,6 +106,9 @@ const CHOICE_LABELS = {
     size: { full: 'Full width', small: 'Small (320 px)', medium: 'Medium (640 px)', large: 'Large (1280 px)' },
     alignment: { left: 'Left', center: 'Centre', right: 'Right' },
   },
+  banner: {
+    background: { picture: 'Picture beside the text', brand: 'Brand color', gradient: 'Brand gradient', band: 'Band' },
+  },
   cta: {
     size: { standard: 'Standard', small: 'Small', large: 'Large' },
     corners: { theme: 'Site default', square: 'Square', rounded: 'Rounded' },
@@ -165,11 +168,13 @@ function ButtonPreview({ values }) {
  * @returns {string|undefined}
  */
 function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
-  if (fieldId !== 'url' || (blockTypeId !== 'cta' && blockTypeId !== 'link_group')) return undefined;
+  if (fieldId !== blockLinkField(blockTypeId)) return undefined;
+  // A banner keeps its words and loses only its button (lib/linkTargets.js).
+  const thing = blockTypeId === 'banner' ? 'button' : 'link';
   const url = typeof value === 'string' ? value.trim() : value;
   const gate = switchedOffSectionFor(url, features);
   if (gate) {
-    return `${featureLabel(gate)} is off. This link is hidden until it is turned on.`;
+    return `${featureLabel(gate)} is off. This ${thing} is hidden until it is turned on.`;
   }
   // The public site reads the published pages, so this does too.
   const published = pageRows ? pageRows.map((row) => row.live).filter(Boolean) : null;
@@ -179,10 +184,10 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
   const label = (row?.live ?? row?.current)?.label;
   if (row && typeof label === 'string' && label.trim()) {
     return row.live
-      ? `The ${label.trim()} page is hidden. The public site does not show this link until you make the page visible in Pages.`
-      : `The ${label.trim()} page is not published. The public site does not show this link until you publish the page.`;
+      ? `The ${label.trim()} page is hidden. The public site does not show this ${thing} until you make the page visible in Pages.`
+      : `The ${label.trim()} page is not published. The public site does not show this ${thing} until you publish the page.`;
   }
-  return 'No page has this address. The public site does not show this link until a visible page does.';
+  return `No page has this address. The public site does not show this ${thing} until a visible page does.`;
 }
 
 /** One control per registry field, chosen by the field's declared type. */
@@ -205,9 +210,16 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
   }
   return (
     <div className="admin-content-fields grid items-end gap-sm sm:grid-cols-2">
-      {fields.filter((field) => field.id !== 'captionMode' && field.id !== 'captionAlign').map((field) => {
+      {fields.filter((field) => field.id !== 'captionMode' && field.id !== 'captionAlign')
+        // A banner's picture and its alt text belong only to the picture background.
+        .filter((field) => blockTypeId !== 'banner' || !['image', 'alt'].includes(field.id)
+          || (values.background || 'picture') === 'picture')
+        .map((field) => {
         const name = editorialFieldLabel(blockTypeId, field.id);
-        const label = field.required || field.id === 'useEventVenue' ? name : `${name} (optional)`;
+        // A banner shown only with a picture background needs both picture fields.
+        const shownRequired = field.required || field.id === 'useEventVenue'
+          || (blockTypeId === 'banner' && ['image', 'alt'].includes(field.id));
+        const label = shownRequired ? name : `${name} (optional)`;
         const value = values[field.id];
         const error = errorFor(field.id);
         const hint = contentFieldHelp(blockTypeId, field.id);
@@ -286,11 +298,12 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
               </div>
             );
           }
-          // Only the image block's `url` names a Storage object path (spec
-          // §5.2) — route it through the media library picker, exactly as
-          // AdminBranding's logo slots do. cta and link_group's `url` are
-          // real external links and stay plain text inputs.
-          if (blockTypeId === 'image' && field.id === 'url') {
+          // Only the image block's `url` and a banner's `image` name a
+          // Storage object path (spec §5.2) — route them through the media
+          // library picker, exactly as AdminBranding's logo slots do. cta and
+          // link_group's `url` are real external links and stay plain text
+          // inputs.
+          if ((blockTypeId === 'image' && field.id === 'url') || (blockTypeId === 'banner' && field.id === 'image')) {
             return (
               <div key={field.id} className="sm:col-span-2">
                 <ImagePicker help={hint}

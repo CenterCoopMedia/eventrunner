@@ -90,6 +90,8 @@ function typeSearchText(block, timeline) {
       return joined(block.label, block.address);
     case 'cta':
       return joined(block.label);
+    case 'banner':
+      return joined(block.heading, block.text, block.alt, block.buttonLabel);
     case 'stat':
       // The figure itself (block.value, e.g. "1,200") is as much a fact a
       // reader searches by as its label or takeaway — a query for the

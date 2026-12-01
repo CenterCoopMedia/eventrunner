@@ -21,6 +21,23 @@ Legal pages ship as templates. They stay flagged until your counsel signs off. D
 
 Draft and live are separate. Publishing copies the draft to what attendees see. It is not a code deploy. If a change is not on the public site, check that you published, not only saved.
 
+## Add a banner to a page
+
+A **Banner** block gives any page the look of the home page's opening: a big heading and a line of text, with a picture beside them or on the theme's colors.
+
+1. Open **Pages**, open the page, then open the section where the banner goes. A custom section takes every block type.
+2. Select **Add a block** and pick **Banner**.
+3. Write the **Heading**. Keep it short; it is set large. Add one or two sentences in **Text** if you want them.
+4. Choose a **Background**:
+   - **Picture beside the text** puts a picture from the media library next to the words, as the home page does, with the same shaded edge where the picture meets the text. Choose a wide picture and describe it in **Alt text**. On a phone the picture shows above the text, as on the home page.
+   - **Brand color** puts the text on the site's brand color.
+   - **Brand gradient** puts the text on a gradient from the brand color to its deeper shade.
+   - **Band** puts the text on the site's plain background band.
+5. To add a button, fill in both **Button text** and **Button destination**, or leave both empty.
+6. Select **Save draft**, check the page, then publish the block.
+
+The banner follows your site's style and its light and dark mode. Text on the brand color or gradient and the button stay readable on any theme you can publish.
+
 ## Session pitches
 
 Share `/pitch` for proposals. The form requires a verified email, title, description and review consent. If the call uses an external form such as Airtable, `/pitch` links to it. Download the responses as CSV and upload the file under **Import pitches**. A CSV update keeps decisions and notes and marks a changed pitch **Updated from source**. Open **Session pitches** to search and filter the private queue. Save a review decision and private notes explicitly. A conflict keeps your notes visible. Copy them before loading the current review. Send decision emails separately from saving a decision.

@@ -23,6 +23,7 @@ export const BLOCK_TYPE_SUMMARIES = Object.freeze({
   image: 'A picture from the media library.',
   map: 'An interactive street map for the event venue or another place.',
   cta: 'A button that takes readers to another page.',
+  banner: 'A big heading and text in the home page hero’s style, with a picture or theme colors.',
   stat: 'A number with its caption and where it came from.',
   fact: 'A term and its detail, such as Where or Who.',
   quote: 'A quoted sentence and who said it.',
@@ -40,6 +41,7 @@ const SAMPLE_BLOCKS = Object.freeze({
   richtext: { value: '<p>Two days of talks and workshops for <strong>local newsrooms</strong>.</p>' },
   image: { url: 'demo/summit-gathering.webp', alt: '' },
   cta: { label: 'See the program', url: '/schedule' },
+  banner: { heading: 'Join us', text: 'Two days of talks and workshops.', background: 'gradient' },
   stat: {
     value: '420',
     label: 'Attendees expected',
