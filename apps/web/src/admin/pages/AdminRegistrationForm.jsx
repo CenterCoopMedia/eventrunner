@@ -54,6 +54,15 @@ function toForm(draft) {
   };
 }
 
+/**
+ * The form as the server would store it, so spaces the check trims or empty
+ * wording never count as an unsaved change (and never cause another save).
+ */
+function comparable(form) {
+  const checked = validateRegistrationForm(form);
+  return JSON.stringify(checked.ok ? checked.form : form);
+}
+
 /** `field: reason` segments, as the admin error summary reads them. */
 /** The wording attendees see, when it adds to the question's name. */
 function attendeeWording({ name, label, help }) {
@@ -102,7 +111,7 @@ export default function AdminRegistrationForm() {
   const liveRevision = readRegistrationForm(live).revision;
   const conflict = liveRevision !== draft.revision;
   const form = toForm(draft);
-  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(toDraft(live)));
+  const dirty = comparable(form) !== comparable(toForm(toDraft(live)));
 
   const edit = (patch) => { setDraft((previous) => ({ ...previous, ...patch })); setResult(''); };
   const setStandard = (id, patch) => edit({ standard: { ...draft.standard, [id]: { ...draft.standard[id], ...patch } } });

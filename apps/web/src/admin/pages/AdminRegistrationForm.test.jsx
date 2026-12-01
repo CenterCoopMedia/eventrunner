@@ -106,6 +106,16 @@ describe('AdminRegistrationForm', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it('sees saved wording with spaces trimmed as unchanged, so Save turns off after the save', async () => {
+    callMock.mockResolvedValue({ revision: 3 });
+    await renderPage();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Question: Organization' }), { target: { value: ' Organization or school ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    await act(async () => { pushForm({ ...SAVED, revision: 3, standard: { ...SAVED.standard, organization: { enabled: true, required: true, label: 'Organization or school' } } }); });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+  });
+
   it('names a mistake on its field without calling the server', async () => {
     await renderPage({ ...SAVED, custom: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
