@@ -248,7 +248,9 @@ describe('the stylesheet', () => {
     const offenders = [];
     for (const decl of DECLARATIONS) {
       for (const gradient of gradients(decl.value)) {
-        if (shades(gradient) && !captionContrastGradient(decl, gradient)) offenders.push(`${place(decl)} → ${gradient}`);
+        if (shades(gradient) && !captionContrastGradient(decl, gradient) && !brandBannerGradient(decl, gradient)) {
+          offenders.push(`${place(decl)} → ${gradient}`);
+        }
       }
     }
     expect(offenders, 'no gradient blob, no gradient as a background event').toEqual([]);
@@ -265,6 +267,24 @@ function captionContrastGradient(decl, gradient) {
     const opacity = Number(match?.[1]);
     return opacity >= .85 && opacity <= 1;
   });
+}
+
+/**
+ * The one background gradient the brief allows (§2.4, amended for #1453):
+ * a Banner block's brand gradient, between exactly the two brand tokens the
+ * publish gate holds page-background text against at 4.5:1. Any other
+ * colour, a third stop, or the same gradient on another selector or in
+ * another file is still a background event.
+ */
+function brandBannerGradient(decl, gradient) {
+  if (stylesheetFile(decl) !== 'components/blocks/banner.css'
+      || decl.parent.selector !== '.banner-block--gradient .event-hero'
+      || decl.prop !== 'background') return false;
+  const [direction, ...stops] = topLevelParts(gradient);
+  return /^-?[\d.]+deg in oklab$/.test(direction)
+    && stops.length === 2
+    && stops[0] === 'rgb(var(--color-accent-rgb))'
+    && stops[1] === 'rgb(var(--color-accent-strong-rgb))';
 }
 
 /** Every gradient function in a value, as its argument text. */

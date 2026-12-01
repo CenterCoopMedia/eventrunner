@@ -5,11 +5,12 @@
 // with the veil between them, never words over the photograph (#345). On a
 // phone the picture stacks above the text, as the hero's does.
 //
-// The brand background is the flat brand color with the text in the page
-// background color; a gradient that shades is banned (design brief §2.4).
-// The theme publish gate holds that pair at 4.5:1 in every mode
-// (THEME_CONTRAST_PAIRS), and the button switches to the light ground with
-// strong brand text for the same reason (shared/buttonStyle).
+// The brand backgrounds, the flat brand color and the brand gradient
+// between the brand color and its strong step (banner.css), set the text in
+// the page background color. The theme publish gate holds that text at 4.5:1
+// on both brand tokens in every mode (THEME_CONTRAST_PAIRS), and the button
+// switches to the light ground with strong brand text for the same reason
+// (shared/buttonStyle).
 import EventHero from '../EventHero.jsx';
 import CtaBlock from './CtaBlock.jsx';
 import { bannerFields } from './bannerBlockFields.js';
@@ -26,7 +27,7 @@ export default function BannerBlock({ block }) {
         ...banner.button,
         size: 'large',
         publicLanguage: block.publicLanguage,
-        ...(banner.background === 'brand' ? BRAND_BUTTON : null),
+        ...(banner.background === 'brand' || banner.background === 'gradient' ? BRAND_BUTTON : null),
       }} />
     </div>
   ) : null;

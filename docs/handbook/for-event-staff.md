@@ -31,11 +31,12 @@ A **Banner** block gives any page the look of the home page's opening: a big hea
 4. Choose a **Background**:
    - **Picture beside the text** puts a picture from the media library next to the words, as the home page does, with the same shaded edge where the picture meets the text. Choose a wide picture and describe it in **Alt text**. On a phone the picture shows above the text, as on the home page.
    - **Brand color** puts the text on the site's brand color.
+   - **Brand gradient** puts the text on a gradient from the brand color to its deeper shade.
    - **Band** puts the text on the site's plain background band.
 5. To add a button, fill in both **Button text** and **Button destination**, or leave both empty.
 6. Select **Save draft**, check the page, then publish the block.
 
-The banner follows your site's style and its light and dark mode. Text on the brand color and the button stay readable on any theme you can publish.
+The banner follows your site's style and its light and dark mode. Text on the brand color or gradient and the button stay readable on any theme you can publish.
 
 ## Session pitches
 

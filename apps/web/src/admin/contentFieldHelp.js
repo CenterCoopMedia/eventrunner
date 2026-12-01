@@ -48,7 +48,7 @@ const FIELD_HINTS = Object.freeze({
   banner: {
     heading: 'The banner’s big line, such as “Join us this spring”. Keep it short.',
     text: 'One or two sentences under the heading.',
-    background: 'Picture puts a picture from the media library beside the text, with the same shaded edge as the home page. Brand color and Band put the text on the theme’s colors.',
+    background: 'Picture puts a picture from the media library beside the text, with the same shaded edge as the home page. Brand color, Brand gradient and Band put the text on the theme’s colors.',
     image: 'Choose a wide picture. On a phone it shows above the text, as on the home page.',
     alt: 'Describe the picture for people who cannot see it.',
     buttonLabel: 'Optional. Add both the button text and its destination, or neither.',

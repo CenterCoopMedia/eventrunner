@@ -35,6 +35,13 @@ describe('BannerBlock', () => {
     expect(screen.getByRole('link', { name: 'Register' })).toHaveClass('bg-surface', 'text-accent-strong');
   });
 
+  it('puts the text and the same light button on the brand gradient', () => {
+    const { container } = draw({ ...BANNER, background: 'gradient' });
+    expect(container.querySelector('.banner-block')).toHaveClass('banner-block--gradient');
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Register' })).toHaveClass('bg-surface', 'text-accent-strong');
+  });
+
   it('falls back to the band when the picture cannot be drawn, and drops a half-made button', () => {
     const { container } = draw({ ...BANNER, alt: ' ', buttonUrl: '' });
     expect(container.querySelector('.banner-block')).toHaveClass('banner-block--band');

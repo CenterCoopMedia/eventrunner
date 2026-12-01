@@ -49,6 +49,7 @@ test('a banner needs a library picture with alt text, or another background, and
   const banner = { blockType: 'banner', heading: 'Join us', image: 'cms-images/abc/hall.jpg', alt: 'The hall' };
   assert.deepEqual(requiredBlockErrors(banner), []);
   assert.deepEqual(requiredBlockErrors({ blockType: 'banner', heading: 'Join us', background: 'brand' }), []);
+  assert.deepEqual(requiredBlockErrors({ blockType: 'banner', heading: 'Join us', background: 'gradient' }), []);
   assert.match(requiredBlockErrors({ ...banner, heading: ' ' })[0], /^heading:/);
   assert.match(requiredBlockErrors({ ...banner, image: 'https://example.org/hall.jpg' })[0], /^image: choose the picture/);
   assert.match(requiredBlockErrors({ ...banner, alt: '' })[0], /^alt:/);
