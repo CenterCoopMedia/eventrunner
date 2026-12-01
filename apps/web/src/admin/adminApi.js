@@ -90,10 +90,11 @@ const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connectio
 // unconfirmed change (#1525). The actions match the servers' own read sets:
 // ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
 // reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
-// admin/webAddress.cjs and cms/organizationRepresentatives.cjs.
+// admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
+// `check` is not one: it can store the connection state.
 const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
 const READ_ACTIONS = new Set([
-  'catalog', 'check', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
+  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
   'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
 ]);
 

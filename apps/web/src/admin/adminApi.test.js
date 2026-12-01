@@ -87,6 +87,8 @@ describe('callAdminEndpoint', () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('sendSessionPitchNotice', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
     fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('webAddress', { action: 'check' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('ticketingCommerceAdmin', { action: 'saveCatalog' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
     fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
     await expect(callAdminEndpoint('invoiceAdmin', { action: 'get' }, getIdToken)).rejects.toMatchObject({ code: 'unknown', status: 504 });

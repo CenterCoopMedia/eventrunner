@@ -46,6 +46,10 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   // which is safer than a broken profile image.
   const inWriteRef = useRef(false);
   const keptRef = useRef(false);
+  // A staged path the attendee replaced while a write might store it. The
+  // parent's settlement decides: discard() deletes it, release() and
+  // protect() leave it, because a stored profile may name it.
+  const droppedRef = useRef(null);
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -77,7 +81,8 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
 
   /** Delete the staged object, unless a profile write may name it. */
   async function deleteStaged(staged) {
-    if (!keptRef.current && !inWriteRef.current) await deleteOwnPhoto(staged);
+    if (inWriteRef.current && !keptRef.current) droppedRef.current = staged;
+    else if (!keptRef.current) await deleteOwnPhoto(staged);
     rememberStaged(null);
   }
 
@@ -159,15 +164,22 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     release() {
       dropLocal();
       rememberStaged(null);
+      droppedRef.current = null;
     },
     async discard() {
+      // The parent settles its write as refused: only a kept object stays.
+      const dropped = droppedRef.current;
+      if (dropped) {
+        await deleteOwnPhoto(dropped);
+        droppedRef.current = null;
+      }
       const staged = stagedPathRef.current;
       if (!staged) return;
-      // The parent settles its write as refused: only a kept object stays.
       inWriteRef.current = false;
       await deleteStaged(staged);
     },
     protect() {
+      droppedRef.current = null;
       if (stagedPathRef.current) keptRef.current = true;
     },
   }), [dropLocal, onChange, onPendingChange, uid]);

@@ -283,6 +283,20 @@ describe('ProfilePhotoField', () => {
     expect(deleteObject).not.toHaveBeenCalled();
   });
 
+  it('deletes a photo replaced during a write once the write is refused', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    const staged = await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+    expect(deleteObject).not.toHaveBeenCalled();
+
+    await ref.current.discard();
+    expect(deleteObject).toHaveBeenCalledWith({ path: staged });
+  });
+
   it('cleans an expired staged photo before uploading again and retains it when cleanup fails', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
     uploadRequest.mockResolvedValueOnce({
