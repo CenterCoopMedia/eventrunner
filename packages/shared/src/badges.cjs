@@ -120,7 +120,9 @@ function normalizeCustomBadgeLabel(value) {
 function foldCustomBadgeLabel(value) {
   const text = normalizeCustomBadgeLabel(value);
   if (text === null) return null;
-  return text.normalize('NFKC').replace(DEFAULT_IGNORABLE, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // normalize again after removing invisible code points: a joiner between combining marks blocks their
+  // canonical reordering, so without it the same text can have another order
+  return text.normalize('NFKC').replace(DEFAULT_IGNORABLE, '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function wordsOf(folded) {

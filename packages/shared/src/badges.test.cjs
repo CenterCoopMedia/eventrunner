@@ -290,3 +290,10 @@ test('default-ignorable code points are removed from the matching key, not from 
   // An invisible character does not make a second, distinct label.
   assert.deepEqual(validateCustomBadges(['Reader', 'Rea͏der']).problems, [{ index: 1, reason: 'duplicate' }]);
 });
+
+test('the matching key is normalized again after invisible code points are removed', () => {
+  // acute, grapheme joiner, dot below: the joiner keeps the marks in typed order; once it is removed they must
+  // reorder canonically (dot below first), so this folds to the same key as dot below then acute
+  const a = 'e\u0301\u034f\u0323x', b = 'e\u0323\u0301x';
+  assert.equal(foldCustomBadgeLabel(a), foldCustomBadgeLabel(b));
+});
