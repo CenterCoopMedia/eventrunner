@@ -175,3 +175,28 @@ test('a block publish that read the page before it switched off commits held', a
   assert.deepEqual(await publicContent(db), []);
   assert.equal(db.read('cmsContent', 'keynote__body').blockVisible, true);
 });
+
+test('the last visible page that drops or deletes a shared section takes its blocks off', async () => {
+  const { createDeletePageHandler } = require('./pages.cjs');
+  const store = require('./store.cjs');
+  for (const how of ['remove', 'delete']) {
+    const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+    const shows = { ...page(true), id: 'shows', label: 'Shows', path: '/shows', order: 2, sections: [page(true).sections[1]] };
+    await save(db, 'cmsPages', 'info', page(false));
+    await save(db, 'cmsPages', 'shows', shows);
+    await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+    await publish(db, 'cmsPages', ['info', 'shows']);
+    await publish(db, 'cmsContent', ['keynote__body']);
+    assert.deepEqual(await publicContent(db), ['keynote__body'], how);
+
+    if (how === 'remove') {
+      await save(db, 'cmsPages', 'shows', { ...shows, sections: [] });
+      await store.publishDocs({ db, collection: 'cmsPages', docIds: ['shows'], actor: ADMIN, now });
+    } else {
+      const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
+      await createDeletePageHandler({ ...deps(db), store })({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { id: 'shows' } }, res);
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    }
+    assert.deepEqual(await publicContent(db), [], how);
+  }
+});

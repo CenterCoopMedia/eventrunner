@@ -27,7 +27,7 @@ const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
-  ownVisible, liveSectionStates, holdsBlock, holdChanges, sectionTokenRef, ensureSectionToken, bindToSectionToken,
+  ownVisible, liveSectionStates, holdsBlock, pageChangeHolds, sectionTokenRef, ensureSectionToken, bindToSectionToken,
 } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
@@ -502,12 +502,12 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // match exactly the drafts the batch's preconditions bind.
       if (collection === 'cmsPages' && keptIds.length > 0) {
         const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
-        const ownSections = new Set([...upcoming.values()].flatMap((page) => (
-          Array.isArray(page?.sections) ? page.sections.map((section) => section?.id) : [])));
-        const { off } = await liveSectionStates(db, upcoming);
-        const holds = await holdChanges(db, new Set([...off].filter((id) => ownSections.has(id))));
+        const previous = new Map(keptIds.map((id) => [id, liveSnaps[chunkIds.indexOf(id)].data() ?? null]));
+        const holds = await pageChangeHolds(db, upcoming, previous);
         if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
-          throw new Error('Too many blocks to take off the site in one publish.');
+          // Fails before any write; nothing goes live. The organizer can
+          // switch off fewer full sections in one publish.
+          throw new Error('This publish would take too many blocks off the site at once. Switch off fewer sections, publish, then switch off the rest.');
         }
         for (const { doc, fields } of holds) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
       }

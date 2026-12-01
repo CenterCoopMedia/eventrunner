@@ -36,6 +36,7 @@ const { ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { isKnownBlockType } = require('./blockTypes.cjs');
 const { isAlreadyExistsError } = require('./store.cjs');
+const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('./pageTemplates.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -522,14 +523,23 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
 
     let deleted;
     try {
+      await ensureSectionToken(db);
       deleted = await db.runTransaction(async (tx) => {
-        const [draft, live] = await tx.getAll(
+        // Deleting a page changes which sections a visible page shows, so it
+        // is bound to the section token and commits the holds it needs
+        // (sectionVisibility.cjs). Reads first: the token, then the pages.
+        const [draft, live, token] = await tx.getAll(
           db.collection(PAGES_DRAFTS).doc(id),
           db.collection(PAGES_COLLECTION).doc(id),
+          sectionTokenRef(db),
         );
         if (!draft.exists && !live.exists) return 'missing';
         if (draft.data()?.systemPage === true || live.data()?.systemPage === true) return 'system';
-        return store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        const holds = live.exists ? await pageChangeHolds(db, new Map([[id, null]]), new Map([[id, live.data()]]), tx) : [];
+        const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        for (const { doc, fields } of holds) tx.update(doc.ref, fields);
+        tx.update(token.ref, { updatedAt: new Date(now()) });
+        return result;
       });
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);

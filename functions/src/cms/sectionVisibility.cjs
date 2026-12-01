@@ -76,15 +76,41 @@ function ownVisible(doc) {
   return typeof doc?.blockVisible === 'boolean' ? doc.blockVisible : doc?.visible === true;
 }
 
+/** A read through the transaction when there is one. */
+function read(tx, query) {
+  return tx ? tx.get(query) : query.get();
+}
+
 /**
  * Section states of the live pages (shared/page sectionStates). `upcoming`
- * maps page ids to the documents about to replace their live copies.
+ * maps page ids to the documents about to replace their live copies, or to
+ * null for a page about to be deleted.
  */
-async function liveSectionStates(db, upcoming = null) {
-  const snap = await db.collection(PAGES).get();
+async function liveSectionStates(db, upcoming = null, tx = null) {
+  const snap = await read(tx, db.collection(PAGES));
   const pages = new Map(snap.docs.map((doc) => [doc.id, doc.data()]));
-  for (const [id, page] of upcoming ?? []) pages.set(id, page);
+  for (const [id, page] of upcoming ?? []) {
+    if (page) pages.set(id, page);
+    else pages.delete(id);
+  }
   return sectionStates([...pages.values()]);
+}
+
+function sectionIdsOf(page) {
+  return Array.isArray(page?.sections) ? page.sections.map((section) => section?.id).filter(Boolean) : [];
+}
+
+/**
+ * The holds a page change needs: `upcoming` maps page ids to their next
+ * live document (null when deleted), `previous` to their current one. Every
+ * section either side names is checked, so a section a page removes or
+ * deletes, that no visible page shows any more, is held too. The caller
+ * commits these with the page change, bound to the section token.
+ */
+async function pageChangeHolds(db, upcoming, previous, tx = null) {
+  const touched = new Set([...upcoming.values(), ...previous.values()].flatMap(sectionIdsOf));
+  const { off } = await liveSectionStates(db, upcoming, tx);
+  return holdChanges(db, new Set([...off].filter((id) => touched.has(id))), tx);
 }
 
 /**
@@ -101,11 +127,11 @@ function holdsBlock(states, section, live = null) {
  * The live blocks in the `off` sections still shown, as hold changes.
  * Callers bind the writes to the section token (above).
  */
-async function holdChanges(db, off) {
+async function holdChanges(db, off, tx = null) {
   const changes = [];
   const ids = [...off];
   for (let i = 0; i < ids.length; i += 30) {
-    const snap = await db.collection(CONTENT).where('section', 'in', ids.slice(i, i + 30)).get();
+    const snap = await read(tx, db.collection(CONTENT).where('section', 'in', ids.slice(i, i + 30)));
     for (const doc of snap.docs) {
       if (doc.data().visible === true) changes.push({ doc, fields: { visible: false, blockVisible: true } });
     }
@@ -161,6 +187,6 @@ async function syncSectionContent({ db }) {
 }
 
 module.exports = {
-  ownVisible, liveSectionStates, holdsBlock, holdChanges, syncSectionContent,
+  ownVisible, liveSectionStates, holdsBlock, holdChanges, pageChangeHolds, syncSectionContent,
   sectionTokenRef, ensureSectionToken, bindToSectionToken,
 };
