@@ -50,13 +50,16 @@ the Console receipt; the issue itself never holds the address.
    the page. Closed as not planned or duplicate: "An update on your report",
    saying we looked at it and are not changing anything for it right now.
    Both name the report (type, page and the first line of the text).
-4. To add a reason, post a closing comment with a line that starts
-   `Note for the reporter:`. Only the rest of that line reaches the email.
-   Nothing else from the issue or its comments does.
+4. To add a reason, post a comment with a line that starts
+   `Note for the reporter:` before you close. The newest such line from a
+   maintainer since the issue was last reopened is used, so a note from an
+   earlier close is not repeated. Only the rest of that line reaches the
+   email. Nothing else from the issue or its comments does.
 5. Each receipt sends at most one "change made" and one "not changing now"
    email. Console → Review → Problem reports shows each email's issue and
    state: sending, sent or not sent. A failed send turns the workflow run
-   red and is not retried; the close stands.
+   red and is not retried, because a lost provider answer could mean the
+   email went out; the close stands.
 
 An expired receipt (after 30 days) or a report that was never filed sends
 nothing.

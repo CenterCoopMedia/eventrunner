@@ -41,11 +41,17 @@ jobs:
           token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=eventrunner-report-outcome" | jq -r .value)
           echo "::add-mask::$token"
-          # The newest closing note from a maintainer, if any.
-          comment=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
-            --jq '.[] | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-                  | select(.body | test("(?m)^Note for the reporter:")) | .body[0:4000] | @json' | tail -n 1)
-          jq -n --slurpfile event "$GITHUB_EVENT_PATH" --argjson comment "${comment:-\"\"}" '{
+          # The newest maintainer "Note for the reporter:" line since the
+          # issue was last reopened, so a note from an earlier close is not
+          # repeated. Only that line is sent.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/events?per_page=100" --jq '.[]' > events.jsonl
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" --jq '.[]' > comments.jsonl
+          since=$(jq -rs '[.[] | select(.event == "reopened") | .created_at] | max // ""' events.jsonl)
+          comment=$(jq -cs --arg since "$since" '[.[]
+              | select(.created_at > $since)
+              | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
+              | .body | splits("\r?\n") | select(startswith("Note for the reporter:"))] | last // "" | .[0:1000]' comments.jsonl)
+          jq -n --slurpfile event "$GITHUB_EVENT_PATH" --argjson comment "$comment" '{
               issue: $event[0].issue.number,
               reason: $event[0].issue.state_reason,
               author: $event[0].issue.author_association,

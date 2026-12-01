@@ -260,7 +260,7 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay }) {
     sendStatusChange: (change) => send(change.to, statusChangeMessage(change), 'console-status', 'status'),
     sendOperatorNotice: (notice) => send(notice.to, operatorNoticeMessage(notice), 'console-operator', 'operator notice'),
     sendSubmissionAlert: ({ to, message }) => send(to, renderOperatorMail(message), 'operator.notify', 'submission alert'),
-    sendReportOutcome: (update) => send(update.to, reportOutcomeMessage(update), 'console-report-outcome', 'report outcome', [], 3),
+    sendReportOutcome: (update) => send(update.to, reportOutcomeMessage(update), 'console-report-outcome', 'report outcome'),
     sendAgreementCopy: async (copy) => send(copy.to, agreementCopyMessage(copy), 'console-agreement', 'agreement copy', [await agreementAttachment(copy)], 3),
   };
 }
