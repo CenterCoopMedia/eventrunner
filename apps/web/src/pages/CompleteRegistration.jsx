@@ -64,7 +64,10 @@ function AnswerList({ form, record }) {
         return (
           <div key={question.id}>
             {/* The wording the attendee answered, if staff have reworded it since. */}
-            <dt className="font-data text-caption font-semibold text-text-secondary">{asked?.label || question.label}</dt>
+            <dt className="font-data text-caption font-semibold text-text-secondary">
+              {asked?.label || question.label}
+              {asked?.help ? <span className="block font-normal">{asked.help}</span> : null}
+            </dt>
             <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
           </div>
         );

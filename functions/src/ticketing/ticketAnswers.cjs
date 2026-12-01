@@ -25,6 +25,7 @@
  */
 
 const { createHash } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
@@ -100,6 +101,18 @@ function accountTarget(caller) {
   };
 }
 
+/** Each question's snapshot, the earlier one where the answer did not change. */
+function keptQuestions(current, previous, answers) {
+  const before = new Map((Array.isArray(previous?.questions) ? previous.questions : []).map((question) => [question?.id, question]));
+  return current.map((question) => {
+    const earlier = before.get(question.id);
+    const unchanged = earlier && earlier.kind === question.kind
+      && Object.prototype.hasOwnProperty.call(previous?.answers || {}, question.id)
+      && isDeepStrictEqual(previous.answers[question.id], answers[question.id]);
+    return unchanged ? earlier : question;
+  });
+}
+
 /** Check the answers against the current form and store them for `target`. One body for both kinds of record. */
 function saveAnswers({ db, config, caller, at, target, answers, formRevision, language, closed, request, expectedAnswerRevision }) {
   const answersRef = db.collection(ANSWERS).doc(target.recordId);
@@ -131,8 +144,10 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
       ...owner.fields, uid: owner.uid, answers: checked.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
       // The questions as the attendee saw them, so a later change to the
-      // form never misreads these answers.
-      questions: answeredQuestions(form, checked.answers),
+      // form never misreads these answers. An answer the attendee did not
+      // change keeps the question it was given under, even if staff have
+      // reworded that question since.
+      questions: keptQuestions(answeredQuestions(form, checked.answers), previous, checked.answers),
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });

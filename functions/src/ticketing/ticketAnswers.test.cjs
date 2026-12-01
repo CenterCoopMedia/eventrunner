@@ -181,6 +181,23 @@ test('each record keeps the questions as they were answered, and the ticket stat
   assert.deepEqual(stored.questions.find((q) => q.id === 'q_shirt').choices, ['S', 'M']);
 });
 
+test('an answer the attendee did not change keeps the wording it was given under after staff reword the question', async () => {
+  const db = world();
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: ANSWERS });
+  await db.collection('config').doc('registration_form').set({
+    ...FORM, revision: 5,
+    standard: { ...FORM.standard, organization: { enabled: true, required: true, label: 'Organization or school' } },
+    custom: [{ ...FORM.custom[0], label: 'Shirt size', help: 'Unisex sizes.' }],
+  });
+  const res = await save(db, 'ada', { ticketId: 't-1', formRevision: 5, answers: { ...ANSWERS, q_shirt: 'S' } });
+  assert.equal(res.statusCode, 200);
+  const questions = new Map(db.read('ticket_answers', 't-1').questions.map((question) => [question.id, question]));
+  // Unchanged: the wording the attendee answered. Changed: the current wording.
+  assert.equal(questions.get('organization').label, 'Organization');
+  assert.equal(questions.get('q_shirt').label, 'Shirt size');
+  assert.equal(questions.get('q_shirt').help, 'Unisex sizes.');
+});
+
 test('a refund or cancellation marks the answers, and a ticket made valid again unmarks them', async () => {
   const db = world({ 'ticket_answers/t-1': { ticketId: 't-1', uid: 'ada', answers: {}, ticketStatus: 'valid' } });
   await db.collection('tickets').doc('t-1').update({ status: 'refunded' });
