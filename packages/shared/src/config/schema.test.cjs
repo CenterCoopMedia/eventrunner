@@ -1011,6 +1011,16 @@ test('validateBadgesConfig requires an array for an optional custom badge blockl
   }
 });
 
+test('validateBadgesConfig accepts an optional custom badge policy version string', () => {
+  for (const customBadgePolicyVersion of [undefined, null, '1', '2026-12-01']) {
+    assert.equal(validateBadgesConfig({ categories: [], customBadgePolicyVersion }).ok, true);
+  }
+  for (const customBadgePolicyVersion of ['', '   ', 3, 'v'.repeat(65), {}]) {
+    const result = validateBadgesConfig({ categories: [], customBadgePolicyVersion });
+    assert.equal(result.ok, false, String(customBadgePolicyVersion));
+  }
+});
+
 test('validateBadgesConfig rejects non-string custom badge blocklist entries', () => {
   const result = validateBadgesConfig({
     categories: [],

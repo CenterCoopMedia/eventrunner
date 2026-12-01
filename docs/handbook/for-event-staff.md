@@ -58,7 +58,7 @@ The result states whether the notes were saved and whether an organizer email wa
 
 ## Custom badges
 
-Custom badges are off by default. If enabled in Features, attendees can write up to three badges of 24 characters each. Reserved role words and the event block list are refused. In Attendees, select the removal action beside a custom badge and confirm it. The removal is recorded in the admin log. Turning the feature off hides these badges and keeps other profile fields editable.
+Custom badges are off by default. If enabled in Features, attendees can write up to three badges of 24 characters each. The server refuses role words such as `admin` or `speaker` and the words on the event block list. In Attendees, select the removal action beside a custom badge and confirm it. The attendee cannot add that badge again unless an operator reverses the removal. The removal is recorded in the admin log. Turning the feature off hides these badges and keeps other profile fields editable; attendees can still remove the badges their account keeps.
 
 ## Attendees
 

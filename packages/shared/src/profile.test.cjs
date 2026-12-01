@@ -6,10 +6,10 @@ const {
   DEFAULT_PROFILE_VISIBILITY,
   PUBLIC_PROFILE_FIELDS,
   SELF_EDITABLE_PROFILE_FIELDS,
-  buildPublicProfile,
   isProfileComplete,
   isValidProfileVisibility,
 } = require('./profile.cjs');
+const { buildPublicProfile } = require('./publicProfile.cjs');
 
 const BADGES_CONFIG = {
   categories: [
@@ -28,6 +28,21 @@ test('enabled custom badges are validated against the platform and event block l
   const pub = buildPublicProfile(user({ customBadges: ['Admin', 'Reader', 'Writer'] }),
     { ...BADGES_CONFIG, customBadgeBlockList: ['Reader'] }, { customBadges: true });
   assert.deepEqual(pub.customBadges, ['Writer']);
+});
+
+test('custom badges follow the ADR 0011 matching rule and the removal decisions', () => {
+  const source = user({ customBadges: ['Impressionist', 'Cafe\u0301', 'News nerd'] });
+  const pub = buildPublicProfile(source, BADGES_CONFIG, { customBadges: true }, 'u1', {
+    removedCustomBadges: ['news nerd'],
+  });
+  assert.deepEqual(pub.customBadges, ['Impressionist', 'Caf\u00E9']);
+});
+
+test('custom badges are omitted when the removal decisions could not be read', () => {
+  const pub = buildPublicProfile(user({ customBadges: ['Reader'] }), BADGES_CONFIG, { customBadges: true }, 'u1', {
+    removedCustomBadges: null,
+  });
+  assert.equal(Object.hasOwn(pub, 'customBadges'), false);
 });
 
 function user(overrides = {}) {

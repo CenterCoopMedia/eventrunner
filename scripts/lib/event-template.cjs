@@ -100,6 +100,8 @@ const EXCLUDED_REASONS = Object.freeze({
   organization_edit_requests: 'accounts and profiles',
   social_posts: 'accounts and profiles',
   social_reports: 'accounts and profiles',
+  custom_badge_blocks: 'accounts and profiles',
+  custom_badge_decisions: 'accounts and profiles',
   speakers: 'speaker records',
   speakers_public: 'speaker records',
   speaker_slugs: 'speaker records',

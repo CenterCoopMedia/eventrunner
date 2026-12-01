@@ -1183,7 +1183,7 @@ Saving changes only the switches you edited. If another organizer changed one of
 
 Google Calendar sync requires Public schedule, Session bookmarks and Calendar export (.ics); keep it off until the operator signs the [Calendar onboarding checklist](CLIENT_ONBOARDING.md#6-optional-google-calendar-sync-configfeaturescalendarsync).
 
-New sites start with attendee badges, custom badges, live updates, and change requests on. These features need no provider setup. Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
+New sites start with attendee badges, live updates, and change requests on. These features need no provider setup. Custom badges start off; see [Settings → Badges](#settings-badges). Explicit setup choices and stored settings on existing sites stay unchanged. Written updates keep their existing default.
 
 **Field performance monitoring.** Client sites start with this feature on. To turn it off for this site, switch off **Field performance monitoring** and save. An existing site with the old setup default starts monitoring on its next deploy. The site waits until the public Privacy policy page carries the collection and retention clauses. When monitoring is on, the site samples 10% of browser documents after the first paint. It sends Core Web Vitals and counts of waits that show the site's taking-longer message to the site's own Event Runner function. The application payload and daily aggregate store use categorical route patterns and mobile or desktop viewport classes. They do not contain full page URLs, page-element selectors, account identifiers, cookie identifiers, session identifiers, IP addresses, or IP address hashes. Standard platform HTTP request logs are separate and unchanged. The measurements use no third-party analytics endpoint.
 
@@ -1197,9 +1197,22 @@ Operators can also switch a feature on or off where they use it: Badges, Live up
 
 The badge catalog: Categories, each with a max-picks cap and its list of badges, which attendees self-select from on their profile. Also a whole-document replace: editing one badge sends the complete set of categories back and preserves the configured custom-badge block list.
 
-**Custom badges.** This feature is on for new sites. An operator can switch it on or off on the Badges page. When enabled, attendees can enter up to three badges of 24 characters each. Reserved role words are always blocked; `config/badges.customBadgeBlockList` adds event-specific words. The owner form and public projection use the same validator. The category editor preserves this list; an operator changes it through the badge configuration API.
+**Custom badges.** New sites start with this feature off ([ADR 0011](adr/0011-custom-badge-moderation.md)). An operator switches it on, on the Badges page, after the event owner accepts a policy version for the site. When it is on, attendees can enter up to three badges of 24 characters each, using letters, numbers, spaces, apostrophes, hyphens and periods.
 
-**Remove a custom badge.** In Attendees, select the removal action beside the badge and confirm. The result stays on the page and an `admin_logs` entry records the action. Turning the feature off removes custom badges from the public projection; attendees can still edit their other profile fields.
+The server decides every added or changed badge. The profile form checks the same rule first, as advice. The rule:
+
+- The label is stored in Unicode NFC, so `Café` typed either way is stored the same.
+- For matching only, the label is folded with NFKC and then lowercased, so fullwidth and mathematical letters (`Ａdmin`, `𝐀dmin`) read as plain ones.
+- The label is split into words at spaces, hyphens, straight and curly apostrophes, and periods. A word that equals a blocked term is refused. Role words are also compared with digits and symbols removed, so `admin123` is refused and `Badminton` is accepted. The whole label with separators removed is compared too, so `ad min` is refused.
+- Matching is by whole word. `Impressionist`, `Staffordshire`, `Ownership` and `Vipassana` are accepted. The default list holds twelve role words and their plurals (`speakers`, `sponsors` and so on). The configured list blocks exactly the forms it lists.
+
+`config/badges.customBadgeBlockList` adds event-specific words to the role words, and `config/badges.customBadgePolicyVersion` records the policy version that list belongs to. Both are operator settings: a staff save on the Badges page keeps them unchanged, and a staff request that changes them is refused. The category editor preserves both; an operator changes them through the badge configuration API. A change takes effect at once for new saves and public profiles. English is the only reviewed language for the list. Labels in other languages are accepted and are not checked against any list; staff removal is the control for them.
+
+A stored badge that a later list change refuses stays on the attendee's account and is not shown to others. The attendee sees it marked on the profile form and can change or clear it. Turning the feature off hides every custom badge from public profiles and keeps the text on the account. The profile form then lists the stored badges with a **Remove** control for each. Attendees can always remove their own badges and save their other profile fields.
+
+**Remove a custom badge.** In Attendees, select the removal action beside the badge and confirm. Staff and operators can remove a badge. The removal takes the badge off the account and records a private decision for that account and that label, with a reason code (`role-impersonation`, `listed-term` or `other`), the actor, the time and the policy version. The attendee cannot save the same label again, in any capitalization or compatibility spelling, until an operator reverses the decision with the `reverseUserCustomBadgeRemoval` endpoint. A reversal adds a decision row and keeps the earlier one. Decisions are visible to staff and operators only, never on public profiles, and are deleted when the account is deleted. An `admin_logs` entry records each removal and reversal. A removal does not recall copies that people already saw, saved or exported.
+
+The interim report route from ADR 0011 section 6 and the badge report control are not built yet ([#1081](https://github.com/CenterCoopMedia/eventrunner/issues/1081)).
 
 ## Settings → Web address
 

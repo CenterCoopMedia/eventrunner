@@ -103,6 +103,9 @@ export default function AdminBadgeSettings() {
         ...toPayload(categories),
         ...(Array.isArray(badges?.customBadgeBlockList)
           ? { customBadgeBlockList: badges.customBadgeBlockList } : {}),
+        // The policy version travels with the list it describes (ADR 0011).
+        ...(typeof badges?.customBadgePolicyVersion === 'string'
+          ? { customBadgePolicyVersion: badges.customBadgePolicyVersion } : {}),
       } });
       setStatus('Saved. Attendees see the new set immediately.');
       showToast('Badges saved.', { announce: false });

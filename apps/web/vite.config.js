@@ -134,6 +134,8 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/homepageTitle',
       'shared/profile',
       'shared/badges',
+      'shared/badgeSelection',
+      'shared/customBadgeSave',
       'shared/speaker',
       'shared/theme',
       'shared/themeAppearance',

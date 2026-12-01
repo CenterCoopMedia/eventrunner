@@ -9,8 +9,17 @@ const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 // #186 review: it fails closed on an absent document), so every fake this
 // file builds carries the document the file's getConfig describes.
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.com'] };
-const makeFakeDb = (seed = {}) => makeBareFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC, ...seed });
-const { createRemoveUserCustomBadgeHandler } = require('./customBadges.cjs');
+const makeFakeDb = (seed = {}) => makeBareFakeDb({
+  'config/bootstrap': { ...BOOTSTRAP_DOC, staffEmails: ['staff@example.com'] },
+  ...seed,
+});
+const {
+  createRemoveUserCustomBadgeHandler,
+  createReverseUserCustomBadgeRemovalHandler,
+  createSaveOwnCustomBadgesHandler,
+  applyRemoveCustomBadge,
+  applySaveOwnCustomBadges,
+} = require('./customBadges.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
 const T0 = new Date('2026-08-20T10:00:00.000Z');
@@ -31,13 +40,14 @@ const auth = {
     const table = {
       admin: { uid: 'admin-1', email: ADMIN, email_verified: true },
       ada: { uid: 'uid-ada', email: 'attendee@example.com', email_verified: true },
+      staff: { uid: 'staff-1', email: 'staff@example.com', email_verified: true },
     };
     if (!table[token]) throw new Error('invalid token');
     return table[token];
   },
 };
 
-const getConfig = async () => ({ bootstrap: { adminEmails: [ADMIN] } });
+const getConfig = async () => ({ bootstrap: { adminEmails: [ADMIN], staffEmails: ['staff@example.com'] } });
 
 const req = (token, body, method = 'POST') => ({
   method,
@@ -140,4 +150,253 @@ test('an account with no customBadges field at all answers 404, not a crash', as
   const res = makeRes();
   await remove(db)(req('admin', { uid: 'uid-ada', badge: 'First Timers' }), res);
   assert.equal(res.statusCode, 404);
+});
+
+// --- ADR 0011: durable removal decisions, attendee saves, reversal ---------
+
+const ENABLED = { customBadges: true };
+
+function account(customBadges, extra = {}) {
+  return makeFakeDb({
+    'config/features': ENABLED,
+    'config/badges': { categories: [], customBadgeBlockList: ['zzterm'], customBadgePolicyVersion: '1' },
+    'users/uid-ada': { uid: 'uid-ada', registrationStatus: 'approved', displayName: 'Ada', customBadges },
+    'users/uid-bo': { uid: 'uid-bo', registrationStatus: 'approved', customBadges: ['Bo'] },
+    ...extra,
+  });
+}
+
+const save = (db) => createSaveOwnCustomBadgesHandler({ db, auth, now: () => T0, log: QUIET });
+const reverse = (db) =>
+  createReverseUserCustomBadgeRemovalHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
+
+function decisionRows(db) {
+  return db.ids('custom_badge_decisions').map((id) => db.read('custom_badge_decisions', id));
+}
+
+test('a removal records a private decision row and blocks the folded label', async () => {
+  const db = account(['News Nerd', 'Reader']);
+  const res = makeRes();
+  await remove(db)(req('staff', { uid: 'uid-ada', badge: 'news nerd', reason: 'listed-term', reportId: 'rep-1' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Reader']);
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, ['news nerd']);
+  const rows = decisionRows(db);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0], {
+    uid: 'uid-ada',
+    label: 'news nerd',
+    action: 'removed',
+    reason: 'listed-term',
+    actorUid: 'staff-1',
+    at: T0,
+    policyVersion: '1',
+    reportId: 'rep-1',
+  });
+  assert.equal(db.read('users_public', 'uid-ada'), undefined);
+});
+
+test('a removal reason outside the fixed list is refused', async () => {
+  const db = account(['News Nerd']);
+  const res = makeRes();
+  await remove(db)(req('admin', { uid: 'uid-ada', badge: 'News Nerd', reason: 'rude words' }), res);
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['News Nerd']);
+  assert.deepEqual(decisionRows(db), []);
+});
+
+test('a save refuses unauthenticated calls and another account as the target', async () => {
+  const db = account(['Reader']);
+  const anonymous = makeRes();
+  await save(db)(req(null, { customBadges: ['Writer'] }), anonymous);
+  assert.equal(anonymous.statusCode, 401);
+
+  const foreign = makeRes();
+  await save(db)(req('ada', { uid: 'uid-bo', customBadges: ['Writer'] }), foreign);
+  assert.equal(foreign.statusCode, 403);
+  assert.deepEqual(db.read('users', 'uid-bo').customBadges, ['Bo']);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Reader']);
+});
+
+test('a save stores accepted labels in NFC and refuses a blocked one by index', async () => {
+  const db = account([]);
+  const ok = makeRes();
+  await save(db)(req('ada', { uid: 'uid-ada', customBadges: ['Badminton', 'Café', 'Impressionist'] }), ok);
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Badminton', 'Café', 'Impressionist']);
+  assert.equal(db.read('users', 'uid-ada').displayName, 'Ada');
+
+  for (const label of ['admin123', '\u{1D400}dmin', 'Ａdmin', 'ad min', 'zzterm']) {
+    const res = makeRes();
+    await save(db)(req('ada', { customBadges: ['Badminton', label] }), res);
+    assert.equal(res.statusCode, 400, label);
+    assert.equal(res.body.error.code, 'custom-badge-blocked');
+    assert.equal(res.body.error.index, 1);
+    assert.match(res.body.error.message, /^Custom badge 2 .*then save again\.$/);
+  }
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Badminton', 'Café', 'Impressionist']);
+});
+
+test('a removed label cannot be saved again until an operator reverses the removal', async () => {
+  const db = account(['News Nerd']);
+  await remove(db)(req('staff', { uid: 'uid-ada', badge: 'News Nerd' }), makeRes());
+
+  const blocked = makeRes();
+  await save(db)(req('ada', { customBadges: ['NEWS nerd'] }), blocked);
+  assert.equal(blocked.statusCode, 400);
+  assert.equal(blocked.body.error.code, 'custom-badge-removed');
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, []);
+
+  const staffReversal = makeRes();
+  await reverse(db)(req('staff', { uid: 'uid-ada', badge: 'News Nerd' }), staffReversal);
+  assert.equal(staffReversal.statusCode, 403);
+
+  const reversal = makeRes();
+  await reverse(db)(req('admin', { uid: 'uid-ada', badge: 'news nerd' }), reversal);
+  assert.equal(reversal.statusCode, 200);
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, []);
+  assert.deepEqual(decisionRows(db).map((row) => row.action).sort(), ['removed', 'reversed']);
+  assert.ok(adminLogs(db).some((row) => row.action === 'reverseUserCustomBadgeRemoval'));
+
+  const again = makeRes();
+  await save(db)(req('ada', { customBadges: ['News Nerd'] }), again);
+  assert.equal(again.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['News Nerd']);
+});
+
+test('reversing a label with no current removal answers 404', async () => {
+  const db = account(['Reader']);
+  const res = makeRes();
+  await reverse(db)(req('admin', { uid: 'uid-ada', badge: 'Reader' }), res);
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(decisionRows(db), []);
+});
+
+test('a stale save racing a staff removal retries and cannot revive the label', async () => {
+  const db = account(['News Nerd']);
+  // The attendee's form still shows the label and adds another. Their save
+  // reads the account first; the removal commits before the save does.
+  db.beforeCommit = () => applyRemoveCustomBadge({
+    db, uid: 'uid-ada', badge: 'News Nerd', actor: { uid: 'staff-1' }, now: () => T0,
+  });
+  const result = await applySaveOwnCustomBadges({
+    db, uid: 'uid-ada', requested: ['News Nerd', 'Reader'], now: () => T0,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'custom-badge-removed');
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, []);
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, ['news nerd']);
+});
+
+test('a removal racing a save removes the label the save just wrote', async () => {
+  const db = account([]);
+  db.beforeCommit = () => applySaveOwnCustomBadges({
+    db, uid: 'uid-ada', requested: ['News Nerd'], now: () => T0,
+  });
+  const result = await applyRemoveCustomBadge({
+    db, uid: 'uid-ada', badge: 'News Nerd', actor: { uid: 'staff-1' }, now: () => T0,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, []);
+  assert.deepEqual(db.read('custom_badge_blocks', 'uid-ada').labels, ['news nerd']);
+});
+
+test('with the feature off a save may remove labels but not add them', async () => {
+  const db = account(['Reader', 'Writer'], { 'config/features': { customBadges: false } });
+  const added = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'Writer', 'Editor'] }), added);
+  assert.equal(added.statusCode, 409);
+  assert.equal(added.body.error.code, 'custom-badges-off');
+
+  const removed = makeRes();
+  await save(db)(req('ada', { customBadges: ['Writer'] }), removed);
+  assert.equal(removed.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Writer']);
+
+  const cleared = makeRes();
+  await save(db)(req('ada', { customBadges: [] }), cleared);
+  assert.equal(cleared.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, []);
+});
+
+test('an unreadable policy refuses additions with a try-later answer and never a removal', async () => {
+  const db = account(['Reader', 'Writer']);
+  const readPolicy = async () => { throw new Error('firestore down'); };
+  const added = await applySaveOwnCustomBadges({ db, uid: 'uid-ada', requested: ['Reader', 'New'], readPolicy });
+  assert.equal(added.status, 503);
+  assert.equal(added.code, 'policy-unavailable');
+  assert.match(added.message, /Try saving again later\./);
+  const removed = await applySaveOwnCustomBadges({ db, uid: 'uid-ada', requested: ['Reader'], readPolicy });
+  assert.equal(removed.ok, true);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Reader']);
+});
+
+test('a retained label a list change now blocks stays while the attendee adds another', async () => {
+  const db = account(['Old term'], {
+    'config/badges': { categories: [], customBadgeBlockList: ['old term'] },
+  });
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Old term', 'Reader'] }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Old term', 'Reader']);
+});
+
+test('a save with no change writes nothing', async () => {
+  const db = account(['Reader']);
+  const before = db.writes.length;
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader'] }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.writes.length, before);
+});
+
+test('a save body that is not a short list is refused', async () => {
+  const db = account([]);
+  for (const customBadges of [undefined, 'Reader', [1], Array(13).fill('x'), ['x'.repeat(201)]]) {
+    const res = makeRes();
+    await save(db)(req('ada', { customBadges }), res);
+    assert.equal(res.statusCode, 400, JSON.stringify(customBadges)?.slice(0, 40));
+  }
+});
+
+test('a save writes the selected visibility in the same transaction as the badges', async () => {
+  const db = account(['Reader']);
+  await db.collection('users').doc('uid-ada').set({ profileVisibility: 'public' }, { merge: true });
+  let seen = null;
+  db.beforeCommit = () => { seen = db.read('users', 'uid-ada'); };
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'News nerd'], profileVisibility: 'private' }), res);
+  assert.equal(res.statusCode, 200);
+  // Nothing applied before the commit, then both fields together.
+  assert.deepEqual([seen.profileVisibility, seen.customBadges], ['public', ['Reader']]);
+  const after = db.read('users', 'uid-ada');
+  assert.deepEqual([after.profileVisibility, after.customBadges], ['private', ['Reader', 'News nerd']]);
+});
+
+test('a refused badge leaves the visibility unchanged too', async () => {
+  const db = account(['Reader']);
+  await db.collection('users').doc('uid-ada').set({ profileVisibility: 'public' }, { merge: true });
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'admin1'], profileVisibility: 'private' }), res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(db.read('users', 'uid-ada').profileVisibility, 'public');
+});
+
+test('a save checks the selected visibility like the rules do', async () => {
+  const db = account(['Reader']);
+  const invalid = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader'], profileVisibility: 'everyone' }), invalid);
+  assert.equal(invalid.statusCode, 400);
+
+  const toPublic = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'Writer'], profileVisibility: 'public' }), toPublic);
+  assert.equal(toPublic.statusCode, 403);
+  assert.equal(toPublic.body.error.code, 'public-profiles-off');
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Reader']);
+
+  const allowed = account(['Reader'], { 'config/features': { ...ENABLED, publicAttendeeProfiles: true } });
+  const ok = makeRes();
+  await save(allowed)(req('ada', { customBadges: ['Reader', 'Writer'], profileVisibility: 'public' }), ok);
+  assert.equal(ok.statusCode, 200);
+  assert.equal(allowed.read('users', 'uid-ada').profileVisibility, 'public');
 });

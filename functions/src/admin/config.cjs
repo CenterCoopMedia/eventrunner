@@ -286,6 +286,44 @@ function withoutUnchangedOperatorKeys(payload, tier) {
 }
 
 /**
+ * config/badges keys that are custom badge POLICY rather than catalogue
+ * (ADR 0011 section 2): the event owner approves a policy version and the
+ * operator maintains it. Staff edit the catalogue in the same document, so a
+ * staff save may carry these unchanged, and one that omits them keeps the
+ * stored values; only a CHANGE is the operator's.
+ */
+const BADGE_POLICY_KEYS = Object.freeze(['customBadgeBlockList', 'customBadgePolicyVersion']);
+
+function sameValue(a, b) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * Apply the badge policy tier to a config/badges payload, against the
+ * stored document. Pure.
+ *
+ * @param {object} fields the validated payload
+ * @param {object} stored the stored document (stamps stripped)
+ * @param {'operator'|'staff'} tier
+ * @returns {{ violations: string[], written: object }}
+ */
+function applyBadgePolicyTier(fields, stored, tier) {
+  if (tier === 'operator') return { violations: [], written: fields };
+  const violations = [];
+  const written = { ...fields };
+  for (const key of BADGE_POLICY_KEYS) {
+    if (key in fields) {
+      if (!sameValue(fields[key], stored?.[key])) violations.push(`${key}: operator access required`);
+      if (stored && key in stored) written[key] = stored[key];
+      else delete written[key];
+    } else if (stored && key in stored) {
+      written[key] = stored[key];
+    }
+  }
+  return { violations, written };
+}
+
+/**
  * The tier each panel-writable doc asks of its caller (issue #186). The
  * classification the module doc explains; `createConfigWriteHandler` reads
  * it so every handler states its tier in exactly one place.
@@ -577,6 +615,13 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         const conflicts = changedSettingsFields(fields, expected, stored, docId === 'features' ? 'features.' : '');
         if (conflicts.length > 0) throw new SettingsConflictError(conflicts);
       }
+      if (docId === 'badges') {
+        const snap = await tx.get(ref);
+        const current = snap.exists ? stripStamps(snap.data()) : {};
+        const policy = applyBadgePolicyTier(fields, current, tier);
+        if (policy.violations.length > 0) throw new ConfigFieldRefusedError(policy.violations);
+        written = policy.written;
+      }
       if (docId === 'features') {
         written = { ...stored, ...fields };
         const verdict = validate(written);
@@ -794,6 +839,8 @@ module.exports = {
     stripStamps,
     createConfigWriteHandler,
     findOperatorKeyChanges,
+    applyBadgePolicyTier,
+    BADGE_POLICY_KEYS,
     senderChanged,
     WRITABLE_CONFIG_DOCS,
     CONFIG_DOC_TIERS,

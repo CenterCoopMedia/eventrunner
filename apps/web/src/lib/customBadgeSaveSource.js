@@ -1,0 +1,78 @@
+// The attendee's custom badge save call (ADR 0011). profileSource.js loads
+// this module only for a profile save that carries custom badges.
+import { functionsOrigin } from './firebaseSettings.js';
+
+/**
+ * Thrown by {@link saveOwnCustomBadges} when the server refuses the list or
+ * cannot be reached. `message` is the server's sentence, which names the
+ * next action; `index` is the refused label's position in the list sent.
+ */
+export class CustomBadgeSaveError extends Error {
+  constructor({ code, message, status, index = null }) {
+    super(message);
+    this.name = 'CustomBadgeSaveError';
+    this.code = code;
+    this.status = status;
+    this.index = Number.isInteger(index) ? index : null;
+  }
+}
+
+/**
+ * Save the signed-in attendee's custom badge list through the server, which
+ * checks it against the event's current policy and the account's removal
+ * decisions (functions/src/admin/customBadges.cjs). The rules refuse a
+ * direct write that adds or changes a label.
+ *
+ * `profileVisibility`, when given, is written in the same server
+ * transaction as the list, so new text never lands under a visibility the
+ * attendee is leaving.
+ *
+ * @param {import('firebase/auth').User} user
+ * @param {string[]} customBadges the whole list, in form order
+ * @param {{ profileVisibility?: string }} [options]
+ * @returns {Promise<string[]>} the list as stored
+ */
+export async function saveOwnCustomBadges(user, customBadges, { profileVisibility } = {}) {
+  if (!user || typeof user.getIdToken !== 'function') {
+    throw new CustomBadgeSaveError({
+      code: 'unauthorized',
+      status: 401,
+      message: 'Sign in again to save your custom badges.',
+    });
+  }
+  const token = await user.getIdToken();
+  let response;
+  try {
+    response = await fetch(`${functionsOrigin()}/saveOwnCustomBadges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        uid: user.uid,
+        customBadges,
+        ...(profileVisibility !== undefined ? { profileVisibility } : {}),
+      }),
+    });
+  } catch {
+    throw new CustomBadgeSaveError({
+      code: 'network',
+      status: 0,
+      message: 'Your custom badges could not be saved because the server could not be reached. Check your connection and save again.',
+    });
+  }
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const error = body?.error ?? {};
+    throw new CustomBadgeSaveError({
+      code: typeof error.code === 'string' ? error.code : 'unknown',
+      status: response.status,
+      message: typeof error.message === 'string' ? error.message : 'Your custom badges could not be saved. Try again.',
+      index: error.index,
+    });
+  }
+  return Array.isArray(body?.customBadges) ? body.customBadges : customBadges;
+}

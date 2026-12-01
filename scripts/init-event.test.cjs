@@ -93,9 +93,10 @@ test('init seeds config, pages, and content, and exits 0 despite unmet readiness
 
   assert.equal(value, 0, 'init is the gate on nothing (§5.1.1)');
   assert.equal((await db.collection('config').doc('event').get()).exists, true);
-  for (const key of ['badges', 'customBadges', 'liveUpdates', 'changeRequests']) {
+  for (const key of ['badges', 'liveUpdates', 'changeRequests']) {
     assert.equal(db.read('config', 'features')[key], true, `${key} starts on`);
   }
+  assert.equal(db.read('config', 'features').customBadges, false, 'customBadges starts off (ADR 0011)');
   assert.equal((await db.collection('config').doc('bootstrap').get()).data().adminEmails[0], 'ops@example.org');
   assert.equal((await db.collection('cmsPages').doc('privacy').get()).exists, true);
   assert.equal((await db.collection('cmsContent').doc('hero__title').get()).data().value, 'Test Gathering');

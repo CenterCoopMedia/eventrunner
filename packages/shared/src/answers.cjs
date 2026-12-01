@@ -50,8 +50,12 @@ const {
 const { safeUrlHref } = require('./urlSafety.cjs');
 const { isEmailAddress } = require('./email.cjs');
 
-/** New-site defaults written to config/features. */
-const DEFAULT_ON_FEATURES = Object.freeze(['schedule', 'speakers', 'sponsors', 'attendeeDirectory', 'badges', 'customBadges', 'liveUpdates', 'changeRequests']);
+/**
+ * New-site defaults written to config/features. Custom badges start off
+ * (ADR 0011 section 1): an operator turns them on after the event owner
+ * accepts a policy version for the site.
+ */
+const DEFAULT_ON_FEATURES = Object.freeze(['schedule', 'speakers', 'sponsors', 'attendeeDirectory', 'badges', 'liveUpdates', 'changeRequests']);
 
 /**
  * The interactive prompt set. Declared as data so the question list, its

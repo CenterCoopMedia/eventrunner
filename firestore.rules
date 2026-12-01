@@ -267,30 +267,24 @@ service cloud.firestore {
         && badges.toSet().size() == badges.size();
     }
 
-    // Free-text custom badges (issue #176): the field only exists at all
-    // when the operator turned config/features.customBadges on — a missing
-    // or half-seeded features doc fails closed, so the default event has no
-    // custom-badge write path. What the rules CAN afford here is the shape:
-    // a list, at most three entries, no duplicates. The word list and the
-    // per-entry length and character caps are checked where the config is
-    // readable — the profile form checks them as the reader types, and the
-    // users_public projection re-validates and drops what fails, so a
-    // blocked word never reaches the directory even if it reached the
-    // account document.
-    function customBadgesEnabled() {
-      return exists(/databases/$(database)/documents/config/features)
-        && get(/databases/$(database)/documents/config/features)
-             .data.get('customBadges', false) == true;
-    }
-
+    // Free-text custom badges (issue #176, ADR 0011). Adding or changing a
+    // label goes through the saveOwnCustomBadges function, which checks the
+    // current policy, feature state and the account's removal decisions in
+    // one transaction (functions/src/admin/customBadges.cjs). A direct write
+    // may only REMOVE: the new list holds no label the stored list does not,
+    // or the field is cleared. Removal stays open with the feature off and
+    // with the policy unreadable (ADR 0011 section 5), and it cannot revive a
+    // label staff removed, because that label is no longer stored. Unrelated
+    // profile fields stay writable whatever the custom badges hold.
     function validCustomBadgesList() {
       let custom = request.resource.data.get('customBadges', null);
+      let stored = resource.data.get('customBadges', []);
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customBadges'])
         || custom == null
-        || (customBadgesEnabled()
-            && custom is list
-            && custom.size() <= 3
-            && custom.toSet().size() == custom.size());
+        || (custom is list
+            && stored is list
+            && custom.toSet().size() == custom.size()
+            && stored.toSet().hasAll(custom.toSet()));
     }
 
     // Mirrors packages/shared/src/profile.cjs isPublishablePhotoPath.
@@ -748,6 +742,19 @@ service cloud.firestore {
     }
 
     match /social_reports/{reportId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Custom badge removal decisions (ADR 0011 section 4): private to staff
+    // and operators, written only by functions/src/admin/customBadges.cjs,
+    // and never projected into users_public.
+    match /custom_badge_blocks/{userId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /custom_badge_decisions/{decisionId} {
       allow read: if isAdmin();
       allow write: if false;
     }

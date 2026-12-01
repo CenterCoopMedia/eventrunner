@@ -5,6 +5,8 @@ export * from './config/index.mjs';
 export * from './registration.mjs';
 export * from './badges.mjs';
 export * from './profile.mjs';
+export * from './publicProfile.mjs';
+export * from './customBadgeSave.mjs';
 export * from './slug.mjs';
 export * from './email.mjs';
 export * from './speaker.mjs';

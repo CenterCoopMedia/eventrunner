@@ -10,6 +10,9 @@
 //                        registrationStatus are server-owned and denied here,
 //                        which is why saveOwnProfile filters its payload
 //                        instead of passing whatever a caller hands it.
+//                        Custom badges may only be removed directly; an
+//                        added or changed label goes through the
+//                        saveOwnCustomBadges function (ADR 0011).
 //   • users_public/{uid} — the trigger-maintained projection, the only doc a
 //                        client may read about somebody else.
 //
@@ -92,12 +95,49 @@ export function ownProfileFields(fields) {
   return payload;
 }
 
-export function saveOwnProfile(uid, fields) {
+/**
+ * Save the account owner's editable profile fields.
+ *
+ * `customBadges`, when present, is compared with `previousCustomBadges`
+ * (what the form last saw stored). A removal or reorder is written directly
+ * with the other fields, which the rules allow with the feature on or off.
+ * Anything else goes to the server first, with `profileVisibility` when the
+ * payload carries it, so the two commit together; a refusal throws
+ * CustomBadgeSaveError and writes nothing.
+ *
+ * @param {string} uid
+ * @param {object} fields
+ * @param {{ user?: import('firebase/auth').User, previousCustomBadges?: string[] }} [options]
+ */
+export function saveOwnProfile(uid, fields, { user, previousCustomBadges } = {}) {
+  // Bounds are checked before anything is sent, and throw synchronously.
   const payload = ownProfileFields(fields);
-  return loadFirebase().then(({ db, serverTimestamp, updateDoc, doc }) => {
-    payload.updatedAt = serverTimestamp();
-    return updateDoc(doc(db, USERS, uid), payload);
-  });
+  return sendOwnProfile(uid, payload, user, previousCustomBadges);
+}
+
+async function sendOwnProfile(uid, payload, user, previousCustomBadges) {
+  if (Object.hasOwn(payload, 'customBadges')) {
+    // Loaded only for a save that carries custom badges, so the profile
+    // seam every page loads stays small.
+    const [{ reviewCustomBadgeChange }, { saveOwnCustomBadges }] = await Promise.all([
+      import('shared/customBadgeSave'),
+      import('./customBadgeSaveSource.js'),
+    ]);
+    const review = Array.isArray(previousCustomBadges)
+      ? reviewCustomBadgeChange({ stored: previousCustomBadges, requested: payload.customBadges })
+      : null;
+    if (review?.removalOnly) {
+      payload.customBadges = review.customBadges;
+    } else {
+      await saveOwnCustomBadges(user, payload.customBadges, { profileVisibility: payload.profileVisibility });
+      delete payload.customBadges;
+      delete payload.profileVisibility;
+    }
+  }
+  if (Object.keys(payload).length === 0) return;
+  const { db, serverTimestamp, updateDoc, doc } = await loadFirebase();
+  payload.updatedAt = serverTimestamp();
+  await updateDoc(doc(db, USERS, uid), payload);
 }
 
 /**

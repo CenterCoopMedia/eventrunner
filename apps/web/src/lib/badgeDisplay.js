@@ -11,7 +11,7 @@
 //      removed badge stops appearing the moment the config changes.
 //   2. Show the configured label, never the raw id — an id is an internal
 //      key, not attendee-facing copy.
-import { validateBadgeSelection } from 'shared/badges';
+import { validateBadgeSelection } from 'shared/badgeSelection';
 
 /**
  * The subset of a stored badge list that is still configured, in stored

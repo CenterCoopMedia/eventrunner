@@ -71,6 +71,8 @@
     "buildMySchedulePdf",
     "setScheduleVisibility",
     "removeUserCustomBadge",
+    "reverseUserCustomBadgeRemoval",
+    "saveOwnCustomBadges",
     "updatesMeta",
     "routeMeta",
     "reactToSession",
