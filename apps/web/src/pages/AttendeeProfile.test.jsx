@@ -1,16 +1,26 @@
 // One attendee's public profile: the feature gate, the badge labels, and the
 // deliberate ambiguity between "private" and "does not exist" (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 let features;
 let badgesConfig;
 let profileValue;
+let eventConfig;
+let authValue;
 const fetchPublicProfileMock = vi.fn();
+const reportCustomBadgeMock = vi.fn();
 
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ features, badges: badgesConfig }),
+  useEventConfig: () => ({ features, badges: badgesConfig, eventConfig }),
+}));
+vi.mock('../contexts/AuthContext.jsx', async () => {
+  const { createContext } = await import('react');
+  return { default: createContext(null) };
+});
+vi.mock('../lib/customBadgeReportSource.js', () => ({
+  reportCustomBadge: (...args) => reportCustomBadgeMock(...args),
 }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({
   useProfile: () => profileValue,
@@ -20,14 +30,17 @@ vi.mock('../lib/profileSource.js', () => ({
 }));
 
 const { default: AttendeeProfile } = await import('./AttendeeProfile.jsx');
+const { default: AuthContext } = await import('../contexts/AuthContext.jsx');
 
 function renderPage(uid = 'u1') {
   return render(
-    <MemoryRouter initialEntries={[`/attendees/${uid}`]}>
-      <Routes>
-        <Route path="/attendees/:uid" element={<AttendeeProfile />} />
-      </Routes>
-    </MemoryRouter>,
+    <AuthContext.Provider value={authValue}>
+      <MemoryRouter initialEntries={[`/attendees/${uid}`]}>
+        <Routes>
+          <Route path="/attendees/:uid" element={<AttendeeProfile />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>,
   );
 }
 
@@ -44,6 +57,9 @@ beforeEach(() => {
   };
   fetchPublicProfileMock.mockReset();
   fetchPublicProfileMock.mockResolvedValue(null);
+  reportCustomBadgeMock.mockReset();
+  eventConfig = { legal: { conductEmail: null, supportEmail: null } };
+  authValue = null;
 });
 
 describe('AttendeeProfile', () => {
@@ -226,5 +242,113 @@ describe('AttendeeProfile', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('custom badge reports (ADR 0011 section 6)', () => {
+    const reporter = { uid: 'viewer-1', getIdToken: async () => 'token' };
+
+    function signedIn() {
+      authValue = { user: reporter };
+      profileValue = { ...profileValue, uid: 'viewer-1', status: 'ready', attendeeAccess: true };
+    }
+
+    function withCustomBadges() {
+      features.customBadges = true;
+      fetchPublicProfileMock.mockResolvedValue({
+        id: 'u1',
+        displayName: 'Amara Diallo',
+        profileVisibility: 'public',
+        badges: ['writer'],
+        customBadges: ['News nerd', 'Night owl'],
+      });
+    }
+
+    it('offers a named Report control per custom badge to a signed-in viewer, and none for catalogue badges', async () => {
+      signedIn();
+      withCustomBadges();
+      renderPage();
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.getByRole('button', { name: 'Report badge “News nerd”' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Report badge “Night owl”' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Report badge “Writer”/ })).not.toBeInTheDocument();
+    });
+
+    it('shows no Report control to a signed-out viewer or on the viewer’s own profile', async () => {
+      withCustomBadges();
+      const { unmount } = renderPage();
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.queryByRole('button', { name: /^Report badge/ })).not.toBeInTheDocument();
+      unmount();
+      signedIn();
+      profileValue = { ...profileValue, uid: 'u1' };
+      renderPage('u1');
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.queryByRole('button', { name: /^Report badge/ })).not.toBeInTheDocument();
+    });
+
+    it('sends the attendee and label, moves focus through the confirmation, and never names the reporter on screen', async () => {
+      signedIn();
+      withCustomBadges();
+      reportCustomBadgeMock.mockResolvedValue({ ok: true });
+      renderPage();
+      const trigger = await screen.findByRole('button', { name: 'Report badge “News nerd”' });
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      const send = screen.getByRole('button', { name: 'Send report' });
+      expect(send).toHaveFocus();
+      expect(screen.getByRole('group', { name: /Report the badge “News nerd”/ })).toBeInTheDocument();
+      fireEvent.click(send);
+      const done = await screen.findByRole('status');
+      expect(done).toHaveTextContent('Report sent for “News nerd”.');
+      expect(done).toHaveFocus();
+      expect(reportCustomBadgeMock).toHaveBeenCalledWith({ user: reporter, uid: 'u1', badge: 'News nerd' });
+      expect(document.body).not.toHaveTextContent('viewer-1');
+    });
+
+    it('Cancel and Escape close the question and return focus to the trigger', async () => {
+      signedIn();
+      withCustomBadges();
+      renderPage();
+      const trigger = await screen.findByRole('button', { name: 'Report badge “Night owl”' });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole('button', { name: 'Send report' })).not.toBeInTheDocument();
+      fireEvent.click(trigger);
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Send report' }), { key: 'Escape' });
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(reportCustomBadgeMock).not.toHaveBeenCalled();
+    });
+
+    it('states a refusal and offers Try again', async () => {
+      signedIn();
+      withCustomBadges();
+      reportCustomBadgeMock.mockResolvedValueOnce({ ok: false, error: 'Too many reports. Try again later.' });
+      reportCustomBadgeMock.mockResolvedValueOnce({ ok: true });
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Report badge “News nerd”' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too many reports. Try again later.');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Report sent');
+    });
+
+    it('shows the conduct contact, else the support address, with the badges; nothing when both are empty', async () => {
+      withCustomBadges();
+      eventConfig = { legal: { conductEmail: ' conduct@example.test ', supportEmail: 'help@example.test' } };
+      const first = renderPage();
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.getByRole('link', { name: 'conduct@example.test' })).toHaveAttribute('href', 'mailto:conduct@example.test');
+      first.unmount();
+      eventConfig = { legal: { conductEmail: '', supportEmail: 'help@example.test' } };
+      const second = renderPage();
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.getByRole('link', { name: 'help@example.test' })).toBeInTheDocument();
+      second.unmount();
+      eventConfig = { legal: { conductEmail: '', supportEmail: null } };
+      renderPage();
+      await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.queryByText(/To report a custom badge/)).not.toBeInTheDocument();
+    });
   });
 });

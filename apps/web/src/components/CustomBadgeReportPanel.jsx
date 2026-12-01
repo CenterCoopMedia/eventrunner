@@ -1,0 +1,103 @@
+// The confirmation step for reporting one custom badge (ADR 0011 section 6,
+// issue #1081). AttendeeProfile shows the trigger next to each custom badge
+// and this panel under the badge list. The report sends only the attendee's
+// id and the badge text. Staff and operators read it; the attendee it is
+// about does not see who sent it.
+//
+// Focus stays with the report: on "Send report" when the panel opens, on the
+// confirmation once it is sent. A cancel hands focus back to the trigger
+// (the parent's onClose does that).
+import { useEffect, useId, useRef, useState } from 'react';
+import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
+
+/**
+ * @param {object} props
+ * @param {string} props.uid the attendee whose badge is reported
+ * @param {string} props.badge the badge text as shown
+ * @param {{ getIdToken: () => Promise<string> }|null} props.user the signed-in reporter
+ * @param {() => void} props.onClose
+ * @param {(args: object) => Promise<{ ok: boolean, error?: string }>} [props.send] test seam
+ */
+export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send }) {
+  const headId = useId();
+  const [phase, setPhase] = useState('confirm');
+  const [error, setError] = useState('');
+  const confirmRef = useRef(null);
+  const doneRef = useRef(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (phase === 'confirm') confirmRef.current?.focus();
+    if (phase === 'done') doneRef.current?.focus();
+  }, [phase]);
+
+  async function submit() {
+    if (phase === 'sending') return;
+    setPhase('sending');
+    setError('');
+    const report = send ?? (await import('../lib/customBadgeReportSource.js')).reportCustomBadge;
+    const result = await report({ user, uid, badge });
+    if (!mounted.current) return;
+    if (result.ok) {
+      setPhase('done');
+    } else {
+      setError(result.error || 'The report could not be sent. Try again.');
+      setPhase('failed');
+    }
+  }
+
+  if (phase === 'done') {
+    return (
+      <div className="mt-sm flex flex-col items-start gap-xs">
+        <p ref={doneRef} tabIndex={-1} role="status" className="text-caption text-text-secondary">
+          Report sent for “{badge}”. Event staff review reports within one business day, and the same day during
+          the event.
+        </p>
+        <button type="button" className={secondaryActionClass} onClick={onClose}>
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="group"
+      aria-labelledby={headId}
+      className="mt-sm flex flex-col gap-xs"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && phase !== 'sending') onClose();
+      }}
+    >
+      <p id={headId} className="text-caption text-text-secondary">
+        Report the badge “{badge}” to the event staff? Staff review every report. The attendee does not see who
+        reported it, and no message is sent to either of you.
+      </p>
+      {phase === 'failed' ? (
+        <p role="alert" className="text-caption text-danger">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-xs">
+        <button
+          ref={confirmRef}
+          type="button"
+          className={primaryActionClass}
+          disabled={phase === 'sending'}
+          aria-busy={phase === 'sending' || undefined}
+          onClick={submit}
+        >
+          {phase === 'sending' ? 'Sending report…' : phase === 'failed' ? 'Try again' : 'Send report'}
+        </button>
+        <button type="button" className={secondaryActionClass} disabled={phase === 'sending'} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
