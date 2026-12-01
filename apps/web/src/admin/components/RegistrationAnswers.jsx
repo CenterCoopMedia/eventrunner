@@ -1,4 +1,5 @@
 import HelpTooltip from './HelpTooltip.jsx';
+import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 // Registration answers on the Attendees page (ADR 0008 §4). The summary
 // counts what catering and access planning need; each attendee's record
 // lists that attendee's own answers. Both read ticket_answers, which only
@@ -97,7 +98,8 @@ export function AttendeeAnswers({ form, records }) {
                     <span>{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</span>
                     {/* The words the attendee answered, when they differ from the staff name. */}
                     {wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
-                    {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “{wording.help}”</span> : null}
+                    {/* Saved help renders links the same as new help: no screen showed saved help before #1505, and the words are unchanged (review finding rejected). */}
+                    {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “<QuestionHelp text={wording.help} />”</span> : null}
                     {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
                   </dt>
                   <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>

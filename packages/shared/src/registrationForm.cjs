@@ -1,5 +1,7 @@
 'use strict';
 
+const { safeUrlHref } = require('./urlSafety.cjs');
+
 /**
  * The attendee registration questions (ADR 0008 §4). One module, used by
  * the browser, the save endpoint, checkout and the import, so every surface
@@ -95,6 +97,30 @@ function readRegistrationForm(stored) {
   }
   form.revision = Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0;
   return form;
+}
+
+/**
+ * Help text may hold links written as [words](https://address). A link
+ * opens in a new tab. Only an http or https address becomes a link; any
+ * other text reads as written, in the preview too, so staff see it. The
+ * address may hold one level of parentheses, as some wiki addresses do.
+ */
+const HELP_LINK_RE = /\[([^[\]\n]{1,100})\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
+
+/** Help text as plain and link parts: `{ text }` or `{ text, href }`. */
+function helpTextParts(value) {
+  const source = typeof value === 'string' ? value : '';
+  const parts = [];
+  let at = 0;
+  for (const match of source.matchAll(HELP_LINK_RE)) {
+    const href = safeUrlHref(match[2]);
+    if (!href) continue;
+    if (match.index > at) parts.push({ text: source.slice(at, match.index) });
+    parts.push({ text: match[1].trim() || href, href });
+    at = match.index + match[0].length;
+  }
+  if (at < source.length) parts.push({ text: source.slice(at) });
+  return parts;
 }
 
 /** A standard question's own wording, kept only when it is usable text. */
@@ -562,5 +588,6 @@ module.exports = {
   readRegistrationForm,
   validateRegistrationForm,
   activeQuestions,
+  helpTextParts,
   checkAnswers,
 };

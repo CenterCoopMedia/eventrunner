@@ -8,6 +8,7 @@
 // runs the same shared check the server will. Nothing here is saved.
 import { useState } from 'react';
 import { DIRECTORY_CHOICES, LIMITS, activeQuestions, checkAnswers } from 'shared/registrationForm';
+import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 import { FieldError, Notice, TextAreaField, TextField, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
 
 function ChoiceGroup({ question, value, onChange, multiple, error }) {
@@ -16,7 +17,7 @@ function ChoiceGroup({ question, value, onChange, multiple, error }) {
   return (
     <fieldset aria-describedby={error ? `${name}-error` : undefined}>
       <legend className={fieldLabelClass}>{question.label}{question.required ? ' (required)' : ''}</legend>
-      {question.help ? <p className={fieldHintClass}>{question.help}</p> : null}
+      {question.help ? <p className={fieldHintClass}><QuestionHelp text={question.help} /></p> : null}
       <div className="mt-2xs flex flex-col gap-3xs">
         {question.choices.map((choice) => (
           <label key={choice} className="flex items-center gap-xs text-admin-base text-admin-ink">
@@ -50,11 +51,11 @@ function Question({ question, value, onChange, error }) {
   const label = `${question.label}${question.required ? ' (required)' : ''}`;
   switch (question.kind) {
     case 'phone':
-      return <TextField label={label} hint={question.help} type="tel" autoComplete="tel" maxLength={LIMITS.phone} value={value ?? ''} onChange={onChange} error={error} />;
+      return <TextField label={label} hint={question.help ? <QuestionHelp text={question.help} /> : undefined} type="tel" autoComplete="tel" maxLength={LIMITS.phone} value={value ?? ''} onChange={onChange} error={error} />;
     case 'short_text':
-      return <TextField label={label} hint={question.help || undefined} value={value ?? ''} onChange={onChange} error={error} />;
+      return <TextField label={label} hint={question.help ? <QuestionHelp text={question.help} /> : undefined} value={value ?? ''} onChange={onChange} error={error} />;
     case 'long_text':
-      return <TextAreaField label={label} hint={question.help || undefined} rows={3} value={value ?? ''} onChange={onChange} error={error} />;
+      return <TextAreaField label={label} hint={question.help ? <QuestionHelp text={question.help} /> : undefined} rows={3} value={value ?? ''} onChange={onChange} error={error} />;
     case 'yes_no':
       return <ChoiceGroup question={{ ...question, choices: ['Yes', 'No'] }} value={value} onChange={onChange} error={error} />;
     case 'one_choice':
