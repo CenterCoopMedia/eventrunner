@@ -17,11 +17,16 @@ function selection(overrides = {}) {
 }
 
 function run(id, tree, overrides = {}) {
-  return { id, head_sha: `${id}`.repeat(40), event: 'pull_request', conclusion: 'success', head_commit: { tree_id: tree }, ...overrides };
+  return { id, event: 'pull_request', conclusion: 'success', head_commit: { tree_id: tree }, ...overrides };
 }
-const baseIsAncestorOf = async () => true;
 
-const passed = (...names) => names.map((name) => ({ name, conclusion: 'success' }));
+// Every run below tested commit TESTED unless its jobs say otherwise.
+const TESTED = 'c'.repeat(40);
+const treeOf = async (commit) => (commit === TESTED ? TREE : OTHER_TREE);
+const changesJob = (commit = TESTED) => ({
+  name: 'Classify changed paths', conclusion: 'success', steps: [{ name: 'Set up job' }, { name: `Check out ${commit}` }],
+});
+const passed = (...names) => [changesJob(), ...names.map((name) => ({ name, conclusion: 'success' }))];
 const E2E_SHARDS = ['E2E on emulators (shard 1 of 3)', 'E2E on emulators (shard 2 of 3)', 'E2E on emulators (shard 3 of 3)'];
 
 test('reuses the newest passed run of the same tree that ran every selected job', async () => {
@@ -34,7 +39,7 @@ test('reuses the newest passed run of the same tree that ran every selected job'
     selected: selection({ lint: 'true', e2e: 'true' }),
     listRuns: async () => [run(1, TREE), run(2, TREE), run(3, OTHER_TREE)],
     listJobs: async (id) => jobs[id] ?? [],
-    baseIsAncestorOf,
+    treeOf,
   });
   assert.equal(found.id, 2);
 });
@@ -48,7 +53,7 @@ test('a different tree, a failed run or another event is never reused', async ()
     run(3, TREE, { event: 'merge_group' }),
     run(4, TREE, { head_commit: null }),
   ]) {
-    assert.equal(await findTestedRun({ tree: TREE, selected, listRuns: async () => [candidate], listJobs, baseIsAncestorOf }), null);
+    assert.equal(await findTestedRun({ tree: TREE, selected, listRuns: async () => [candidate], listJobs, treeOf }), null);
   }
 });
 
@@ -59,37 +64,34 @@ test('a selected job that was skipped or failed in the earlier run blocks reuse'
     ...passed('Lint', 'Web unit tests (shard 1 of 2)'),
     { name: 'Web unit tests (shard 2 of 2)', conclusion: 'skipped' },
   ];
-  assert.equal(await findTestedRun({ tree: TREE, selected, listRuns, listJobs: skipped, baseIsAncestorOf }), null);
+  assert.equal(await findTestedRun({ tree: TREE, selected, listRuns, listJobs: skipped, treeOf }), null);
 });
 
 test('a full E2E selection needs all three shards, not the console-only job', async () => {
   const listRuns = async () => [run(1, TREE)];
   const consoleOnly = async () => passed('Console E2E on emulators');
   assert.equal(await findTestedRun({
-    tree: TREE, selected: selection({ e2e: 'true' }), listRuns, listJobs: consoleOnly, baseIsAncestorOf,
+    tree: TREE, selected: selection({ e2e: 'true' }), listRuns, listJobs: consoleOnly, treeOf,
   }), null);
   assert.equal((await findTestedRun({
-    tree: TREE, selected: selection({ e2e: 'true', e2eConsoleOnly: 'true' }), listRuns, listJobs: consoleOnly, baseIsAncestorOf,
+    tree: TREE, selected: selection({ e2e: 'true', e2eConsoleOnly: 'true' }), listRuns, listJobs: consoleOnly, treeOf,
   })).id, 1);
 });
 
 test('nothing to reuse when no tier is selected, and a malformed tree is refused', async () => {
   const listRuns = async () => { throw new Error('not called'); };
-  assert.equal(await findTestedRun({ tree: TREE, selected: selection(), listRuns, listJobs: listRuns, baseIsAncestorOf }), null);
+  assert.equal(await findTestedRun({ tree: TREE, selected: selection(), listRuns, listJobs: listRuns, treeOf }), null);
   await assert.rejects(findTestedRun({ tree: 'abc', selected: selection({ lint: 'true' }), listRuns, listJobs: listRuns }), /full tree SHA/);
 });
 
-test('a run whose head does not contain the group base is not reused', async () => {
-  const asked = [];
-  const found = await findTestedRun({
-    tree: TREE,
-    selected: selection({ lint: 'true' }),
-    listRuns: async () => [run(1, TREE)],
-    listJobs: async () => passed('Lint'),
-    baseIsAncestorOf: async (sha) => { asked.push(sha); return false; },
-  });
-  assert.equal(found, null);
-  assert.deepEqual(asked, ['1'.repeat(40)]);
+test('a run that tested a different merge tree, or names no tested commit, is not reused', async () => {
+  const selected = selection({ lint: 'true' });
+  const listRuns = async () => [run(1, TREE)];
+  const lint = { name: 'Lint', conclusion: 'success' };
+  const otherMerge = async () => [changesJob('d'.repeat(40)), lint];
+  const unnamed = async () => [{ name: 'Classify changed paths', conclusion: 'success', steps: [{ name: 'Run actions/checkout@v4' }] }, lint];
+  assert.equal(await findTestedRun({ tree: TREE, selected, listRuns, listJobs: otherMerge, treeOf }), null);
+  assert.equal(await findTestedRun({ tree: TREE, selected, listRuns, listJobs: unnamed, treeOf }), null);
 });
 
 test('every tier job name matches the CI workflow', () => {
@@ -106,4 +108,6 @@ test('every tier job name matches the CI workflow', () => {
     }
   }
   assert.ok(workflow.includes("'Console E2E on emulators'"));
+  assert.ok(workflow.includes('    name: Classify changed paths\n'));
+  assert.ok(workflow.includes('      - name: Check out ${{ github.sha }}\n'));
 });

@@ -178,10 +178,10 @@ Each merge group is classified against its own base, which is the previous
 entry's group commit or `main` for the first entry. It runs only the tiers its
 own change selects. A merge group whose head tree equals the head tree of a
 passed pull request run does not run its tiers again when that run passed
-every job the group selects and its head commit contains the group's base. A
-pull request run tests its head merged into `main`; with the base in its
-history, that merge is the head itself. The tree includes the workflow files,
-so the test inputs are the same. A pull request that used local results does not qualify.
+every job the group selects. A pull request run tests its head merged into its
+target branch, so the tree compared is that merge commit's tree, which the
+changes job's checkout step names. The tree includes the workflow files, so the
+test inputs are the same. A pull request that used local results does not qualify.
 `scripts/ci/tested-tree.cjs` holds the rule and is read from the group's base.
 Any other merge group runs its selected tiers on hosted runners. DCO is not
 run again, and the secret scan and `CI gate` always run.

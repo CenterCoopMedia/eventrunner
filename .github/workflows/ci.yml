@@ -45,7 +45,10 @@ jobs:
       e2e: ${{ steps.classify.outputs.e2e }}
       e2eConsoleOnly: ${{ steps.classify.outputs.e2eConsoleOnly }}
     steps:
-      - uses: actions/checkout@v4
+      # The step name records the commit every job tests: for a pull request,
+      # the merge with its target branch. scripts/ci/tested-tree.cjs reads it.
+      - name: Check out ${{ github.sha }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Check for trusted local results
@@ -117,12 +120,7 @@ jobs:
                 listJobs: (run_id) => github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id, filter: 'latest', per_page: 100,
                 }),
-                baseIsAncestorOf: async (sha) => {
-                  const { data } = await github.rest.repos.compareCommitsWithBasehead({
-                    ...context.repo, basehead: `${process.env.GITHUB_BASE_SHA}...${sha}`, per_page: 1,
-                  });
-                  return data.status === 'ahead' || data.status === 'identical';
-                },
+                treeOf: async (commit_sha) => (await github.rest.git.getCommit({ ...context.repo, commit_sha })).data.tree.sha,
               });
               if (run) {
                 core.setOutput('verified', 'true');
