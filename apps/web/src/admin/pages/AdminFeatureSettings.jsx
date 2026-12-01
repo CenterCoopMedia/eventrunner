@@ -2,6 +2,11 @@
 //
 // The editor sends only changed flags. The shared schema supplies the flag
 // list. The attendee feed has no switch until SOCIAL_FEED_RELEASED (#507).
+//
+// Custom badges with no report address (ADR 0011 section 6): while the
+// switch is on and the live event settings hold neither a code-of-conduct
+// nor a support email, the page warns staff, because attendee profiles then
+// show no address for badge reports.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
@@ -12,6 +17,7 @@ import { applySettingsChanges, settingsChanges, settingsConflict } from '../sett
 import { useSavedMessage } from '../useSavedMessage.js';
 import {
   FieldError,
+  Notice,
   Panel,
   SaveStatus,
   ServerErrorSummary,
@@ -23,6 +29,7 @@ import { FEATURE_CHOICES } from '../featureChoices.js';
 import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/featureSwitch.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { badgeReportContact } from '../../lib/badgeReportContact.js';
 
 
 const FEATURE_GROUPS = [
@@ -112,7 +119,7 @@ function toForm(features) {
 }
 
 export default function AdminFeatureSettings() {
-  const { features, liveFeatures, sources } = useEventConfig();
+  const { features, liveFeatures, sources, eventConfig } = useEventConfig();
   const call = useAdminApi();
   const { showToast } = useToast();
 
@@ -197,6 +204,12 @@ export default function AdminFeatureSettings() {
       <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
       <ServerErrorSummary error={error} errorRef={errorRef} />
       {status ? <SaveStatus message={status} /> : null}
+      {form.customBadges && !badgeReportContact(eventConfig?.legal) ? (
+        <Notice
+          tone="caution"
+          message="Custom badges are on, but Event settings has no code of conduct email or support email. Attendee profiles show no address for badge reports. Add one in Event settings."
+        />
+      ) : null}
 
       <p className="text-admin-sm text-admin-ink-secondary">
         {VISIBLE_KEYS.filter((key) => form[key]).length} of {VISIBLE_KEYS.length} features on.

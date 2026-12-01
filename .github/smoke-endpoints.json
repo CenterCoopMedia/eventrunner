@@ -73,6 +73,8 @@
     "removeUserCustomBadge",
     "reverseUserCustomBadgeRemoval",
     "saveOwnCustomBadges",
+    "reportCustomBadge",
+    "keepCustomBadgeReport",
     "updatesMeta",
     "routeMeta",
     "reactToSession",

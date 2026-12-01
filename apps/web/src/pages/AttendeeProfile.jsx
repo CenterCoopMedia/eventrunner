@@ -9,7 +9,12 @@
 // Editorial base restyle (design brief §2.1, §2.4): earned badges render as
 // the small ruled-rectangle tag Attendees.jsx and SessionCard.jsx already
 // use — never a pill, never a colored chip.
-import { useEffect, useState } from 'react';
+//
+// Custom badge reports (ADR 0011 section 6): a signed-in viewer gets a
+// "Report" control after each custom badge on someone else's profile. It
+// opens CustomBadgeReportPanel under the list. The run-time report address
+// (conduct email, else support email) shows with the badges for everyone.
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { validateCustomBadges } from 'shared/badges';
@@ -25,7 +30,10 @@ import ProfileSidebar from '../components/ProfileSidebar.jsx';
 import ProfilePhoto from '../components/media/ProfilePhoto.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import Tag from '../components/editorial/Tag.jsx';
-import { primaryActionClass } from '../components/controlClasses.js';
+import { primaryActionClass, textControlStateClass } from '../components/controlClasses.js';
+import AuthContext from '../contexts/AuthContext.jsx';
+import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
+import { badgeReportContact } from '../lib/badgeReportContact.js';
 
 /**
  * Render only strings — the projection coerces these fields and the rules
@@ -37,18 +45,23 @@ function text(value) {
 
 export default function AttendeeProfile() {
   const { uid } = useParams();
-  const { features, badges: badgesConfig } = useEventConfig();
+  const { features, badges: badgesConfig, eventConfig } = useEventConfig();
+  // Outside an AuthProvider (isolated tests) there is no reporter.
+  const authUser = useContext(AuthContext)?.user ?? null;
   // A read denied while the viewer was still pending must not stick: when
   // their approval lands (or they sign in, or out) the rules answer
   // differently, so the read is re-run rather than leaving "unavailable"
   // frozen on screen until a manual reload.
-  const { attendeeAccess, status: accountStatus } = useProfile();
+  const { attendeeAccess, status: accountStatus, uid: viewerUid } = useProfile();
   const [state, setState] = useState({ status: 'loading', profile: null });
+  const [reporting, setReporting] = useState(null);
+  const reportTriggers = useRef(new Map());
 
   useEffect(() => {
     let cancelled = false;
     let retry = null;
     setState({ status: 'loading', profile: null });
+    setReporting(null);
     const read = async () => {
       let checkAgain = attendeeAccess;
       try {
@@ -115,10 +128,21 @@ export default function AttendeeProfile() {
         blockList: badgesConfig?.customBadgeBlockList,
       }).valid
     : [];
+  const canReport = Boolean(authUser) && accountStatus !== 'signed-out' && Boolean(viewerUid) && viewerUid !== uid;
+  const reportContact = customBadges.length > 0 ? badgeReportContact(eventConfig?.legal) : null;
+
+  function closeReport() {
+    const badge = reporting;
+    setReporting(null);
+    // Hand focus back to the control the report came from.
+    requestAnimationFrame(() => reportTriggers.current.get(badge)?.focus());
+  }
 
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
-      <article>
+      {/* min-w-0 and break-words let a long unbroken name wrap at phone
+          width instead of widening the grid track and the page. */}
+      <article className="min-w-0">
         <div className="flex items-start gap-sm">
           <ProfilePhoto
             size="lg"
@@ -126,8 +150,8 @@ export default function AttendeeProfile() {
             photoPath={profile.photoPath}
             displayName={text(profile.displayName)}
           />
-          <div>
-            <h1 className="font-heading text-h1 font-semibold text-text-primary">
+          <div className="min-w-0">
+            <h1 className="break-words font-heading text-h1 font-semibold text-text-primary">
               {text(profile.displayName)}
             </h1>
             {text(profile.pronouns) ? (
@@ -162,11 +186,41 @@ export default function AttendeeProfile() {
                 </li>
               ))}
               {customBadges.map((badge) => (
-                <li key={`custom-${badge}`}>
+                <li key={`custom-${badge}`} className="inline-flex items-center gap-2xs">
                   <Tag>{badge}</Tag>
+                  {canReport ? (
+                    <button
+                      ref={(node) => {
+                        if (node) reportTriggers.current.set(badge, node);
+                        else reportTriggers.current.delete(badge);
+                      }}
+                      type="button"
+                      className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4`}
+                      aria-label={`Report badge “${badge}”`}
+                      aria-expanded={reporting === badge}
+                      onClick={() => setReporting((current) => (current === badge ? null : badge))}
+                    >
+                      Report
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
+            {canReport && reporting && customBadges.includes(reporting) ? (
+              <CustomBadgeReportPanel
+                key={reporting}
+                uid={uid}
+                badge={reporting}
+                user={authUser}
+                onClose={closeReport}
+              />
+            ) : null}
+            {reportContact ? (
+              <p className="mt-sm text-caption text-text-secondary">
+                To report a custom badge, {canReport ? 'use Report next to it or ' : ''}write to{' '}
+                <a className="underline underline-offset-2" href={`mailto:${reportContact}`}>{reportContact}</a>.
+              </p>
+            ) : null}
           </section>
         ) : null}
         <p className="mt-xl">

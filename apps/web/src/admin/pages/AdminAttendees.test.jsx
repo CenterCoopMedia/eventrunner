@@ -29,6 +29,13 @@ vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast
 const saveTextFileMock = vi.fn();
 vi.mock('../downloadFile.js', () => ({ saveTextFile: (...args) => saveTextFileMock(...args) }));
 
+vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ adminTier: 'staff' }) }));
+// The lazy badge report panel has its own test (CustomBadgeReports.test.jsx).
+vi.mock('../customBadgeReportSource.js', () => ({
+  BADGE_REPORT_LIMIT: 50,
+  loadCustomBadgeReports: async () => [],
+}));
+
 import AdminAttendees from './AdminAttendees.jsx';
 
 function pushRows(rows) {
