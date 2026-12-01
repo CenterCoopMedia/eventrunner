@@ -326,6 +326,27 @@ describe('CompleteRegistration', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
   });
 
+  it.each([
+    ['left blank keeps the earlier answer under its earlier words', false, []],
+    ['answered again records the new words, even with the same answer', true, ['photoConsent']],
+  ])('asks a reworded consent question again: %s (issue 1520)', async (_name, choose, reanswered) => {
+    tickets = [TICKETS[0]];
+    currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
+    records.t1 = {
+      answers: { organization: 'Example News', photoConsent: true }, formRevision: 1, answerRevision: 1,
+      questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
+    };
+    renderAt();
+    expect(await screen.findByText(/The organizers changed this question after you answered it/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Yes')).not.toBeChecked();
+    expect(screen.getByLabelText('No')).not.toBeChecked();
+    if (choose) fireEvent.click(screen.getByLabelText('Yes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock.mock.calls[0][0].answers.photoConsent).toBe(true);
+    expect(saveMock.mock.calls[0][0].reanswered).toEqual(reanswered);
+  });
+
   it('shows a link in saved help text as a new-tab link on the review', async () => {
     currentForm = { standard: {}, custom: [{ id: 'q_rules', kind: 'yes_no', label: 'I agree to the rules', help: 'Read the [Code of Conduct](https://example.org/coc).', choices: [], required: true }], revision: 2 };
     saveMock.mockImplementation(async (request) => receipt(request));

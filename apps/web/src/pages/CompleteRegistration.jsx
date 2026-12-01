@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm, rewordedConsent } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -205,7 +205,16 @@ export default function CompleteRegistration() {
     );
   }
 
-  const valuesFor = (target) => values[target.id] ?? saved[target.id]?.answers ?? {};
+  // A consent question reworded since it was answered starts unselected, so
+  // agreeing to the new words is a choice (#1520). Left unselected, the
+  // earlier answer is saved under its earlier words.
+  const rewordedFor = (target) => rewordedConsent(form, saved[target.id]);
+  const startingValues = (target) => {
+    const start = { ...(saved[target.id]?.answers ?? {}) };
+    for (const id of rewordedFor(target)) delete start[id];
+    return start;
+  };
+  const valuesFor = (target) => values[target.id] ?? startingValues(target);
   const allSaved = targets.every((target) => saved[target.id]);
 
   if (closed) {
@@ -237,7 +246,7 @@ export default function CompleteRegistration() {
   const review = step.slug === 'review';
 
   const setAnswer = (target, id, value) => {
-    setValues((previous) => ({ ...previous, [target.id]: { ...(previous[target.id] ?? saved[target.id]?.answers ?? {}), [id]: value } }));
+    setValues((previous) => ({ ...previous, [target.id]: { ...(previous[target.id] ?? startingValues(target)), [id]: value } }));
     setErrors((previous) => {
       if (!previous[target.id]?.[id]) return previous;
       const { [id]: _cleared, ...rest } = previous[target.id];
@@ -269,7 +278,7 @@ export default function CompleteRegistration() {
       const { answers, formRevision, answerRevision } = result;
       // Keep the questions as answered even if the live form has changed,
       // and an unchanged answer's earlier question, as the server does.
-      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers);
+      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers, request.reanswered);
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
@@ -304,15 +313,21 @@ export default function CompleteRegistration() {
     if (saveRef.current || saveUnconfirmed || review) return;
     const { target } = step;
     setFailure('');
-    const checked = checkAnswers(pick(valuesFor(target), form), form);
-    if (!checked.ok) { showErrors(target, checked.errors); return; }
     const record = saved[target.id];
+    const draft = { ...valuesFor(target) };
+    const reanswered = [];
+    for (const id of rewordedFor(target)) {
+      if (draft[id] === undefined || draft[id] === null) draft[id] = record.answers[id];
+      else reanswered.push(id);
+    }
+    const checked = checkAnswers(pick(draft, form), form);
+    if (!checked.ok) { showErrors(target, checked.errors); return; }
     sendSave({
       target, submittedForm: form, submittedStep: stepSlug, next: hrefFor(steps[current + 1]),
       request: {
         user, ticketId: target.ticketId, account: target.account, answers: checked.answers, language,
         formRevision: readRegistrationForm(form).revision, requestId: crypto.randomUUID(),
-        expectedAnswerRevision: record ? (record.answerRevision ?? 0) : null,
+        expectedAnswerRevision: record ? (record.answerRevision ?? 0) : null, reanswered,
       },
     });
   }
@@ -360,6 +375,7 @@ export default function CompleteRegistration() {
                   form={form}
                   values={valuesFor(step.target)}
                   errors={errors[step.target.id]}
+                  reworded={rewordedFor(step.target)}
                   onChange={(id, value) => setAnswer(step.target, id, value)}
                 />
               </fieldset>

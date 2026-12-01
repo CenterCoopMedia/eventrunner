@@ -30,11 +30,11 @@ export function answerTargets({ provider, tickets, uid }) {
 }
 
 /** @returns {Promise<{ ticketId: string|null, answers: object, formRevision: number, answerRevision?: number }>} */
-export function saveRegistrationAnswers({ user, ticketId, account, formRevision, answers, language, requestId, expectedAnswerRevision }) {
+export function saveRegistrationAnswers({ user, ticketId, account, formRevision, answers, language, requestId, expectedAnswerRevision, reanswered = [] }) {
   const target = account ? { account: true } : { ticketId };
   return callAdminEndpoint('saveTicketAnswers', {
     ...target, formRevision, answers, ...(language ? { lang: language } : {}),
-    requestId, expectedAnswerRevision,
+    requestId, expectedAnswerRevision, ...(reanswered.length ? { reanswered } : {}),
   }, idTokenGetter(user));
 }
 
