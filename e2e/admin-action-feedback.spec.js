@@ -208,7 +208,7 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         await expect(feedback.getByRole('status')).toHaveText('Published.');
         expect(await geometry()).toEqual(baseline);
 
-        const failure = gate({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'Synthetic save refusal. Your changes are still here.' } }) });
+        const failure = gate({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Synthetic save refusal. Your changes are still here.' } }) });
         nextSave = failure;
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await failure.received.promise;

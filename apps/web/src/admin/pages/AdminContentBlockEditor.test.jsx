@@ -824,8 +824,8 @@ describe('content editing workspace', () => {
     fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
     fetch.mockImplementationOnce(() => Promise.resolve({
       ok: false,
-      status: 500,
-      json: async () => ({ error: { message: 'The draft service is down.' } }),
+      status: 503,
+      json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
@@ -899,8 +899,8 @@ describe('content editing workspace', () => {
     fireEvent.change(label, { target: { value: 'Reserve a place' } });
     fetch.mockImplementation(() => Promise.resolve({
       ok: false,
-      status: 500,
-      json: async () => ({ error: { message: 'The draft service is down.' } }),
+      status: 503,
+      json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();

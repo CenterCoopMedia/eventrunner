@@ -9,4 +9,5 @@ export function subscribeDirectory({ includeAttendeesOnly }, onNext) {
 export function subscribeOwnProfile() { return () => {}; }
 export function ownProfileFields(fields) { return fields; }
 export function saveOwnProfile() { return Promise.resolve(); }
+export async function confirmOwnProfileSave() { return 'unknown'; }
 export async function fetchPublicProfile(uid) { return fixture.directory.find((p) => p.id === uid) ?? null; }

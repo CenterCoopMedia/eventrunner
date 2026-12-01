@@ -200,7 +200,7 @@ describe('the admin shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Command organization');
-    await act(async () => finishPublish({ ok: false, status: 500, json: async () => ({ error: { message: 'Publishing is unavailable.' } }) }));
+    await act(async () => finishPublish({ ok: false, status: 503, json: async () => ({ error: { code: 'unavailable', message: 'Publishing is unavailable.' } }) }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The draft is saved, and it is not published');
     expect(screen.getByRole('alert')).toHaveTextContent('Publishing is unavailable.');
     expect(readCommandRecents(signedInUid)).toEqual([]);
