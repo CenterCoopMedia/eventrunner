@@ -389,10 +389,8 @@ describe('CompleteRegistration', () => {
     expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { organization: 'Acme', photoConsent: true }, reanswered: [] });
   });
 
-  it.each([
-    ['a choice made under the new words', false],
-    ['a cleared choice', true],
-  ])('keeps the saved answer when staff restore the earlier words after %s (issue 1520)', async (_name, clear) => {
+  it('keeps the saved answer when staff restore the earlier words after a cleared choice (issue 1520)', async () => {
+    const clear = true;
     tickets = [TICKETS[0]];
     const asked = 'May the organizers photograph you and use the photos?';
     currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
@@ -411,6 +409,39 @@ describe('CompleteRegistration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
     expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { photoConsent: true }, reanswered: [] });
+  });
+
+  it.each([
+    ['a first answer', null, true, 'Yes'],
+    ['a changed answer', true, false, 'No'],
+    ['a choice under new words that staff then undo', true, false, 'No', true],
+  ])('asks again for %s when the words change before the save (issue 1520)', async (_name, savedAnswer, chosen, label, restore) => {
+    tickets = [TICKETS[0]];
+    const asked = 'May the organizers photograph you and use the photos?';
+    const firstShown = restore ? 'May we film you?' : asked;
+    const nextShown = restore ? asked : 'May we film you?';
+    currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: firstShown } } };
+    if (savedAnswer !== null) {
+      records.t1 = {
+        answers: { organization: 'Example News', photoConsent: savedAnswer }, formRevision: 2, answerRevision: 1,
+        questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
+      };
+    }
+    saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
+    renderAt();
+    if (savedAnswer === null) fireEvent.change(await screen.findByLabelText('Organization (required)'), { target: { value: 'Acme' } });
+    fireEvent.click(await screen.findByLabelText(label));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    expect(await screen.findByText(/The questions changed while you were answering/)).toBeInTheDocument();
+    act(() => formListener({ ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: nextShown } }, revision: 3 }));
+    await waitFor(() => expect(screen.getByLabelText(label)).not.toBeChecked());
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    expect(await screen.findByText('The organizers changed this question. Choose your answer again.')).toBeInTheDocument();
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByLabelText(label));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { photoConsent: chosen } });
   });
 
   it('shows a link in saved help text as a new-tab link on the review', async () => {

@@ -41,6 +41,8 @@ const isAnswers = (_id, value) => Boolean(value) && typeof value === 'object' &&
 // each with the wording they saw. A dot never appears in a question id.
 const REANSWERED = '.reanswered';
 const wordingOf = (question) => JSON.stringify([question.label, question.help || '']);
+const CONSENT_KINDS = ['yes_no', 'directory'];
+const STALE_CHOICE = 'The organizers changed this question. Choose your answer again.';
 const FORM_CHANGED_NOTE = 'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.';
 
 /** Only the answers the form still asks, so a removed question is never sent. */
@@ -217,21 +219,29 @@ export default function CompleteRegistration() {
   const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
   const chosenFor = (target, draft) => rewordedFor(target)
     .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
-  // A choice recorded against other wording, such as after staff restore
-  // the earlier words, falls back to the saved answer.
+  // A choice recorded against other wording shows unselected until chosen
+  // again (`staleFor`).
   const valuesFor = (target) => {
     const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
-    const kept = saved[target.id]?.answers ?? {};
     const reworded = rewordedFor(target);
     const marks = draft[REANSWERED] ?? {};
     const shown = { ...draft };
     for (const id of new Set([...reworded, ...Object.keys(marks)])) {
       const question = questionById(id);
       if (question && marks[id] === wordingOf(question)) continue;
-      if (reworded.includes(id) || !Object.hasOwn(kept, id)) delete shown[id];
-      else shown[id] = kept[id];
+      delete shown[id];
     }
     return shown;
+  };
+  // Consent choices made under wording the page no longer shows, as after a
+  // form-changed reload. Each must be chosen again; the page never moves an
+  // unsaved choice to new words or swaps it for the saved answer.
+  const staleFor = (target) => {
+    const marks = values[target.id]?.[REANSWERED] ?? {};
+    return Object.keys(marks).filter((id) => {
+      const question = questionById(id);
+      return question && marks[id] !== wordingOf(question);
+    });
   };
   const allSaved = targets.every((target) => saved[target.id]);
 
@@ -269,9 +279,11 @@ export default function CompleteRegistration() {
       const next = { ...(previous[target.id] ?? kept), [id]: value };
       const marks = { ...next[REANSWERED] };
       delete marks[id];
-      if (rewordedFor(target).includes(id)) {
-        // Clearing the choice keeps the earlier answer under its earlier words.
-        if (value !== null && value !== undefined) marks[id] = wordingOf(questionById(id));
+      const question = questionById(id);
+      if (question && CONSENT_KINDS.includes(question.kind)) {
+        // Each consent choice records the words it was made under. Clearing
+        // it keeps the earlier answer under its earlier words.
+        if (value !== null && value !== undefined) marks[id] = wordingOf(question);
         else if (Object.hasOwn(kept, id)) next[id] = kept[id];
         else delete next[id];
       }
@@ -346,6 +358,23 @@ export default function CompleteRegistration() {
     setFailure('');
     const record = saved[target.id];
     const draft = valuesFor(target);
+    const stale = staleFor(target);
+    if (stale.length) {
+      // Stop once and drop the stale choices, so the page shows what a save
+      // would keep: the saved answer, or no answer.
+      setValues((previous) => {
+        const next = { ...previous[target.id] };
+        const marks = { ...next[REANSWERED] };
+        for (const id of stale) {
+          delete marks[id];
+          if (Object.hasOwn(record?.answers ?? {}, id)) next[id] = record.answers[id];
+          else delete next[id];
+        }
+        return { ...previous, [target.id]: { ...next, [REANSWERED]: marks } };
+      });
+      showErrors(target, Object.fromEntries(stale.map((id) => [id, STALE_CHOICE])));
+      return;
+    }
     const reanswered = chosenFor(target, values[target.id]);
     for (const id of rewordedFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
     const checked = checkAnswers(pick(draft, form), form);

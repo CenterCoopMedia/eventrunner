@@ -572,6 +572,8 @@ function rewordedConsent(form, record) {
     .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id) && asked.has(question.id))
     .filter((question) => {
       const wording = askedWording(question, asked.get(question.id));
+      // helpRecorded is false only for a snapshot with no help field; every
+      // custom snapshot has one since #589, so no stored answer reaches it.
       return wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
     })
     .map((question) => question.id);
