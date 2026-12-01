@@ -4,6 +4,7 @@ import { navItemFor } from '../../lib/siteNavigation.js';
 import { useAdminApi } from '../adminApi.js';
 import { settingsChanges, settingsConflict } from '../settingsChanges.js';
 import { moveItem } from '../reorder.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import { ActionFeedback } from './ActionFeedback.jsx';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from './ReorderControls.jsx';
 import {
@@ -120,8 +121,9 @@ export default function FooterPagesEditor({ pageRows, ready, disabled, onEditSta
           </>
         ) : null}
         <div className="flex flex-wrap items-center gap-xs">
-          <button type="button" className={primaryButtonClass} disabled={locked || !dirty} onClick={save}>
-            {busy ? 'Saving…' : 'Save footer pages'}
+          <button type="button" className={primaryButtonClass} disabled={(locked && !busy) || !dirty}
+            aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={save}>
+            <BusyLabel busy={busy} pending="Saving the footer pages…">Save footer pages</BusyLabel>
           </button>
           {dirty ? <button type="button" className={linkButtonClass} disabled={busy}
             onClick={() => { setDraft(null); setAnnouncement(''); setFeedback(null); }}>Cancel</button> : null}

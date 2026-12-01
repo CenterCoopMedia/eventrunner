@@ -210,6 +210,9 @@ it('opens footer editing from Pages and saves a page selection beside existing c
   fireEvent.click(editor.getByRole('button', { name: 'Remove Home' }));
   fireEvent.click(editor.getByRole('button', { name: 'Move FAQ up' }));
   fireEvent.click(editor.getByRole('button', { name: 'Save footer pages' }));
+  const saving = editor.getByRole('button', { name: 'Saving the footer pages…' });
+  expect(saving).toHaveAttribute('aria-busy', 'true');
+  expect(saving).toBeEnabled();
   await editor.findByText('Footer pages saved.');
   expect(urlOf(0)).toMatch(/\/updateEventConfig$/);
   expect(bodyOf(0)).toEqual({ event: {

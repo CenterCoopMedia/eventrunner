@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { isNavigationLink, navigationLinkUrl } from 'shared/page';
 import { SYSTEM_PAGE_ROUTES, isCanonicalPagePath } from 'shared/routing';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { assignPageIds, toPagePayload } from '../pageDoc.js';
 import { nextStoredOrder } from '../reorder.js';
@@ -42,6 +43,7 @@ function NavigationLinkForm({ initial, rows, creating }) {
 
   async function save(event) {
     event.preventDefault();
+    if (busy !== null || unconfirmedSave) return;
     const url = navigationLinkUrl(draft.url);
     if (!draft.label.trim() || !url || (kind === 'external' ? !url.startsWith('https://') : !paths.has(url))) {
       setError('Enter a menu label and choose a page or enter a valid https URL.');
@@ -105,7 +107,9 @@ function NavigationLinkForm({ initial, rows, creating }) {
         description="This link joins the Pages list. Set its position there and publish it with your other page drafts."
         actions={<>
           <Link to={PAGES_PATH} className={secondaryButtonClass}>Back to Pages</Link>
-          <button type="submit" className={primaryButtonClass} disabled={busy !== null || unconfirmedSave}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
+          <button type="submit" className={primaryButtonClass} aria-disabled={busy !== null || unconfirmedSave || undefined} aria-busy={busy === 'save' || undefined}>
+            <BusyLabel busy={busy === 'save'} pending="Saving the link…">Save draft</BusyLabel>
+          </button>
         </>} />
       {error ? <Notice tone="error" message={error} /> : null}
       <Panel>

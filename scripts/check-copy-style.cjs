@@ -71,6 +71,18 @@ const BLOCKED_RULES = Object.freeze([
     pattern: /\b(?:simply|obviously|of course)\b/giu,
     guidance: 'Delete the filler word or state the reason.',
   },
+  {
+    // docs/COPY_STYLE.md "Name the work in a busy control". The whole string
+    // is the bare word; "Saving the session…" passes. The web app has
+    // components/BusyLabel.jsx for this; the console does not yet.
+    id: 'bare-busy-word',
+    roots: ['apps/web/src/'],
+    // A sent-file list puts its state word beside the file name, which names
+    // the work (the docs/COPY_STYLE.md exception).
+    except: ['apps/web/src/components/forms/Dropzone.jsx'],
+    pattern: /^\s*(?:Saving|Loading|Sending|Working)…\s*$/gu,
+    guidance: 'Name the work, such as "Saving the session…", with components/BusyLabel.jsx.',
+  },
 ]);
 
 function normalizePath(relativePath) {
@@ -401,10 +413,13 @@ function findFindings(source, relativePath, rules = BLOCKED_RULES) {
   // program. It is source attribution, not promotional copy written here.
   const historicalTitle = 'When Journalism Becomes Transformative, Not Transactional.';
   const findings = [];
+  const file = normalizePath(relativePath);
+  const applies = (rule) =>
+    (!rule.roots || rule.roots.some((root) => file.startsWith(root))) && !rule.except?.includes(file);
 
   for (const fragment of fragments) {
-    if (normalizePath(relativePath) === 'scripts/lib/demo-event.cjs' && fragment.text === historicalTitle) continue;
-    for (const rule of rules) {
+    if (file === 'scripts/lib/demo-event.cjs' && fragment.text === historicalTitle) continue;
+    for (const rule of rules.filter(applies)) {
       rule.pattern.lastIndex = 0;
       let sourceSearchFrom = 0;
       for (const match of fragment.text.matchAll(rule.pattern)) {
