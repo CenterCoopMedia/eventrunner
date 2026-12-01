@@ -16,7 +16,6 @@ dialog.public-dialog {
      and leaves the page behind it still. */
   max-block-size: calc(100dvh - 2 * var(--space-xl));
   overflow-y: auto;
-  overscroll-behavior: contain;
   inline-size: min(32rem, calc(100% - 2 * var(--space-md)));
   color: rgb(var(--color-text-primary-rgb));
 }
@@ -51,5 +50,4 @@ dialog.site-account-sheet {
   border: 0;
   padding: var(--space-sm);
   background: rgb(var(--color-surface-rgb));
-  overscroll-behavior: contain;
 }

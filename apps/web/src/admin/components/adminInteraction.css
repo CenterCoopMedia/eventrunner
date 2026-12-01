@@ -32,7 +32,7 @@
 .admin-help-trigger svg { width: 1rem; height: 1rem; }
 .admin-modal {
   width: calc(100% - var(--space-md) * 2); margin: auto;
-  max-height: calc(100dvh - var(--space-md) * 2); overflow: auto; overscroll-behavior: contain;
+  max-height: calc(100dvh - var(--space-md) * 2); overflow: auto;
 }
 .admin-modal::backdrop { background: rgb(var(--admin-ink-rgb) / 0.4); }
 .admin-busy-mark {

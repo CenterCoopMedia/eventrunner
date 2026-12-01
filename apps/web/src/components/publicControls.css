@@ -70,6 +70,21 @@
   }
 }
 
+/* PRESS WITHOUT A GROUND. A text control or a bare text link has no ground
+   to tint, and its scale is motion a reader may refuse. Its press is the
+   firm underline: not colour alone, and present under reduced motion. A
+   bare link draws its own press, so the WebKit tap flash goes too. The
+   admin keeps its own grammar. */
+a[href]:not(.public-action):not(.admin-room *) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a[href]:not(.public-action):not(.admin-room *):not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active,
+.public-text-control:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  text-decoration-line: underline;
+  text-decoration-thickness: max(2px, 0.125em);
+}
+
 @media (forced-colors: active) {
   .public-action { border-color: ButtonText; }
   .public-action:disabled:not([aria-busy='true']),
