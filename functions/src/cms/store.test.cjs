@@ -280,6 +280,8 @@ test('listDirty returns only dirty draft ids', async () => {
 
 test('publishDocs: first publish is revision 1; live gets content fields, visible, stamps', async () => {
   const db = makeFakeDb({
+    // A block goes live only into a section a live page names.
+    'cmsPages/home': { visible: true, sections: [{ id: 'hero' }] },
     'cmsContent_drafts/hero__title': {
       value: 'v1', section: 'hero', field: 'title', visible: true,
       status: 'dirty', basedOnRevision: null, updatedAt: new Date(0), updatedBy: 'e@example.org',

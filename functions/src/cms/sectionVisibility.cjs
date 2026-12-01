@@ -116,10 +116,14 @@ async function pageChangeHolds(db, upcoming, previous, tx = null) {
 /**
  * Whether a live block in `section` is held. `live` is its current live
  * document, if any: a held block stays held until a live page shows its
- * section.
+ * section. A block published for the first time into a section no live page
+ * names is held too: its section was removed or its page deleted before the
+ * block went live, so nothing ever showed it. The release sync frees it when
+ * a visible page shows that section.
  */
 function holdsBlock(states, section, live = null) {
   if (states.off.has(section)) return true;
+  if (!live && !states.named.has(section)) return true;
   return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
 }
 

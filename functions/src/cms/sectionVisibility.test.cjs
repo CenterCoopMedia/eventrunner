@@ -120,6 +120,25 @@ test('removing an off section keeps its blocks off; a section another page shows
   assert.deepEqual(await publicContent(db), ['intro__body']);
 });
 
+test('a block saved but never published in a removed off section stays off', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  await save(db, 'cmsPages', 'info', page(false));
+  await publish(db, 'cmsPages', ['info']);
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+
+  // The off section is removed before its new block is ever published.
+  const removed = page(false);
+  await save(db, 'cmsPages', 'info', { ...removed, sections: removed.sections.filter((s) => s.id !== 'keynote') });
+  await publish(db, 'cmsPages', ['info']);
+  await publish(db, 'cmsContent', ['keynote__body']);
+  assert.deepEqual(await publicContent(db), []);
+
+  // A visible page that shows the section again releases it.
+  await save(db, 'cmsPages', 'info', page(true));
+  await publish(db, 'cmsPages', ['info']);
+  assert.deepEqual(await publicContent(db), ['keynote__body']);
+});
+
 test('a page commits with the holds of the sections it switches off', async () => {
   const { publishDocs } = require('./store.cjs');
   const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
