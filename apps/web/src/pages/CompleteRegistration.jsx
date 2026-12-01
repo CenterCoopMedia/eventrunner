@@ -37,6 +37,10 @@ const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';
 const DRAFT_FLOW = 'registration';
 const isAnswers = (_id, value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+// Inside a draft, the reworded consent questions the attendee answered again,
+// each with the wording they saw. A dot never appears in a question id.
+const REANSWERED = '.reanswered';
+const wordingOf = (question) => JSON.stringify([question.label, question.help || '']);
 const FORM_CHANGED_NOTE = 'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.';
 
 /** Only the answers the form still asks, so a removed question is never sent. */
@@ -206,15 +210,20 @@ export default function CompleteRegistration() {
   }
 
   // A consent question reworded since it was answered starts unselected, so
-  // agreeing to the new words is a choice (#1520). Left unselected, the
+  // agreeing to the new words is a choice (#1520). A choice counts only while
+  // the draft records it against the wording now shown. Left unselected, the
   // earlier answer is saved under its earlier words.
   const rewordedFor = (target) => rewordedConsent(form, saved[target.id]);
-  const startingValues = (target) => {
-    const start = { ...(saved[target.id]?.answers ?? {}) };
-    for (const id of rewordedFor(target)) delete start[id];
-    return start;
+  const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
+  const chosenFor = (target, draft) => rewordedFor(target)
+    .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
+  const valuesFor = (target) => {
+    const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
+    const chosen = chosenFor(target, draft);
+    const shown = { ...draft };
+    for (const id of rewordedFor(target)) if (!chosen.includes(id)) delete shown[id];
+    return shown;
   };
-  const valuesFor = (target) => values[target.id] ?? startingValues(target);
   const allSaved = targets.every((target) => saved[target.id]);
 
   if (closed) {
@@ -246,7 +255,16 @@ export default function CompleteRegistration() {
   const review = step.slug === 'review';
 
   const setAnswer = (target, id, value) => {
-    setValues((previous) => ({ ...previous, [target.id]: { ...(previous[target.id] ?? startingValues(target)), [id]: value } }));
+    setValues((previous) => {
+      const next = { ...(previous[target.id] ?? saved[target.id]?.answers ?? {}), [id]: value };
+      if (rewordedFor(target).includes(id)) {
+        const marks = { ...next[REANSWERED] };
+        // Clearing the choice keeps the earlier answer under its earlier words.
+        if (value === null || value === undefined) { delete marks[id]; delete next[id]; } else marks[id] = wordingOf(questionById(id));
+        next[REANSWERED] = marks;
+      }
+      return { ...previous, [target.id]: next };
+    });
     setErrors((previous) => {
       if (!previous[target.id]?.[id]) return previous;
       const { [id]: _cleared, ...rest } = previous[target.id];
@@ -314,12 +332,9 @@ export default function CompleteRegistration() {
     const { target } = step;
     setFailure('');
     const record = saved[target.id];
-    const draft = { ...valuesFor(target) };
-    const reanswered = [];
-    for (const id of rewordedFor(target)) {
-      if (draft[id] === undefined || draft[id] === null) draft[id] = record.answers[id];
-      else reanswered.push(id);
-    }
+    const draft = valuesFor(target);
+    const reanswered = chosenFor(target, values[target.id]);
+    for (const id of rewordedFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
     const checked = checkAnswers(pick(draft, form), form);
     if (!checked.ok) { showErrors(target, checked.errors); return; }
     sendSave({

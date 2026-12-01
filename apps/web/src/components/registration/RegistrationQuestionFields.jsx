@@ -47,10 +47,14 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
 }
 
 const REWORDED_NOTE = 'The organizers changed this question after you answered it. Choose your answer to agree to the new wording, or leave it blank to keep your earlier answer.';
+const CLEAR_LABEL = 'Clear my choice and keep my earlier answer';
 
 const plain = (choices) => choices.map((choice) => ({ value: choice, label: choice }));
 
-function Question({ question, value, onChange, error, note }) {
+function Question({ question, value, onChange, error, note, clearable }) {
+  const clear = clearable ? (
+    <button type="button" className="mt-xs text-caption font-medium text-accent hover:underline" onClick={() => onChange(null)}>{CLEAR_LABEL}</button>
+  ) : null;
   const hint = question.help ? <QuestionHelp text={question.help} /> : undefined;
   switch (question.kind) {
     case 'phone':
@@ -60,9 +64,9 @@ function Question({ question, value, onChange, error, note }) {
     case 'long_text':
       return <TextAreaField label={labelOf(question)} hint={hint} rows={4} value={value ?? ''} onChange={onChange} error={error} />;
     case 'yes_no':
-      return <ChoiceGroup question={question} options={YES_NO} value={value} onChange={onChange} error={error} note={note} />;
+      return <ChoiceGroup question={question} options={YES_NO} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'directory':
-      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: choice.label }))} value={value} onChange={onChange} error={error} note={note} />;
+      return <ChoiceGroup question={question} options={DIRECTORY_CHOICES.map((choice) => ({ value: choice.id, label: choice.label }))} value={value} onChange={onChange} error={error} note={note}>{clear}</ChoiceGroup>;
     case 'one_choice':
       return <ChoiceGroup question={question} options={plain(question.choices)} value={value} onChange={onChange} error={error} />;
     case 'many_choices':
@@ -84,7 +88,8 @@ function Question({ question, value, onChange, error, note }) {
 
 /**
  * `reworded` lists consent questions whose wording changed since they were
- * answered; each gets a note asking for a new answer.
+ * answered; each gets a note asking for a new answer, and a way to clear a
+ * new choice.
  *
  * @param {{ form: object, values: object, onChange: (id: string, value: unknown) => void, errors?: Record<string, string>, reworded?: string[] }} props
  */
@@ -99,6 +104,7 @@ export default function RegistrationQuestionFields({ form, values, onChange, err
           onChange={(value) => onChange(question.id, value)}
           error={errors?.[question.id]}
           note={reworded.includes(question.id) && (values?.[question.id] === undefined || values?.[question.id] === null) ? REWORDED_NOTE : null}
+          clearable={reworded.includes(question.id) && values?.[question.id] !== undefined && values?.[question.id] !== null}
         />
       ))}
     </div>
