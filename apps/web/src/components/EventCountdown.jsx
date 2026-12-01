@@ -88,7 +88,7 @@ const UNITS = [
   { key: 'seconds', label: 'Seconds', pad: true },
 ];
 
-const STATED_LINE_CLASS = 'mt-sm max-w-prose text-body text-text-secondary text-pretty';
+const STATED_LINE_CLASS = 'mt-sm text-body text-text-secondary text-pretty';
 
 // The phases that state a line instead of counting.
 const STATED_PHASES = new Set(['in_progress', 'ended', 'archived']);

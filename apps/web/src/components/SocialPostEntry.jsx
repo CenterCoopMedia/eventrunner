@@ -84,7 +84,7 @@ export function postTextParts(text) {
 
 function PostText({ text }) {
   return (
-    <p className="mt-2xs max-w-prose whitespace-pre-wrap text-body [overflow-wrap:anywhere] text-text-primary">
+    <p className="mt-2xs whitespace-pre-wrap text-body [overflow-wrap:anywhere] text-text-primary">
       {postTextParts(text).map((part, index) =>
         part.href ? (
           <ExternalLink key={index} href={part.href} className={linkClass}>

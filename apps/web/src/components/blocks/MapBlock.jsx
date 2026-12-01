@@ -21,7 +21,7 @@ function MapFrame({ src, label, address, href, publicLanguage, preview }) {
       lang={publicLanguage}
       role={preview ? 'region' : undefined}
       aria-label={preview ? 'Map preview' : undefined}
-      className={`w-full max-w-prose space-y-xs ${preview ? 'mt-md' : ''}`}
+      className={`w-full max-w-xl space-y-xs ${preview ? 'mt-md' : ''}`}
     >
       <iframe
         src={src}

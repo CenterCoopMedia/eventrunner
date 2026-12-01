@@ -24,7 +24,7 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import SectionEditLink from '../components/SectionEditLink.jsx';
 import { SponsorStrip } from '../components/SponsorWall.jsx';
 import HistorySection from '../components/HistorySection.jsx';
-import { resolvePageLayout, sectionLayoutOf } from '../lib/pageLayout.js';
+import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
 import { eventDateRangeLabel, formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
@@ -268,7 +268,6 @@ export default function Home() {
           title={section.label}
           titleHidden={section.hideLabel === true}
           blocks={blocks}
-          arrangement={resolvePageLayout(page).arrangement}
           layout={sectionLayoutOf(section)}
           action={editLink}
           showTimeline={!hasTimelineBlock}
@@ -319,7 +318,7 @@ export default function Home() {
           logo={uploadedBrandingSrc(theme?.logos?.primary)}
           logoPlacement={THEME_HERO_LOGOS.includes(theme?.heroLogo) ? theme.heroLogo : 'off'}
         >
-          {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm max-w-prose text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
+          {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
           {registrationAction || heroCtas.length || pitchOpen ? (
             <div className="no-print mt-lg flex flex-wrap gap-sm">
               <RegistrationLink action={registrationAction} placement="lead" />

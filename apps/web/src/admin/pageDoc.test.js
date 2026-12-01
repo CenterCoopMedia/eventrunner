@@ -97,7 +97,7 @@ describe('toEditablePage', () => {
 });
 
 // A section layout (#1153) is stored only when it is one of the fixed
-// choices. Absent means reading width, so an old section saves as it was.
+// choices. Absent means one column, so an old section saves as it was.
 describe('section layout round-trip', () => {
   it('keeps a chosen layout and stores nothing for an absent or unknown one', () => {
     const withLayout = (layout) => ({ ...STORED, sections: [{ ...STORED.sections[0], layout }] });

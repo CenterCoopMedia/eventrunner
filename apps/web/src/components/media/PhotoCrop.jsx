@@ -189,7 +189,7 @@ export default function PhotoCrop({ file, label, onApply, onCancel }) {
             />
           ) : null}
         </div>
-        <p id={`crop-instructions-${file.name.length}`} className="max-w-prose text-body text-text-secondary">
+        <p id={`crop-instructions-${file.name.length}`} className="text-body text-text-secondary">
           Use the arrow keys to move the picture inside the square — hold Shift to move faster —
           and the slider to zoom. What the square shows is what gets saved.
         </p>

@@ -54,7 +54,7 @@ function ControlFigure({ control }) {
         ))}
       </dl>
       {control.absent.length === 0 ? null : (
-        <dl className="mt-md max-w-prose">
+        <dl className="mt-md">
           {control.absent.map((entry) => (
             <div key={entry.state} className="border-t-hairline border-t-rule-hairline py-2xs">
               <dt className="font-data text-caption font-semibold text-text-primary">
@@ -102,7 +102,7 @@ export default function ControlsSection({ folio }) {
         contract={null}
         note="A link that opens a new tab says so inside its own name, in the same words everywhere. The sentence is hidden, so the marker in this figure looks like any other link until it is announced or inspected."
       >
-        <p className="max-w-prose text-body text-text-primary">
+        <p className="text-body text-text-primary">
           Every outbound link on the site carries it: the{' '}
           <ExternalLink href="https://example.org/programme" className="underline">
             recording

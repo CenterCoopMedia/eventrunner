@@ -20,7 +20,7 @@ function text(value) {
 /** The plain quotation: body copy with a rule, for a page's second quote. */
 function PlainQuote({ line, attribution, lang }) {
   return (
-    <figure className="quote-plain max-w-prose">
+    <figure className="quote-plain">
       <blockquote lang={lang}>
         <p className="text-body text-text-primary text-pretty">“{line}”</p>
       </blockquote>

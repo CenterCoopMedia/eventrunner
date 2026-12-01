@@ -49,8 +49,8 @@ export default function ComingSoon() {
               {place ? <span>{place}</span> : null}
             </p>
           ) : null}
-          {tagline ? <p className="mt-lg max-w-prose text-lead text-text-secondary text-pretty">{tagline}</p> : null}
-          <p className="mt-lg max-w-prose text-body text-text-secondary text-pretty">
+          {tagline ? <p className="mt-lg text-lead text-text-secondary text-pretty">{tagline}</p> : null}
+          <p className="mt-lg text-body text-text-secondary text-pretty">
             The full event site is on its way. Check back here for the schedule, speakers and travel details.
           </p>
           {registration || pitchOpen ? (

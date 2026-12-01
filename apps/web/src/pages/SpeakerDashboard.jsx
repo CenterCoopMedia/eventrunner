@@ -92,7 +92,7 @@ export default function SpeakerDashboard() {
     return (
       <article className="mx-auto max-w-md">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to continue</h1>
-        <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+        <p className="mt-xs text-body text-text-secondary text-pretty">
           Your speaker dashboard is part of your account. Sign in below to continue where you left off.
         </p>
         <div className="mt-lg">
@@ -137,7 +137,7 @@ export default function SpeakerDashboard() {
     <article>
       <header>
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Speaker dashboard</h1>
-        <p className="mt-xs max-w-prose text-body text-text-secondary">
+        <p className="mt-xs text-body text-text-secondary">
           Welcome back{name ? `, ${name}` : ''}. This is your place at the event.
         </p>
         <AdminEntryLink account={accountViews} />

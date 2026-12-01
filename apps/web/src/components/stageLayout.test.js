@@ -1,15 +1,15 @@
-// The stage and the measure, against the stylesheet (2026-09-10 vocabulary
-// expansion).
+// The stage, against the stylesheet (2026-09-10 vocabulary expansion).
 //
-// The two widths are not markup: they are two tokens and a handful of rules
-// that read them. jsdom applies no CSS and measures no box, so the rules are
+// The width is not markup: it is a token and a handful of rules that read
+// it. jsdom applies no CSS and measures no box, so the rules are
 // asserted here the way the density remaps are (layoutVariants.test.js).
 //
 // What has to hold:
 //
-//   1. The frame reads --stage-max and the measure reads --measure-text.
-//      Both are tier-3 names the page contract declares, so a style retunes
-//      either one in its own preset file.
+//   1. The frame reads --stage-max, a tier-3 name the page contract
+//      declares, so a style retunes it in its own preset file. Running text
+//      fills the stage, the same width as the section rule above it: no
+//      public rule or class narrows it to a reading measure (issue #1469).
 //   2. Nothing states a fixed width. Every width is a MAXIMUM inline size
 //      and every grid track is a minmax(0, …), so a long word narrows a
 //      column instead of widening the page.
@@ -89,20 +89,36 @@ function rem(value) {
   return Number(found[1]);
 }
 
-describe('the stage and the measure', () => {
-  it('reads both widths from the page contract, never from a literal', () => {
+describe('the stage', () => {
+  it('reads the width from the page contract, never from a literal', () => {
     const stage = rule('.stage');
     expect(stage).toMatch(/max-inline-size:\s*var\(--stage-max\)/);
     expect(stage).toMatch(/margin-inline:\s*auto/);
-    expect(rule('.measure')).toMatch(/max-inline-size:\s*var\(--measure-text\)/);
+  });
+
+  it('lets public running text fill the stage', () => {
+    // Joe, Nov. 30, 2026: text that stops halfway under a full-width rule
+    // looks like a two-column page with one column filled. Every public
+    // source file is read, so a cap added in a new file fails here too.
+    // The admin keeps its own measure (--admin-measure-text).
+    const src = path.resolve(here, '..');
+    const files = fs.readdirSync(src, { recursive: true })
+      .filter((file) => /\.(js|jsx|css)$/.test(file) && !/\.test\./.test(file))
+      .filter((file) => !/^(admin|generated)[\\/]/.test(file))
+      .map((file) => path.join(src, file));
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) {
+      const source = fs.readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/max-w-prose|--measure-text|--stage-measure/);
+      expect(source, file).not.toMatch(/className=[{"'`][^>]*\bmeasure\b/);
+    }
+    expect(indexCss).not.toMatch(/\.measure\s*\{/);
   });
 
   it('states no fixed width: every width is a maximum and every track is a minmax', () => {
-    for (const selector of ['.stage', '.measure']) {
-      // A percentage fills the room it is given; a pixel or a rem states a
-      // width the room has to make.
-      expect(rule(selector), selector).not.toMatch(/inline-size:\s*[\d.]+(px|rem)/);
-    }
+    // A percentage fills the room it is given; a pixel or a rem states a
+    // width the room has to make.
+    expect(rule('.stage')).not.toMatch(/inline-size:\s*[\d.]+(px|rem)/);
     // The stage's own grids. The schedule grid states its time column from
     // its own contract and is not a stage track.
     const bodies = [
@@ -137,7 +153,6 @@ describe('the stage and the measure', () => {
     expect(split).toMatch(/display:\s*grid/);
     expect(split).not.toMatch(/grid-template-columns/);
     expect(wideBlock('.stage-split')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
-    expect(indexCss).not.toMatch(/inset-inline-start:\s*calc\(var\(--measure-text\)/);
   });
 
   it('rules the row and never boxes a cell', () => {
@@ -150,15 +165,12 @@ describe('the stage and the measure', () => {
     }
   });
 
-  it('declares both widths in tier 2 and defaults the contract to them', () => {
+  it('declares the width in tier 2 and defaults the contract to it', () => {
     expect(themeCss).toMatch(/--stage-frame:\s*var\(--er-stage-frame\);/);
-    expect(themeCss).toMatch(/--stage-measure:\s*var\(--er-stage-measure\);/);
     expect(themeCss).toMatch(/--stage-max:\s*var\(--stage-frame\);/);
-    expect(themeCss).toMatch(/--measure-text:\s*var\(--stage-measure\);/);
+    expect(themeCss).not.toMatch(/(?<!admin-)measure-text|stage-measure/);
     // The requested public frame stays responsive and stops growing at 72rem.
-    expect(primitives.scalar.stage.frame).toBe('min(95%, 72rem)');
-    expect(primitives.scalar.stage.measure).toBe('min(100%, 48ch)');
+    expect(primitives.scalar.stage).toEqual({ frame: 'min(95%, 72rem)' });
     expect(themeCss).toMatch(/--er-stage-frame:\s*min\(95%, 72rem\);/);
-    expect(themeCss).toMatch(/--er-stage-measure:\s*min\(100%, 48ch\);/);
   });
 });

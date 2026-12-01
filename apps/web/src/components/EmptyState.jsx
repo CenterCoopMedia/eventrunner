@@ -31,7 +31,7 @@ export default function EmptyState({ title, description, action = null }) {
         <Motif slot="empty-state" />
         <h2 className="mt-lg font-heading text-h3 font-semibold text-text-primary">{title}</h2>
         {description ? (
-          <p className="mt-xs max-w-prose text-body text-text-secondary">{description}</p>
+          <p className="mt-xs text-body text-text-secondary">{description}</p>
         ) : null}
         {action ? <div className="mt-md">{action}</div> : null}
       </Plate>

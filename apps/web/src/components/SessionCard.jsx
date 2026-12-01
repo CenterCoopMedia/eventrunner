@@ -227,7 +227,7 @@ export default function SessionCard({
             fields={[{ key: text('Place', 'Lugar'), value: session.location }]}
           />
           {session.description ? (
-            <p lang={session.publicLanguage} className="session-block__text mt-xs line-clamp-3 max-w-prose text-text-secondary text-pretty">
+            <p lang={session.publicLanguage} className="session-block__text mt-xs line-clamp-3 text-text-secondary text-pretty">
               {session.description}
             </p>
           ) : null}

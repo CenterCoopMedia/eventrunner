@@ -811,17 +811,16 @@ describe('Home history section', () => {
     }
   });
 
-  it('keeps the blocks on the stage’s columns on a grid page and on the text measure on a list page', async () => {
+  it('sets the blocks on the stage on a grid page and on a list page', async () => {
     const grid = render(<Home />);
     let section = await historySection();
-    expect(section.querySelector('ol').parentElement).not.toHaveClass('measure');
-    expect(section.querySelector('ol').parentElement).toHaveClass('mt-md');
+    expect(section.querySelector('ol').parentElement.className).toBe('mt-md');
     grid.unmount();
 
     pageDoc = { ...pageDoc, layout: { arrangement: 'list' } };
     render(<Home />);
     section = await historySection();
-    expect(section.querySelector('ol').parentElement).toHaveClass('measure');
+    expect(section.querySelector('ol').parentElement.className).toBe('mt-md');
   });
 
   it('moves when an operator reorders the section', async () => {

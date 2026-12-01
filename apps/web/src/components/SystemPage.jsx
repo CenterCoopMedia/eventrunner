@@ -78,10 +78,9 @@ import { resolvePageLayout, sectionLayoutOf, sectionsBySlot, statedPageLayout } 
  *   sections: object[],
  *   getSectionBlocks: (id: string) => object[],
  *   renderSection?: (section: object, blocks: object[], editLink: import('react').ReactNode) => import('react').ReactNode | undefined,
- *   arrangement: 'grid' | 'list',
  * }} props
  */
-function SlotSections({ pageId, sections, getSectionBlocks, renderSection, arrangement }) {
+function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
   const drawn = sections
     .map((section) => {
       const blocks = getSectionBlocks(section.id);
@@ -93,19 +92,12 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection, arran
         section,
         node: (
           <section aria-labelledby={`section-${section.id}`} className="page-section">
-            {/* The head runs to the stage whatever the arrangement: a
-                section boundary is the width of the page it opens. */}
+            {/* The head runs to the stage: a section boundary is the
+                width of the page it opens. */}
             <SectionHead level={2} id={`section-${section.id}`} title={section.label} lang={section.publicLanguage} hidden={section.hideLabel === true} action={editLink} />
-            {/* THE ARRANGEMENT ON THE STAGE (2026-09-10 vocabulary
-                expansion): `grid` gives the section the stage's own
-                columns, `list` sets it on the text measure — which is what
-                a page read straight through wants, and what keeps an
-                introduction paragraph from running the width of a schedule
-                grid. */}
-            {/* A section that chose Wide or Two columns sets its own
-                measure, so the list arrangement's measure would only
-                narrow it back (issue #1153). */}
-            <div className={arrangement === 'grid' || sectionLayoutOf(section) !== 'reading' ? 'mt-md' : 'measure mt-md'}>
+            {/* The blocks fill the same width as the head's rule
+                (issue #1469). */}
+            <div className="mt-md">
               <SectionBlocks blocks={blocks} layout={sectionLayoutOf(section)} />
             </div>
             {/* A hidden heading takes its edit link along; the link comes
@@ -170,7 +162,6 @@ export default function SystemPage({
           sections={slots.above}
           getSectionBlocks={getSectionBlocks}
           renderSection={renderSection}
-          arrangement={layout.arrangement}
         />
         {core}
         <SlotSections
@@ -178,14 +169,12 @@ export default function SystemPage({
           sections={slots.main}
           getSectionBlocks={getSectionBlocks}
           renderSection={renderSection}
-          arrangement={layout.arrangement}
         />
         <SlotSections
           pageId={page?.id}
           sections={slots.below}
           getSectionBlocks={getSectionBlocks}
           renderSection={renderSection}
-          arrangement={layout.arrangement}
         />
       </article>
     </PullQuoteBudget>

@@ -380,12 +380,12 @@ export default function Attendees() {
       <SystemPage pageId="attendees">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Attendees</h1>
         {IS_DEMO ? (
-          <p className="mt-xs max-w-prose text-body text-text-secondary">
+          <p className="mt-xs text-body text-text-secondary">
             A sample of fictional attendees. These profiles show how the directory works.
           </p>
         ) : null}
         {status === 'ready' && !attendeeAccess ? (
-          <p className="mt-xs max-w-prose text-body text-text-secondary">
+          <p className="mt-xs text-body text-text-secondary">
             You can see attendees with public profiles. The full directory opens up once your
             registration is approved.
           </p>
@@ -421,7 +421,7 @@ export default function Attendees() {
                 above the letter groups, and the groups are derived from the
                 narrowed list, so the index is always in step with them. */}
             <div className="no-print mt-lg flex flex-wrap items-start gap-lg">
-              <div className="w-full max-w-prose lg:w-auto lg:flex-1">
+              <div className="w-full max-w-md lg:w-auto lg:flex-1">
                 <SearchField
                   label="Search the directory"
                   value={query}

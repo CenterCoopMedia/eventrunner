@@ -343,7 +343,7 @@ export default function Profile() {
       <h1 className="font-heading text-h1 font-semibold text-text-primary">
         {needsProfileSetup ? 'Complete your profile' : 'Your profile'}
       </h1>
-      <p className="mt-xs max-w-prose text-body text-text-secondary">
+      <p className="mt-xs text-body text-text-secondary">
         This is what other attendees see about you. Everything except your name is optional.
       </p>
 

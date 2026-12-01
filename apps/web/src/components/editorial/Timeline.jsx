@@ -57,7 +57,7 @@ export default function Timeline({ entries, timeline, renderTitle, renderMedia, 
               ) : null}
             </div>
             {body ? (
-              <p className="mt-xs max-w-prose break-words text-body text-text-secondary text-pretty">{body}</p>
+              <p className="mt-xs break-words text-body text-text-secondary text-pretty">{body}</p>
             ) : null}
             {renderMedia?.(entry)}
           </li>

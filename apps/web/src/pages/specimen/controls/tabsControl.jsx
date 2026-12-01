@@ -32,7 +32,7 @@ function TabsSpecimen({ state }) {
       </TabList>
       {TABS.map((tab) => (
         <TabPanel key={tab.id} id={tab.id}>
-          <p className="max-w-prose text-body text-text-primary">
+          <p className="text-body text-text-primary">
             The sessions in the {tab.label} track.
           </p>
         </TabPanel>

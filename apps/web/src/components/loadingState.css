@@ -48,7 +48,6 @@
 }
 
 .loading-status__detail {
-  max-inline-size: 52ch;
   margin-block-start: var(--space-2xs);
   color: var(--loading-detail-color, rgb(var(--color-text-secondary-rgb)));
   overflow-wrap: break-word;

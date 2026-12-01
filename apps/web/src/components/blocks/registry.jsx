@@ -45,7 +45,7 @@ export const BLOCK_RENDERERS = Object.freeze({
 
 function MapPlaceholder({ address }) {
   return (
-    <div aria-hidden="true" className="invisible w-full max-w-prose space-y-xs">
+    <div aria-hidden="true" className="invisible w-full max-w-xl space-y-xs">
       <div className="aspect-[4/3] min-h-[200px] w-full" />
       {address ? <p className="text-body">{address}</p> : null}
       <span>&nbsp;</span>

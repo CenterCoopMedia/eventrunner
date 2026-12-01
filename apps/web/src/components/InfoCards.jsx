@@ -43,8 +43,8 @@
 // is a stack of ruled entries read in order, which is what a narrow screen
 // should get.
 //
-// AND AS WIDE AS THE GROUP HAS CONTENT FOR (2026-09-10 vocabulary
-// expansion). One card takes the measure, two split it, and three or more
+// AND THE COUNT SETS THE COLUMNS (2026-09-10 vocabulary expansion;
+// issue #1469). One card takes the stage, two split it, and three or more
 // take the stage's columns. See `arrangementClass` below.
 import StatBlock from './blocks/StatBlock.jsx';
 import FactBlock, { factDraws } from './blocks/FactBlock.jsx';
@@ -127,11 +127,11 @@ export function groupIntoCards(blocks) {
 /**
  * How wide the group runs, and in how many columns.
  *
- * THE GROUP IS AS WIDE AS IT HAS CONTENT FOR. A single card in a three-column
- * grid drew at a third of the measure, which reads as a cramped box rather
- * than as one fact stated plainly. So the count sets the shape: one card
- * takes the measure, two split it, and three or more take the stage's own
- * columns — which is the only case that has enough content to fill them.
+ * THE COUNT SETS THE COLUMNS. A single card in a three-column grid drew at a
+ * third of the stage, which reads as a cramped box rather than as one fact
+ * stated plainly. So the count sets the shape: one card
+ * takes the stage, two split it, and three or more take the stage's own
+ * columns.
  *
  * `single` is the group inside one cell of the home page's summary row. The
  * cell is already a column of the stage, so the cards run DOWN it whatever
@@ -143,8 +143,8 @@ export function groupIntoCards(blocks) {
  */
 function arrangementClass(columns, count) {
   if (columns === 'single') return 'grid gap-lg';
-  if (count === 1) return 'measure grid gap-lg';
-  if (count === 2) return 'measure grid gap-lg sm:grid-cols-2';
+  if (count === 1) return 'grid gap-lg';
+  if (count === 2) return 'grid gap-lg sm:grid-cols-2';
   return 'grid gap-lg sm:grid-cols-2 lg:grid-cols-3';
 }
 

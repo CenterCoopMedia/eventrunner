@@ -84,17 +84,15 @@ export default function Speakers() {
             // portrait its own row with the bio running beside it — the
             // reading a long-form speaker page wants.
             //
-            // THE SHELF IS SET ON THE STAGE, THE LIST ON THE MEASURE
-            // (2026-09-10 vocabulary expansion). Three plates across at
+            // THE SHELF AND THE LIST ARE SET ON THE STAGE (2026-09-10
+            // vocabulary expansion; issue #1469). Three plates across at
             // `lg` and four at `xl` leave a face about 200px wide at the
-            // narrower of the two, which is a size a face survives; the
-            // reading list is running text beside a portrait, so it stops
-            // at the measure like every other run of prose.
+            // narrower of the two, which is a size a face survives.
             <ul
               className={
                 arrangement === 'grid'
                   ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-                  : 'portrait-shelf measure mt-lg'
+                  : 'portrait-shelf mt-lg'
               }
             >
               {speakers.map((speaker, index) => {
@@ -151,7 +149,7 @@ export default function Speakers() {
                       />
                       {speaker.bio ? (
                         <p
-                          className="mt-xs max-w-prose text-body text-text-secondary text-pretty"
+                          className="mt-xs text-body text-text-secondary text-pretty"
                         >
                           {speaker.bio}
                         </p>

@@ -38,7 +38,7 @@ test('section layout choices give their descriptions room at phone widths and en
   await signIn(page, ADMIN_EMAIL);
   const layout = await openVenueLayout(page);
   const cards = layout.locator('label');
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(2);
 
   for (const profile of [
     { width: 320, stackPicture: false },
@@ -61,15 +61,15 @@ test('section layout choices give their descriptions room at phone widths and en
         pictureAboveText: picture.bottom <= head.top + 1 && Math.abs(picture.left - summary.left) <= 1,
       };
     }));
-    expect(geometry).toEqual(Array.from({ length: 3 }, () => ({
+    expect(geometry).toEqual(Array.from({ length: 2 }, () => ({
       fillsRow: true, fits: true, largeEnough: true, summaryBelowName: true, pictureAboveText: profile.stackPicture,
     })));
     await expectPageFits(page);
   }
 
-  const wide = layout.getByRole('radio', { name: 'Wide', exact: true });
-  await wide.press('Space');
-  await expect(wide).toBeChecked();
+  const columns = layout.getByRole('radio', { name: 'Two columns', exact: true });
+  await columns.press('Space');
+  await expect(columns).toBeChecked();
   await layout.screenshot({ path: 'test-results/admin-visual-evidence/section-layout-320-large-text.png' });
 });
 
@@ -115,10 +115,10 @@ test.describe.serial('section layout chosen in the page editor', () => {
     expect(phoneTracks).toBe(1);
   });
 
-  test('reading width restores the single narrow column', async ({ page }) => {
+  test('one column restores the single column', async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page, ADMIN_EMAIL);
-    await setVenueLayout(page, 'Reading width');
+    await setVenueLayout(page, 'One column');
     await page.goto('/travel');
     await expect(page.getByRole('heading', { name: 'Venue', exact: true })).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
     await expect(venueColumns(page)).toHaveCount(0);

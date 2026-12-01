@@ -17,7 +17,7 @@ export default function FaqItemBlock({ block }) {
       <summary className="touch-target flex cursor-pointer items-center px-md py-sm font-heading text-lead text-text-primary">
         {block.question}
       </summary>
-      <PublicRichText value={block.answer} className="rich-text max-w-prose px-md pb-md" />
+      <PublicRichText value={block.answer} className="rich-text px-md pb-md" />
     </details>
   );
 }

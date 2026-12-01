@@ -141,7 +141,7 @@ export default function SessionDetail() {
       </header>
 
       {session.description ? (
-        <p lang={session.publicLanguage} className="mt-md max-w-prose whitespace-pre-line text-body text-text-secondary text-pretty">
+        <p lang={session.publicLanguage} className="mt-md whitespace-pre-line text-body text-text-secondary text-pretty">
           {session.description}
         </p>
       ) : null}

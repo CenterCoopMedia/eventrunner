@@ -91,10 +91,9 @@
     "3xl": "var(--er-space-3xl)"
   },
 
-  "$stage-note": "The public stage is the centered frame shared by the header, navigation, schedule, directories, footer and section heads. Its maximum width is responsive and capped by the primitive. The measure is running text inside that frame. Both are maximum inline sizes; the page contract in components.json is what a style retunes.",
+  "$stage-note": "The public stage is the centered frame shared by the header, navigation, schedule, directories, footer, section heads and running text. Its maximum width is responsive and capped by the primitive. It is a maximum inline size; the page contract in components.json is what a style retunes.",
   "stage": {
-    "frame": "var(--er-stage-frame)",
-    "measure": "var(--er-stage-measure)"
+    "frame": "var(--er-stage-frame)"
   },
 
   "$rule-note": "Brief §3.7. Rules are structure, so each weight ships as a color plus a width. The colors are mode-scoped above; the widths do not change with the mode.",

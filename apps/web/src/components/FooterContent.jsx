@@ -22,7 +22,7 @@ export default function FooterContent({ blocks }) {
           key={block.id ?? block.field}
           value={block.value}
           lang={block.publicLanguage}
-          className="rich-text max-w-prose text-caption text-text-secondary"
+          className="rich-text text-caption text-text-secondary"
         />
       ))}
     </div>

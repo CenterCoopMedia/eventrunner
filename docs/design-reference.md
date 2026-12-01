@@ -160,17 +160,17 @@ They take the site's own ink and never carry a colour of their own, so a set can
 
 ## Layout
 
-### The stage and the measure
+### The stage
 
-The frame and running text each have a width token. The public frame uses `min(95%, 72rem)` and centers. The running-text measure uses `min(100%, 48ch)` so it fits narrow columns and remains readable on a wide page.
+The public frame has one width token. It uses `min(95%, 72rem)` and centers.
 
-**The stage** is the frame. The header, the navigation, the schedule, the speaker shelf, the sponsor wall, the footer, and every section heading run to it. It leaves a small margin on both sides.
+**The stage** is the frame. The header, the navigation, the schedule, the speaker shelf, the sponsor wall, the footer, every section heading and the running text under it run to it. It leaves a small margin on both sides.
 
-**The measure** is running text. Paragraphs, lists, rich text, descriptions and answers use at most 48ch. The value is tuned from measured body lines: `ch` is the width of the font's zero, not a character count. Headings, section rules, schedule grids and directories keep the wider stage. The `max-w-prose` utility uses this same token.
+**Running text fills the stage.** Paragraphs, lists, rich text, descriptions, intros and answers end where the section rule above them ends. Until issue #1469 they stopped at a 48ch reading measure, which left the right half of a wide section empty under a full-width rule. The operator, Nov. 30, 2026: "I hate these arbitrary margins that we put on text blocks that make it look like they are in a two-column setup where only one of the columns is populated." Public code sets no `max-w-prose` and no reading measure; `apps/web/src/components/stageLayout.test.js` fails on one. A narrower width needs a stated purpose: the directory search field, the pitch form panel, the error notice, the map embed and the handwritten callout keep their own caps.
 
 The stage retains its `--space-lg` inline gutter for the Atlas coordinate mark. Header, navigation, main content and footer share the same cap at wide viewports. At narrow widths the frame keeps its responsive margin and gutter. The specimen split uses one full-width track, and folios stay inside the stage at the end of the rule.
 
-**Engine.** Both public widths are tokens: `--stage-max` and `--measure-text`, declared in the page contract over a tier 2 stage family. Their source is `design/tokens/primitives.json`; regenerate the committed CSS with `node scripts/generate-content.cjs --demo`. The `arrangement` variant maps onto them: `grid` uses the stage's columns and `list` uses the measure. Public multi-step forms fill their workspace. Console management pages use a fluid frame with responsive gutters. Narrower sizes serve specific tasks: long-form agreement reading, focused identity flows, short-value controls, compact table columns, tooltips, email previews and modal shells; their contextual text fills the space inside them.
+**Engine.** The public width is a token: `--stage-max`, declared in the page contract over a tier 2 stage family. Its source is `design/tokens/primitives.json`; regenerate the committed CSS with `node scripts/generate-content.cjs --demo`. The `arrangement` variant maps onto it: `grid` uses the stage's columns and `list` runs one column across the stage. Public multi-step forms fill their workspace. Console management pages use a fluid frame with responsive gutters. Narrower sizes serve specific tasks: long-form agreement reading, focused identity flows, short-value controls, compact table columns, tooltips, email previews and modal shells; their contextual text fills the space inside them.
 
 **Admin.** The fixed admin identity uses a left-aligned 64rem canvas (`--admin-canvas-max`) for plain forms and single-record editors, the whole workspace for lists, tables, dashboards and the page and content editors (`apps/web/src/admin/screenWidth.js`), and a 64ch prose measure (`--admin-measure-text`) everywhere. Both tokens are in `design/tokens/admin.json`. Introductions, panel descriptions, field hints, notices, empty-state copy and paragraphs fit that measure or their narrower container. The value is tuned for the admin font independently of the public font. Component-specific narrower limits remain in force. Fields, tables and actions use their work surface; Branding uses the available workspace for its resizable client preview.
 

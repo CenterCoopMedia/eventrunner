@@ -56,13 +56,13 @@ export default function SponsorDetail() {
         {org.logoPath ? <div className="mb-lg max-w-sm"><AssetImage path={org.logoPath} alt="" decorative className={`sponsor-logo max-h-40 w-auto object-contain${IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? ' demo-brand-artwork' : ''}`} /></div> : null}
         <h1 className="font-heading text-h1 font-semibold text-text-primary">{org.name}</h1>
         {org.description ? <Standfirst className="mt-md">{org.description}</Standfirst> : null}
-        {tier ? <dl className="definition-list mt-md max-w-prose"><DefinitionPair term={roleLabel}>{tier}</DefinitionPair></dl> : null}
+        {tier ? <dl className="definition-list mt-md"><DefinitionPair term={roleLabel}>{tier}</DefinitionPair></dl> : null}
       </header>
-      {bio.length > 0 ? <section className="mt-xl max-w-prose" aria-labelledby="sponsor-about">
+      {bio.length > 0 ? <section className="mt-xl" aria-labelledby="sponsor-about">
         <h2 id="sponsor-about" className="font-heading text-h2 font-semibold">About {org.name}</h2>
         {bio.map((text, index) => <p key={index} className="mt-md text-body text-text-secondary">{text}</p>)}
       </section> : null}
-      {support.length > 0 ? <section className="mt-xl max-w-prose" aria-labelledby="sponsor-support">
+      {support.length > 0 ? <section className="mt-xl" aria-labelledby="sponsor-support">
         <h2 id="sponsor-support" className="font-heading text-h2 font-semibold">At the summit</h2>
         {support.map((text, index) => <p key={index} className="mt-md text-body text-text-secondary">{text}</p>)}
       </section> : null}

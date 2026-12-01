@@ -127,7 +127,7 @@ const SECTION_SLOTS = Object.freeze(['above', 'main', 'below']);
  * (two columns, one on a phone). Optional; absent reads as `reading`, so
  * stored sections keep their look without a migration.
  */
-const SECTION_LAYOUTS = Object.freeze(['reading', 'wide', 'columns']);
+const SECTION_LAYOUTS = Object.freeze(['reading', 'columns']);
 
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;

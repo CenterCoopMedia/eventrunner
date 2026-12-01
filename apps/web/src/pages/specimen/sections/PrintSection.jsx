@@ -47,7 +47,7 @@ export default function PrintSection({ folio }) {
         contract={null}
         note="The live palette prints, not the palette the build shipped with: the runtime element writes its own print block from the resolved colours and wins on document order."
       >
-        <ul className="max-w-prose">
+        <ul>
           {PRINT_RULES.map((rule) => (
             <li
               key={rule}

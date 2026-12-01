@@ -54,7 +54,7 @@ export default function Dashboard() {
             person whose profile is not complete yet still gets the
             greeting, because the dashboard is where they are sent to fix
             that. */}
-        <p className="mt-xs max-w-prose text-body text-text-secondary">
+        <p className="mt-xs text-body text-text-secondary">
           Welcome back{profile?.displayName ? `, ${profile.displayName}` : ''}. This is your
           place at the event.
         </p>

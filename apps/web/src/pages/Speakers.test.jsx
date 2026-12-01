@@ -107,10 +107,10 @@ describe('Speakers', () => {
     expect(shelf).toContain('xl:grid-cols-4');
   });
 
-  it('sets the reading list on the measure, never on the whole stage', () => {
+  it('sets the reading list on the stage', () => {
     speakers = [PROJECTED];
     const { container } = renderSpeakers();
-    expect(container.querySelector('ul').className).toContain('measure');
+    expect(container.querySelector('ul').className).toBe('portrait-shelf mt-lg');
   });
 
   it('keeps a speaker with no headshot as text and does not reserve a portrait frame', () => {

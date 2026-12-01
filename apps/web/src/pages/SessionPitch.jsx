@@ -175,7 +175,7 @@ export default function SessionPitch() {
   const header = (
     <header className="space-y-sm">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Pitch a session</h1>
-      <p className="max-w-prose text-lead text-text-secondary">Share an idea for {event.shortName}. Tell the organizers what people will learn and how you will involve them.</p>
+      <p className="text-lead text-text-secondary">Share an idea for {event.shortName}. Tell the organizers what people will learn and how you will involve them.</p>
       <section className="space-y-xs border-t-hairline border-rule-hairline pt-sm" aria-labelledby="pitch-call-heading">
         <h2 id="pitch-call-heading" className="sr-only">Call for sessions</h2>
         <PitchAvailability checking={checkingCall} attempt={configRead} onRetry={() => setConfigRead((value) => value + 1)}
@@ -195,7 +195,7 @@ export default function SessionPitch() {
     return (
       <article className="w-full space-y-lg">
         {header}
-        <section className="max-w-prose space-y-sm border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="pitch-form-heading">
+        <section className="max-w-xl space-y-sm border-hairline border-rule-hairline bg-surface-alt p-md sm:p-lg" aria-labelledby="pitch-form-heading">
           <h2 id="pitch-form-heading" className="font-heading text-h2 font-semibold">Pitch form</h2>
           {open ? <>
             <p className="text-text-secondary">The organizers collect pitches with a separate form. Its own privacy terms apply.</p>
