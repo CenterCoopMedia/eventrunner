@@ -16,6 +16,15 @@ const LEASE_MS = 5 * 60_000;
 const REFUND_STATES = new Set(['pending', 'requires_action', 'succeeded', 'failed', 'canceled']);
 const TERMINAL_TICKET_STATES = new Set(require('shared/ticketCommerce').TICKET_TERMINAL_STATUSES);
 
+// Stripe refused the stored key, so the order's payment cannot be read. A
+// buyer who was already at Stripe Checkout when the connection ended may have
+// paid. Staff resolve the order in Stripe; nothing is refunded, released or
+// issued automatically, and a reconcile after a key replacement clears this.
+const CONNECTION_ENDED = Object.freeze({
+  code: 'stripe-connection-ended',
+  message: 'Stripe refused the site\'s key, so this payment cannot be checked. The buyer may have paid. Check the order in Stripe before changing admission or capacity.',
+});
+
 class ReconciliationMismatch extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
@@ -305,8 +314,16 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
     });
     return { orderId, externalEventId: provider.externalEventId, ...result };
   } catch (err) {
-    if (err instanceof ReconciliationMismatch) {
-      const exception = { code: err.code, message: err.message };
+    let keyRefused = err?.statusCode === 401;
+    if (keyRefused) {
+      // A refused key ends the connection (stripeConnection.cjs), as checkout
+      // does; the marker closes paid sales. If it cannot be written, the work
+      // stays retryable below so a later pass writes it.
+      const { endStripeConnection } = require('./stripeConnection.cjs');
+      keyRefused = await endStripeConnection(db, now).then(() => true, () => false);
+    }
+    if (err instanceof ReconciliationMismatch || keyRefused) {
+      const exception = keyRefused ? CONNECTION_ENDED : { code: err.code, message: err.message };
       const finished = await finishException({ db, ref, order, provider, leaseId, exception, now });
       if (!finished) return retry;
       return { orderId, externalEventId: provider.externalEventId, complete: true,

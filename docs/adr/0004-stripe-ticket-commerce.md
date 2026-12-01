@@ -333,7 +333,10 @@ controls, with a new amendment.
 
 **Disconnect.** A client who revokes Event Runner in Stripe invalidates the token. Checkout then
 fails closed with the existing account-mismatch error, and the setup checklist shows ticketing as
-not met until the client connects again.
+not met until the client connects again. An order whose buyer was already at Stripe Checkout may
+be paid there. Reconciliation cannot read it with the refused key, so it ends the connection and
+marks the order `stripe-connection-ended` for an organizer (2026-12-01, #676). It refunds,
+releases and issues nothing; a reconciliation after a key replacement clears the mark.
 
 **Test mode.** The console connects in test mode first when the operator asks for a rehearsal,
 and in live mode for the launch. `EVENT_STRIPE_MODE` follows the mode of the token.
