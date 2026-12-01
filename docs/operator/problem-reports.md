@@ -31,6 +31,40 @@ removed.
    fix session that opens a pull request for review. Nothing merges or deploys
    on its own.
 
+## Telling the reporter
+
+When a filed issue closes, the reporter gets one email from the Console
+sender. The issue's first line, `<!-- eventrunner-report:er_<id> -->`, names
+the Console receipt; the issue itself never holds the address.
+
+1. `.github/workflows/report-outcome.yml` runs on `issues: closed` for an
+   issue that starts with that marker. It posts the issue number, close
+   reason, author association and marker to `/api/reportOutcome` with the
+   job's GitHub OIDC token (audience `eventrunner-report-outcome`). It reads
+   `CONSOLE_PUBLIC_URL` from the `console` environment.
+2. The function `reportOutcome` accepts only a token from that workflow on
+   `main` in `CONSOLE_GITHUB_REPOSITORY`, for an `issues` event. It ignores an
+   issue opened by anyone other than an owner, member or collaborator,
+   because anyone can copy a marker into a new issue.
+3. Closed as completed: "We made a change for your report", with a link to
+   the page. Closed as not planned or duplicate: "An update on your report",
+   saying we looked at it and are not changing anything for it right now.
+   Both name the report (type, page and the first line of the text).
+4. To add a reason, post a closing comment with a line that starts
+   `Note for the reporter:`. Only the rest of that line reaches the email.
+   Nothing else from the issue or its comments does.
+5. Each receipt sends at most one "change made" and one "not changing now"
+   email. Console → Review → Problem reports shows each email's issue and
+   state: sending, sent or not sent. A failed send turns the workflow run
+   red and is not retried; the close stands.
+
+An expired receipt (after 30 days) or a report that was never filed sends
+nothing.
+
+A fix PR that says `Fixes #<issue>` closes the issue at merge, before a
+deploy, so the "change made" email says the change can take a day or two to
+reach the page.
+
 ## Settings
 
 Console project only:

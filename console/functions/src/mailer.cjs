@@ -11,6 +11,8 @@
  *   mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, problem })
  *     to a CCM operator. `kind` is 'started', 'build-waiting', 'build-failed' or
  *     'build-run-failed', which carries the `problem` text
+ *   mailer.sendReportOutcome({ to, outcome, category, url, description, duplicate, note })
+ *     to the person who sent a problem report, when its issue closes
  *   mailer.sendAgreementCopy({ to, organizationName, eventName, title, version, body, sha256, typedName, legalName, signerTitle, acceptedAt, link })
  *     to the person who accepted the agreement, with a PDF of the text attached
  *
@@ -134,6 +136,30 @@ function operatorNoticeMessage({ organizationName, eventName, link, kind = 'star
   return compose(words[0], words[1], link, kind === 'started' ? 'Open the request' : 'Open Deployments', { title: words[0].slice(0, words[0].length - who.length - 2), context: who, contextInText: false });
 }
 
+const REPORT_KINDS = Object.freeze({ bug: 'Something is broken', suggestion: 'An idea or a change', question: 'A question' });
+
+/**
+ * What a reporter gets when the issue filed from their problem report
+ * closes (problemReportOutcome.cjs). `outcome` is 'fixed' or 'closed';
+ * `duplicate` adds that another report covers it. The words never say
+ * the report was refused. `note` is the closer's line for the reporter.
+ * @returns {{ subject: string, text: string, html: string }}
+ */
+function reportOutcomeMessage({ outcome, category, url, description, duplicate = false, note = '' }) {
+  const firstLine = String(description).split('\n').find((line) => line.trim())?.trim() || '';
+  const quoted = firstLine.length > 120 ? `${firstLine.slice(0, 119)}…` : firstLine;
+  const report = `Your report: ${REPORT_KINDS[category] || 'A report'}\nPage: ${url}\nYou wrote: "${quoted}"`;
+  const fixed = outcome === 'fixed';
+  const paragraphs = fixed
+    ? ['Thank you for telling us about this. We made a change for your report. It can take a day or two to reach the page.', report]
+    : [`Thank you for telling us about this. We looked at your report and are not changing anything for it right now.${duplicate ? ' It matches another report we are already working from.' : ''}`, report];
+  if (note) paragraphs.push({ note });
+  paragraphs.push('You do not need to reply to this email.');
+  const title = fixed ? 'We made a change for your report' : 'We looked at your report';
+  return compose(fixed ? 'We made a change for your report' : 'An update on your report', paragraphs,
+    fixed ? url : '', 'Open the page', { title });
+}
+
 /**
  * The signer's note: what they accepted, when, and which version. The full
  * text and its SHA-256 are in the attached PDF (agreementPdf.cjs).
@@ -234,6 +260,7 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay }) {
     sendStatusChange: (change) => send(change.to, statusChangeMessage(change), 'console-status', 'status'),
     sendOperatorNotice: (notice) => send(notice.to, operatorNoticeMessage(notice), 'console-operator', 'operator notice'),
     sendSubmissionAlert: ({ to, message }) => send(to, renderOperatorMail(message), 'operator.notify', 'submission alert'),
+    sendReportOutcome: (update) => send(update.to, reportOutcomeMessage(update), 'console-report-outcome', 'report outcome', [], 3),
     sendAgreementCopy: async (copy) => send(copy.to, agreementCopyMessage(copy), 'console-agreement', 'agreement copy', [await agreementAttachment(copy)], 3),
   };
 }
@@ -243,6 +270,7 @@ module.exports = {
   createPostmarkMailer,
   inviteMessage,
   operatorNoticeMessage,
+  reportOutcomeMessage,
   statusChangeMessage,
   STATUS_WORDS,
 };

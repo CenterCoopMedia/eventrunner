@@ -48,7 +48,9 @@ async function getProblemReportReceipts({ db, now }, { user, body }) {
     if (typeof body.id !== 'string' || !SCREENSHOT_ID_RE.test(body.id)) throw new ConsoleError(404, 'not-found', MISSING);
     const doc = await db.collection(RECEIPTS).doc(body.id).get();
     if (!available(doc.data(), now)) throw new ConsoleError(404, 'not-found', MISSING);
-    return { body: { receipt: { ...receiptView(doc), reporterEmail: doc.data().reporterEmail ?? null } } };
+    const { reporterEmail = null, reporterUpdates = {} } = doc.data();
+    const updates = Object.fromEntries(Object.entries(reporterUpdates).map(([outcome, u]) => [outcome, { ...u, at: toIso(u.at) }]));
+    return { body: { receipt: { ...receiptView(doc), reporterEmail, reporterUpdates: updates } } };
   }
   const list = await db.collection(RECEIPTS).orderBy('createdAt', 'desc').limit(30).get();
   const receipts = list.docs.filter((doc) => available(doc.data(), now)).map(receiptView);

@@ -22,6 +22,7 @@
  *   CONSOLE_GITHUB_REPOSITORY          the repository, as owner/name
  *   CONSOLE_GITHUB_APP_PRIVATE_KEY     secret: that App's private key
  *   CONSOLE_TEST_MODE                  'true' on a rehearsal console: its builds run in test mode, so a test-mode account passes
+ *   CONSOLE_GITHUB_REPOSITORY also names the only repository whose report-outcome workflow may call reportOutcome
  *   CONSOLE_REPORT_INTAKE_URL          where "Report a problem" sends reports (the operator's triage service)
  *   CONSOLE_REPORT_PROJECTS            extra client projects whose admins may report, for sites from before the console
  *   CONSOLE_REPORT_INTAKE_SECRET       secret: the triage service's intake key
@@ -59,6 +60,7 @@ const {
 const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
 const { reportOriginAllowed, reportProblemHandler } = require('./problemReports.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
+const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { notifySubmissionOnce } = require('shared/operatorAlert');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
@@ -130,8 +132,10 @@ const SCHEDULED = Object.freeze({
 // "Report a problem" answers the console and every client site's admin
 // panel, so it has its own CORS and sign-in check (problemReports.cjs).
 const REPORT_FUNCTION = 'reportProblem';
+// Called by the report-outcome workflow with a GitHub OIDC token (problemReportOutcome.cjs).
+const REPORT_OUTCOME_FUNCTION = 'reportOutcome';
 
-const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert']);
+const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportOutcome']);
 
 let services = null;
 function adminServices() {
@@ -291,6 +295,17 @@ function buildHandlers({ startBuild } = {}) {
       intake: { url: process.env.CONSOLE_REPORT_INTAKE_URL || '', secret, accessId, accessSecret },
     })(req, res);
   });
+  handlers[REPORT_OUTCOME_FUNCTION] = onRequest({ region, secrets: [postmarkToken], timeoutSeconds: 60 }, async (req, res) => {
+    const { db } = adminServices();
+    await reportOutcomeHandler({
+      db,
+      mailer: lazyMailer(),
+      fetch: globalThis.fetch,
+      now: Date.now,
+      log: console,
+      repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
+    })(req, res);
+  });
   handlers.onProblemReportOperatorAlert = onDocumentCreated({
     document: 'problem_report_receipts/{id}', region, secrets: [postmarkToken], timeoutSeconds: 30,
   }, async (event) => {
@@ -323,4 +338,4 @@ function buildHandlers({ startBuild } = {}) {
   return handlers;
 }
 
-module.exports = { ENDPOINTS, REGION, REPORT_FUNCTION, SCHEDULED, buildHandlers };
+module.exports = { ENDPOINTS, REGION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers };
