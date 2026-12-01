@@ -414,3 +414,48 @@ test('provider outage clears the lease and returns a redacted retryable error', 
   assert.equal(db.read('ticket_orders', ORDER.id).reconciliationLease, null);
   assert.equal(db.ids('tickets').length, 0);
 });
+
+function refusedKey() {
+  return Object.assign(new Error('Invalid API Key provided'), { statusCode: 401, type: 'StripeAuthenticationError' });
+}
+
+test('a refused key marks a pending order for staff, keeps its hold, and ends the connection', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => { throw refusedKey(); };
+  const result = await reconcile();
+  assert.equal(result.complete, true);
+  assert.equal(result.exception.code, 'stripe-connection-ended');
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'exception');
+  assert.equal(order.paymentStatus, 'unpaid');
+  assert.equal(order.inventoryState, 'held');
+  assert.equal(order.reconciliationException.code, 'stripe-connection-ended');
+  assert.equal(order.reconciliationLease, null);
+  assert.deepEqual(db.read('ticket_inventory', 'current'), { eventId: ORDER.eventId, held: 2, sold: 0, types: { general: { held: 2, sold: 0 } } });
+  assert.equal(db.ids('tickets').length, 0);
+  assert.equal(db.read('ticket_catalog', 'connection').ended, true);
+
+  // After the key is replaced, the next reconcile reads the payment and clears the exception.
+  provider.readFinancialState = async () => state();
+  const recovered = await reconcile();
+  assert.equal(recovered.complete, true);
+  const paid = db.read('ticket_orders', ORDER.id);
+  assert.equal(paid.status, 'paid');
+  assert.equal(paid.reconciliationException, null);
+  assert.equal(db.ids('tickets').length, 2);
+});
+
+test('a refused key leaves a paid order paid and its tickets unchanged, with the exception for staff', async () => {
+  const { db, provider, reconcile } = fixture();
+  await reconcile();
+  provider.readFinancialState = async () => { throw refusedKey(); };
+  const result = await reconcile();
+  assert.equal(result.exception.code, 'stripe-connection-ended');
+  assert.equal(result.tickets.length, 2);
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.paymentStatus, 'succeeded');
+  assert.equal(order.reconciliationException.code, 'stripe-connection-ended');
+  assert.ok(result.tickets.every((ticket) => ticket.status === 'valid'));
+  assert.equal(db.read('ticket_inventory', 'current').sold, 2);
+});
