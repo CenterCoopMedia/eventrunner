@@ -436,7 +436,7 @@ export default function AdminAttendees() {
                                   busyLabel="Removing…"
                                   busy={removingBadges.includes(pendingKey)}
                                   disabled={removingBadges.includes(pendingKey)}
-                                  consequence="This custom badge disappears from the attendee’s profile."
+                                  consequence="This custom badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal."
                                   onConfirm={() => removeCustomBadge(row.id, badge)}
                                 />
                               </li>

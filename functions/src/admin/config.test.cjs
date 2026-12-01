@@ -1041,6 +1041,57 @@ test('a staff caller keeps the event settings and the badge catalogue', async ()
   assert.equal(res.statusCode, 200);
 });
 
+// ADR 0011 section 2: the custom badge list and its policy version are
+// operator policy. Staff edit the catalogue in the same document.
+test('a staff badge save cannot change the custom badge list or policy version', async () => {
+  const stored = { ...validBadges(), customBadgeBlockList: ['zzterm'], customBadgePolicyVersion: '1' };
+  for (const change of [
+    { customBadgeBlockList: ['zzterm', 'other'] },
+    { customBadgeBlockList: [] },
+    { customBadgePolicyVersion: '2' },
+  ]) {
+    const deps = tieredDeps({ 'config/badges': stored });
+    const res = makeRes();
+    await createUpdateBadgesHandler(deps)(
+      makeReq({ badges: { ...validBadges(), customBadgeBlockList: ['zzterm'], customBadgePolicyVersion: '1', ...change } },
+        { token: 'staff-token' }),
+      res,
+    );
+    assert.equal(res.statusCode, 403, JSON.stringify(change));
+    assert.match(res.body.error.message, /operator access required/);
+    assert.deepEqual(deps.db.docs.get('config/badges').customBadgeBlockList, ['zzterm']);
+  }
+});
+
+test('a staff catalogue save keeps the stored custom badge policy, sent or omitted', async () => {
+  const stored = { ...validBadges(), customBadgeBlockList: ['zzterm'], customBadgePolicyVersion: '1' };
+  for (const body of [
+    { ...validBadges(), customBadgeBlockList: ['zzterm'], customBadgePolicyVersion: '1' },
+    validBadges(),
+  ]) {
+    const deps = tieredDeps({ 'config/badges': stored });
+    const res = makeRes();
+    await createUpdateBadgesHandler(deps)(makeReq({ badges: body }, { token: 'staff-token' }), res);
+    assert.equal(res.statusCode, 200);
+    const written = deps.db.docs.get('config/badges');
+    assert.deepEqual(written.customBadgeBlockList, ['zzterm']);
+    assert.equal(written.customBadgePolicyVersion, '1');
+  }
+});
+
+test('an operator badge save may change the custom badge list and policy version', async () => {
+  const deps = tieredDeps({ 'config/badges': { ...validBadges(), customBadgeBlockList: ['zzterm'] } });
+  const res = makeRes();
+  await createUpdateBadgesHandler(deps)(
+    makeReq({ badges: { ...validBadges(), customBadgeBlockList: ['other'], customBadgePolicyVersion: '2' } },
+      { token: 'admin-token' }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(deps.db.docs.get('config/badges').customBadgeBlockList, ['other']);
+  assert.equal(deps.db.docs.get('config/badges').customBadgePolicyVersion, '2');
+});
+
 test('a staff event save that CHANGES sender is refused by name, and nothing is written', async () => {
   const deps = tieredDeps({ 'config/event': validEvent() });
   const res = makeRes();

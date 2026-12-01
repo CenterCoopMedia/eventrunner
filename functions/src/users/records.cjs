@@ -188,6 +188,11 @@ const PER_ACCOUNT_STORES = Object.freeze([
     stateField: 'state', activeState: 'active', key: 'socialPosts',
   },
   { phase: 'sweep', kind: 'owned', collection: 'social_reports', field: 'reporterUid', key: 'socialReports' },
+  // Custom badge removal decisions (ADR 0011 section 4): kept until the
+  // account is deleted, then deleted with it. A removal or reversal reads
+  // users/{uid} in its transaction, so none lands after the account goes.
+  { phase: 'sweep', kind: 'doc', collection: 'custom_badge_blocks', key: 'customBadgeBlocks' },
+  { phase: 'sweep', kind: 'owned', collection: 'custom_badge_decisions', field: 'uid', key: 'customBadgeDecisions' },
 ]);
 
 /** The id of a 'doc' store's document for the account. */

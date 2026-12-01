@@ -1069,6 +1069,14 @@ function validateBadgesConfig(badges) {
       });
     }
   }
+  // The policy version the block list belongs to (ADR 0011 section 2).
+  // Recorded on each staff removal decision.
+  if (badges.customBadgePolicyVersion !== undefined && badges.customBadgePolicyVersion !== null) {
+    const version = badges.customBadgePolicyVersion;
+    if (typeof version !== 'string' || !version.trim() || version.length > 64) {
+      errors.push('badges.customBadgePolicyVersion: must be a non-empty string of at most 64 characters');
+    }
+  }
   const categoryIds = new Set();
   const badgeIds = new Set();
   let maxSelectable = 0;

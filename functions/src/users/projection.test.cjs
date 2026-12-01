@@ -261,6 +261,35 @@ test('a features refresh removes stored custom badges when the flag is disabled'
   assert.equal(Object.hasOwn(db.docs.get('users_public/u1'), 'customBadges'), false);
 });
 
+test('a list change hides a retained label and re-enabling publishes only labels that pass (ADR 0011)', async () => {
+  const db = fakeDb({
+    'config/badges': BADGES_CONFIG,
+    'config/features': { customBadges: true },
+    'users/u1': userDoc({ customBadges: ['Reader', 'Old term'] }),
+  });
+  const refresh = createRefreshUserPublicBadges({ db });
+  await refresh();
+  assert.deepEqual(db.docs.get('users_public/u1').customBadges, ['Reader', 'Old term']);
+  db.docs.set('config/badges', { ...BADGES_CONFIG, customBadgeBlockList: ['old term'] });
+  await refresh();
+  assert.deepEqual(db.docs.get('users_public/u1').customBadges, ['Reader']);
+  // The label stays on the account, hidden.
+  assert.deepEqual(db.docs.get('users/u1').customBadges, ['Reader', 'Old term']);
+});
+
+test('a label with a removal decision does not publish, and the decisions stay private', async () => {
+  const { db, sync } = build({
+    'config/features': { customBadges: true },
+    'users/u1': userDoc({ customBadges: ['Reader', 'News Nerd'] }),
+    'custom_badge_blocks/u1': { uid: 'u1', labels: ['news nerd'] },
+  });
+  await sync({ uid: 'u1' });
+  const pub = db.docs.get('users_public/u1');
+  assert.deepEqual(pub.customBadges, ['Reader']);
+  assert.equal(JSON.stringify(pub).includes('news nerd'), false);
+  assert.ok(db.reads.includes('custom_badge_blocks/u1'));
+});
+
 test('pastAttendance never reaches users_public', async () => {
   // An organizer-owned field (issue 185, users/records.cjs): it is on the
   // export and the account document, and on no public projection.

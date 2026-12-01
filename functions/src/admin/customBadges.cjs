@@ -3,22 +3,47 @@
 const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
- * removeUserCustomBadge — an admin removes one free-text custom badge from
- * an attendee's account (issue #176).
+ * Free-text custom badges on the server (issue #176, ADR 0011).
  *
- * A custom badge is user-generated text on a public profile, so the removal
- * action is part of the feature: a word that slipped past the block list,
- * or one an operator simply decides against, comes off the account here,
- * and the act lands in admin_logs with the actor's identity on it. The
- * caller is admin-gated exactly like approveUser; the audit row is
- * best-effort, the same contract the approval actions run on.
+ *   saveOwnCustomBadges          an attendee saves their own list. The
+ *                                server decides; the form's check is advice.
+ *   removeUserCustomBadge        staff or an operator removes one label and
+ *                                records a removal decision for it.
+ *   reverseUserCustomBadgeRemoval an operator reverses a removal decision.
+ *
+ * Decision data (ADR 0011 section 4), private to the server and never in
+ * users_public:
+ *
+ *   custom_badge_blocks/{uid}    { uid, labels: string[], updatedAt } — the
+ *     folded labels this account may not save again. Every attendee save,
+ *     removal and reversal reads this document in its transaction, so the
+ *     three agree on the current state: a save that read the account before a
+ *     removal committed retries, sees the block, and is refused.
+ *   custom_badge_decisions/{id}  one row per decision: { uid, label (folded),
+ *     action: 'removed'|'reversed', reason, actorUid, at, policyVersion,
+ *     reportId }. A reversal adds a row; the earlier row stays.
+ *
+ * Both are deleted with the account (users/records.cjs PER_ACCOUNT_STORES).
  */
 
-const { requireAdmin } = require('../core/auth.cjs');
+const {
+  foldCustomBadgeLabel,
+  reviewCustomBadgeChange,
+  customBadgeProblemMessage,
+  MAX_CUSTOM_BADGES,
+} = require('shared/badges');
+const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 
 const USERS = 'users';
+const BLOCKS = 'custom_badge_blocks';
+const DECISIONS = 'custom_badge_decisions';
+const REASON_CODES = Object.freeze(['role-impersonation', 'listed-term', 'other']);
+/** A request longer than this is not a form submission. */
+const MAX_REQUESTED_ENTRIES = MAX_CUSTOM_BADGES * 4;
+const MAX_REQUESTED_LENGTH = 200;
+const MAX_REPORT_ID_LENGTH = 128;
 
 /** @param {unknown} value @returns {string|null} */
 function readUid(value) {
@@ -26,9 +51,9 @@ function readUid(value) {
 }
 
 /**
- * Read the badge the request names. Matched case-insensitively against the
- * stored list, because the attendee's capitalisation is not part of the
- * identification — "Admin", "admin" and "ADMIN" are one word to remove.
+ * Read the badge the request names. Matched by its folded form against the
+ * stored list, because the attendee's capitalisation and compatibility
+ * spelling are not part of the identification.
  *
  * @param {unknown} value
  * @returns {string|null}
@@ -37,31 +62,57 @@ function readBadge(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-/** Match labels using the same whitespace and case normalization as the shared validator. */
-function normalizedBadgeLabel(value) {
-  return typeof value === 'string'
-    ? value.trim().replace(/\s+/g, ' ').toLowerCase()
-    : null;
+/** @param {unknown} value @returns {string|null|undefined} undefined = invalid */
+function readReason(value) {
+  if (value === undefined || value === null || value === '') return 'other';
+  return REASON_CODES.includes(value) ? value : undefined;
+}
+
+/** @param {unknown} value @returns {string|null|undefined} undefined = invalid */
+function readReportId(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > MAX_REPORT_ID_LENGTH || value.includes('/')) return undefined;
+  return value;
+}
+
+function blockedLabels(snap) {
+  const labels = snap?.exists ? snap.data()?.labels : null;
+  return Array.isArray(labels) ? labels.filter((label) => typeof label === 'string') : [];
+}
+
+function policyVersionOf(snap) {
+  const version = snap?.exists ? snap.data()?.customBadgePolicyVersion : null;
+  return typeof version === 'string' && version ? version : null;
 }
 
 /**
- * Remove one custom badge from a user's account document.
+ * Remove one custom badge from a user's account document and record the
+ * removal decision, in one transaction.
  *
- * @param {{ db: object, uid: string, badge: string }} args
+ * @param {{ db: object, uid: string, badge: string, expectedVersion?: unknown,
+ *           actor?: { uid?: string }, reason?: string, reportId?: string|null,
+ *           now?: () => Date }} args
  * @returns {Promise<{ ok: boolean, status?: number, code?: string,
  *                     message?: string, removed?: string, customBadges?: string[] }>}
  */
-async function applyRemoveCustomBadge({ db, uid, badge, expectedVersion }) {
+async function applyRemoveCustomBadge({
+  db, uid, badge, expectedVersion, actor = {}, reason = 'other', reportId = null, now = () => new Date(),
+}) {
+  const ref = db.collection(USERS).doc(uid);
+  const blockRef = db.collection(BLOCKS).doc(uid);
+  const badgesRef = db.collection('config').doc('badges');
+  const rowRef = db.collection(DECISIONS).doc();
   return db.runTransaction(async (tx) => {
-    const ref = db.collection(USERS).doc(uid);
     const snap = await tx.get(ref);
+    const blockSnap = await tx.get(blockRef);
+    const badgesSnap = await tx.get(badgesRef);
     if (!snap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
     }
     const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
     requireConfirmation(expectedVersion, ref.path, stored);
-    const requestedLabel = normalizedBadgeLabel(badge);
-    const removed = stored.find((entry) => normalizedBadgeLabel(entry) === requestedLabel);
+    const key = foldCustomBadgeLabel(badge);
+    const removed = stored.find((entry) => foldCustomBadgeLabel(entry) === key);
     if (removed === undefined) {
       return {
         ok: false,
@@ -70,10 +121,200 @@ async function applyRemoveCustomBadge({ db, uid, badge, expectedVersion }) {
         message: 'That account carries no such custom badge.',
       };
     }
-    const next = stored.filter((entry) => normalizedBadgeLabel(entry) !== requestedLabel);
+    const next = stored.filter((entry) => foldCustomBadgeLabel(entry) !== key);
+    const at = now();
+    const labels = blockedLabels(blockSnap);
     tx.set(ref, { customBadges: next }, { merge: true });
+    tx.set(blockRef, { uid, labels: labels.includes(key) ? labels : [...labels, key], updatedAt: at });
+    tx.set(rowRef, {
+      uid,
+      label: key,
+      action: 'removed',
+      reason,
+      actorUid: actor.uid ?? null,
+      at,
+      policyVersion: policyVersionOf(badgesSnap),
+      reportId,
+    });
     return { ok: true, removed, customBadges: next };
   });
+}
+
+/**
+ * Reverse a removal decision: the attendee may save the label again. The
+ * account's stored list is not changed. In one transaction with the block
+ * document every save and removal reads.
+ *
+ * @param {{ db: object, uid: string, badge: string, actor?: { uid?: string },
+ *           reason?: string, reportId?: string|null, now?: () => Date }} args
+ */
+async function applyReverseCustomBadgeRemoval({
+  db, uid, badge, actor = {}, reason = 'other', reportId = null, now = () => new Date(),
+}) {
+  const ref = db.collection(USERS).doc(uid);
+  const blockRef = db.collection(BLOCKS).doc(uid);
+  const badgesRef = db.collection('config').doc('badges');
+  const rowRef = db.collection(DECISIONS).doc();
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const blockSnap = await tx.get(blockRef);
+    const badgesSnap = await tx.get(badgesRef);
+    if (!snap.exists) {
+      return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
+    }
+    const key = foldCustomBadgeLabel(badge);
+    const labels = blockedLabels(blockSnap);
+    if (!labels.includes(key)) {
+      return {
+        ok: false,
+        status: 404,
+        code: 'not-found',
+        message: 'That account has no current removal for this custom badge.',
+      };
+    }
+    const at = now();
+    tx.set(blockRef, { uid, labels: labels.filter((label) => label !== key), updatedAt: at });
+    tx.set(rowRef, {
+      uid,
+      label: key,
+      action: 'reversed',
+      reason,
+      actorUid: actor.uid ?? null,
+      at,
+      policyVersion: policyVersionOf(badgesSnap),
+      reportId,
+    });
+    return { ok: true, reversed: key };
+  });
+}
+
+class PolicyUnavailableError extends Error {}
+
+/**
+ * Save an attendee's own custom badge list against the CURRENT account,
+ * feature state, policy and removal decisions, all read in one transaction
+ * (ADR 0011 sections 3 to 5).
+ *
+ * A request that only removes or reorders stored labels is never refused,
+ * and needs no policy. Anything else needs the feature on and a readable
+ * policy; the added or changed labels must pass the matching rule and carry
+ * no removal decision.
+ *
+ * @param {{ db: object, uid: string, requested: string[], now?: () => Date,
+ *           readPolicy?: (tx: object) => Promise<{ features: object|null, badges: object|null }> }} args
+ * @returns {Promise<{ ok: true, customBadges: string[], changed: boolean } |
+ *                   { ok: false, status: number, code: string, message: string, index?: number }>}
+ */
+async function applySaveOwnCustomBadges({ db, uid, requested, now = () => new Date(), readPolicy }) {
+  const ref = db.collection(USERS).doc(uid);
+  const blockRef = db.collection(BLOCKS).doc(uid);
+  const featuresRef = db.collection('config').doc('features');
+  const badgesRef = db.collection('config').doc('badges');
+  const read = readPolicy ?? (async (tx) => {
+    const featuresSnap = await tx.get(featuresRef);
+    const badgesSnap = await tx.get(badgesRef);
+    return {
+      features: featuresSnap.exists ? featuresSnap.data() : null,
+      badges: badgesSnap.exists ? badgesSnap.data() : null,
+    };
+  });
+  try {
+    return await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const blockSnap = await tx.get(blockRef);
+      if (!snap.exists) {
+        return { ok: false, status: 404, code: 'not-found', message: 'Your account is not set up yet. Try again in a moment.' };
+      }
+      const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
+      const removal = reviewCustomBadgeChange({ stored, requested });
+      let review = removal;
+      if (!removal.removalOnly) {
+        let policy;
+        try {
+          policy = await read(tx);
+        } catch (err) {
+          throw new PolicyUnavailableError('custom badge policy unavailable', { cause: err });
+        }
+        if (policy.features?.customBadges !== true) {
+          return {
+            ok: false,
+            status: 409,
+            code: 'custom-badges-off',
+            message: 'Custom badges are turned off for this event. You can remove saved badges, but not add or change them.',
+          };
+        }
+        review = reviewCustomBadgeChange({
+          stored,
+          requested,
+          blockList: policy.badges?.customBadgeBlockList,
+          removed: blockedLabels(blockSnap),
+        });
+      }
+      if (!review.ok) {
+        return {
+          ok: false,
+          status: 400,
+          code: `custom-badge-${review.reason}`,
+          message: customBadgeProblemMessage(review.reason, review.index),
+          index: review.index,
+        };
+      }
+      const changed = JSON.stringify(review.customBadges) !== JSON.stringify(stored);
+      if (changed) tx.set(ref, { customBadges: review.customBadges, updatedAt: now() }, { merge: true });
+      return { ok: true, customBadges: review.customBadges, changed };
+    });
+  } catch (err) {
+    if (err instanceof PolicyUnavailableError) {
+      return {
+        ok: false,
+        status: 503,
+        code: 'policy-unavailable',
+        message: 'Your custom badges could not be checked right now. Try saving again later.',
+      };
+    }
+    throw err;
+  }
+}
+
+/** Read and bound the requested list. Null when the body is not a list of short strings. */
+function readRequested(value) {
+  if (!Array.isArray(value) || value.length > MAX_REQUESTED_ENTRIES) return null;
+  if (!value.every((entry) => typeof entry === 'string' && entry.length <= MAX_REQUESTED_LENGTH)) return null;
+  return value.filter((entry) => entry.trim().length > 0);
+}
+
+/**
+ * @param {{ db: object, auth: object, now?: () => Date, log?: object }} deps
+ */
+function createSaveOwnCustomBadgesHandler({ db, auth, now = () => new Date(), log = console }) {
+  return async function handler(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const decoded = await verifyAuthToken({ auth }, req);
+    if (!decoded?.uid) return sendError(res, 401, 'unauthorized', 'Sign in to save your custom badges.');
+    // The caller's own account is the only target. A body that names
+    // another account is refused rather than silently redirected.
+    if (req.body?.uid !== undefined && req.body.uid !== decoded.uid) {
+      return sendError(res, 403, 'forbidden', 'You can change only your own custom badges.');
+    }
+    const requested = readRequested(req.body?.customBadges);
+    if (!requested) {
+      return badRequest(res, `customBadges must be a list of at most ${MAX_CUSTOM_BADGES} badges.`);
+    }
+
+    let result;
+    try {
+      result = await applySaveOwnCustomBadges({ db, uid: decoded.uid, requested, now });
+    } catch (err) {
+      log.error('saveOwnCustomBadges failed', err);
+      return internal(res, 'Your custom badges could not be saved. Try again.');
+    }
+    if (!result.ok) {
+      const error = { code: result.code, message: result.message };
+      if (Number.isInteger(result.index)) error.index = result.index;
+      return res.status(result.status).json({ error });
+    }
+    res.status(200).json({ ok: true, customBadges: result.customBadges });
+  };
 }
 
 /**
@@ -91,10 +332,16 @@ function createRemoveUserCustomBadgeHandler({ db, auth, getConfig, now = () => n
     if (!uid) return badRequest(res, 'uid is required.');
     const badge = readBadge(req.body?.badge);
     if (!badge) return badRequest(res, 'badge is required.');
+    const reason = readReason(req.body?.reason);
+    if (!reason) return badRequest(res, `reason must be one of ${REASON_CODES.join(', ')}.`);
+    const reportId = readReportId(req.body?.reportId);
+    if (reportId === undefined) return badRequest(res, 'reportId must be a report id.');
 
     let result;
     try {
-      result = await applyRemoveCustomBadge({ db, uid, badge, expectedVersion: req.body?.expectedVersion });
+      result = await applyRemoveCustomBadge({
+        db, uid, badge, expectedVersion: req.body?.expectedVersion, actor: verdict, reason, reportId, now,
+      });
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error('removeUserCustomBadge failed', err);
@@ -119,7 +366,56 @@ function createRemoveUserCustomBadgeHandler({ db, auth, getConfig, now = () => n
   };
 }
 
-/** Deployable export: removeUserCustomBadge. */
+/**
+ * Operators reverse a removal (ADR 0011 section 4); staff are refused, so
+ * the staff member who removed a label cannot undo another's removal.
+ *
+ * @param {{ db: object, auth: object, getConfig: () => Promise<object>,
+ *           now?: () => Date, log?: object }} deps
+ */
+function createReverseUserCustomBadgeRemovalHandler({ db, auth, getConfig, now = () => new Date(), log = console }) {
+  return async function handler(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'operator' });
+    if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
+
+    const uid = readUid(req.body?.uid);
+    if (!uid) return badRequest(res, 'uid is required.');
+    const badge = readBadge(req.body?.badge);
+    if (!badge) return badRequest(res, 'badge is required.');
+    const reason = readReason(req.body?.reason);
+    if (!reason) return badRequest(res, `reason must be one of ${REASON_CODES.join(', ')}.`);
+    const reportId = readReportId(req.body?.reportId);
+    if (reportId === undefined) return badRequest(res, 'reportId must be a report id.');
+
+    let result;
+    try {
+      result = await applyReverseCustomBadgeRemoval({ db, uid, badge, actor: verdict, reason, reportId, now });
+    } catch (err) {
+      log.error('reverseUserCustomBadgeRemoval failed', err);
+      return internal(res, 'The removal could not be reversed. Keep this page open and contact support for help.');
+    }
+    if (!result.ok) {
+      return result.status === 404
+        ? notFound(res, result.message)
+        : sendError(res, result.status, result.code, result.message);
+    }
+
+    await logAdminAction({
+      db,
+      action: 'reverseUserCustomBadgeRemoval',
+      docPath: `${USERS}/${uid}`,
+      actor: verdict,
+      now,
+      log,
+    });
+
+    res.status(200).json({ ok: true, uid, reversed: result.reversed });
+  };
+}
+
+/** Deployable exports: saveOwnCustomBadges, removeUserCustomBadge, reverseUserCustomBadgeRemoval. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
@@ -142,16 +438,29 @@ function buildHandlers() {
   };
 
   return {
+    saveOwnCustomBadges: onRequest({ region }, withCors(async (req, res) => {
+      const { getDb } = require('../core/firestore.cjs');
+      const { getAuth } = require('firebase-admin/auth');
+      await createSaveOwnCustomBadgesHandler({ db: getDb(), auth: getAuth() })(req, res);
+    })),
     removeUserCustomBadge: onRequest({ region }, withCors(async (req, res) => {
       await createRemoveUserCustomBadgeHandler(buildAdminDeps())(req, res);
+    })),
+    reverseUserCustomBadgeRemoval: onRequest({ region }, withCors(async (req, res) => {
+      await createReverseUserCustomBadgeRemovalHandler(buildAdminDeps())(req, res);
     })),
   };
 }
 
 module.exports = {
   applyRemoveCustomBadge,
+  applyReverseCustomBadgeRemoval,
+  applySaveOwnCustomBadges,
   createRemoveUserCustomBadgeHandler,
+  createReverseUserCustomBadgeRemovalHandler,
+  createSaveOwnCustomBadgesHandler,
   get handlers() {
     return buildHandlers();
   },
+  internals: { USERS, BLOCKS, DECISIONS, REASON_CODES },
 };

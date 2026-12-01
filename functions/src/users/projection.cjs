@@ -45,6 +45,8 @@ const USERS = 'users';
 const USERS_PUBLIC = 'users_public';
 const BADGES_CONFIG = 'badges';
 const FEATURES_CONFIG = 'features';
+/** Private removal decisions (ADR 0011, admin/customBadges.cjs). */
+const CUSTOM_BADGE_BLOCKS = 'custom_badge_blocks';
 const REFRESH_CONCURRENCY = 25;
 
 /**
@@ -156,6 +158,18 @@ function createSyncUserPublic({
         log.error('syncUserPublic: config unavailable; projecting no badges, no custom badges', err);
       }
       const [userSnap, publicSnap] = await Promise.all([tx.get(userRef), tx.get(publicRef)]);
+      // The account's removal decisions, read in the same transaction so a
+      // removed label cannot publish. Unreadable decisions publish no
+      // custom badges (ADR 0011 section 5).
+      let removedCustomBadges = null;
+      try {
+        const blocksSnap = await tx.get(db.collection(CUSTOM_BADGE_BLOCKS).doc(uid));
+        const labels = blocksSnap.exists ? blocksSnap.data()?.labels : null;
+        removedCustomBadges = Array.isArray(labels) ? labels.filter((label) => typeof label === 'string') : [];
+      } catch (err) {
+        if (!failClosedOnConfigError) throw err;
+        log.error('syncUserPublic: custom badge decisions unavailable; projecting no custom badges', err);
+      }
 
       // The account is gone: its public projection must go with it. A
       // delete of an already-absent doc is a no-op in Firestore, so this
@@ -168,7 +182,7 @@ function createSyncUserPublic({
       }
 
       const previousPhoto = publicSnap.exists ? publicSnap.data()?.photoPath : null;
-      const payload = buildPublicProfile(userSnap.data(), badgesConfig, featuresConfig, uid);
+      const payload = buildPublicProfile(userSnap.data(), badgesConfig, featuresConfig, uid, { removedCustomBadges });
       if (!hasAttendeeAccess(userSnap.data())) payload.profileVisibility = 'private';
       if (publicSnap.exists && sameProjection(stripStamps(publicSnap.data()), payload)) {
         return { action: 'unchanged' };

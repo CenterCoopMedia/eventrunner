@@ -81,6 +81,10 @@ const ADMIN_READABLE = [
   // flags off. The feed's own block below covers attendee reads.
   { path: "social_posts/sp-tier", tier: "admin" },
   { path: "social_reports/sr-tier", tier: "admin" },
+  // Custom badge removal decisions (ADR 0011 section 4): private to staff
+  // and operators. The attendee the decision is about cannot read it.
+  { path: "custom_badge_blocks/attendee-1", tier: "admin" },
+  { path: "custom_badge_decisions/cbd-tier", tier: "admin" },
 ];
 
 /**
@@ -251,6 +255,17 @@ beforeAll(async () => {
       parentPostId: null,
     });
     await setDoc(doc(db, "social_reports/sr-tier"), { postId: "sp-tier", reporterUid: "attendee-1", createdAt: new Date() });
+    await setDoc(doc(db, "custom_badge_blocks/attendee-1"), { uid: "attendee-1", labels: ["news nerd"], updatedAt: new Date() });
+    await setDoc(doc(db, "custom_badge_decisions/cbd-tier"), {
+      uid: "attendee-1",
+      label: "news nerd",
+      action: "removed",
+      reason: "other",
+      actorUid: "staff-1",
+      at: new Date(),
+      policyVersion: null,
+      reportId: null,
+    });
     await setDoc(doc(db, "session_pitch_settings/notices"), {
       receiptMode: "automatic",
       templates: {},
@@ -2157,49 +2172,92 @@ async function setCustomBadgesFeature(enabled) {
   });
 }
 
-// Free-text custom badges (issue #176): the field exists only when the
-// operator turned the flag on, and the rules pin its shape — a list, at
-// most three entries, no duplicates. The word list lives where the config
-// is readable: the profile form checks it as the reader types, and the
-// users_public projection re-validates before anything is published.
+// Free-text custom badges (issue #176, ADR 0011). Additions and changes go
+// through the saveOwnCustomBadges function, which reads the current policy
+// and the account's removal decisions; functions/src/admin/customBadges.test.cjs
+// covers that path. The rules close every direct write that adds or changes
+// a label, and keep removal and clearing open whatever the feature state.
 describe("custom badges", () => {
   const update = (uid, patch) => updateDoc(doc(attendee(uid), `users/${uid}`), patch);
+  /** Store a list on the account the way the server function would. */
+  const storeCustomBadges = (uid, customBadges) =>
+    testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), `users/${uid}`), { customBadges });
+    });
 
-  it("refuses a customBadges write while the feature flag is off", async () => {
-    await setCustomBadgesFeature(false);
-    await assertFails(update("approved-1", { customBadges: ["First Timers"] }));
+  it("refuses a direct write that adds a label, with the feature on or off", async () => {
+    await storeCustomBadges("approved-1", []);
+    for (const enabled of [true, false]) {
+      await setCustomBadgesFeature(enabled);
+      await assertFails(update("approved-1", { customBadges: ["First Timers"] }));
+    }
   });
 
-  it("refuses a customBadges write while the features document is missing entirely", async () => {
+  it("refuses a direct write that adds a label while the features document is missing", async () => {
+    await storeCustomBadges("approved-1", []);
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc("config/features").delete();
     });
     await assertFails(update("approved-1", { customBadges: ["First Timers"] }));
   });
 
-  it("allows a shape-legal customBadges write with the flag on", async () => {
+  it("refuses a direct write that changes or respells a stored label", async () => {
     await setCustomBadgesFeature(true);
-    await assertSucceeds(
-      update("approved-1", { customBadges: ["First Timers", "Scholarship"] }),
-    );
+    await storeCustomBadges("approved-1", ["Reader", "Writer"]);
+    await assertFails(update("approved-1", { customBadges: ["Reader", "Admin"] }));
+    await assertFails(update("approved-1", { customBadges: ["reader", "Writer"] }));
+    await assertFails(update("approved-1", { customBadges: ["Reader", "Reader"] }));
+    await assertFails(update("approved-1", { customBadges: "Reader" }));
+  });
+
+  it("refuses a stale direct write that would restore a label staff removed", async () => {
+    await setCustomBadgesFeature(true);
+    await storeCustomBadges("approved-1", ["Reader", "News Nerd"]);
+    // Staff removal runs on the server and leaves only Reader stored.
+    await storeCustomBadges("approved-1", ["Reader"]);
+    await assertFails(update("approved-1", { customBadges: ["News Nerd"] }));
+    await assertFails(update("approved-1", { customBadges: ["Reader", "News Nerd"] }));
+  });
+
+  it("allows removing, reordering and clearing stored labels with the feature on or off", async () => {
+    for (const enabled of [true, false]) {
+      await setCustomBadgesFeature(enabled);
+      await storeCustomBadges("approved-1", ["Reader", "Writer", "Editor"]);
+      await assertSucceeds(update("approved-1", { customBadges: ["Editor", "Reader"] }));
+      await assertSucceeds(update("approved-1", { customBadges: ["Reader"] }));
+      await assertSucceeds(update("approved-1", { customBadges: [] }));
+      await storeCustomBadges("approved-1", ["Reader"]);
+      await assertSucceeds(update("approved-1", { customBadges: null }));
+    }
+  });
+
+  it("allows clearing while the features document is missing", async () => {
+    await storeCustomBadges("approved-1", ["Reader"]);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("config/features").delete();
+    });
     await assertSucceeds(update("approved-1", { customBadges: [] }));
   });
 
-  it("refuses more than three entries and rejects duplicates", async () => {
-    await setCustomBadgesFeature(true);
-    await assertFails(
-      update("approved-1", { customBadges: ["one", "two", "three", "four"] }),
-    );
-    await assertFails(update("approved-1", { customBadges: ["same", "same"] }));
+  it("keeps unrelated profile fields editable whatever the stored labels hold", async () => {
+    await setCustomBadgesFeature(false);
+    // A retained label that the current policy would refuse.
+    await storeCustomBadges("approved-1", ["Admin"]);
+    await assertSucceeds(update("approved-1", { bio: "An updated profile.", displayName: "Approved One" }));
+    await assertSucceeds(update("approved-1", { bio: "Again.", customBadges: [] }));
+    await storeCustomBadges("approved-1", ["Reader"]);
+    await assertFails(update("approved-1", { bio: "With an addition.", customBadges: ["Reader", "Writer"] }));
   });
 
-  it("keeps other profile fields editable after custom badges are disabled", async () => {
-    await setCustomBadgesFeature(true);
-    await assertSucceeds(update("approved-1", { customBadges: ["Reader"] }));
-    await setCustomBadgesFeature(false);
-    await assertSucceeds(update("approved-1", { bio: "An updated profile." }));
-    await assertFails(update("approved-1", { customBadges: ["Writer"] }));
-    await assertSucceeds(update("approved-1", { customBadges: null }));
+  it("refuses a write to another account's custom badges", async () => {
+    await storeCustomBadges("approved-1", ["Reader"]);
+    await assertFails(updateDoc(doc(attendee("pending-1"), "users/approved-1"), { customBadges: [] }));
+  });
+
+  it("refuses every client write to the removal decisions, the attendee's own included", async () => {
+    await assertFails(setDoc(doc(nonAdmin(), "custom_badge_blocks/attendee-1"), { labels: [] }));
+    await assertFails(setDoc(doc(nonAdmin(), "custom_badge_decisions/mine"), { uid: "attendee-1" }));
+    await assertFails(getDoc(doc(nonAdmin(), "custom_badge_blocks/attendee-1")));
   });
 });
 
