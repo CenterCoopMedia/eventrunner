@@ -49,8 +49,8 @@ const FIXED_WRITES_PER_CHUNK = 3;
 const DOCS_PER_CHUNK = Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / WRITES_PER_DOC);
 // Firestore's own cap. A page commits with the holds of the sections it
 // switches off (sectionVisibility.cjs), so pages publish one at a time and
-// the rest of the batch is room for those holds: 494 blocks, more than
-// a page's sections can hold at the maxBlocks cap (pages.cjs) in practice.
+// the rest of the batch is room for those holds: 494 blocks. A page change
+// that needs more fails before any write (issue #1497).
 const FIRESTORE_WRITES_PER_BATCH = 500;
 const PAGE_DOCS_PER_CHUNK = 1;
 
