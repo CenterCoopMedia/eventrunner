@@ -26,7 +26,7 @@ const { draftCollectionFor } = require('./blockTypes.cjs');
 const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
-const { liveSections, ownVisible, liveOffSections } = require('./sectionVisibility.cjs');
+const { liveSections, ownVisible, liveSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -298,18 +298,18 @@ async function maxHistoryRevision({ db, tx, docPath }) {
 }
 
 /**
- * The live document and history row for one publish. `offSections` (ids of
- * the switched-off page sections, sectionVisibility.cjs) holds a cmsContent
- * block in one of them: live `visible: false`, its own choice in
- * `blockVisible`. A page's off sections go live without their words. The
- * history row keeps the draft as the editor wrote it.
+ * The live document and history row for one publish. `held` (a cmsContent
+ * block in a switched-off page section, sectionVisibility.cjs) stores it
+ * with live `visible: false` and its own choice in `blockVisible`. A page's
+ * off sections go live without their words. The history row keeps the
+ * draft as the editor wrote it.
  */
-function publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, offSections = null }) {
+function publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, held: holdBlock = false }) {
   const fields = sanitizeRichTextVariants(contentFieldsOf(draft));
   const errors = collectionVariantErrors(fields, collection);
   if (errors.length) throw new Error(`Invalid translated content: ${errors.join('; ')}`);
   const visible = isVisible(draft);
-  const held = collection === 'cmsContent' && Boolean(offSections?.has(fields.section));
+  const held = collection === 'cmsContent' && holdBlock;
   const liveFields = collection === 'cmsPages' && Array.isArray(fields.sections)
     ? { ...fields, sections: liveSections(fields.sections) }
     : fields;
@@ -399,7 +399,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
-  const offSections = collection === 'cmsContent' ? await liveOffSections(db) : null;
+  const sectionStates = collection === 'cmsContent' ? await liveSectionStates(db) : null;
 
   const queueSnap = queueRef ? await queueRef.get() : null;
   const progress = queueSnap?.data()?.progress?.[collection];
@@ -461,7 +461,8 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           ? live.revision
           : historyRevisions.get(docId);
         const revision = baseRevision + 1;
-        const publication = publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, offSections });
+        const held = sectionStates ? holdsBlock(sectionStates, draft.section, live) : false;
+        const publication = publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, held });
 
         batch.set(liveRefs[j], publication.live);
         batch.update(

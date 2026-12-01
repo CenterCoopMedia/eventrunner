@@ -90,3 +90,29 @@ test('an off section stays editable in the admin and is left out of every public
   assert.deepEqual(await publicContent(db), ['intro__body', 'keynote__body', 'keynote__extra']);
   assert.equal(db.read('cmsPages', 'info').sections[1].label, 'Keynote reveal');
 });
+
+test('removing an off section keeps its blocks off; a section another page shows stays on', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  const other = { ...page(true), id: 'more', label: 'More', path: '/more', order: 2, sections: [page(true).sections[0]] };
+  await save(db, 'cmsPages', 'info', page(true));
+  await save(db, 'cmsPages', 'more', other);
+  await save(db, 'cmsContent', 'intro__body', { section: 'intro', field: 'body', blockType: 'text', value: 'Hello' });
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+  await publish(db, 'cmsPages', ['info', 'more']);
+  await publish(db, 'cmsContent', ['intro__body', 'keynote__body']);
+
+  // Both sections off on Info. Intro is still shown on More, so its block stays.
+  const off = page(false);
+  off.sections[0] = { ...off.sections[0], visible: false };
+  await save(db, 'cmsPages', 'info', off);
+  await publish(db, 'cmsPages', ['info']);
+  assert.deepEqual(await publicContent(db), ['intro__body']);
+
+  // The off section is removed, not switched on: its block was never made ready.
+  await save(db, 'cmsPages', 'info', { ...off, sections: [off.sections[0]] });
+  await publish(db, 'cmsPages', ['info']);
+  assert.deepEqual(await publicContent(db), ['intro__body']);
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Edited' });
+  await publish(db, 'cmsContent', ['keynote__body']);
+  assert.deepEqual(await publicContent(db), ['intro__body']);
+});

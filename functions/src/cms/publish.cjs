@@ -304,17 +304,24 @@ function createCmsPublishHandler({
 
     const results = {};
     try {
-      // Pages go first, so a block published with them already sees a
-      // section they switch off (sectionVisibility.cjs).
+      // Pages go first, and their sections' blocks follow them at once
+      // (sectionVisibility.cjs), so a block published with them already
+      // sees a section they switch off.
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
+        if (collection === 'cmsPages') await syncSectionContent({ db });
       }
-      // Inside the try: a failed sync fails the publish, and its resume
-      // runs the sync again.
-      if (request.cmsPages || request.cmsContent) await syncSectionContent({ db });
     } catch (err) {
       log.error('cmsPublish failed part-way', err);
+      // Pages that did go live still keep their off sections' blocks off.
+      if (request.cmsPages) {
+        try {
+          await syncSectionContent({ db });
+        } catch (syncErr) {
+          log.error('cmsPublish could not sync switched-off sections', syncErr);
+        }
+      }
       try {
         await queueRef.set(
           { status: 'failed', error: String(err?.message || err), updatedAt: new Date(now()) },

@@ -154,15 +154,28 @@ function isSectionShown(section) {
   return section?.visible !== false;
 }
 
-/** Ids of the switched-off sections across a list of page documents. */
-function offSectionIds(pages) {
-  const ids = new Set();
+/**
+ * Section ids by state across a list of page documents. Blocks are keyed by
+ * section id, and two pages can name the same section, so a section's
+ * blocks are off only where no page shows that section.
+ *
+ * @returns {{ off: Set<string>, shown: Set<string> }}
+ */
+function sectionStates(pages) {
+  const off = new Set();
+  const shown = new Set();
   for (const page of pages ?? []) {
     for (const section of Array.isArray(page?.sections) ? page.sections : []) {
-      if (section?.id && !isSectionShown(section)) ids.add(section.id);
+      if (section?.id) (isSectionShown(section) ? shown : off).add(section.id);
     }
   }
-  return ids;
+  for (const id of shown) off.delete(id);
+  return { off, shown };
+}
+
+/** Ids of the sections whose blocks are off the site: off on a page, shown on none. */
+function offSectionIds(pages) {
+  return sectionStates(pages).off;
 }
 
 /** Revision of the stored content an editor opens, preferring the draft. */
@@ -186,4 +199,5 @@ module.exports = {
   pageEditRevision,
   isSectionShown,
   offSectionIds,
+  sectionStates,
 };

@@ -182,6 +182,18 @@ test('--page narrows the export to the named pages', async () => {
   assert.ok(template.content.every((c) => template.pages[0].sections.some((s) => s.id === c.section)));
 });
 
+test('a page with a switched-off section exports with the section whole', async () => {
+  const db = await pastEvent();
+  const { liveSections } = require('../functions/src/cms/sectionVisibility.cjs');
+  const page = db.read('cmsPages', 'faq');
+  const sections = page.sections.map((section, index) => (index === 0 ? { ...section, visible: false } : section));
+  await db.collection('cmsPages_drafts').doc('faq').set({ ...page, sections, status: 'clean' });
+  await db.collection('cmsPages').doc('faq').set({ ...page, sections: liveSections(sections) });
+  const { template, value, output } = await exportFrom(db, { page: ['faq'] });
+  assert.equal(value, 0, output);
+  assert.deepEqual(template.pages[0].sections[0], sections[0]);
+});
+
 test('a template carries navigation links and their order alongside pages', async () => {
   const db = await pastEvent();
   const links = [

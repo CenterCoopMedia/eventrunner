@@ -19,12 +19,16 @@
  *     Drafts are never changed: the draft `visible` stays the block's own.
  *
  * The switch is a page edit, so it takes effect when the page publishes:
- * `syncSectionContent` runs after every publish and brings each live block
- * in line with the live pages. A block published while its section is
+ * `syncSectionContent` runs after the pages publish and brings each live
+ * block in line with the live pages. A block published while its section is
  * already off is held at once (`publicationOf` in store.cjs).
+ *
+ * A held block is released only into a section a live page shows. A block
+ * whose off section was removed, or whose page was deleted, stays held: it
+ * was never made ready, and nothing switched it on.
  */
 
-const { isSectionShown, offSectionIds } = require('shared/page');
+const { isSectionShown, sectionStates } = require('shared/page');
 
 const PAGES = 'cmsPages';
 const CONTENT = 'cmsContent';
@@ -52,20 +56,30 @@ function ownVisible(doc) {
   return typeof doc?.blockVisible === 'boolean' ? doc.blockVisible : doc?.visible === true;
 }
 
-/** Ids of the sections switched off on the live pages. */
-async function liveOffSections(db) {
+/** Section states of the live pages (shared/page sectionStates). */
+async function liveSectionStates(db) {
   const snap = await db.collection(PAGES).get();
-  return offSectionIds(snap.docs.map((doc) => doc.data()));
+  return sectionStates(snap.docs.map((doc) => doc.data()));
 }
 
-/** The live-block changes that bring cmsContent in line with `off`. */
-async function plannedChanges(db, off) {
+/**
+ * Whether a live block in `section` is held. `live` is its current live
+ * document, if any: a held block stays held until a live page shows its
+ * section.
+ */
+function holdsBlock(states, section, live = null) {
+  if (states.off.has(section)) return true;
+  return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
+}
+
+/** The live-block changes that bring cmsContent in line with `states`. */
+async function plannedChanges(db, { off, shown }) {
   const changes = [];
-  // Held blocks whose section is on again: restore their own choice.
+  // Held blocks whose section a live page shows again: restore their own choice.
   const hidden = await db.collection(CONTENT).where('visible', '==', false).get();
   for (const doc of hidden.docs) {
     const data = doc.data();
-    if (typeof data.blockVisible !== 'boolean' || off.has(data.section)) continue;
+    if (typeof data.blockVisible !== 'boolean' || !shown.has(data.section)) continue;
     changes.push({ doc, fields: { visible: data.blockVisible, blockVisible: null } });
   }
   // Shown blocks in an off section: hold them.
@@ -89,7 +103,7 @@ async function plannedChanges(db, off) {
  */
 async function syncSectionContent({ db }) {
   for (let attempt = 1; ; attempt += 1) {
-    const changes = await plannedChanges(db, await liveOffSections(db));
+    const changes = await plannedChanges(db, await liveSectionStates(db));
     try {
       for (let i = 0; i < changes.length; i += WRITES_PER_BATCH) {
         const batch = db.batch();
@@ -107,4 +121,21 @@ async function syncSectionContent({ db }) {
   }
 }
 
-module.exports = { liveSections, ownVisible, liveOffSections, syncSectionContent };
+/**
+ * A live page with its off sections' words taken back from the draft, for a
+ * reader that needs the whole page, such as the event-template export. An
+ * off section the draft no longer has stays as the live page holds it.
+ */
+function withOffSectionText(livePage, draftPage) {
+  if (!Array.isArray(livePage?.sections)) return livePage;
+  const drafted = new Map((Array.isArray(draftPage?.sections) ? draftPage.sections : [])
+    .filter((section) => section?.id).map((section) => [section.id, section]));
+  return {
+    ...livePage,
+    sections: livePage.sections.map((section) => (
+      isSectionShown(section) || !drafted.has(section?.id) ? section : { ...drafted.get(section.id), visible: false }
+    )),
+  };
+}
+
+module.exports = { liveSections, ownVisible, liveSectionStates, holdsBlock, syncSectionContent, withOffSectionText };
