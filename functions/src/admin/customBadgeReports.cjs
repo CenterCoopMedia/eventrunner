@@ -140,12 +140,19 @@ async function storeCustomBadgeReport({ db, reporterUid, target, now = Date.now 
     if ((featuresSnap.exists ? featuresSnap.data() : null)?.customBadges !== true) return { outcome: 'closed' };
     if (!accountSnap.exists) return { outcome: 'no-account' };
     const nowMs = typeof now === 'function' ? Number(now()) : Date.now();
-    const window = rateLimitWindow(limitSnap.exists ? limitSnap.data()?.requests : null, nowMs);
+    const limitData = limitSnap.exists ? limitSnap.data() : null;
+    // A retry of a report already accepted in this window (its answer was lost) is answered the same way and
+    // spends no slot. The key is the report id, the same whether or not a report was stored, so a replay says
+    // nothing about the target either.
+    const recentKeys = (Array.isArray(limitData?.keys) ? limitData.keys : [])
+      .filter((entry) => typeof entry?.k === 'string' && typeof entry?.t === 'number' && nowMs - entry.t < RATE_LIMIT_WINDOW_MS);
+    if (recentKeys.some((entry) => entry.k === reportRef.id)) return { outcome: 'accepted', stored: false };
+    const window = rateLimitWindow(limitData?.requests, nowMs);
     if (window.limited) return { outcome: 'limited', retryAfterMs: window.retryAfterMs };
     const at = new Date(nowMs);
     // Every accepted request spends a slot, stored or not, so the limit
     // says nothing about the target.
-    tx.set(limitRef, { requests: [...window.requests, nowMs], updatedAt: at });
+    tx.set(limitRef, { requests: [...window.requests, nowMs], keys: [...recentKeys, { k: reportRef.id, t: nowMs }], updatedAt: at });
     const label = target.uid === reporterUid ? null : shownLabel(publicSnap, target.labelKey);
     if (!label || reportSnap.exists) return { outcome: 'accepted', stored: false };
     tx.create(reportRef, {

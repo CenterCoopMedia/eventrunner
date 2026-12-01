@@ -221,6 +221,26 @@ test('the per-reporter rate limit answers 429 with Retry-After and frees up afte
   assert.equal(reports(db).length, 1);
 });
 
+test('a retry of a report accepted in this window spends no slot, stored or not', async () => {
+  const db = seeded();
+  // the tenth request stores a report and its answer is lost; the client's retry must still get 202
+  for (let i = 0; i < internals.RATE_LIMIT_MAX - 1; i += 1) {
+    clock = T0.getTime() + i;
+    assert.equal((await send(report(db), 'bo', { uid: 'uid-nobody', badge: `Label ${i}` })).statusCode, 202);
+  }
+  clock = T0.getTime() + 100;
+  assert.equal((await send(report(db), 'bo', { uid: 'uid-ada', badge: 'Reader' })).statusCode, 202);
+  assert.equal(reports(db).length, 1);
+  clock = T0.getTime() + 200;
+  assert.equal((await send(report(db), 'bo', { uid: 'uid-ada', badge: 'Reader' })).statusCode, 202);
+  // a no-op target's retry is answered the same way
+  assert.equal((await send(report(db), 'bo', { uid: 'uid-nobody', badge: 'Label 0' })).statusCode, 202);
+  assert.equal(db.read(internals.RATE_LIMITS, 'uid-bo').requests.length, internals.RATE_LIMIT_MAX);
+  assert.equal(reports(db).length, 1);
+  // a new report is still limited
+  assert.equal((await send(report(db), 'bo', { uid: 'uid-ada', badge: 'News Nerd' })).statusCode, 429);
+});
+
 test('a demo site refuses the write', async () => {
   const db = seeded();
   await db.collection('config').doc('event').set({ historicalDemo: true });
