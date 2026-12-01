@@ -60,10 +60,15 @@
 
 /* A picture banner's picture width (#1509). The copy column is the rest
    (index.css --hero-copy-column), and never narrower than its minimum.
-   Without a class the banner keeps the site style's width. */
+   Without a class the banner keeps the site style's width. The site
+   style keeps the copy at half the banner or more, so Large lowers that
+   minimum to the 22rem text floor to make its picture wider than half. */
 .banner-block--size-small { --hero-art-width: 35%; }
 .banner-block--size-medium { --hero-art-width: 50%; }
-.banner-block--size-large { --hero-art-width: 65%; }
+.banner-block--size-large {
+  --hero-art-width: 65%;
+  --hero-copy-min-inline-size: min(22rem, 100%);
+}
 
 /* The picture before the text (#1509). Wide screens only: on a phone the
    picture always stacks above the text. The shaded edge is mirrored so it
