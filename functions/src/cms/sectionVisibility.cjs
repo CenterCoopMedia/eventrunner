@@ -103,6 +103,12 @@ async function plannedChanges(db, { off, shown }) {
  * delays a release; it cannot leave an off section's blocks on the site
  * from a page publish.
  *
+ * Known gap, deferred to issue #1497 under the coordinator's review ruling
+ * of Dec. 1, 2026: a release is bound to its block, not to the page that
+ * allowed it, so two overlapping publishes that switch the same section on
+ * and then off can release a block after the second one holds the section.
+ * The next publish holds it again.
+ *
  * @param {{ db: FirebaseFirestore.Firestore }} args
  * @returns {Promise<{ held: number, released: number }>}
  */

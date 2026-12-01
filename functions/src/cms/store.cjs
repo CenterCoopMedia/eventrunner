@@ -44,9 +44,16 @@ const WRITES_PER_DOC = 3; // live set + draft update + version-history append
 // The queue progress row and pending-count row may both ride in the batch.
 const FIXED_WRITES_PER_CHUNK = 2;
 const DOCS_PER_CHUNK = Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / WRITES_PER_DOC);
-// Firestore's own cap. A page chunk may use the room above
-// MAX_WRITES_PER_BATCH for the holds of the sections it switches off.
+// Firestore's own cap. A page chunk commits the holds of the sections it
+// switches off with its pages (sectionVisibility.cjs), so pages go in small
+// chunks that leave most of the batch for those holds.
 const FIRESTORE_WRITES_PER_BATCH = 500;
+const PAGE_DOCS_PER_CHUNK = 10;
+
+/** Documents per publish chunk for a collection. */
+function docsPerChunk(collection) {
+  return collection === 'cmsPages' ? PAGE_DOCS_PER_CHUNK : DOCS_PER_CHUNK;
+}
 
 /**
  * Bookkeeping keys owned by the publish model itself. They are stripped
@@ -407,8 +414,9 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
   const skipped = Array.isArray(progress?.skipped) ? [...progress.skipped] : [];
   let chunksCommitted = Number.isInteger(progress?.chunksCommitted) ? progress.chunksCommitted : 0;
 
-  for (let i = 0; i < pending.length; i += DOCS_PER_CHUNK) {
-    let chunkIds = pending.slice(i, i + DOCS_PER_CHUNK);
+  const chunkSize = docsPerChunk(collection);
+  for (let i = 0; i < pending.length; i += chunkSize) {
+    let chunkIds = pending.slice(i, i + chunkSize);
     // docId → the draft updateTime the last failed attempt was built on; a
     // re-read that differs identifies the doc that lost its precondition.
     const prevTimes = new Map();
@@ -485,7 +493,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
         const holds = await holdChanges(db, (await liveSectionStates(db, upcoming)).off);
         if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
-          throw new Error('Too many blocks to take off the site in one publish. Publish fewer pages at once.');
+          throw new Error('Too many blocks to take off the site in one publish.');
         }
         for (const { doc, fields } of holds) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
       }
@@ -607,6 +615,7 @@ module.exports = {
     WRITES_PER_DOC,
     FIXED_WRITES_PER_CHUNK,
     DOCS_PER_CHUNK,
+    docsPerChunk,
     RESERVED_FIELDS,
     MAX_DOC_ID_LENGTH,
     MAX_CHUNK_ATTEMPTS,

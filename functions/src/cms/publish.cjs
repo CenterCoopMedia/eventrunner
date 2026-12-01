@@ -48,8 +48,8 @@ const SETTABLE_STATUSES = Object.freeze(['failed', 'done']);
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function countPlannedChunks(request) {
-  return Object.values(request).reduce((total, ids) => (
-    total + (Array.isArray(ids) ? Math.ceil(ids.length / internals.DOCS_PER_CHUNK) : 0)
+  return Object.entries(request).reduce((total, [collection, ids]) => (
+    total + (Array.isArray(ids) ? Math.ceil(ids.length / internals.docsPerChunk(collection)) : 0)
   ), 0);
 }
 
