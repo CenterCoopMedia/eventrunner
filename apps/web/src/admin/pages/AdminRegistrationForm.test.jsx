@@ -97,6 +97,13 @@ describe('AdminRegistrationForm', () => {
     expect(callMock.mock.calls[0][1].form.standard.organization).toEqual({ enabled: true, required: true, label: 'Organization or school' });
   });
 
+  it('keeps the consent questions in their standard wording', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Photo consent' }));
+    expect(screen.queryByRole('textbox', { name: 'Attendee wording: Photo consent' })).not.toBeInTheDocument();
+    expect(screen.getByText('“May the organizers photograph you and use the photos?”')).toBeInTheDocument();
+  });
+
   it('treats cleared wording as the standard wording, so nothing is left to save', async () => {
     await renderPage();
     const wording = screen.getByRole('textbox', { name: 'Attendee wording: Organization' });
