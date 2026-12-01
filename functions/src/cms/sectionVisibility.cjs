@@ -24,8 +24,9 @@
  * the draft `visible` stays the block's own.
  *
  * The switch is a page edit, so it takes effect when the page publishes:
- * `syncSectionContent` holds the blocks before the pages commit, and runs
- * again after they publish to bring each live block in line with them. A block published while its section is
+ * the batch that commits a page also holds the blocks of the sections it
+ * switches off (store.cjs publishDocs), so the two cannot go out of step.
+ * `syncSectionContent` then releases blocks whose section is on again. A block published while its section is
  * already off is held at once (`publicationOf` in store.cjs).
  *
  * A held block is released only into a section a live page shows. A block
@@ -65,17 +66,9 @@ function holdsBlock(states, section, live = null) {
   return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
 }
 
-/** The live-block changes that bring cmsContent in line with `states`. */
-async function plannedChanges(db, { off, shown }) {
+/** The live blocks in the `off` sections still shown, as hold changes. */
+async function holdChanges(db, off) {
   const changes = [];
-  // Held blocks whose section a live page shows again: restore their own choice.
-  const hidden = await db.collection(CONTENT).where('visible', '==', false).get();
-  for (const doc of hidden.docs) {
-    const data = doc.data();
-    if (typeof data.blockVisible !== 'boolean' || !shown.has(data.section)) continue;
-    changes.push({ doc, fields: { visible: data.blockVisible, blockVisible: null } });
-  }
-  // Shown blocks in an off section: hold them.
   const ids = [...off];
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await db.collection(CONTENT).where('section', 'in', ids.slice(i, i + 30)).get();
@@ -86,23 +79,36 @@ async function plannedChanges(db, { off, shown }) {
   return changes;
 }
 
+/** The live-block changes that bring cmsContent in line with `states`. */
+async function plannedChanges(db, { off, shown }) {
+  const changes = [];
+  // Held blocks whose section a live page shows again: restore their own choice.
+  const hidden = await db.collection(CONTENT).where('visible', '==', false).get();
+  for (const doc of hidden.docs) {
+    const data = doc.data();
+    if (typeof data.blockVisible !== 'boolean' || !shown.has(data.section)) continue;
+    changes.push({ doc, fields: { visible: data.blockVisible, blockVisible: null } });
+  }
+  return [...changes, ...await holdChanges(db, off)];
+}
+
 /**
  * Hold or release live blocks to match the switched-off sections on the
  * live pages. Each update is conditional on the block not having changed
  * since it was read; a lost race re-reads and tries again.
  *
- * With `upcoming` (page drafts about to publish) it only holds, for the
- * sections those drafts switch off. The publish runs it before the pages
- * commit, so a failure after that point can delay a release but never
- * leave an off section's blocks on the site.
+ * The page publish holds in its own batch (store.cjs publishDocs), so this
+ * releases blocks after the pages commit, and catches a block that a
+ * concurrent block publish wrote before it saw the page. A failure here
+ * delays a release; it cannot leave an off section's blocks on the site
+ * from a page publish.
  *
- * @param {{ db: FirebaseFirestore.Firestore, upcoming?: Map<string, object> }} args
+ * @param {{ db: FirebaseFirestore.Firestore }} args
  * @returns {Promise<{ held: number, released: number }>}
  */
-async function syncSectionContent({ db, upcoming = null }) {
+async function syncSectionContent({ db }) {
   for (let attempt = 1; ; attempt += 1) {
-    const planned = await plannedChanges(db, await liveSectionStates(db, upcoming));
-    const changes = upcoming ? planned.filter(({ fields }) => fields.visible === false) : planned;
+    const changes = await plannedChanges(db, await liveSectionStates(db));
     try {
       for (let i = 0; i < changes.length; i += WRITES_PER_BATCH) {
         const batch = db.batch();
@@ -120,4 +126,4 @@ async function syncSectionContent({ db, upcoming = null }) {
   }
 }
 
-module.exports = { ownVisible, liveSectionStates, holdsBlock, syncSectionContent };
+module.exports = { ownVisible, liveSectionStates, holdsBlock, holdChanges, syncSectionContent };

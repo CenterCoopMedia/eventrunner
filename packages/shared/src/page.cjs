@@ -157,7 +157,7 @@ function isSectionShown(section) {
 /**
  * Section ids by state across a list of page documents. Blocks are keyed by
  * section id, and two pages can name the same section, so a section's
- * blocks are off only where no page shows that section.
+ * blocks are off only where no visible page shows that section.
  *
  * @returns {{ off: Set<string>, shown: Set<string> }}
  */
@@ -165,8 +165,13 @@ function sectionStates(pages) {
   const off = new Set();
   const shown = new Set();
   for (const page of pages ?? []) {
+    // A hidden page shows its sections to no one, so it cannot keep a
+    // shared section's blocks on. Its own sections are left as they are.
+    const pageShown = page?.visible === true;
     for (const section of Array.isArray(page?.sections) ? page.sections : []) {
-      if (section?.id) (isSectionShown(section) ? shown : off).add(section.id);
+      if (!section?.id) continue;
+      if (!isSectionShown(section)) off.add(section.id);
+      else if (pageShown) shown.add(section.id);
     }
   }
   for (const id of shown) off.delete(id);

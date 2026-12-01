@@ -120,18 +120,28 @@ test('removing an off section keeps its blocks off; a section another page shows
   assert.deepEqual(await publicContent(db), ['intro__body']);
 });
 
-test('a page publish holds its off sections\' blocks before the page commits', async () => {
-  const { syncSectionContent } = require('./sectionVisibility.cjs');
+test('a page commits with the holds of the sections it switches off', async () => {
+  const { publishDocs } = require('./store.cjs');
   const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
   await save(db, 'cmsPages', 'info', page(true));
   await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
   await publish(db, 'cmsPages', ['info']);
   await publish(db, 'cmsContent', ['keynote__body']);
 
-  // Only the draft is off. Holding for it changes nothing else.
+  // The store alone, with no sync after it: the hold is part of the page's batch.
   await save(db, 'cmsPages', 'info', page(false));
-  const result = await syncSectionContent({ db, upcoming: new Map([['info', db.read('cmsPages_drafts', 'info')]]) });
-  assert.deepEqual(result, { held: 1, released: 0 });
+  await publishDocs({ db, collection: 'cmsPages', docIds: ['info'], actor: ADMIN, now });
+  assert.equal(db.read('cmsPages', 'info').sections[1].visible, false);
   assert.deepEqual(await publicContent(db), []);
-  assert.equal(db.read('cmsPages', 'info').sections[1].visible, undefined);
+});
+
+test('a hidden page does not keep a shared section on', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  const hidden = { ...page(true), id: 'draft-page', label: 'Later', path: '/later', order: 3, visible: false };
+  await save(db, 'cmsPages', 'info', page(false));
+  await save(db, 'cmsPages', 'draft-page', hidden, false);
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+  await publish(db, 'cmsPages', ['info', 'draft-page']);
+  await publish(db, 'cmsContent', ['keynote__body']);
+  assert.deepEqual(await publicContent(db), []);
 });

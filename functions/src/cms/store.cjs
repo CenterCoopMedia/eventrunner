@@ -26,7 +26,7 @@ const { draftCollectionFor } = require('./blockTypes.cjs');
 const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
-const { ownVisible, liveSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
+const { ownVisible, liveSectionStates, holdsBlock, holdChanges } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -44,6 +44,9 @@ const WRITES_PER_DOC = 3; // live set + draft update + version-history append
 // The queue progress row and pending-count row may both ride in the batch.
 const FIXED_WRITES_PER_CHUNK = 2;
 const DOCS_PER_CHUNK = Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / WRITES_PER_DOC);
+// Firestore's own cap. A page chunk may use the room above
+// MAX_WRITES_PER_BATCH for the holds of the sections it switches off.
+const FIRESTORE_WRITES_PER_BATCH = 500;
 
 /**
  * Bookkeeping keys owned by the publish model itself. They are stripped
@@ -472,6 +475,19 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
         batch.set(db.collection('cmsVersionHistory').doc(), publication.version);
         keptIds.push(docId);
         chunkPublished.push(docId);
+      }
+
+      // A page and the holds of the sections it switches off commit in one
+      // batch (sectionVisibility.cjs). The states are the live pages with
+      // this chunk's drafts in place, read in this attempt, so the holds
+      // match exactly the drafts the batch's preconditions bind.
+      if (collection === 'cmsPages' && keptIds.length > 0) {
+        const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
+        const holds = await holdChanges(db, (await liveSectionStates(db, upcoming)).off);
+        if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
+          throw new Error('Too many blocks to take off the site in one publish. Publish fewer pages at once.');
+        }
+        for (const { doc, fields } of holds) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
       }
 
       // Read the one global counter only after every awaited per-document

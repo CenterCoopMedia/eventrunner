@@ -47,12 +47,6 @@ const QUEUE_LIST_MAX = 50;
 const SETTABLE_STATUSES = Object.freeze(['failed', 'done']);
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The drafts a cmsPages publish is about to make live, by page id. */
-async function pageDrafts(db, docIds) {
-  const snaps = await db.getAll(...docIds.map((id) => db.collection('cmsPages_drafts').doc(id)));
-  return new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, snap.data()]));
-}
-
 function countPlannedChunks(request) {
   return Object.values(request).reduce((total, ids) => (
     total + (Array.isArray(ids) ? Math.ceil(ids.length / internals.DOCS_PER_CHUNK) : 0)
@@ -310,12 +304,12 @@ function createCmsPublishHandler({
 
     const results = {};
     try {
-      // Pages go first, and their sections' blocks follow them at once
-      // (sectionVisibility.cjs), so a block published with them already
-      // sees a section they switch off.
+      // Pages go first. Their batches hold the blocks of the sections they
+      // switch off (store.cjs publishDocs), so a block published with them
+      // already sees those sections. The sync after them releases blocks
+      // whose section is on again.
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
-        if (collection === 'cmsPages') await syncSectionContent({ db, upcoming: await pageDrafts(db, docIds) });
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
@@ -324,15 +318,6 @@ function createCmsPublishHandler({
       if (request.cmsContent) await syncSectionContent({ db });
     } catch (err) {
       log.error('cmsPublish failed part-way', err);
-      // Bring blocks in line with the pages that did go live. Holds came
-      // before the pages committed, so a failure here only delays a release.
-      if (request.cmsPages) {
-        try {
-          await syncSectionContent({ db });
-        } catch (syncErr) {
-          log.error('cmsPublish could not sync switched-off sections', syncErr);
-        }
-      }
       try {
         await queueRef.set(
           { status: 'failed', error: String(err?.message || err), updatedAt: new Date(now()) },
