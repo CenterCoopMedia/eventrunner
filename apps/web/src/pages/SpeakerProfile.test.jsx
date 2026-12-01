@@ -281,6 +281,26 @@ describe('SpeakerProfile', () => {
     expect(readStepperDraft('speaker-profile:rae-okonkwo', 'u1')).toEqual({});
   });
 
+  it('keeps a link row with only a platform typed across a reload', async () => {
+    const first = renderPage('/speaker/profile/links');
+    fireEvent.change(await screen.findByLabelText('Platform'), { target: { value: 'Mastodon' } });
+    first.unmount();
+    renderPage('/speaker/profile/links');
+    expect(await screen.findByDisplayValue('Mastodon')).toBeInTheDocument();
+  });
+
+  it('writes no draft for a newly linked speaker from the form loaded for the previous one', async () => {
+    const view = renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByDisplayValue('Old bio.'), { target: { value: 'Typed for Rae.' } });
+    const theirs = { bio: { value: 'Their own typing.', baseline: '' } };
+    writeStepperDraft('speaker-profile:other-speaker', 'u1', theirs);
+    getOwnSpeakerProfileMock.mockReturnValue(new Promise(() => {}));
+    profileValue = { profile: { speakerId: 'other-speaker' }, status: 'ready' };
+    view.rerender(page('/speaker/profile/bio'));
+    await waitFor(() => expect(getOwnSpeakerProfileMock).toHaveBeenLastCalledWith(expect.objectContaining({ speakerId: 'other-speaker' })));
+    expect(readStepperDraft('speaker-profile:other-speaker', 'u1')).toEqual(theirs);
+  });
+
   it('sends an unknown step address to the first step', async () => {
     renderPage('/speaker/profile/nope');
     expect(await screen.findByRole('heading', { level: 2, name: 'About you' })).toBeInTheDocument();

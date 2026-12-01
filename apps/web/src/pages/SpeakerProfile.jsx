@@ -64,12 +64,19 @@ function acceptsDraft(key, value) {
   if (key === 'logistics') return Boolean(value) && Object.keys(BLANK_LOGISTICS).every((field) => isText(value[field]));
   return isText(value);
 }
-/** A drafted value as a save and reload would return it. */
-function asSaved(key, value) {
-  if (key === 'socialRows') return handlesToRows(rowsToHandles(value));
+/**
+ * A drafted value without what a reader cannot see as typed: outer spaces
+ * and blank link rows. A link row with only a platform or a handle counts.
+ */
+function comparable(key, value) {
+  if (key === 'socialRows') {
+    return value.map((row) => ({ label: row.label.trim(), handle: row.handle.trim() })).filter((row) => row.label || row.handle);
+  }
   if (key === 'logistics') return Object.fromEntries(Object.entries(value).map(([field, text]) => [field, text.trim()]));
   return value.trim();
 }
+/** A drafted value as a save and reload would return it, compared as above. */
+const asSaved = (key, value) => comparable(key, key === 'socialRows' ? handlesToRows(rowsToHandles(value)) : value);
 /** The drafted values of a form and its logistics, keyed as the draft keys them. */
 function draftValues(form, logistics, slugs = STEP_SAVES) {
   const values = {};
@@ -183,9 +190,11 @@ export default function SpeakerProfile() {
   const [submitted, setSubmitted] = useState(null);
   const [nameError, setNameError] = useState(null);
   const [saving, setSaving] = useState(false);
-  // The drafted values as the server last had them; see lib/stepperDraft.js.
+  // The drafted values as the server last had them (lib/stepperDraft.js),
+  // with the account and speaker they were loaded for.
   const [draftBaseline, setDraftBaseline] = useState(null);
   const draftFlow = draftFlowFor(speakerId);
+  const draftOwner = user ? `${user.uid}:${draftFlow}` : null;
   const nameRef = useRef(null);
   // What each step last saved (or loaded with). Next on an unchanged step
   // moves on without a save, so an approved speaker walking through the
@@ -251,7 +260,7 @@ export default function SpeakerProfile() {
         );
         setForm({ ...loadedForm, ...restoredForm });
         setLogisticsState(restoredLogistics);
-        setDraftBaseline(baseline);
+        setDraftBaseline({ owner: `${user.uid}:${draftFlowFor(speakerId)}`, values: baseline });
         savedPayloadsRef.current = Object.fromEntries(
           STEP_SAVES.map((slug) => [slug, stepPayloadKey(slug, loadedForm, loadedLogistics)]),
         );
@@ -270,9 +279,11 @@ export default function SpeakerProfile() {
   }, [loadProfile]);
 
   useEffect(() => {
-    if (!user || !speakerId || !form || !draftBaseline) return;
-    writeStepperDraft(draftFlow, user.uid, draftEntries(draftValues(form, logistics), draftBaseline, asSaved));
-  }, [user, speakerId, draftFlow, form, logistics, draftBaseline]);
+    // The form on screen belongs to the identity it was loaded for; while
+    // another account or speaker loads, it must not write that one's draft.
+    if (!user || !speakerId || !form || draftBaseline?.owner !== draftOwner) return;
+    writeStepperDraft(draftFlow, user.uid, draftEntries(draftValues(form, logistics), draftBaseline.values, comparable));
+  }, [user, speakerId, draftFlow, draftOwner, form, logistics, draftBaseline]);
 
   if (!user) {
     // SignInPanel mounts INLINE rather than navigating to /signin (issue
@@ -378,7 +389,9 @@ export default function SpeakerProfile() {
     }
     if (slug === 'about') setNameError(null);
     const key = stepPayloadKey(slug, form, logistics);
-    const markSaved = () => setDraftBaseline((previous) => ({ ...previous, ...savedValues(form, logistics, [slug]) }));
+    const markSaved = () => setDraftBaseline((previous) => ({
+      ...previous, values: { ...previous.values, ...savedValues(form, logistics, [slug]) },
+    }));
     if (savedPayloadsRef.current[slug] === key) { markSaved(); return true; }
     if (slug === 'logistics') {
       await saveOwnSpeakerLogistics({ user, speakerId, logistics });
@@ -446,6 +459,9 @@ export default function SpeakerProfile() {
         }
       }
       const result = await submitOwnSpeakerProfile({ user, speakerId });
+      // Submitting finishes the profile: no unsaved copy outlives it, even a
+      // half-filled link row the save dropped.
+      writeStepperDraft(draftFlow, user.uid, {});
       setSubmitted(new Date().toISOString());
       setSavedNote(result?.emailed
         ? 'Profile submitted. We emailed you a note that we have it.'
