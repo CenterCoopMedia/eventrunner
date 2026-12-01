@@ -4,25 +4,13 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const MOTIFS = [
+  ['botanical', 'section-mark'],
+  ['botanical', 'nameplate-mark'],
   ['botanical', 'divider'],
   ['botanical', 'empty-state'],
   ['cartographic', 'section-mark'],
 ];
 const EVIDENCE = path.resolve('test-results/admin-visual-evidence');
-
-// Keep the real specimen layout for the geometry check and use the documented
-// live slot heights for the close-up captures.
-const LIVE_SLOT_SIZES = `
-  .specimen-motif-row li:has([data-motif-slot="divider"]),
-  .specimen-motif-row li:has([data-motif-slot="empty-state"]) {
-    flex: 0 0 100%;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .specimen-motif-row [data-motif-slot="section-mark"] { width: 20px; height: 20px; }
-  .specimen-motif-row [data-motif-slot="divider"] { width: min(100%, 320px); height: 32px; }
-  .specimen-motif-row [data-motif-slot="empty-state"] { width: min(100%, 320px); height: 128px; }
-`;
 
 function assetPath(set, slot) {
   return `/motifs/${set}/${slot}.svg`;
@@ -72,9 +60,6 @@ for (const width of [320, 1280]) {
       const section = page.getByRole('region', { name: 'Illustrations', exact: true });
       await expect(section.getByRole('heading', { name: 'Illustrations' })).toBeVisible();
       await page.evaluate(() => globalThis.document.fonts.ready);
-      const original = await geometry(section);
-
-      await page.addStyleTag({ content: LIVE_SLOT_SIZES });
       for (const [set, slot] of MOTIFS) {
         const mark = section.locator(`[data-motif-set="${set}"] [data-motif-slot="${slot}"]`);
         const asset = assetPath(set, slot);
@@ -93,7 +78,7 @@ for (const width of [320, 1280]) {
         });
       }
 
-      const measured = { original, liveSlots: await geometry(section) };
+      const measured = await geometry(section);
       if (variant === 'before') {
         before = measured;
         await page.unroute('**/motifs/**/*.svg', serveBase);
