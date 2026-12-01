@@ -464,6 +464,19 @@ describe('ContentPage — search and section index on long pages', () => {
     };
   }
 
+  function faqBlock(section, field, question, order = 0) {
+    return {
+      id: `${section}__${field}`,
+      section,
+      field,
+      blockType: 'faq_item',
+      question,
+      answer: '<p>Ask at the front desk.</p>',
+      visible: true,
+      order,
+    };
+  }
+
   function pushPage(page) {
     act(() => {
       subscriptions.get('cmsPages')([...pagesData, page]);
@@ -497,7 +510,9 @@ describe('ContentPage — search and section index on long pages', () => {
   };
   const LONG_SECTIONS_BLOCKS = [
     textBlock('ls_intro', 'summary', 'Welcome to the fixture page for these tests.'),
-    textBlock('ls_middle', 'note', 'The ramp is at the north door, a fact worth knowing.'),
+    // One faq_item makes this a page of questions, the only kind of page
+    // that gets the keyword filter (issue #1498).
+    faqBlock('ls_middle', 'note', 'The ramp is at the north door, a fact worth knowing.'),
     textBlock('ls_end', 'note', 'Zzyzx, a word that appears nowhere else on this page.'),
   ];
 
@@ -581,7 +596,7 @@ describe('ContentPage — search and section index on long pages', () => {
     );
   });
 
-  it('shows the filter and index on a page that crosses the block-count branch instead, at two sections', async () => {
+  it('shows the section index but no keyword filter on a long page with no faq_item (issue 1498)', async () => {
     const page = {
       id: 'long-blocks',
       label: 'Long blocks fixture',
@@ -609,7 +624,10 @@ describe('ContentPage — search and section index on long pages', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Long blocks fixture' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Filter by keyword' })).toBeInTheDocument();
+    // Long enough for the index, but a prose page is not a list of entries
+    // to look through, so it gets no filter the organizer cannot turn off.
+    expect(screen.getByRole('navigation', { name: 'Sections on this page' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
   it('stays off a page with two sections and only seven blocks — one short of the block-count branch', async () => {
@@ -773,7 +791,6 @@ describe('ContentPage — search and section index on long pages', () => {
     expect(screen.getByAltText(CLIENT_VENUE.map.alt)).toBeInTheDocument();
     // The gate opened: without the map section this page has two populated
     // sections and two blocks, which crosses neither size rule.
-    expect(screen.getByRole('searchbox', { name: 'Filter by keyword' })).toBeInTheDocument();
     const index = screen.getByRole('navigation', { name: 'Sections on this page' });
     expect(within(index).getByRole('link', { name: 'Venue map' })).toHaveAttribute(
       'href',
@@ -801,7 +818,7 @@ describe('ContentPage — search and section index on long pages', () => {
     });
     pushContent([
       textBlock('ms_intro', 'summary', 'Welcome to the fixture page for these tests.'),
-      textBlock('ms_notes', 'note', 'The ramp is at the north door, a fact worth knowing.'),
+      faqBlock('ms_notes', 'note', 'The ramp is at the north door, a fact worth knowing.'),
     ]);
     await screen.findByRole('heading', { level: 1, name: 'Map status fixture' });
 
@@ -1190,7 +1207,7 @@ describe('ContentPage — search and section index on long pages', () => {
         textBlock('lb_b', 'one', 'Detail one.', 0),
         textBlock('lb_b', 'two', 'Detail two.', 1),
         textBlock('lb_b', 'three', 'Detail three.', 2),
-        textBlock('lb_b', 'four', 'Detail four.', 3),
+        faqBlock('lb_b', 'four', 'Detail four?', 3),
       ]);
     });
 

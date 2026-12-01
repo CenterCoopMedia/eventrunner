@@ -51,19 +51,22 @@ import { inputClass, primaryActionClass, quietActionClass } from '../components/
 // after the client's counsel signs off — it is never cleared by a script.
 const LEGAL_PAGE_IDS = ['privacy', 'terms'];
 
-// Search and a section index on a long content page (issue #14, spec
-// M7-14). Generic over every content page, not FAQ-specific: the gate below
-// asks "is this page shaped like a search surface", not "is this the FAQ
-// page" — an FAQ block just happens to be the one block type that answers
-// that question by itself, on any page, at any length. Three ways in:
+// A section index on a long content page, and a keyword filter on a page of
+// questions (issue #14, spec M7-14; issue #1498). The index is generic over
+// every content page: it asks "is this page long enough to need a list of
+// its sections". Three ways in:
 //   - the page carries at least one faq_item block. An FAQ is a set of
-//     independent questions a reader scans for one of, by nature a search
-//     surface, even at the seeded size (two sections, two blocks) that the
-//     size rule below would otherwise turn the feature off for; or
+//     independent questions a reader scans for one of, even at the seeded
+//     size (two sections, two blocks) that the size rule below would
+//     otherwise turn the index off for; or
 //   - three or more populated sections; or
 //   - two sections carrying a real amount of content between them.
-// A page that matches none of the three has nothing worth jumping to or
-// narrowing.
+// The keyword filter asks a narrower question: "is this page a list of
+// separate entries a reader looks through for one". Only faq_item blocks
+// make that true. The filter keeps or drops whole blocks, so on a prose page
+// (a travel guide, an about page) it cuts paragraphs out of their context
+// and gives the organizer a control they cannot turn off. A long prose page
+// gets the section index alone.
 const SECTION_INDEX_MIN_SECTIONS = 3;
 const SECTION_INDEX_MIN_SECTIONS_WITH_BLOCKS = 2;
 const SECTION_INDEX_MIN_BLOCKS = 8;
@@ -274,9 +277,9 @@ export default function ContentPage() {
     blocks.some((block) => block.blockType === 'faq_item'),
   );
 
-  // This is the ONLY thing that gates the feature, and it reads baseSections
-  // (never the filtered list), so typing a query that thins the result list
-  // can never make the filter box that produced it disappear.
+  // These are the ONLY things that gate the two features, and they read
+  // baseSections (never the filtered list), so typing a query that thins the
+  // result list can never make the filter box that produced it disappear.
   const isLongPage =
     hasFaqItem ||
     baseSections.length >= SECTION_INDEX_MIN_SECTIONS ||
@@ -286,8 +289,10 @@ export default function ContentPage() {
   // An empty query matches every block (blockMatchesQuery), so both of these
   // are safe to always compute — they equal baseSections when the field is
   // idle, filtered or not.
-  const filteredSections = isLongPage ? filterSections(baseSections, query, timeline) : baseSections;
-  const settledFilteredSections = isLongPage
+  const filteredSections = hasFaqItem
+    ? filterSections(baseSections, query, timeline)
+    : baseSections;
+  const settledFilteredSections = hasFaqItem
     ? filterSections(baseSections, settledQuery, timeline)
     : baseSections;
 
@@ -356,38 +361,42 @@ export default function ContentPage() {
       ) : null}
       {isLongPage ? (
         <div className="mb-xl">
-          <label
-            htmlFor="content-page-filter"
-            className="mb-2xs block font-data text-caption font-semibold text-text-primary"
-          >
-            {text('Filter by keyword', 'Filtrar por palabra clave')}
-          </label>
-          <input
-            id="content-page-filter"
-            ref={filterInputRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={text('Filter this page', 'Filtrar esta página')}
-            className={inputClass}
-          />
-          {/* Always mounted — even idle and empty — so the region itself
-              never appears or disappears as a change to announce; only its
-              text does, and only once typing settles (STATUS_SETTLE_MS). */}
-          <p role="status" className="mt-2xs text-caption text-text-secondary">
-            {resultsSummary}
-          </p>
-          {/* Filtering to nothing already gets its own Clear filter action
-              inside the empty state below — a second one beside the input
-              would just be the same control said twice. */}
-          {trimmedQuery && filteredSections.length > 0 ? (
-            <button
-              type="button"
-              className={`${quietActionClass} mt-2xs`}
-              onClick={clearFilter}
-            >
-              {clearFilterLabel}
-            </button>
+          {hasFaqItem ? (
+            <>
+              <label
+                htmlFor="content-page-filter"
+                className="mb-2xs block font-data text-caption font-semibold text-text-primary"
+              >
+                {text('Filter by keyword', 'Filtrar por palabra clave')}
+              </label>
+              <input
+                id="content-page-filter"
+                ref={filterInputRef}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={text('Filter this page', 'Filtrar esta página')}
+                className={inputClass}
+              />
+              {/* Always mounted — even idle and empty — so the region itself
+                  never appears or disappears as a change to announce; only its
+                  text does, and only once typing settles (STATUS_SETTLE_MS). */}
+              <p role="status" className="mt-2xs text-caption text-text-secondary">
+                {resultsSummary}
+              </p>
+              {/* Filtering to nothing already gets its own Clear filter action
+                  inside the empty state below — a second one beside the input
+                  would just be the same control said twice. */}
+              {trimmedQuery && filteredSections.length > 0 ? (
+                <button
+                  type="button"
+                  className={`${quietActionClass} mt-2xs`}
+                  onClick={clearFilter}
+                >
+                  {clearFilterLabel}
+                </button>
+              ) : null}
+            </>
           ) : null}
           <SectionIndexNav sections={indexSections} />
         </div>
