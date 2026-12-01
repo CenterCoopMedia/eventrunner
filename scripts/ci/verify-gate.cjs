@@ -36,12 +36,19 @@ function verifyGate(env = process.env) {
   if (env.LOCAL_VALIDATED === 'true' && env.EVENT_NAME !== 'pull_request') {
     throw new Error('Only pull requests can use local results');
   }
+  if (!['true', 'false'].includes(env.TREE_TESTED)) {
+    throw new Error('TREE_TESTED must be exactly true or false');
+  }
+  if (env.TREE_TESTED === 'true' && env.EVENT_NAME !== 'merge_group') {
+    throw new Error('Only merge groups can reuse a tested tree');
+  }
+  const reused = env.LOCAL_VALIDATED === 'true' || env.TREE_TESTED === 'true';
 
   for (const { label, selected, result } of JOBS) {
     if (env[selected] !== 'true' && env[selected] !== 'false') {
       throw new Error(`${selected} must be exactly true or false`);
     }
-    const expected = env[selected] === 'true' && env.LOCAL_VALIDATED !== 'true' ? 'success' : 'skipped';
+    const expected = env[selected] === 'true' && !reused ? 'success' : 'skipped';
     if (env[result] !== expected) {
       throw new Error(`${label} was ${env[selected] === 'true' ? 'selected' : 'not selected'} but finished with ${env[result] || 'missing'}`);
     }
