@@ -62,6 +62,19 @@ describe('observeSize', () => {
     expect(frames).toHaveLength(2);
   });
 
+  it('stops following a window after its document is replaced', () => {
+    // A srcdoc frame swaps its first document for a new one in the same
+    // window; the old document then has no defaultView.
+    const onResize = vi.fn();
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const doc = frame.contentDocument;
+    const observer = observeSize(doc.body.appendChild(doc.createElement('div')), onResize);
+    Object.defineProperty(doc, 'defaultView', { configurable: true, get: () => null });
+    observer.disconnect();
+    frame.contentWindow.dispatchEvent(new Event('resize'));
+    expect(frames).toHaveLength(0);
+  });
+
   it('drops a pending measure on disconnect', () => {
     const onResize = vi.fn();
     const observer = observeSize(document.body.appendChild(document.createElement('div')), onResize);

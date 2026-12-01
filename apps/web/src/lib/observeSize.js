@@ -34,7 +34,12 @@ export function observeSize(targets, onResize) {
     });
   };
   const observer = typeof Observer === 'function' ? new Observer(schedule) : null;
-  const documents = new Set();
+  // Each document's window is kept from the moment it is observed. A frame
+  // that loads its srcdoc after the first render replaces the document in
+  // the same window, and the old document's defaultView is then null. A
+  // listener removed through it would stay on the window and keep measuring
+  // the detached page as zero high.
+  const documents = new Map();
   const observe = (node) => {
     if (!node) return;
     const doc = node.ownerDocument;
@@ -42,9 +47,10 @@ export function observeSize(targets, onResize) {
       observer.observe(node);
       return;
     }
-    if (!doc?.defaultView || documents.has(doc)) return;
-    documents.add(doc);
-    doc.defaultView.addEventListener('resize', schedule);
+    const view = doc?.defaultView;
+    if (!view || documents.has(doc)) return;
+    documents.set(doc, view);
+    view.addEventListener('resize', schedule);
     doc.addEventListener('load', schedule, true);
     doc.fonts?.addEventListener('loadingdone', schedule);
   };
@@ -53,8 +59,8 @@ export function observeSize(targets, onResize) {
     observe,
     disconnect() {
       observer?.disconnect();
-      documents.forEach((doc) => {
-        doc.defaultView?.removeEventListener('resize', schedule);
+      documents.forEach((view, doc) => {
+        view.removeEventListener('resize', schedule);
         doc.removeEventListener('load', schedule, true);
         doc.fonts?.removeEventListener('loadingdone', schedule);
       });
