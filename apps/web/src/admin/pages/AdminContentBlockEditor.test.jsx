@@ -299,6 +299,9 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(screen.getByLabelText('Alt text')).toBeInTheDocument();
     // The gradient beside the picture is on unless an organizer turns it off.
     expect(screen.getByRole('checkbox', { name: /^Gradient/ })).toBeChecked();
+    // Size and side default to the banner's look before these choices existed.
+    expect(screen.getByLabelText('Picture size')).toHaveDisplayValue('Site default');
+    expect(screen.getByLabelText('Picture side')).toHaveDisplayValue('Right');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect((await screen.findAllByText(/Picture: choose one, or pick another background\./)).length).toBeGreaterThan(0);
@@ -308,6 +311,8 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(screen.queryByRole('textbox', { name: 'Picture' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Alt text')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /^Gradient/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Picture size')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Picture side')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await screen.findByText('Draft saved. It is not public until you publish.');
     const save = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));

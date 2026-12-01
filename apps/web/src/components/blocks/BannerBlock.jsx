@@ -33,7 +33,13 @@ export default function BannerBlock({ block }) {
   ) : null;
   return (
     <div
-      className={`banner-block banner-block--${banner.background}${banner.gradient ? '' : ' banner-block--no-gradient'}`}
+      className={[
+        'banner-block',
+        `banner-block--${banner.background}`,
+        banner.gradient ? '' : 'banner-block--no-gradient',
+        banner.imageSize === 'theme' ? '' : `banner-block--size-${banner.imageSize}`,
+        banner.imageSide === 'start' ? 'banner-block--image-start' : '',
+      ].filter(Boolean).join(' ')}
       lang={block.publicLanguage}
     >
       <EventHero name={banner.heading} nameAs="h3" tagline={banner.text} image={banner.image} lazy>

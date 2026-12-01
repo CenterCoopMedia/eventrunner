@@ -152,7 +152,7 @@ export function toContentFields(content) {
     const raw = content.values?.[field.id];
     if (field.id === 'embedUrl' && content.values?.useEventVenue) {
       fields[field.id] = DELETE_FIELD_SENTINEL;
-    } else if (content.blockType === 'banner' && ['image', 'alt', 'gradient'].includes(field.id)
+    } else if (content.blockType === 'banner' && ['image', 'alt', 'gradient', 'imageSize', 'imageSide'].includes(field.id)
       && (content.values?.background || 'picture') !== 'picture') {
       // A banner on theme colors keeps no picture, so the media library does
       // not count it as in use.
@@ -259,6 +259,8 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
     image: 'Picture',
     alt: 'Alt text',
     gradient: 'Gradient',
+    imageSize: 'Picture size',
+    imageSide: 'Picture side',
     buttonLabel: 'Button text',
     buttonUrl: 'Button destination',
   },

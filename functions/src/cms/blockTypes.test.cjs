@@ -217,3 +217,15 @@ test('a banner gradient is on, off, or absent', () => {
   assert.deepEqual(requiredBlockErrors({ ...banner, gradient: 'off' }), ['gradient: turn the gradient on or off.']);
   assert.ok(BLOCK_TYPES.banner.fields.some((f) => f.id === 'gradient' && f.type === 'boolean' && !f.required));
 });
+
+test('a banner picture size and side take only their listed choices', () => {
+  const fields = Object.fromEntries(BLOCK_TYPES.banner.fields.map((f) => [f.id, f]));
+  assert.deepEqual(fields.imageSize.choices, ['theme', 'small', 'medium', 'large']);
+  assert.deepEqual(fields.imageSide.choices, ['end', 'start']);
+  assert.equal(fields.imageSize.required, false);
+  assert.equal(fields.imageSide.required, false);
+  const banner = { blockType: 'banner', heading: 'Join us', image: 'cms-images/abc/hall.jpg', alt: 'The hall' };
+  assert.deepEqual(requiredBlockErrors({ ...banner, imageSize: 'large', imageSide: 'start' }), []);
+  assert.notDeepEqual(requiredBlockErrors({ ...banner, imageSize: 'huge' }), []);
+  assert.notDeepEqual(requiredBlockErrors({ ...banner, imageSide: 'top' }), []);
+});

@@ -449,3 +449,14 @@ describe('banner gradient switch', () => {
     expect(toContentFields(brand).gradient).toBe(DELETE_FIELD_SENTINEL);
   });
 });
+
+describe('banner picture size and side', () => {
+  const banner = { blockType: 'banner', heading: 'Join us', background: 'picture', image: 'cms-images/a/hall.jpg', alt: 'The hall' };
+
+  it('keeps a chosen size and side, and drops them on other backgrounds', () => {
+    const set = toEditableContent({ ...banner, imageSize: 'small', imageSide: 'start' });
+    expect(toContentFields(set)).toMatchObject({ imageSize: 'small', imageSide: 'start' });
+    const brand = toEditableContent({ ...banner, background: 'brand', imageSize: 'small', imageSide: 'start' });
+    expect(toContentFields(brand)).toMatchObject({ imageSize: DELETE_FIELD_SENTINEL, imageSide: DELETE_FIELD_SENTINEL });
+  });
+});

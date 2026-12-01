@@ -51,3 +51,50 @@
 .banner-block--no-gradient .event-hero:not(.event-hero--compact) > .event-hero__figure.image-figure > .event-hero__media::after {
   content: none;
 }
+
+/* A banner heading keeps the site's heading leading (#1509). The home
+   hero's own tight display leading crowded a banner's lines. */
+.banner-block .event-hero__title {
+  line-height: var(--text-h2-leading);
+}
+
+/* A picture banner's picture width (#1509). The copy column is the rest
+   (index.css --hero-copy-column), and never narrower than its minimum.
+   Without a class the banner keeps the site style's width. The site
+   style keeps the copy at half the banner or more, so Large lowers that
+   minimum to the 22rem text floor to make its picture wider than half. */
+.banner-block--size-small { --hero-art-width: 35%; }
+.banner-block--size-medium { --hero-art-width: 50%; }
+.banner-block--size-large {
+  --hero-art-width: 65%;
+  --hero-copy-min-inline-size: min(22rem, 100%);
+}
+
+/* The picture before the text (#1509). Wide screens only: on a phone the
+   picture always stacks above the text. The shaded edge is mirrored so it
+   still fades from the text into the picture. */
+@media screen and (min-width: 640px) {
+  .banner-block--image-start .event-hero__art {
+    inset: 0 auto 0 0;
+  }
+
+  .banner-block--image-start .event-hero__veil {
+    inset: 0 var(--hero-copy-column) 0 0;
+    transform: scaleX(-1);
+  }
+
+  /* The copy keeps the hero inset from the picture, as it keeps it from
+     the band edge on the other side; the copy's end padding then spaces
+     it from the band edge. */
+  .banner-block--image-start .event-hero:not(:has(> .event-hero__figure.image-figure)) > .event-hero__copy {
+    margin-inline-start: calc(100% - var(--hero-copy-column) + var(--hero-inset-inline));
+  }
+
+  .banner-block--image-start .event-hero:not(.event-hero--compact) > .event-hero__figure.image-figure {
+    order: -1;
+  }
+
+  .banner-block--image-start .event-hero:not(.event-hero--compact) > .event-hero__figure.image-figure > .event-hero__media::after {
+    transform: scaleX(-1);
+  }
+}

@@ -51,6 +51,14 @@ function blockType(def) {
 const BANNER_BACKGROUNDS = Object.freeze(['picture', 'brand', 'gradient', 'band']);
 
 /**
+ * A picture banner's picture width and side (#1509). The first of each is
+ * the default and draws the banner as before: the site style's picture
+ * width, on the far side from the text.
+ */
+const BANNER_IMAGE_SIZES = Object.freeze(['theme', 'small', 'medium', 'large']);
+const BANNER_IMAGE_SIDES = Object.freeze(['end', 'start']);
+
+/**
  * A banner's picture comes from the media library and carries alt text, and
  * its button has both words and a destination or neither.
  *
@@ -159,6 +167,8 @@ const BLOCK_TYPES = Object.freeze({
       // The shaded edge between a picture and the text (#1508). Absent means
       // on; only `false` turns it off.
       field('gradient', 'boolean', false),
+      field('imageSize', 'string', false, BANNER_IMAGE_SIZES),
+      field('imageSide', 'string', false, BANNER_IMAGE_SIDES),
       field('buttonLabel', 'string', false),
       field('buttonUrl', 'url', false),
     ],

@@ -100,6 +100,9 @@ const BUTTON_COLOR_NAMES = {
   'surface-alt': 'Tinted background color',
 };
 
+/** A banner's fields that only the picture background uses. */
+const BANNER_PICTURE_FIELDS = Object.freeze(['image', 'alt', 'gradient', 'imageSize', 'imageSide']);
+
 /** What each choice is called in the editor, by block type and field. */
 const CHOICE_LABELS = {
   image: {
@@ -108,6 +111,8 @@ const CHOICE_LABELS = {
   },
   banner: {
     background: { picture: 'Picture beside the text', brand: 'Brand color', gradient: 'Brand gradient', band: 'Band' },
+    imageSize: { theme: 'Site default', small: 'Small', medium: 'Medium', large: 'Large' },
+    imageSide: { end: 'Right', start: 'Left' },
   },
   cta: {
     size: { standard: 'Standard', small: 'Small', large: 'Large' },
@@ -211,8 +216,8 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
   return (
     <div className="admin-content-fields grid items-end gap-sm sm:grid-cols-2">
       {fields.filter((field) => field.id !== 'captionMode' && field.id !== 'captionAlign')
-        // A banner's picture, its alt text and its gradient belong only to the picture background.
-        .filter((field) => blockTypeId !== 'banner' || !['image', 'alt', 'gradient'].includes(field.id)
+        // A banner's picture settings belong only to the picture background.
+        .filter((field) => blockTypeId !== 'banner' || !BANNER_PICTURE_FIELDS.includes(field.id)
           || (values.background || 'picture') === 'picture')
         .map((field) => {
         const name = editorialFieldLabel(blockTypeId, field.id);

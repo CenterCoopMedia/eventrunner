@@ -53,6 +53,8 @@ const FIELD_HINTS = Object.freeze({
     image: 'Choose a wide picture. On a phone it shows above the text, as on the home page.',
     alt: 'Describe the picture for people who cannot see it.',
     gradient: 'Turn this off to show the picture without the shaded edge beside the text.',
+    imageSize: 'How much of the banner’s width the picture takes. Site default keeps the site style’s width. On a phone the picture is always full width above the text.',
+    imageSide: 'Which side of the text the picture sits on. On a phone the picture is always above the text.',
     buttonLabel: 'Optional. Add both the button text and its destination, or neither.',
     buttonUrl: destinationHelp,
   },

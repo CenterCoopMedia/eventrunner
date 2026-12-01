@@ -58,6 +58,18 @@ describe('BannerBlock', () => {
     expect(off.container.querySelector('.banner-block')).toHaveClass('banner-block--no-gradient');
   });
 
+  it('keeps the site style picture width and side unless the block sets them', () => {
+    const { container, unmount } = draw(BANNER);
+    const plain = container.querySelector('.banner-block');
+    expect(plain.className).not.toMatch(/banner-block--size-|banner-block--image-start/);
+    unmount();
+    const set = draw({ ...BANNER, imageSize: 'large', imageSide: 'start' });
+    expect(set.container.querySelector('.banner-block')).toHaveClass('banner-block--size-large', 'banner-block--image-start');
+    set.unmount();
+    const odd = draw({ ...BANNER, imageSize: 'huge', imageSide: 'top' });
+    expect(odd.container.querySelector('.banner-block').className).not.toMatch(/banner-block--size-|banner-block--image-start/);
+  });
+
   it('draws nothing without a heading', () => {
     const { container } = draw({ ...BANNER, heading: '  ' });
     expect(container).toBeEmptyDOMElement();
