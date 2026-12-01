@@ -99,18 +99,22 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         <EventConfigContext.Provider value={frameConfig}>
           <LanguageContext.Provider value={languageValue}>
             <ContentContext.Provider value={shown}>
-              <PreviewFrame
-                key={width}
-                path={path}
-                scopeId="admin-page-preview"
-                onReady={setRoot}
-                width={viewport.width}
-                height={viewport.height}
-                scale={viewport.scale}
-                fitHeight
-                identification={`${name} page at ${viewport.name} width`}
-                title={`${name} page preview`}
-              />
+              {/* The frame is centered in the area, so a phone-width page does
+                  not leave the area's right side empty (#1472). */}
+              <div className="mx-auto w-fit">
+                <PreviewFrame
+                  key={width}
+                  path={path}
+                  scopeId="admin-page-preview"
+                  onReady={setRoot}
+                  width={viewport.width}
+                  height={viewport.height}
+                  scale={viewport.scale}
+                  fitHeight
+                  identification={`${name} page at ${viewport.name} width`}
+                  title={`${name} page preview`}
+                />
+              </div>
             </ContentContext.Provider>
           </LanguageContext.Provider>
         </EventConfigContext.Provider>
