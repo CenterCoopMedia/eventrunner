@@ -217,7 +217,7 @@ test('wording: each notice is fixed, links to the requester’s own page, and ne
 
   const declined = renderNotice({ config: CONFIG, slot: 'declined' });
   assert.equal(declined.subject, 'An update on your change request for Example Summit');
-  assert.match(declined.text, /^Hello,\n\nThe event team decided not to make the change you asked for\.\n\n/);
+  assert.match(declined.text, /^Hello,\n\nThe event team read your change request and is not planning to make this change\.\n\n/);
 
   for (const rendered of [received, done, declined]) {
     // The notice's one link, then the layout's support address.
