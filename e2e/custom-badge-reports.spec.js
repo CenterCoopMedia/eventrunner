@@ -1,0 +1,234 @@
+// ADR 0011 section 6 and issue #1081 are the oracle: a signed-in attendee
+// reports another attendee's custom badge from the profile, by keyboard, at
+// phone and desktop widths; a missing or private target answers like a
+// stored report; only staff read the report, with every related feature
+// flag off; staff record "removed" through the existing removal endpoint,
+// recovering from a failed call; and an operator records "reversed". All
+// identities and labels here are fictional emulator data; no email is sent.
+import fs from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+import {
+  ADMIN_EMAIL, PROJECT_ID, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+} from './helpers.mjs';
+
+const TARGET_EMAIL = 'e2e-badge-target@example.test';
+const REPORTER_EMAIL = 'e2e-badge-reporter@example.test';
+const STAFF_EMAIL = 'e2e-badge-staff@example.test';
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 900 };
+
+function syntheticDb() {
+  // Must precede adminDb() and every seed or configuration write.
+  if (!process.env.FIRESTORE_EMULATOR_HOST?.trim() || !/^demo-[a-z0-9-]+$/.test(PROJECT_ID)) {
+    throw new Error('Badge report seeds require FIRESTORE_EMULATOR_HOST and a demo-* project.');
+  }
+  return adminDb();
+}
+
+async function reportRead(token) {
+  return fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents/custom_badge_reports?pageSize=1`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+}
+
+async function noHorizontalScroll(page) {
+  return page.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth);
+}
+
+test.describe.serial('custom badge reports', () => {
+  const stamp = Date.now();
+  const label = `Synthetic Label ${stamp % 100000}`;
+  const second = `Second Label ${stamp % 100000}`;
+  const targetName = `Fictional Target ${stamp}`;
+  let db;
+  let features;
+  let bootstrap;
+  let event;
+  let reporter;
+  let staff;
+  let targetUid;
+  let reporterUid;
+  let reporterToken;
+  let staffToken;
+
+  test.beforeAll(async ({ browser }) => {
+    db = syntheticDb();
+    features = (await db.doc('config/features').get()).data();
+    bootstrap = (await db.doc('config/bootstrap').get()).data();
+    event = (await db.doc('config/event').get()).data();
+    await db.doc('config/bootstrap').set({
+      ...bootstrap, staffEmails: [...(bootstrap.staffEmails ?? []), STAFF_EMAIL],
+    });
+    await db.doc('config/event').set({
+      ...event, legal: { ...(event?.legal ?? {}), conductEmail: 'conduct@example.test' },
+    });
+    await db.doc('config/features').set({ ...features, attendeeDirectory: true, customBadges: true });
+    targetUid = await ensureUser(TARGET_EMAIL);
+    reporterUid = await ensureUser(REPORTER_EMAIL);
+    staffToken = await idTokenFor(await ensureUser(STAFF_EMAIL));
+    reporterToken = await idTokenFor(reporterUid);
+    await db.doc(`users/${reporterUid}`).set({
+      registrationStatus: 'approved', role: 'attendee', displayName: 'Fictional Reporter', profileVisibility: 'attendees_only',
+    });
+    await db.doc(`users/${targetUid}`).set({
+      registrationStatus: 'approved', role: 'attendee', displayName: targetName,
+      profileVisibility: 'attendees_only', customBadges: [label, second],
+    });
+    const projection = db.doc(`users_public/${targetUid}`);
+    await expect.poll(async () => (await projection.get()).data()?.customBadges, { timeout: 30_000 })
+      .toEqual([label, second]);
+    reporter = await (await browser.newContext()).newPage();
+    staff = await (await browser.newContext()).newPage();
+    await signIn(reporter, REPORTER_EMAIL);
+    await signIn(staff, STAFF_EMAIL);
+  });
+
+  test.afterAll(async () => {
+    await reporter?.context().close();
+    await staff?.context().close();
+    if (!db) return;
+    syntheticDb();
+    if (features) await db.doc('config/features').set(features);
+    if (bootstrap) await db.doc('config/bootstrap').set(bootstrap);
+    if (event) await db.doc('config/event').set(event);
+    for (const field of ['targetUid', 'reporterUid']) {
+      for (const uid of [targetUid, reporterUid].filter(Boolean)) {
+        const rows = await db.collection('custom_badge_reports').where(field, '==', uid).get();
+        await Promise.all(rows.docs.map((entry) => entry.ref.delete()));
+      }
+    }
+    if (targetUid) {
+      const decisions = await db.collection('custom_badge_decisions').where('uid', '==', targetUid).get();
+      await Promise.all(decisions.docs.map((entry) => entry.ref.delete()));
+      const logs = await db.collection('admin_logs').where('docPath', '==', `users/${targetUid}`).get();
+      await Promise.all(logs.docs.map((entry) => entry.ref.delete()));
+      await db.doc(`custom_badge_blocks/${targetUid}`).delete();
+    }
+    for (const uid of [targetUid, reporterUid].filter(Boolean)) {
+      await db.doc(`users/${uid}`).delete();
+      await db.doc(`custom_badge_report_rate_limits/${uid}`).delete();
+    }
+  });
+
+  for (const [width, viewport, badge] of [['phone', PHONE, label], ['desktop', DESKTOP, second]]) {
+    test(`an attendee reports a badge by keyboard at ${width} width`, async () => {
+      await reporter.setViewportSize(viewport);
+      await reporter.goto(`/attendees/${targetUid}`);
+      await expect(reporter.getByRole('heading', { level: 1, name: targetName })).toBeVisible();
+      await expect(reporter.getByRole('link', { name: 'conduct@example.test' })).toBeVisible();
+      const trigger = reporter.getByRole('button', { name: `Report badge “${badge}”`, exact: true });
+      await trigger.focus();
+      await reporter.keyboard.press('Enter');
+      const send = reporter.getByRole('button', { name: 'Send report', exact: true });
+      await expect(send).toBeFocused();
+      await reporter.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await reporter.keyboard.press('Enter');
+      await expect(send).toBeFocused();
+      const response = reporter.waitForResponse((entry) => entry.url().endsWith('/reportCustomBadge') && entry.request().method() === 'POST');
+      await reporter.keyboard.press('Enter');
+      expect((await response).status()).toBe(202);
+      await expect(reporter.getByRole('status').filter({ hasText: `Report sent for “${badge}”.` })).toBeFocused();
+      expect(await noHorizontalScroll(reporter)).toBe(true);
+      await fs.mkdir('test-results/visual-evidence', { recursive: true });
+      await reporter.screenshot({ path: `test-results/visual-evidence/custom-badge-report-${width}.png`, animations: 'disabled' });
+
+      const stored = await db.collection('custom_badge_reports').where('reporterUid', '==', reporterUid)
+        .where('label', '==', badge).get();
+      expect(stored.size).toBe(1);
+      expect(Object.keys(stored.docs[0].data()).sort())
+        .toEqual(['createdAt', 'label', 'labelKey', 'reporterUid', 'status', 'targetUid']);
+      expect(stored.docs[0].data()).toMatchObject({ targetUid, label: badge, status: 'open' });
+      // The public projection carries nothing of the report.
+      const projected = JSON.stringify((await db.doc(`users_public/${targetUid}`).get()).data());
+      expect(projected).not.toContain(reporterUid);
+    });
+  }
+
+  test('a missing, private or stale target answers like a stored report, and attendees cannot read reports', async () => {
+    const before = (await db.collection('custom_badge_reports').where('reporterUid', '==', reporterUid).get()).size;
+    const valid = await callFunction('reportCustomBadge', { uid: targetUid, badge: label }, reporterToken);
+    const missing = await callFunction('reportCustomBadge', { uid: `missing-${stamp}`, badge: label }, reporterToken);
+    const stale = await callFunction('reportCustomBadge', { uid: targetUid, badge: 'Never Shown' }, reporterToken);
+    for (const answer of [valid, missing, stale]) {
+      expect(answer.status).toBe(202);
+      expect(answer.body).toEqual({ reported: true });
+    }
+    expect((await db.collection('custom_badge_reports').where('reporterUid', '==', reporterUid).get()).size).toBe(before);
+    expect((await reportRead(reporterToken)).status).toBe(403);
+    expect((await reportRead(await idTokenFor(targetUid))).status).toBe(403);
+    expect((await reportRead(null)).status).toBe(403);
+    expect((await reportRead(staffToken)).status).toBe(200);
+  });
+
+  test('staff remove the reported badge with every related flag off, recovering from a failed call', async () => {
+    await db.doc('config/features').set({
+      ...features, customBadges: false, attendeeDirectory: false, socialFeed: false, feedbackInbox: false,
+    });
+    await staff.setViewportSize(DESKTOP);
+    await staff.goto('/admin/attendees');
+    const endTour = staff.getByRole('button', { name: 'End tour', exact: true });
+    if (await endTour.isVisible()) await endTour.click();
+    const reports = staff.getByRole('list', { name: 'Custom badge reports' });
+    const row = reports.getByRole('listitem').filter({ hasText: `“${label}” on ${targetName}` });
+    await expect(row.getByText('Open', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText(reporterUid);
+    await expect(row).not.toContainText('Fictional Reporter');
+    await row.getByLabel('Removal reason').selectOption('listed-term');
+    await staff.route('**/removeUserCustomBadge', (route) => route.abort('failed'));
+    const trigger = row.getByRole('button', { name: 'Remove badge', exact: true });
+    await trigger.focus();
+    await staff.keyboard.press('Enter');
+    await row.getByRole('button', { name: `Remove “${label}”`, exact: true }).click();
+    await expect(row.getByRole('alert')).toContainText('you can try again');
+    expect((await db.doc(`users/${targetUid}`).get()).data().customBadges).toContain(label);
+    await staff.unroute('**/removeUserCustomBadge');
+
+    const response = staff.waitForResponse((entry) => entry.url().endsWith('/removeUserCustomBadge') && entry.request().method() === 'POST');
+    const retry = row.getByRole('button', { name: `Remove “${label}”`, exact: true });
+    if (!(await retry.isVisible())) await row.getByRole('button', { name: 'Remove badge', exact: true }).click();
+    await row.getByRole('button', { name: `Remove “${label}”`, exact: true }).click();
+    expect((await response).status()).toBe(200);
+    await expect(row.getByText('Removed', { exact: true })).toBeVisible();
+    await expect(row.getByRole('heading', { name: `“${label}” on ${targetName}` })).toBeFocused();
+
+    const reportRows = await db.collection('custom_badge_reports').where('targetUid', '==', targetUid)
+      .where('label', '==', label).get();
+    expect(reportRows.docs[0].data()).toMatchObject({ status: 'removed' });
+    expect((await db.doc(`users/${targetUid}`).get()).data().customBadges).toEqual([second]);
+    const decisions = await db.collection('custom_badge_decisions').where('uid', '==', targetUid).get();
+    expect(decisions.docs.map((entry) => entry.data())).toContainEqual(expect.objectContaining({
+      action: 'removed', reason: 'listed-term', reportId: reportRows.docs[0].id,
+    }));
+    // Staff are not offered the operator-only reversal.
+    await expect(row.getByRole('button', { name: 'Reverse removal' })).toHaveCount(0);
+
+    await staff.setViewportSize(PHONE);
+    await expect(row.getByText('Removed', { exact: true })).toBeVisible();
+    expect(await noHorizontalScroll(staff)).toBe(true);
+    await fs.mkdir('test-results/admin-visual-evidence', { recursive: true });
+    await staff.screenshot({ path: 'test-results/admin-visual-evidence/custom-badge-reports-phone.png', animations: 'disabled' });
+  });
+
+  test('staff record "kept", and an operator reverses the removal', async ({ page }) => {
+    await staff.setViewportSize(DESKTOP);
+    await staff.goto('/admin/attendees');
+    const reports = staff.getByRole('list', { name: 'Custom badge reports' });
+    const kept = reports.getByRole('listitem').filter({ hasText: `“${second}” on ${targetName}` });
+    await kept.getByRole('button', { name: 'Keep badge', exact: true }).click();
+    await expect(kept.getByText('Kept', { exact: true })).toBeVisible();
+    const keptRows = await db.collection('custom_badge_reports').where('label', '==', second).get();
+    expect(keptRows.docs[0].data()).toMatchObject({ status: 'kept' });
+    expect((await db.doc(`users/${targetUid}`).get()).data().customBadges).toEqual([second]);
+
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/attendees');
+    const row = page.getByRole('list', { name: 'Custom badge reports' }).getByRole('listitem')
+      .filter({ hasText: `“${label}” on ${targetName}` });
+    await row.getByRole('button', { name: 'Reverse removal', exact: true }).click();
+    await expect(row.getByText('Reversed', { exact: true })).toBeVisible();
+    const reportRows = await db.collection('custom_badge_reports').where('label', '==', label).get();
+    expect(reportRows.docs[0].data()).toMatchObject({ status: 'reversed' });
+    expect((await db.doc(`custom_badge_blocks/${targetUid}`).get()).data().labels).toEqual([]);
+  });
+});
