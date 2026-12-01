@@ -19,8 +19,10 @@ vi.mock('firebase/firestore', () => ({
   where: (field, op, value) => ({ field, op, value }),
 }));
 vi.mock('../firebase.js', () => ({ db: {} }));
+vi.mock('./firebaseSettings.js', () => ({ functionsOrigin: () => 'https://functions.test' }));
 
 const {
+  CustomBadgeSaveError,
   fetchPublicProfile,
   saveOwnProfile,
   subscribeDirectory,
@@ -101,6 +103,61 @@ describe('saveOwnProfile', () => {
       displayName: 'Rae',
       updatedAt: { sentinel: 'serverTimestamp' },
     });
+  });
+});
+
+describe('saveOwnProfile custom badges (ADR 0011)', () => {
+  const user = { uid: 'u1', getIdToken: vi.fn(async () => 'token-1') };
+  let fetchMock;
+  beforeEach(() => {
+    fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, customBadges: ['Reader', 'Writer'] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  it('sends an added label to the server function and the other fields directly', async () => {
+    await saveOwnProfile('u1', { displayName: 'Rae', customBadges: ['Reader', 'Writer'] }, {
+      user, previousCustomBadges: ['Reader'],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://functions.test/saveOwnCustomBadges');
+    expect(init.headers.Authorization).toBe('Bearer token-1');
+    expect(JSON.parse(init.body)).toEqual({ uid: 'u1', customBadges: ['Reader', 'Writer'] });
+    const [, payload] = updateDocMock.mock.calls[0];
+    expect(payload).toEqual({ displayName: 'Rae', updatedAt: { sentinel: 'serverTimestamp' } });
+  });
+
+  it('writes a removal directly, with the stored spelling, and never calls the server', async () => {
+    await saveOwnProfile('u1', { customBadges: ['Writer'] }, {
+      user, previousCustomBadges: ['Reader', 'Writer'],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const [, payload] = updateDocMock.mock.calls[0];
+    expect(payload).toEqual({ customBadges: ['Writer'], updatedAt: { sentinel: 'serverTimestamp' } });
+  });
+
+  it('writes nothing when the server refuses, and carries its message and index', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { code: 'custom-badge-blocked', message: 'Custom badge 2 uses a word this event does not allow on badges. Change it or clear it, then save again.', index: 1 } }),
+    });
+    const failure = saveOwnProfile('u1', { displayName: 'Rae', customBadges: ['Reader', 'Admin'] }, {
+      user, previousCustomBadges: ['Reader'],
+    });
+    await expect(failure).rejects.toBeInstanceOf(CustomBadgeSaveError);
+    await failure.catch((error) => {
+      expect(error.code).toBe('custom-badge-blocked');
+      expect(error.index).toBe(1);
+      expect(error.message).toMatch(/then save again\.$/);
+    });
+    expect(updateDocMock).not.toHaveBeenCalled();
+  });
+
+  it('sends a change to the server when the caller does not say what was stored', async () => {
+    await saveOwnProfile('u1', { customBadges: [] }, { user });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(updateDocMock).not.toHaveBeenCalled();
   });
 });
 

@@ -85,11 +85,11 @@ export function ProfileProvider({ children }) {
   const profileReady = own.ready;
 
   const saveProfile = useCallback(
-    (fields) => {
+    (fields, options) => {
       if (!uid) {
         return Promise.reject(new Error('Sign in before saving a profile.'));
       }
-      return saveOwnProfile(uid, fields);
+      return saveOwnProfile(uid, fields, options);
     },
     [uid],
   );

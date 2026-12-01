@@ -29,7 +29,10 @@ import {
   MAX_CUSTOM_BADGE_LENGTH,
   MAX_CUSTOM_BADGES,
   MAX_TOTAL_BADGES,
-  validateCustomBadges,
+  checkCustomBadgeLabel,
+  customBadgeProblemMessage,
+  foldCustomBadgeLabel,
+  reviewCustomBadgeChange,
 } from 'shared/badges';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -151,10 +154,11 @@ export default function Profile() {
   }, [profile, form]);
 
   // Preserve local text, but never restore a badge removed by moderation
-  // through a later save of an unrelated field.
+  // through a later save of an unrelated field. Labels match by their folded
+  // form, the key staff removal uses (ADR 0011).
   useEffect(() => {
     if (!profile) return;
-    const key = (badge) => typeof badge === 'string' ? badge.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+    const key = (badge) => foldCustomBadgeLabel(badge) ?? '';
     const latest = Array.isArray(profile.customBadges) ? profile.customBadges : [];
     const remaining = new Set(latest.map(key));
     const removed = new Set(remoteCustomBadgesRef.current.map(key).filter((badge) => !remaining.has(badge)));
@@ -231,43 +235,66 @@ export default function Profile() {
       return;
     }
     setNameError(null);
-    let customBadges;
-    const nonEmptyCustomBadges = (values) => values.filter(
+    const customBadgesOn = features.customBadges === true;
+    // The form slot of each entered badge, so a refusal for the n-th entered
+    // badge marks the right field.
+    const enteredSlots = form.customBadges
+      .map((badge, index) => (typeof badge === 'string' && badge.trim() ? index : -1))
+      .filter((index) => index >= 0);
+    const enteredBadges = enteredSlots.map((index) => form.customBadges[index]);
+    const savedBadges = savedCustomBadgesRef.current.filter(
       (badge) => typeof badge === 'string' && badge.trim().length > 0,
     );
-    const enteredBadges = nonEmptyCustomBadges(form.customBadges);
-    const savedBadges = nonEmptyCustomBadges(savedCustomBadgesRef.current);
     const customBadgesChanged = JSON.stringify(enteredBadges) !== JSON.stringify(savedBadges);
-    if (features.customBadges === true) {
-      const result = validateCustomBadges(enteredBadges, {
+    // The browser's check is advice; the server decides (ADR 0011). A
+    // removal is never refused. With the feature off, the form offers only
+    // removal.
+    const review = customBadgesChanged
+      ? reviewCustomBadgeChange({
+        stored: savedBadges,
+        requested: enteredBadges,
         blockList: badgesConfig?.customBadgeBlockList,
-      });
-      if (result.rejected.length > 0) {
-        let firstRejectedIndex = 0;
-        let entered = [];
-        for (let index = 0; index < form.customBadges.length; index += 1) {
-          const badge = form.customBadges[index];
-          if (!badge.trim()) continue;
-          entered = [...entered, badge];
-          if (
-            validateCustomBadges(entered, {
-              blockList: badgesConfig?.customBadgeBlockList,
-            }).rejected.length > 0
-          ) {
-            firstRejectedIndex = index;
-            break;
-          }
-        }
-        setCustomBadgeError({
-          index: firstRejectedIndex,
-          message:
-            'Choose another custom badge. Use 24 characters or fewer, use only letters, numbers, spaces, apostrophes, hyphens, or periods, and do not use a blocked or repeated badge.',
-        });
-        customBadgeRefs.current[firstRejectedIndex]?.focus();
+      })
+      : null;
+    const showBadgeError = (index, message) => {
+      setCustomBadgeError({ index, message });
+      if (index != null) customBadgeRefs.current[index]?.focus();
+    };
+    if (review && !review.ok) {
+      const slot = enteredSlots[review.index] ?? null;
+      showBadgeError(slot, customBadgeProblemMessage(review.reason, slot ?? review.index));
+      return;
+    }
+    if (review && !review.removalOnly && !customBadgesOn) {
+      showBadgeError(null, 'Custom badges are turned off for this event. You can remove saved badges, but not add or change them.');
+      return;
+    }
+    const badgeOptions = { user, previousCustomBadges: savedBadges };
+    if (review && !review.removalOnly) {
+      // Added or changed labels go to the server before anything else is
+      // written or uploaded. A refusal writes nothing and leaves every
+      // unsaved edit on the form.
+      setSaving(true);
+      try {
+        await saveProfile({ customBadges: review.customBadges }, badgeOptions);
+      } catch (error) {
+        const reason = typeof error?.code === 'string' && error.code.startsWith('custom-badge-')
+          ? error.code.slice('custom-badge-'.length)
+          : null;
+        const slot = reason && Number.isInteger(error.index) ? enteredSlots[error.index] ?? null : null;
+        const message = slot != null
+          ? customBadgeProblemMessage(reason, slot)
+          : (typeof error?.message === 'string' && error.message
+            ? error.message
+            : 'Your custom badges could not be saved. Try again.');
+        showBadgeError(slot, message);
+        showToast('Your profile was not saved. Your changes are still on this form.', { tone: 'error' });
+        setSaving(false);
         return;
       }
-      customBadges = result.valid;
+      savedCustomBadgesRef.current = review.customBadges;
     }
+    const removal = review?.removalOnly ? review.customBadges : null;
     setCustomBadgeError(null);
     setSaving(true);
     let uploadedPath = null;
@@ -294,7 +321,7 @@ export default function Profile() {
         ...profileText,
         profileVisibility: form.profileVisibility,
         badges: form.badges,
-        ...(features.customBadges === true && customBadgesChanged ? { customBadges } : {}),
+        ...(removal ? { customBadges: removal } : {}),
         // Empty string means "no photo". The rules accept a string or null
         // for photoPath (firestore.rules validSelfProfileTypes), and the
         // projection coerces either to nothing rendered.
@@ -303,10 +330,10 @@ export default function Profile() {
       if (needsProfileSetup && !profile?.registrationLanguage && await completesRegistration(eventConfig?.id)) {
         await saveRegistrationProfile(user.uid, fields, language);
       } else {
-        await saveProfile(fields);
+        await saveProfile(fields, badgeOptions);
       }
       photoRef.current?.release();
-      if (features.customBadges === true && customBadgesChanged) savedCustomBadgesRef.current = customBadges;
+      if (removal) savedCustomBadgesRef.current = removal;
       // The old photo object stays until syncUserPublic has published the
       // new path. Deleting it here would race that write and break the
       // directory image.
@@ -498,9 +525,21 @@ export default function Profile() {
         {features.customBadges === true ? (
           <section className="mt-xl">
             <SectionHead level={2} title="Custom badges" />
+            {customBadgeError?.index == null && customBadgeError?.message ? (
+              <p role="alert" className="mt-sm font-data text-caption text-danger">
+                {customBadgeError.message}
+              </p>
+            ) : null}
             <div className="mt-md grid gap-md sm:grid-cols-3">
               {form.customBadges.map((badge, index) => {
                 const error = customBadgeError?.index === index ? customBadgeError.message : null;
+                // A saved label that a later list change refuses stays on the
+                // account but is not shown to others (ADR 0011 section 4).
+                const hidden = !error && savedCustomBadgesRef.current.includes(badge)
+                  && !checkCustomBadgeLabel(badge, { blockList: badgesConfig?.customBadgeBlockList }).ok;
+                const describedBy = error
+                  ? `customBadge-${index}-error`
+                  : hidden ? `customBadge-${index}-hidden` : undefined;
                 return (
                   <div key={index}>
                     <label
@@ -517,7 +556,7 @@ export default function Profile() {
                       maxLength={MAX_CUSTOM_BADGE_LENGTH}
                       onChange={(event) => setCustomBadge(index, event.target.value)}
                       aria-invalid={error ? 'true' : undefined}
-                      aria-describedby={error ? `customBadge-${index}-error` : undefined}
+                      aria-describedby={describedBy}
                     />
                     {error ? (
                       <p
@@ -528,10 +567,47 @@ export default function Profile() {
                         {error}
                       </p>
                     ) : null}
+                    {hidden ? (
+                      <p
+                        id={`customBadge-${index}-hidden`}
+                        className="mt-2xs font-data text-caption text-text-secondary"
+                      >
+                        Other attendees do not see this badge because it does not meet the event’s current badge rules. Change it or clear it.
+                      </p>
+                    ) : null}
                   </div>
                 );
               })}
             </div>
+          </section>
+        ) : form.customBadges.some((badge) => badge.trim()) ? (
+          // The feature is off, so other attendees see none of these. The
+          // attendee can still remove what their account keeps (ADR 0011
+          // section 5).
+          <section className="mt-xl">
+            <SectionHead level={2} title="Custom badges" />
+            <p className="mt-sm text-body text-text-secondary">
+              Custom badges are turned off for this event, so other attendees do not see these. You can remove them from your account.
+            </p>
+            {customBadgeError?.message ? (
+              <p role="alert" className="mt-sm font-data text-caption text-danger">
+                {customBadgeError.message}
+              </p>
+            ) : null}
+            <ul className="mt-md space-y-xs">
+              {form.customBadges.map((badge, index) => (badge.trim() ? (
+                <li key={index} className="flex items-center gap-sm">
+                  <span className="text-text-primary">{badge}</span>
+                  <button
+                    type="button"
+                    className="font-data text-caption text-text-secondary underline"
+                    onClick={() => setCustomBadge(index, '')}
+                  >
+                    Remove {badge}
+                  </button>
+                </li>
+              ) : null))}
+            </ul>
           </section>
         ) : null}
 

@@ -10,6 +10,9 @@
 //                        registrationStatus are server-owned and denied here,
 //                        which is why saveOwnProfile filters its payload
 //                        instead of passing whatever a caller hands it.
+//                        Custom badges may only be removed directly; an
+//                        added or changed label goes through the
+//                        saveOwnCustomBadges function (ADR 0011).
 //   • users_public/{uid} — the trigger-maintained projection, the only doc a
 //                        client may read about somebody else.
 //
@@ -19,7 +22,9 @@
 // query rather than dropping rows. `includeAttendeesOnly` therefore mirrors
 // the requester's own access — the rules, not this filter, are the boundary.
 import { SELF_EDITABLE_PROFILE_FIELDS, validateProfileBounds } from 'shared/profile';
+import { reviewCustomBadgeChange } from 'shared/badges';
 import { loadFirebase, subscribeToFirebase } from './firebaseLoader.js';
+import { functionsOrigin } from './firebaseSettings.js';
 import {
   afterServerConfirms,
   SERVER_CONFIRMATION,
@@ -92,12 +97,107 @@ export function ownProfileFields(fields) {
   return payload;
 }
 
-export function saveOwnProfile(uid, fields) {
+/**
+ * Thrown by {@link saveOwnCustomBadges} when the server refuses the list or
+ * cannot be reached. `message` is the server's sentence, which names the
+ * next action; `index` is the refused label's position in the list sent.
+ */
+export class CustomBadgeSaveError extends Error {
+  constructor({ code, message, status, index = null }) {
+    super(message);
+    this.name = 'CustomBadgeSaveError';
+    this.code = code;
+    this.status = status;
+    this.index = Number.isInteger(index) ? index : null;
+  }
+}
+
+/**
+ * Save the signed-in attendee's custom badge list through the server, which
+ * checks it against the event's current policy and the account's removal
+ * decisions (functions/src/admin/customBadges.cjs). The rules refuse a
+ * direct write that adds or changes a label.
+ *
+ * @param {import('firebase/auth').User} user
+ * @param {string[]} customBadges the whole list, in form order
+ * @returns {Promise<string[]>} the list as stored
+ */
+export async function saveOwnCustomBadges(user, customBadges) {
+  if (!user || typeof user.getIdToken !== 'function') {
+    throw new CustomBadgeSaveError({
+      code: 'unauthorized',
+      status: 401,
+      message: 'Sign in again to save your custom badges.',
+    });
+  }
+  const token = await user.getIdToken();
+  let response;
+  try {
+    response = await fetch(`${functionsOrigin()}/saveOwnCustomBadges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ uid: user.uid, customBadges }),
+    });
+  } catch {
+    throw new CustomBadgeSaveError({
+      code: 'network',
+      status: 0,
+      message: 'Your custom badges could not be saved because the server could not be reached. Check your connection and save again.',
+    });
+  }
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const error = body?.error ?? {};
+    throw new CustomBadgeSaveError({
+      code: typeof error.code === 'string' ? error.code : 'unknown',
+      status: response.status,
+      message: typeof error.message === 'string' ? error.message : 'Your custom badges could not be saved. Try again.',
+      index: error.index,
+    });
+  }
+  return Array.isArray(body?.customBadges) ? body.customBadges : customBadges;
+}
+
+/**
+ * Save the account owner's editable profile fields.
+ *
+ * `customBadges`, when present, is compared with `previousCustomBadges`
+ * (what the form last saw stored). A removal or reorder is written directly
+ * with the other fields, which the rules allow with the feature on or off.
+ * Anything else goes to the server first; a refusal throws
+ * CustomBadgeSaveError and writes nothing.
+ *
+ * @param {string} uid
+ * @param {object} fields
+ * @param {{ user?: import('firebase/auth').User, previousCustomBadges?: string[] }} [options]
+ */
+export function saveOwnProfile(uid, fields, { user, previousCustomBadges } = {}) {
+  // Bounds are checked before anything is sent, and throw synchronously.
   const payload = ownProfileFields(fields);
-  return loadFirebase().then(({ db, serverTimestamp, updateDoc, doc }) => {
-    payload.updatedAt = serverTimestamp();
-    return updateDoc(doc(db, USERS, uid), payload);
-  });
+  return sendOwnProfile(uid, payload, user, previousCustomBadges);
+}
+
+async function sendOwnProfile(uid, payload, user, previousCustomBadges) {
+  if (Object.hasOwn(payload, 'customBadges')) {
+    const review = Array.isArray(previousCustomBadges)
+      ? reviewCustomBadgeChange({ stored: previousCustomBadges, requested: payload.customBadges })
+      : null;
+    if (review?.removalOnly) {
+      payload.customBadges = review.customBadges;
+    } else {
+      await saveOwnCustomBadges(user, payload.customBadges);
+      delete payload.customBadges;
+    }
+  }
+  if (Object.keys(payload).length === 0) return;
+  const { db, serverTimestamp, updateDoc, doc } = await loadFirebase();
+  payload.updatedAt = serverTimestamp();
+  await updateDoc(doc(db, USERS, uid), payload);
 }
 
 /**

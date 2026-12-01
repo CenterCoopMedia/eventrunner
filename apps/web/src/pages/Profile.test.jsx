@@ -201,7 +201,90 @@ describe('Profile', () => {
     expect(saveProfileMock).not.toHaveBeenCalled();
     expect(blocked).toHaveFocus();
     expect(blocked).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent(/blocked or repeated badge/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Custom badge 2 uses a word this event does not allow on badges. Change it or clear it, then save again.',
+    );
+  });
+
+  it('accepts the ADR 0011 legitimate words the old substring check refused', async () => {
+    features.customBadges = true;
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'Badminton' } });
+    fireEvent.change(screen.getByLabelText('Custom badge 2'), { target: { value: 'Impressionist' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(2));
+    expect(saveProfileMock.mock.calls[0]).toEqual([
+      { customBadges: ['Badminton', 'Impressionist'] },
+      { user: authValue.user, previousCustomBadges: [] },
+    ]);
+    expect(saveProfileMock.mock.calls[1][0]).not.toHaveProperty('customBadges');
+  });
+
+  it('shows the server refusal on the right field, writes nothing else, and keeps unsaved edits', async () => {
+    features.customBadges = true;
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, customBadges: ['Reader'] } };
+    const refusal = Object.assign(new Error('refused'), { code: 'custom-badge-removed', index: 1 });
+    saveProfileMock.mockImplementationOnce(() => Promise.reject(refusal));
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Organization'), { target: { value: 'New desk' } });
+    // Slot 2 is left empty, so the server's second entered badge is slot 3.
+    fireEvent.change(screen.getByLabelText('Custom badge 3'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+
+    const field = screen.getByLabelText('Custom badge 3');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(saveProfileMock).toHaveBeenCalledTimes(1);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Event staff removed custom badge 3 from your profile, so it cannot be added again. Choose a different badge or clear it, then save again.',
+    );
+    expect(screen.getByLabelText('Organization')).toHaveValue('New desk');
+    expect(field).toHaveValue('News nerd');
+    expect(showToastMock).toHaveBeenCalledWith(
+      'Your profile was not saved. Your changes are still on this form.', { tone: 'error' },
+    );
+  });
+
+  it('shows a refusal that names no field, such as an unreadable policy, above the badges', async () => {
+    features.customBadges = true;
+    const refusal = Object.assign(new Error('Your custom badges could not be checked right now. Try saving again later.'), {
+      code: 'policy-unavailable',
+    });
+    saveProfileMock.mockImplementationOnce(() => Promise.reject(refusal));
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'Reader' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try saving again later.');
+    expect(saveProfileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a saved badge the current list refuses, and lets unrelated edits save', async () => {
+    features.customBadges = true;
+    badgesConfig = { customBadgeBlockList: ['crypto'] };
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, customBadges: ['Crypto fan'] } };
+    renderPage();
+    expect(screen.getByText(/Other attendees do not see this badge/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Organization'), { target: { value: 'New desk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(1));
+    expect(saveProfileMock.mock.calls[0][0]).not.toHaveProperty('customBadges');
+    expect(saveProfileMock.mock.calls[0][0].organization).toBe('New desk');
+  });
+
+  it('lets an attendee remove saved badges while the feature is off', async () => {
+    features.customBadges = false;
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, customBadges: ['Reader', 'Writer'] } };
+    renderPage();
+    expect(screen.getByText(/Custom badges are turned off for this event/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Custom badge 1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Reader' }));
+    expect(screen.queryByRole('button', { name: 'Remove Reader' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(1));
+    expect(saveProfileMock.mock.calls[0][0].customBadges).toEqual(['Writer']);
+    expect(saveProfileMock.mock.calls[0][1]).toEqual({
+      user: authValue.user, previousCustomBadges: ['Reader', 'Writer'],
+    });
   });
 
   it('persists clearing a stored badge newly rejected by the live block list', async () => {
