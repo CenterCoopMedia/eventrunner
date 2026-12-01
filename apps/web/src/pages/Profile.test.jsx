@@ -258,6 +258,16 @@ describe('Profile', () => {
     expect(saveProfileMock.mock.calls[1][0].profileVisibility).toBe('private');
   });
 
+  it('writes nothing, badges included, when legacy profile text is over its bounds', async () => {
+    features.customBadges = true;
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, bio: 'x'.repeat(2001) } };
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(showToastMock).toHaveBeenCalled());
+    expect(saveProfileMock).not.toHaveBeenCalled();
+  });
+
   it('leaves a wider visibility to the profile write that follows the badge save', async () => {
     features.customBadges = true;
     features.publicAttendeeProfiles = true;

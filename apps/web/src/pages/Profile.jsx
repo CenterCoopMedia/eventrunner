@@ -269,6 +269,21 @@ export default function Profile() {
       return;
     }
     const badgeOptions = { user, previousCustomBadges: savedBadges };
+    // The profile text is built and checked before the first write, so text the
+    // bounds refuse (a legacy oversized bio) writes nothing, badges included.
+    const profileText = {
+      displayName: form.displayName.trim(),
+      pronouns: form.pronouns.trim(),
+      jobTitle: form.jobTitle.trim(),
+      organization: form.organization.trim(),
+      bio: form.bio.trim(),
+    };
+    try {
+      validateProfileBounds(profileText);
+    } catch {
+      showToast('Your profile could not be saved. Try again.', { tone: 'error' });
+      return;
+    }
     if (review && !review.removalOnly) {
       // Added or changed labels go to the server before anything else is
       // written or uploaded. A refusal writes nothing and leaves every
@@ -308,14 +323,6 @@ export default function Profile() {
     setSaving(true);
     let uploadedPath = null;
     try {
-      const profileText = {
-        displayName: form.displayName.trim(),
-        pronouns: form.pronouns.trim(),
-        jobTitle: form.jobTitle.trim(),
-        organization: form.organization.trim(),
-        bio: form.bio.trim(),
-      };
-      validateProfileBounds(profileText);
       let photoPath = form.photoPath ? form.photoPath : null;
       if (photoRef.current?.hasPending()) {
         try {
