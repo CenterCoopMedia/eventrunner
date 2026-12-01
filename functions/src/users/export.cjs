@@ -33,7 +33,7 @@
  * Function logs carry counts only, never a cell value.
  */
 
-const { buildPublicProfile } = require('shared/profile');
+const { buildPublicProfile } = require('shared/publicProfile');
 const { activeQuestions, answerText } = require('shared/registrationForm');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');

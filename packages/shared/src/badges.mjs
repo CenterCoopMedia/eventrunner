@@ -3,8 +3,6 @@ export {
   MAX_TOTAL_BADGES,
   validateCustomBadges,
   checkCustomBadgeLabel,
-  reviewCustomBadgeChange,
-  customBadgeProblemMessage,
   normalizeCustomBadgeLabel,
   foldCustomBadgeLabel,
   compileCustomBadgeBlockList,
@@ -12,5 +10,4 @@ export {
   MAX_CUSTOM_BADGE_LENGTH,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
   CUSTOM_BADGE_ROLE_TERMS,
-  CUSTOM_BADGE_PROBLEMS,
 } from './badges.cjs';

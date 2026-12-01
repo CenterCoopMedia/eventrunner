@@ -12,5 +12,5 @@ export {
   isValidProfileVisibility,
   isProfileComplete,
   isPublishablePhotoPath,
-  buildPublicProfile,
+  validSocialEntry,
 } from './profile.cjs';

@@ -8,13 +8,15 @@ const {
   validateBadgeSelection,
   validateCustomBadges,
   checkCustomBadgeLabel,
-  reviewCustomBadgeChange,
-  customBadgeProblemMessage,
   foldCustomBadgeLabel,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
-  CUSTOM_BADGE_PROBLEMS,
   MAX_TOTAL_BADGES,
 } = require('./badges.cjs');
+const {
+  reviewCustomBadgeChange,
+  customBadgeProblemMessage,
+  CUSTOM_BADGE_PROBLEMS,
+} = require('./customBadgeSave.cjs');
 
 const CONFIG = {
   categories: [

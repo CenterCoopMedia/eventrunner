@@ -38,7 +38,7 @@
  * account's object.
  */
 
-const { buildPublicProfile } = require('shared/profile');
+const { buildPublicProfile } = require('shared/publicProfile');
 const { hasAttendeeAccess } = require('shared/registration');
 
 const USERS = 'users';

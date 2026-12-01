@@ -11,21 +11,7 @@
  * trigger, which rewrites the stored set to the `valid` result.
  */
 
-/**
- * The one aggregate cap on how many badges a user's stored selection may
- * ever contain, shared by three layers that cannot share a single import:
- *   - `config/schema.cjs` (validateBadgesConfig) rejects an operator's
- *     config whose maximum possible selection — summed across categories —
- *     would exceed this, so the picker and the rules boundary never
- *     disagree about what a legal config allows.
- *   - `firestore.rules` cannot `require()` this module, so its
- *     `validBadgesList()` repeats the literal with a comment naming this
- *     constant; `badges.test.cjs` pins the two values equal so they cannot
- *     drift apart silently.
- *   - the Profile picker (apps/web/src/pages/Profile.jsx) surfaces this
- *     number in its copy once a config's total picks get close to it.
- */
-const MAX_TOTAL_BADGES = 40;
+const { validateBadgeSelection, MAX_TOTAL_BADGES } = require('./badgeSelection.cjs');
 
 // --- Free-text custom badges (issue #176, ADR 0011) -------------------------
 //
@@ -87,11 +73,6 @@ const WORD_SEPARATORS = /[ \-'’.]+/u;
 const WORD_SEPARATORS_GLOBAL = /[ \-'’.]+/gu;
 /** Everything that is not a letter: removed from a word before a role-word comparison. */
 const NON_LETTERS = /[^\p{L}\p{M}]+/gu;
-
-/** Reasons a label is refused, in the order a check finds them. */
-const CUSTOM_BADGE_PROBLEMS = Object.freeze([
-  'not-text', 'empty', 'too-long', 'characters', 'blocked', 'removed', 'duplicate', 'too-many',
-]);
 
 /**
  * Trim, collapse runs of white space, and convert to NFC: the form a label
@@ -233,166 +214,11 @@ function validateCustomBadges(values, { blockList = [], removed = [] } = {}) {
   return { valid, rejected, problems };
 }
 
-/**
- * Decide a requested custom badge list against what the account stores
- * (ADR 0011 sections 4 and 5). Pure; the server save runs it inside its
- * transaction on the current account, policy and decisions, and the form
- * runs it as advice.
- *
- * A request that only removes or reorders stored labels is a removal: it is
- * never refused, whatever the feature state or policy. Otherwise only the
- * added or changed labels are checked against the current policy and the
- * account's removal decisions; a stored label kept as it is stays, even one
- * a later list change hides from the public profile. Duplicates and the
- * count cap apply to the whole list.
- *
- * @param {{ stored: unknown, requested: unknown, blockList?: unknown,
- *           removed?: string[]|Set<string> }} args
- * @returns {{ ok: true, removalOnly: boolean, customBadges: string[], added: string[] } |
- *           { ok: false, removalOnly: false, index: number, reason: string, label: string|null }}
- */
-function reviewCustomBadgeChange({ stored, requested, blockList = [], removed = [] }) {
-  const storedList = Array.isArray(stored) ? stored.filter((entry) => typeof entry === 'string') : [];
-  const list = Array.isArray(requested) ? requested : [];
-  const blocked = removedKeys(removed);
-  const available = storedList.map((entry) => ({ entry, label: normalizeCustomBadgeLabel(entry), used: false }));
-  const takeStored = (label) => {
-    const match = available.find((slot) => !slot.used && slot.label === label);
-    if (match) match.used = true;
-    return match ? match.entry : null;
-  };
-
-  const plan = list.map((raw) => {
-    const label = normalizeCustomBadgeLabel(raw);
-    const kept = label ? takeStored(label) : null;
-    return { raw, label, kept };
-  });
-  if (plan.every((item) => item.kept !== null)) {
-    return { ok: true, removalOnly: true, customBadges: plan.map((item) => item.kept), added: [] };
-  }
-
-  const compiled = compileCustomBadgeBlockList(blockList);
-  const seen = new Set();
-  const customBadges = [];
-  const added = [];
-  for (let index = 0; index < plan.length; index += 1) {
-    const item = plan[index];
-    const fail = (reason) => ({ ok: false, removalOnly: false, index, reason, label: item.label });
-    let key;
-    let text;
-    if (item.kept !== null && !blocked.has(foldCustomBadgeLabel(item.kept))) {
-      // Kept as stored: not re-checked against a policy that changed since.
-      key = foldCustomBadgeLabel(item.kept);
-      text = item.kept;
-    } else {
-      const verdict = checkCustomBadgeLabel(item.raw, compiled);
-      if (!verdict.ok) return fail(verdict.reason);
-      if (blocked.has(verdict.key)) return fail('removed');
-      key = verdict.key;
-      text = verdict.label;
-      added.push(verdict.label);
-    }
-    if (seen.has(key)) return fail('duplicate');
-    if (customBadges.length >= MAX_CUSTOM_BADGES) return fail('too-many');
-    seen.add(key);
-    customBadges.push(text);
-  }
-  return { ok: true, removalOnly: false, customBadges, added };
-}
-
-/**
- * The attendee-facing sentence for a refused label: what is wrong and what
- * to do next. Shared by the form and the server so both say the same thing.
- *
- * @param {string} reason one of CUSTOM_BADGE_PROBLEMS
- * @param {number} index zero-based position on the form
- * @returns {string}
- */
-function customBadgeProblemMessage(reason, index = 0) {
-  const which = `Custom badge ${index + 1}`;
-  switch (reason) {
-    case 'too-long':
-      return `${which} is longer than ${MAX_CUSTOM_BADGE_LENGTH} characters. Shorten it, then save again.`;
-    case 'characters':
-      return `${which} can use only letters, numbers, spaces, apostrophes, hyphens and periods. Change it, then save again.`;
-    case 'blocked':
-      return `${which} uses a word this event does not allow on badges. Change it or clear it, then save again.`;
-    case 'removed':
-      return `Event staff removed ${which.toLowerCase()} from your profile, so it cannot be added again. Choose a different badge or clear it, then save again.`;
-    case 'duplicate':
-      return `${which} repeats another of your badges. Change it or clear it, then save again.`;
-    case 'too-many':
-      return `You can have up to ${MAX_CUSTOM_BADGES} custom badges. Clear one, then save again.`;
-    default:
-      return `${which} is empty or not text. Enter a badge or clear it, then save again.`;
-  }
-}
-
-/**
- * Filter a user's badge selection down to the configured set and the
- * per-category pick caps.
- *
- * Order is preserved from `selectedIds`: within each category the first
- * `maxPicks` selections are kept, overflow is rejected. Unknown ids and
- * duplicates are rejected. A missing/invalid maxPicks on a category is
- * treated as unlimited (validation of the config itself lives in
- * config/schema.cjs). Total — never throws.
- *
- * @param {string[]} selectedIds - badge ids the user picked, in order
- * @param {{ categories?: Array<{ id: string, maxPicks?: number, badges?: Array<{id: string}> }> }} badgesConfig
- * @returns {{ valid: string[], rejected: string[] }}
- */
-function validateBadgeSelection(selectedIds, badgesConfig) {
-  const valid = [];
-  const rejected = [];
-  if (!Array.isArray(selectedIds)) return { valid, rejected };
-
-  // badgeId -> categoryId
-  const badgeCategory = new Map();
-  const maxPicksByCategory = new Map();
-  const categories = badgesConfig && Array.isArray(badgesConfig.categories)
-    ? badgesConfig.categories
-    : [];
-  for (const cat of categories) {
-    if (!cat || typeof cat !== 'object') continue;
-    const cap = Number.isInteger(cat.maxPicks) && cat.maxPicks > 0 ? cat.maxPicks : Infinity;
-    maxPicksByCategory.set(cat.id, cap);
-    if (!Array.isArray(cat.badges)) continue;
-    for (const badge of cat.badges) {
-      if (badge && typeof badge.id === 'string' && !badgeCategory.has(badge.id)) {
-        badgeCategory.set(badge.id, cat.id);
-      }
-    }
-  }
-
-  const seen = new Set();
-  const countByCategory = new Map();
-  for (const id of selectedIds) {
-    if (typeof id !== 'string' || !badgeCategory.has(id) || seen.has(id)) {
-      rejected.push(id);
-      continue;
-    }
-    const categoryId = badgeCategory.get(id);
-    const used = countByCategory.get(categoryId) || 0;
-    if (used >= maxPicksByCategory.get(categoryId)) {
-      rejected.push(id);
-      continue;
-    }
-    seen.add(id);
-    countByCategory.set(categoryId, used + 1);
-    valid.push(id);
-  }
-
-  return { valid, rejected };
-}
-
 module.exports = {
   validateBadgeSelection,
   MAX_TOTAL_BADGES,
   validateCustomBadges,
   checkCustomBadgeLabel,
-  reviewCustomBadgeChange,
-  customBadgeProblemMessage,
   normalizeCustomBadgeLabel,
   foldCustomBadgeLabel,
   compileCustomBadgeBlockList,
@@ -400,5 +226,4 @@ module.exports = {
   MAX_CUSTOM_BADGE_LENGTH,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
   CUSTOM_BADGE_ROLE_TERMS,
-  CUSTOM_BADGE_PROBLEMS,
 };

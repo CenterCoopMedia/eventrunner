@@ -30,10 +30,9 @@ import {
   MAX_CUSTOM_BADGES,
   MAX_TOTAL_BADGES,
   checkCustomBadgeLabel,
-  customBadgeProblemMessage,
   foldCustomBadgeLabel,
-  reviewCustomBadgeChange,
 } from 'shared/badges';
+import { customBadgeProblemMessage, reviewCustomBadgeChange } from 'shared/customBadgeSave';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';

@@ -6,10 +6,10 @@ const {
   DEFAULT_PROFILE_VISIBILITY,
   PUBLIC_PROFILE_FIELDS,
   SELF_EDITABLE_PROFILE_FIELDS,
-  buildPublicProfile,
   isProfileComplete,
   isValidProfileVisibility,
 } = require('./profile.cjs');
+const { buildPublicProfile } = require('./publicProfile.cjs');
 
 const BADGES_CONFIG = {
   categories: [

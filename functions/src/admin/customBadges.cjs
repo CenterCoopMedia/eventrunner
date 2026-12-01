@@ -26,12 +26,8 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
  * Both are deleted with the account (users/records.cjs PER_ACCOUNT_STORES).
  */
 
-const {
-  foldCustomBadgeLabel,
-  reviewCustomBadgeChange,
-  customBadgeProblemMessage,
-  MAX_CUSTOM_BADGES,
-} = require('shared/badges');
+const { foldCustomBadgeLabel, MAX_CUSTOM_BADGES } = require('shared/badges');
+const { reviewCustomBadgeChange, customBadgeProblemMessage } = require('shared/customBadgeSave');
 const { isValidProfileVisibility } = require('shared/profile');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');

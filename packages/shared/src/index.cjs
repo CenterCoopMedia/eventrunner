@@ -12,6 +12,8 @@ module.exports = {
   ...require('./registration.cjs'),
   ...require('./badges.cjs'),
   ...require('./profile.cjs'),
+  ...require('./publicProfile.cjs'),
+  ...require('./customBadgeSave.cjs'),
   ...require('./slug.cjs'),
   ...require('./email.cjs'),
   ...require('./speaker.cjs'),

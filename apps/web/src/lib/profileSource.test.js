@@ -21,8 +21,8 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase.js', () => ({ db: {} }));
 vi.mock('./firebaseSettings.js', () => ({ functionsOrigin: () => 'https://functions.test' }));
 
+const { CustomBadgeSaveError } = await import('./customBadgeSaveSource.js');
 const {
-  CustomBadgeSaveError,
   fetchPublicProfile,
   saveOwnProfile,
   subscribeDirectory,
