@@ -98,6 +98,7 @@ export function AttendeeAnswers({ form, records }) {
                     <span>{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</span>
                     {/* The words the attendee answered, when they differ from the staff name. */}
                     {wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
+                    {/* Saved help renders links the same as new help: no screen showed saved help before #1505, and the words are unchanged (review finding rejected). */}
                     {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “<QuestionHelp text={wording.help} />”</span> : null}
                     {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
                   </dt>
