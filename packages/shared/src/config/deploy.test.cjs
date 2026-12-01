@@ -31,6 +31,12 @@ test('valid env passes', () => {
   assert.deepEqual(result.errors, []);
 });
 
+test('an empty list of extra origins passes (issue 1462)', () => {
+  const result = validateDeployEnv({ ...VALID_ENV, EVENT_ALLOWED_ORIGINS: '' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.missing, []);
+});
+
 test('console email is rejected for a real client deployment', () => {
   const result = validateDeployEnv({ ...VALID_ENV, EVENT_DEPLOY_CLIENT: 'cjs2026' });
   assert.equal(result.ok, false);

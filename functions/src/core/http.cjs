@@ -1,6 +1,7 @@
 'use strict';
 
 const { languageFromSearch } = require('shared/languageUrls');
+const { eventAllowedOrigins } = require('shared/config/origins');
 
 /** Use the same query parsing as the reader, including repeated parameters. */
 function requestedContentLanguage(req) {
@@ -13,18 +14,10 @@ function requestedContentLanguage(req) {
 /**
  * CORS handling for onRequest handlers (spec §1.3 core/).
  *
- * The allowed-origin list comes from EVENT_ALLOWED_ORIGINS (Tier A,
- * spec §2.1) — comma-separated origins, no wildcard support on purpose.
+ * Exact origins only, no wildcard support on purpose. Handlers pass
+ * eventAllowedOrigins(process.env) (shared/config/origins): the event's own Hosting
+ * addresses, its public address and EVENT_ALLOWED_ORIGINS.
  */
-
-/** @param {string|undefined} raw @returns {string[]} */
-function parseAllowedOrigins(raw) {
-  if (typeof raw !== 'string') return [];
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
 
 /**
  * Apply CORS headers and answer preflights.
@@ -62,4 +55,4 @@ function applyCors(req, res, { allowedOrigins, methods = ['POST'] }) {
   return false;
 }
 
-module.exports = { applyCors, parseAllowedOrigins, requestedContentLanguage };
+module.exports = { applyCors, eventAllowedOrigins, requestedContentLanguage };

@@ -9,6 +9,7 @@
     "./config": { "require": "./src/config/index.cjs", "import": "./src/config/index.mjs" },
     "./config/lifecycle": { "require": "./src/config/lifecycle.cjs", "import": "./src/config/lifecycle.mjs" },
     "./config/publicBase": { "require": "./src/config/publicBase.cjs", "import": "./src/config/publicBase.mjs" },
+    "./config/origins": { "require": "./src/config/origins.cjs", "import": "./src/config/origins.mjs" },
     "./config/publicPath": { "require": "./src/config/publicPath.mjs", "import": "./src/config/publicPath.mjs" },
     "./config/socialAccounts": { "require": "./src/config/socialAccounts.cjs", "import": "./src/config/socialAccounts.mjs" },
     "./pitch": { "require": "./src/pitch.cjs", "import": "./src/pitch.mjs" },

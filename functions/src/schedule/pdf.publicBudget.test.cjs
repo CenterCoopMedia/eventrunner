@@ -190,7 +190,7 @@ test('public PDF: deployed wrapper preserves the handler and enforces runtime ca
     if (request === '../core/firestore.cjs') return { getDb: () => f.deps.db };
     if (request === 'firebase-admin/auth') return { getAuth: () => ({}) };
     if (request === '../core/config.cjs') return { getEventConfig: f.deps.getConfig };
-    if (request === '../core/http.cjs') return { applyCors: () => false, parseAllowedOrigins: () => [] };
+    if (request === '../core/http.cjs') return { applyCors: () => false, eventAllowedOrigins: () => [] };
     return original.call(this, request, ...args);
   });
   const handlers = pdf.handlers;

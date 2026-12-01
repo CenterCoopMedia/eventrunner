@@ -406,8 +406,8 @@ function buildHandlers() {
   const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
   return {
     reminderSchedules: onRequest({ region, secrets }, async (req, res) => {
-      const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods: ['POST'] })) return;
+      const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods: ['POST'] })) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { applyCors, parseAllowedOrigins } = require('./http.cjs');
+const { applyCors } = require('./http.cjs');
 
 function fakeRes() {
   return {
@@ -15,11 +15,6 @@ function fakeRes() {
     send(body) { this.sent = body; return this; },
   };
 }
-
-test('parseAllowedOrigins splits, trims, drops empties', () => {
-  assert.deepEqual(parseAllowedOrigins(' https://a.org ,https://b.org,, '), ['https://a.org', 'https://b.org']);
-  assert.deepEqual(parseAllowedOrigins(undefined), []);
-});
 
 test('allowed origin gets CORS headers', () => {
   const res = fakeRes();

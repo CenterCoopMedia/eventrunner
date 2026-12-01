@@ -33,9 +33,9 @@ function buildDeps() {
  */
 function withMediaDeps(create) {
   return async function handler(req, res) {
-    const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
     const handled = applyCors(req, res, {
-      allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS),
+      allowedOrigins: eventAllowedOrigins(process.env),
     });
     if (handled) return;
     await create(buildDeps())(req, res);

@@ -32,13 +32,13 @@ function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');
   const { ticketingSecretNames } = require('./providers/index.cjs');
-  const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+  const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const checkout = require('./stripeCheckout.cjs');
   const promoPreview = require('./promoPreview.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const secrets = ticketingSecretNames(process.env).map(defineSecret);
   const wrap = (factory, methods) => onRequest({ region, secrets }, async (req, res) => {
-    if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS), methods })) return;
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods })) return;
     await invokeCommerceHandler(factory, req, res);
   });
   return {

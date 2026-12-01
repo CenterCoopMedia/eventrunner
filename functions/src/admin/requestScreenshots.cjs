@@ -33,11 +33,11 @@ function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { getAuth } = require('firebase-admin/auth');
   const { getDb } = require('../core/firestore.cjs');
-  const { applyCors, parseAllowedOrigins } = require('../core/http.cjs');
+  const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   return {
     readRequestScreenshot: onRequest({ region }, async (req, res) => {
-      if (applyCors(req, res, { allowedOrigins: parseAllowedOrigins(process.env.EVENT_ALLOWED_ORIGINS) })) return;
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
       const db = getDb();
       await createReadRequestScreenshotHandler({ db, auth: getAuth() })(req, res);
     }),
