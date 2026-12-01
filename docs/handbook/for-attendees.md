@@ -34,7 +34,7 @@ Session files and links stay closed until the session is over, unless staff rele
 
 ## Profile and directory
 
-Your public profile is the slice other attendees can see. The rest stays on your account. You pick badges from the list the event offers. If the event enables custom badges, you can also enter up to three short badges on your profile. Each is limited to 24 characters. Blocked words and duplicate badges are refused, and the profile page names the badge to change. Staff can remove a custom badge, and you cannot add a removed badge again. You can always remove your own custom badges, even when the event turns the feature off. Organizers keep a list of the past editions you attended on your account, and they can delete your account on request.
+Your public profile is the slice other attendees can see. The rest stays on your account. You pick badges from the list the event offers. If the event enables custom badges, you can also enter up to three short badges on your profile. Each is limited to 24 characters. Blocked words and duplicate badges are refused, and the profile page names the badge to change. Staff can remove a custom badge, and you cannot add a removed badge again. To report another attendee's custom badge, select **Report** beside it on their profile; staff see the report, and the attendee does not see who sent it. You can always remove your own custom badges, even when the event turns the feature off. Organizers keep a list of the past editions you attended on your account, and they can delete your account on request.
 
 ## Replies to your posts
 
