@@ -10,6 +10,7 @@ const { createCmsPublishHandler } = require('./publish.cjs');
 const { createGetSiteContentHandler } = require('./content.cjs');
 const { makeFakeDb } = require('./firestoreFake.cjs');
 const { writeDraft } = require('./store.cjs');
+const { visitorSectionStates, holdsBlock } = require('./sectionVisibility.cjs');
 const { publicContentDoc } = require('shared/seed');
 
 const NOW = 1_750_000_000_000;
@@ -221,4 +222,16 @@ test('the last visible page that drops or deletes a shared section takes its blo
     }
     assert.deepEqual(await publicContent(db), [], how);
   }
+});
+
+test('a visible Home page shows its hero without a hero section record', () => {
+  const token = { data: () => ({ offSections: ['keynote'] }) };
+  const visible = visitorSectionStates(new Map([['home', { visible: true, sections: [] }]]), token);
+  assert.equal(visible.shown.has('hero'), true);
+  assert.equal(visible.off.has('keynote'), true);
+  assert.equal(holdsBlock(visible, 'hero', { visible: false, blockVisible: true }), false);
+  const hidden = visitorSectionStates(new Map([['home', { visible: false, sections: [] }]]), token);
+  assert.equal(hidden.shown.has('hero'), false);
+  const off = visitorSectionStates(new Map([['home', { visible: true, sections: [{ id: 'hero', visible: false }] }]]), null);
+  assert.equal(holdsBlock(off, 'hero'), true);
 });

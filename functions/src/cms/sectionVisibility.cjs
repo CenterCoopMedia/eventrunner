@@ -73,14 +73,19 @@ function bindToSectionToken(batch, token, fields = {}) {
 }
 
 /**
- * Page section states with the token's record: a section switched off stays
- * off, even after a page removes it, until a visible live page shows it.
+ * Section states of the live pages, keyed by page id, with the token's
+ * record: a section switched off stays off, even after a page removes it,
+ * until a visible live page shows it. A visible Home page shows its hero
+ * even without a hero section record (apps/web Home.jsx).
  */
-function withOffRecord(states, token) {
+function visitorSectionStates(pages, token) {
+  const states = sectionStates([...pages.values()]);
+  const shown = new Set(states.shown);
+  if (pages.get('home')?.visible === true && !states.off.has('hero')) shown.add('hero');
   const recorded = token?.data?.()?.offSections;
   const off = new Set([...states.off, ...(Array.isArray(recorded) ? recorded : [])]);
-  for (const id of states.shown) off.delete(id);
-  return { off, shown: states.shown };
+  for (const id of shown) off.delete(id);
+  return { off, shown };
 }
 
 function isLostRace(err) {
@@ -109,7 +114,7 @@ async function liveSectionStates(db, token, upcoming = null, tx = null) {
     if (page) pages.set(id, page);
     else pages.delete(id);
   }
-  return withOffRecord(sectionStates([...pages.values()]), token);
+  return visitorSectionStates(pages, token);
 }
 
 function sectionIdsOf(page) {
@@ -206,5 +211,5 @@ async function syncSectionContent({ db }) {
 
 module.exports = {
   ownVisible, liveSectionStates, holdsBlock, holdChanges, pageChangeHolds, syncSectionContent,
-  sectionTokenRef, ensureSectionToken, bindToSectionToken, withOffRecord,
+  sectionTokenRef, ensureSectionToken, bindToSectionToken, visitorSectionStates,
 };

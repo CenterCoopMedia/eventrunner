@@ -28,7 +28,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, sectionBlockTypes, sectionStates } = require('shared/page');
+const { builtInSectionBlockTypes, sectionBlockTypes } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
@@ -41,7 +41,7 @@ const {
 } = require('./store.cjs');
 const { validateSpeakerReferences } = require('../speakers/references.cjs');
 const { publicContentDoc } = require('shared/seed');
-const { holdsBlock, ownVisible, sectionTokenRef, ensureSectionToken, withOffRecord } = require('./sectionVisibility.cjs');
+const { holdsBlock, ownVisible, sectionTokenRef, ensureSectionToken, visitorSectionStates } = require('./sectionVisibility.cjs');
 const {
   validateSessionStructure,
   normalizeSessionRecordingUrl,
@@ -793,7 +793,8 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           // A block moved into a switched-off section is held like any
           // block published there, and a block a removed off section held
           // keeps its own choice (sectionVisibility.cjs).
-          const held = holdsBlock(withOffRecord(sectionStates(livePages.docs.map((page) => page.data())), tokenSnap), section, live);
+          const pages = new Map(livePages.docs.map((page) => [page.id, page.data()]));
+          const held = holdsBlock(visitorSectionStates(pages, tokenSnap), section, live);
           const publication = storeInternals.publicationOf({
             collection, docId: newId, revision, publishedAt, actor, draft: { ...fields, visible: ownVisible(source) }, held,
           });
