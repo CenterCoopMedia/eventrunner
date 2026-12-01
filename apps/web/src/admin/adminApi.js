@@ -91,7 +91,7 @@ const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connectio
 // ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
 // reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
 // admin/webAddress.cjs and cms/organizationRepresentatives.cjs.
-const READ_ENDPOINT = /^(list|read|preview|scan|cmsGet|ticketingList|webMcpCheck)/;
+const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
 const READ_ACTIONS = new Set([
   'catalog', 'check', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
   'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
