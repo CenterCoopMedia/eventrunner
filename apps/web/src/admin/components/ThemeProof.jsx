@@ -212,6 +212,11 @@ export const STRESS_DAY = Object.freeze({ id: 'stress-day', label: 'Day one', da
  * @param {string} dayId the day to pack
  * @returns {object[]}
  */
+// A stress record copies a real one but carries no translations: the
+// fixture text is written in English only, and a copied Spanish variant
+// would replace it in a Spanish preview, hiding the long title (#1465).
+const untranslated = ({ translations: _translations, ...record }) => record;
+
 export function denseSchedule(sessions, dayId) {
   const source = (sessions ?? []).filter((session) => session && session.visible !== false);
   const clock = (total) =>
@@ -221,7 +226,7 @@ export function denseSchedule(sessions, dayId) {
     const base = source.length > 0 ? source[i % source.length] : STRESS_BASE_SESSION;
     const minutes = 8 * 60 + i * 20;
     packed.push({
-      ...base,
+      ...untranslated(base),
       id: `stress-${i}`,
       dayId,
       order: i,
@@ -556,7 +561,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
   const stressContent = useMemo(() => {
     const realHeroTitle = realContent.getBlock?.('hero', 'title');
     const stressHeroTitle = {
-      ...realHeroTitle,
+      ...(realHeroTitle && untranslated(realHeroTitle)),
       id: realHeroTitle?.id ?? 'hero__title',
       section: 'hero',
       field: 'title',
