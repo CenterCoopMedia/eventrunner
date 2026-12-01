@@ -3,8 +3,8 @@ import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 // /admin/registration-form: the questions each attendee answers (ADR 0008
 // §4). An operator turns the standard questions on or off and makes them
-// required, may reword what attendees read, and writes up to 10 questions of
-// their own. The preview beside
+// required, may reword what attendees read, writes up to 10 questions of
+// their own, and sets one order for all of them. The preview beside
 // the editor shows the attendee's view of the unsaved form.
 //
 // SAVING. The shared check (shared/registrationForm) runs here first, so a
@@ -14,7 +14,7 @@ import '../plannerFields.css';
 // version; the unsaved edits stay on the page until then.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_QUESTIONS, readRegistrationForm, validateRegistrationForm,
+  LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_IDS, STANDARD_QUESTIONS, questionOrder, readRegistrationForm, validateRegistrationForm,
 } from 'shared/registrationForm';
 import { subscribeRegistrationForm } from '../../lib/registrationFormSource.js';
 import { useAdminApi } from '../adminApi.js';
@@ -25,6 +25,7 @@ import {
   CheckboxField, Notice, Panel, SaveStatus, ServerErrorSummary, TextField, fieldHintClass, primaryButtonClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { OrderAnnouncement, ReorderControls, bindReorderDrop } from '../components/ReorderControls.jsx';
 
 const FORM_ID = 'registration-form-editor';
 
@@ -35,7 +36,14 @@ function toDraft(stored) {
     revision: form.revision,
     standard: form.standard,
     custom: form.custom.map((question) => ({ ...question, choicesText: question.choices.join('\n') })),
+    order: questionOrder(form),
   };
+}
+
+/** Every id on the draft in attendee order; a new question follows the rest. */
+function fullOrder(draft) {
+  const ids = [...STANDARD_IDS, ...draft.custom.map((question) => question.id)];
+  return [...new Set([...draft.order.filter((id) => ids.includes(id)), ...ids])];
 }
 
 /** A standard question's state without empty wording, which means the standard words. */
@@ -51,6 +59,7 @@ function toForm(draft) {
       ...question,
       choices: isChoiceKind(question.kind) ? choicesText.split('\n').map((line) => line.trim()).filter(Boolean) : [],
     })),
+    order: fullOrder(draft),
   };
 }
 
@@ -90,6 +99,7 @@ export default function AdminRegistrationForm() {
   const [error, setError] = useState(null);
   const [result, setResult] = useState('');
   const [previewKey, setPreviewKey] = useState(0);
+  const [announcement, setAnnouncement] = useState('');
   const errorRef = useRef(null);
   useEffect(() => subscribeRegistrationForm((data) => { setLive(data); setListError(null); }, setListError), []);
   // The first snapshot seeds the editor; later ones only raise the notice.
@@ -118,18 +128,34 @@ export default function AdminRegistrationForm() {
   // A saved question that changes its answer type becomes a new question
   // with a new id: answers already given to the old one keep their meaning.
   const savedIds = new Set(readRegistrationForm(live).custom.map((question) => question.id));
-  const setCustom = (index, patch) => edit({
-    custom: draft.custom.map((question, i) => {
-      if (i !== index) return question;
-      const retyped = patch.kind && patch.kind !== question.kind && savedIds.has(question.id);
-      return { ...question, ...patch, ...(retyped ? { id: newQuestion().id } : {}) };
-    }),
-  });
-  const moveCustom = (index, by) => {
-    const custom = [...draft.custom];
-    const [moved] = custom.splice(index, 1);
-    custom.splice(index + by, 0, moved);
-    edit({ custom });
+  // A retyped question keeps its place in the order under its new id.
+  const setCustom = (index, patch) => {
+    const question = draft.custom[index];
+    const retyped = patch.kind && patch.kind !== question.kind && savedIds.has(question.id);
+    const id = retyped ? newQuestion().id : question.id;
+    edit({
+      custom: draft.custom.map((entry, i) => (i === index ? { ...entry, ...patch, id } : entry)),
+      order: fullOrder(draft).map((entry) => (entry === question.id ? id : entry)),
+    });
+  };
+
+  // The order lists only the questions attendees are asked; a question that
+  // is off keeps its place among the others.
+  const asked = fullOrder(draft).filter((id) => draft.standard[id]?.enabled || draft.custom.some((question) => question.id === id));
+  const askedName = (id) => {
+    const standard = STANDARD_QUESTIONS.find((question) => question.id === id);
+    if (standard) return standard.name;
+    const index = draft.custom.findIndex((question) => question.id === id);
+    return draft.custom[index].label.trim() || `Question ${index + 1}`;
+  };
+  const moveAsked = (from, to) => {
+    if (from === to || to < 0 || to >= asked.length) return;
+    const moved = [...asked];
+    const [id] = moved.splice(from, 1);
+    moved.splice(to, 0, id);
+    let next = 0;
+    edit({ order: fullOrder(draft).map((entry) => (asked.includes(entry) ? moved[next++] : entry)) });
+    setAnnouncement(`${askedName(id)} moved to position ${to + 1} of ${asked.length}.`);
   };
 
   function loadCurrent() {
@@ -215,7 +241,7 @@ export default function AdminRegistrationForm() {
 
           <Panel
             title="Your questions"
-            description={`Up to ${MAX_CUSTOM_QUESTIONS}. Attendees see them after the standard questions, in this order.`}
+            description={`Up to ${MAX_CUSTOM_QUESTIONS}. Set where attendees see them under Question order.`}
             actions={(
               <button type="button" className={secondaryButtonClass} disabled={draft.custom.length >= MAX_CUSTOM_QUESTIONS} onClick={() => edit({ custom: [...draft.custom, newQuestion()] })}>
                 Add a question
@@ -229,15 +255,29 @@ export default function AdminRegistrationForm() {
                     key={question.id}
                     question={question}
                     index={index}
-                    count={draft.custom.length}
                     errorFor={errorFor}
                     onChange={(patch) => setCustom(index, patch)}
-                    onMove={(by) => moveCustom(index, by)}
                     onRemove={() => edit({ custom: draft.custom.filter((_, i) => i !== index) })}
                   />
                 ))}
               </ol>
             ) : <p className={fieldHintClass}>Add a question to ask attendees about your event.</p>}
+          </Panel>
+
+          <Panel title="Question order" description="The order attendees see, standard and your own questions together. Questions you do not ask are not listed.">
+            {asked.length ? (
+              <ol className="flex flex-col" aria-label="Question order">
+                {asked.map((id, index) => (
+                  <li key={id} className="flex items-center justify-between gap-sm border-admin-rule-hairline border-b-admin-hairline py-2xs last:border-b-0"
+                    {...bindReorderDrop('registration-order:', index, moveAsked)}>
+                    <span className="min-w-0 text-admin-base text-admin-ink">{index + 1}. {askedName(id)}</span>
+                    <ReorderControls label={askedName(id)} index={index} count={asked.length} dragToken={`registration-order:${index}`}
+                      onMove={moveAsked} disabled={busy} />
+                  </li>
+                ))}
+              </ol>
+            ) : <p className={fieldHintClass}>Turn on a question to set its order.</p>}
+            <OrderAnnouncement message={announcement} />
           </Panel>
         </fieldset>
         </form>
