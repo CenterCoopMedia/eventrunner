@@ -274,9 +274,19 @@ export default function Profile() {
       // Added or changed labels go to the server before anything else is
       // written or uploaded. A refusal writes nothing and leaves every
       // unsaved edit on the form.
+      // The selected visibility commits with the badges when it narrows or
+      // keeps the stored one, so new text is never published under a
+      // visibility the attendee is leaving, even if a later step fails. A
+      // wider choice waits for the profile write below, after the badges.
+      const VISIBILITY_RANK = { private: 0, attendees_only: 1, public: 2 };
+      const storedVisibility = profile?.profileVisibility ?? 'attendees_only';
+      const narrows = (VISIBILITY_RANK[form.profileVisibility] ?? 2) <= (VISIBILITY_RANK[storedVisibility] ?? 0);
       setSaving(true);
       try {
-        await saveProfile({ customBadges: review.customBadges }, badgeOptions);
+        await saveProfile({
+          customBadges: review.customBadges,
+          ...(narrows ? { profileVisibility: form.profileVisibility } : {}),
+        }, badgeOptions);
       } catch (error) {
         const reason = typeof error?.code === 'string' && error.code.startsWith('custom-badge-')
           ? error.code.slice('custom-badge-'.length)

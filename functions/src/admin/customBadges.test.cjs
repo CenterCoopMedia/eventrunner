@@ -358,3 +358,45 @@ test('a save body that is not a short list is refused', async () => {
     assert.equal(res.statusCode, 400, JSON.stringify(customBadges)?.slice(0, 40));
   }
 });
+
+test('a save writes the selected visibility in the same transaction as the badges', async () => {
+  const db = account(['Reader']);
+  await db.collection('users').doc('uid-ada').set({ profileVisibility: 'public' }, { merge: true });
+  let seen = null;
+  db.beforeCommit = () => { seen = db.read('users', 'uid-ada'); };
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'News nerd'], profileVisibility: 'private' }), res);
+  assert.equal(res.statusCode, 200);
+  // Nothing applied before the commit, then both fields together.
+  assert.deepEqual([seen.profileVisibility, seen.customBadges], ['public', ['Reader']]);
+  const after = db.read('users', 'uid-ada');
+  assert.deepEqual([after.profileVisibility, after.customBadges], ['private', ['Reader', 'News nerd']]);
+});
+
+test('a refused badge leaves the visibility unchanged too', async () => {
+  const db = account(['Reader']);
+  await db.collection('users').doc('uid-ada').set({ profileVisibility: 'public' }, { merge: true });
+  const res = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'admin1'], profileVisibility: 'private' }), res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(db.read('users', 'uid-ada').profileVisibility, 'public');
+});
+
+test('a save checks the selected visibility like the rules do', async () => {
+  const db = account(['Reader']);
+  const invalid = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader'], profileVisibility: 'everyone' }), invalid);
+  assert.equal(invalid.statusCode, 400);
+
+  const toPublic = makeRes();
+  await save(db)(req('ada', { customBadges: ['Reader', 'Writer'], profileVisibility: 'public' }), toPublic);
+  assert.equal(toPublic.statusCode, 403);
+  assert.equal(toPublic.body.error.code, 'public-profiles-off');
+  assert.deepEqual(db.read('users', 'uid-ada').customBadges, ['Reader']);
+
+  const allowed = account(['Reader'], { 'config/features': { ...ENABLED, publicAttendeeProfiles: true } });
+  const ok = makeRes();
+  await save(allowed)(req('ada', { customBadges: ['Reader', 'Writer'], profileVisibility: 'public' }), ok);
+  assert.equal(ok.statusCode, 200);
+  assert.equal(allowed.read('users', 'uid-ada').profileVisibility, 'public');
+});

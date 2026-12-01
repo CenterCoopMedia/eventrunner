@@ -72,11 +72,15 @@ const DEFAULT_CUSTOM_BADGE_BLOCK_LIST = Object.freeze([
 
 /**
  * Characters a badge may carry, checked on the NFC form: letters, numbers,
- * space, apostrophe (straight or curly), hyphen, period. Combining marks may
- * follow the first character, because some scripts have no precomposed form
- * for a letter and its mark (the rule rejects no script).
+ * space, apostrophe (straight or curly), hyphen, period. Combining marks and
+ * the zero-width non-joiner and joiner (U+200C, U+200D) may follow the first
+ * character, because some scripts need them to spell a word (the rule
+ * rejects no script). Invisible characters never reach a matching key: see
+ * foldCustomBadgeLabel.
  */
-const CUSTOM_BADGE_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’.-]*$/u;
+const CUSTOM_BADGE_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} '’.-]|\u200C|\u200D)*$/u;
+/** Code points that display as nothing (U+034F, U+200B, U+200D and so on). */
+const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
 
 /** Word separators (ADR 0011 section 3, step 5): space, hyphen, apostrophes, period. */
 const WORD_SEPARATORS = /[ \-'’.]+/u;
@@ -104,6 +108,9 @@ function normalizeCustomBadgeLabel(value) {
 /**
  * The matching key: the normalized label under NFKC, then lowercased.
  * Folding after NFKC matters: `𝐀dmin` only becomes `Admin` under NFKC.
+ * Default-ignorable code points are then removed, so an invisible character
+ * such as U+034F cannot hide `admin` inside a word that still displays as
+ * `admin`. The stored label keeps them.
  * Two labels with the same key are duplicates, and a staff removal blocks
  * the key.
  *
@@ -113,7 +120,7 @@ function normalizeCustomBadgeLabel(value) {
 function foldCustomBadgeLabel(value) {
   const text = normalizeCustomBadgeLabel(value);
   if (text === null) return null;
-  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return text.normalize('NFKC').replace(DEFAULT_IGNORABLE, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function wordsOf(folded) {

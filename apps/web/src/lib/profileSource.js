@@ -118,11 +118,16 @@ export class CustomBadgeSaveError extends Error {
  * decisions (functions/src/admin/customBadges.cjs). The rules refuse a
  * direct write that adds or changes a label.
  *
+ * `profileVisibility`, when given, is written in the same server
+ * transaction as the list, so new text never lands under a visibility the
+ * attendee is leaving.
+ *
  * @param {import('firebase/auth').User} user
  * @param {string[]} customBadges the whole list, in form order
+ * @param {{ profileVisibility?: string }} [options]
  * @returns {Promise<string[]>} the list as stored
  */
-export async function saveOwnCustomBadges(user, customBadges) {
+export async function saveOwnCustomBadges(user, customBadges, { profileVisibility } = {}) {
   if (!user || typeof user.getIdToken !== 'function') {
     throw new CustomBadgeSaveError({
       code: 'unauthorized',
@@ -136,7 +141,11 @@ export async function saveOwnCustomBadges(user, customBadges) {
     response = await fetch(`${functionsOrigin()}/saveOwnCustomBadges`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ uid: user.uid, customBadges }),
+      body: JSON.stringify({
+        uid: user.uid,
+        customBadges,
+        ...(profileVisibility !== undefined ? { profileVisibility } : {}),
+      }),
     });
   } catch {
     throw new CustomBadgeSaveError({
@@ -169,7 +178,8 @@ export async function saveOwnCustomBadges(user, customBadges) {
  * `customBadges`, when present, is compared with `previousCustomBadges`
  * (what the form last saw stored). A removal or reorder is written directly
  * with the other fields, which the rules allow with the feature on or off.
- * Anything else goes to the server first; a refusal throws
+ * Anything else goes to the server first, with `profileVisibility` when the
+ * payload carries it, so the two commit together; a refusal throws
  * CustomBadgeSaveError and writes nothing.
  *
  * @param {string} uid
@@ -190,8 +200,9 @@ async function sendOwnProfile(uid, payload, user, previousCustomBadges) {
     if (review?.removalOnly) {
       payload.customBadges = review.customBadges;
     } else {
-      await saveOwnCustomBadges(user, payload.customBadges);
+      await saveOwnCustomBadges(user, payload.customBadges, { profileVisibility: payload.profileVisibility });
       delete payload.customBadges;
+      delete payload.profileVisibility;
     }
   }
   if (Object.keys(payload).length === 0) return;

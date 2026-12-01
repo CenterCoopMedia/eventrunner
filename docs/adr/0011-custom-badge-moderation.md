@@ -64,6 +64,7 @@ Sites with the flag missing or off stay off. No migration writes a value to them
 2. Convert the label to Unicode Normalization Form C (NFC). Store the NFC form. Count length and check characters after this step.
 3. For matching only, apply compatibility folding (NFKC), so fullwidth, mathematical and other compatibility forms compare as their plain letters. The stored label keeps its NFC form.
 4. For matching only, then fold case with locale-independent lowercase. Folding after NFKC matters: `𝐀dmin` lowercases unchanged and only becomes `Admin` under NFKC, so lowercasing first would miss it.
+   Also for matching only, remove default-ignorable code points (`\p{Default_Ignorable_Code_Point}`, such as U+034F and U+200B), so an invisible character cannot hide a blocked word. The stored label keeps them, so a script that needs the zero-width joiner or non-joiner (U+200D, U+200C) still stores its spelling.
 5. Split the folded label into words at space, hyphen, apostrophe (the straight `'` and the curly `’`, U+2019, which the label pattern also accepts) and period.
 6. Reject the label when a word equals a blocked term, or when a run of consecutive words equals a multi-word blocked term. For the role-impersonation terms, also compare each word with its digits and symbols removed, so `admin123`, `123admin` and `admin_` read as `admin` and are rejected, as the current substring check rejects them. Letters next to a role term keep it a different word: `badminton` stays allowed.
 7. Reject the label when the whole folded label, with separators removed, equals a blocked term.
@@ -103,6 +104,9 @@ Synthetic examples. `zzterm` stands for one configured term. "Current" is the ou
 | `İstanbul` | Accept | Accept | Not a role word |
 | `zzterm` | Reject | Reject | Configured term |
 | `zzterms` | Accept | Reject | Exact-word rule; list `zzterms` to block it |
+| `admin` + U+034F (combining grapheme joiner) | Reject | UNVERIFIED | Step 4: default-ignorable code points are removed for matching |
+| `admin` + U+200B (zero width space) | Reject | Reject | Same; the character check also refuses it |
+| `क्‍ष` (Devanagari with U+200D) | Accept, stored with the joiner | Reject | The character check accepts the joiners |
 
 The same rule applies in the browser, on the server save from #1080 and in the public projection. The server result decides.
 

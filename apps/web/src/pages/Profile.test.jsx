@@ -214,7 +214,7 @@ describe('Profile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
     await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(2));
     expect(saveProfileMock.mock.calls[0]).toEqual([
-      { customBadges: ['Badminton', 'Impressionist'] },
+      { customBadges: ['Badminton', 'Impressionist'], profileVisibility: 'attendees_only' },
       { user: authValue.user, previousCustomBadges: [] },
     ]);
     expect(saveProfileMock.mock.calls[1][0]).not.toHaveProperty('customBadges');
@@ -243,6 +243,31 @@ describe('Profile', () => {
     expect(showToastMock).toHaveBeenCalledWith(
       'Your profile was not saved. Your changes are still on this form.', { tone: 'error' },
     );
+  });
+
+  it('commits a narrower visibility with an added badge, before the photo and other fields', async () => {
+    features.customBadges = true;
+    features.publicAttendeeProfiles = true;
+    profileValue = { ...profileValue, profile: { ...SEEDED_PROFILE, profileVisibility: 'public' } };
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: /Nobody/ }));
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(2));
+    expect(saveProfileMock.mock.calls[0][0]).toEqual({ customBadges: ['News nerd'], profileVisibility: 'private' });
+    expect(saveProfileMock.mock.calls[1][0].profileVisibility).toBe('private');
+  });
+
+  it('leaves a wider visibility to the profile write that follows the badge save', async () => {
+    features.customBadges = true;
+    features.publicAttendeeProfiles = true;
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: /Anyone/ }));
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(2));
+    expect(saveProfileMock.mock.calls[0][0]).toEqual({ customBadges: ['News nerd'] });
+    expect(saveProfileMock.mock.calls[1][0].profileVisibility).toBe('public');
   });
 
   it('shows a refusal that names no field, such as an unreadable policy, above the badges', async () => {

@@ -127,6 +127,16 @@ describe('saveOwnProfile custom badges (ADR 0011)', () => {
     expect(payload).toEqual({ displayName: 'Rae', updatedAt: { sentinel: 'serverTimestamp' } });
   });
 
+  it('sends the selected visibility with the badges and not in the direct write', async () => {
+    await saveOwnProfile('u1', { customBadges: ['Reader', 'Writer'], profileVisibility: 'private' }, {
+      user, previousCustomBadges: ['Reader'],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      uid: 'u1', customBadges: ['Reader', 'Writer'], profileVisibility: 'private',
+    });
+    expect(updateDocMock).not.toHaveBeenCalled();
+  });
+
   it('writes a removal directly, with the stored spelling, and never calls the server', async () => {
     await saveOwnProfile('u1', { customBadges: ['Writer'] }, {
       user, previousCustomBadges: ['Reader', 'Writer'],

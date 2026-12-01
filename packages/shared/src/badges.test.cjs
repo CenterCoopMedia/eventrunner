@@ -276,3 +276,17 @@ test('every refusal reason has a message that names the next action', () => {
   }
   assert.match(customBadgeProblemMessage('blocked', 1), /^Custom badge 2 /);
 });
+
+test('default-ignorable code points are removed from the matching key, not from storage', () => {
+  // U+034F COMBINING GRAPHEME JOINER is a mark; U+200B ZERO WIDTH SPACE is a format character.
+  assert.equal(checkCustomBadgeLabel('admin͏').ok, false);
+  assert.equal(checkCustomBadgeLabel('ad͏min').ok, false);
+  assert.equal(checkCustomBadgeLabel('admin​').ok, false);
+  assert.equal(foldCustomBadgeLabel('Ad͏min'), 'admin');
+  // A Devanagari word written with ZWJ is accepted and stored with it.
+  const word = 'क्‍ष';
+  assert.deepEqual(validateCustomBadges([word]).valid, [word]);
+  assert.equal(checkCustomBadgeLabel('न्‌य').ok, true);
+  // An invisible character does not make a second, distinct label.
+  assert.deepEqual(validateCustomBadges(['Reader', 'Rea͏der']).problems, [{ index: 1, reason: 'duplicate' }]);
+});

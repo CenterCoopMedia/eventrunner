@@ -32,6 +32,7 @@ const {
   customBadgeProblemMessage,
   MAX_CUSTOM_BADGES,
 } = require('shared/badges');
+const { isValidProfileVisibility } = require('shared/profile');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -200,12 +201,21 @@ class PolicyUnavailableError extends Error {}
  * policy; the added or changed labels must pass the matching rule and carry
  * no removal decision.
  *
- * @param {{ db: object, uid: string, requested: string[], now?: () => Date,
+ * `profileVisibility`, when given, is the visibility the attendee selected
+ * on the same form. It is written in the same transaction as the badges, so
+ * a new label never lands while the account still carries a wider
+ * visibility the attendee is leaving, and the projection never reads one
+ * without the other. It is checked like the rules check a direct write: one
+ * of the three values, and a move TO `public` needs
+ * config/features.publicAttendeeProfiles.
+ *
+ * @param {{ db: object, uid: string, requested: string[], profileVisibility?: string,
+ *           now?: () => Date,
  *           readPolicy?: (tx: object) => Promise<{ features: object|null, badges: object|null }> }} args
  * @returns {Promise<{ ok: true, customBadges: string[], changed: boolean } |
  *                   { ok: false, status: number, code: string, message: string, index?: number }>}
  */
-async function applySaveOwnCustomBadges({ db, uid, requested, now = () => new Date(), readPolicy }) {
+async function applySaveOwnCustomBadges({ db, uid, requested, profileVisibility, now = () => new Date(), readPolicy }) {
   const ref = db.collection(USERS).doc(uid);
   const blockRef = db.collection(BLOCKS).doc(uid);
   const featuresRef = db.collection('config').doc('features');
@@ -226,15 +236,27 @@ async function applySaveOwnCustomBadges({ db, uid, requested, now = () => new Da
         return { ok: false, status: 404, code: 'not-found', message: 'Your account is not set up yet. Try again in a moment.' };
       }
       const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
+      const storedVisibility = snap.data()?.profileVisibility;
       const removal = reviewCustomBadgeChange({ stored, requested });
+      const toPublic = profileVisibility === 'public' && storedVisibility !== 'public';
       let review = removal;
-      if (!removal.removalOnly) {
-        let policy;
+      let policy = null;
+      if (!removal.removalOnly || toPublic) {
         try {
           policy = await read(tx);
         } catch (err) {
           throw new PolicyUnavailableError('custom badge policy unavailable', { cause: err });
         }
+      }
+      if (toPublic && policy.features?.publicAttendeeProfiles !== true) {
+        return {
+          ok: false,
+          status: 403,
+          code: 'public-profiles-off',
+          message: 'This event does not offer public profiles. Choose another visibility, then save again.',
+        };
+      }
+      if (!removal.removalOnly) {
         if (policy.features?.customBadges !== true) {
           return {
             ok: false,
@@ -259,8 +281,16 @@ async function applySaveOwnCustomBadges({ db, uid, requested, now = () => new Da
           index: review.index,
         };
       }
-      const changed = JSON.stringify(review.customBadges) !== JSON.stringify(stored);
-      if (changed) tx.set(ref, { customBadges: review.customBadges, updatedAt: now() }, { merge: true });
+      const badgesChanged = JSON.stringify(review.customBadges) !== JSON.stringify(stored);
+      const visibilityChanged = profileVisibility !== undefined && profileVisibility !== storedVisibility;
+      const changed = badgesChanged || visibilityChanged;
+      if (changed) {
+        tx.set(ref, {
+          customBadges: review.customBadges,
+          ...(visibilityChanged ? { profileVisibility } : {}),
+          updatedAt: now(),
+        }, { merge: true });
+      }
       return { ok: true, customBadges: review.customBadges, changed };
     });
   } catch (err) {
@@ -300,10 +330,14 @@ function createSaveOwnCustomBadgesHandler({ db, auth, now = () => new Date(), lo
     if (!requested) {
       return badRequest(res, `customBadges must be a list of at most ${MAX_CUSTOM_BADGES} badges.`);
     }
+    const profileVisibility = req.body?.profileVisibility;
+    if (profileVisibility !== undefined && !isValidProfileVisibility(profileVisibility)) {
+      return badRequest(res, 'profileVisibility must be public, attendees_only or private.');
+    }
 
     let result;
     try {
-      result = await applySaveOwnCustomBadges({ db, uid: decoded.uid, requested, now });
+      result = await applySaveOwnCustomBadges({ db, uid: decoded.uid, requested, profileVisibility, now });
     } catch (err) {
       log.error('saveOwnCustomBadges failed', err);
       return internal(res, 'Your custom badges could not be saved. Try again.');
