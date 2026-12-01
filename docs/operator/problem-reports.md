@@ -33,7 +33,15 @@ removed.
 
 ## Telling the reporter
 
-When a filed issue closes, the reporter gets one email from the Console
+When the receipt is saved, the reporter gets one "We received your report"
+email from the Console sender. The `onProblemReportOperatorAlert` trigger
+sends it with the operator alert, so `reportProblem` never holds the mail
+secret. It repeats the report type, page, report reference (`er_<id>`) and
+the text the reporter wrote. Browser messages and screenshots stay out of
+it. A failed send is recorded on the receipt and the report still goes
+through.
+
+When a filed issue closes, the reporter gets one more email from the Console
 sender. The issue's first line, `<!-- eventrunner-report:er_<id> -->`, names
 the Console receipt; the issue itself never holds the address.
 
@@ -55,9 +63,10 @@ the Console receipt; the issue itself never holds the address.
    maintainer since the issue was last reopened is used, so a note from an
    earlier close is not repeated. Only the rest of that line reaches the
    email. Nothing else from the issue or its comments does.
-5. Each receipt sends at most one "change made" and one "not changing now"
-   email. Console → Review → Problem reports shows each email's issue and
-   state: sending, sent or not sent. A failed send turns the workflow run
+5. Each receipt sends at most one "received", one "change made" and one
+   "not changing now" email. Console → Review → Problem reports shows each
+   email's state (sending, sent or not sent) and, for the close emails, the
+   issue. A failed send turns the workflow run
    red and is not retried, because a lost provider answer could mean the
    email went out; the close stands.
 

@@ -11,6 +11,8 @@
  *   mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, problem })
  *     to a CCM operator. `kind` is 'started', 'build-waiting', 'build-failed' or
  *     'build-run-failed', which carries the `problem` text
+ *   mailer.sendReportReceived({ to, category, url, description, reference })
+ *     to the person who sent a problem report, when it arrives
  *   mailer.sendReportOutcome({ to, outcome, category, url, description, duplicate, note })
  *     to the person who sent a problem report, when its issue closes
  *   mailer.sendAgreementCopy({ to, organizationName, eventName, title, version, body, sha256, typedName, legalName, signerTitle, acceptedAt, link })
@@ -139,6 +141,21 @@ function operatorNoticeMessage({ organizationName, eventName, link, kind = 'star
 const REPORT_KINDS = Object.freeze({ bug: 'Something is broken', suggestion: 'An idea or a change', question: 'A question' });
 
 /**
+ * What a reporter gets when their problem report arrives
+ * (problemReports.cjs). It repeats what they wrote and the reference.
+ * @returns {{ subject: string, text: string, html: string }}
+ */
+function reportReceivedMessage({ category, url, description, reference }) {
+  const title = 'We received your report';
+  return compose(title, [
+    'Thank you for telling us about this. We read every report, and we will email you again when we have an update.',
+    `Your report: ${REPORT_KINDS[category] || 'A report'}\nPage: ${url}\nReference: ${reference}`,
+    `You wrote:\n${String(description).trim()}`,
+    'You do not need to reply to this email.',
+  ], '', '', { title });
+}
+
+/**
  * What a reporter gets when the issue filed from their problem report
  * closes (problemReportOutcome.cjs). `outcome` is 'fixed' or 'closed';
  * `duplicate` adds that another report covers it. The words never say
@@ -260,6 +277,7 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay }) {
     sendStatusChange: (change) => send(change.to, statusChangeMessage(change), 'console-status', 'status'),
     sendOperatorNotice: (notice) => send(notice.to, operatorNoticeMessage(notice), 'console-operator', 'operator notice'),
     sendSubmissionAlert: ({ to, message }) => send(to, renderOperatorMail(message), 'operator.notify', 'submission alert'),
+    sendReportReceived: (receipt) => send(receipt.to, reportReceivedMessage(receipt), 'console-report-received', 'report received'),
     sendReportOutcome: (update) => send(update.to, reportOutcomeMessage(update), 'console-report-outcome', 'report outcome'),
     sendAgreementCopy: async (copy) => send(copy.to, agreementCopyMessage(copy), 'console-agreement', 'agreement copy', [await agreementAttachment(copy)], 3),
   };
@@ -271,6 +289,7 @@ module.exports = {
   inviteMessage,
   operatorNoticeMessage,
   reportOutcomeMessage,
+  reportReceivedMessage,
   statusChangeMessage,
   STATUS_WORDS,
 };

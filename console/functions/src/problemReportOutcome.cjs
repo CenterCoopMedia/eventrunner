@@ -26,13 +26,12 @@
  */
 
 const crypto = require('node:crypto');
-const { toMillis } = require('./access.cjs');
+const { sendReporterUpdate } = require('./problemReportReceipts.cjs');
 
 const ISSUER = 'https://token.actions.githubusercontent.com';
 const JWKS_URL = `${ISSUER}/.well-known/jwks`;
 const AUDIENCE = 'eventrunner-report-outcome';
 const WORKFLOW = '.github/workflows/report-outcome.yml';
-const RECEIPTS = 'problem_report_receipts';
 const MARKER_RE = /^<!-- eventrunner-report:er_([a-f0-9]{32}) -->/;
 const NOTE_RE = /^Note for the reporter:[ \t]*(.+)$/m;
 const MAX_NOTE = 500;
@@ -113,23 +112,8 @@ async function sendReportOutcome({ db, mailer, now, log }, close) {
   if (!outcome || !id || !TRUSTED_AUTHORS.includes(close.author) || !Number.isSafeInteger(close.issue)) {
     return { status: 'ignored' };
   }
-  const ref = db.collection(RECEIPTS).doc(id);
-  // The whole map is written, so one outcome's record never touches the other's.
-  const record = (tx, data, update) => tx.update(ref, {
-    reporterUpdates: { ...data.reporterUpdates, [outcome]: { ...data.reporterUpdates?.[outcome], ...update, at: new Date(now()) } },
-  });
-  const receipt = await db.runTransaction(async (tx) => {
-    const data = (await tx.get(ref)).data();
-    if (!data?.reporterEmail || !(toMillis(data.expiresAt) > now())) return { missing: true };
-    if (data.reporterUpdates?.[outcome]) return { already: true };
-    record(tx, data, { issue: close.issue, reason: close.reason, state: 'sending' });
-    return data;
-  });
-  if (receipt.missing) return { status: 'no-receipt' };
-  if (receipt.already) return { status: 'already' };
-  let state = 'sent';
-  try {
-    await mailer.sendReportOutcome({
+  return sendReporterUpdate({ db, now, log }, id, outcome, { issue: close.issue, reason: close.reason },
+    (receipt) => mailer.sendReportOutcome({
       to: receipt.reporterEmail,
       outcome,
       category: receipt.category,
@@ -137,16 +121,7 @@ async function sendReportOutcome({ db, mailer, now, log }, close) {
       description: receipt.description,
       duplicate: close.reason === 'duplicate',
       note: reporterNote(close.comment),
-    });
-  } catch (err) {
-    state = 'failed';
-    log.error('reportOutcome: the email was not sent', id, err.message);
-  }
-  await db.runTransaction(async (tx) => {
-    const data = (await tx.get(ref)).data();
-    if (data) record(tx, data, { state });
-  });
-  return { status: state };
+    }));
 }
 
 /** The `reportOutcome` HTTP function. Only the report-outcome workflow may call it. */
