@@ -21,10 +21,6 @@ const SLOT_DRAWINGS = Object.values(motifs.sets).flatMap(({ assetDir, slots }) =
     .map(([slot, file]) => ({ set: assetDir, slot, file, ...LIVE_SLOTS[slot] })),
 );
 
-const STROKE_DRAWINGS = SLOT_DRAWINGS.filter(({ set, slot }) =>
-  set !== 'botanical' || slot === 'divider' || slot === 'empty-state',
-);
-
 const STROKE_PRESERVING_TRANSFORM = /(?:translate|rotate)\([-+.\d,\s]+\)|scale\(\s*-?1(?:[,\s]+-?1)?\s*\)/g;
 
 const PAINT_PROPERTIES = new Set([
@@ -171,7 +167,7 @@ function paintValues(svg) {
 }
 
 describe('static motif assets', () => {
-  it.each(STROKE_DRAWINGS)(
+  it.each(SLOT_DRAWINGS)(
     '$set/$file keeps its strokes at 0.5 CSS pixels or more in its smallest live slot',
     ({ set, file, width, height }) => {
       const svg = readAsset(set, file);

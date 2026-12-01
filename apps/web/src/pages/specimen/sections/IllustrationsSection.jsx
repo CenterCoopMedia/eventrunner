@@ -23,6 +23,16 @@ const SET_LABEL = Object.freeze({
   cartographic: 'Cartographic',
 });
 
+// Each slot at its live size (docs/design/motif-assets.md), so the review
+// sees what a reader sees. The wide slots take their own line.
+const SLOT_SIZE = Object.freeze({
+  'section-mark': 'h-5 w-5',
+  'nameplate-mark': 'h-6 w-6',
+  divider: 'h-8 w-80 max-w-full',
+  'empty-state': 'h-32 w-80 max-w-full',
+});
+const WIDE_SLOTS = new Set(['divider', 'empty-state']);
+
 function SetRow({ setId }) {
   return (
     <div
@@ -34,8 +44,11 @@ function SetRow({ setId }) {
       </p>
       <ul className="flex flex-wrap gap-lg">
         {MOTIF_SLOTS.map((slot) => (
-          <li key={slot} className="flex items-center gap-2xs">
-            {motifs.sets[setId].slots[slot] ? <Motif slot={slot} className="h-8 w-8" /> : null}
+          <li
+            key={slot}
+            className={WIDE_SLOTS.has(slot) ? 'flex basis-full flex-col items-start gap-2xs' : 'flex items-center gap-2xs'}
+          >
+            {motifs.sets[setId].slots[slot] ? <Motif slot={slot} className={SLOT_SIZE[slot]} /> : null}
             <span className="font-data text-caption text-text-secondary">{slot}</span>
           </li>
         ))}
