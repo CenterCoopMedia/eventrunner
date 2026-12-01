@@ -851,7 +851,6 @@ function PageEditor({ mode }) {
           content={pagePreview}
           featureGate={previewGate}
           notes={pagePreviewNotes}
-          language={opensInSpanish ? 'es' : 'en'}
           path={address}
           label={page.label}
           onClose={() => setPagePreviewOpen(false)}

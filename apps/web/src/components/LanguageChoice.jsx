@@ -1,7 +1,7 @@
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { quietActionClass } from './controlClasses.js';
 
-const labels = { en: 'English', es: 'Español' };
+export const languageLabels = { en: 'English', es: 'Español' };
 
 export default function LanguageChoice() {
   const { language, available, select, text } = usePublicLanguage();
@@ -18,7 +18,7 @@ export default function LanguageChoice() {
             className={`${quietActionClass} aria-pressed:font-semibold aria-pressed:underline`}
             onClick={() => select(option)}
           >
-            {labels[option]}
+            {languageLabels[option]}
           </button>
         ))}
       </div>

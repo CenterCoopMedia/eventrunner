@@ -6,20 +6,25 @@
 // inert, so its links cannot navigate and nothing inside it takes focus. The
 // region around it scrolls, by pointer or by keyboard.
 import { useMemo, useState } from 'react';
+import { contentLanguages } from 'shared/contentLanguages';
 import ContentContext from '../../contexts/ContentContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
 import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
+import { languageLabels } from '../../components/LanguageChoice.jsx';
 import ModalShell from './media/ModalShell.jsx';
 import { ControlGroup, PreviewFrame } from './ThemeProof.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import './pagePreview.css';
 
-// A site that opens in Spanish previews in Spanish, as its visitors first
-// see it. The public language runtime is not mounted here: it writes the
-// document language and the visitor's saved choice, and both belong to the
-// admin. Its pure projection and the Spanish interface words are enough.
-const SPANISH = Object.freeze({ ...englishLanguage, language: 'es', available: ['es'], text: (_en, es) => es });
+// The preview opens in the site's first language, as its visitors first see
+// it, and a bilingual site's preview draws the language selector and the
+// Spanish fallback notice (#1465). The public language runtime is not
+// mounted here: it writes the document language and the visitor's saved
+// choice, and both belong to the admin. Its pure projection and the Spanish
+// interface words are enough; the dialog's own Language control switches the
+// preview, because the frame itself is inert.
+const spanishText = (_en, es) => es;
 
 const VIEWPORTS = {
   desktop: { name: 'desktop', width: 1280, height: 800, scale: 0.8 },
@@ -28,14 +33,23 @@ const VIEWPORTS = {
 
 /**
  * @param {{ content: object, path: string, label: string, onClose: () => void,
- *   featureGate?: string|null, notes?: string[], language?: 'en'|'es',
+ *   featureGate?: string|null, notes?: string[],
  *   returnFocusRef?: { current: HTMLElement|null } }} props
  *   `featureGate` is the feature a built-in page's route needs. The frame
  *   draws with it on, so a page whose feature is off can still be checked;
  *   `notes` says so, and anything else the preview cannot show.
  */
-export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], language = 'en', returnFocusRef }) {
+export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], returnFocusRef }) {
   const config = useEventConfig();
+  const { available, default: firstLanguage } = contentLanguages(config.eventConfig);
+  const [language, setLanguage] = useState(firstLanguage);
+  const languageValue = useMemo(() => ({
+    ...englishLanguage,
+    language,
+    available,
+    text: language === 'es' ? spanishText : englishLanguage.text,
+    select: (next) => { if (available.includes(next)) setLanguage(next); },
+  }), [language, available]);
   const shown = useMemo(
     () => (language === 'es' ? projectContent(content, config.eventConfig) : content),
     [language, content, config.eventConfig],
@@ -66,6 +80,16 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         value={width}
         onChange={setWidth}
       />
+      {available.length > 1 ? (
+        <div className="mt-xs">
+          <ControlGroup
+            label="Language"
+            options={available.map((option) => ({ value: option, label: languageLabels[option] }))}
+            value={language}
+            onChange={setLanguage}
+          />
+        </div>
+      ) : null}
       <div
         role="region"
         aria-label={`${name} page preview`}
@@ -73,7 +97,7 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         className="mt-sm max-h-[70dvh] overflow-auto"
       >
         <EventConfigContext.Provider value={frameConfig}>
-          <LanguageContext.Provider value={language === 'es' ? SPANISH : englishLanguage}>
+          <LanguageContext.Provider value={languageValue}>
             <ContentContext.Provider value={shown}>
               <PreviewFrame
                 key={width}
