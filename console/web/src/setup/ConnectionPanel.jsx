@@ -105,6 +105,8 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  // Each failed read gets a new alert, so the same message is announced again.
+  const [failures, setFailures] = useState(0);
   const id = fieldId(EVENT_FIELD);
 
   const load = useCallback(async () => {
@@ -115,6 +117,7 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
       setProblem('');
     } catch (err) {
       setProblem(err.message);
+      setFailures((count) => count + 1);
     }
     setBusy(false);
   }, [orgId, appId]);
@@ -137,7 +140,7 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
 
   const again = <IconControl icon="refresh" label="Refresh Eventbrite events" busy={busy} onClick={load} />;
   if (problem && !events) {
-    return <div className="stack"><p className="message error" role="alert">{problem}</p><p>{again}</p></div>;
+    return <div className="stack"><p key={failures} className="message error" role="alert">{problem}</p><p>{again}</p></div>;
   }
   if (!events) return <LoadingState>Loading your Eventbrite events.</LoadingState>;
   if (events.length === 0 && !chosen) {

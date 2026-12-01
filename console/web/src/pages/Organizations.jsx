@@ -38,6 +38,8 @@ export default function Organizations() {
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Each failure gets a new alert, so the same message is announced again.
+  const [failures, setFailures] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -45,13 +47,13 @@ export default function Organizations() {
     // A failed read keeps its message and the focused refresh until this one answers.
     callApi('listOrganizations', {})
       .then((body) => { if (live) { setData(body); setError(''); } })
-      .catch((err) => { if (live) setError(err.message); })
+      .catch((err) => { if (live) { setError(err.message); setFailures((count) => count + 1); } })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [refreshKey]);
 
   const refresh = <IconControl icon="refresh" label="Refresh organizations" busy={loading} onClick={() => setRefreshKey((value) => value + 1)} />;
-  if (error && !data) return <div className="console-workspace"><p className="message error" role="alert">{error}</p>{refresh}</div>;
+  if (error && !data) return <div className="console-workspace"><p key={failures} className="message error" role="alert">{error}</p>{refresh}</div>;
   if (!data) return <LoadingState className="console-workspace" onRetry={() => setRefreshKey((value) => value + 1)}>Loading your organizations.</LoadingState>;
 
   return (
@@ -60,7 +62,7 @@ export default function Organizations() {
         <PageHeading id="orgs-title" tabIndex={-1}>Your organizations</PageHeading>
         {refresh}
       </header>
-      {error ? <p className="message error" role="alert">{error}</p> : null}
+      {error ? <p key={failures} className="message error" role="alert">{error}</p> : null}
       {state?.deletedOrganization ? <p className="message success" role="status">{state.deletedOrganization} was deleted.</p> : null}
       {data.organizations.length > 0 ? (
         <OrganizationDirectory organizations={data.organizations} labelledBy="orgs-title" />

@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { useLate } from './BusyButton.jsx';
 
@@ -15,16 +15,35 @@ const PATHS = {
 /**
  * A utility action with the same name for its icon and tooltip. While `busy`
  * it keeps focus (aria-disabled, not `disabled`) and refuses a second press;
- * past ten seconds a line beside it says the work is still going.
+ * past ten seconds a line beside it says the work is still going. When the
+ * result replaces a focused control, focus moves to the page's heading, else
+ * its first control, else the main region, as LoadingState does.
  */
 const IconControl = forwardRef(function IconControl({ icon, label, to, href, className = '', busy, onClick, ...props }, ref) {
   const Control = to ? Link : href ? 'a' : 'button';
   const press = busy ? (event) => event.preventDefault() : onClick;
   const late = useLate(busy);
+  const own = useRef(null);
+  const attach = (node) => {
+    own.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+  useLayoutEffect(() => {
+    const node = own.current;
+    return () => {
+      if (!node || document.activeElement !== node) return;
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body && document.contains(document.activeElement)) return;
+        const main = document.querySelector('main');
+        (main?.querySelector('h1') || main?.querySelector('button:not([disabled]), a[href]') || main)?.focus();
+      });
+    };
+  }, []);
   return (
     <>
       <span className="icon-control-wrap">
-        <Control {...props} ref={ref} to={to} href={href} type={!to && !href ? 'button' : undefined}
+        <Control {...props} ref={attach} to={to} href={href} type={!to && !href ? 'button' : undefined}
           aria-busy={busy || undefined} aria-disabled={busy || props['aria-disabled']} onClick={press}
           className={`button icon-control ${className}`.trim()} aria-label={label} title={label}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
