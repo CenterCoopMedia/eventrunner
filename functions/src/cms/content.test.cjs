@@ -1607,7 +1607,7 @@ test('mutation handlers admit a staff admin — content is staff work', async ()
   assert.equal(db.read('cmsContent_drafts', 'hero__title').updatedBy, 'staff@example.org');
 });
 
-// --- the seed flag (ADR 0001 §5.4; adversarial review 2026-09-24) -----------
+// --- the seed flag (adversarial review 2026-09-24) -----------
 
 test('an admin edit clears the seed flag, and the publish carries the cleared flag live', async () => {
   // The merge base is the stored document, flag included; an edit that kept

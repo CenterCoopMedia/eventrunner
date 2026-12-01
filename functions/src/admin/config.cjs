@@ -145,7 +145,7 @@ const SENDER_VERIFICATION_FIELDS = Object.freeze([
 ]);
 
 /**
- * The lifecycle stamps (ADR 0001 §2.2, audit 07 #1). announcedAt takes the
+ * The lifecycle stamps (audit 07 #1). announcedAt takes the
  * site out of draft and archivedAt ends it, so a CHANGE to either is the
  * operator's, the same as the sender block.
  */

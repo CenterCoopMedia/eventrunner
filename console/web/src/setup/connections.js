@@ -1,7 +1,7 @@
 import { hostName } from '../text.js';
 
 // The words and checks for connecting a client's own Stripe or Eventbrite
-// account (ADR 0007 §4). The server does the connecting; this file holds
+// account (ADR 0007). The server does the connecting; this file holds
 // what the client reads and where the browser may go.
 
 export const PROVIDER_COPY = Object.freeze({

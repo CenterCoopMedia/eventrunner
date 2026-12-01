@@ -70,6 +70,19 @@ checks out PR code. There is no privileged `workflow_run` bridge, extra secret,
 or bypass of GitHub's fork token restriction. This keeps the workflow's trust
 boundary small while leaving fork-review cleanup failures visible.
 
+## Decision records
+
+Code and tests are the record of what the app does. An ADR in `docs/adr/`
+holds only why: `## Decision`, `## Why` and `## Options considered`, with no
+Status field. Requirements such as state transitions and invariants live in
+the code comment at the line and the test that pins it, not in an ADR. Put a
+reason where it is closest: a one-line comment, the PR body or commit for one
+change, or an ADR only for a cross-cutting decision or a rejected option that
+nobody should retry. A changed decision replaces its ADR in the same PR and the
+old text is deleted; git keeps history. No tombstones or redirect files. Cite
+an ADR by number or numbered decision (`ADR 0001, decision 7`), never by a
+section heading or line.
+
 ## Operator notes
 
 - Run `node scripts/build-pages.cjs` after any change under `docs/` and commit

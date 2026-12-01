@@ -134,7 +134,7 @@ function createDiagnosticHandler({ db, auth, getConfig, log = console }, name, r
 async function readEventReadiness({ db, getConfig }) {
   const [config, seeded] = await Promise.all([
     // Fresh, not the container cache (core/config.cjs, five minutes): the
-    // setup page (ADR 0007 §6) checks again right after a save, and a launch
+    // setup page (ADR 0007) checks again right after a save, and a launch
     // check must not report a state that has already changed.
     getConfig({ forceRefresh: true }),
     db.collection('cmsContent').where('seeded', '==', true).get(),

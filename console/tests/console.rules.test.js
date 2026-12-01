@@ -1,4 +1,4 @@
-// console/firestore.rules on the real Firestore emulator (ADR 0007 §2).
+// console/firestore.rules on the real Firestore emulator (ADR 0007).
 //
 // The console's functions own every write. A client may read only its own
 // organization and its members; an operator (console_config/operators) may

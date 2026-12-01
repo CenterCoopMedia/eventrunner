@@ -1,6 +1,6 @@
 'use strict';
 
-// ADR 0007 §1: the client console is its own Firebase project. The client
+// ADR 0007: the client console is its own Firebase project. The client
 // deploy (deploy-client.yml with the root firebase.json) must never ship
 // the console's functions, rules or web app to a client project, and the
 // console must never point at the client code. These checks read the
@@ -58,7 +58,7 @@ test('console hosting refuses framing and keeps sign-in pages out of search', ()
   assert.equal(headers['x-robots-tag'], 'noindex');
 });
 
-// ADR 0007 Principle 5: the console runs the same answer rules as
+// ADR 0007: the console runs the same answer rules as
 // init-event.cjs. The shared package is the one thing the console
 // functions take from outside console/, and it arrives as the vendored
 // `shared` package (console/functions/vendor/shared.tgz), never as a

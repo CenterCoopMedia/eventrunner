@@ -3,7 +3,7 @@
 const { confirmationVersion, requireConfirmation } = require('./confirmation.cjs');
 
 /**
- * Signup links (ADR 0007, amendment 2026-11-04): the only way in. An operator
+ * Signup links (ADR 0007): the only way in. An operator
  * issues one after an invoice is paid. It works once, for whoever opens it
  * first. That person either adds the event to an organization they are an
  * Owner of, or makes a new organization; the draft request is made with it.

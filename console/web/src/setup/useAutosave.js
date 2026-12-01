@@ -5,7 +5,7 @@ import { keepAnswer, removeKeptAnswer } from './keptAnswers.js';
 export const SetupSaveContext = createContext(null);
 
 /**
- * Save as the client types (ADR 0007 §3). `queue(value)` waits `delay` ms
+ * Save as the client types (ADR 0007). `queue(value)` waits `delay` ms
  * for the typing to stop, then calls `save(value)`. Saves run one at a
  * time, so an older answer never lands after a newer one. A new value
  * replaces a waiting value for the same step. The stepper calls `flush()`

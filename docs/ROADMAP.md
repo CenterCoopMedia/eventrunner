@@ -113,7 +113,7 @@ Every public intake is a stepper with the same keyboard path, errors and save be
 - [x] Speaker profile stepper with private logistics
 - [x] Registration questions: the form editor, private answers, the attendee record and the export
 - [x] Complete your registration, and the Stripe checkout in steps with questions
-- [x] Promo codes ([ADR 0004 amendment](adr/0004-stripe-ticket-commerce.md#amendment-2026-11-04-promo-codes))
+- [x] Promo codes ([ADR 0004](adr/0004-stripe-ticket-commerce.md))
 - [x] Registrations import and the speaker logistics export
 
 ## M14: Client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)) — in progress

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The build record and the retry (ADR 0007 §6). The record's shape and the
+ * The build record and the retry (ADR 0007). The record's shape and the
  * gate are in buildState.cjs.
  *
  * Without a retry a failed build is a dead end. The steps are safe to run

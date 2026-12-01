@@ -11,7 +11,7 @@ sender domain, and webhook — §2–5). The per-client steps a deploy cannot au
 in [`docs/CLIENT_ONBOARDING.md`](CLIENT_ONBOARDING.md) §3 item 4; this document is the fuller
 Postmark-side version that page points at.
 
-Decided model (`docs/adr/0001-event-platform-v1.md` §3.1, Q3): **one CCM-owned Postmark account**,
+Decided model: **one CCM-owned Postmark account**,
 not one account per client. Sender domains are verified per client. The API key that
 `EMAIL_PROVIDER_API_KEY` holds is per **deployment environment**, never shared across clients.
 

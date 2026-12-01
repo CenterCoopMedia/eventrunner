@@ -2,7 +2,7 @@
 
 The client console is where a client opens a signup link, names its organization, invites its team and answers the guided setup for its event site. It runs at `console.eventrunner.org` in its own Firebase project, which CCM owns. It is not part of a client deployment, and no client project reads from it. [ADR 0007](../docs/adr/0007-client-console-self-serve-onboarding.md) is the decision record.
 
-This folder holds sign-in, organizations and the team (P4), the guided setup with its status page (P5), account connections (P6), operator review (P7), signup links and the agreement (ADR 0007, amendments of 2026-11-04), and the start of the site builder (P8). The builder itself is `scripts/provision-client.cjs`, run by `.github/workflows/provision-client.yml`.
+This folder holds sign-in, organizations and the team (P4), the guided setup with its status page (P5), account connections (P6), operator review (P7), signup links and the agreement (ADR 0007), and the start of the site builder (P8). The builder itself is `scripts/provision-client.cjs`, run by `.github/workflows/provision-client.yml`.
 
 ## Deployments
 
@@ -72,7 +72,7 @@ The console uses plain words. It never says Firebase, project, tenant, environme
 | `console_builds/{appId}` | The build record: `state` (`queued`, `running`, `failed` or `done`), `runUrl`, `testMode`, `startedAt`, `updatedAt`, `finishedAt`, `failedStep`, `error`, `ownersEmailedAt`, `steps` (a list of `{ id, label, state, at, detail }`). No browser can read it: an operator sees it through `getApplicationForReview`, and a client sees only the status. | `scripts/provision-client.cjs`, `retryBuild` |
 | `console_audit/{id}` | `action`, `appId`, `linkId` or `orgId`, `by` (a uid, `retention`, `console`, `build` or `build-watch`), `at`, and `version` on `save-agreement`. No client data. Organization deletion writes only `action: delete-organization`, `orgId`, `by` and `at`. | `deleteOrganization`, `saveConsoleSettings`, `saveAgreement`, `createSignupLink`, `revokeSignupLink`, `closeApplication`, `deleteSpamApplication`, `retryBuild`, the retention job, the build watch, and a build that does not start |
 
-An application is one event and one site. The client sees it as "your request". Its statuses are `draft`, `approved`, `building`, `ready`, `launched`, `withdrawn`, `declined` and `archived` (ADR 0007, the invoice and signup link amendment). One module, `packages/shared/src/consoleRequest.cjs`, holds the list, the groups the code checks, the moves the code makes and both sets of labels. An application is open unless it is `withdrawn` or `declined`. The hosting team moves a `ready` site to `launched` with **Mark as launched** when the event site opens to the public. `archived` is written by `scripts/decommission-client.cjs`.
+An application is one event and one site. The client sees it as "your request". Its statuses are `draft`, `approved`, `building`, `ready`, `launched`, `withdrawn`, `declined` and `archived` (ADR 0007). One module, `packages/shared/src/consoleRequest.cjs`, holds the list, the groups the code checks, the moves the code makes and both sets of labels. An application is open unless it is `withdrawn` or `declined`. The hosting team moves a `ready` site to `launched` with **Mark as launched** when the event site opens to the public. `archived` is written by `scripts/decommission-client.cjs`.
 
 A request is `draft` from the moment a signup link is used. It becomes `approved` when an Owner accepts the agreement, which starts the build, and nothing holds it in between.
 
@@ -134,7 +134,7 @@ Each function is an HTTP POST with a JSON body and the person's ID token. The we
 
 A refusal for a form carries `error.fields`, a map of field path to message, for example `{ "event.days.0.date": "Enter a real date." }`.
 
-The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 0007 Principle 5). `functions/src/checks.cjs` turns them into the answers file `init-event.cjs` reads (`toInitAnswers`), builds `config/event` with the shared `buildEvent`, and checks it with the shared `validateEventConfig`. Each error goes back to its field in plain words. The sender address of a new site is `hello@<name>.eventrunner.org`.
+The answers are checked with the same rules as `scripts/init-event.cjs` (ADR 0007). `functions/src/checks.cjs` turns them into the answers file `init-event.cjs` reads (`toInitAnswers`), builds `config/event` with the shared `buildEvent`, and checks it with the shared `validateEventConfig`. Each error goes back to its field in plain words. The sender address of a new site is `hello@<name>.eventrunner.org`.
 
 A status email that fails is logged and does not undo the change. The status page shows the true state.
 
@@ -165,7 +165,7 @@ Mail goes through an injected mailer with four methods: `sendInvite`, `sendStatu
 
 ## Signup links and the agreement
 
-The ADR 0007 amendment "invoice and signup link" is the decision. The event fee is invoiced outside the console, and the console holds no fee, price or invoice data. A client finishes with no human after the first step: an operator creates a link once the invoice is paid, the client signs in, enters the details, and an Owner accepts the agreement. The build then starts. [The runbook](../docs/DEPLOY_RUNBOOK.md) section 11.3 has the operator's steps.
+ADR 0007 is the decision. The event fee is invoiced outside the console, and the console holds no fee, price or invoice data. A client finishes with no human after the first step: an operator creates a link once the invoice is paid, the client signs in, enters the details, and an Owner accepts the agreement. The build then starts. [The runbook](../docs/DEPLOY_RUNBOOK.md) section 11.3 has the operator's steps.
 
 **A link.** `functions/src/signupLinks.cjs` holds the code, modelled on invites. The address is `<CONSOLE_PUBLIC_URL>/start/<linkId>#token=<token>`. The token is 32 random bytes after `#`, so the browser does not send it to a server. The database keeps only its SHA-256, compared in constant time. A link works once and expires after 30 days. It is not tied to an email address, so a forwarded link works for the first person who uses it. `createSignupLink` returns the address, and nothing returns it again. `createLink(deps, { organizationName, by })` is the core, so automatic invoices can call it later.
 
@@ -183,7 +183,7 @@ The agreement text is plain text. The web page renders it as text in paragraphs,
 
 ## Operator review
 
-No operator decision stands between a client and a build (ADR 0007, the invoice and signup link amendment). The queue at `/review` and the page at `/review/<appId>` show the frozen answers, the team, the history and the build record. An operator can:
+No operator decision stands between a client and a build (ADR 0007). The queue at `/review` and the page at `/review/<appId>` show the frozen answers, the team, the history and the build record. An operator can:
 
 - **Decline** a draft with a note. The web-address name becomes free, and each Owner gets an email. A failed email does not undo the decision, and when any Owner was not emailed, the page says so.
 - **Close request** for an accepted request once no run is alive, with a note. See `closeApplication`.
@@ -227,7 +227,7 @@ For rollback, `remove` with `confirm: true` removes that route and retains its a
 
 ## Account connections
 
-ADR 0007 §4 is the decision. In the tickets step, and on the status page while the request is a draft or its build has failed, an Owner connects the client's own Stripe or Eventbrite account with a button, and picks an Eventbrite event from a list. `functions/src/connections.cjs` holds the flow, `connectors.cjs` the provider calls, and `secretStore.cjs` the Secret Manager calls. All three are injected, and the tests use fakes.
+ADR 0007 is the decision. In the tickets step, and on the status page while the request is a draft or its build has failed, an Owner connects the client's own Stripe or Eventbrite account with a button, and picks an Eventbrite event from a list. `functions/src/connections.cjs` holds the flow, `connectors.cjs` the provider calls, and `secretStore.cjs` the Secret Manager calls. All three are injected, and the tests use fakes.
 
 1. `startConnection` stores the SHA-256 of a random `state`, tied to the person, the request and the provider, for 60 minutes. It returns the provider's page, and the browser goes there.
 2. The provider sends the browser to `/connect/<provider>/return`. That page removes the code from the address and posts it to `completeConnection`.

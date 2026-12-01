@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Team invites (ADR 0007 §2).
+ * Team invites (ADR 0007).
  *
  * `invites/{inviteId}` {
  *   orgId, email (lowercase), role: 'owner'|'editor',

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Event Runner promo codes (ADR 0004 amendment 2026-11-04, ADR 0008 §6).
+ * Event Runner promo codes (ADR 0004, ADR 0008 §6).
  * Pure rules shared by the admin editor and server pricing. The server is the
  * only place a discount is applied; the web uses these to check a form.
  */

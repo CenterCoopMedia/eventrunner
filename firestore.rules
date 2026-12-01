@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // v1 rules per docs/adr/0001-event-platform-v1.md §4 and §8.4.
+    // v1 rules per docs/adr/0001-event-platform-v1.md (decision 5).
     // All writes go through the Admin SDK (callable/HTTP functions);
     // clients never write Firestore directly.
 
@@ -977,13 +977,13 @@ service cloud.firestore {
     match /ticket_access_policies/{policyId} { allow read, write: if false; }
     match /ticket_access_grants/{userId} { allow read, write: if false; }
     match /ticket_payment_attempts/{attemptId} { allow read, write: if false; }
-    // Promo codes and their use counts (ADR 0004 amendment 2026-11-04): a
+    // Promo codes and their use counts (ADR 0004): a
     // code must not be listable, and only checkout may move the counter.
     match /ticket_promo_codes/{code} { allow read, write: if false; }
     // Imported registration answers wait here until the ticket is claimed
     // (ADR 0008 §7). Nobody owns them yet, so no client reads them.
     match /ticket_answer_holds/{ticketId} { allow read, write: if false; }
-    // The custom web address (ADR 0007 §8): served to operators by the
+    // The custom web address (ADR 0007): served to operators by the
     // webAddress handler only.
     match /web_address/{docId} { allow read, write: if false; }
 

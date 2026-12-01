@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Who may do what in the console (ADR 0007 §2).
+ * Who may do what in the console (ADR 0007).
  *
  * - A member of an organization is `organizations/{orgId}/members/{uid}`.
  *   Its role is `owner` or `editor`.

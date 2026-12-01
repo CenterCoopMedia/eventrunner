@@ -72,7 +72,7 @@ node scripts/client-host-worker-version.cjs restore <worker> <recorded version i
 ### `prepare-functions.cjs`
 
 Packs `packages/shared` into `functions/vendor/shared.tgz` (spec §1.1) and copies the same
-tarball to `console/functions/vendor/shared.tgz` (ADR 0007 Principle 5). It refreshes both
+tarball to `console/functions/vendor/shared.tgz` (ADR 0007). It refreshes both
 functions lockfiles and the root lockfile. CI and the functions predeploy hook of both
 `firebase.json` files run it.
 

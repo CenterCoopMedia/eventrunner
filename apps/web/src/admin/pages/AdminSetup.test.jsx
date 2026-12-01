@@ -1,4 +1,4 @@
-// "Set up your event" (ADR 0007 §6): every step's state is the state
+// "Set up your event" (ADR 0007): every step's state is the state
 // webMcpCheckEventReadiness answered, and the only write is the operator's
 // legal sign-off through updateEventConfig.
 import { beforeEach, describe, expect, it, vi } from 'vitest';

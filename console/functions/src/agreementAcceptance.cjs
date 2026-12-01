@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The agreement step (ADR 0007, amendment 2026-11-04).
+ * The agreement step (ADR 0007).
  *
  * `agreement_acceptances/{id}` is the signed record: { version, sha256,
  * typedName, email, uid, orgId, appId, at }. It is only ever created, the

@@ -89,7 +89,7 @@ const ENDPOINTS = Object.freeze({
   consentEventMount: { action: consentEventMount },
   manageEventMount: { action: manageEventMount },
   withdrawApplication: { action: withdrawApplication, mail: true },
-  // Signup links and the agreement (ADR 0007, amendment 2026-11-04).
+  // Signup links and the agreement (ADR 0007).
   createSignupLink: { action: createSignupLink },
   listSignupLinks: { action: listSignupLinks },
   revokeSignupLink: { action: revokeSignupLink },
@@ -97,7 +97,7 @@ const ENDPOINTS = Object.freeze({
   redeemSignupLink: { action: redeemSignupLink },
   getAgreement: { action: getAgreement },
   acceptAgreement: { action: acceptAgreement, mail: true, build: true },
-  // Operator review (ADR 0007 §5). An Owner can also retry a failed build.
+  // Operator review (ADR 0007). An Owner can also retry a failed build.
   listApplicationsForReview: { action: listApplicationsForReview },
   getProblemReportReceipts: { action: getProblemReportReceipts, privateRead: true },
   readProblemReportScreenshot: { action: readProblemReportScreenshot, privateRead: true },
@@ -114,7 +114,7 @@ const ENDPOINTS = Object.freeze({
   getConsoleSettings: { action: getConsoleSettings },
   saveConsoleSettings: { action: saveConsoleSettings },
   saveAgreement: { action: saveAgreement },
-  // Account connections (ADR 0007 §4).
+  // Account connections (ADR 0007).
   startConnection: { action: startConnection, connect: true },
   completeConnection: { action: completeConnection, connect: true },
   disconnectAccount: { action: disconnectAccount, connect: true },

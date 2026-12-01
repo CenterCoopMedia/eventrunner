@@ -52,7 +52,7 @@ identity-provider configuration. Cleanup and other authorized administration
 remain available; this flag is not a global database write lock. The static
 build's network-write gate remains separate.
 
-The approved historical-data exception in ADR 0001 §5.4 covers the public names,
+The approved historical-data exception covers the public names,
 affiliations, session details, documented partner roles, Catherine Komp's public
 ecosystem engagement and annual-summit role, official logo, the later
 authorized derived dark-mode wordmark treatment and credited documentary photo

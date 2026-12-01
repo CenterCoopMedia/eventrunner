@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Connecting a client's own Stripe or Eventbrite account (ADR 0007 §4).
+ * Connecting a client's own Stripe or Eventbrite account (ADR 0007).
  *
  * The flow, for an Owner:
  *   1. startConnection returns the provider's page. It stores the SHA-256 of a
@@ -619,7 +619,7 @@ async function chooseEventbriteEvent(deps, { body, user }) {
 }
 
 /**
- * For the site builder (ADR 0007 §6 step 6): one connection's token and state.
+ * For the site builder (ADR 0007): one connection's token and state.
  *
  * @param {{ db: object, secrets: { readSecret: Function } }} deps
  * @returns {Promise<{ token: string, connection: object }|null>} null when it is

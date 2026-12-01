@@ -1,4 +1,4 @@
-// Sign-in for the console (ADR 0007 §2): Google, Microsoft, or a link sent
+// Sign-in for the console (ADR 0007): Google, Microsoft, or a link sent
 // by email. Pages read the user and the methods from AuthContext, so a
 // test gives them a fake context and never starts the Firebase SDK.
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';

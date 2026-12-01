@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The shape of an application's answers (ADR 0007 §3), and how one step's
+ * The shape of an application's answers (ADR 0007), and how one step's
  * answers from the browser become that shape.
  *
  *   answers = {

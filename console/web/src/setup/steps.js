@@ -1,5 +1,5 @@
 import { CONSOLE_REQUEST_CLIENT_LABELS } from 'shared/consoleRequest';
-// The steps of the guided setup (ADR 0007 §3 and the 2026-11-04 amendment), in
+// The steps of the guided setup (ADR 0007), in
 // order. `id` is the key the server uses in `answers`, `errors` and
 // `progress`; `path` is the last part of the step's address.
 

@@ -3,7 +3,7 @@
 
 /**
  * Pack packages/shared into functions/vendor/shared.tgz (spec §1.1) and
- * into console/functions/vendor/shared.tgz (ADR 0007 Principle 5: the
+ * into console/functions/vendor/shared.tgz (ADR 0007: the
  * console runs the same answer rules as init-event.cjs).
  *
  * Firebase uploads only the functions directory on deploy, so the shared

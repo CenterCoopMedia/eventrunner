@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * saveApplicationStep (ADR 0007 §3): one step's answers, saved as the
+ * saveApplicationStep (ADR 0007): one step's answers, saved as the
  * client types. A member saves while the request is a draft.
  *
  * Every step but the web address saves what it gets, even when a check

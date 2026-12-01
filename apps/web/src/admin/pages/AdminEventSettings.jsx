@@ -751,7 +751,7 @@ export default function AdminEventSettings() {
                 />
               </div>
             </Panel>
-            {/* The lifecycle dates (ADR 0001 §2.5, audit 07 #1). Nothing else
+            {/* The lifecycle dates (audit 07 #1). Nothing else
                 sets them, and without an announce date the site stays in
                 draft for good. */}
             <Panel help="Check when the site becomes public and when it changes to an archived event." className="admin-settings-card"

@@ -1,31 +1,17 @@
 # ADR 0002: Normalize theme color keys at read boundaries
 
-## Status
-
-Accepted.
-
-## Context
-
-The seed scripts and the admin editor historically wrote the same `config/theme.colors` roles with two spellings. Seeded documents use names such as `brandPrimary` and `brandInk`. The admin editor uses `primary` and `ink`. The shared theme module already defines `canonicalColorKey` so consumers can read both forms.
-
-The public theme runtime followed that rule, but the schedule PDF and Branding form seed path read only the admin spelling. A seeded deployment could therefore show its configured palette on the site while a PDF used fallbacks or the editor appeared to start from another value.
-
 ## Decision
 
-Every consumer of stored `config/theme.colors` must canonicalize a role at the read boundary.
+Every consumer of stored `config/theme.colors` canonicalizes a color role when it reads it. Canonical role names are the current write shape. Legacy seed aliases stay valid input. When a document holds both spellings, the canonical key wins. Consumers use the shared theme module's alias handling and do not copy the alias table.
 
-- Canonical role names are the current write shape.
-- Legacy seed aliases remain valid input.
-- When a document contains both spellings, the canonical key wins.
-- Consumers use `canonicalColorKey` from the shared theme module. They do not copy the alias table.
-- Unknown roles remain validation errors at write time and are ignored by bounded readers.
+## Why
 
-## Consequences
+The seed path and the admin Branding editor write the same roles under two spellings (`brandPrimary` and `primary`). A reader that accepts only one spelling shows a seeded deployment's palette in one place and fallback colors in another, for example on the public site but not in a generated PDF or the editor.
 
-Existing seeded deployments keep their palette in generated PDFs and in the Branding editor. A later admin save writes the canonical shape and completes the migration without a separate data rewrite.
+Normalizing at the read boundary keeps existing seeded documents working without a data rewrite. The next admin save writes the canonical shape, which completes the migration. One shared alias table means a new alias or role changes in one place.
 
-New stored-color consumers need tests for a seeded document and for a transitional document that contains both spellings.
+## Options considered
 
-## Non-goals
-
-This decision does not change the Firestore schema, rewrite stored documents, alter palette derivation, or relax color-value validation.
+- Rewrite stored documents to the canonical shape in a migration. Rejected: it adds a one-off data job per deployment for a problem the next admin save already fixes.
+- Change the seed scripts and leave readers strict. Rejected: deployments seeded before the change would still lose their palette in strict readers.
+- Let each consumer keep its own alias list. Rejected: lists drift, which is how the PDF and editor fell out of step with the site.

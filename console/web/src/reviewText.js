@@ -1,4 +1,4 @@
-// Words and small checks for the hosting team's pages (ADR 0007 §5).
+// Words and small checks for the hosting team's pages (ADR 0007).
 // The server makes the same checks and has the last word.
 
 import { CONSOLE_REQUEST_OPERATOR_LABELS } from 'shared/consoleRequest';

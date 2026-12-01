@@ -2,7 +2,7 @@
 
 /**
  * TEST-ONLY seed and fake mailer for the operator review tests. It
- * follows the shared contract for `applications/{appId}` (ADR 0007 §5).
+ * follows the shared contract for `applications/{appId}` (ADR 0007).
  * firebase.json leaves `src/fake*.cjs` out of the deploy.
  */
 

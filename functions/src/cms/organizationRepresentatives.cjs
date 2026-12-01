@@ -80,7 +80,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
 
 /**
  * The seed's bookkeeping, which every edit clears (content.cjs
- * SEED_FIELDS, ADR 0001 §5.4). An applied edit is an edit.
+ * SEED_FIELDS). An applied edit is an edit.
  */
 const SEED_FIELDS = Object.freeze(['seeded', 'seededAt']);
 

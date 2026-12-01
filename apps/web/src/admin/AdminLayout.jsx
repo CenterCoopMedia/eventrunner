@@ -143,7 +143,7 @@ export const DOCKET = Object.freeze([
     label: null,
     items: [
       { to: 'overview', label: 'Overview', tier: 'staff' },
-      // The launch checklist (ADR 0007 §6). Staff read it; the steps that
+      // The launch checklist (ADR 0007). Staff read it; the steps that
       // need an operator say so on the page.
       { to: 'setup', label: 'Set up your event', tier: 'staff' },
     ],
@@ -634,7 +634,7 @@ function AdminDesk() {
     return () => document.removeEventListener('keydown', onShortcut, true);
   }, [commandOpen, wide, mobileDocketOpen]);
   // The first-visit run waits while the reader is on "Set up your event"
-  // (ADR 0007 §7): a new client opens there from the welcome email, and the
+  // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
   // next admin page. A run the reader started (run > 0) is never closed here.
   const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);

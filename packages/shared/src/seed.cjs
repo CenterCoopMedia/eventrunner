@@ -5,7 +5,7 @@ const { isSectionShown } = require('./page.cjs');
 /**
  * Who seeded a document, and whether it is still the seed's.
  *
- * ADR 0001 §5.4: a seeded block carries `seeded: true`, and EDITING IT
+ * A seeded block carries `seeded: true`, and EDITING IT
  * CLEARS THE FLAG. That flag is what every reader of "has a human touched
  * this?" keys off — the seed's own re-run rules (scripts/lib/idempotency.cjs),
  * the launch-readiness count, the sample-content chips, and the home page's

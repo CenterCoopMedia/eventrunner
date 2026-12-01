@@ -61,7 +61,7 @@ const REVIEW_STEP = STEPS[3];
 const hrefFor = (step) => `/tickets?step=${step.slug}`;
 const hasErrors = (found) => Object.keys(found).length > 0;
 // Definite refusals: no order was created, so the saved attempt goes.
-// A refused promo code is refused before any order exists (ADR 0004 amendment 2026-11-04).
+// A refused promo code is refused before any order exists (ADR 0004).
 const PROMO_CODES_REFUSED = ['promo-invalid', 'promo-not-applicable', 'promo-order-limit', 'promo-exhausted'];
 const NO_ORDER_CODES = ['invalid-checkout', 'quantity-out-of-range', 'amount-out-of-range', 'amount-too-small', 'sales-closed', 'sold-out', 'ticket-unavailable', 'rate-limited', 'add-on-unavailable', 'add-on-acknowledgement-required', ...PROMO_CODES_REFUSED];
 // Refusals about the chosen tickets send the buyer back to choose again.

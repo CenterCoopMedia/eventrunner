@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * What an operator reads during review (ADR 0007 §5): the queue, and one
+ * What an operator reads during review (ADR 0007): the queue, and one
  * request with its frozen answers, history, team and ticket choice.
  * Operators only, checked live against the allowlist.
  */

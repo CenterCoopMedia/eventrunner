@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Organizations (ADR 0007 §2): list mine, read its team. One is made only by
+ * Organizations (ADR 0007): list mine, read its team. One is made only by
  * redeeming a signup link (signupLinks.cjs).
  *
  * `organizations/{orgId}`               { name, createdAt, createdBy }

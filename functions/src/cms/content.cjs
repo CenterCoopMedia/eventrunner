@@ -80,8 +80,8 @@ const CONTENT_SECTION_LOCKS = 'cmsContentSectionLocks';
 const DELETE_FIELD_SENTINEL = '__cms_delete_field__';
 
 /**
- * The seed's own bookkeeping, cleared by every admin write (ADR 0001 §5.4:
- * "editing a block clears the flag"). The merge below starts from the
+ * The seed's own bookkeeping, cleared by every admin write
+ * ("editing a block clears the flag"). The merge below starts from the
  * stored document, flag included, and carrying the flag through an edit
  * left every edited block reading as the seed's — init overwrote it on a
  * re-run, and the home page kept replacing an operator's When fact with the

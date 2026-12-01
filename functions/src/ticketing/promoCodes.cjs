@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Promo code records (ADR 0004 amendment 2026-11-04). Pricing rules live in
+ * Promo code records (ADR 0004). Pricing rules live in
  * shared/promoCodes; this file holds the store, the use counter, the admin
  * actions and the checkout preview.
  */
