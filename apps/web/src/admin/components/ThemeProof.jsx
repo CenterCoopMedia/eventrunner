@@ -339,9 +339,10 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
           at the room's own corner. No shadow, no browser-window chrome
           pretending to be a device. The scale is a transform on the page
           inside, so the layout is untouched — a scaled 390px page is still a
-          390px page. */}
+          390px page. The chase takes the page's width and sits centered in
+          its column; a page wider than the column scrolls (#1472). */}
       <div
-        className="overflow-auto rounded-admin border-admin-hairline border-admin-rule-control"
+        className="mx-auto w-fit max-w-full overflow-auto rounded-admin border-admin-hairline border-admin-rule-control"
         style={{ height: `${Math.round(frameHeight * scale)}px` }}
       >
         <div
