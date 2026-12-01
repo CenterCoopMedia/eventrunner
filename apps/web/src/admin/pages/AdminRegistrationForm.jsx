@@ -190,14 +190,14 @@ export default function AdminRegistrationForm() {
                 return (
                   <li key={question.id} className="flex flex-col gap-2xs border-admin-rule-hairline border-b-admin-hairline pb-sm last:border-b-0 last:pb-0">
                     <p className="font-semibold text-admin-ink">{question.name}{question.sensitive ? ' (private to staff)' : ''}</p>
-                    {(!entry.enabled || question.fixedWording) && attendeeWording(question) ? <p className={fieldHintClass}>{attendeeWording(question)}</p> : null}
+                    {!entry.enabled && attendeeWording(question) ? <p className={fieldHintClass}>{attendeeWording(question)}</p> : null}
                     {/* The question's name shows once, above. Screen readers hear it on each box. */}
                     <div className="flex flex-wrap gap-md">
                       <CheckboxField label="Ask" aria-label={`Ask: ${question.name}`} checked={entry.enabled} onChange={(enabled) => setStandard(question.id, { enabled, required: enabled && entry.required })} />
                       <CheckboxField label="Required" aria-label={`Required: ${question.name}`} checked={entry.required} disabled={!entry.enabled} onChange={(required) => setStandard(question.id, { required })} />
                     </div>
                     {/* Attendees read this wording; staff and exports keep the name above. */}
-                    {entry.enabled && !question.fixedWording ? (
+                    {entry.enabled ? (
                       <div className="grid gap-sm md:grid-cols-2">
                         <TextField label="Attendee wording" aria-label={`Attendee wording: ${question.name}`} value={entry.label ?? ''} placeholder={question.label}
                           hint={`Leave empty for “${question.label}”.`} maxLength={LIMITS.label} error={errorFor(`standard.${question.id}.label`)}

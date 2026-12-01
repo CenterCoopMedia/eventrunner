@@ -261,12 +261,8 @@ test('staff can reword a standard question without changing its id, staff name o
 
   const bad = validateRegistrationForm({ standard: { organization: { enabled: true, label: 5, help: 'x'.repeat(301), colour: 'red' } } });
   assert.equal(bad.ok, false);
-  const consent = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' }, directoryListing: { enabled: true, help: 'Public' } } });
-  assert.deepEqual(consent.errors, [
-    'standard.photoConsent.label: this consent question keeps its standard wording',
-    'standard.directoryListing.help: this consent question keeps its standard wording',
-  ]);
-  assert.deepEqual(readRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' } } }).standard.photoConsent, { enabled: true, required: false });
+  // A consent question can be reworded too; each answer keeps the words it was given under.
+  assert.equal(validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' } } }).ok, true);
   for (const field of ['standard.organization.label:', 'standard.organization.help:', 'standard.organization.colour:']) {
     assert.ok(bad.errors.some((error) => error.startsWith(field)), field);
   }

@@ -12,9 +12,8 @@
  * STANDARD questions are fixed in shape; an operator turns each one on or
  * off, makes it required or optional, and may reword what attendees read
  * (`label`, `help`). The id and the staff `name` never change, so stored
- * answers and export columns keep their meaning. A consent question
- * (`fixedWording`: photo consent, attendee directory) cannot be reworded,
- * so a stored consent always matches the words the attendee agreed to. CUSTOM questions (at
+ * answers and export columns keep their meaning. Each stored answer keeps
+ * the words it was given under (`keepAnsweredQuestions`), consent included. CUSTOM questions (at
  * most 10) are written by the operator. Answers are keyed by question id.
  *
  * Every error is `field: reason`, the shape the admin forms split on.
@@ -47,8 +46,8 @@ const STANDARD_QUESTIONS = Object.freeze([
   { id: 'phone', name: 'Phone number', kind: 'phone', label: 'Phone number', help: 'Private to event staff. Include the country code for an international number.', sensitive: true },
   { id: 'dietary', name: 'Dietary needs', kind: 'dietary', label: 'Dietary needs', help: 'Choose any that apply. Choose Other to describe something else.', sensitive: true },
   { id: 'accessNeeds', name: 'Access needs', kind: 'long_text', label: 'Access needs', help: 'Anything the organizers should arrange so you can take part.', sensitive: true },
-  { id: 'photoConsent', name: 'Photo consent', kind: 'yes_no', label: 'May the organizers photograph you and use the photos?', fixedWording: true },
-  { id: 'directoryListing', name: 'Attendee directory', kind: 'directory', label: 'Attendee directory', help: 'You can change this later on your profile.', fixedWording: true },
+  { id: 'photoConsent', name: 'Photo consent', kind: 'yes_no', label: 'May the organizers photograph you and use the photos?' },
+  { id: 'directoryListing', name: 'Attendee directory', kind: 'directory', label: 'Attendee directory', help: 'You can change this later on your profile.' },
 ]);
 const STANDARD_IDS = Object.freeze(STANDARD_QUESTIONS.map((question) => question.id));
 
@@ -81,7 +80,7 @@ function readRegistrationForm(stored) {
       // Wording stays with a question that is off, so turning it on again keeps it.
       if (!isPlainObject(entry)) continue;
       const enabled = entry.enabled === true;
-      form.standard[id] = { enabled, required: enabled && entry.required === true, ...readWording(entry, id) };
+      form.standard[id] = { enabled, required: enabled && entry.required === true, ...readWording(entry) };
     }
   }
   if (Array.isArray(source.custom)) {
@@ -99,9 +98,8 @@ function readRegistrationForm(stored) {
 }
 
 /** A standard question's own wording, kept only when it is usable text. */
-function readWording(entry, id) {
+function readWording(entry) {
   const wording = {};
-  if (STANDARD_QUESTIONS.find((question) => question.id === id)?.fixedWording) return wording;
   for (const key of ['label', 'help']) {
     const value = typeof entry[key] === 'string' ? entry[key].trim() : '';
     if (value && value.length <= LIMITS[key]) wording[key] = value;
@@ -193,10 +191,6 @@ function validateRegistrationForm(payload) {
       // Empty wording means the standard wording; only a change is stored.
       const label = text(entry.label, LIMITS.label, `standard.${id}.label`, errors);
       const help = text(entry.help, LIMITS.help, `standard.${id}.help`, errors);
-      if (STANDARD_QUESTIONS.find((question) => question.id === id).fixedWording) {
-        if (label) errors.push(`standard.${id}.label: this consent question keeps its standard wording`);
-        if (help) errors.push(`standard.${id}.help: this consent question keeps its standard wording`);
-      }
       // A question that is off cannot be required.
       standard[id] = {
         enabled: entry.enabled,
