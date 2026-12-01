@@ -10,6 +10,7 @@
 // functions/src/media/upload.cjs enforce; this form checks them before
 // spending a slow upload on a file the server will refuse.
 import AdminPendingSave, { useAdminSaveState } from '../AdminPendingSave.jsx';
+import { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } from 'shared/imageCaption';
 import { useState } from 'react';
 import {
   MEDIA_FOLDERS,
@@ -33,9 +34,13 @@ import ModalShell from './ModalShell.jsx';
 
 export default function UploadModal({ folder, onClose, onUploaded, upload, returnFocusRef }) {
   const accepted = MEDIA_FOLDERS[folder] ?? MEDIA_FOLDERS['cms-images'];
+  // Logos and icons never show a caption or credit, so branding uploads do not ask.
+  const showsCaption = folder !== 'branding';
   const [file, setFile] = useState(null);
   const [alt, setAlt] = useState('');
   const [title, setTitle] = useState('');
+  const [caption, setCaption] = useState('');
+  const [credit, setCredit] = useState('');
   const [error, setError] = useState(null);
   const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline } = useAdminSaveState(false);
 
@@ -61,7 +66,7 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
     if (!beginSave(true)) return;
     setError(null);
     try {
-      const asset = await upload({ file, folder, alt: alt.trim(), title: title.trim() });
+      const asset = await upload({ file, folder, alt: alt.trim(), title: title.trim(), ...(showsCaption ? { caption: caption.trim(), credit: credit.trim() } : {}) });
       onUploaded(asset);
     } catch (err) {
       if (captureUnconfirmed(err)) return;
@@ -116,6 +121,25 @@ export default function UploadModal({ folder, onClose, onUploaded, upload, retur
           onChange={setTitle}
           hint="A name for this file in the library."
         />
+        {showsCaption ? (
+          <>
+            <TextAreaField help="The event site shows this under the image wherever it is placed, unless a placement has its own caption."
+              label="Caption (optional)"
+              value={caption}
+              onChange={setCaption}
+              rows={2}
+              maxLength={MAX_CAPTION_LENGTH}
+              disabled={busy}
+            />
+            <TextField help="Name the photographer or source. The event site shows this as a credit under the image."
+              label="Credit (optional)"
+              value={credit}
+              onChange={setCredit}
+              maxLength={MAX_CREDIT_LENGTH}
+              disabled={busy}
+            />
+          </>
+        ) : null}
 
         {/* The one thing on this surface that can be rejected, so it carries
             the announcement a ServerErrorSummary would carry on a page with

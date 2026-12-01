@@ -21,14 +21,14 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export default function CaptionedImageFigure({ children, assetPath, placement, placedCaption, className, style, mediaClassName, fallback }) {
+export default function CaptionedImageFigure({ children, assetPath, placement, placedCaption, placedCredit = '', className, style, mediaClassName, fallback }) {
   const assetId = imageCaptionAssetId(assetPath);
   const override = assetId && placement.descriptionOverride?.assetId === assetId
     ? placement.descriptionOverride : undefined;
   const asset = useImageCaption(override ? null : assetId);
   const { language: pageLanguage, text: localized } = usePublicLanguage();
   const inheritedCaption = text((override ?? asset)?.caption);
-  const credit = text((override ?? asset)?.credit);
+  const credit = placedCredit || text((override ?? asset)?.credit);
   const mode = CAPTION_MODES.includes(placement.captionMode) ? placement.captionMode : undefined;
   const align = CAPTION_ALIGNMENTS.includes(placement.captionAlign) ? placement.captionAlign : undefined;
   const caption = mode === 'hidden' ? '' : placedCaption || inheritedCaption;

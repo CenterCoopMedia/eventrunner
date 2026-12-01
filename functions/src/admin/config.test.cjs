@@ -742,6 +742,14 @@ test('venue map caption placement resets without clearing the image or its other
   await save(makeReq({ event: { venue: { map: { captionAlign: null } } } }), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(deps.db.docs.get('config/event').venue.map, map);
+
+  await save(makeReq({ event: { venue: { map: { caption: 'Level one', credit: 'Venue staff' } } } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(deps.db.docs.get('config/event').venue.map, { ...map, caption: 'Level one', credit: 'Venue staff' });
+
+  await save(makeReq({ event: { venue: { map: { caption: null, credit: null } } } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(deps.db.docs.get('config/event').venue.map, map);
 });
 
 test('a venue map cannot add an image whose replacement has reserved deletion', async () => {

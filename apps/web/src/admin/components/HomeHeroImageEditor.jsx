@@ -12,10 +12,12 @@ import { Notice, Panel, ServerErrorSummary, TextField, primaryButtonClass, secon
 import ImagePicker from './media/ImagePicker.jsx';
 import { ImagePlacementFields, ImagePlacementPreview } from './media/ImagePlacementEditor.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
+import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
 
 // Both entry points edit cmsContent/hero__<field>. Theme configuration never
 // holds a second copy. Read merged live/draft rows, as the content editor does.
-const EDITED_FIELDS = ['url', 'alt', 'captionMode', 'captionAlign'];
+const EDITED_FIELDS = ['url', 'alt', 'caption', 'credit', 'captionMode', 'captionAlign'];
 
 export default function HomeHeroImageEditor({ page, rows, ready, disabled = false, branding = false, onEditStateChange }) {
   const call = useAdminApi();
@@ -79,6 +81,26 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       if (values[key]) fields[key] = values[key];
       else if (baseline?.[key] || image?.current?.[key]) fields[key] = DELETE_FIELD_SENTINEL;
     }
+    // Caption and credit are sent when edited here, so a save never
+    // overwrites a newer caption or credit saved from the content editor.
+    // A save that replaces the saved picture follows imageReplacement.js,
+    // read against the latest saved block.
+    const replaced = replacedImageText(image?.current, cleanValues, { reset: DELETE_FIELD_SENTINEL });
+    if (replaced) {
+      Object.assign(fields, replaced);
+      // The form and its baseline show what the save leaves.
+      for (const [key, value] of Object.entries(replaced)) cleanValues[key] = value === DELETE_FIELD_SENTINEL ? '' : value;
+      // This editor does not edit translations, so every stored translated
+      // description belongs to the old picture.
+      const translations = replacedImageTranslations(image?.current, image?.current, { image: cleanValues.url });
+      if (translations) fields.translations = Object.keys(translations).length ? translations : DELETE_FIELD_SENTINEL;
+    } else {
+      for (const key of ['caption', 'credit']) {
+        const value = typeof values[key] === 'string' ? values[key].trim() : '';
+        if (edit === null || value === String(baseline?.[key] ?? '').trim()) continue;
+        fields[key] = value || DELETE_FIELD_SENTINEL;
+      }
+    }
     const fieldErrors = validateRequiredContent({ blockType: 'image', values: fields });
     if (fieldErrors.length) {
       setError({ message: 'Choose a picture and describe it first.', fieldErrors, clientValidation: true });
@@ -92,7 +114,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       const response = await call(existingField ? 'cmsUpdateContent' : 'cmsCreateContent', {
         section: 'hero',
         field,
-        // A partial update preserves any caption text, crop, order and visibility.
+        // A partial update preserves the crop, order and visibility.
         fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
         ...(!existingField ? { pageId: page.id, visible: true } : {}),
       });
@@ -148,6 +170,24 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
           
           error={fieldErrors.get('alt')}
         />
+        {replacesStoredImage(image?.current?.url, values.url) ? <p className="text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
+        {values.url ? (
+          <div className="grid gap-sm sm:grid-cols-2">
+            <TextField help="Leave this blank to use the caption from the media library."
+              label="Caption (optional)"
+              value={values.caption ?? ''}
+              onChange={(value) => change('caption', value)}
+              error={fieldErrors.get('caption')}
+            />
+            <TextField help="Name the photographer or source here. Leave this blank to use the credit from the media library."
+              label="Credit (optional)"
+              value={values.credit ?? ''}
+              maxLength={MAX_CREDIT_LENGTH}
+              onChange={(value) => change('credit', value)}
+              error={fieldErrors.get('credit')}
+            />
+          </div>
+        ) : null}
         {values.url ? (
           <div className="grid gap-sm sm:grid-cols-2">
             <ImagePlacementFields values={values} onChange={change} errorFor={(field) => fieldErrors.get(field)} />

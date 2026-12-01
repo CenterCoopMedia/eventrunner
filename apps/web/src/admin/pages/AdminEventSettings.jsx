@@ -17,6 +17,7 @@
 //     text and the form never sends them for staff.
 //   • Current values come from EventConfigContext, whose onSnapshot listener
 //     also delivers the saved result back — no reload, nothing optimistic.
+import { replacedImageText } from '../imageReplacement.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { senderDomainVerified } from 'shared/readiness';
@@ -489,16 +490,29 @@ export default function AdminEventSettings() {
     const sentLetters = submittedTrackLetters(form.tracks);
     const sentPlaceIds = new Set(form.venue.places.map((place) => String(place.id ?? '').trim()));
     const loaded = baseline.current;
-    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(form, payloadOptions), loaded.stored);
+    const next = toPayload(form, payloadOptions);
+    // A different map picture drops the old caption and credit unless they
+    // were changed (imageReplacement.js); null resets a map field.
+    const storedMap = loaded.stored?.venue?.map;
+    const replaced = next.venue.map && replacedImageText(storedMap, next.venue.map, { imageKey: 'image', reset: null });
+    if (replaced) next.venue = { ...next.venue, map: { ...next.venue.map, ...replaced } };
+    // The form shows what the save leaves: a reset caption or credit is blank.
+    const mapText = replaced ? Object.fromEntries(Object.entries(replaced).map(([key, value]) => [key, value ?? ''])) : null;
+    const sentForm = mapText ? { ...form, venue: { ...form.venue, map: { ...form.venue.map, ...mapText } } } : form;
+    const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
     try {
       await call('updateEventConfig', { event: edit });
       if (baseline.current === loaded) {
-        baseline.current = { form, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        baseline.current = { form: sentForm, stored: applySettingsChanges(loaded.stored, edit.changes) };
       }
       setForm((current) => ({
         ...current,
         venue: {
           ...current.venue,
+          // Not over text typed while the save ran.
+          ...(mapText && current.venue.map ? {
+            map: { ...current.venue.map, ...Object.fromEntries(Object.entries(mapText).filter(([key]) => current.venue.map[key] === form.venue.map[key])) },
+          } : {}),
           // A place is saved once its id went out in this save. A place
           // added, or an id changed, while the save ran is not saved yet.
           places: current.venue.places.map((place) => (
@@ -669,6 +683,7 @@ export default function AdminEventSettings() {
               onChange={(patch) => setGroup('venue', patch)}
               errorFor={errorFor}
               placeUsage={placeUsage}
+              storedMapImage={baseline.current.stored?.venue?.map?.image ?? ''}
             />
           </div>
         </div>

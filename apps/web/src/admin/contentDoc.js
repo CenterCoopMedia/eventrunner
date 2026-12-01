@@ -215,6 +215,7 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
     url: 'Image',
     alt: 'Alt text',
     caption: 'Caption',
+    credit: 'Credit',
     captionMode: 'Caption display',
     captionAlign: 'Caption alignment',
     focalX: 'Horizontal focus',

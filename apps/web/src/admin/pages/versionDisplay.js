@@ -3,7 +3,7 @@ const FIELD_LABELS = {
   title: 'Title', name: 'Name', label: 'Label', question: 'Question', answer: 'Answer',
   description: 'Description', body: 'Message', summary: 'Summary', value: 'Content',
   visible: 'Shown on the site', year: 'Year', url: 'Link', href: 'Link', website: 'Website',
-  alt: 'Image description', caption: 'Caption', order: 'Order', heading: 'Heading',
+  alt: 'Image description', caption: 'Caption', credit: 'Credit', order: 'Order', heading: 'Heading',
   captionMode: 'Caption display', captionAlign: 'Caption alignment',
   day: 'Day', startTime: 'Start time', endTime: 'End time', location: 'Location',
   featured: 'Featured', sections: 'Sections', items: 'Items', links: 'Links',

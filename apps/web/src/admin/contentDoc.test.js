@@ -49,6 +49,7 @@ describe('valueFieldsOf', () => {
       'url',
       'alt',
       'caption',
+      'credit',
       'captionMode',
       'captionAlign',
       'focalX',

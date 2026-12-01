@@ -68,6 +68,7 @@ const BLOCK_TYPES = Object.freeze({
       field('url', 'url', true),
       field('alt', 'string', true),
       field('caption', 'string', false),
+      field('credit', 'string', false),
       field('captionMode', 'string', false),
       field('captionAlign', 'string', false),
       field('focalX', 'number', false),

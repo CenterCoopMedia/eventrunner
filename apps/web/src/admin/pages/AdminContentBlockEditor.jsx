@@ -52,6 +52,7 @@ import {
   validateRequiredContent,
   valueFieldsOf,
 } from '../contentDoc.js';
+import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -185,7 +186,7 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
 }
 
 /** One control per registry field, chosen by the field's declared type. */
-function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref }) {
+function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImageUrl = '' }) {
   const fields = valueFieldsOf(blockTypeId);
   if (!blockTypeFor(blockTypeId)) {
     return (
@@ -303,6 +304,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                   }}
                   error={error}
                 />
+                {replacesStoredImage(storedImageUrl, value) ? <p className="mt-2xs text-admin-sm">{REPLACED_IMAGE_NOTE}</p> : null}
               </div>
             );
           }
@@ -677,6 +679,23 @@ export default function AdminContentBlockEditor({ mode }) {
       savedContent = { ...savedContent, order: nextStoredOrder(siblings) };
       setContent(savedContent);
     }
+    // A different picture drops the old one's untouched caption, credit and
+    // translated descriptions, read against the latest saved block
+    // (imageReplacement.js). The form and its saved baseline take the same
+    // values, so a later save cannot send the old text again.
+    if (savedContent.blockType === 'image') {
+      const stored = existingRow?.current;
+      const text = replacedImageText(stored, savedContent.values, { reset: '' });
+      const translations = replacedImageTranslations(stored, savedContent, { image: savedContent.values.url });
+      if (text || translations) {
+        savedContent = {
+          ...savedContent,
+          values: { ...savedContent.values, ...(text ?? {}) },
+          ...(translations ? { translations } : {}),
+        };
+        setContent(savedContent);
+      }
+    }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
     // cmsUpdateContent merges submitted fields onto the prior draft/live
@@ -845,6 +864,7 @@ export default function AdminContentBlockEditor({ mode }) {
         pageRows={pagesLoading ? null : pageRows}
         fixedHero={sectionId === 'hero' && page?.current?.path === '/'}
         newMapBlockHref={canAddMap ? newBlockHref : undefined}
+        storedImageUrl={existingRow?.current?.blockType === 'image' ? existingRow.current.url : ''}
       />
       {content.blockType === 'map' ? (
         <MapBlock block={content.values} preview />

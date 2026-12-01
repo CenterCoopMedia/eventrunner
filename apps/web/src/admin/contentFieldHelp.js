@@ -18,6 +18,7 @@ const FIELD_HINTS = Object.freeze({
     url: 'Choose or upload the picture for this content block.',
     alt: 'Describe the picture for people who cannot see it.',
     caption: 'Leave this blank to use the caption from the media library.',
+    credit: 'Name the photographer or source here. Leave this blank to use the credit from the media library.',
     captionMode: 'Choose how the caption is shown here. Touch screens always show captions set to hover or focus. The credit stays below the image.',
     captionAlign: 'Align the caption and credit at this placement.',
     focalX: 'Choose the part of the picture to keep across a crop: 0 is the left edge and 100 is the right.',

@@ -348,7 +348,7 @@ A browsable library, split by namespace because each answers a different questio
 - **`branding/`** — the logo slots, backed by the same reusable image picker the Branding tab uses.
 - **`speaker-photos/`** — set from the speaker editor, not uploaded loose here.
 
-Upload, edit alt text, and delete from the library. A delete warns you first if anything currently on the site references the asset — do not dismiss that warning without checking what it names.
+Upload, edit alt text, caption and credit, and delete from the library. The upload form asks for all of them. When you place an image on a page, its alt text starts from the library's, and its caption and credit show from the library unless you type a caption or credit for that placement. Saving a placement with a different picture clears the old picture's caption and credit there, unless you changed them. A delete warns you first if anything currently on the site references the asset — do not dismiss that warning without checking what it names.
 
 **Display sizes.** When you upload a PNG, JPEG or WebP image here, or a speaker headshot, the site makes smaller copies of it a few seconds later. The copies are WebP files 320, 640, 1280 and 1920 pixels wide, but only the widths narrower than your upload. A small upload gets fewer copies, or none. Speaker portraits, sponsor logos, the lead image and the home hero use them, so a phone downloads a small file and not your full upload. Your upload stays as it is. The site still uses it when a copy does not exist.
 
