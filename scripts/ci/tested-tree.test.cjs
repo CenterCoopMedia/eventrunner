@@ -100,7 +100,7 @@ test('every tier job name matches the CI workflow', () => {
   for (const name of requiredJobs(all)) {
     const shard = name.match(/^(.*) \(shard \d of (\d)\)$/);
     if (!shard) {
-      assert.match(workflow, new RegExp(`^    name: ${name.replace(/[()]/g, '\\$&')}$`, 'm'), name);
+      assert.ok(workflow.includes(`\n    name: ${name}\n`), name);
     } else if (shard[1] === 'Web unit tests') {
       assert.ok(workflow.includes('name: Web unit tests (shard ${{ matrix.shard }} of 2)'), name);
     } else {
