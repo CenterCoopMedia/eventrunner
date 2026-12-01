@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import { Link } from 'react-router';
+import { useLate } from './BusyButton.jsx';
 
 const PATHS = {
   refresh: 'M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1',
@@ -13,22 +14,27 @@ const PATHS = {
 
 /**
  * A utility action with the same name for its icon and tooltip. While `busy`
- * it keeps focus (aria-disabled, not `disabled`) and refuses a second press.
+ * it keeps focus (aria-disabled, not `disabled`) and refuses a second press;
+ * past ten seconds a line beside it says the work is still going.
  */
 const IconControl = forwardRef(function IconControl({ icon, label, to, href, className = '', busy, onClick, ...props }, ref) {
   const Control = to ? Link : href ? 'a' : 'button';
   const press = busy ? (event) => event.preventDefault() : onClick;
+  const late = useLate(busy);
   return (
-    <span className="icon-control-wrap">
-      <Control {...props} ref={ref} to={to} href={href} type={!to && !href ? 'button' : undefined}
-        aria-busy={busy || undefined} aria-disabled={busy || props['aria-disabled']} onClick={press}
-        className={`button icon-control ${className}`.trim()} aria-label={label} title={label}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d={PATHS[icon]} />
-        </svg>
-      </Control>
-      <span className="icon-control-tooltip" aria-hidden="true">{label}</span>
-    </span>
+    <>
+      <span className="icon-control-wrap">
+        <Control {...props} ref={ref} to={to} href={href} type={!to && !href ? 'button' : undefined}
+          aria-busy={busy || undefined} aria-disabled={busy || props['aria-disabled']} onClick={press}
+          className={`button icon-control ${className}`.trim()} aria-label={label} title={label}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d={PATHS[icon]} />
+          </svg>
+        </Control>
+        <span className="icon-control-tooltip" aria-hidden="true">{label}</span>
+      </span>
+      {busy ? <span role="status" className={late ? 'hint' : 'visually-hidden'}>{late ? 'Still working. This is taking longer than usual.' : ''}</span> : null}
+    </>
   );
 });
 

@@ -8,7 +8,8 @@ export function lateWords(pending) {
   return `Still ${pending.charAt(0).toLowerCase()}${pending.slice(1)}`;
 }
 
-function useLate(busy) {
+/** True once `busy` has held for LATE_AFTER; false again the moment it ends. */
+export function useLate(busy) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     setLate(false);

@@ -65,8 +65,8 @@ export default function AgreementSettings({ agreement, onSaved }) {
           maxLength={BODY_MAX}
           className="agreement-text-field"
         />
-        <div><BusyButton type="submit" className="button primary" aria-label="Save agreement" busy={busy} pending="Saving…">Save</BusyButton></div>
         </fieldset>
+        <div><BusyButton type="submit" className="button primary" aria-label="Save agreement" busy={busy} pending="Saving…">Save</BusyButton></div>
         {notice ? <ActionFeedback revealKey={notice}>{notice}</ActionFeedback> : null}
         {error ? <ActionFeedback kind="error" revealKey={error}>{error}</ActionFeedback> : null}
       </form>

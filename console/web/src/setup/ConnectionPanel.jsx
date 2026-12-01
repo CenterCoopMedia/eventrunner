@@ -109,9 +109,10 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
 
   const load = useCallback(async () => {
     setBusy(true);
-    setProblem('');
+    // A failed read keeps its message and the focused refresh until this one answers.
     try {
       setEvents((await callApi('listEventbriteEvents', { orgId, appId })).events);
+      setProblem('');
     } catch (err) {
       setProblem(err.message);
     }

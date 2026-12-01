@@ -41,10 +41,10 @@ export default function Organizations() {
 
   useEffect(() => {
     let live = true;
-    setError('');
     setLoading(true);
+    // A failed read keeps its message and the focused refresh until this one answers.
     callApi('listOrganizations', {})
-      .then((body) => { if (live) setData(body); })
+      .then((body) => { if (live) { setData(body); setError(''); } })
       .catch((err) => { if (live) setError(err.message); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };

@@ -117,8 +117,8 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
             autoComplete="name"
             maxLength={200}
           />
-          <div><BusyButton type="submit" className="button primary" busy={busy} pending="Accepting…">Accept agreement</BusyButton></div>
           </fieldset>
+          <div><BusyButton type="submit" className="button primary" busy={busy} pending="Accepting…">Accept agreement</BusyButton></div>
           {error ? <ActionFeedback kind="error" revealKey={error}>
             <p>{error}</p>
             {changed ? <button type="button" className="button" onClick={() => document.getElementById('agreement-title')?.focus()}>Read the updated agreement</button> : null}
