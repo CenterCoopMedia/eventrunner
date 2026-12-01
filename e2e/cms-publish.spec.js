@@ -458,9 +458,9 @@ test.describe.serial('organizations: admin editor -> publish -> sponsor pages', 
       await page.goto('/sponsors');
       const packages = page.getByRole('region', { name: 'Sponsorship packages', exact: true });
       await expect(packages.getByRole('heading', { level: 3 })).toHaveText(names);
-      // The section keeps the reading width, a narrow column on a wide
-      // window (#1419). Each package gets at least 15rem of it, or all of
-      // it, and its price stays inside the package.
+      // The section keeps one column across the stage (#1419, #1469).
+      // Each package gets at least 15rem of it, or all of it, and its price
+      // stays inside the package.
       const fit = await packages.locator('ul > li').evaluateAll((items) => items.map((item) => {
         const box = item.getBoundingClientRect();
         const price = item.querySelector('[data-numeric]').getBoundingClientRect();

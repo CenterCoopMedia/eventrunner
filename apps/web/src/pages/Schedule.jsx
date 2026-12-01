@@ -446,7 +446,7 @@ export default function Schedule() {
           <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{pageHeading(page) || text('Schedule', 'Programa')}</h1>
           {dateline ? <p className="schedule-dateline mt-xs font-data text-caption text-text-secondary">{dateline}</p> : null}
           {IS_DEMO ? (
-            <p className="mt-2xs max-w-prose text-body text-text-secondary">
+            <p className="mt-2xs text-body text-text-secondary">
               Selected historical program. Tracks and format chips are demo groupings.
             </p>
           ) : null}
@@ -703,13 +703,13 @@ export default function Schedule() {
                   marginalia on. */}
               <Marginalia mark="squiggle" className="mt-3xs" />
               {activeSessions.length === 0 ? (
-                <p data-schedule-results="" className="mt-md max-w-prose text-body text-text-secondary">
+                <p data-schedule-results="" className="mt-md text-body text-text-secondary">
                   {text(`No sessions are announced for ${activeDay.label} yet.`, `Todavía no se han anunciado sesiones para ${activeDay.label}.`)}
                 </p>
               ) : entries.length === 0 ? (
                 // An empty result states what was searched (issue #162), so
                 // an empty page is never mistaken for an empty day.
-                <p data-schedule-results="" className="mt-md max-w-prose text-body text-text-secondary">
+                <p data-schedule-results="" className="mt-md text-body text-text-secondary">
                   {query.trim()
                     ? text(`No sessions on ${activeDay.label} match “${query.trim()}”. Clear the search or a filter to see more sessions.`, `Ninguna sesión de ${activeDay.label} coincide con «${query.trim()}». Borra la búsqueda o quita un filtro para ver más sesiones.`)
                     : text(`No sessions on ${activeDay.label} match the selected filters. Clear a filter to see more sessions.`, `Ninguna sesión de ${activeDay.label} coincide con los filtros seleccionados. Quita un filtro para ver más sesiones.`)}
@@ -759,7 +759,7 @@ export default function Schedule() {
               <summary className="touch-target inline-flex cursor-pointer items-center font-data text-caption font-semibold text-text-primary">
                 Plain text schedule
               </summary>
-              <p className="mt-2xs max-w-prose font-data text-caption text-text-secondary">
+              <p className="mt-2xs font-data text-caption text-text-secondary">
                 Every configured day, to paste where rich text will not go.
               </p>
               <div className="mt-sm flex flex-wrap items-center gap-xs">

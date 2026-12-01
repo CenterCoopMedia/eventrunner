@@ -122,12 +122,12 @@ const PAGE_LAYOUT_VALUES = Object.freeze({
 const SECTION_SLOTS = Object.freeze(['above', 'main', 'below']);
 
 /**
- * How a section sets its blocks (issue #1153): `reading` (one column at the
- * reading measure), `wide` (one column at the wide measure) or `columns`
- * (two columns, one on a phone). Optional; absent reads as `reading`, so
- * stored sections keep their look without a migration.
+ * How a section sets its blocks (issue #1153): `reading` (one column across
+ * the section) or `columns` (two columns, one on a phone). Optional; absent
+ * reads as `reading`. A section stored as `wide` before issue #1469 reads as
+ * `reading` too, and the editor saves it as no value.
  */
-const SECTION_LAYOUTS = Object.freeze(['reading', 'wide', 'columns']);
+const SECTION_LAYOUTS = Object.freeze(['reading', 'columns']);
 
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;

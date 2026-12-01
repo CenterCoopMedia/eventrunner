@@ -92,7 +92,7 @@ export default function UpdateDetail() {
       </header>
       {update.featuredImage ? <div className="mt-lg"><UpdateImage image={update.featuredImage} /></div> : null}
       {update.body ? (
-        <p className="mt-lg max-w-prose whitespace-pre-wrap text-body text-text-secondary text-pretty">
+        <p className="mt-lg whitespace-pre-wrap text-body text-text-secondary text-pretty">
           {update.body}
         </p>
       ) : null}

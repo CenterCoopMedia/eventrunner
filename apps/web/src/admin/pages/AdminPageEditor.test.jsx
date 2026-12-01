@@ -940,21 +940,23 @@ describe('page editor', () => {
   });
 
   // Section layout (issue #1153): chosen by picture on the section, stored
-  // only when it differs from reading width.
-  it('saves a section layout chosen by picture, and reading width as no value', async () => {
+  // only when it differs from one column. A section stored as Wide before
+  // issue #1469 reads as one column, since the two drew the same.
+  it('saves a section layout chosen by picture, and one column as no value', async () => {
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], layout: 'wide' }] }];
     fetch.mockResolvedValue(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
     const layout = screen.getByRole('group', { name: 'Layout' });
-    expect(within(layout).getByRole('radio', { name: 'Wide' })).toBeChecked();
+    expect(within(layout).getAllByRole('radio').map((radio) => radio.value)).toEqual(['reading', 'columns']);
+    expect(within(layout).getByRole('radio', { name: 'One column' })).toBeChecked();
 
     fireEvent.click(within(layout).getByRole('radio', { name: 'Two columns' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].layout).toBe('columns');
 
-    fireEvent.click(within(layout).getByRole('radio', { name: 'Reading width' }));
+    fireEvent.click(within(layout).getByRole('radio', { name: 'One column' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).page.sections[0]).not.toHaveProperty('layout');

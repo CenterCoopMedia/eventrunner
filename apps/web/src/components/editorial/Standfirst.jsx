@@ -8,7 +8,7 @@
 // Newsroom in the heading face, Zine on a strong rule, Atlas in the heading
 // face at regular weight.
 //
-// It is a paragraph at the measure. A page has one; a section may have one.
+// It is a paragraph across the section. A page has one; a section may have one.
 
 import './Standfirst.css';
 
@@ -21,6 +21,6 @@ import './Standfirst.css';
 export default function Standfirst({ children, className = '' }) {
   if (children === null || children === undefined || children === '') return null;
   return (
-    <p className={['standfirst max-w-prose', className].filter(Boolean).join(' ')}>{children}</p>
+    <p className={['standfirst', className].filter(Boolean).join(' ')}>{children}</p>
   );
 }

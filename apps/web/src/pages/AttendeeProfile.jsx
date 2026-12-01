@@ -148,7 +148,7 @@ export default function AttendeeProfile() {
           </div>
         </div>
         {text(profile.bio) ? (
-          <p className="mt-lg max-w-prose whitespace-pre-line text-body text-text-secondary">
+          <p className="mt-lg whitespace-pre-line text-body text-text-secondary">
             {text(profile.bio)}
           </p>
         ) : null}

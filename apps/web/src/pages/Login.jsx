@@ -88,7 +88,7 @@ export default function Login() {
             </button>
           </div>
         ) : null}
-        <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+        <p className="mt-xs text-body text-text-secondary text-pretty">
           {readOnlyDemo
             ? text('Use the Google account for your admin email. This demo does not send email codes.', 'Usa la cuenta de Google de tu correo de administración. Esta demostración no envía códigos por correo.')
             : eventConfig?.auth?.googleProviderEnabled === true

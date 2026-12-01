@@ -7,5 +7,5 @@
 import PublicRichText from '../PublicRichText.jsx';
 
 export default function RichTextBlock({ block }) {
-  return <PublicRichText value={block?.value} lang={block?.publicLanguage} className="rich-text max-w-prose" />;
+  return <PublicRichText value={block?.value} lang={block?.publicLanguage} className="rich-text" />;
 }

@@ -3,8 +3,8 @@
 // public SectionHead and SectionBlocks, the site's theme, the section's own
 // current blocks, at a computer width and a phone width.
 //
-// The choices are fixed (lib/pageLayout.js SECTION_LAYOUTS). "Reading
-// width" is what an absent value means, so a section that never chose keeps
+// The choices are fixed (lib/pageLayout.js SECTION_LAYOUTS). "One
+// column" is what an absent value means, so a section that never chose keeps
 // its look and stores nothing new.
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,8 +20,7 @@ import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import './sectionLayoutChoice.css';
 
 const CHOICES = Object.freeze({
-  reading: { name: 'Reading width', summary: 'One narrow column, easiest to read.' },
-  wide: { name: 'Wide', summary: 'One column that uses more of the page.' },
+  reading: { name: 'One column', summary: 'One column across the full width of the section.' },
   columns: { name: 'Two columns', summary: 'First half of the blocks on the left, the rest on the right. One column on phones.' },
 });
 
@@ -32,8 +31,7 @@ function Picture({ layout }) {
     <svg viewBox="0 0 64 40" className="admin-section-layout__picture" aria-hidden="true" focusable="false">
       <rect x="0.5" y="0.5" width="63" height="39" rx="2" className="admin-section-layout__page" />
       <g className="admin-section-layout__ink">
-        {layout === 'reading' ? [line(6, 8, 30), line(6, 14, 28), line(6, 20, 30), line(6, 26, 22)] : null}
-        {layout === 'wide' ? [line(6, 8, 46), line(6, 14, 44), line(6, 20, 46), line(6, 26, 34)] : null}
+        {layout === 'reading' ? [line(6, 8, 52), line(6, 14, 50), line(6, 20, 52), line(6, 26, 38)] : null}
         {layout === 'columns' ? [line(6, 8, 23), line(6, 14, 21), line(6, 20, 23), line(35, 8, 23), line(35, 14, 21), line(35, 20, 18)] : null}
       </g>
     </svg>
@@ -137,7 +135,6 @@ function PreviewFrame({ width, label, scopeId, sideNav, children }) {
  *   blocksReady: boolean,
  *   previewId: string,
  *   budget?: { sections: object[], getSectionBlocks: (id: string) => object[] },
- *   readingMeasure?: boolean,
  *   longReadOpening?: boolean,
  *   sideNav?: boolean,
  *   map?: boolean,
@@ -148,16 +145,13 @@ function PreviewFrame({ width, label, scopeId, sideNav, children }) {
  * }} props
  *   `firstOnPage` marks a custom page's first drawn section, which ContentPage
  *   draws with no gap above its blocks.
- *   `readingMeasure` is true where the public page holds a Reading width
- *   section to the text measure (a system page in the list arrangement,
- *   SystemPage), so the preview holds it there too.
  *   `budget` is the page's sections in reading order and their blocks, so
  *   a quote is drawn as the page's one pull quote only where the page draws
  *   it so.
  *   `longReadOpening` is true for the section that opens a Long read page,
  *   so the preview draws the style's drop cap or standfirst there too.
  */
-export default function SectionLayoutChoice({ value, onChange, label, blocks, blocksReady, previewId, budget = null, readingMeasure = false, longReadOpening = false, sideNav = false, blocksError = false, map = false, previewLabel, hideHeading = false, firstOnPage = false }) {
+export default function SectionLayoutChoice({ value, onChange, label, blocks, blocksReady, previewId, budget = null, longReadOpening = false, sideNav = false, blocksError = false, map = false, previewLabel, hideHeading = false, firstOnPage = false }) {
   const name = useId();
   // A closed section keeps its fields mounted; its preview documents are
   // made only once the preview is first shown.
@@ -184,7 +178,7 @@ export default function SectionLayoutChoice({ value, onChange, label, blocks, bl
         {hideHeading ? null : (
           <SectionHead level={2} id={`${previewId}-${frame}-head`} title={previewLabel || label || 'Untitled section'} />
         )}
-        <div className={[readingMeasure && current === DEFAULT_SECTION_LAYOUT ? 'measure' : '', firstOnPage ? '' : 'mt-md'].filter(Boolean).join(' ') || undefined}>
+        <div className={firstOnPage ? undefined : 'mt-md'}>
           <LongReadOpening active={longReadOpening}>
             <SectionBlocks blocks={blocks} layout={current} />
           </LongReadOpening>
@@ -215,7 +209,7 @@ export default function SectionLayoutChoice({ value, onChange, label, blocks, bl
                   checked={layout === current}
                   aria-labelledby={`${inputId}-name`}
                   aria-describedby={`${inputId}-summary`}
-                  // Reading width is stored as no value, which is what it
+                  // One column is stored as no value, which is what it
                   // has always meant.
                   onChange={() => onChange(layout === DEFAULT_SECTION_LAYOUT ? null : layout)}
                 />

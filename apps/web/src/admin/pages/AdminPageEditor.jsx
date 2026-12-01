@@ -56,7 +56,6 @@ import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedCha
 import {
   PAGE_LAYOUT_DEFAULTS,
   PAGE_LAYOUT_VALUES,
-  resolvePageLayout,
   sectionsBySlot,
 } from '../../lib/pageLayout.js';
 import { NAV_PLACEMENT_LABELS } from '../../lib/themeRuntime.js';
@@ -1261,7 +1260,6 @@ function PageEditor({ mode }) {
                         blocksReady={contentReady && (!holdsTimeline(section) || liveTimeline !== null)}
                         previewId={`admin-section-preview-${sectionIndex}`}
                         budget={quoteBudget}
-                        readingMeasure={page.systemPage && resolvePageLayout(page).arrangement !== 'grid'}
                         longReadOpening={section.id === longReadSectionId}
                         map={sectionHasMap(page, section)}
                         previewLabel={inPublicLanguage(section, 'section')?.label}

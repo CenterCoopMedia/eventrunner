@@ -21,7 +21,7 @@ export default function DemoSettings({ styleId, setStyleId, mode, setMode }) {
     <>
       <div aria-live="polite" className="mb-sm">
         <p className="font-heading text-h3 font-semibold text-text-primary">{activeStyle.label}</p>
-        <p className="mt-3xs max-w-prose text-body text-text-secondary text-pretty">{activeStyle.summary}</p>
+        <p className="mt-3xs text-body text-text-secondary text-pretty">{activeStyle.summary}</p>
       </div>
       <div className="flex flex-wrap items-center gap-xs" aria-label="Demo display settings">
         <button

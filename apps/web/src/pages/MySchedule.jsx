@@ -172,12 +172,12 @@ export default function MySchedule({ routeAttempt }) {
               : 'Sessions you’ve bookmarked, across every day.'}
           </p>
           {user && !attendeeAccess ? (
-            <p className="mt-2xs max-w-prose text-body text-text-secondary">
+            <p className="mt-2xs text-body text-text-secondary">
               This account does not have attendee access. Your browser saves stay on this device.
             </p>
           ) : null}
           {!deviceOnly && device.ids.length > 0 ? (
-            <p className="mt-2xs max-w-prose text-body text-text-secondary">
+            <p className="mt-2xs text-body text-text-secondary">
               {device.ids.length} browser {device.ids.length === 1 ? 'save has' : 'saves have'} not been added to your account.
               The PDF, sharing and calendar sync use sessions already saved to your account.
             </p>

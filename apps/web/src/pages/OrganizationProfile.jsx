@@ -98,7 +98,7 @@ export default function OrganizationProfile() {
     return (
       <article className="mx-auto max-w-md">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to edit your organization</h1>
-        <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+        <p className="mt-xs text-body text-text-secondary text-pretty">
           Use the address the event team gave access to.
         </p>
         <div className="mt-lg">
@@ -202,7 +202,7 @@ export default function OrganizationProfile() {
         </div>
       ) : null}
       <h1 className="font-heading text-h1 font-semibold text-text-primary">{organization.name || organizationId}</h1>
-      <p className="mt-xs max-w-prose text-body text-text-secondary">
+      <p className="mt-xs text-body text-text-secondary">
         You represent this organization. The event team reviews your changes before they appear on your public page.
         They keep the name, the logo, and the place on the sponsors page.
       </p>

@@ -185,7 +185,7 @@ export default function Updates() {
                       {update.featuredImage ? <div className="mt-sm max-w-xl"><UpdateImage image={update.featuredImage} /></div> : null}
                       {body ? (
                         <p
-                          className="mt-xs max-w-prose text-body text-text-secondary text-pretty"
+                          className="mt-xs text-body text-text-secondary text-pretty"
                         >
                           {body}
                         </p>

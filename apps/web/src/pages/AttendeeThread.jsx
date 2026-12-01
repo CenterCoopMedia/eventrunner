@@ -140,14 +140,14 @@ export default function AttendeeThread() {
     content = <LoadingState shape="rows" label="Loading the thread…" />;
   } else if (access === 'denied') {
     content = (
-      <p className="max-w-prose text-body text-text-secondary">
+      <p className="text-body text-text-secondary">
         The attendee feed is open to approved attendees and speakers. It opens for you once your
         registration is approved.
       </p>
     );
   } else if (root.denied || thread.denied) {
     // The account qualifies, so the rules refused the ticket grant (#1006).
-    content = <p className="max-w-prose text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
+    content = <p className="text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
   } else if (postId === null) {
     content = (
       <EmptyState
@@ -222,7 +222,7 @@ export default function AttendeeThread() {
           ) : null}
           <div className="mt-md">
             {!rootActive ? (
-              <p className="max-w-prose text-body text-text-secondary">
+              <p className="text-body text-text-secondary">
                 {root.failed ? 'Replies are closed right now.' : 'Replies are closed because the original post was removed.'}
               </p>
             ) : compose ? (
@@ -236,7 +236,7 @@ export default function AttendeeThread() {
                 />
               </Suspense>
             ) : (
-              <p className="max-w-prose text-body text-text-secondary">
+              <p className="text-body text-text-secondary">
                 Replies are open to approved attendees and speakers.
               </p>
             )}

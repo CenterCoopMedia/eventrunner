@@ -5,10 +5,10 @@ import Standfirst from './Standfirst.jsx';
 import { renderInEveryStyle } from '../../test/everyStyle.jsx';
 
 describe('Standfirst', () => {
-  it('is a paragraph at the measure that reads the contract class', () => {
+  it('is a paragraph that reads the contract class', () => {
     const { container } = render(<Standfirst>Three days for local newsrooms.</Standfirst>);
     expect(container.firstChild.tagName).toBe('P');
-    expect(container.firstChild).toHaveClass('standfirst', 'max-w-prose');
+    expect(container.firstChild).toHaveClass('standfirst');
   });
 
   it('sits under the heading it explains, never above it', () => {

@@ -68,7 +68,7 @@ function Shell({ children }) {
     <article className="w-full space-y-lg">
       <header className="space-y-xs">
         <h1 className="wrap-anywhere font-heading text-h1 font-semibold text-text-primary">Complete your registration</h1>
-        <p className="max-w-prose text-body text-text-secondary">The organizers ask everyone attending a few questions. Each step saves when you move on.</p>
+        <p className="text-body text-text-secondary">The organizers ask everyone attending a few questions. Each step saves when you move on.</p>
       </header>
       {children}
     </article>
@@ -132,7 +132,7 @@ export default function CompleteRegistration() {
     return (
       <article className="mx-auto max-w-md">
         <h1 className="font-heading text-h1 font-semibold text-text-primary">Sign in to continue</h1>
-        <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+        <p className="mt-xs text-body text-text-secondary text-pretty">
           Your registration answers belong to your account. Sign in below to answer the organizers’ questions.
         </p>
         <div className="mt-lg"><SignInPanel /></div>

@@ -119,38 +119,38 @@ export default function CalendarSyncCard({ sessions, eventConfig }) {
         Google Calendar
       </h2>
       {state === 'setup' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           This event has not finished its calendar setup. Use the .ics download from your schedule.
         </p>
       ) : state === 'expired' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           Calendar access expired or was revoked. The calendar could not be updated.
           Select sync to grant access again, or use the .ics download from your schedule.
         </p>
       ) : state === 'refused' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           Calendar access wasn’t granted. You can still download the
           .ics file from your schedule — it never needs a Google account.
         </p>
       ) : state === 'error' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           The calendar could not be updated just now. Try again, or use the .ics download from your schedule.
         </p>
       ) : state === 'partial' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           Some events could not be updated. {summary} Try syncing again, or use the .ics download.
         </p>
       ) : state === 'synced' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           Your calendar is up to date. {summary} It re-syncs when you change your bookmarks.
           The .ics download is also available.
         </p>
       ) : state === 'syncing' ? (
-        <p role="status" className="mt-xs max-w-prose text-body text-text-secondary">
+        <p role="status" className="mt-xs text-body text-text-secondary">
           Writing your sessions to your calendar… The .ics download is still available.
         </p>
       ) : (
-        <p className="mt-xs max-w-prose text-body text-text-secondary">
+        <p className="mt-xs text-body text-text-secondary">
           Keep your saved sessions on your own Google Calendar. You choose the account, and you
           can revoke the access at any time from your Google account. If you signed in by email,
           this connects the chosen Google account to your event sign-in. Sync runs while this page is open.

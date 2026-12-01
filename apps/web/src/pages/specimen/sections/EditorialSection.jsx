@@ -306,9 +306,7 @@ export default function EditorialSection({ folio }) {
         contract="pull-quote"
         note="A quoted sentence with its attribution under it, one per page at most. The sentence is the callout device, so Zine's handwritten line and every other style's ruled quote are one element; the frame around it — the rules, the opening mark, the alignment — is this contract, and the Quote device option in each style remaps both."
       >
-        <div className="max-w-prose">
-          <PullQuote attribution={QUOTE.attribution}>{QUOTE.text}</PullQuote>
-        </div>
+        <PullQuote attribution={QUOTE.attribution}>{QUOTE.text}</PullQuote>
       </Figure>
 
       <Figure
@@ -317,9 +315,7 @@ export default function EditorialSection({ folio }) {
         contract="definition-list"
         note="Term and description pairs in a real dl, ruled between pairs. This is the answer to a non-numeric fact: a venue is a term and a description, never a stat block. The term's face, case and column width are what a style moves."
       >
-        <div className="max-w-prose">
-          <DefinitionList items={FACTS} />
-        </div>
+        <DefinitionList items={FACTS} />
       </Figure>
 
       <Figure
@@ -361,7 +357,7 @@ export default function EditorialSection({ folio }) {
               </p>
               <LongReadOpening active>
                 <div>
-                  <div className="rich-text max-w-prose">
+                  <div className="rich-text">
                     <p>{OPENING_COPY}</p>
                     <p>{OPENING_SECOND}</p>
                   </div>
@@ -378,9 +374,7 @@ export default function EditorialSection({ folio }) {
         contract="timeline"
         note="Dated entries in order on a spine, the same spine the updates feed draws. The date sits beside the title in the mono face and is the entry's only number: nothing counts the entries and nothing is zero-padded."
       >
-        <div className="max-w-prose">
-          <Timeline entries={DAY_ENTRIES} level={4} />
-        </div>
+        <Timeline entries={DAY_ENTRIES} level={4} />
       </Figure>
 
       <Figure
@@ -398,7 +392,7 @@ export default function EditorialSection({ folio }) {
         contract="definition-list"
         note="The fact block, as an operator writes it: the term, the fact, and one optional line under it. It renders one pair of the definition list above and asks for no evidence field."
       >
-        <dl className="definition-list max-w-prose">
+        <dl className="definition-list">
           <FactBlock block={FACT_BLOCK} />
         </dl>
       </Figure>

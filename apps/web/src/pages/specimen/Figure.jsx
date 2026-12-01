@@ -56,7 +56,7 @@ export default function Figure({
         ) : (
           'Tier 2 tokens only'
         )}
-        {note ? <span className="mt-3xs block max-w-prose">{note}</span> : null}
+        {note ? <span className="mt-3xs block">{note}</span> : null}
       </figcaption>
     </figure>
   );

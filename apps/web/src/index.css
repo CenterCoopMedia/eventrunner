@@ -391,9 +391,9 @@
   }
 
   /* The public stage centers the header, navigation, main and footer.
-     Its responsive maximum and the running-text measure come from the
-     page contract. Headings, rules, directories and schedule grids keep
-     the stage; paragraphs and descriptions use the narrower measure.
+     Its responsive maximum comes from the page contract. Headings, rules,
+     directories, schedule grids and running text all fill it, so a
+     paragraph ends where the section rule above it ends (issue #1469).
      The --space-lg gutter holds Atlas's 20px coordinate-mark outset.
      Grid tracks use minmax(0, ...) so long content does not widen the page. */
   .stage {
@@ -402,12 +402,7 @@
     margin-inline: auto;
     padding-inline: var(--space-lg);
   }
-  .measure {
-    max-inline-size: var(--measure-text);
-  }
-
-  /* Running text and supporting content share one full-width track.
-     A percentage measure plus a second track would overflow the stage. */
+  /* Running text and supporting content share one full-width track. */
   .stage-split {
     display: grid;
     row-gap: var(--space-lg);

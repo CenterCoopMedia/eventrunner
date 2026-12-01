@@ -42,7 +42,7 @@ export default function ColourSection({ folio }) {
       folio={folio}
       standfirst="Every tier 2 colour token, with the contrast it holds against the page ground in the style and mode on screen."
     >
-      <p className="mt-sm max-w-prose text-body text-text-secondary">
+      <p className="mt-sm text-body text-text-secondary">
         Each ratio is measured in this document, against the page ground token
         <code className="ms-2xs font-mono">--color-surface-rgb</code>.
       </p>

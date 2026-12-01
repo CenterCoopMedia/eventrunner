@@ -15,9 +15,8 @@
 // THE SHELL RUNS TO THE STAGE. The header, the navigation, the page, and
 // the footer all sit on one frame — `.stage` in index.css, capped at
 // --stage-max and gutter-padded from the spacing scale. Running text
-// inside it is capped again at --measure-text, so a paragraph never runs
-// the width of a schedule grid. Both widths are tokens a style retunes
-// (docs/interface-guidelines.md, Layout).
+// fills the same frame as the section rule above it. The width is a token a
+// style retunes (docs/interface-guidelines.md, Layout).
 //
 // Navigation is in the editorial register: text links, no pills, no tinted
 // ground. The active item is marked twice over (§8.1 — never color alone):

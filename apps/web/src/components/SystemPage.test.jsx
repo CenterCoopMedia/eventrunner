@@ -163,14 +163,11 @@ describe('SystemPage', () => {
     expect(screen.getByText('arrangement: grid')).toBeInTheDocument();
   });
 
-  it('sets a list section on the measure and a grid section on the stage', () => {
-    // The arrangement mapped onto the stage (2026-09-10 vocabulary
-    // expansion). The head runs to the stage either way — a section
-    // boundary is the width of the page it opens — and only the body moves.
-    for (const [arrangement, measured] of [
-      ['list', true],
-      ['grid', false],
-    ]) {
+  it('sets a section body on the stage in either arrangement', () => {
+    // The head runs to the stage — a section boundary is the width of the
+    // page it opens — and the body under it fills the same width, so text
+    // ends where the rule ends (issue #1469).
+    for (const arrangement of ['list', 'grid']) {
       page = { id: 'schedule', layout: { arrangement }, sections: [section('one')] };
       blocksBySection = { one: [textBlock('one')] };
       const { container, unmount } = renderPage();
@@ -178,7 +175,7 @@ describe('SystemPage', () => {
       const body = container.querySelector(
         'section[aria-labelledby="section-one"] > div:last-child',
       );
-      expect(body.classList.contains('measure'), arrangement).toBe(measured);
+      expect(body.className, arrangement).toBe('mt-md');
       unmount();
     }
   });

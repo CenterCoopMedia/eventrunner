@@ -483,10 +483,9 @@ function rootBlock(theme, tokens) {
   for (const [step, value] of tokenEntries(tokens.semantic.space)) push(`--space-${step}`, value);
 
   group(
-    'Tier 2 — the stage and the measure. Two widths, and every page is built ' +
-    'on them: the stage is the frame the header, the grid, the directories, ' +
-    'the wall and the footer run to; the measure is what running text never ' +
-    'exceeds. The page contract below is what a style retunes.',
+    'Tier 2 — the stage. Every page is built on it: the stage is the frame ' +
+    'the header, the grid, the directories, the wall, the footer and the ' +
+    'running text run to. The page contract below is what a style retunes.',
   );
   for (const [step, value] of tokenEntries(tokens.semantic.stage)) push(`--stage-${step}`, value);
 

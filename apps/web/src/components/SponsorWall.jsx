@@ -224,7 +224,7 @@ export default function SponsorWall({
                 same wall and the same data — the descriptions are on each
                 sponsor's own site, one link away. */}
             {arrangement === 'grid' || !org.description ? null : (
-              <p className="mt-2xs max-w-prose text-body text-text-secondary text-pretty">
+              <p className="mt-2xs text-body text-text-secondary text-pretty">
                 {org.description}
               </p>
             )}
@@ -265,7 +265,7 @@ export function SponsorStrip({ id, title, titleHidden = false, level = 2, lede =
     <section aria-labelledby={id} className="page-section">
       <SectionHead level={level} id={id} title={title} hidden={titleHidden} action={action} />
       {lede ? (
-        <p className="mt-sm max-w-prose text-body text-text-secondary text-pretty">{lede}</p>
+        <p className="mt-sm text-body text-text-secondary text-pretty">{lede}</p>
       ) : null}
       {/* The acknowledgement wall: marks and names. A reader who wants the
           descriptions has the sponsors page one link away, and the home

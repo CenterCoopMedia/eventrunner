@@ -99,7 +99,7 @@ export default function DeviceScheduleMerge() {
   const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
   return (
     <section aria-label="Browser-saved sessions" className="mb-md border-b-hairline border-rule-hairline pb-md">
-      <p className="max-w-prose text-body text-text-primary">
+      <p className="text-body text-text-primary">
         {sessions} {count === 1 ? 'is' : 'are'} saved in this browser.
         {ready && plan.visibility === 'public' ? ` Adding ${sessions} to your account makes ${count === 1 ? 'it' : 'them'} visible to anyone with your schedule link.`
           : ready && plan.visibility === 'attendees_only' ? ` Adding ${sessions} to your account makes ${count === 1 ? 'it' : 'them'} visible to signed-in attendees with access.`

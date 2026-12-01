@@ -46,7 +46,7 @@ function renderMedia(entry) {
   const alt = typeof entry.alt === 'string' ? entry.alt.trim() : '';
   if (!path || !alt) return null;
   return (
-    <div className="mt-sm max-w-prose">
+    <div className="mt-sm">
       <AssetImage path={path} alt={alt} sizes="(max-width: 40rem) 100vw, 40rem"
         className="h-auto max-w-full rounded-brand outline outline-1 -outline-offset-1 outline-text-primary/[0.08]" />
     </div>

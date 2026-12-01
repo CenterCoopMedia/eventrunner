@@ -11,6 +11,7 @@
 // timestamp readers and formatters. It stays out of the admin entry chunk
 // (scripts/ci/bundle-budget.json).
 import { zoneLabel } from '../lib/eventTime.js';
+import { SECTION_LAYOUTS } from '../lib/pageLayout.js';
 import { DELETE_FIELD_SENTINEL } from './contentDoc.js';
 import { COLLECTION_CHOICES } from './collectionWords.js';
 
@@ -162,6 +163,13 @@ export function pageIdForSection(rows, sectionId) {
   return owner?.id ?? null;
 }
 
+/** A stored section without a layout the editor no longer offers. */
+function knownSectionLayout(section) {
+  if (!section || typeof section !== 'object' || section.layout === undefined || SECTION_LAYOUTS.includes(section.layout)) return section;
+  const { layout: _dropped, ...rest } = section;
+  return rest;
+}
+
 /**
  * Build the ordinary editor save that makes a published version a draft.
  * Generic updates merge fields, so current-only content fields are sent as
@@ -175,7 +183,13 @@ export function restoreRequestFor(collection, docId, entry, current, { pageId = 
     : snapshot;
   const visible = entry?.visible !== false;
   if (collection === 'cmsPages') {
-    return { endpoint: 'cmsSavePage', body: { page: { ...fields, id: docId, visible }, expectedRevision, ...(!current ? { create: true } : {}) } };
+    // A section layout the editor no longer offers (Wide, issue #1469) is
+    // dropped, as the editor's own save drops it, so the restored section
+    // reads as one column and the save accepts it.
+    const page = Array.isArray(fields.sections)
+      ? { ...fields, sections: fields.sections.map(knownSectionLayout) }
+      : fields;
+    return { endpoint: 'cmsSavePage', body: { page: { ...page, id: docId, visible }, expectedRevision, ...(!current ? { create: true } : {}) } };
   }
   if (collection === 'cmsUpdates') {
     // A deleted update has a tombstone. restore tells the save to clear

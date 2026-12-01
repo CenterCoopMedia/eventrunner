@@ -321,44 +321,38 @@ test('more contrast follows the existing first-paint mode policy without changin
   assert.ok(preferenceBlock('system').includes(`${selector} {`));
 });
 
-test('the stage and the measure are declared once and read by name', () => {
-  // The two widths every page is built on (2026-09-10 vocabulary
-  // expansion). Tier 1 holds the values, tier 2 names the family, and the
-  // page contract is the pair a style retunes — so a preset that wants a
-  // wider stage moves --stage-max and never mints a width of its own.
+test('the stage is declared once and read by name, with no text measure', () => {
+  // The width every page is built on (2026-09-10 vocabulary expansion).
+  // Tier 1 holds the value, tier 2 names the family, and the page contract
+  // is what a style retunes — so a preset that wants a wider stage moves
+  // --stage-max and never mints a width of its own. Running text fills the
+  // stage (issue #1469), so no narrower measure is declared at any tier.
   const css = buildTokenCss(THEME);
   for (const [name, value] of [
     ['--er-stage-frame', 'min(95%, 72rem)'],
-    ['--er-stage-measure', 'min(100%, 48ch)'],
     ['--stage-frame', 'var(--er-stage-frame)'],
-    ['--stage-measure', 'var(--er-stage-measure)'],
     ['--stage-max', 'var(--stage-frame)'],
-    ['--measure-text', 'var(--stage-measure)'],
   ]) {
     assert.match(css, new RegExp(`${name}: ${value.replace(/[()\\-]/g, '\\$&')};`), name);
   }
-  // Both are declared exactly once. A second declaration is a second
-  // answer, and the one that wins would depend on the order of the file.
-  for (const name of ['--stage-max', '--measure-text']) {
-    const declared = css.match(new RegExp(`${name}:`, 'g')) || [];
-    assert.equal(declared.length, 1, `${name} is declared once`);
-  }
-  // The public frame retains its responsive margin and has a readable cap.
+  // It is declared exactly once. A second declaration is a second answer,
+  // and the one that wins would depend on the order of the file.
+  const declared = css.match(/--stage-max:/g) || [];
+  assert.equal(declared.length, 1, '--stage-max is declared once');
+  assert.doesNotMatch(css, /(?<!admin-)measure-text|stage-measure/);
+  // The public frame retains its responsive margin.
   const { primitives } = loadTokens();
-  assert.equal(primitives.scalar.stage.frame, 'min(95%, 72rem)');
-  assert.equal(primitives.scalar.stage.measure, 'min(100%, 48ch)');
+  assert.deepEqual(primitives.scalar.stage, { frame: 'min(95%, 72rem)' });
 });
 
-test('a style may retune the stage and the measure from its own preset file', () => {
+test('a style may retune the stage from its own preset file', () => {
   // The contract is what a preset moves, so a remap has to reach the block
   // the style renders under and has to keep the name the components read.
   const css = buildTokenCss({ preset: 'broadsheet' });
   const block = css.match(/\[data-theme='broadsheet'\]\[data-mode='light'\] \{([^}]*)\}/);
   assert.ok(block, 'the preset block exists');
   const declared = new Set([...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
-  for (const name of ['--stage-max', '--measure-text']) {
-    assert.ok(declared.has(name), `${name} is declarable, so a preset may remap it`);
-  }
+  assert.ok(declared.has('--stage-max'), '--stage-max is declarable, so a preset may remap it');
 });
 
 test('every option a preset offers remaps a token the contracts already declare', () => {

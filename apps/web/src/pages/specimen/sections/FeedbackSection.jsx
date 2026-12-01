@@ -118,7 +118,7 @@ function DialogSpecimen() {
       <div className="flex justify-center bg-text-primary/45 p-lg">
         <div className={DIALOG_FRAME_CLASS}>
           <h3 className="font-heading text-h3 font-semibold text-text-primary">Share feedback</h3>
-          <p className="mt-sm max-w-prose text-body text-text-secondary">
+          <p className="mt-sm text-body text-text-secondary">
             The form itself is the shared field set, drawn in Inputs. What the frame carries is the
             strong rule, the page ground, and the reading width.
           </p>
@@ -340,7 +340,7 @@ export default function FeedbackSection({ folio }) {
         contract="progress"
         note="How much of a set of tasks is done: a native progress element with the fraction stated beside it. Never a ring, never a meter, and nothing moves."
       >
-        <div className="flex max-w-prose flex-col gap-md">
+        <div className="flex flex-col gap-md">
           <Progress value={3} max={5} />
           <Progress value={2} max={2} unit="files" done="sent" />
         </div>

@@ -51,8 +51,10 @@ function LinkGroups({ blocks }) {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(block);
   }
+  // One group takes the section's width; two or more split it, so a lone
+  // group's rule never stops halfway under the section rule (issue #1469).
   return (
-    <div className="grid gap-lg sm:grid-cols-2">
+    <div className={groups.size > 1 ? 'grid gap-lg sm:grid-cols-2' : 'grid gap-lg'}>
       {[...groups.entries()].map(([name, links]) => (
         <div key={name || 'ungrouped'}>
           {name ? (

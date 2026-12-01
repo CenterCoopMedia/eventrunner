@@ -105,7 +105,7 @@ export default function AttendeeFeed() {
     body = <LoadingState shape="rows" label="Loading the attendee feed…" />;
   } else if (access === 'denied') {
     body = (
-      <p className="max-w-prose text-body text-text-secondary">
+      <p className="text-body text-text-secondary">
         The attendee feed is open to approved attendees and speakers. It opens for you once your
         registration is approved.
       </p>
@@ -113,7 +113,7 @@ export default function AttendeeFeed() {
   } else if (feed.denied) {
     // The account qualifies, so the rules refused the ticket grant (#1006).
     // The listener keeps retrying and reopens the feed when the grant allows it.
-    body = <p className="max-w-prose text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
+    body = <p className="text-body text-text-secondary">{FEED_ACCESS_REFUSED_TEXT}</p>;
   } else if (feed.failed) {
     body = (
       <EmptyState

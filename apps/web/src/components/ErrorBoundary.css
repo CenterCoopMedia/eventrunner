@@ -1,5 +1,5 @@
 .error-boundary {
-  @apply mx-auto max-w-prose px-md py-2xl text-center;
+  @apply mx-auto max-w-xl px-md py-2xl text-center;
 }
 .error-boundary__title {
   @apply font-heading text-h1 font-semibold text-text-primary;

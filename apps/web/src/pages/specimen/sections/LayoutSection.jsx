@@ -1,4 +1,4 @@
-// The two widths every page is built on.
+// The width every page is built on.
 //
 // Before them every page sat in one column the width of a text measure. At
 // 1440px the event name wrapped at display size, the schedule grid, the
@@ -6,11 +6,12 @@
 // measure, and half the canvas stayed empty — and because every style shared
 // the shape, every style read as the same narrow template.
 //
-// There are two now, and a style retunes either one in its own preset file,
-// so the shape of a page is part of what a style says rather than a constant
-// underneath all six. That is why the widths belong in the book: the numbers
-// below are read from the live document, so a reviewer switching the style
-// control watches them move.
+// The stage is that width now, and running text fills it like the section
+// rule above it (issue #1469). A style retunes it in its own preset file, so
+// the shape of a page is part of what a style says rather than a constant
+// underneath all six. That is why the width belongs in the book: the number
+// below is read from the live document, so a reviewer switching the style
+// control watches it move.
 import { Fragment } from 'react';
 import { SummaryRow } from '../../Home.jsx';
 import { groupIntoCards } from '../../../components/InfoCards.jsx';
@@ -58,7 +59,7 @@ function WidthBand({ entry }) {
         <MeasuredValue token={entry.token} />
       </dd>
       <dd className="sm:col-span-2">
-        <p className="mt-2xs max-w-prose text-body text-text-secondary text-pretty">{entry.job}</p>
+        <p className="mt-2xs text-body text-text-secondary text-pretty">{entry.job}</p>
         <span
           aria-hidden="true"
           className="mt-sm block h-2xs bg-rule-strong"
@@ -78,10 +79,10 @@ export default function LayoutSection({ folio }) {
       standfirst="The stage keeps a small side margin, and running text fills the same content box as the section rule."
     >
       <Figure
-        name="Stage and measure"
+        name="Stage"
         file="design/tokens/semantic.json"
         contract="page"
-        note="The stage is what the header, the navigation, the schedule grid, the directories, the logo wall and every section head run to. The measure is running text, and it never exceeds the stage. Both are maximums, never fixed widths, so a narrow viewport gets the whole stage."
+        note="The stage is what the header, the navigation, the schedule grid, the directories, the logo wall, every section head and the running text under it run to. It is a maximum, never a fixed width, so a narrow viewport gets the whole stage."
       >
         <dl>
           {STAGE_WIDTHS.map((entry) => (
@@ -98,10 +99,10 @@ export default function LayoutSection({ folio }) {
       >
         <div className="stage-split">
           <div>
-            <p className="max-w-prose text-body text-text-primary text-pretty">
+            <p className="text-body text-text-primary text-pretty">
               {eventConfig.tagline}
             </p>
-            <p className="mt-sm max-w-prose text-body text-text-secondary text-pretty">
+            <p className="mt-sm text-body text-text-secondary text-pretty">
               Running text fills the stage's content box and aligns with the section rule.
             </p>
           </div>

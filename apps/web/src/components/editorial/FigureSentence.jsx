@@ -32,7 +32,7 @@ export function SentenceFigure({ children }) {
 export default function FigureSentence({ children, className = '', as: Tag = 'p' }) {
   if (children === null || children === undefined || children === '') return null;
   return (
-    <Tag className={['figure-sentence max-w-prose text-text-secondary', className].filter(Boolean).join(' ')}>
+    <Tag className={['figure-sentence text-text-secondary', className].filter(Boolean).join(' ')}>
       {children}
     </Tag>
   );

@@ -252,7 +252,7 @@ export default function SpeakerAccept() {
   return (
     <article className="mx-auto max-w-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Your invitation</h1>
-      <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+      <p className="mt-xs text-body text-text-secondary text-pretty">
         {invite.speakerName ? `${invite.speakerName}, you` : 'You'} are invited to
         take part as a {invite.inviteType || 'speaker'}.
         {invite.invitedEmailMasked

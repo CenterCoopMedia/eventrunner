@@ -100,7 +100,7 @@ export default function ShareSchedule({ uid }) {
       <h2 id="share-schedule-heading" className="font-heading text-h3 font-semibold text-text-primary">
         Share your schedule
       </h2>
-      <p className="mt-2xs max-w-prose text-body text-text-secondary">
+      <p className="mt-2xs text-body text-text-secondary">
         Your saved sessions have their own visibility, separate from your profile.
       </p>
 
@@ -126,7 +126,7 @@ export default function ShareSchedule({ uid }) {
 
       {pending ? (
         <div role="group" aria-label="Confirm widening" className="mt-sm border-t-hairline border-t-rule-hairline pt-sm">
-          <p className="max-w-prose text-body text-text-primary">
+          <p className="text-body text-text-primary">
             {pending === 'public'
               ? 'Anyone with your link will be able to see your saved sessions.'
               : 'Signed-in attendees will be able to see your saved sessions.'}

@@ -36,7 +36,9 @@ export const SPACING_STEPS = Object.freeze([
 ]);
 
 /**
- * The two widths a page is built on (2026-09-10 vocabulary expansion).
+ * The width a page is built on (2026-09-10 vocabulary expansion). Running
+ * text had a narrower measure of its own until issue #1469; it now fills the
+ * stage like the section rule above it.
  *
  * `token` is the tier 3 name a component reads, because that is what a
  * style retunes in its own preset file. `base` is the tier 2 family under
@@ -47,13 +49,7 @@ export const STAGE_WIDTHS = Object.freeze([
     token: '--stage-max',
     base: '--stage-frame',
     label: 'Stage',
-    job: 'The frame of the page: the header, the navigation, the schedule grid, the four directories, the logo wall, the footer, and every section head.',
-  }),
-  Object.freeze({
-    token: '--measure-text',
-    base: '--stage-measure',
-    label: 'Measure',
-    job: 'Running text: a paragraph, a list, a rich text block, a stat description, an answer. It never exceeds the stage.',
+    job: 'The frame of the page: the header, the navigation, the schedule grid, the four directories, the logo wall, the footer, every section head and the running text under it.',
   }),
 ]);
 

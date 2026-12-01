@@ -27,10 +27,10 @@ const RUN_RENDERERS = {
     </dl>
   ),
   // A run of facts is one definition list (expansion record §3.1): term and
-  // description pairs, ruled between pairs, at the measure. FactBlock
+  // description pairs, ruled between pairs, across the section. FactBlock
   // renders one pair, so the <dl> is drawn here.
   fact: (run) => (
-    <dl className="definition-list max-w-prose">
+    <dl className="definition-list">
       {run.map((block, i) => (
         <FactBlock key={blockKey(block, i)} block={block} />
       ))}
@@ -85,7 +85,7 @@ function renderBlocks(blocks) {
 }
 
 /**
- * @param {{ blocks: object[], layout?: 'reading'|'wide'|'columns' }} props
+ * @param {{ blocks: object[], layout?: 'reading'|'columns' }} props
  *   `layout` is the section's stored choice (lib/pageLayout.js
  *   sectionLayoutOf). `columns` puts the first half of the blocks in the
  *   left column and the rest in the right, once the section is wide enough;
@@ -125,7 +125,7 @@ export default function SectionBlocks({ blocks, layout = 'reading' }) {
     );
   }
   return (
-    <div className={layout === 'wide' ? 'section-blocks section-blocks--wide space-y-lg' : 'space-y-lg'}>
+    <div className="space-y-lg">
       {renderBlocks(blocks)}
     </div>
   );

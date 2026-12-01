@@ -211,7 +211,7 @@ export default function DirectoriesSection({ folio }) {
                   <time dateTime={entry.date}>{entry.dayLabel}</time>
                 </p>
                 {entry.body ? (
-                  <p className="mt-xs max-w-prose text-body text-text-secondary text-pretty">
+                  <p className="mt-xs text-body text-text-secondary text-pretty">
                     {entry.body}
                   </p>
                 ) : null}

@@ -159,6 +159,12 @@ describe('restoreRequestFor', () => {
     expect(checked).toEqual({ ok: true, fields: { year: 2020, title: 'Then', description: null, url: '/recap' } });
   });
 
+  it('restores a page section stored as Wide as one column, which the save accepts', () => {
+    const stored = { id: 'about', label: 'About', sections: [{ id: 'a', label: 'A', layout: 'wide' }, { id: 'b', label: 'B', layout: 'columns' }] };
+    const request = restoreRequestFor('cmsPages', 'about', entry(stored), null);
+    expect(request.body.page.sections).toEqual([{ id: 'a', label: 'A' }, { id: 'b', label: 'B', layout: 'columns' }]);
+  });
+
   it('sends a page and update through their whole-record save endpoints', () => {
     expect(restoreRequestFor('cmsPages', 'about', entry({ id: 'about', label: 'About' }), null)).toEqual({
       endpoint: 'cmsSavePage', body: { page: { id: 'about', label: 'About', visible: true }, expectedRevision: null, create: true },
