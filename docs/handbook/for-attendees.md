@@ -48,7 +48,7 @@ If the event turns change requests on, a signed-in attendee can select **Request
 
 ## FAQ and long pages
 
-An FAQ page always shows a filter box and a list of its sections near the top, and any other page with enough content, such as a long travel guide, shows the same tools. Type a keyword to narrow the page to matching content, or select a section in the list to jump straight to it.
+A page with FAQ questions shows a filter box and a list of its sections near the top. Type a keyword to narrow the page to the matching questions, or select a section in the list to jump straight to it. Any other page with enough content, such as a long travel guide, shows only the list of sections.
 
 ## When something is wrong
 
