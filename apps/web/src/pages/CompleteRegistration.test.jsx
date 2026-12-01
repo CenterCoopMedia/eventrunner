@@ -389,6 +389,30 @@ describe('CompleteRegistration', () => {
     expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { organization: 'Acme', photoConsent: true }, reanswered: [] });
   });
 
+  it.each([
+    ['a choice made under the new words', false],
+    ['a cleared choice', true],
+  ])('keeps the saved answer when staff restore the earlier words after %s (issue 1520)', async (_name, clear) => {
+    tickets = [TICKETS[0]];
+    const asked = 'May the organizers photograph you and use the photos?';
+    currentForm = { ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } } };
+    records.t1 = {
+      answers: { organization: 'Example News', photoConsent: true }, formRevision: 2, answerRevision: 1,
+      questions: [{ id: 'photoConsent', name: 'Photo consent', label: asked, help: '', kind: 'yes_no', choices: [] }],
+    };
+    saveMock.mockRejectedValueOnce(apiError('form-changed', 'The questions changed.'));
+    renderAt();
+    fireEvent.click(await screen.findByLabelText('No'));
+    if (clear) fireEvent.click(screen.getByRole('button', { name: 'Clear my choice and keep my earlier answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    expect(await screen.findByText(/The questions changed while you were answering/)).toBeInTheDocument();
+    act(() => formListener({ ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: asked } }, revision: 3 }));
+    await waitFor(() => expect(screen.getByLabelText('Yes')).toBeChecked());
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(saveMock.mock.calls[1][0]).toMatchObject({ formRevision: 3, answers: { photoConsent: true }, reanswered: [] });
+  });
+
   it('shows a link in saved help text as a new-tab link on the review', async () => {
     currentForm = { standard: {}, custom: [{ id: 'q_rules', kind: 'yes_no', label: 'I agree to the rules', help: 'Read the [Code of Conduct](https://example.org/coc).', choices: [], required: true }], revision: 2 };
     saveMock.mockImplementation(async (request) => receipt(request));

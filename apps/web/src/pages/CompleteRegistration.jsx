@@ -217,11 +217,20 @@ export default function CompleteRegistration() {
   const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
   const chosenFor = (target, draft) => rewordedFor(target)
     .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
+  // A choice recorded against other wording, such as after staff restore
+  // the earlier words, falls back to the saved answer.
   const valuesFor = (target) => {
     const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
-    const chosen = chosenFor(target, draft);
+    const kept = saved[target.id]?.answers ?? {};
+    const reworded = rewordedFor(target);
+    const marks = draft[REANSWERED] ?? {};
     const shown = { ...draft };
-    for (const id of rewordedFor(target)) if (!chosen.includes(id)) delete shown[id];
+    for (const id of new Set([...reworded, ...Object.keys(marks)])) {
+      const question = questionById(id);
+      if (question && marks[id] === wordingOf(question)) continue;
+      if (reworded.includes(id) || !Object.hasOwn(kept, id)) delete shown[id];
+      else shown[id] = kept[id];
+    }
     return shown;
   };
   const allSaved = targets.every((target) => saved[target.id]);
@@ -256,13 +265,17 @@ export default function CompleteRegistration() {
 
   const setAnswer = (target, id, value) => {
     setValues((previous) => {
-      const next = { ...(previous[target.id] ?? saved[target.id]?.answers ?? {}), [id]: value };
+      const kept = saved[target.id]?.answers ?? {};
+      const next = { ...(previous[target.id] ?? kept), [id]: value };
+      const marks = { ...next[REANSWERED] };
+      delete marks[id];
       if (rewordedFor(target).includes(id)) {
-        const marks = { ...next[REANSWERED] };
         // Clearing the choice keeps the earlier answer under its earlier words.
-        if (value === null || value === undefined) { delete marks[id]; delete next[id]; } else marks[id] = wordingOf(questionById(id));
-        next[REANSWERED] = marks;
+        if (value !== null && value !== undefined) marks[id] = wordingOf(questionById(id));
+        else if (Object.hasOwn(kept, id)) next[id] = kept[id];
+        else delete next[id];
       }
+      next[REANSWERED] = marks;
       return { ...previous, [target.id]: next };
     });
     setErrors((previous) => {
