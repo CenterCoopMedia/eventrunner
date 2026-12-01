@@ -28,6 +28,7 @@ const MODULES = [
   './src/media/imageSizes.cjs',
   './src/admin/config.cjs',
   './src/admin/customBadges.cjs',
+  './src/admin/customBadgeReports.cjs',
   './src/admin/liveUpdates.cjs',
   './src/admin/announcements.cjs',
   './src/announcements/sends.cjs',

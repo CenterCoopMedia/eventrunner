@@ -193,6 +193,20 @@ const PER_ACCOUNT_STORES = Object.freeze([
   // users/{uid} in its transaction, so none lands after the account goes.
   { phase: 'sweep', kind: 'doc', collection: 'custom_badge_blocks', key: 'customBadgeBlocks' },
   { phase: 'sweep', kind: 'owned', collection: 'custom_badge_decisions', field: 'uid', key: 'customBadgeDecisions' },
+  // Custom badge reports (ADR 0011 section 6, admin/customBadgeReports.cjs):
+  // the reports the account sent and the reports about its badges, and its
+  // report rate-limit window. A report reads users/{reporter} and
+  // users_public/{target} in its transaction, and the directory phase
+  // deletes both first, so none lands after this sweep.
+  {
+    phase: 'sweep', kind: 'owned', collection: 'custom_badge_reports', field: 'reporterUid',
+    key: 'customBadgeReportsSent',
+  },
+  {
+    phase: 'sweep', kind: 'owned', collection: 'custom_badge_reports', field: 'targetUid',
+    key: 'customBadgeReportsReceived',
+  },
+  { phase: 'sweep', kind: 'doc', collection: 'custom_badge_report_rate_limits', key: 'customBadgeReportLimits' },
 ]);
 
 /** The id of a 'doc' store's document for the account. */

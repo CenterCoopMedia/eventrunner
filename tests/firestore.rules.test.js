@@ -85,6 +85,9 @@ const ADMIN_READABLE = [
   // and operators. The attendee the decision is about cannot read it.
   { path: "custom_badge_blocks/attendee-1", tier: "admin" },
   { path: "custom_badge_decisions/cbd-tier", tier: "admin" },
+  // Custom badge reports (ADR 0011 section 6): private to staff and
+  // operators. Neither the reporter nor the reported attendee reads one.
+  { path: "custom_badge_reports/cbr-tier", tier: "admin" },
 ];
 
 /**
@@ -265,6 +268,14 @@ beforeAll(async () => {
       at: new Date(),
       policyVersion: null,
       reportId: null,
+    });
+    await setDoc(doc(db, "custom_badge_reports/cbr-tier"), {
+      targetUid: "attendee-1",
+      label: "News Nerd",
+      labelKey: "news nerd",
+      reporterUid: "approved-1",
+      createdAt: new Date(),
+      status: "open",
     });
     await setDoc(doc(db, "session_pitch_settings/notices"), {
       receiptMode: "automatic",
@@ -2258,6 +2269,53 @@ describe("custom badges", () => {
     await assertFails(setDoc(doc(nonAdmin(), "custom_badge_blocks/attendee-1"), { labels: [] }));
     await assertFails(setDoc(doc(nonAdmin(), "custom_badge_decisions/mine"), { uid: "attendee-1" }));
     await assertFails(getDoc(doc(nonAdmin(), "custom_badge_blocks/attendee-1")));
+  });
+
+  it("keeps badge reports private: no client writes one, and neither side reads it", async () => {
+    const report = {
+      targetUid: "attendee-1",
+      label: "News Nerd",
+      labelKey: "news nerd",
+      reporterUid: "approved-1",
+      createdAt: new Date(),
+      status: "open",
+    };
+    let savedFeatures;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      savedFeatures = (await getDoc(doc(ctx.firestore(), "config/features"))).data();
+      await setDoc(doc(ctx.firestore(), "custom_badge_reports/cbr-private"), report);
+    });
+    await setCustomBadgesFeature(true);
+    // The reporter cannot read or rewrite the report, nor file one directly.
+    await assertFails(getDoc(doc(attendee("approved-1"), "custom_badge_reports/cbr-private")));
+    await assertFails(setDoc(doc(attendee("approved-1"), "custom_badge_reports/cbr-new"), report));
+    await assertFails(updateDoc(doc(attendee("approved-1"), "custom_badge_reports/cbr-private"), { status: "kept" }));
+    // The reported attendee cannot read it either.
+    await assertFails(getDoc(doc(attendee("attendee-1"), "custom_badge_reports/cbr-private")));
+    await assertFails(getDocs(collection(attendee("attendee-1"), "custom_badge_reports")));
+    await assertFails(getDoc(doc(anon(), "custom_badge_reports/cbr-private")));
+    // Staff and operators read it, with every related flag off, and still
+    // write only through the endpoints.
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "config/features"), {
+        customBadges: false, attendeeDirectory: false, socialFeed: false, feedbackInbox: false,
+      });
+    });
+    await assertSucceeds(getDoc(doc(staff(), "custom_badge_reports/cbr-private")));
+    await assertSucceeds(getDocs(collection(admin(), "custom_badge_reports")));
+    await assertFails(updateDoc(doc(staff(), "custom_badge_reports/cbr-private"), { status: "kept" }));
+    await assertFails(setDoc(doc(admin(), "custom_badge_reports/cbr-new"), report));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      if (savedFeatures) await setDoc(doc(ctx.firestore(), "config/features"), savedFeatures);
+      else await deleteDoc(doc(ctx.firestore(), "config/features"));
+      await deleteDoc(doc(ctx.firestore(), "custom_badge_reports/cbr-private"));
+    });
+  });
+
+  it("keeps the badge report rate-limit window deny-all", async () => {
+    await assertFails(getDoc(doc(attendee("approved-1"), "custom_badge_report_rate_limits/approved-1")));
+    await assertFails(getDoc(doc(admin(), "custom_badge_report_rate_limits/approved-1")));
+    await assertFails(setDoc(doc(attendee("approved-1"), "custom_badge_report_rate_limits/approved-1"), { requests: [] }));
   });
 });
 

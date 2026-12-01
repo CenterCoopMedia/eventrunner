@@ -23,6 +23,11 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
  *     action: 'removed'|'reversed', reason, actorUid, at, policyVersion,
  *     reportId }. A reversal adds a row; the earlier row stays.
  *
+ * A removal or reversal called with the id of a stored report
+ * (custom_badge_reports, customBadgeReports.cjs) records that report's
+ * disposition in the same transaction. A report that names another account
+ * or label is refused with 409 and nothing changes.
+ *
  * Both are deleted with the account (users/records.cjs PER_ACCOUNT_STORES).
  */
 
@@ -32,6 +37,7 @@ const { isValidProfileVisibility } = require('shared/profile');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
+const { dispositionFields, reportTargets, internals: reportInternals } = require('./customBadgeReports.cjs');
 
 const USERS = 'users';
 const BLOCKS = 'custom_badge_blocks';
@@ -72,6 +78,24 @@ function readReportId(value) {
   return value;
 }
 
+const REPORT_MISMATCH = {
+  ok: false,
+  status: 409,
+  code: 'report-mismatch',
+  message: 'That report is about a different badge. Reload the reports and try again.',
+};
+
+/** The stored report a decision names, or null when it names none. */
+function reportRefOf(db, reportId) {
+  return reportId ? db.collection(reportInternals.REPORTS).doc(reportId) : null;
+}
+
+/** null when the decision may go ahead; otherwise the refusal. */
+function reportProblem(reportSnap, uid, key) {
+  if (!reportSnap?.exists) return null;
+  return reportTargets(reportSnap.data(), uid, key) ? null : REPORT_MISMATCH;
+}
+
 function blockedLabels(snap) {
   const labels = snap?.exists ? snap.data()?.labels : null;
   return Array.isArray(labels) ? labels.filter((label) => typeof label === 'string') : [];
@@ -99,16 +123,20 @@ async function applyRemoveCustomBadge({
   const blockRef = db.collection(BLOCKS).doc(uid);
   const badgesRef = db.collection('config').doc('badges');
   const rowRef = db.collection(DECISIONS).doc();
+  const reportRef = reportRefOf(db, reportId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const blockSnap = await tx.get(blockRef);
     const badgesSnap = await tx.get(badgesRef);
+    const reportSnap = reportRef ? await tx.get(reportRef) : null;
     if (!snap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
     }
     const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
     requireConfirmation(expectedVersion, ref.path, stored);
     const key = foldCustomBadgeLabel(badge);
+    const mismatch = reportProblem(reportSnap, uid, key);
+    if (mismatch) return mismatch;
     const removed = stored.find((entry) => foldCustomBadgeLabel(entry) === key);
     if (removed === undefined) {
       return {
@@ -133,6 +161,7 @@ async function applyRemoveCustomBadge({
       policyVersion: policyVersionOf(badgesSnap),
       reportId,
     });
+    if (reportSnap?.exists) tx.update(reportRef, dispositionFields('removed', actor, at));
     return { ok: true, removed, customBadges: next };
   });
 }
@@ -152,14 +181,18 @@ async function applyReverseCustomBadgeRemoval({
   const blockRef = db.collection(BLOCKS).doc(uid);
   const badgesRef = db.collection('config').doc('badges');
   const rowRef = db.collection(DECISIONS).doc();
+  const reportRef = reportRefOf(db, reportId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const blockSnap = await tx.get(blockRef);
     const badgesSnap = await tx.get(badgesRef);
+    const reportSnap = reportRef ? await tx.get(reportRef) : null;
     if (!snap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
     }
     const key = foldCustomBadgeLabel(badge);
+    const mismatch = reportProblem(reportSnap, uid, key);
+    if (mismatch) return mismatch;
     const labels = blockedLabels(blockSnap);
     if (!labels.includes(key)) {
       return {
@@ -181,6 +214,7 @@ async function applyReverseCustomBadgeRemoval({
       policyVersion: policyVersionOf(badgesSnap),
       reportId,
     });
+    if (reportSnap?.exists) tx.update(reportRef, dispositionFields('reversed', actor, at));
     return { ok: true, reversed: key };
   });
 }

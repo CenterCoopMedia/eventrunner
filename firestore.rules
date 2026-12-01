@@ -759,6 +759,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Custom badge reports (ADR 0011 section 6, issue #1081): the reported
+    // attendee, the label and the reporter. Private to staff and operators,
+    // whatever the feature flags say, so staff can still record a decision
+    // after a feature is turned off. Written only by
+    // functions/src/admin/customBadgeReports.cjs and the removal and
+    // reversal endpoints; the reporter cannot read their own report back.
+    match /custom_badge_reports/{reportId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Change request email settings (issue #330): whether the
     // acknowledgement and the outcome email go. Either tier reads them, so
     // staff see what a status change sends; only
@@ -882,6 +893,7 @@ service cloud.firestore {
     match /web_vitals_daily/{docId} { allow read, write: if false; }
     match /email_templates/{docId} { allow read, write: if false; }
     match /feedback_rate_limits/{docId} { allow read, write: if false; }
+    match /custom_badge_report_rate_limits/{docId} { allow read, write: if false; }
     match /change_request_rate_limits/{docId} { allow read, write: if false; }
     match /session_pitch_rate_limits/{docId} { allow read, write: if false; }
     // Per-section transaction locks serialize content creates so maxBlocks

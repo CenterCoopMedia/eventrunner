@@ -315,6 +315,11 @@ async function fullySeeded(overrides = {}) {
     'custom_badge_blocks/uid-bo': { uid: 'uid-bo', labels: ['bo'], updatedAt: T0 },
     'custom_badge_decisions/cbd-ada-1': { uid: 'uid-ada', label: 'news nerd', action: 'removed', reason: 'other', actorUid: 'admin-1', at: T0, policyVersion: null, reportId: null },
     'custom_badge_decisions/cbd-bo-1': { uid: 'uid-bo', label: 'bo', action: 'removed', reason: 'other', actorUid: 'admin-1', at: T0, policyVersion: null, reportId: null },
+    'custom_badge_reports/cbr-ada-bo': { targetUid: 'uid-bo', label: 'Bo', labelKey: 'bo', reporterUid: 'uid-ada', createdAt: T0, status: 'open' },
+    'custom_badge_reports/cbr-bo-ada': { targetUid: 'uid-ada', label: 'Ada', labelKey: 'ada', reporterUid: 'uid-bo', createdAt: T0, status: 'open' },
+    'custom_badge_reports/cbr-bo-cy': { targetUid: 'uid-cy', label: 'Cy', labelKey: 'cy', reporterUid: 'uid-bo', createdAt: T0, status: 'open' },
+    'custom_badge_report_rate_limits/uid-ada': { requests: [T0.getTime()], updatedAt: T0 },
+    'custom_badge_report_rate_limits/uid-bo': { requests: [T0.getTime()], updatedAt: T0 },
   });
   await db.collection('users/uid-ada/bookmarks').doc('s1').set({ bookmarkedAt: T0 });
   await db.collection('users/uid-ada/bookmarks').doc('s2').set({ bookmarkedAt: T0 });
@@ -402,6 +407,7 @@ test('the per-account store list is one named constant the delete reads', () => 
       'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'change_requests', 'request_screenshots', 'change_request_rate_limits',
       'organization_edit_requests', 'ticket_answers', 'session_pitch_rate_limits', 'session_pitches',
       'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions',
+      'custom_badge_reports', 'custom_badge_reports', 'custom_badge_report_rate_limits',
     ],
   );
   assert.ok(Object.isFrozen(PER_ACCOUNT_STORES));
@@ -425,11 +431,17 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
       ticketResourceGrants: 1,
       changeRequestLimits: 1, organizationEdits: 1, registrationAnswers: 1, sessionPitches: 2, sessionPitchLimits: 1,
       socialPosts: 2, socialReports: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
+      customBadgeReportsSent: 1, customBadgeReportsReceived: 1, customBadgeReportLimits: 1,
     },
   });
   assert.equal(db.read('custom_badge_blocks', 'uid-ada'), undefined);
   assert.ok(db.read('custom_badge_blocks', 'uid-bo'));
   assert.deepEqual(db.ids('custom_badge_decisions'), ['cbd-bo-1']);
+  // Reports Ada sent and reports about Ada's badges go; Bo's report about
+  // another attendee stays.
+  assert.deepEqual(db.ids('custom_badge_reports'), ['cbr-bo-cy']);
+  assert.equal(db.read('custom_badge_report_rate_limits', 'uid-ada'), undefined);
+  assert.ok(db.read('custom_badge_report_rate_limits', 'uid-bo'));
   // Feed: Ada's active rows and her report go. Bo's rows, Bo's reply under
   // Ada's removed root, the authorless tombstone, and Bo's report stay.
   assert.deepEqual(db.ids('social_posts').sort(), ['sp-bo-reply', 'sp-bo-root', 'sp-gone']);
@@ -808,6 +820,7 @@ test('the sweep clears more than one page of every store, a page at a time', asy
     ticketResourceGrants: 0,
     changeRequestLimits: 0, organizationEdits: 0, registrationAnswers: 0, sessionPitches: 0, sessionPitchLimits: 0,
     socialPosts: 0, socialReports: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
+    customBadgeReportsSent: 0, customBadgeReportsReceived: 0, customBadgeReportLimits: 0,
   });
   assert.deepEqual(db.ids('change_requests'), []);
   assert.deepEqual(db.ids('users/uid-ada/bookmarks'), []);
