@@ -1,12 +1,15 @@
 // Custom badge reports on the Attendees screen (ADR 0011 section 6, issue
 // #1081). Synthetic accounts only.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const loadMock = vi.fn();
+const loadOneMock = vi.fn();
 vi.mock('../customBadgeReportSource.js', () => ({
   BADGE_REPORT_LIMIT: 2,
   loadCustomBadgeReports: (...args) => loadMock(...args),
+  loadCustomBadgeReport: (...args) => loadOneMock(...args),
 }));
 
 const { default: CustomBadgeReports } = await import('./CustomBadgeReports.jsx');
@@ -31,6 +34,7 @@ function apiError(status, message) {
 let call;
 beforeEach(() => {
   loadMock.mockReset();
+  loadOneMock.mockReset();
   call = vi.fn();
 });
 
@@ -89,13 +93,24 @@ describe('CustomBadgeReports', () => {
     expect(screen.getByText('Reversed')).toBeInTheDocument();
   });
 
-  it('keeps the actions after a failed call so staff can try again', async () => {
+  it('keeps the actions after a refusal', async () => {
     loadMock.mockResolvedValue([report()]);
-    call.mockRejectedValueOnce(apiError(0, 'We could not reach the server. Check your connection and try again.'));
-    call.mockResolvedValueOnce({ reportId: REPORT_ID, status: 'kept' });
+    call.mockRejectedValueOnce(apiError(403, 'Admin access required.'));
     renderPanel();
     fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The report is unchanged; you can try again.');
+    expect(loadOneMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Keep badge' })).toBeEnabled();
+  });
+
+  it('keeps the actions after a lost answer that did not commit, so staff can try again', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(0, 'We could not reach the server. Check your connection and try again.'));
+    call.mockResolvedValueOnce({ reportId: REPORT_ID, status: 'kept' });
+    loadOneMock.mockResolvedValueOnce(report());
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The stored report is still Open; you can try again.');
     expect(screen.getByText('Open')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep badge' }));
     await screen.findByText('Recorded: badge kept.');
@@ -123,5 +138,65 @@ describe('CustomBadgeReports', () => {
     await waitFor(() => expect(loadMock).toHaveBeenLastCalledWith({ createdAt: first[1].createdAt, id: 'c'.repeat(64) }));
     expect(await screen.findByRole('heading', { name: '“Old” on Ada Lovelace' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Newest reports' })).toBeInTheDocument();
+  });
+
+  it('finishes an action under Strict Mode, whose setup runs twice', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockResolvedValue({ reportId: REPORT_ID, status: 'kept' });
+    render(<StrictMode><CustomBadgeReports rows={rows} call={call} isOperator={false} /></StrictMode>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    await screen.findByText('Recorded: badge kept.');
+    expect(screen.getByText('Kept')).toBeInTheDocument();
+  });
+
+  it('after a lost answer, shows the stored outcome instead of claiming no change', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(0, 'We could not reach the server. Check your connection and try again.'));
+    loadOneMock.mockResolvedValueOnce(report({ status: 'removed' }));
+    renderPanel();
+    await screen.findByRole('list', { name: 'Custom badge reports' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove badge' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “News Nerd”' }));
+    await screen.findByText('The answer was lost, but the report is stored as Removed.');
+    expect(loadOneMock).toHaveBeenCalledWith(REPORT_ID);
+    expect(screen.getByText('Removed')).toBeInTheDocument();
+    expect(screen.queryByText(/is unchanged/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove badge' })).not.toBeInTheDocument();
+  });
+
+  it('says the outcome is not confirmed when the stored report cannot be read', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(504, 'The request timed out.'));
+    loadOneMock.mockRejectedValueOnce(new Error('offline'));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed. Refresh reports before trying again.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('unchanged');
+  });
+
+  it('a refresh that started before a decision finished does not restore the older status', async () => {
+    loadMock.mockResolvedValueOnce([report()]);
+    renderPanel();
+    await screen.findByRole('list', { name: 'Custom badge reports' });
+    let finishRefresh;
+    loadMock.mockReturnValueOnce(new Promise((resolve) => { finishRefresh = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh reports' }));
+    call.mockResolvedValueOnce({ reportId: REPORT_ID, status: 'kept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep badge' }));
+    await screen.findByText('Recorded: badge kept.');
+    await act(async () => { finishRefresh([report({ status: 'open' })]); });
+    expect(screen.getByText('Kept')).toBeInTheDocument();
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
+  });
+
+  it('disables Refresh reports while a decision is in flight', async () => {
+    loadMock.mockResolvedValue([report()]);
+    let finish;
+    call.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeDisabled();
+    await act(async () => { finish({ status: 'kept' }); });
+    expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeEnabled();
   });
 });

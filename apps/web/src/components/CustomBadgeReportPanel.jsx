@@ -40,8 +40,15 @@ export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send
     if (phase === 'sending') return;
     setPhase('sending');
     setError('');
-    const report = send ?? (await import('../lib/customBadgeReportSource.js')).reportCustomBadge;
-    const result = await report({ user, uid, badge });
+    let result;
+    try {
+      const report = send ?? (await import('../lib/customBadgeReportSource.js')).reportCustomBadge;
+      result = await report({ user, uid, badge });
+    } catch {
+      // The report module did not load (a dropped chunk download, or an
+      // updated site). Nothing was sent.
+      result = { ok: false, error: 'The report could not be prepared. Check your connection and try again.' };
+    }
     if (!mounted.current) return;
     if (result.ok) {
       setPhase('done');

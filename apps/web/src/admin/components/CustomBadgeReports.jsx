@@ -12,18 +12,29 @@
 //             tier), offered only to operators after a removal.
 //
 // The endpoints decide; a refusal or a failed call is stated on the row and
-// the row keeps its actions, so staff can try again. Nothing here sends a
+// the row keeps its actions, so staff can try again. A call whose answer is
+// lost (no response, or a gateway error) may have committed, so the row
+// re-reads the stored report and shows that, or says the outcome is not
+// confirmed. A refresh that started before a decision finished never puts
+// the older status back. Nothing here sends a
 // message to the reporter or the reported attendee, and the reporter's
 // identity is never loaded.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { foldCustomBadgeLabel } from 'shared/badges';
 import { plannerMessage } from '../plannerErrors.js';
 import { toDate } from '../versionHistory.js';
-import { BADGE_REPORT_LIMIT, loadCustomBadgeReports } from '../customBadgeReportSource.js';
+import {
+  BADGE_REPORT_LIMIT, loadCustomBadgeReport, loadCustomBadgeReports,
+} from '../customBadgeReportSource.js';
 import { StatusBadge } from './adminChrome.jsx';
 import {
   DestructiveConfirm, Notice, Panel, SaveStatus, SelectField, rowMetaClass, secondaryButtonClass,
 } from './formControls.jsx';
+
+/** No answer, or a gateway answer: the call may have committed. */
+function ambiguous(err) {
+  return !err?.status || err.status === 502 || err.status === 503 || err.status === 504;
+}
 
 const STATUS_LABELS = { open: 'Open', removed: 'Removed', kept: 'Kept', reversed: 'Reversed' };
 const STATUS_TONES = { open: 'info', removed: 'dead', kept: 'neutral', reversed: 'neutral' };
@@ -39,14 +50,18 @@ function stillStored(row, labelKey) {
   return row.customBadges.some((entry) => typeof entry === 'string' && foldCustomBadgeLabel(entry) === labelKey);
 }
 
-function BadgeReport({ report, row, isOperator, call, onStatus, onAccessDenied }) {
+function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccessDenied }) {
   const [reason, setReason] = useState('listed-term');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState('');
   const heading = useRef(null);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    // Set on every setup: Strict Mode runs setup, cleanup, setup.
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const name = row ? row.displayName || row.email || 'An attendee' : 'A deleted or unknown account';
   const received = toDate(report.createdAt);
@@ -55,6 +70,7 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onAccessDenied }
   async function run(action, endpoint, body, status, done) {
     if (busy) return;
     setBusy(action);
+    onBusy(1);
     setError(null);
     setResult('');
     try {
@@ -69,8 +85,29 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onAccessDenied }
         onAccessDenied();
         return;
       }
-      setError(`${plannerMessage(err.message)} The report is unchanged; you can try again.`);
+      if (!ambiguous(err)) {
+        setError(`${plannerMessage(err.message)} The report is unchanged; you can try again.`);
+        return;
+      }
+      // The request may have committed before its answer was lost.
+      let stored;
+      try {
+        stored = await loadCustomBadgeReport(report.id);
+      } catch {
+        stored = undefined;
+      }
+      if (!mounted.current) return;
+      if (stored && stored.status !== report.status) {
+        onStatus(report.id, stored.status);
+        setResult(`The answer was lost, but the report is stored as ${STATUS_LABELS[stored.status]}.`);
+        heading.current?.focus();
+      } else if (stored) {
+        setError(`${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.`);
+      } else {
+        setError(`${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.`);
+      }
     } finally {
+      onBusy(-1);
       if (mounted.current) setBusy(null);
     }
   }
@@ -162,7 +199,12 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   const [reports, setReports] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
+  const [inFlight, setInFlight] = useState(0);
   const denied = useRef(false);
+  // Decisions made on this screen: id -> { status, seq }. A read that
+  // started before a decision's seq keeps that decision's status.
+  const decisions = useRef(new Map());
+  const seq = useRef(0);
 
   const denyAccess = useCallback(() => {
     denied.current = true;
@@ -172,9 +214,13 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
 
   useEffect(() => {
     let live = true;
+    const startedAt = seq.current;
     loadCustomBadgeReports(cursor).then((next) => {
       if (!live || denied.current) return;
-      setReports(next);
+      setReports(next.map((entry) => {
+        const local = decisions.current.get(entry.id);
+        return local && local.seq > startedAt ? { ...entry, status: local.status } : entry;
+      }));
       setError(null);
     }, (err) => {
       if (!live) return;
@@ -190,8 +236,11 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
 
   const rowsById = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);
   const setStatus = useCallback((id, status) => {
+    seq.current += 1;
+    decisions.current.set(id, { status, seq: seq.current });
     setReports((current) => current?.map((entry) => (entry.id === id ? { ...entry, status } : entry)) ?? current);
   }, []);
+  const trackBusy = useCallback((delta) => setInFlight((count) => count + delta), []);
 
   const last = reports?.length === BADGE_REPORT_LIMIT ? reports[reports.length - 1] : null;
   return (
@@ -202,6 +251,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         <button
           type="button"
           className={secondaryButtonClass}
+          disabled={inFlight > 0}
           onClick={() => { denied.current = false; setReload((value) => value + 1); }}
         >
           Refresh reports
@@ -224,6 +274,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
               isOperator={isOperator}
               call={call}
               onStatus={setStatus}
+              onBusy={trackBusy}
               onAccessDenied={denyAccess}
             />
           ))}
