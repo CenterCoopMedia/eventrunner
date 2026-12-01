@@ -66,16 +66,16 @@ Proposed rule, in order:
 
 1. Trim the label and collapse runs of white space to one space (current behavior).
 2. Convert the label to Unicode Normalization Form C (NFC). Store the NFC form. Count length and check characters after this step.
-3. For matching only, fold case with locale-independent lowercase.
-4. For matching only, apply compatibility folding (NFKC), so fullwidth and other compatibility forms compare as their plain letters. The stored label keeps its NFC form.
+3. For matching only, apply compatibility folding (NFKC), so fullwidth, mathematical and other compatibility forms compare as their plain letters. The stored label keeps its NFC form.
+4. For matching only, then fold case with locale-independent lowercase. Folding after NFKC matters: `𝐀dmin` lowercases unchanged and only becomes `Admin` under NFKC, so lowercasing first would miss it.
 5. Split the folded label into words at space, hyphen, apostrophe and period.
-6. Reject the label when a word equals a blocked term, or when a run of consecutive words equals a multi-word blocked term.
+6. Reject the label when a word equals a blocked term, or when a run of consecutive words equals a multi-word blocked term. For the role-impersonation terms, also compare each word with its digits and symbols removed, so `admin123`, `123admin` and `admin_` read as `admin` and are rejected, as the current substring check rejects them. Letters next to a role term keep it a different word: `badminton` stays allowed.
 7. Reject the label when the whole folded label, with separators removed, equals a blocked term.
 8. Treat two labels as duplicates when their folded forms are equal.
 
 The rule keeps diacritics. `café` and `cafe` are different words. The rule rejects no script. It does not handle look-alike letters from other scripts; that gap is **unresolved**, and staff removal covers it.
 
-**Owner decision: compatibility folding (step 4).**
+**Owner decision: compatibility folding (step 3).**
 
 - **Recommended:** Fold for matching, as above.
 - **Alternative:** Use NFC only. Fullwidth role words then pass the check and rely on staff removal.
@@ -100,7 +100,10 @@ Synthetic examples. `zzterm` stands for one configured term. "Current" is the ou
 | `Ownership` | Accept | Reject | Gap: contains `owner` |
 | `Vipassana` | Accept | Reject | Gap: contains `vip` |
 | `ad min` | Reject | Accept | Gap: step 7 |
-| `Ａdmin` (fullwidth A, U+FF21) | Reject | Accept | Gap: step 4 (recommended option) |
+| `Ａdmin` (fullwidth A, U+FF21) | Reject | Accept | Gap: step 3 (recommended option) |
+| `𝐀dmin` (mathematical bold A, U+1D400) | Reject | UNVERIFIED | Step 3 then step 4: lowercasing first would miss it |
+| `admin123` | Reject | Reject | Step 6: digits removed for role terms |
+| `Badminton` | Accept | Reject | Gap: contains `admin`; letters next to a role term make another word |
 | `Café` (NFC, U+00E9) | Accept | Accept | |
 | `Café` (NFD, `e` + U+0301) | Accept, stored as NFC | Reject | Gap: the character check refuses the combining mark |
 | `Zoë` (NFD, `e` + U+0308) | Accept, stored as NFC | Reject | Same gap |
