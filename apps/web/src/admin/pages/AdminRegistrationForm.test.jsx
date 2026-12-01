@@ -116,6 +116,21 @@ describe('AdminRegistrationForm', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
   });
 
+  it('orders standard and custom questions together and saves that order', async () => {
+    callMock.mockResolvedValue({ revision: 3 });
+    await renderPage();
+    const order = within(screen.getByRole('list', { name: 'Question order' }));
+    expect(order.getAllByText(/^\d+\. /).map((node) => node.textContent)).toEqual(['1. Organization', '2. Dietary needs', '3. T-shirt size']);
+    fireEvent.click(order.getByRole('button', { name: 'Move T-shirt size up' }));
+    fireEvent.click(order.getByRole('button', { name: 'Move T-shirt size up' }));
+    expect(screen.getByText('T-shirt size moved to position 1 of 3.')).toBeInTheDocument();
+    const fields = preview().getAllByText(/T-shirt size|Organization \(required\)|Dietary needs/).map((node) => node.textContent);
+    expect(fields[0]).toBe('T-shirt size');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    expect(callMock.mock.calls[0][1].form.order.filter((id) => ['q_shirt', 'organization', 'dietary'].includes(id))).toEqual(['q_shirt', 'organization', 'dietary']);
+  });
+
   it('names a mistake on its field without calling the server', async () => {
     await renderPage({ ...SAVED, custom: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));

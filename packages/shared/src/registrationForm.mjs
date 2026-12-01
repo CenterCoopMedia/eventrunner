@@ -19,6 +19,7 @@ export const {
   readRegistrationForm,
   validateRegistrationForm,
   activeQuestions,
+  questionOrder,
   helpTextParts,
   checkAnswers,
 } = registrationForm;

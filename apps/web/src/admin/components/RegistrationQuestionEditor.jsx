@@ -23,19 +23,17 @@ export function newQuestion() {
 }
 
 /**
- * @param {{ question: object, index: number, count: number, errorFor: (field: string) => string|undefined,
- *           onChange: (patch: object) => void, onMove: (by: number) => void, onRemove: () => void }} props
+ * @param {{ question: object, index: number, errorFor: (field: string) => string|undefined,
+ *           onChange: (patch: object) => void, onRemove: () => void }} props
  */
-export default function RegistrationQuestionEditor({ question, index, count, errorFor, onChange, onMove, onRemove }) {
+export default function RegistrationQuestionEditor({ question, index, errorFor, onChange, onRemove }) {
   const at = `custom.${index}`;
   const name = question.label.trim() || `Question ${index + 1}`;
   return (
     <li className="flex flex-col gap-sm border-admin-rule-hairline border-b-admin-hairline pb-md last:border-b-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-xs">
         <h3 className="font-admin-ui text-admin-base font-semibold text-admin-ink">{index + 1}. {name}</h3>
-        <div className="flex flex-wrap gap-2xs" role="group" aria-label={`Arrange ${name}`}>
-          <AdminIconControl label={`Move ${name} up`} icon="up" className={ghostButtonClass} onClick={() => onMove(-1)} disabled={index === 0} />
-          <AdminIconControl label={`Move ${name} down`} icon="down" className={ghostButtonClass} onClick={() => onMove(1)} disabled={index === count - 1} />
+        <div className="flex flex-wrap gap-2xs" role="group" aria-label={`Actions for ${name}`}>
           <AdminIconControl className={ghostButtonClass} onClick={onRemove} label={`Remove ${name}`} icon="remove" />
         </div>
       </div>

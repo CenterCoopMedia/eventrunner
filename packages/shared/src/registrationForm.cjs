@@ -9,7 +9,7 @@ const { safeUrlHref } = require('./urlSafety.cjs');
  *
  * The form lives in `config/registration_form`:
  *
- *   { standard: { [id]: { enabled, required, label?, help? } }, custom: [question], revision }
+ *   { standard: { [id]: { enabled, required, label?, help? } }, custom: [question], order: [id], revision }
  *
  * STANDARD questions are fixed in shape; an operator turns each one on or
  * off, makes it required or optional, and may reword what attendees read
@@ -17,6 +17,11 @@ const { safeUrlHref } = require('./urlSafety.cjs');
  * answers and export columns keep their meaning. Each stored answer keeps
  * the words it was given under (`keepAnsweredQuestions`), consent included. CUSTOM questions (at
  * most 10) are written by the operator. Answers are keyed by question id.
+ *
+ * ORDER lists question ids, standard and custom mixed, in the order
+ * attendees see them. A question it leaves out follows in the default
+ * order: standard questions first, then custom ones. An empty list is the
+ * default order, and a save that matches the default stores an empty list.
  *
  * Every error is `field: reason`, the shape the admin forms split on.
  */
@@ -65,8 +70,22 @@ function emptyForm() {
   return {
     standard: Object.fromEntries(STANDARD_IDS.map((id) => [id, { enabled: false, required: false }])),
     custom: [],
+    order: [],
     revision: 0,
   };
+}
+
+/** Every question id in attendee order: the stored order, then the rest by default. */
+function questionOrder(form) {
+  const ids = [...STANDARD_IDS, ...form.custom.map((question) => question.id)];
+  return [...new Set([...form.order.filter((id) => ids.includes(id)), ...ids])];
+}
+
+/** The order as stored: kept only where it differs from the default. */
+function storedOrder(order, customIds) {
+  const ids = [...STANDARD_IDS, ...customIds];
+  const full = [...new Set([...order.filter((id) => ids.includes(id)), ...ids])];
+  return full.every((id, index) => id === ids[index]) ? [] : full;
 }
 
 /**
@@ -94,6 +113,9 @@ function readRegistrationForm(stored) {
         form.custom.push(checked.question);
       }
     }
+  }
+  if (Array.isArray(source.order)) {
+    form.order = storedOrder(source.order.filter((id) => typeof id === 'string'), form.custom.map((question) => question.id));
   }
   form.revision = Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0;
   return form;
@@ -194,7 +216,7 @@ function validateRegistrationForm(payload) {
   if (!isPlainObject(payload)) return { ok: false, errors: ['form: must be an object'] };
   const errors = [];
   for (const key of Object.keys(payload)) {
-    if (key !== 'standard' && key !== 'custom') errors.push(`${key}: is not a form field`);
+    if (!['standard', 'custom', 'order'].includes(key)) errors.push(`${key}: is not a form field`);
   }
   const standard = {};
   const sourceStandard = payload.standard === undefined ? {} : payload.standard;
@@ -242,12 +264,26 @@ function validateRegistrationForm(payload) {
       custom.push(checked.question);
     });
   }
-  return errors.length ? { ok: false, errors } : { ok: true, form: { standard, custom } };
+  let order = [];
+  const sourceOrder = payload.order === undefined ? [] : payload.order;
+  if (!Array.isArray(sourceOrder) || sourceOrder.some((id) => typeof id !== 'string')) {
+    errors.push('order: must be a list of question ids');
+  } else {
+    const known = [...STANDARD_IDS, ...custom.map((question) => question.id)];
+    const seen = new Set();
+    for (const id of sourceOrder) {
+      if (!known.includes(id)) errors.push(`order: ${id} is not a question on this form`);
+      else if (seen.has(id)) errors.push(`order: ${id} is listed twice`);
+      seen.add(id);
+    }
+    order = storedOrder(sourceOrder, custom.map((question) => question.id));
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, form: { standard, custom, order } };
 }
 
 /**
- * The questions an attendee sees, in order: the standard ones that are on,
- * then the custom ones. Each has what a form needs to draw it.
+ * The questions an attendee sees, in the form's order (by default the
+ * standard ones that are on, then the custom ones). Each has what a form needs to draw it.
  */
 function activeQuestions(form) {
   const read = readRegistrationForm(form);
@@ -266,7 +302,8 @@ function activeQuestions(form) {
       standard: true,
     }));
   const custom = read.custom.map((question) => ({ ...question, name: question.label, choices: [...question.choices], sensitive: false, standard: false }));
-  return [...standard, ...custom];
+  const order = questionOrder(read);
+  return [...standard, ...custom].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
 function isBlank(value) {
@@ -588,6 +625,7 @@ module.exports = {
   readRegistrationForm,
   validateRegistrationForm,
   activeQuestions,
+  questionOrder,
   helpTextParts,
   checkAnswers,
 };

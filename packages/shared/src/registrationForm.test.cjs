@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts, questionOrder,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -331,4 +331,26 @@ test('help text turns [words](https://address) into a link and leaves anything e
   assert.equal(validateRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'Ask [staff](mailto:help@example.org)' }] }).ok, true);
   // A stored question is never dropped for its help text; attendees read it as written.
   assert.equal(readRegistrationForm({ custom: [{ id: 'q_conduct', kind: 'yes_no', label: 'I agree', help: 'See [rules](ftp://example.org)' }] }).custom.length, 1);
+});
+
+test('one order mixes standard and custom questions, and the default order stores nothing', () => {
+  const conduct = { id: 'q_conduct', kind: 'yes_no', label: 'I agree to the Code of Conduct', required: true };
+  const standard = { organization: { enabled: true }, jobTitle: { enabled: true } };
+  const result = validateRegistrationForm({ standard, custom: [conduct], order: ['q_conduct', 'jobTitle'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(activeQuestions(result.form).map((question) => question.id), ['q_conduct', 'jobTitle', 'organization']);
+  assert.deepEqual(result.form.order.slice(0, 3), ['q_conduct', 'jobTitle', 'organization']);
+
+  const unchanged = validateRegistrationForm({ standard, custom: [conduct], order: questionOrder(readRegistrationForm({ standard, custom: [conduct] })) });
+  assert.deepEqual(unchanged.form.order, []);
+  assert.deepEqual(activeQuestions(unchanged.form).map((question) => question.id), ['organization', 'jobTitle', 'q_conduct']);
+
+  const bad = validateRegistrationForm({ standard, custom: [conduct], order: ['q_gone', 'jobTitle', 'jobTitle'] });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.includes('order: q_gone is not a question on this form'));
+  assert.ok(bad.errors.includes('order: jobTitle is listed twice'));
+
+  // A stored order naming a removed question still reads; a new question follows the rest.
+  const read = readRegistrationForm({ standard, custom: [conduct], order: ['q_gone', 'jobTitle', 7] });
+  assert.deepEqual(activeQuestions(read).map((question) => question.id), ['jobTitle', 'organization', 'q_conduct']);
 });
