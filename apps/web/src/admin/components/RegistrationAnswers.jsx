@@ -79,8 +79,8 @@ export function AttendeeAnswers({ form, records }) {
                 <div key={question.id} className="contents">
                   <dt className="text-admin-sm font-semibold text-admin-ink">
                     {answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}
-                    {/* Staff reworded the question after this answer: show what the attendee agreed to. */}
-                    {answered?.label && answered.label !== question.label ? <span className="block font-normal text-admin-ink-secondary">Asked as “{answered.label}”</span> : null}
+                    {/* The words the attendee answered, when they differ from the staff name. */}
+                    {answered?.label && answered.label !== (answered.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{answered.label}”</span> : null}
                   </dt>
                   <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>
                 </div>

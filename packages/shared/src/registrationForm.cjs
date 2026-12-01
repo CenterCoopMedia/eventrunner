@@ -452,6 +452,12 @@ function afterOther(part) {
  * wording of a stored consent never changes. Showing saved help beside each
  * answer is not needed for the same reason (coordinator decision on #1503,
  * December 1, 2026).
+ *
+ * Custom questions are outside this rule: their label and help were
+ * editable before #1503 and still are, so a custom yes-or-no question used
+ * for consent can be reworded under the same id. That existing behavior is
+ * tracked in #1510 (a reworded custom question will get a new id) and is
+ * not changed here.
  */
 function answeredQuestions(form, answers) {
   return activeQuestions(form)
