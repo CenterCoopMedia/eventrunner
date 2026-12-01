@@ -77,6 +77,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 import AdminAccessList, { TIER_WORDS, formatEndTime, isTemporary } from '../components/AdminAccessList.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 const GRANT_TIERS = [
   { value: 'staff', label: 'Staff' },
@@ -541,7 +542,7 @@ export default function AdminAccess() {
       // A structured API refusal precedes the save/send. A transport failure
       // or an unknown proxy response cannot establish whether it happened.
       const refused = err?.status >= 400 && typeof err?.code === 'string'
-        && !['unknown', 'network'].includes(err.code);
+        && err.code !== 'unknown' && !isUnconfirmedError(err);
       const message = pending.action === 'resend'
         ? err?.code === 'inactive-access'
           ? 'This account no longer has active access. No instructions were sent.'

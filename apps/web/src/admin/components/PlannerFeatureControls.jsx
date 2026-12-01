@@ -5,6 +5,7 @@ import { useAdminApi } from '../adminApi.js';
 import { settingsConflict } from '../settingsChanges.js';
 import PlannerSwitch from './PlannerSwitch.jsx';
 import { Notice, Panel } from './formControls.jsx';
+import { UNCONFIRMED_MESSAGE, isUnconfirmedError } from '../../lib/authedWrite.js';
 
 export default function PlannerFeatureControls({ choices }) {
   const { isOperator } = useAuth();
@@ -36,8 +37,8 @@ export default function PlannerFeatureControls({ choices }) {
       setAwaiting((current) => ({ ...current, [key]: enabled }));
       setNotice({ tone: 'ok', message: 'Updated.' });
     } catch (error) {
-      setNotice({ tone: 'error', message: settingsConflict(error, { [`features.${key}`]: label })?.message
-        ?? 'The setting was not saved. Try again.' });
+      setNotice({ tone: 'error', message: isUnconfirmedError(error) ? UNCONFIRMED_MESSAGE
+        : settingsConflict(error, { [`features.${key}`]: label })?.message ?? 'The setting was not saved. Try again.' });
     } finally { pending.current = false; setBusy(false); }
   }
   return <Panel title="On the event site">

@@ -136,6 +136,19 @@ describe('the query', () => {
     expect(alert.className).toContain('bg-admin-ground-alarm');
     expect(alert.className).toContain('border-admin-rule-alarm');
   });
+
+  it('never calls a write whose answer was lost "not saved"', () => {
+    render(
+      <ServerErrorSummary
+        title="The invoice was not saved"
+        error={{ code: 'unconfirmed', message: 'The server did not confirm this. Reload the page to check.' }}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('This could not be confirmed');
+    expect(alert).toHaveTextContent('Reload the page to check.');
+    expect(alert).not.toHaveTextContent(/not saved/);
+  });
 });
 
 describe('a destructive moment', () => {

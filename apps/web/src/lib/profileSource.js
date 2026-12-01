@@ -141,6 +141,29 @@ async function sendOwnProfile(uid, payload, user, previousCustomBadges) {
 }
 
 /**
+ * After a save whose answer was lost (#1525), read the account document
+ * from the server and say whether it holds what was sent.
+ *
+ * @param {string} uid
+ * @param {object} fields the fields the save sent (updatedAt is ignored)
+ * @returns {Promise<'stored'|'not-stored'|'unknown'>} unknown when the
+ *   read fails too
+ */
+export async function confirmOwnProfileSave(uid, fields) {
+  let stored;
+  try {
+    const { db, doc, getDocFromServer } = await loadFirebase();
+    const snapshot = await getDocFromServer(doc(db, USERS, uid));
+    stored = snapshot.exists() ? snapshot.data() : {};
+  } catch {
+    return 'unknown';
+  }
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return Object.entries(fields)
+    .every(([key, value]) => key === 'updatedAt' || same(stored[key], value)) ? 'stored' : 'not-stored';
+}
+
+/**
  * Subscribe to the attendee directory.
  *
  * @param {{ includeAttendeesOnly: boolean }} options

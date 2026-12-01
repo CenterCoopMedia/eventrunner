@@ -215,7 +215,7 @@ export default function AdminAnnouncements() {
         >
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
-            <ServerErrorSummary error={error ? { message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
+            <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
             <TextAreaField help="Write the short announcement attendees should see in the site banner."
               label="Message"
               value={form.message}

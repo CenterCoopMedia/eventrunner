@@ -49,11 +49,26 @@ describe('callAdminEndpoint', () => {
     });
   });
 
-  it('reports an unreachable server without inventing a server message', async () => {
+  it('reports a request with no answer as unconfirmed, never as not saved', async () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
-    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({
-      code: 'network',
-      status: 0,
+    const error = await callAdminEndpoint('cmsSavePage', {}, getIdToken).catch((caught) => caught);
+    expect(error).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed', status: 0 });
+    expect(error.message).toMatch(/did not confirm/);
+    expect(error.message).not.toMatch(/not saved/i);
+  });
+
+  it('reports a gateway error or the server catch-all as unconfirmed', async () => {
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
+    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 504 });
+    fetch.mockResolvedValueOnce(response(500, { error: { code: 'internal', message: 'The request could not be completed.' } }));
+    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 500 });
+  });
+
+  it('keeps a server-coded 5xx as the server said it', async () => {
+    fetch.mockResolvedValueOnce(response(502, { error: { code: 'delivery-unknown', message: 'We do not know if the email went out.' } }));
+    await expect(callAdminEndpoint('decidePitch', {}, getIdToken)).rejects.toMatchObject({
+      code: 'delivery-unknown',
+      message: 'We do not know if the email went out.',
     });
   });
 });

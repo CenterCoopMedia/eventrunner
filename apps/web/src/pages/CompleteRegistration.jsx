@@ -32,6 +32,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
+import { isUnconfirmedError } from '../lib/authedWrite.js';
 
 const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';
@@ -278,7 +279,7 @@ export default function CompleteRegistration() {
       if (currentStep.current === submittedStep) navigate(next);
     } catch (error) {
       if (saveRef.current !== send) return;
-      if (error?.code === 'network' || error?.status >= 500) {
+      if (isUnconfirmedError(error) || error?.status >= 500) {
         setSaveUnconfirmed(attempt);
         return;
       }

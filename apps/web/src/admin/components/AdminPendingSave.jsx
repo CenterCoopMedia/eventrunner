@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useBusyLate } from '../../components/BusyLabel.jsx';
 import { Notice, linkButtonClass } from './formControls.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 /** Keep a write locked while awaiting its reply or after losing its reply. */
 export function useAdminSaveState(idle, recordId) {
@@ -44,7 +45,7 @@ export function useAdminSaveState(idle, recordId) {
   }
 
   function capture(error) {
-    if (error?.queueId || !(error?.code === 'network' || error?.status === 408
+    if (error?.queueId || !(isUnconfirmedError(error) || error?.status === 408
       || error?.status === 502 || error?.status === 504)) return false;
     update({ unconfirmed: true });
     return true;
