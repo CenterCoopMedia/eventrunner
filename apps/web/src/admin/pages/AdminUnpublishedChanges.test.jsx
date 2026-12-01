@@ -580,6 +580,10 @@ describe('the Unpublished changes page', () => {
     act(() => sendCounts(countDoc()));
     await act(async () => { vi.advanceTimersByTime(10_000); });
     expect(recounts()).toHaveLength(1);
+    // The same drift coming back later is repaired again.
+    act(() => sendCounts(countDoc({ cmsContent: 1 })));
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(recounts()).toHaveLength(2);
   });
 
   it('holds every publish control while one call runs, and keeps focus on the pressed one', async () => {

@@ -58,7 +58,12 @@ export function useRecountWhenDrifted(liveCounts) {
     ? JSON.stringify([liveCounts, counts])
     : null;
   useEffect(() => {
-    if (!drift || !recount || recounted.current === drift) return undefined;
+    if (!drift) {
+      // Agreement clears the guard, so a later drift of the same shape is repaired too.
+      recounted.current = null;
+      return undefined;
+    }
+    if (!recount || recounted.current === drift) return undefined;
     const timer = setTimeout(() => {
       recounted.current = drift;
       Promise.resolve(recount()).catch((error) => {
