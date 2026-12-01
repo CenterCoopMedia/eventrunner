@@ -22,7 +22,7 @@ describe('Console status and settings recovery', () => {
     statusPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Withdraw the request' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
-    expect(screen.getByRole('button', { name: 'Withdrawing…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Withdrawing…' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await act(async () => request.reject(new Error('This request could not be withdrawn.')));
     const confirmation = screen.getByRole('group', { name: 'Withdraw the request' });
@@ -75,7 +75,7 @@ describe('Console status and settings recovery', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save settings' }));
     expect(screen.getByLabelText('Region')).toBeDisabled();
     expect(screen.getByLabelText('Billing account')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save settings' })).toHaveAttribute('aria-disabled', 'true');
     await act(async () => save.resolve({ settings: SETTINGS }));
     const result = await screen.findByText('Settings saved. New sites will use them.');
     expect(result.closest('form')).toContainElement(screen.getByRole('button', { name: 'Save settings' }));

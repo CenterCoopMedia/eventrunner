@@ -27,7 +27,12 @@ export function lazyPage(load) {
   };
 }
 
-/** A missing deployment chunk keeps the shell and offers a fresh page load. */
+/**
+ * A render error or a missing deployment chunk keeps the shell. Try again
+ * renders the page again without a page load (enough for a passing fault);
+ * Reload page fetches a fresh copy (needed for a missing chunk, which the
+ * lazy import remembers).
+ */
 export default class RouteBoundary extends Component {
   state = { failed: false, resetKey: this.props.resetKey };
 
@@ -39,13 +44,23 @@ export default class RouteBoundary extends Component {
     return state.resetKey === resetKey ? null : { failed: false, resetKey };
   }
 
+  // The pressed control leaves with the message, so focus waits on the main
+  // region, from which a lazy page moves it to its heading.
+  retry = () => {
+    document.querySelector('main')?.focus();
+    this.setState({ failed: false });
+  };
+
   render() {
     if (!this.state.failed) return this.props.children;
     return (
       <section className="panel narrow" aria-labelledby="route-error-title">
         <PageHeading id="route-error-title" tabIndex={-1}>This page did not load</PageHeading>
-        <p role="alert">Reload the page to try again.</p>
-        <button type="button" className="button primary" onClick={() => window.location.reload()}>Reload page</button>
+        <p role="alert">Try again. If the page still does not load, reload it.</p>
+        <div className="step-actions">
+          <button type="button" className="button primary" onClick={this.retry}>Try again</button>
+          <button type="button" className="button" onClick={() => window.location.reload()}>Reload page</button>
+        </div>
       </section>
     );
   }

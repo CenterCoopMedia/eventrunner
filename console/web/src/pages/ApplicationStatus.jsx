@@ -10,6 +10,7 @@ import ConnectionPanel, { ConnectionNotice } from '../setup/ConnectionPanel.jsx'
 import { PROVIDER_COPY } from '../setup/connections.js';
 import { ANSWER_STEPS, BUILD_FAILED_LABEL, STATUS_LABELS, TICKET_CHOICES, setupPath, statusPath, stepById } from '../setup/steps.js';
 import { formatDate, hostName } from '../text.js';
+import BusyButton from '../BusyButton.jsx';
 
 const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;
@@ -113,7 +114,7 @@ function ActionNotice({ result, onRefresh, refreshing, focus = false }) {
       <p>{result.message}</p>
       {result.refreshError ? <>
         <p>{result.refreshError}</p>
-        <IconControl icon="refresh" label="Refresh request" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh} />
+        <IconControl icon="refresh" label="Refresh request" busy={refreshing} onClick={onRefresh} />
       </> : null}
     </div>
   );
@@ -130,14 +131,14 @@ function Withdraw({ onWithdraw }) {
   return (
     <div className="confirm" role="group" aria-label="Withdraw the request">
       <span>Withdraw this request? We will not build the site, the web address becomes free, and your signup link stops working. To start again, you need a new link from {hostName()}.</span>
-      <button type="button" className="button danger" disabled={busy} aria-busy={busy || undefined}
+      <BusyButton className="button danger" busy={busy} pending="Withdrawing…"
         onClick={async () => {
           if (busy) return;
           setBusy(true);
           try { if (await onWithdraw()) setAsking(false); } finally { setBusy(false); }
         }}>
-        {busy ? 'Withdrawing…' : 'Yes, withdraw'}
-      </button>
+        Yes, withdraw
+      </BusyButton>
       <button type="button" className="button" disabled={busy} autoFocus onClick={() => { setAsking(false); setTimeout(() => button.current?.focus(), 0); }}>
         Cancel
       </button>
@@ -171,9 +172,9 @@ function BuildRecovery({ app, provider, retrying, onRetry, disabled }) {
       <p>{words}</p>
       {mayRetry && !waitsForAccount ? (
         <div>
-          <button type="button" className="button primary" disabled={retrying || disabled} aria-busy={retrying || undefined} onClick={onRetry}>
-            {retrying ? 'Starting…' : waiting ? 'Check again' : 'Retry'}
-          </button>
+          <BusyButton className="button primary" busy={retrying} disabled={disabled && !retrying} pending="Starting…" onClick={onRetry}>
+            {waiting ? 'Check again' : 'Retry'}
+          </BusyButton>
         </div>
       ) : null}
       {mayRetry ? null : <p className="muted">{waiting

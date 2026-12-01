@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { callApi } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { withArticle } from '../text.js';
+import BusyButton from '../BusyButton.jsx';
 
 /** The token sits after `#` in the link, so no server log holds it. */
 export function tokenFrom(hash) {
@@ -69,7 +70,7 @@ export default function AcceptInvite() {
           ) : null}
         </div>
       ) : null}
-      <button type="button" className="button primary" disabled={busy} aria-busy={busy || undefined} onClick={accept}>{busy ? 'Joining…' : 'Join team'}</button>
+      <BusyButton className="button primary" busy={busy} pending="Joining…" onClick={accept}>Join team</BusyButton>
     </section>
   );
 }

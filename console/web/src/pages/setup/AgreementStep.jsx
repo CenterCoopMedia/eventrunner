@@ -5,6 +5,7 @@ import { SIGNUPS_CLOSED } from '../../setup/steps.js';
 import { fieldId, TextField } from '../../setup/Field.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
+import BusyButton from '../../BusyButton.jsx';
 
 /** Blank lines part the paragraphs. Each one renders as text, so nothing in it can run as HTML. */
 export function AgreementText({ agreement }) {
@@ -116,7 +117,7 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
             autoComplete="name"
             maxLength={200}
           />
-          <div><button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Accepting' : 'Accept agreement'}</button></div>
+          <div><BusyButton type="submit" className="button primary" busy={busy} pending="Accepting…">Accept agreement</BusyButton></div>
           </fieldset>
           {error ? <ActionFeedback kind="error" revealKey={error}>
             <p>{error}</p>

@@ -4,6 +4,7 @@ import { recentMessages } from './recentMessages.js';
 import IconControl from './IconControl.jsx';
 import ScreenshotField, { useScreenshotFiles } from '@screenshot-ui/ScreenshotField.jsx';
 import { encodeScreenshots, newReportSubmissionKey, SIGNED_IN_SCREENSHOT_MIB } from '@screenshot-ui/browser.mjs';
+import BusyButton from './BusyButton.jsx';
 
 const KINDS = [
   { value: 'bug', label: 'Something is broken' },
@@ -115,7 +116,7 @@ export default function ReportProblem() {
             <ScreenshotField selection={screenshots} disabled={busy} className="report-screenshots" buttonClass="button quiet" />
             {error && !descriptionError ? <p className="message error" role="alert">{error.message}</p> : null}
             <div className="report-actions">
-              <button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Sending…' : 'Send'}</button>
+              <BusyButton type="submit" className="button primary" busy={busy} pending="Sending…">Send</BusyButton>
               <button type="button" className="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
             </div>
           </form>

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { NOTE_MAX } from '../../reviewText.js';
 import { ActionResult } from '../../ActionFeedback.jsx';
+import BusyButton from '../../BusyButton.jsx';
 
 /**
  * A decision that needs a note to the client. The note goes in the email
@@ -53,7 +54,7 @@ export default function NoteForm({ id, title, help, submitLabel, danger = false,
         {fieldError ? <p id={`${fieldId}-error`} className="field-error">{fieldError}</p> : null}
       </div>
       <div className="row-actions">
-        <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`} disabled={busy || disabled} aria-busy={busy || undefined}>{busy ? 'Saving decision…' : submitLabel}</button>
+        <BusyButton type="submit" className={`button ${danger ? 'danger' : 'primary'}`} busy={busy} disabled={disabled && !busy} pending="Saving decision…">{submitLabel}</BusyButton>
         <button type="button" className="button" disabled={busy || disabled} onClick={onCancel}>Cancel</button>
       </div>
       <ActionResult result={result} />

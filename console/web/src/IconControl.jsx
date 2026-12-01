@@ -11,12 +11,17 @@ const PATHS = {
   disconnect: 'm8 8 8 8M3 3l18 18M9 5l2-2a4.2 4.2 0 0 1 6 6l-2 2M9 13l-2 2a4.2 4.2 0 0 0 6 6l2-2',
 };
 
-/** A utility action with the same name for its icon and tooltip. */
-const IconControl = forwardRef(function IconControl({ icon, label, to, href, className = '', ...props }, ref) {
+/**
+ * A utility action with the same name for its icon and tooltip. While `busy`
+ * it keeps focus (aria-disabled, not `disabled`) and refuses a second press.
+ */
+const IconControl = forwardRef(function IconControl({ icon, label, to, href, className = '', busy, onClick, ...props }, ref) {
   const Control = to ? Link : href ? 'a' : 'button';
+  const press = busy ? (event) => event.preventDefault() : onClick;
   return (
     <span className="icon-control-wrap">
       <Control {...props} ref={ref} to={to} href={href} type={!to && !href ? 'button' : undefined}
+        aria-busy={busy || undefined} aria-disabled={busy || props['aria-disabled']} onClick={press}
         className={`button icon-control ${className}`.trim()} aria-label={label} title={label}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           <path d={PATHS[icon]} />

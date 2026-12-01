@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router';
 import { signInErrorMessage, peekReturn, useAuth } from '../auth.jsx';
 import { isEmail } from '../text.js';
 import IconControl from '../IconControl.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 /** The sign-in methods set up in this console's project. Left out, both show; set empty, only the emailed link does. */
 function signInProviders() {
@@ -65,14 +66,14 @@ export default function SignIn() {
       {providers.length > 0 ? (
         <div className="stack">
           {providers.includes('google') ? (
-            <button type="button" className="button provider" disabled={Boolean(busy)} aria-busy={busy === 'google' || undefined} onClick={() => run(auth.signInWithGoogle, 'google')}>
+            <BusyButton className="button provider" busy={busy === 'google'} disabled={Boolean(busy) && busy !== 'google'} pending="Opening Google sign-in…" onClick={() => run(auth.signInWithGoogle, 'google')}>
               Continue with Google
-            </button>
+            </BusyButton>
           ) : null}
           {providers.includes('microsoft') ? (
-            <button type="button" className="button provider" disabled={Boolean(busy)} aria-busy={busy === 'microsoft' || undefined} onClick={() => run(auth.signInWithMicrosoft, 'microsoft')}>
+            <BusyButton className="button provider" busy={busy === 'microsoft'} disabled={Boolean(busy) && busy !== 'microsoft'} pending="Opening Microsoft sign-in…" onClick={() => run(auth.signInWithMicrosoft, 'microsoft')}>
               Continue with Microsoft
-            </button>
+            </BusyButton>
           ) : null}
         </div>
       ) : null}
@@ -106,7 +107,7 @@ export default function SignIn() {
             />
             {fieldError ? <p id="signin-email-error" className="field-error">{fieldError}</p> : null}
           </div>
-          <button type="submit" className="button primary" disabled={Boolean(busy)} aria-busy={busy === 'email' || undefined}>{busy === 'email' ? 'Sending…' : 'Send link'}</button>
+          <BusyButton type="submit" className="button primary" busy={busy === 'email'} disabled={Boolean(busy) && busy !== 'email'} pending="Sending…">Send link</BusyButton>
         </form>
       )}
     </section>

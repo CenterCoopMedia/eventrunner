@@ -4,6 +4,7 @@ import { Link, Navigate } from 'react-router';
 import { EMAIL_KEY, peekReturn, readStored, signInErrorMessage, useAuth } from '../auth.jsx';
 import { isEmail } from '../text.js';
 import LoadingState from '../LoadingState.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 /** The page the emailed sign-in link opens: /signin/finish. */
 export default function SignInFinish() {
@@ -87,7 +88,7 @@ export default function SignInFinish() {
             />
             {fieldError ? <p id="finish-email-error" className="field-error">{fieldError}</p> : null}
           </div>
-          <button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <BusyButton type="submit" className="button primary" busy={busy} pending="Signing in…">Sign in</BusyButton>
         </form>
       ) : null}
     </section>

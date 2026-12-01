@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActionResult } from '../ActionFeedback.jsx';
 import { ROLE_LABELS, formatDate, withArticle } from '../text.js';
 import IconControl from '../IconControl.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 /** Keep each result in its row, and keep a removed row's result in its place. */
 export default function TeamMembers({ members, myUid, canEdit, onChange, outcome, pending, disabled, onRefresh, refreshing }) {
@@ -55,9 +56,9 @@ export default function TeamMembers({ members, myUid, canEdit, onChange, outcome
             {confirming === member.uid ? (
               <span className="confirm" role="group" aria-label={`Remove ${member.email}`}>
                 <span>Remove {member.email} from the team?</span>
-                <button type="button" className="button danger" disabled={disabled} aria-busy={pending === member.uid || undefined} onClick={() => remove(member, index)}>
-                  {pending === member.uid ? 'Removing…' : 'Remove'}
-                </button>
+                <BusyButton className="button danger" busy={pending === member.uid} disabled={disabled && pending !== member.uid} pending="Removing…" onClick={() => remove(member, index)}>
+                  Remove
+                </BusyButton>
                 <button type="button" className="button" disabled={Boolean(pending)} autoFocus onClick={() => cancel(member.uid)}>Cancel</button>
               </span>
             ) : (

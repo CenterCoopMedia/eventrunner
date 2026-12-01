@@ -7,6 +7,7 @@ import { fieldId } from './Field.jsx';
 import { leavePage } from './leavePage.js';
 import LoadingState from '../LoadingState.jsx';
 import IconControl from '../IconControl.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 const NOT_SAVED = 'We could not save your last change. Try again.';
 const CONNECTION_FIELD = 'tickets.connection';
@@ -60,11 +61,11 @@ function Disconnect({ name, warning, requireConfirmation, orderContext, onDiscon
         Type DISCONNECT to confirm
         <input type="text" value={confirmation} autoComplete="off" spellCheck={false} autoFocus disabled={busy || disabled} onChange={(event) => setConfirmation(event.target.value)} />
       </label> : null}
-      <button
-        type="button"
+      <BusyButton
         className="button danger"
-        disabled={blocked}
-        aria-busy={busy || undefined}
+        busy={busy}
+        disabled={blocked && !busy}
+        pending="Disconnecting…"
         onClick={async () => {
           if (blocked) return;
           setBusy(true);
@@ -76,8 +77,8 @@ function Disconnect({ name, warning, requireConfirmation, orderContext, onDiscon
           } finally { setBusy(false); }
         }}
       >
-        {busy ? 'Disconnecting…' : 'Disconnect'}
-      </button>
+        Disconnect
+      </BusyButton>
       <button type="button" className="button" disabled={busy || disabled} autoFocus={!requireConfirmation} onClick={() => { setAsking(false); setConfirmation(''); setTimeout(() => button.current?.focus(), 0); }}>
         Cancel
       </button>
@@ -133,7 +134,7 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
     setBusy(false);
   }
 
-  const again = <IconControl icon="refresh" label="Refresh Eventbrite events" disabled={busy} aria-busy={busy} onClick={load} />;
+  const again = <IconControl icon="refresh" label="Refresh Eventbrite events" busy={busy} onClick={load} />;
   if (problem && !events) {
     return <div className="stack"><p className="message error" role="alert">{problem}</p><p>{again}</p></div>;
   }
@@ -275,7 +276,7 @@ export default function ConnectionPanel({
           {canConnect && copy.consent ? <p>{copy.consent}</p> : null}
           {canConnect || mayDisconnect ? (
             <div className="step-actions">
-              {canConnect ? <button type="button" className="button" disabled={leaving || disconnecting} aria-busy={leaving || undefined} onClick={connect}>{leaving ? 'Opening account provider…' : connectLabel || 'Connect again'}</button> : null}
+              {canConnect ? <BusyButton className="button" busy={leaving} disabled={disconnecting} pending="Opening account provider…" onClick={connect}>{connectLabel || 'Connect again'}</BusyButton> : null}
               {mayDisconnect ? <Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} orderContext={requireConfirmation ? <StripeOrderContext orgId={orgId} appId={appId} /> : null} onDisconnect={disconnect} disabled={leaving} /> : null}
             </div>
           ) : null}
@@ -297,17 +298,17 @@ export default function ConnectionPanel({
               {connectError ? <p id={connectErrorId} className="field-error">{connectError}</p> : null}
               {canConnect ? (
                 <p>
-                  <button
-                    type="button"
+                  <BusyButton
                     className="button primary"
-                    disabled={leaving || disconnecting}
-                    aria-busy={leaving || undefined}
+                    busy={leaving}
+                    disabled={disconnecting}
+                    pending="Opening account provider…"
                     data-group-error={connectError ? CONNECTION_FIELD : undefined}
                     aria-describedby={connectError ? connectErrorId : undefined}
                     onClick={connect}
                   >
-                    {leaving ? 'Opening account provider…' : connectLabel || copy.button}
-                  </button>
+                    {connectLabel || copy.button}
+                  </BusyButton>
                 </p>
               ) : null}
             </>

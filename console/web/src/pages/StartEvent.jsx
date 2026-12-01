@@ -8,6 +8,7 @@ import { ORGANIZATION_NAME_ERROR, cleanOrganizationName } from '../text.js';
 import { tokenFrom } from './AcceptInvite.jsx';
 import { browserTimeZone } from './setup/EventStep.jsx';
 import LoadingState from '../LoadingState.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 /** Refusals about the link itself. Trying again cannot help; the message says to ask for a new one. */
 const LINK_REFUSALS = ['link-invalid', 'link-used', 'link-revoked', 'link-expired'];
@@ -150,7 +151,7 @@ export default function StartEvent() {
           />
           {fieldError ? <p id="start-org-name-error" className="field-error">{fieldError}</p> : null}
         </div> : null}
-        <div><button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Starting…' : 'Start'}</button></div>
+        <div><BusyButton type="submit" className="button primary" busy={busy} pending="Starting…">Start</BusyButton></div>
       </form>
     </Panel>
   );

@@ -85,9 +85,9 @@ describe('Console action feedback and recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save agreement' }));
     expect(screen.getByLabelText('Title')).toBeDisabled();
     expect(screen.getByLabelText('Text')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save agreement' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save agreement' })).toHaveAttribute('aria-disabled', 'true');
     await act(async () => save.resolve({ created: true, agreement: { ...AGREEMENT, body: 'Updated agreement.', version: 3 } }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Version 3 saved.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Version 3 saved.'));
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'A later draft.' } });
     expect(screen.queryByText(/Version 3 saved/)).not.toBeInTheDocument();
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ body: 'Updated agreement.', version: 3 }));
@@ -120,7 +120,7 @@ describe('Console action feedback and recovery', () => {
     renderPage(<Team />, TEAM_PATH);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove dee@example.org' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(screen.getByRole('button', { name: 'Removing…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Removing…' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByLabelText('Role for ana@example.org')).toBeDisabled();
     await act(async () => remove.reject(new Error('The team changed. Check this member.')));
@@ -261,10 +261,10 @@ describe('Console action feedback and recovery', () => {
     renderPage(<AppRoutes />, { auth });
     fireEvent.click(screen.getByRole('button', { name: 'Send link' }));
     const sending = screen.getByRole('button', { name: 'Sending…' });
-    expect(sending).toBeDisabled();
+    expect(sending).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(sending);
     expect(auth.sendEmailLink).toHaveBeenCalledTimes(1);
     await act(async () => send.resolve());
-    expect(await screen.findByRole('status')).toHaveTextContent('We sent a sign-in link');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We sent a sign-in link'));
   });
 });

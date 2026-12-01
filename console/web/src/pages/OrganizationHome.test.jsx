@@ -72,7 +72,7 @@ describe('OrganizationHome', () => {
     const confirm = screen.getByRole('button', { name: 'Delete this organization' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
-    expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Deleting…' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(callApi.mock.calls.filter(([name]) => name === 'deleteOrganization')).toEqual([['deleteOrganization', { orgId: 'o1', confirm: true }]]);
     await act(async () => complete({ deleted: true, orgId: 'o1' }));

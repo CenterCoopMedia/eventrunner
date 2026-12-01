@@ -9,6 +9,7 @@ import ReportProblem from './ReportProblem.jsx';
 import RouteBoundary, { lazyPage } from './RouteBoundary.jsx';
 import { SetupSaveContext } from './setup/useAutosave.js';
 import { clearKeptAnswers } from './setup/keptAnswers.js';
+import BusyButton from './BusyButton.jsx';
 
 const AcceptInvite = lazyPage(() => import('./pages/AcceptInvite.jsx'));
 const AcceptedAgreement = lazyPage(() => import('./pages/AcceptedAgreement.jsx'));
@@ -103,7 +104,7 @@ function Layout() {
             <div className="account">
               <span className="account-email">{user.email}</span>
               {user.emailVerified ? <ReportProblem /> : null}
-              <button type="button" className="button quiet" disabled={signingOut} onClick={leave}>Sign out</button>
+              <BusyButton className="button quiet" busy={signingOut} pending="Signing out…" onClick={leave}>Sign out</BusyButton>
             </div>
           ) : null}
         </div>
@@ -148,7 +149,7 @@ function ConfirmEmail({ user }) {
       {sent ? (
         <p className="message success" role="status">We sent a sign-in link to {user.email}. Open it on this device.</p>
       ) : (
-        <button type="button" className="button primary" disabled={sending} aria-busy={sending || undefined} onClick={send}>{sending ? 'Sending…' : 'Send link'}</button>
+        <BusyButton className="button primary" busy={sending} pending="Sending…" onClick={send}>Send link</BusyButton>
       )}
     </section>
   );

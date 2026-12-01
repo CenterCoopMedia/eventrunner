@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ROLE_HELP, ROLE_LABELS, isEmail } from '../text.js';
 import { ActionResult } from '../ActionFeedback.jsx';
+import BusyButton from '../BusyButton.jsx';
 
 /** Invite a teammate by email, as an Owner or an Editor. Owners only. */
 export default function TeamInviteForm({ onInvite, outcome, disabled, onRefresh, refreshing }) {
@@ -56,7 +57,7 @@ export default function TeamInviteForm({ onInvite, outcome, disabled, onRefresh,
             </label>
           ))}
         </fieldset>
-        <button type="submit" className="button primary" disabled={busy || disabled} aria-busy={busy || undefined}>{busy ? 'Sending invite…' : 'Send invite'}</button>
+        <BusyButton type="submit" className="button primary" busy={busy} disabled={disabled && !busy} pending="Sending invite…">Send invite</BusyButton>
         <ActionResult result={outcome} onRefresh={onRefresh} refreshing={refreshing} refreshLabel="Refresh team" />
       </form>
     </section>
