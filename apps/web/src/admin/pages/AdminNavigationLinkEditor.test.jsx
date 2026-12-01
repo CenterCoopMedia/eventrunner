@@ -68,6 +68,27 @@ it('saves a rename without resending the earlier destination or visibility', asy
   expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
 });
 
+it('names the save while it runs, keeps focus and refuses a second press', async () => {
+  let finish;
+  call.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  const save = screen.getByRole('button', { name: 'Save draft' });
+  save.focus();
+  fireEvent.click(save);
+
+  const saving = await screen.findByRole('button', { name: 'Saving the link…' });
+  expect(saving).toBe(save);
+  expect(saving).toHaveFocus();
+  expect(saving).toHaveAttribute('aria-disabled', 'true');
+  expect(saving).toHaveAttribute('aria-busy', 'true');
+  fireEvent.click(saving);
+  expect(call).toHaveBeenCalledTimes(1);
+
+  finish({ status: 'dirty' });
+  expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+});
+
 it('removes a saved navigation link through the Pages recovery flow', async () => {
   renderEditor('map');
   fireEvent.click(screen.getByRole('button', { name: 'Delete this link' }));

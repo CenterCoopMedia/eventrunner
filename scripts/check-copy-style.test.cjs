@@ -253,3 +253,26 @@ test('unclosed comments, code blocks, and end tags are masked in linear time', (
     assert.ok(elapsed < 500, `${source.slice(0, 9)}... took ${elapsed.toFixed(1)} ms`);
   }
 });
+
+test('a bare busy word in web source is blocked and named work passes', () => {
+  const source = [
+    "const a = busy ? 'Saving…' : 'Save';",
+    "const b = busy ? 'Saving the session…' : 'Save';",
+    'const c = <button>{busy ? `Loading…` : "More"}</button>;',
+    'const d = <span>Sending…</span>;',
+  ].join('\n');
+  const findings = findFindings(source, 'apps/web/src/example.jsx');
+
+  assert.deepEqual(
+    findings.map(({ line, rule }) => ({ line, rule })),
+    [1, 3, 4].map((line) => ({ line, rule: 'bare-busy-word' })),
+  );
+});
+
+test('the bare busy word rule covers only web source outside its exception', () => {
+  const source = "const word = 'Sending…';";
+
+  assert.deepEqual(findFindings(source, 'console/web/src/example.jsx'), []);
+  assert.deepEqual(findFindings(source, 'apps/web/src/components/forms/Dropzone.jsx'), []);
+  assert.equal(findFindings(source, 'apps/web/src/components/forms/Other.jsx').length, 1);
+});

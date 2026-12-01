@@ -36,7 +36,7 @@ export default Object.freeze({
       aria-disabled={state === 'disabled' ? 'true' : undefined}
       aria-busy={state === 'busy' ? 'true' : undefined}
     >
-      {state === 'busy' ? 'Saving…' : 'Save for later'}
+      {state === 'busy' ? 'Saving for later…' : 'Save for later'}
     </button>
   ),
 });
