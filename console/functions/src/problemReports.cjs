@@ -20,7 +20,7 @@
 const crypto = require('node:crypto');
 const { ConsoleError, sendError } = require('./http.cjs');
 const { takeSlot } = require('./rateLimit.cjs');
-const { storeProblemReportReceipt } = require('./problemReportReceipts.cjs');
+const { sendReporterUpdate, storeProblemReportReceipt } = require('./problemReportReceipts.cjs');
 const {
   SIGNED_IN_SCREENSHOT_MIB, ScreenshotError, readScreenshots, renderScreenshots, screenshotBodyBytes, screenshotWireBytes,
 } = require('shared/screenshots');
@@ -291,4 +291,22 @@ function reportProblemHandler(deps) {
   };
 }
 
-module.exports = { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler };
+/**
+ * The "We received your report" email to the verified reporter, sent once
+ * per receipt when the receipt is created (the onProblemReportOperatorAlert
+ * trigger, which holds the mail secret; reportProblem does not). It carries
+ * what the reporter wrote and the report reference, never the browser
+ * messages or screenshots. A failed send is recorded on the receipt and
+ * never fails the report. Returns the sendReporterUpdate status.
+ */
+function sendReportReceived({ db, mailer, now = Date.now, log }, id) {
+  return sendReporterUpdate({ db, now, log }, id, 'received', {}, (receipt) => mailer.sendReportReceived({
+    to: receipt.reporterEmail,
+    category: receipt.category,
+    url: receipt.url,
+    description: receipt.description,
+    reference: `er_${id}`,
+  }));
+}
+
+module.exports = { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportReceived };

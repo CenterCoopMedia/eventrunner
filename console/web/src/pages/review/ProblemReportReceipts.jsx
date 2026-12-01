@@ -5,7 +5,7 @@ import { callApi } from '../../api.js';
 
 const PATH = '/review/problem-reports';
 const LABELS = { bug: 'Something is broken', suggestion: 'An idea or a change', question: 'A question' };
-const UPDATE_LABELS = { fixed: 'Change made email', closed: 'Not changing now email' };
+const UPDATE_LABELS = { received: 'Received email', fixed: 'Change made email', closed: 'Not changing now email' };
 const UPDATE_STATES = { sending: 'sending', sent: 'sent', failed: 'not sent' };
 
 export default function ProblemReportReceipts() {
@@ -43,7 +43,7 @@ export default function ProblemReportReceipts() {
           <p className="report-description">Page <a href={data.receipt.url}>{data.receipt.url}</a></p>
           {Object.entries(data.receipt.reporterUpdates || {}).map(([outcome, update]) => (
             <p key={outcome} className="report-description">
-              {UPDATE_LABELS[outcome] || outcome} for issue #{update.issue}: {UPDATE_STATES[update.state] || update.state}
+              {UPDATE_LABELS[outcome] || outcome}{update.issue ? ` for issue #${update.issue}` : ''}: {UPDATE_STATES[update.state] || update.state}
               {update.at ? `, ${new Date(update.at).toLocaleString()}` : ''}
             </p>
           ))}

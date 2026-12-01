@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { makeFakeDb, makeReq, makeRes } = require('./fakes.cjs');
-const { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler } = require('./problemReports.cjs');
+const { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportReceived } = require('./problemReports.cjs');
+const { reportReceivedMessage } = require('./mailer.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { notifyProblemReport } = require('./applicationStatus.cjs');
 const { notifySubmissionOnce } = require('shared/operatorAlert');
@@ -221,4 +222,44 @@ test('signup and invitation fragments are never sent to triage', async () => {
     assert.ok(!JSON.stringify(sent).includes('live-signup-secret'));
     assert.ok(!JSON.stringify(sent).includes('live-invite-secret'));
   }
+});
+
+test('the reporter gets one received email with what they wrote, and a failed send only marks the receipt', async () => {
+  const { deps, sent } = setup();
+  const res = makeRes();
+  await reportProblemHandler(deps)(makeReq({ token: jwt('er-console'), body: BODY }), res);
+  const id = sent[0].body.request_id;
+  const mails = [];
+  let fail = false;
+  const errors = [];
+  const mailDeps = {
+    db: deps.db, now: () => 0, log: { error: (...args) => errors.push(args) },
+    mailer: { async sendReportReceived(mail) { if (fail) throw new Error('provider down'); mails.push(mail); } },
+  };
+
+  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'sent' });
+  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'already' });
+  assert.equal(mails.length, 1);
+  assert.deepEqual(mails[0], {
+    to: 'pat@example.org', category: 'bug', url: 'https://nclocal.eventrunner.org/admin/pitches', description: BODY.description, reference: `er_${id}`,
+  });
+  assert.equal(deps.db.read(`problem_report_receipts/${id}`).reporterUpdates.received.state, 'sent');
+
+  const message = reportReceivedMessage(mails[0]);
+  assert.equal(message.subject, 'We received your report');
+  for (const part of [BODY.description, `er_${id}`, mails[0].url]) {
+    assert.ok(message.text.includes(part) && message.html.includes(part), part);
+  }
+  assert.ok(!message.text.includes('Bearer') && !message.html.includes('Bearer'), 'no browser messages');
+
+  const other = makeRes();
+  await reportProblemHandler(deps)(makeReq({ token: jwt('er-console'), body: { ...BODY, description: 'Another problem on the page.' } }), other);
+  const second = sent[1].body.request_id;
+  fail = true;
+  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'failed' });
+  assert.equal(deps.db.read(`problem_report_receipts/${second}`).reporterUpdates.received.state, 'failed');
+  assert.equal(errors.length, 1);
+  fail = false;
+  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'already' }, 'a recorded attempt is not repeated');
+  assert.deepEqual(await sendReportReceived(mailDeps, 'f'.repeat(32)), { status: 'no-receipt' });
 });

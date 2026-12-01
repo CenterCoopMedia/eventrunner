@@ -58,7 +58,7 @@ const {
   chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
 const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
-const { reportOriginAllowed, reportProblemHandler } = require('./problemReports.cjs');
+const { reportOriginAllowed, reportProblemHandler, sendReportReceived } = require('./problemReports.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
@@ -135,7 +135,7 @@ const REPORT_FUNCTION = 'reportProblem';
 // Called by the report-outcome workflow with a GitHub OIDC token (problemReportOutcome.cjs).
 const REPORT_OUTCOME_FUNCTION = 'reportOutcome';
 
-const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportOutcome']);
+const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportReceived', 'sendReportOutcome']);
 
 let services = null;
 function adminServices() {
@@ -312,13 +312,17 @@ function buildHandlers({ startBuild } = {}) {
     const ref = event.data?.ref;
     if (!ref) return;
     const { db } = adminServices();
-    await notifySubmissionOnce({
-      db, ref,
-      notify: ({ screenshotCount, project }) => notifyProblemReport(
-        { db, mailer: lazyMailer(), log: console, publicUrl: publicUrl() },
-        { id: ref.id, screenshotCount, project },
-      ),
-    });
+    const deps = { db, mailer: lazyMailer(), log: console, publicUrl: publicUrl() };
+    // The operator alert and the reporter's "received" email are claimed separately; neither waits on the other.
+    const results = await Promise.allSettled([
+      notifySubmissionOnce({
+        db, ref,
+        notify: ({ screenshotCount, project }) => notifyProblemReport(deps, { id: ref.id, screenshotCount, project }),
+      }),
+      sendReportReceived(deps, ref.id),
+    ]);
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
   });
   for (const [name, spec] of Object.entries(SCHEDULED)) {
     const secrets = [...(spec.mail ? [postmarkToken] : []), ...(spec.connect ? connectSecrets : [])];

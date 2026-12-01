@@ -73,4 +73,41 @@ async function readProblemReportScreenshot({ db, now }, { user, body }) {
   return { body: { image: Buffer.from(image).toString('base64') } };
 }
 
-module.exports = { storeProblemReportReceipt, getProblemReportReceipts, readProblemReportScreenshot };
+/**
+ * Sends one email to the reporter at most once per receipt and `key`
+ * ('received', 'fixed', 'closed'). `reporterUpdates.<key>` is claimed in a
+ * transaction before the send and then records `sent` or `failed`, which
+ * operators read on the receipt. `fields` are stored with the claim.
+ * `send(receipt)` sends the email. A failed send is logged, never thrown.
+ * Returns `{ status }`: 'sent', 'failed', 'already' or 'no-receipt'.
+ */
+async function sendReporterUpdate({ db, now, log }, id, key, fields, send) {
+  const ref = db.collection(RECEIPTS).doc(id);
+  // The whole map is written, so one email's record never touches another's.
+  const record = (tx, data, update) => tx.update(ref, {
+    reporterUpdates: { ...data.reporterUpdates, [key]: { ...data.reporterUpdates?.[key], ...update, at: new Date(now()) } },
+  });
+  const receipt = await db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    if (!data?.reporterEmail || !(toMillis(data.expiresAt) > now())) return { missing: true };
+    if (data.reporterUpdates?.[key]) return { already: true };
+    record(tx, data, { ...fields, state: 'sending' });
+    return data;
+  });
+  if (receipt.missing) return { status: 'no-receipt' };
+  if (receipt.already) return { status: 'already' };
+  let state = 'sent';
+  try {
+    await send(receipt);
+  } catch (err) {
+    state = 'failed';
+    log.error(`reporter ${key} email was not sent`, id, err.message);
+  }
+  await db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    if (data) record(tx, data, { state });
+  });
+  return { status: state };
+}
+
+module.exports = { storeProblemReportReceipt, getProblemReportReceipts, readProblemReportScreenshot, sendReporterUpdate };
