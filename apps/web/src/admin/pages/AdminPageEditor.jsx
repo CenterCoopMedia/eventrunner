@@ -1195,10 +1195,11 @@ function PageEditor({ mode }) {
                       onChange={(translations) => updateSection(sectionIndex, { translations })}
                       labels={{ label: `section ${sectionIndex + 1} label` }}
                       errorFor={(field) => errorFor(`${at}.${field}`)} />
-                    <TextField help="Limit how many content blocks staff can add to this section."
+                    <TextField help="Limit how many content blocks staff can add to this section, up to 50."
                       label={`Section ${sectionIndex + 1} max blocks`}
                       type="number"
                       min="1"
+                      max="50"
                       value={section.maxBlocks}
                       onChange={(value) =>
                         updateSection(sectionIndex, {

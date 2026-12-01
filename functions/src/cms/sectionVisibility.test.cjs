@@ -145,3 +145,33 @@ test('a hidden page does not keep a shared section on', async () => {
   await publish(db, 'cmsContent', ['keynote__body']);
   assert.deepEqual(await publicContent(db), []);
 });
+
+test('a block publish that read the page before it switched off commits held', async () => {
+  const { publishDocs } = require('./store.cjs');
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  await save(db, 'cmsPages', 'info', page(true));
+  await publish(db, 'cmsPages', ['info']);
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+  await save(db, 'cmsPages', 'info', page(false));
+
+  // The page publish lands after the block publish read the pages (as on)
+  // and before it commits. Its hold cannot see the unpublished block.
+  const collection = db.collection.bind(db);
+  let interleaved = false;
+  db.collection = (name) => {
+    const ref = collection(name);
+    if (name !== 'cmsPages' || interleaved) return ref;
+    return { ...ref, get: async () => {
+      const snap = await ref.get();
+      interleaved = true;
+      db.collection = collection;
+      await publishDocs({ db, collection: 'cmsPages', docIds: ['info'], actor: ADMIN, now });
+      return snap;
+    } };
+  };
+  await publishDocs({ db, collection: 'cmsContent', docIds: ['keynote__body'], actor: ADMIN, now });
+  assert.equal(interleaved, true);
+  assert.equal(db.read('cmsPages', 'info').sections[1].visible, false);
+  assert.deepEqual(await publicContent(db), []);
+  assert.equal(db.read('cmsContent', 'keynote__body').blockVisible, true);
+});

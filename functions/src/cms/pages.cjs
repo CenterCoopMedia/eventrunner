@@ -59,6 +59,7 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations']);
 const NAVIGATION_EDIT_KEYS = Object.freeze(['id', 'label', 'url', 'visible']);
 const NAVIGATION_LINK_KEYS = Object.freeze([...NAVIGATION_EDIT_KEYS, 'order', 'systemPage']);
+const MAX_SECTION_BLOCKS = 50;
 const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'visible', 'defaultBlocks', 'slot', 'layout', 'translations']);
 const DEFAULT_BLOCK_KEYS = Object.freeze(['field', 'blockType', 'description']);
 
@@ -283,8 +284,10 @@ function validatePageDoc(doc) {
         errors.push(`${at}.allowedBlocks: must list the types this built-in section can show`);
       }
     }
-    if (!Number.isInteger(section.maxBlocks) || section.maxBlocks < 1) {
-      errors.push(`${at}.maxBlocks: must be an integer >= 1`);
+    // The cap bounds how many blocks one page publish may take off the site
+    // with a switched-off section in one batch (store.cjs PAGE_DOCS_PER_CHUNK).
+    if (!Number.isInteger(section.maxBlocks) || section.maxBlocks < 1 || section.maxBlocks > MAX_SECTION_BLOCKS) {
+      errors.push(`${at}.maxBlocks: must be an integer from 1 to ${MAX_SECTION_BLOCKS}`);
     }
     if (typeof section.reorderable !== 'boolean') {
       errors.push(`${at}.reorderable: must be a boolean`);

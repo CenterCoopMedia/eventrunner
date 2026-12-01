@@ -304,18 +304,16 @@ function createCmsPublishHandler({
 
     const results = {};
     try {
-      // Pages go first. Their batches hold the blocks of the sections they
-      // switch off (store.cjs publishDocs), so a block published with them
+      // Pages go first. Each page commits with the holds of the sections it
+      // switches off (store.cjs publishDocs), so a block published with them
       // already sees those sections. The sync after them releases blocks
-      // whose section is on again.
+      // whose section is on again. All of these writes are bound to the
+      // section token (sectionVisibility.cjs).
       const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
       for (const [collection, docIds] of ordered) {
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
-      // A page publish that lands while blocks publish may switch their
-      // section off after they read it. Sync once more.
-      if (request.cmsContent) await syncSectionContent({ db });
     } catch (err) {
       log.error('cmsPublish failed part-way', err);
       try {

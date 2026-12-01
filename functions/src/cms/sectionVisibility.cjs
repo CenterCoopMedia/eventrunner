@@ -39,7 +39,38 @@ const { sectionStates } = require('shared/page');
 const PAGES = 'cmsPages';
 const CONTENT = 'cmsContent';
 const WRITES_PER_BATCH = 400;
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 5;
+
+/**
+ * THE ONE BINDING POINT. Every write that sets a live block's visibility
+ * from the page state (a content publish chunk, a page publish chunk, the
+ * release sync, an immediate block move) reads this document BEFORE it
+ * reads the live pages, and commits with a write to it conditioned on that
+ * read. Two such writes therefore cannot both commit on the same page
+ * state: the later one fails its condition, reads the pages again and
+ * recomputes. Nothing reads its contents.
+ */
+function sectionTokenRef(db) {
+  return db.collection('cmsMeta').doc('sections');
+}
+
+/** Create the token document once. Its contents do not matter. */
+async function ensureSectionToken(db) {
+  try {
+    await sectionTokenRef(db).create({ updatedAt: new Date(0) });
+  } catch (err) {
+    if (!(err?.code === 6 || /ALREADY[-_ ]?EXISTS/i.test(String(err?.message || '')))) throw err;
+  }
+}
+
+/** Add the conditioned token write to a batch built on `token` (a snapshot). */
+function bindToSectionToken(batch, token) {
+  batch.update(token.ref, { updatedAt: new Date() }, { lastUpdateTime: token.updateTime });
+}
+
+function isLostRace(err) {
+  return err?.code === 9 || err?.code === 5 || /FAILED_PRECONDITION|NOT_FOUND/i.test(String(err?.message || ''));
+}
 /** A live block's own visibility, whether or not its section holds it. */
 function ownVisible(doc) {
   return typeof doc?.blockVisible === 'boolean' ? doc.blockVisible : doc?.visible === true;
@@ -66,7 +97,10 @@ function holdsBlock(states, section, live = null) {
   return typeof live?.blockVisible === 'boolean' && !states.shown.has(section);
 }
 
-/** The live blocks in the `off` sections still shown, as hold changes. */
+/**
+ * The live blocks in the `off` sections still shown, as hold changes.
+ * Callers bind the writes to the section token (above).
+ */
 async function holdChanges(db, off) {
   const changes = [];
   const ids = [...off];
@@ -94,42 +128,39 @@ async function plannedChanges(db, { off, shown }) {
 
 /**
  * Hold or release live blocks to match the switched-off sections on the
- * live pages. Each update is conditional on the block not having changed
- * since it was read; a lost race re-reads and tries again.
- *
- * The page publish holds in its own batch (store.cjs publishDocs), so this
- * releases blocks after the pages commit, and catches a block that a
- * concurrent block publish wrote before it saw the page. A failure here
- * delays a release; it cannot leave an off section's blocks on the site
- * from a page publish.
- *
- * Known gap, deferred to issue #1497 under the coordinator's review ruling
- * of Dec. 1, 2026: a release is bound to its block, not to the page that
- * allowed it, so two overlapping publishes that switch the same section on
- * and then off can release a block after the second one holds the section.
- * The next publish holds it again.
+ * live pages. The page publish holds in its own batch (store.cjs
+ * publishDocs); this releases blocks after the pages commit. Each batch is
+ * bound to the section token, so it commits only on the page state it read;
+ * a lost race reads again. A failure here delays a release.
  *
  * @param {{ db: FirebaseFirestore.Firestore }} args
  * @returns {Promise<{ held: number, released: number }>}
  */
 async function syncSectionContent({ db }) {
-  for (let attempt = 1; ; attempt += 1) {
-    const changes = await plannedChanges(db, await liveSectionStates(db));
+  await ensureSectionToken(db);
+  let held = 0;
+  let released = 0;
+  for (let lost = 0; ;) {
+    const token = await sectionTokenRef(db).get();
+    const changes = (await plannedChanges(db, await liveSectionStates(db))).slice(0, WRITES_PER_BATCH - 1);
+    if (changes.length === 0) return { held, released };
+    const batch = db.batch();
+    for (const { doc, fields } of changes) batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
+    bindToSectionToken(batch, token);
     try {
-      for (let i = 0; i < changes.length; i += WRITES_PER_BATCH) {
-        const batch = db.batch();
-        for (const { doc, fields } of changes.slice(i, i + WRITES_PER_BATCH)) {
-          batch.update(doc.ref, fields, { lastUpdateTime: doc.updateTime });
-        }
-        await batch.commit();
-      }
-      const held = changes.filter(({ fields }) => fields.visible === false).length;
-      return { held, released: changes.length - held };
+      await batch.commit();
     } catch (err) {
-      const raced = err?.code === 9 || err?.code === 5 || /FAILED_PRECONDITION|NOT_FOUND/i.test(String(err?.message || ''));
-      if (!raced || attempt >= MAX_ATTEMPTS) throw err;
+      lost += 1;
+      if (!isLostRace(err) || lost >= MAX_ATTEMPTS) throw err;
+      continue;
     }
+    const heldNow = changes.filter(({ fields }) => fields.visible === false).length;
+    held += heldNow;
+    released += changes.length - heldNow;
   }
 }
 
-module.exports = { ownVisible, liveSectionStates, holdsBlock, holdChanges, syncSectionContent };
+module.exports = {
+  ownVisible, liveSectionStates, holdsBlock, holdChanges, syncSectionContent,
+  sectionTokenRef, ensureSectionToken, bindToSectionToken,
+};

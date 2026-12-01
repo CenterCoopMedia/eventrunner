@@ -26,7 +26,9 @@ const { draftCollectionFor } = require('./blockTypes.cjs');
 const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
-const { ownVisible, liveSectionStates, holdsBlock, holdChanges } = require('./sectionVisibility.cjs');
+const {
+  ownVisible, liveSectionStates, holdsBlock, holdChanges, sectionTokenRef, ensureSectionToken, bindToSectionToken,
+} = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -41,14 +43,16 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_WRITES_PER_BATCH = 400;
 const WRITES_PER_DOC = 3; // live set + draft update + version-history append
-// The queue progress row and pending-count row may both ride in the batch.
-const FIXED_WRITES_PER_CHUNK = 2;
+// The queue progress row, the pending-count row and, for pages and content
+// blocks, the section token write (sectionVisibility.cjs) may ride in the batch.
+const FIXED_WRITES_PER_CHUNK = 3;
 const DOCS_PER_CHUNK = Math.floor((MAX_WRITES_PER_BATCH - FIXED_WRITES_PER_CHUNK) / WRITES_PER_DOC);
-// Firestore's own cap. A page chunk commits the holds of the sections it
-// switches off with its pages (sectionVisibility.cjs), so pages go in small
-// chunks that leave most of the batch for those holds.
+// Firestore's own cap. A page commits with the holds of the sections it
+// switches off (sectionVisibility.cjs), so pages publish one at a time and
+// the rest of the batch is room for those holds: 494 blocks, more than
+// a page's sections can hold at the maxBlocks cap (pages.cjs) in practice.
 const FIRESTORE_WRITES_PER_BATCH = 500;
-const PAGE_DOCS_PER_CHUNK = 10;
+const PAGE_DOCS_PER_CHUNK = 1;
 
 /** Documents per publish chunk for a collection. */
 function docsPerChunk(collection) {
@@ -405,7 +409,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
-  const sectionStates = collection === 'cmsContent' ? await liveSectionStates(db) : null;
+  // Pages and content blocks set live block visibility from the page state,
+  // so each chunk is bound to the section token (sectionVisibility.cjs).
+  const sectionBound = collection === 'cmsContent' || collection === 'cmsPages';
+  if (sectionBound) await ensureSectionToken(db);
 
   const queueSnap = queueRef ? await queueRef.get() : null;
   const progress = queueSnap?.data()?.progress?.[collection];
@@ -422,6 +429,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
     const prevTimes = new Map();
 
     for (let attempt = 1; ; attempt += 1) {
+      // The token first, then the pages: the batch commits only if no other
+      // block-visibility write committed in between.
+      const token = sectionBound ? await sectionTokenRef(db).get() : null;
+      const sectionStates = collection === 'cmsContent' ? await liveSectionStates(db) : null;
       const draftRefs = chunkIds.map((id) => db.collection(draftCol).doc(id));
       const liveRefs = chunkIds.map((id) => db.collection(collection).doc(id));
       const draftSnaps = await db.getAll(...draftRefs);
@@ -491,7 +502,10 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       // match exactly the drafts the batch's preconditions bind.
       if (collection === 'cmsPages' && keptIds.length > 0) {
         const upcoming = new Map(keptIds.map((id) => [id, draftSnaps[chunkIds.indexOf(id)].data()]));
-        const holds = await holdChanges(db, (await liveSectionStates(db, upcoming)).off);
+        const ownSections = new Set([...upcoming.values()].flatMap((page) => (
+          Array.isArray(page?.sections) ? page.sections.map((section) => section?.id) : [])));
+        const { off } = await liveSectionStates(db, upcoming);
+        const holds = await holdChanges(db, new Set([...off].filter((id) => ownSections.has(id))));
         if (keptIds.length * WRITES_PER_DOC + FIXED_WRITES_PER_CHUNK + holds.length > FIRESTORE_WRITES_PER_BATCH) {
           throw new Error('Too many blocks to take off the site in one publish.');
         }
@@ -543,6 +557,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       }
 
       try {
+        if (token && chunkPublished.length > 0) bindToSectionToken(batch, token);
         if (chunkPublished.length > 0 || queueRef) await batch.commit();
         published.push(...chunkPublished);
         skipped.push(...attemptSkipped);
