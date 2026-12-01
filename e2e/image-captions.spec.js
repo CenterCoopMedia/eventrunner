@@ -219,14 +219,12 @@ test('library text follows an open non-home image and fits inside its overlay', 
   // The live block and the caption chunk replace the first image element after
   // the page loads, so measurePhoto scrolls to and reads whichever element is
   // current until it has loaded. Holding the first element failed when it was
-  // detached during a scroll (#1486).
-  const loadedImage = measurePhoto(image);
-  if (process.env.CAPTION_EVIDENCE_DIR) {
-    await loadedImage;
-    await capture(page, 'public-before', image);
-  }
-  await Promise.all([loadedImage, saveLibraryText()]);
+  // detached during a scroll (#1486). The image is open before the library
+  // text changes, so the caption must follow a later edit.
+  await measurePhoto(image);
   await expect(image).toHaveAttribute('src', /127\.0\.0\.1:9199\/v0\/b\/[^/]+\/o\/cms-images%2F/);
+  if (process.env.CAPTION_EVIDENCE_DIR) await capture(page, 'public-before', image);
+  await saveLibraryText();
   const figure = page.getByRole('figure').filter({ has: image });
   await expect(figure.locator('figcaption')).toHaveText(`${caption}Credit: ${credit}`);
   const overlay = figure.getByText(caption, { exact: true });
