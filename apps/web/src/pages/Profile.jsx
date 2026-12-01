@@ -392,7 +392,9 @@ export default function Profile() {
         return;
       }
       if (confirmed === 'unknown') {
-        // The stored profile may name the new photo, so it stays.
+        // The stored profile may name the new photo, so it stays, and no
+        // later photo change may delete it.
+        photoRef.current?.protect();
         showToast(UNCONFIRMED_PROFILE_TOAST, { tone: 'error' });
         return;
       }

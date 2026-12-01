@@ -37,6 +37,11 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   const pendingFileRef = useRef(null);
   const stagedPathRef = useRef(null);
   const stagedExpiryRef = useRef(null);
+  // True when a save whose answer was lost may have stored the staged path
+  // (#1525). The object is then never deleted from here: the stored profile
+  // may name it. A later save that confirms another path leaves it orphaned,
+  // which is safer than a broken profile image.
+  const stagedProtectedRef = useRef(false);
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -62,6 +67,13 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   function rememberStaged(path, expiresAtMs = null) {
     stagedPathRef.current = path;
     stagedExpiryRef.current = Number.isFinite(expiresAtMs) ? expiresAtMs : null;
+    stagedProtectedRef.current = false;
+  }
+
+  /** Delete the staged object, unless a stored profile may name it. */
+  async function deleteStaged(staged) {
+    if (!stagedProtectedRef.current) await deleteOwnPhoto(staged);
+    rememberStaged(null);
   }
 
   const dropLocal = useCallback(() => {
@@ -79,12 +91,11 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     const staged = stagedPathRef.current;
     if (staged) {
       try {
-        await deleteOwnPhoto(staged);
+        await deleteStaged(staged);
       } catch {
         setError('Your new photo is still public. Try again.');
         return;
       }
-      rememberStaged(null);
     }
     setError(null);
     setCropFile(null);
@@ -99,12 +110,11 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     const staged = stagedPathRef.current;
     if (staged) {
       try {
-        await deleteOwnPhoto(staged);
+        await deleteStaged(staged);
       } catch {
         setError('Your new photo is still public. Try again.');
         return;
       }
-      rememberStaged(null);
     }
     dropLocal();
     onChange(nextPath);
@@ -126,10 +136,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       onPendingChange?.(true);
       setError(null);
       try {
-        if (staged) {
-          await deleteOwnPhoto(staged);
-          rememberStaged(null);
-        }
+        if (staged) await deleteStaged(staged);
         const { path, expiresAtMs } = await uploadProfilePhoto({ uid, file });
         rememberStaged(path, expiresAtMs);
         onChange(path);
@@ -149,8 +156,10 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     async discard() {
       const staged = stagedPathRef.current;
       if (!staged) return;
-      await deleteOwnPhoto(staged);
-      rememberStaged(null);
+      await deleteStaged(staged);
+    },
+    protect() {
+      if (stagedPathRef.current) stagedProtectedRef.current = true;
     },
   }), [dropLocal, onChange, onPendingChange, uid]);
 

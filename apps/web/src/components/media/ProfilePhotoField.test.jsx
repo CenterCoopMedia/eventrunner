@@ -3,7 +3,7 @@
 // rollback deletes the staged object. The client rejects invalid files early.
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { chooseAndApplyCrop, installPhotoCropStubs, uninstallPhotoCropStubs } from '../../test/photoCropStubs.js';
 import { BRAND_UTILITY_PREFIX } from '../../test/retiredUtilityNames.js';
 import { auth } from '../../firebase.js';
@@ -263,6 +263,23 @@ describe('ProfilePhotoField', () => {
     const again = await ref.current.commit();
     expect(again).not.toBe(staged);
     expect(uploadRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('never deletes a staged photo that an unconfirmed save may have stored', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    await ref.current.commit();
+    ref.current.protect();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+
+    await chooseAndApplyCrop(new File(['y'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    await ref.current.commit();
+    ref.current.protect();
+    await ref.current.discard();
+    expect(deleteObject).not.toHaveBeenCalled();
   });
 
   it('cleans an expired staged photo before uploading again and retains it when cleanup fails', async () => {
