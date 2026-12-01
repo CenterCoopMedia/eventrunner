@@ -255,7 +255,7 @@ test('staff can reword a standard question without changing its id, staff name o
   assert.equal(organization.id, 'organization');
   assert.equal(organization.name, 'Organization');
   assert.equal(organization.label, 'Organization or school');
-  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', kind: 'short_text', choices: [] }]);
+  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [] }]);
   // Wording kept on a question that is off returns with it.
   assert.equal(readRegistrationForm(result.form).standard.jobTitle.label, 'Role');
 

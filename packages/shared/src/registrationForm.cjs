@@ -435,12 +435,14 @@ function afterOther(part) {
 
 /**
  * The questions an answer record keeps, as the attendee saw them: enough to
- * read each answer later, whatever the form becomes.
+ * read each answer later, whatever the form becomes. `label` and `help` are
+ * the wording the attendee answered (staff may reword a standard question,
+ * such as photo consent); `name` stays the staff name exports use.
  */
 function answeredQuestions(form, answers) {
   return activeQuestions(form)
     .filter((question) => Object.prototype.hasOwnProperty.call(answers || {}, question.id))
-    .map(({ id, name, kind, choices }) => ({ id, name, kind, choices: [...choices] }));
+    .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices] }));
 }
 
 /**

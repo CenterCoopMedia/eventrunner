@@ -59,12 +59,16 @@ function AnswerList({ form, record }) {
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return (
     <dl className="space-y-xs">
-      {activeQuestions(form).map((question) => (
-        <div key={question.id}>
-          <dt className="font-data text-caption font-semibold text-text-secondary">{question.label}</dt>
-          <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], answered.find((entry) => entry.id === question.id)) || 'Not answered'}</dd>
-        </div>
-      ))}
+      {activeQuestions(form).map((question) => {
+        const asked = answered.find((entry) => entry.id === question.id);
+        return (
+          <div key={question.id}>
+            {/* The wording the attendee answered, if staff have reworded it since. */}
+            <dt className="font-data text-caption font-semibold text-text-secondary">{asked?.label || question.label}</dt>
+            <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }

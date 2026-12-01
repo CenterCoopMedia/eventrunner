@@ -77,7 +77,11 @@ export function AttendeeAnswers({ form, records }) {
               const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry.id === question.id) : null;
               return (
                 <div key={question.id} className="contents">
-                  <dt className="text-admin-sm font-semibold text-admin-ink">{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</dt>
+                  <dt className="text-admin-sm font-semibold text-admin-ink">
+                    {answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}
+                    {/* Staff reworded the question after this answer: show what the attendee agreed to. */}
+                    {answered?.label && answered.label !== question.label ? <span className="block font-normal text-admin-ink-secondary">Asked as “{answered.label}”</span> : null}
+                  </dt>
                   <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>
                 </div>
               );
