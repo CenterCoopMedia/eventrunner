@@ -198,6 +198,24 @@ test('an answer the attendee did not change keeps the wording it was given under
   assert.equal(questions.get('q_shirt').help, 'Unisex sizes.');
 });
 
+test('a consent answer given again on new wording records that wording; a bad list is refused (issue 1520)', async () => {
+  const db = world();
+  await save(db, 'ada', { ticketId: 't-1', formRevision: 4, answers: ANSWERS });
+  await db.collection('config').doc('registration_form').set({
+    ...FORM, revision: 5,
+    standard: { ...FORM.standard, directoryListing: { ...FORM.standard.directoryListing, label: 'List me in the new attendee guide' } },
+  });
+  for (const reanswered of ['directoryListing', ['x'.repeat(101)], Array.from({ length: 21 }, (_, i) => `q${i}`)]) {
+    assert.equal((await save(db, 'ada', { ticketId: 't-1', formRevision: 5, answers: ANSWERS, reanswered })).statusCode, 400);
+  }
+  const before = db.read('ticket_answers', 't-1').questions.find((question) => question.id === 'directoryListing').label;
+  const res = await save(db, 'ada', { ticketId: 't-1', formRevision: 5, answers: ANSWERS, reanswered: ['directoryListing'] });
+  assert.equal(res.statusCode, 200);
+  const after = db.read('ticket_answers', 't-1').questions.find((question) => question.id === 'directoryListing');
+  assert.notEqual(before, 'List me in the new attendee guide');
+  assert.equal(after.label, 'List me in the new attendee guide');
+});
+
 test('a refund or cancellation marks the answers, and a ticket made valid again unmarks them', async () => {
   const db = world({ 'ticket_answers/t-1': { ticketId: 't-1', uid: 'ada', answers: {}, ticketStatus: 'valid' } });
   await db.collection('tickets').doc('t-1').update({ status: 'refunded' });

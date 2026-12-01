@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm, rewordedConsent } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -37,6 +37,12 @@ const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';
 const DRAFT_FLOW = 'registration';
 const isAnswers = (_id, value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+// Inside a draft, the reworded consent questions the attendee answered again,
+// each with the wording they saw. A dot never appears in a question id.
+const REANSWERED = '.reanswered';
+const wordingOf = (question) => JSON.stringify([question.label, question.help || '']);
+const CONSENT_KINDS = ['yes_no', 'directory'];
+const STALE_CHOICE = 'The organizers changed this question. Choose your answer again.';
 const FORM_CHANGED_NOTE = 'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.';
 
 /** Only the answers the form still asks, so a removed question is never sent. */
@@ -205,7 +211,38 @@ export default function CompleteRegistration() {
     );
   }
 
-  const valuesFor = (target) => values[target.id] ?? saved[target.id]?.answers ?? {};
+  // A consent question reworded since it was answered starts unselected, so
+  // agreeing to the new words is a choice (#1520). A choice counts only while
+  // the draft records it against the wording now shown. Left unselected, the
+  // earlier answer is saved under its earlier words.
+  const rewordedFor = (target) => rewordedConsent(form, saved[target.id]);
+  const questionById = (id) => activeQuestions(form).find((question) => question.id === id);
+  const chosenFor = (target, draft) => rewordedFor(target)
+    .filter((id) => draft?.[REANSWERED]?.[id] === wordingOf(questionById(id)));
+  // A choice recorded against other wording shows unselected until chosen
+  // again (`staleFor`).
+  const valuesFor = (target) => {
+    const draft = values[target.id] ?? saved[target.id]?.answers ?? {};
+    const reworded = rewordedFor(target);
+    const marks = draft[REANSWERED] ?? {};
+    const shown = { ...draft };
+    for (const id of new Set([...reworded, ...Object.keys(marks)])) {
+      const question = questionById(id);
+      if (question && marks[id] === wordingOf(question)) continue;
+      delete shown[id];
+    }
+    return shown;
+  };
+  // Consent choices made under wording the page no longer shows, as after a
+  // form-changed reload. Each must be chosen again; the page never moves an
+  // unsaved choice to new words or swaps it for the saved answer.
+  const staleFor = (target) => {
+    const marks = values[target.id]?.[REANSWERED] ?? {};
+    return Object.keys(marks).filter((id) => {
+      const question = questionById(id);
+      return question && marks[id] !== wordingOf(question);
+    });
+  };
   const allSaved = targets.every((target) => saved[target.id]);
 
   if (closed) {
@@ -237,7 +274,22 @@ export default function CompleteRegistration() {
   const review = step.slug === 'review';
 
   const setAnswer = (target, id, value) => {
-    setValues((previous) => ({ ...previous, [target.id]: { ...(previous[target.id] ?? saved[target.id]?.answers ?? {}), [id]: value } }));
+    setValues((previous) => {
+      const kept = saved[target.id]?.answers ?? {};
+      const next = { ...(previous[target.id] ?? kept), [id]: value };
+      const marks = { ...next[REANSWERED] };
+      delete marks[id];
+      const question = questionById(id);
+      if (question && CONSENT_KINDS.includes(question.kind)) {
+        // Each consent choice records the words it was made under. Clearing
+        // it keeps the earlier answer under its earlier words.
+        if (value !== null && value !== undefined) marks[id] = wordingOf(question);
+        else if (Object.hasOwn(kept, id)) next[id] = kept[id];
+        else delete next[id];
+      }
+      next[REANSWERED] = marks;
+      return { ...previous, [target.id]: next };
+    });
     setErrors((previous) => {
       if (!previous[target.id]?.[id]) return previous;
       const { [id]: _cleared, ...rest } = previous[target.id];
@@ -269,7 +321,7 @@ export default function CompleteRegistration() {
       const { answers, formRevision, answerRevision } = result;
       // Keep the questions as answered even if the live form has changed,
       // and an unchanged answer's earlier question, as the server does.
-      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers);
+      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers, request.reanswered);
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
@@ -304,15 +356,35 @@ export default function CompleteRegistration() {
     if (saveRef.current || saveUnconfirmed || review) return;
     const { target } = step;
     setFailure('');
-    const checked = checkAnswers(pick(valuesFor(target), form), form);
-    if (!checked.ok) { showErrors(target, checked.errors); return; }
     const record = saved[target.id];
+    const draft = valuesFor(target);
+    const stale = staleFor(target);
+    if (stale.length) {
+      // Stop once and drop the stale choices, so the page shows what a save
+      // would keep: the saved answer, or no answer.
+      setValues((previous) => {
+        const next = { ...previous[target.id] };
+        const marks = { ...next[REANSWERED] };
+        for (const id of stale) {
+          delete marks[id];
+          if (Object.hasOwn(record?.answers ?? {}, id)) next[id] = record.answers[id];
+          else delete next[id];
+        }
+        return { ...previous, [target.id]: { ...next, [REANSWERED]: marks } };
+      });
+      showErrors(target, Object.fromEntries(stale.map((id) => [id, STALE_CHOICE])));
+      return;
+    }
+    const reanswered = chosenFor(target, values[target.id]);
+    for (const id of rewordedFor(target)) if (!reanswered.includes(id)) draft[id] = record.answers[id];
+    const checked = checkAnswers(pick(draft, form), form);
+    if (!checked.ok) { showErrors(target, checked.errors); return; }
     sendSave({
       target, submittedForm: form, submittedStep: stepSlug, next: hrefFor(steps[current + 1]),
       request: {
         user, ticketId: target.ticketId, account: target.account, answers: checked.answers, language,
         formRevision: readRegistrationForm(form).revision, requestId: crypto.randomUUID(),
-        expectedAnswerRevision: record ? (record.answerRevision ?? 0) : null,
+        expectedAnswerRevision: record ? (record.answerRevision ?? 0) : null, reanswered,
       },
     });
   }
@@ -360,6 +432,7 @@ export default function CompleteRegistration() {
                   form={form}
                   values={valuesFor(step.target)}
                   errors={errors[step.target.id]}
+                  reworded={rewordedFor(step.target)}
                   onChange={(id, value) => setAnswer(step.target, id, value)}
                 />
               </fieldset>

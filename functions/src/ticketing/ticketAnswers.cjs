@@ -38,6 +38,8 @@ const ANSWERS = 'ticket_answers';
 const HOLDS = 'ticket_answer_holds';
 const CLOSED_PHASES = Object.freeze(['registration_closed', 'in_progress', 'ended', 'archived']);
 const MAX_BODY_BYTES = 32 * 1024;
+// A form asks at most 10 custom questions plus the standard ones, so a longer list is malformed.
+const MAX_REANSWERED = 20;
 const CLOSED_MESSAGE = 'Registration has closed, so these answers can no longer be changed. Contact the organizers.';
 
 function refuse(status, code, message) {
@@ -101,7 +103,7 @@ function accountTarget(caller) {
 }
 
 /** Check the answers against the current form and store them for `target`. One body for both kinds of record. */
-function saveAnswers({ db, config, caller, at, target, answers, formRevision, language, closed, request, expectedAnswerRevision }) {
+function saveAnswers({ db, config, caller, at, target, answers, formRevision, language, closed, request, expectedAnswerRevision, reanswered = [] }) {
   const answersRef = db.collection(ANSWERS).doc(target.recordId);
   const formRef = db.collection('config').doc('registration_form');
   return db.runTransaction(async (tx) => {
@@ -134,7 +136,7 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
       // form never misreads these answers. An answer the attendee did not
       // change keeps the question it was given under, even if staff have
       // reworded that question since.
-      questions: keepAnsweredQuestions(answeredQuestions(form, checked.answers), previous, checked.answers),
+      questions: keepAnsweredQuestions(answeredQuestions(form, checked.answers), previous, checked.answers, reanswered),
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });
@@ -153,11 +155,15 @@ function createSaveTicketAnswersHandler({ db, auth, getConfig, providerName = nu
   return async function saveTicketAnswers(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     if (Buffer.byteLength(JSON.stringify(req.body ?? {})) > MAX_BODY_BYTES) return sendError(res, 413, 'payload-too-large', 'The answers are too long.');
-    const { ticketId, answers, formRevision, account, lang, requestId, expectedAnswerRevision } = req.body || {};
+    const { ticketId, answers, formRevision, account, lang, requestId, expectedAnswerRevision, reanswered = [] } = req.body || {};
     const forAccount = account === true;
     if (forAccount && ticketId !== undefined) return badRequest(res, 'Send either ticketId or account, not both.');
     if (!forAccount && !isValidDocId(ticketId)) return badRequest(res, 'ticketId: required');
     if (!Number.isSafeInteger(formRevision) || formRevision < 0) return badRequest(res, 'formRevision: the form revision you answered is required.');
+    // Consent questions the attendee answered again on their new wording (#1520).
+    if (!Array.isArray(reanswered) || reanswered.length > MAX_REANSWERED || reanswered.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id))) {
+      return badRequest(res, 'reanswered: list the question ids you answered again.');
+    }
     const keyed = requestId !== undefined || expectedAnswerRevision !== undefined;
     if (keyed && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(requestId)
       || (expectedAnswerRevision !== null && (!Number.isSafeInteger(expectedAnswerRevision) || expectedAnswerRevision < 0)))) {
@@ -180,11 +186,11 @@ function createSaveTicketAnswersHandler({ db, auth, getConfig, providerName = nu
     const target = forAccount ? accountTarget(caller) : ticketTarget(db, caller, ticketId);
     const request = keyed ? {
       id: requestId,
-      hash: createHash('sha256').update(JSON.stringify([caller.uid, expectedAnswerRevision, formRevision, answers, lang])).digest('hex'),
+      hash: createHash('sha256').update(JSON.stringify([caller.uid, expectedAnswerRevision, formRevision, answers, lang, ...(reanswered.length ? [reanswered] : [])])).digest('hex'),
     } : null;
     let saved;
     try {
-      saved = await saveAnswers({ db, config, caller, at, target, answers, formRevision, language: lang, closed, request, expectedAnswerRevision });
+      saved = await saveAnswers({ db, config, caller, at, target, answers, formRevision, language: lang, closed, request, expectedAnswerRevision, reanswered });
     } catch (err) {
       if (err?.conflict) return sendError(res, err.conflict.status, err.conflict.code, err.conflict.message);
       log.error('saveTicketAnswers failed', err);

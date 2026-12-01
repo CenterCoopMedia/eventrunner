@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts, questionOrder,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts, questionOrder, rewordedConsent,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -353,4 +353,21 @@ test('one order mixes standard and custom questions, and the default order store
   // A stored order naming a removed question still reads; a new question follows the rest.
   const read = readRegistrationForm({ standard, custom: [conduct], order: ['q_gone', 'jobTitle', 7] });
   assert.deepEqual(activeQuestions(read).map((question) => question.id), ['jobTitle', 'organization', 'q_conduct']);
+});
+
+test('a reworded consent question is asked again, and a new answer to it records the new words (issue 1520)', () => {
+  const before = validateRegistrationForm({ standard: { photoConsent: { enabled: true }, organization: { enabled: true } } }).form;
+  const after = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' }, organization: { enabled: true, label: 'Organization or school' } } }).form;
+  const answers = { photoConsent: true, organization: 'Example News' };
+  const record = { answers, questions: answeredQuestions(before, answers) };
+  // Only the consent question is asked again; a reworded text question is not.
+  assert.deepEqual(rewordedConsent(after, record), ['photoConsent']);
+  assert.deepEqual(rewordedConsent(before, record), []);
+  assert.deepEqual(rewordedConsent(after, { answers }), [], 'a record without snapshots has nothing to compare');
+  const current = answeredQuestions(after, answers);
+  const kept = keepAnsweredQuestions(current, record, answers);
+  assert.equal(kept.find((q) => q.id === 'photoConsent').label, record.questions.find((q) => q.id === 'photoConsent').label);
+  const again = keepAnsweredQuestions(current, record, answers, ['photoConsent']);
+  assert.equal(again.find((q) => q.id === 'photoConsent').label, 'May we film you?');
+  assert.equal(again.find((q) => q.id === 'organization'), record.questions.find((q) => q.id === 'organization'));
 });

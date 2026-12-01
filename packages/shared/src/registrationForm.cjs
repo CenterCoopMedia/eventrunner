@@ -540,18 +540,43 @@ function canonicalAnswer(value) {
  * The snapshots to store with a save: `current` (from answeredQuestions),
  * except that an answer the attendee did not change keeps the question it
  * was given under in `previous` (the stored record), even if staff have
- * reworded or reordered that question since.
+ * reworded or reordered that question since. An id in `reanswered` was
+ * answered again on its current wording (#1520), so it takes `current`.
  */
-function keepAnsweredQuestions(current, previous, answers) {
+function keepAnsweredQuestions(current, previous, answers, reanswered = []) {
   const before = new Map((Array.isArray(previous?.questions) ? previous.questions : []).map((question) => [question?.id, question]));
   const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
+  const again = new Set(Array.isArray(reanswered) ? reanswered : []);
   return current.map((question) => {
     const earlier = before.get(question.id);
-    const unchanged = earlier && earlier.kind === question.kind
+    const unchanged = earlier && earlier.kind === question.kind && !again.has(question.id)
       && Object.prototype.hasOwnProperty.call(earlierAnswers, question.id)
       && canonicalAnswer(earlierAnswers[question.id]) === canonicalAnswer(answers?.[question.id]);
     return unchanged ? earlier : question;
   });
+}
+
+// Questions whose answer is a consent: photo consent, directory listing and
+// custom yes or no questions.
+const CONSENT_KINDS = Object.freeze(['yes_no', 'directory']);
+
+/**
+ * The consent questions in `record` (a stored answer record) whose wording
+ * staff have changed since the attendee answered (#1520). The edit form asks
+ * these again, so agreeing to the new words is a choice the attendee makes.
+ */
+function rewordedConsent(form, record) {
+  const answers = isPlainObject(record?.answers) ? record.answers : {};
+  const asked = new Map((Array.isArray(record?.questions) ? record.questions : []).map((question) => [question?.id, question]));
+  return activeQuestions(form)
+    .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id) && asked.has(question.id))
+    .filter((question) => {
+      const wording = askedWording(question, asked.get(question.id));
+      // helpRecorded is false only for a snapshot with no help field; every
+      // custom snapshot has one since #589, so no stored answer reaches it.
+      return wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
+    })
+    .map((question) => question.id);
 }
 
 /**
@@ -611,6 +636,7 @@ module.exports = {
   answerText,
   answeredQuestions,
   keepAnsweredQuestions,
+  rewordedConsent,
   askedWording,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,

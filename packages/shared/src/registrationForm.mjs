@@ -5,6 +5,7 @@ export const {
   answerText,
   answeredQuestions,
   keepAnsweredQuestions,
+  rewordedConsent,
   askedWording,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,
