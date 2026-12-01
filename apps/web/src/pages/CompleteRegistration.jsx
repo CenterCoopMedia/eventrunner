@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, answeredQuestions, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -59,12 +59,21 @@ function AnswerList({ form, record }) {
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return (
     <dl className="space-y-xs">
-      {activeQuestions(form).map((question) => (
-        <div key={question.id}>
-          <dt className="font-data text-caption font-semibold text-text-secondary">{question.label}</dt>
-          <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], answered.find((entry) => entry.id === question.id)) || 'Not answered'}</dd>
-        </div>
-      ))}
+      {activeQuestions(form).map((question) => {
+        const asked = answered.find((entry) => entry.id === question.id);
+        const wording = askedWording(question, asked);
+        return (
+          <div key={question.id}>
+            {/* The wording the attendee answered, if staff have reworded it since. */}
+            <dt className="font-data text-caption font-semibold text-text-secondary">
+              {wording.label}
+              {wording.help ? <span className="block font-normal">{wording.help}</span> : null}
+              {wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
+            </dt>
+            <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
@@ -257,8 +266,10 @@ export default function CompleteRegistration() {
         return;
       }
       const { answers, formRevision, answerRevision } = result;
-      // Keep the questions as answered even if the live form has changed.
-      data.setSaved(target.id, { answers, formRevision, answerRevision, questions: answeredQuestions(submittedForm, answers) });
+      // Keep the questions as answered even if the live form has changed,
+      // and an unchanged answer's earlier question, as the server does.
+      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers);
+      data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
       setErrors((previous) => ({ ...previous, [target.id]: {} }));

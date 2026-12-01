@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -156,6 +156,8 @@ test('an answer reads as plain text for staff and the export', () => {
 
 test('the counts summary tallies diet, access and photo answers for planning', () => {
   const form = validateRegistrationForm({ standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } } }).form;
+  const { askedWording } = require('./registrationForm.cjs');
+  const photo = activeQuestions(form).find((question) => question.id === 'photoConsent');
   const summary = summarizeAnswers([
     { answers: { dietary: { choices: ['Vegan'], other: null }, accessNeeds: 'Step-free stage.', photoConsent: true } },
     { answers: { dietary: { choices: ['Vegan', 'Other'], other: 'Low sodium' }, photoConsent: false } },
@@ -165,9 +167,28 @@ test('the counts summary tallies diet, access and photo answers for planning', (
     total: 3,
     dietary: { answered: 2, choices: { Vegan: 2, Other: 1 }, other: ['Low sodium'] },
     accessNeeds: { answered: 1 },
-    photoConsent: { yes: 1, no: 1 },
+    photoConsent: { yes: 1, no: 1, byWording: [{ ...askedWording(photo, null), yes: 1, no: 1 }] },
   });
   assert.deepEqual(summarizeAnswers([], emptyForm()), { total: 0 });
+});
+
+test('photo consent answered under different wording is counted apart', () => {
+  const form = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } } }).form;
+  const old = { id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' };
+  const summary = summarizeAnswers([
+    { answers: { photoConsent: true }, questions: [old] },
+    { answers: { photoConsent: false }, questions: [old] },
+    { answers: { photoConsent: true }, questions: [{ ...old, label: 'May we film you?', help: 'For the livestream.' }] },
+    { answers: { photoConsent: true } },
+  ], form);
+  assert.deepEqual(summary.photoConsent, {
+    yes: 3,
+    no: 1,
+    byWording: [
+      { label: 'May we photograph you?', help: 'For our website.', helpRecorded: true, yes: 1, no: 1 },
+      { label: 'May we film you?', help: 'For the livestream.', helpRecorded: true, yes: 2, no: 0 },
+    ],
+  });
 });
 
 test('the summary counts only answers on tickets that are still valid, and reads each answer with the question it answered', () => {
@@ -242,4 +263,55 @@ test('the directory answer offers each profile visibility once, in the same orde
   const { DIRECTORY_CHOICES } = require('./registrationForm.cjs');
   const { PROFILE_VISIBILITIES } = require('./profile.cjs');
   assert.deepEqual(DIRECTORY_CHOICES.map((choice) => choice.id), PROFILE_VISIBILITIES);
+});
+
+test('staff can reword a standard question without changing its id, staff name or export column', () => {
+  const result = validateRegistrationForm({
+    standard: { organization: { enabled: true, required: true, label: '  Organization or school ', help: '' }, jobTitle: { enabled: false, label: 'Role' } },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.form.standard.organization, { enabled: true, required: true, label: 'Organization or school' });
+  assert.deepEqual(result.form.standard.jobTitle, { enabled: false, required: false, label: 'Role' });
+  const [organization] = activeQuestions(result.form);
+  assert.equal(organization.id, 'organization');
+  assert.equal(organization.name, 'Organization');
+  assert.equal(organization.label, 'Organization or school');
+  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [] }]);
+  // Wording kept on a question that is off returns with it.
+  assert.equal(readRegistrationForm(result.form).standard.jobTitle.label, 'Role');
+
+  const bad = validateRegistrationForm({ standard: { organization: { enabled: true, label: 5, help: 'x'.repeat(301), colour: 'red' } } });
+  assert.equal(bad.ok, false);
+  // A consent question can be reworded too; each answer keeps the words it was given under.
+  assert.equal(validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?' } } }).ok, true);
+  for (const field of ['standard.organization.label:', 'standard.organization.help:', 'standard.organization.colour:']) {
+    assert.ok(bad.errors.some((error) => error.startsWith(field)), field);
+  }
+});
+
+test('a save keeps the earlier question for an answer the attendee did not change, selections in any order', () => {
+  const earlier = [
+    { id: 'q_topics', name: 'Topics', label: 'Topics', help: 'Pick any.', kind: 'many_choices', choices: ['AI', 'Maps'] },
+    { id: 'organization', name: 'Organization', label: 'Organization', help: '', kind: 'short_text', choices: [] },
+  ];
+  const current = [
+    { id: 'q_topics', name: 'Subjects', label: 'Subjects', help: 'Pick up to two.', kind: 'many_choices', choices: ['Maps', 'AI'] },
+    { id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [] },
+  ];
+  const previous = { answers: { q_topics: ['AI', 'Maps'], organization: 'Example News' }, questions: earlier };
+  const kept = keepAnsweredQuestions(current, previous, { q_topics: ['Maps', 'AI'], organization: 'Example Times' });
+  assert.equal(kept[0], earlier[0]);
+  assert.equal(kept[1], current[1]);
+  assert.deepEqual(keepAnsweredQuestions(current, null, previous.answers), current);
+});
+
+test('an old snapshot without saved wording reads with the words it had, and says when help was not recorded', () => {
+  const photo = activeQuestions({ standard: { photoConsent: { enabled: true } } })[0];
+  assert.deepEqual(askedWording(photo, { id: 'photoConsent', name: 'Photo consent', kind: 'yes_no', choices: [] }),
+    { label: 'May the organizers photograph you and use the photos?', help: '', helpRecorded: true });
+  const custom = { id: 'q_rules', label: 'I accept the new rules', help: 'Version 2.', standard: false };
+  assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', kind: 'yes_no', choices: [] }),
+    { label: 'I accept the rules', help: '', helpRecorded: false });
+  assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', label: 'I accept the rules', help: '', kind: 'yes_no', choices: [] }),
+    { label: 'I accept the rules', help: '', helpRecorded: true });
 });

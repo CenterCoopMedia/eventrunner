@@ -6,7 +6,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 //
 // Access needs are counted in the summary, never quoted there: staff read
 // them one by one on each attendee's record.
-import { activeQuestions, answerText, summarizeAnswers } from 'shared/registrationForm';
+import { activeQuestions, answerText, askedWording, summarizeAnswers } from 'shared/registrationForm';
 import { Panel, fieldHintClass } from './formControls.jsx';
 import { ticketStatusLabel } from '../../lib/ticketingDetails.js';
 
@@ -16,6 +16,11 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function RegistrationSummary({ form, records }) {
   const summary = summarizeAnswers(records, form);
   const hasCounts = summary.dietary || summary.accessNeeds || summary.photoConsent;
+  // Name the terms whenever any consent was given under words other than the current ones.
+  const photo = activeQuestions(form).find((question) => question.id === 'photoConsent');
+  const photoTermsDiffer = Boolean(summary.photoConsent?.byWording.some((group) => (
+    !group.helpRecorded || group.label !== photo?.label || group.help !== (photo?.help || '')
+  )));
   return (
     <Panel help="Review totals for attendees’ diet, access and photo consent answers. Diet and access details are private to staff."
       title="Registration answers"
@@ -47,7 +52,17 @@ export function RegistrationSummary({ form, records }) {
           {summary.photoConsent ? (
             <div>
               <dt className="font-semibold text-admin-ink">Photo consent</dt>
-              <dd className="text-admin-sm text-admin-ink-secondary">Yes: {summary.photoConsent.yes}. No: {summary.photoConsent.no}.</dd>
+              <dd className="text-admin-sm text-admin-ink-secondary">
+                {photoTermsDiffer ? (
+                  <ul aria-label="Photo consent by wording">
+                    {summary.photoConsent.byWording.map((group) => (
+                      <li key={JSON.stringify([group.label, group.help, group.helpRecorded])}>
+                        Asked as “{group.label}”{group.help ? `, help “${group.help}”` : ''}{group.helpRecorded ? '' : ', help not recorded'}: yes {group.yes}, no {group.no}.
+                      </li>
+                    ))}
+                  </ul>
+                ) : `Yes: ${summary.photoConsent.yes}. No: ${summary.photoConsent.no}.`}
+              </dd>
             </div>
           ) : null}
         </dl>
@@ -75,9 +90,16 @@ export function AttendeeAnswers({ form, records }) {
             {questions.map((question) => {
               // The question as this attendee answered it, when the record has it.
               const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry.id === question.id) : null;
+              const wording = askedWording(question, answered);
               return (
                 <div key={question.id} className="contents">
-                  <dt className="text-admin-sm font-semibold text-admin-ink">{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</dt>
+                  <dt className="text-admin-sm font-semibold text-admin-ink">
+                    <span>{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</span>
+                    {/* The words the attendee answered, when they differ from the staff name. */}
+                    {wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
+                    {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “{wording.help}”</span> : null}
+                    {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
+                  </dt>
                   <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>
                 </div>
               );

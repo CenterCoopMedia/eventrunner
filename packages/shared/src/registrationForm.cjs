@@ -7,10 +7,13 @@
  *
  * The form lives in `config/registration_form`:
  *
- *   { standard: { [id]: { enabled, required } }, custom: [question], revision }
+ *   { standard: { [id]: { enabled, required, label?, help? } }, custom: [question], revision }
  *
- * STANDARD questions are fixed in wording and shape; an operator turns each
- * one on or off and makes it required or optional. CUSTOM questions (at
+ * STANDARD questions are fixed in shape; an operator turns each one on or
+ * off, makes it required or optional, and may reword what attendees read
+ * (`label`, `help`). The id and the staff `name` never change, so stored
+ * answers and export columns keep their meaning. Each stored answer keeps
+ * the words it was given under (`keepAnsweredQuestions`), consent included. CUSTOM questions (at
  * most 10) are written by the operator. Answers are keyed by question id.
  *
  * Every error is `field: reason`, the shape the admin forms split on.
@@ -74,7 +77,10 @@ function readRegistrationForm(stored) {
   if (isPlainObject(source.standard)) {
     for (const id of STANDARD_IDS) {
       const entry = source.standard[id];
-      if (isPlainObject(entry) && entry.enabled === true) form.standard[id] = { enabled: true, required: entry.required === true };
+      // Wording stays with a question that is off, so turning it on again keeps it.
+      if (!isPlainObject(entry)) continue;
+      const enabled = entry.enabled === true;
+      form.standard[id] = { enabled, required: enabled && entry.required === true, ...readWording(entry) };
     }
   }
   if (Array.isArray(source.custom)) {
@@ -89,6 +95,16 @@ function readRegistrationForm(stored) {
   }
   form.revision = Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0;
   return form;
+}
+
+/** A standard question's own wording, kept only when it is usable text. */
+function readWording(entry) {
+  const wording = {};
+  for (const key of ['label', 'help']) {
+    const value = typeof entry[key] === 'string' ? entry[key].trim() : '';
+    if (value && value.length <= LIMITS[key]) wording[key] = value;
+  }
+  return wording;
 }
 
 function text(value, max, field, errors, { required = false } = {}) {
@@ -169,8 +185,19 @@ function validateRegistrationForm(payload) {
         errors.push(`standard.${id}: set enabled and required to true or false`);
         continue;
       }
+      for (const key of Object.keys(entry)) {
+        if (!['enabled', 'required', 'label', 'help'].includes(key)) errors.push(`standard.${id}.${key}: is not a question field`);
+      }
+      // Empty wording means the standard wording; only a change is stored.
+      const label = text(entry.label, LIMITS.label, `standard.${id}.label`, errors);
+      const help = text(entry.help, LIMITS.help, `standard.${id}.help`, errors);
       // A question that is off cannot be required.
-      standard[id] = { enabled: entry.enabled, required: entry.enabled && entry.required === true };
+      standard[id] = {
+        enabled: entry.enabled,
+        required: entry.enabled && entry.required === true,
+        ...(label ? { label } : {}),
+        ...(help ? { help } : {}),
+      };
     }
   }
   const custom = [];
@@ -204,8 +231,8 @@ function activeQuestions(form) {
       id: question.id,
       name: question.name,
       kind: question.kind,
-      label: question.label,
-      help: question.help || '',
+      label: read.standard[question.id].label || question.label,
+      help: read.standard[question.id].help || question.help || '',
       required: read.standard[question.id].required,
       sensitive: question.sensitive === true,
       choices: question.kind === 'dietary' ? [...DIETARY_CHOICES]
@@ -409,12 +436,59 @@ function afterOther(part) {
 
 /**
  * The questions an answer record keeps, as the attendee saw them: enough to
- * read each answer later, whatever the form becomes.
+ * read each answer later, whatever the form becomes. `label` and `help` are
+ * the wording the attendee answered; `name` stays the staff name exports
+ * use.
+ *
+ * A save keeps the earlier snapshot for an answer the attendee did not
+ * change (`keepAnsweredQuestions`), so a reworded question never relabels
+ * an old answer.
  */
 function answeredQuestions(form, answers) {
   return activeQuestions(form)
     .filter((question) => Object.prototype.hasOwnProperty.call(answers || {}, question.id))
-    .map(({ id, name, kind, choices }) => ({ id, name, kind, choices: [...choices] }));
+    .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices] }));
+}
+
+/**
+ * The words an answer was given under, from its snapshot. A snapshot from
+ * before wording was saved has none: a standard question then had its
+ * standard words, and a custom question's name was its label, while its
+ * help text was not recorded (`helpRecorded: false`).
+ *
+ * @returns {{ label: string, help: string, helpRecorded: boolean }}
+ */
+function askedWording(question, asked) {
+  if (!asked) return { label: question.label, help: question.help || '', helpRecorded: true };
+  const standard = STANDARD_QUESTIONS.find((entry) => entry.id === question.id);
+  const label = asked.label || (standard ? standard.label : asked.name);
+  if (typeof asked.help === 'string') return { label, help: asked.help, helpRecorded: true };
+  return standard ? { label, help: standard.help || '', helpRecorded: true } : { label, help: '', helpRecorded: false };
+}
+
+/** An answer in a form that compares by meaning: selections compare as sets. */
+function canonicalAnswer(value) {
+  if (Array.isArray(value)) return JSON.stringify(value.map(canonicalAnswer).sort());
+  if (isPlainObject(value)) return JSON.stringify(Object.keys(value).sort().map((key) => [key, canonicalAnswer(value[key])]));
+  return JSON.stringify(value ?? null);
+}
+
+/**
+ * The snapshots to store with a save: `current` (from answeredQuestions),
+ * except that an answer the attendee did not change keeps the question it
+ * was given under in `previous` (the stored record), even if staff have
+ * reworded or reordered that question since.
+ */
+function keepAnsweredQuestions(current, previous, answers) {
+  const before = new Map((Array.isArray(previous?.questions) ? previous.questions : []).map((question) => [question?.id, question]));
+  const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
+  return current.map((question) => {
+    const earlier = before.get(question.id);
+    const unchanged = earlier && earlier.kind === question.kind
+      && Object.prototype.hasOwnProperty.call(earlierAnswers, question.id)
+      && canonicalAnswer(earlierAnswers[question.id]) === canonicalAnswer(answers?.[question.id]);
+    return unchanged ? earlier : question;
+  });
 }
 
 /**
@@ -446,9 +520,24 @@ function summarizeAnswers(records, form) {
     summary.accessNeeds = { answered: list.filter((record) => typeof answersOf(record).accessNeeds === 'string' && answersOf(record).accessNeeds).length };
   }
   if (read.standard.photoConsent.enabled) {
+    // Counts per wording the attendee answered, so answers given under
+    // different terms are never added together as one consent.
+    const question = activeQuestions(read).find((entry) => entry.id === 'photoConsent');
+    const groups = new Map();
+    for (const record of list) {
+      const value = answersOf(record).photoConsent;
+      if (value !== true && value !== false) continue;
+      const asked = Array.isArray(record.questions) ? record.questions.find((entry) => entry?.id === 'photoConsent') : null;
+      const wording = askedWording(question, asked);
+      const key = JSON.stringify([wording.label, wording.help, wording.helpRecorded]);
+      if (!groups.has(key)) groups.set(key, { ...wording, yes: 0, no: 0 });
+      groups.get(key)[value ? 'yes' : 'no'] += 1;
+    }
+    const byWording = [...groups.values()];
     summary.photoConsent = {
-      yes: list.filter((record) => answersOf(record).photoConsent === true).length,
-      no: list.filter((record) => answersOf(record).photoConsent === false).length,
+      yes: byWording.reduce((sum, group) => sum + group.yes, 0),
+      no: byWording.reduce((sum, group) => sum + group.no, 0),
+      byWording,
     };
   }
   return summary;
@@ -458,6 +547,8 @@ module.exports = {
   answerFromText,
   answerText,
   answeredQuestions,
+  keepAnsweredQuestions,
+  askedWording,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,
   MAX_CHOICES,

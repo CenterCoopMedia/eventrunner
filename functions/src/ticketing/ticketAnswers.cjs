@@ -28,7 +28,7 @@ const { createHash } = require('node:crypto');
 const { BOOTSTRAP_UNAVAILABLE, BootstrapUnavailableError, loadBootstrap, resolveAdminTier, verifyAuthToken } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { isValidDocId, logAdminAction } = require('../cms/store.cjs');
-const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
+const { answeredQuestions, checkAnswers, keepAnsweredQuestions, readRegistrationForm } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
 const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
@@ -131,8 +131,10 @@ function saveAnswers({ db, config, caller, at, target, answers, formRevision, la
       ...owner.fields, uid: owner.uid, answers: checked.answers, formRevision, answerRevision,
       ...(request ? { answerRequest: request } : {}),
       // The questions as the attendee saw them, so a later change to the
-      // form never misreads these answers.
-      questions: answeredQuestions(form, checked.answers),
+      // form never misreads these answers. An answer the attendee did not
+      // change keeps the question it was given under, even if staff have
+      // reworded that question since.
+      questions: keepAnsweredQuestions(answeredQuestions(form, checked.answers), previous, checked.answers),
       ...(recordedLocale ? { registrationLanguage: recordedLocale } : {}),
       updatedAt: at, updatedBy: caller.email || caller.uid,
     });

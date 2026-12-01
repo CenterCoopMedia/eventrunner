@@ -323,6 +323,36 @@ describe('AdminAttendees record and delete', () => {
     await act(async () => { await Promise.resolve(); });
   }
 
+  it('counts photo consent given under different wording apart', () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    act(() => {
+      formCallback({ revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] });
+      collectionCallbacks.ticket_answers([
+        { id: 't-ada', uid: row().id, answers: { photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' }] },
+        { id: 't-bo', uid: 'uid-bo', answers: { photoConsent: false } },
+      ]);
+    });
+    const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
+    const groups = within(summary.getByRole('list', { name: 'Photo consent by wording' }));
+    expect(groups.getByText('Asked as “May we photograph you?”, help “For our website.”: yes 1, no 0.')).toBeInTheDocument();
+    expect(groups.getByText('Asked as “May we film you?”, help “For the livestream.”: yes 0, no 1.')).toBeInTheDocument();
+    expect(summary.queryByText(/^Yes: /)).toBeNull();
+  });
+
+  it('names the earlier terms when every photo answer was given under them', () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows([row()]);
+    act(() => {
+      formCallback({ revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] });
+      collectionCallbacks.ticket_answers([
+        { id: 't-ada', uid: row().id, answers: { photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' }] },
+      ]);
+    });
+    const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
+    expect(within(summary.getByRole('list', { name: 'Photo consent by wording' })).getByText('Asked as “May we photograph you?”, help “For our website.”: yes 1, no 0.')).toBeInTheDocument();
+  });
+
   it('summarizes diet, access and photo answers, and shows each attendee their own answers', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
