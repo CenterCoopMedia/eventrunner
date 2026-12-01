@@ -139,6 +139,8 @@ const NOT_CONTENT = Object.freeze([
   'publishedAt',
   'publishedBy',
   'materialCount',
+  // A switched-off section's hold (functions/src/cms/sectionVisibility.cjs).
+  'blockVisible',
 ]);
 
 /** Seed bookkeeping is removed by every normal editor save. */
