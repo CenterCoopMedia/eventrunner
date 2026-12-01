@@ -233,6 +233,10 @@ function createKeepCustomBadgeReportHandler({ db, auth, getConfig, now = () => n
       found = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
+        // a report another staff member already removed or reversed keeps that decision: a stale screen's
+        // "Keep badge" must not overwrite it (and hide the reversal it allows)
+        const status = snap.data()?.status;
+        if (status === 'removed' || status === 'reversed') return status;
         tx.update(ref, dispositionFields('kept', verdict, now()));
         return true;
       });
@@ -241,6 +245,9 @@ function createKeepCustomBadgeReportHandler({ db, auth, getConfig, now = () => n
       return internal(res, 'The decision could not be recorded. Keep this page open and try again.');
     }
     if (!found) return notFound(res, 'This report is no longer available.');
+    if (found === 'removed' || found === 'reversed') {
+      return sendError(res, 409, 'report-decided', `This report was already decided (${found}). Reload the list to see it.`);
+    }
     await logAdminAction({
       db,
       action: 'keepCustomBadgeReport',

@@ -295,6 +295,15 @@ test('staff record "kept"; attendees cannot, and an unknown report answers 404',
   assert.equal(logs[0].action, 'keepCustomBadgeReport');
 });
 
+test('a stale keep does not overwrite a report another staff member removed', async () => {
+  const db = seeded();
+  const reportId = await storedReport(db);
+  await db.collection(internals.REPORTS).doc(reportId).update({ status: 'removed' });
+  const res = await send(keep(db), 'staff', { reportId });
+  assert.equal(res.statusCode, 409);
+  assert.equal(db.read(internals.REPORTS, reportId).status, 'removed');
+});
+
 test('staff disposition works with every related feature flag off', async () => {
   const db = seeded();
   const reportId = await storedReport(db);
