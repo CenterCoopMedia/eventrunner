@@ -721,3 +721,16 @@ test('obsolete CMS cleanup rechecks concurrent live and draft edits in the delet
     });
   }
 });
+
+test('seedCollection releases a held block when it publishes a page that shows its section', async () => {
+  const pages = defaultPages().map((p) => ({ ...p, seeded: true }));
+  const shown = pages.find((p) => p.visible !== false && p.sections?.length > 0);
+  const section = shown.sections[0].id;
+  const db = makeFakeDb({
+    [`cmsContent/${section}__held`]: { section, field: 'held', visible: false, blockVisible: true, revision: 1 },
+  });
+  await seedCollection({ db, store, collection: 'cmsPages', docs: pages, now });
+  const block = db.read('cmsContent', `${section}__held`);
+  assert.equal(block.visible, true);
+  assert.equal(block.blockVisible ?? null, null);
+});
