@@ -312,6 +312,9 @@ function createCmsPublishHandler({
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
         if (collection === 'cmsPages') await syncSectionContent({ db });
       }
+      // A page publish that lands while blocks publish may switch their
+      // section off after they read it. Sync once more.
+      if (request.cmsContent) await syncSectionContent({ db });
     } catch (err) {
       log.error('cmsPublish failed part-way', err);
       // Pages that did go live still keep their off sections' blocks off.

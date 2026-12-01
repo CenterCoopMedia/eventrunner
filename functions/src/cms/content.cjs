@@ -789,7 +789,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
           // A block moved into a switched-off section is held like any
           // block published there, and a block a removed off section held
           // keeps its own choice (sectionVisibility.cjs).
-          const held = holdsBlock(sectionStates(livePages.docs.map((page) => page.data())), section);
+          const held = holdsBlock(sectionStates(livePages.docs.map((page) => page.data())), section, live);
           const publication = storeInternals.publicationOf({
             collection, docId: newId, revision, publishedAt, actor, draft: { ...fields, visible: ownVisible(source) }, held,
           });
