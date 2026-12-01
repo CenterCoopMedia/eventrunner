@@ -6,25 +6,12 @@
 // inert, so its links cannot navigate and nothing inside it takes focus. The
 // region around it scrolls, by pointer or by keyboard.
 import { useMemo, useState } from 'react';
-import { contentLanguages } from 'shared/contentLanguages';
 import ContentContext from '../../contexts/ContentContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
-import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
-import { languageLabels } from '../../components/LanguageChoice.jsx';
 import ModalShell from './media/ModalShell.jsx';
-import { ControlGroup, PreviewFrame } from './ThemeProof.jsx';
+import { ControlGroup, PreviewFrame, PreviewLanguageControl, usePreviewLanguage } from './ThemeProof.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import './pagePreview.css';
-
-// The preview opens in the site's first language, as its visitors first see
-// it, and a bilingual site's preview draws the language selector and the
-// Spanish fallback notice (#1465). The public language runtime is not
-// mounted here: it writes the document language and the visitor's saved
-// choice, and both belong to the admin. Its pure projection and the Spanish
-// interface words are enough; the dialog's own Language control switches the
-// preview, because the frame itself is inert.
-const spanishText = (_en, es) => es;
 
 const VIEWPORTS = {
   desktop: { name: 'desktop', width: 1280, height: 800, scale: 0.8 },
@@ -41,19 +28,7 @@ const VIEWPORTS = {
  */
 export default function PagePreviewDialog({ content, path, label, onClose, featureGate = null, notes = [], returnFocusRef }) {
   const config = useEventConfig();
-  const { available, default: firstLanguage } = contentLanguages(config.eventConfig);
-  const [language, setLanguage] = useState(firstLanguage);
-  const languageValue = useMemo(() => ({
-    ...englishLanguage,
-    language,
-    available,
-    text: language === 'es' ? spanishText : englishLanguage.text,
-    select: (next) => { if (available.includes(next)) setLanguage(next); },
-  }), [language, available]);
-  const shown = useMemo(
-    () => (language === 'es' ? projectContent(content, config.eventConfig) : content),
-    [language, content, config.eventConfig],
-  );
+  const [language, setLanguage] = usePreviewLanguage();
   const frameConfig = useMemo(
     () => (featureGate ? { ...config, features: { ...config.features, [featureGate]: true } } : config),
     [config, featureGate],
@@ -80,16 +55,7 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         value={width}
         onChange={setWidth}
       />
-      {available.length > 1 ? (
-        <div className="mt-xs">
-          <ControlGroup
-            label="Language"
-            options={available.map((option) => ({ value: option, label: languageLabels[option] }))}
-            value={language}
-            onChange={setLanguage}
-          />
-        </div>
-      ) : null}
+      <PreviewLanguageControl className="mt-xs" value={language} onChange={setLanguage} />
       <div
         role="region"
         aria-label={`${name} page preview`}
@@ -97,22 +63,22 @@ export default function PagePreviewDialog({ content, path, label, onClose, featu
         className="mt-sm max-h-[70dvh] overflow-auto"
       >
         <EventConfigContext.Provider value={frameConfig}>
-          <LanguageContext.Provider value={languageValue}>
-            <ContentContext.Provider value={shown}>
-              <PreviewFrame
-                key={width}
-                path={path}
-                scopeId="admin-page-preview"
-                onReady={setRoot}
-                width={viewport.width}
-                height={viewport.height}
-                scale={viewport.scale}
-                fitHeight
-                identification={`${name} page at ${viewport.name} width`}
-                title={`${name} page preview`}
-              />
-            </ContentContext.Provider>
-          </LanguageContext.Provider>
+          <ContentContext.Provider value={content}>
+            <PreviewFrame
+              key={width}
+              path={path}
+              scopeId="admin-page-preview"
+              onReady={setRoot}
+              width={viewport.width}
+              height={viewport.height}
+              scale={viewport.scale}
+              fitHeight
+              identification={`${name} page at ${viewport.name} width`}
+              title={`${name} page preview`}
+              language={language}
+              onLanguageChange={setLanguage}
+            />
+          </ContentContext.Provider>
         </EventConfigContext.Provider>
       </div>
     </ModalShell>

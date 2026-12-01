@@ -57,7 +57,11 @@ import {
   UNSAFE_LocationContext,
   UNSAFE_RouteContext,
 } from 'react-router';
+import { contentLanguages, selectContentLanguage } from 'shared/contentLanguages';
 import { AppRoutes } from '../../App.jsx';
+import { languageLabels } from '../../components/LanguageChoice.jsx';
+import { englishLanguage, LanguageContext } from '../../contexts/PublicLanguageContext.jsx';
+import { projectContent } from '../../contexts/PublicLanguageRuntime.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import ContentContext, { useContent } from '../../contexts/ContentContext.jsx';
 import { themeFallbackWarnings } from '../../lib/themeRuntime.js';
@@ -245,13 +249,62 @@ export { syncProofStyles };
 // inside the admin.
 const FIT_HEIGHT_MAX = 100000;
 
+// A frame draws the page in one of the site's languages, as visitors see
+// it (#1465): the site's first language unless the surface chose another,
+// the language selector on a bilingual site, and in Spanish the projected
+// content and the fallback notice. The public language runtime is not
+// mounted here: it writes the document language and the visitor's saved
+// choice, and both belong to the admin. Its pure projection and the Spanish
+// interface words are enough. The frame is inert, so a surface switches the
+// language with PreviewLanguageControl outside it.
+const spanishText = (_en, es) => es;
+
+/** The language a surface's frames draw in, starting at the site's first. */
+export function usePreviewLanguage() {
+  const { eventConfig } = useEventConfig();
+  const [chosen, setLanguage] = useState(null);
+  return [selectContentLanguage(eventConfig, chosen), setLanguage];
+}
+
+/** English / Español above a bilingual site's preview; nothing otherwise. */
+export function PreviewLanguageControl({ value, onChange, className }) {
+  const { available } = contentLanguages(useEventConfig().eventConfig);
+  if (available.length < 2) return null;
+  return (
+    <div className={className}>
+      <ControlGroup
+        label="Language"
+        options={available.map((option) => ({ value: option, label: languageLabels[option] }))}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 /**
- * One rendered frame, at one width, in one mode. The page editor's preview
+ * One rendered frame, at one width, in one mode, in `language` (the site's
+ * first when absent); `onLanguageChange` receives the frame selector's choice. The page editor's preview
  * (#1451) uses it too, with `fitHeight`: the frame grows to the page's own
  * height, up to FIT_HEIGHT_MAX, so a reader scrolls the whole page instead
  * of the first screen of it.
  */
-export function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title, fitHeight = false }) {
+export function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title, fitHeight = false, language: requested = null, onLanguageChange }) {
+  const { eventConfig } = useEventConfig();
+  const content = useContent();
+  const { available } = contentLanguages(eventConfig);
+  const language = selectContentLanguage(eventConfig, requested);
+  const languageValue = useMemo(() => ({
+    ...englishLanguage,
+    language,
+    available,
+    text: language === 'es' ? spanishText : englishLanguage.text,
+    select: (next) => { if (available.includes(next)) onLanguageChange?.(next); },
+  }), [language, available, onLanguageChange]);
+  const shown = useMemo(
+    () => (language === 'es' ? projectContent(content, eventConfig) : content),
+    [language, content, eventConfig],
+  );
   const iframeRef = useRef(null);
   const previewRootRef = useRef(null);
   const [host, setHost] = useState(null);
@@ -314,9 +367,13 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
               the preview owns a separate history and cannot move the admin. */}
           <UNSAFE_RouteContext.Provider value={{ outlet: null, matches: [], isDataRoute: false }}>
             <UNSAFE_LocationContext.Provider value={null}>
-              <MemoryRouter key={path} initialEntries={[path]}>
-                <AppRoutes />
-              </MemoryRouter>
+              <LanguageContext.Provider value={languageValue}>
+                <ContentContext.Provider value={shown}>
+                  <MemoryRouter key={path} initialEntries={[path]}>
+                    <AppRoutes />
+                  </MemoryRouter>
+                </ContentContext.Provider>
+              </LanguageContext.Provider>
             </UNSAFE_LocationContext.Provider>
           </UNSAFE_RouteContext.Provider>
         </ViewportProvider>,
@@ -429,6 +486,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
   const lightPaneId = useId();
   const compareBarId = useId();
   const [fontEpoch, setFontEpoch] = useState(0);
+  const [language, setLanguage] = usePreviewLanguage();
 
   const viewport =
     PREVIEW_VIEWPORTS.find((entry) => entry.id === viewportId) ?? PREVIEW_VIEWPORTS[0];
@@ -602,6 +660,8 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
           path={path}
           scopeId={PREVIEW_SCOPE_ID}
           onReady={setFrameRoot}
+          language={language}
+          onLanguageChange={setLanguage}
           width={viewport.width}
           height={height}
           scale={scale}
@@ -625,6 +685,8 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
           path={path}
           scopeId={PREVIEW_COMPARE_SCOPE_ID}
           onReady={setCompareRoot}
+          language={language}
+          onLanguageChange={setLanguage}
           width={viewport.width}
           height={height}
           scale={compareScale}
@@ -692,6 +754,7 @@ export default function ThemeProof({ themeDoc, styleName, isDirty, mode, onModeC
             ]}
           />
         </div>
+        <PreviewLanguageControl value={language} onChange={setLanguage} />
         <CheckboxField label="Stress test" checked={stress} onChange={setStress} />
         {compare ? (
           <button

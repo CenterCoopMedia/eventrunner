@@ -481,6 +481,25 @@ describe('the proof', () => {
     expect(comparedDocument.getElementById(PREVIEW_STYLE_ID)).toBeNull();
   });
 
+  it('draws a bilingual site’s language choice in every frame, and switching changes only the preview', async () => {
+    document.documentElement.lang = 'en';
+    await renderBranding(PRESET_THEME);
+    act(() => configSubscriptions.get('event')({ historicalDemo: false, contentLanguages: { default: 'en', available: ['en', 'es'] } }));
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'compare' } });
+    const site = (scopeId) => within(frame(scopeId)).findByRole('group', { name: 'Site language' });
+    expect(within(await site(PREVIEW_SCOPE_ID)).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    await site(PREVIEW_COMPARE_SCOPE_ID);
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Language' })).getByRole('button', { name: 'Español' }));
+    for (const scopeId of [PREVIEW_SCOPE_ID, PREVIEW_COMPARE_SCOPE_ID]) {
+      const spanish = within(frame(scopeId)).getByRole('group', { name: 'Idioma del sitio' });
+      expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(frame(scopeId)).getByText('Algunos contenidos pueden aparecer en inglés.')).toBeInTheDocument();
+    }
+    expect(document.documentElement.lang).toBe('en');
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('eventrunner:language:'))).toEqual([]);
+  });
+
   it('swaps in a long title and a dense day on request, and says it is doing it', async () => {
     await renderBranding(PRESET_THEME);
     fireEvent.change(screen.getByLabelText('Page'), { target: { value: 'schedule' } });

@@ -9,11 +9,8 @@ import LanguageChoice from '../../components/LanguageChoice.jsx';
 import PagePreviewDialog from './PagePreviewDialog.jsx';
 
 // The frame's public routes are covered by e2e/cms-page-preview.spec.js;
-// here it draws only the selector the public header draws.
-vi.mock('./ThemeProof.jsx', async (importOriginal) => ({
-  ...(await importOriginal()),
-  PreviewFrame: () => <LanguageChoice />,
-}));
+// here the real frame draws only the selector the public header draws.
+vi.mock('../../App.jsx', () => ({ AppRoutes: () => <LanguageChoice /> }));
 
 afterEach(() => localStorage.clear());
 
@@ -32,14 +29,15 @@ it('switches a bilingual preview without writing the document language or the sa
   renderDialog({ default: 'en', available: ['en', 'es'] });
   const dialog = screen.getByRole('dialog', { name: 'Preview: Home' });
   const control = within(dialog).getByRole('group', { name: 'Language' });
-  const site = within(dialog).getByRole('group', { name: 'Site language' });
+  const page = () => within(dialog.querySelector('iframe').contentDocument.body);
+  const site = page().getByRole('group', { name: 'Site language' });
   expect(within(site).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(dialog).queryByText('Algunos contenidos pueden aparecer en inglés.')).toBeNull();
+  expect(page().queryByText('Algunos contenidos pueden aparecer en inglés.')).toBeNull();
 
   fireEvent.click(within(control).getByRole('button', { name: 'Español' }));
-  const spanish = within(dialog).getByRole('group', { name: 'Idioma del sitio' });
+  const spanish = page().getByRole('group', { name: 'Idioma del sitio' });
   expect(within(spanish).getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(dialog).getByText('Algunos contenidos pueden aparecer en inglés.')).toBeInTheDocument();
+  expect(page().getByText('Algunos contenidos pueden aparecer en inglés.')).toBeInTheDocument();
 
   // The selector the frame draws switches the preview the same way.
   fireEvent.click(within(spanish).getByRole('button', { name: 'English' }));
@@ -58,5 +56,5 @@ it('opens in Spanish for a site that opens in Spanish', () => {
 it('draws no language controls for an English-only site', () => {
   renderDialog(undefined);
   expect(screen.queryByRole('group', { name: 'Language' })).toBeNull();
-  expect(screen.queryByRole('group', { name: 'Site language' })).toBeNull();
+  expect(within(document.querySelector('iframe').contentDocument.body).queryByRole('group', { name: 'Site language' })).toBeNull();
 });
