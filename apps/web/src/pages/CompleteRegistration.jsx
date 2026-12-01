@@ -9,7 +9,10 @@
 // The questions are pinned when the page loads, so they do not shift while
 // someone types. When the server says they changed, the page takes the new
 // form and keeps every answer whose question is still asked.
-import { useEffect, useRef, useState } from 'react';
+//
+// Answers typed since the last Next stay in this tab (lib/stepperDraft.js),
+// so a reload or a discarded tab brings them back for the same account.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { activeQuestions, answerText, answeredQuestions, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
@@ -23,6 +26,7 @@ import { focusFirstError } from '../components/forms/publicForm.jsx';
 import RegistrationQuestionFields from '../components/registration/RegistrationQuestionFields.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { saveRegistrationAnswers } from '../lib/registrationAnswersApi.js';
+import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { useRegistrationTargets } from '../lib/useRegistrationTargets.js';
@@ -30,6 +34,8 @@ import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 
 const hrefFor = (step) => `/registration/${step.slug}`;
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs font-data text-caption text-text-primary';
+const DRAFT_FLOW = 'registration';
+const isAnswers = (_id, value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const FORM_CHANGED_NOTE = 'The questions changed while you were answering. Check the questions below, then continue. Your answers to questions that are still asked are kept.';
 
 /** Only the answers the form still asks, so a removed question is never sent. */
@@ -96,6 +102,7 @@ export default function CompleteRegistration() {
   const [errorTick, setErrorTick] = useState(0);
   const formRef = useRef(null);
   const saveRef = useRef(null);
+  const restoredFor = useRef(null);
   const currentStep = useRef(stepSlug);
   currentStep.current = stepSlug;
   const { stage: saveStage } = useLoadingStage({ active: Boolean(saving), phase: saving, action: true, report: false });
@@ -107,6 +114,25 @@ export default function CompleteRegistration() {
     setSaveUnconfirmed(null);
     return () => { saveRef.current = null; };
   }, [user?.uid]);
+
+  // Once the saved answers load, bring back what this account typed in this
+  // tab since its last save. Afterwards keep every unsaved change there.
+  const { status: loadStatus, targets: loadedTargets, saved: loadedSaved } = data;
+  const savedAnswers = useMemo(() => (loadStatus === 'ready' && loadedTargets.length
+    ? Object.fromEntries(loadedTargets.map((target) => [target.id, loadedSaved[target.id]?.answers ?? null]))
+    : null), [loadStatus, loadedTargets, loadedSaved]);
+  useEffect(() => {
+    if (!user || !savedAnswers || restoredFor.current === user.uid) return;
+    restoredFor.current = user.uid;
+    const restored = applyDraft(savedAnswers, readStepperDraft(DRAFT_FLOW, user.uid), isAnswers);
+    const changed = Object.fromEntries(Object.entries(restored).filter(([id, answers]) => answers !== savedAnswers[id]));
+    if (Object.keys(changed).length) setValues((previous) => ({ ...changed, ...previous }));
+  }, [user, savedAnswers]);
+  useEffect(() => {
+    if (!user || !savedAnswers || restoredFor.current !== user.uid) return;
+    const current = Object.fromEntries(Object.keys(savedAnswers).filter((id) => values[id]).map((id) => [id, values[id]]));
+    writeStepperDraft(DRAFT_FLOW, user.uid, draftEntries(current, savedAnswers));
+  }, [user, savedAnswers, values]);
 
   useEffect(() => {
     if (!pinnedForm && data.form) setPinnedForm(data.form);
@@ -233,6 +259,8 @@ export default function CompleteRegistration() {
       const { answers, formRevision, answerRevision } = result;
       // Keep the questions as answered even if the live form has changed.
       data.setSaved(target.id, { answers, formRevision, answerRevision, questions: answeredQuestions(submittedForm, answers) });
+      // The saved record is now the source, which also empties this target's draft.
+      setValues(({ [target.id]: _saved, ...rest }) => rest);
       setErrors((previous) => ({ ...previous, [target.id]: {} }));
       setNotice('');
       if (currentStep.current === submittedStep) navigate(next);

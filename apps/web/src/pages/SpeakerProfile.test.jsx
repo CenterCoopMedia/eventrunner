@@ -59,6 +59,7 @@ vi.mock('../components/SignInPanel.jsx', () => ({
 }));
 
 const { default: SpeakerProfile } = await import('./SpeakerProfile.jsx');
+const { readStepperDraft, writeStepperDraft } = await import('../lib/stepperDraft.js');
 
 // Most tests here are about the Bio and photo step, so that is the default.
 function page(path) {
@@ -89,6 +90,7 @@ const SEEDED_SPEAKER = {
 };
 
 beforeEach(() => {
+  sessionStorage.clear();
   authValue = { user: { uid: 'u1', getIdToken: async () => 't' } };
   profileValue = { profile: { speakerId: 'rae-okonkwo' }, status: 'ready' };
   getOwnSpeakerProfileMock.mockReset().mockResolvedValue(SEEDED_SPEAKER);
@@ -243,6 +245,40 @@ describe('SpeakerProfile', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next: Review' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Review' })).toBeInTheDocument();
     expect(saveOwnSpeakerLogisticsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings back text typed since the last Next after a reload, then saves it on Next', async () => {
+    const first = renderPage('/speaker/profile/bio');
+    fireEvent.change(await screen.findByDisplayValue('Old bio.'), { target: { value: 'Typed before the reload.' } });
+    first.unmount();
+    renderPage('/speaker/profile/bio');
+    expect(await screen.findByDisplayValue('Typed before the reload.')).toBeInTheDocument();
+    expect(updateOwnSpeakerProfileMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Next:/ }));
+    await waitFor(() => expect(updateOwnSpeakerProfileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ fields: expect.objectContaining({ bio: 'Typed before the reload.' }) }),
+    ));
+    await waitFor(() => expect(readStepperDraft('speaker-profile:rae-okonkwo', 'u1')).toEqual({}));
+  });
+
+  it('drops a draft when the saved value changed since it was typed', async () => {
+    writeStepperDraft('speaker-profile:rae-okonkwo', 'u1', { bio: { value: 'Stale typing.', baseline: 'An earlier bio.' } });
+    renderPage('/speaker/profile/bio');
+    expect(await screen.findByDisplayValue('Old bio.')).toBeInTheDocument();
+    await waitFor(() => expect(readStepperDraft('speaker-profile:rae-okonkwo', 'u1')).toEqual({}));
+  });
+
+  it('keeps no draft once the profile is submitted', async () => {
+    const first = renderPage('/speaker/profile/logistics');
+    fireEvent.change(await screen.findByLabelText(/Travel/), { target: { value: 'Arriving by train ' } });
+    first.unmount();
+    renderPage('/speaker/profile/review');
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit profile' }));
+    await waitFor(() => expect(submitOwnSpeakerProfileMock).toHaveBeenCalled());
+    expect(saveOwnSpeakerLogisticsMock).toHaveBeenCalledWith(expect.objectContaining({
+      logistics: expect.objectContaining({ travel: 'Arriving by train ' }),
+    }));
+    expect(readStepperDraft('speaker-profile:rae-okonkwo', 'u1')).toEqual({});
   });
 
   it('sends an unknown step address to the first step', async () => {

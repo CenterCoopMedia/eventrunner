@@ -7,6 +7,8 @@
 // a staff-only record through saveOwnSpeakerLogistics; Review submits once
 // through submitOwnSpeakerProfile, which sends speaker.profile_received.
 // The fields live in components/speaker/SpeakerProfileFields.jsx.
+// Text typed since the last Next stays in this tab (lib/stepperDraft.js), so a
+// reload or a discarded tab brings it back for the same account and speaker.
 //
 // The linked account (`users/{uid}.speakerId`) says WHICH speaker record is
 // "mine"; the canonical values come from getOwnSpeakerProfile, because the
@@ -40,11 +42,46 @@ import {
   updateOwnSpeakerProfile,
 } from '../lib/speakerProfileApi.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
+import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 
 const hrefFor = (step) => `/speaker/profile/${step.slug}`;
 const STEP_SAVES = Object.freeze(['about', 'bio', 'links', 'logistics']);
 const BLANK_LOGISTICS = Object.freeze({ travel: '', accessNeeds: '', avNeeds: '' });
+
+// The text each step saves. The photo is not drafted: an upload that was
+// never saved is not restored.
+const STEP_DRAFT_KEYS = Object.freeze({
+  about: ['firstName', 'lastName', 'pronouns', 'organization', 'jobTitle'],
+  bio: ['bio'],
+  links: ['socialRows'],
+  logistics: ['logistics'],
+});
+const draftFlowFor = (speakerId) => `speaker-profile:${speakerId}`;
+const isText = (value) => typeof value === 'string';
+function acceptsDraft(key, value) {
+  if (key === 'socialRows') return Array.isArray(value) && value.length > 0 && value.every((row) => isText(row?.label) && isText(row?.handle));
+  if (key === 'logistics') return Boolean(value) && Object.keys(BLANK_LOGISTICS).every((field) => isText(value[field]));
+  return isText(value);
+}
+/** A drafted value as a save and reload would return it. */
+function asSaved(key, value) {
+  if (key === 'socialRows') return handlesToRows(rowsToHandles(value));
+  if (key === 'logistics') return Object.fromEntries(Object.entries(value).map(([field, text]) => [field, text.trim()]));
+  return value.trim();
+}
+/** The drafted values of a form and its logistics, keyed as the draft keys them. */
+function draftValues(form, logistics, slugs = STEP_SAVES) {
+  const values = {};
+  for (const slug of slugs) {
+    for (const key of STEP_DRAFT_KEYS[slug]) values[key] = key === 'logistics' ? logistics : form[key];
+  }
+  return values;
+}
+/** The same values as the server holds them: the baseline a draft is compared with. */
+const savedValues = (form, logistics, slugs) => Object.fromEntries(
+  Object.entries(draftValues(form, logistics, slugs)).map(([key, value]) => [key, asSaved(key, value)]),
+);
 
 const STATUS_COPY = {
   draft: null,
@@ -146,6 +183,9 @@ export default function SpeakerProfile() {
   const [submitted, setSubmitted] = useState(null);
   const [nameError, setNameError] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The drafted values as the server last had them; see lib/stepperDraft.js.
+  const [draftBaseline, setDraftBaseline] = useState(null);
+  const draftFlow = draftFlowFor(speakerId);
   const nameRef = useRef(null);
   // What each step last saved (or loaded with). Next on an unchanged step
   // moves on without a save, so an approved speaker walking through the
@@ -204,8 +244,14 @@ export default function SpeakerProfile() {
           accessNeeds: stored?.accessNeeds ?? '',
           avNeeds: stored?.avNeeds ?? '',
         };
-        setForm(loadedForm);
-        setLogisticsState(loadedLogistics);
+        const baseline = savedValues(loadedForm, loadedLogistics);
+        const restored = applyDraft(baseline, readStepperDraft(draftFlowFor(speakerId), user.uid), acceptsDraft);
+        const { logistics: restoredLogistics = loadedLogistics, ...restoredForm } = Object.fromEntries(
+          Object.entries(restored).filter(([key, value]) => value !== baseline[key]),
+        );
+        setForm({ ...loadedForm, ...restoredForm });
+        setLogisticsState(restoredLogistics);
+        setDraftBaseline(baseline);
         savedPayloadsRef.current = Object.fromEntries(
           STEP_SAVES.map((slug) => [slug, stepPayloadKey(slug, loadedForm, loadedLogistics)]),
         );
@@ -222,6 +268,11 @@ export default function SpeakerProfile() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  useEffect(() => {
+    if (!user || !speakerId || !form || !draftBaseline) return;
+    writeStepperDraft(draftFlow, user.uid, draftEntries(draftValues(form, logistics), draftBaseline, asSaved));
+  }, [user, speakerId, draftFlow, form, logistics, draftBaseline]);
 
   if (!user) {
     // SignInPanel mounts INLINE rather than navigating to /signin (issue
@@ -327,16 +378,19 @@ export default function SpeakerProfile() {
     }
     if (slug === 'about') setNameError(null);
     const key = stepPayloadKey(slug, form, logistics);
-    if (savedPayloadsRef.current[slug] === key) return true;
+    const markSaved = () => setDraftBaseline((previous) => ({ ...previous, ...savedValues(form, logistics, [slug]) }));
+    if (savedPayloadsRef.current[slug] === key) { markSaved(); return true; }
     if (slug === 'logistics') {
       await saveOwnSpeakerLogistics({ user, speakerId, logistics });
       savedPayloadsRef.current.logistics = key;
+      markSaved();
       setSavedNote('Saved. Only the organizers see these answers.');
       return true;
     }
     const fields = fieldsFor(slug, form);
     const result = await updateOwnSpeakerProfile({ user, speakerId, fields });
     savedPayloadsRef.current[slug] = key;
+    markSaved();
     const staged = result?.staged === true;
     if (slug === 'bio') {
       // Deferred photo cleanup (issue #22 review findings P1-2 / P2-3): the

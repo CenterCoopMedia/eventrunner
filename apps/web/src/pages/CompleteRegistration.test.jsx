@@ -31,6 +31,7 @@ vi.mock('../lib/registrationAnswersApi.js', async (importActual) => ({
 }));
 
 const { default: CompleteRegistration } = await import('./CompleteRegistration.jsx');
+const { readStepperDraft, writeStepperDraft } = await import('../lib/stepperDraft.js');
 
 const FORM = {
   standard: { organization: { enabled: true, required: true }, photoConsent: { enabled: true, required: false } },
@@ -63,6 +64,7 @@ function renderAt(path = '/registration') {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   authValue = { user: { uid: 'u1', emailVerified: true, getIdToken: async () => 'tok' }, loading: false };
   currentForm = FORM;
   provider = 'stripe';
@@ -104,6 +106,31 @@ describe('CompleteRegistration', () => {
     fireEvent.click(retry);
     expect(await screen.findByRole('heading', { name: 'Ticket: General for Ada Lovelace' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('brings back answers typed since the last save after a reload, and keeps none once saved', async () => {
+    const first = renderAt('/registration/answers-1');
+    fireEvent.change(await screen.findByLabelText('Organization (required)'), { target: { value: 'Acme' } });
+    first.unmount();
+    renderAt('/registration/answers-1');
+    const organization = await screen.findByLabelText('Organization (required)');
+    await waitFor(() => expect(organization).toHaveValue('Acme'));
+    expect(saveMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Next: Ticket: Student/ }));
+    expect(await screen.findByRole('heading', { name: 'Ticket: Student for Bo Lee' })).toBeVisible();
+    expect(saveMock.mock.calls[0][0]).toMatchObject({ ticketId: 't1', answers: { organization: 'Acme' } });
+    expect(readStepperDraft('registration', 'u1')).toEqual({});
+  });
+
+  it('does not bring back typing over answers saved since, or another account’s typing', async () => {
+    records.t1 = { answers: { organization: 'Saved elsewhere' }, formRevision: 2, answerRevision: 1 };
+    writeStepperDraft('registration', 'u1', { t1: { value: { organization: 'Stale' }, baseline: null } });
+    writeStepperDraft('registration', 'u2', { t2: { value: { organization: 'Not mine' }, baseline: null } });
+    renderAt('/registration/answers-2');
+    const organization = await screen.findByLabelText('Organization (required)');
+    expect(organization).toHaveValue('');
+    fireEvent.click(screen.getAllByRole('link', { name: /Ticket: General/ })[0]);
+    expect(await screen.findByLabelText('Organization (required)')).toHaveValue('Saved elsewhere');
   });
 
   it('explains a ticket is needed when the account holds none', async () => {
