@@ -47,7 +47,17 @@ export function RegistrationSummary({ form, records }) {
           {summary.photoConsent ? (
             <div>
               <dt className="font-semibold text-admin-ink">Photo consent</dt>
-              <dd className="text-admin-sm text-admin-ink-secondary">Yes: {summary.photoConsent.yes}. No: {summary.photoConsent.no}.</dd>
+              <dd className="text-admin-sm text-admin-ink-secondary">
+                {summary.photoConsent.byWording.length > 1 ? (
+                  <ul aria-label="Photo consent by wording">
+                    {summary.photoConsent.byWording.map((group) => (
+                      <li key={JSON.stringify([group.label, group.help, group.helpRecorded])}>
+                        Asked as “{group.label}”{group.help ? `, help “${group.help}”` : ''}{group.helpRecorded ? '' : ', help not recorded'}: yes {group.yes}, no {group.no}.
+                      </li>
+                    ))}
+                  </ul>
+                ) : `Yes: ${summary.photoConsent.yes}. No: ${summary.photoConsent.no}.`}
+              </dd>
             </div>
           ) : null}
         </dl>

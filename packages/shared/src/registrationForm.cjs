@@ -520,9 +520,24 @@ function summarizeAnswers(records, form) {
     summary.accessNeeds = { answered: list.filter((record) => typeof answersOf(record).accessNeeds === 'string' && answersOf(record).accessNeeds).length };
   }
   if (read.standard.photoConsent.enabled) {
+    // Counts per wording the attendee answered, so answers given under
+    // different terms are never added together as one consent.
+    const question = activeQuestions(read).find((entry) => entry.id === 'photoConsent');
+    const groups = new Map();
+    for (const record of list) {
+      const value = answersOf(record).photoConsent;
+      if (value !== true && value !== false) continue;
+      const asked = Array.isArray(record.questions) ? record.questions.find((entry) => entry?.id === 'photoConsent') : null;
+      const wording = askedWording(question, asked);
+      const key = JSON.stringify([wording.label, wording.help, wording.helpRecorded]);
+      if (!groups.has(key)) groups.set(key, { ...wording, yes: 0, no: 0 });
+      groups.get(key)[value ? 'yes' : 'no'] += 1;
+    }
+    const byWording = [...groups.values()];
     summary.photoConsent = {
-      yes: list.filter((record) => answersOf(record).photoConsent === true).length,
-      no: list.filter((record) => answersOf(record).photoConsent === false).length,
+      yes: byWording.reduce((sum, group) => sum + group.yes, 0),
+      no: byWording.reduce((sum, group) => sum + group.no, 0),
+      byWording,
     };
   }
   return summary;

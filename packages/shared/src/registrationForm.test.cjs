@@ -156,6 +156,8 @@ test('an answer reads as plain text for staff and the export', () => {
 
 test('the counts summary tallies diet, access and photo answers for planning', () => {
   const form = validateRegistrationForm({ standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } } }).form;
+  const { askedWording } = require('./registrationForm.cjs');
+  const photo = activeQuestions(form).find((question) => question.id === 'photoConsent');
   const summary = summarizeAnswers([
     { answers: { dietary: { choices: ['Vegan'], other: null }, accessNeeds: 'Step-free stage.', photoConsent: true } },
     { answers: { dietary: { choices: ['Vegan', 'Other'], other: 'Low sodium' }, photoConsent: false } },
@@ -165,9 +167,28 @@ test('the counts summary tallies diet, access and photo answers for planning', (
     total: 3,
     dietary: { answered: 2, choices: { Vegan: 2, Other: 1 }, other: ['Low sodium'] },
     accessNeeds: { answered: 1 },
-    photoConsent: { yes: 1, no: 1 },
+    photoConsent: { yes: 1, no: 1, byWording: [{ ...askedWording(photo, null), yes: 1, no: 1 }] },
   });
   assert.deepEqual(summarizeAnswers([], emptyForm()), { total: 0 });
+});
+
+test('photo consent answered under different wording is counted apart', () => {
+  const form = validateRegistrationForm({ standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } } }).form;
+  const old = { id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' };
+  const summary = summarizeAnswers([
+    { answers: { photoConsent: true }, questions: [old] },
+    { answers: { photoConsent: false }, questions: [old] },
+    { answers: { photoConsent: true }, questions: [{ ...old, label: 'May we film you?', help: 'For the livestream.' }] },
+    { answers: { photoConsent: true } },
+  ], form);
+  assert.deepEqual(summary.photoConsent, {
+    yes: 3,
+    no: 1,
+    byWording: [
+      { label: 'May we photograph you?', help: 'For our website.', helpRecorded: true, yes: 1, no: 1 },
+      { label: 'May we film you?', help: 'For the livestream.', helpRecorded: true, yes: 2, no: 0 },
+    ],
+  });
 });
 
 test('the summary counts only answers on tickets that are still valid, and reads each answer with the question it answered', () => {
