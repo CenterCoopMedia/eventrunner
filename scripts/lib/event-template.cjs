@@ -25,6 +25,7 @@
 
 const { KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
+const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('../../functions/src/cms/blockTypes.cjs');
 const { LEGAL_PAGE_IDS, defaultPages, internals: { CONFIG_SEEDS } } = require('./seed.cjs');
 const { BRANDING_ASSETS } = require('./branding.cjs');
@@ -424,7 +425,9 @@ async function exportTemplate({ db, projectId, pageIds = null, now = Date.now })
   const contentSnap = await db.collection('cmsContent').get();
   const content = [];
   for (const doc of contentSnap.docs.sort((a, b) => a.id.localeCompare(b.id))) {
-    const data = { ...doc.data(), id: doc.id };
+    // A block a switched-off section holds carries its own choice.
+    const { blockVisible, ...stored } = doc.data();
+    const data = { ...stored, visible: ownVisible(doc.data()), id: doc.id };
     const owner = sectionOwner.get(data.section);
     if (!owner || LEGAL_PAGE_IDS.includes(owner)) continue;
     const picked = pickContent(data);

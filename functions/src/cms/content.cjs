@@ -41,6 +41,7 @@ const {
 } = require('./store.cjs');
 const { validateSpeakerReferences } = require('../speakers/references.cjs');
 const { publicContentDoc } = require('shared/seed');
+const { holdsBlock, ownVisible, sectionTokenRef, ensureSectionToken, visitorSectionStates } = require('./sectionVisibility.cjs');
 const {
   validateSessionStructure,
   normalizeSessionRecordingUrl,
@@ -709,8 +710,12 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
     const queueRef = asDraft ? null : db.collection('cmsPublishQueue').doc();
     let destinationId;
     try {
+      if (!asDraft) await ensureSectionToken(db);
       destinationId = await db.runTransaction(async (tx) => {
-        const [liveSnap, draftSnap] = await tx.getAll(sourceLiveRef, sourceDraftRef);
+        // An immediate move sets a live block's visibility from the page
+        // state, so it is bound to the section token (sectionVisibility.cjs):
+        // read before the pages, written with the block.
+        const [liveSnap, draftSnap, tokenSnap] = await tx.getAll(sourceLiveRef, sourceDraftRef, sectionTokenRef(db));
         const live = liveSnap.data();
         const draft = draftSnap.data();
         const pendingDraft = draft?.status === 'dirty';
@@ -779,19 +784,27 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
         // ordering and deletion keep working after the move.
         if (asDraft) {
           await writeDraft({
-            db, tx, collection, docId: newId, fields, visible: source.visible === true, actor, now,
+            db, tx, collection, docId: newId, fields, visible: ownVisible(source), actor, now,
             createOnly: true, rejectLive: true, replacesDirtyDraft: pendingDraft,
           });
         } else {
           const publishedAt = new Date(now());
           const revision = 1 + await storeInternals.maxHistoryRevision({ db, tx, docPath: `${collection}/${newId}` });
-          const publication = storeInternals.publicationOf({ collection, docId: newId, revision, publishedAt, actor, draft: fields });
+          // A block moved into a switched-off section is held like any
+          // block published there, and a block a removed off section held
+          // keeps its own choice (sectionVisibility.cjs).
+          const pages = new Map(livePages.docs.map((page) => [page.id, page.data()]));
+          const held = holdsBlock(visitorSectionStates(pages, tokenSnap), section, live);
+          const publication = storeInternals.publicationOf({
+            collection, docId: newId, revision, publishedAt, actor, draft: { ...fields, visible: ownVisible(source) }, held,
+          });
           if (pendingDraft && !keepDraft) await writePendingDelta({ db, tx, collection, delta: -1, now });
           tx.create(liveCollection.doc(newId), publication.live);
+          tx.update(tokenSnap.ref, { updatedAt: publishedAt });
           tx.create(draftCollection.doc(newId), {
             ...(keepDraft ? withoutSeedFlag({ ...draft, ...moved }) : {
               ...publication.version.fields,
-              visible: publication.live.visible,
+              visible: publication.version.visible,
               status: 'clean',
               updatedAt: publishedAt,
               updatedBy: actor.email,

@@ -46,7 +46,7 @@ import { buildNavItems } from '../../lib/siteNavigation.js';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { useVenueMapImage } from '../../components/VenueMap.jsx';
 import { openStreetMapCoordinates } from '../../components/AreaMap.jsx';
-import { builtInSectionBlockTypes, isNavigationLink, pageEditRevision, pageFeatureGate, pageHeading } from 'shared/page';
+import { builtInSectionBlockTypes, isNavigationLink, isSectionShown, pageEditRevision, pageFeatureGate, pageHeading } from 'shared/page';
 import { isStarterContent, publicContentDoc } from 'shared/seed';
 import { assignPageIds, blankPage, blankSection, pageSnapshot, toEditablePage, toPagePayload } from '../pageDoc.js';
 import { moveItem, nextStoredOrder } from '../reorder.js';
@@ -387,7 +387,8 @@ function PageEditor({ mode }) {
   const sectionBlockCount = (section) => {
     if (!contentReady) return contentError ? '' : 'Counting blocks…';
     const count = contentRows.filter((row) => row.current?.section === section.id).length;
-    return `${count} ${count === 1 ? 'block' : 'blocks'}`;
+    const blocks = `${count} ${count === 1 ? 'block' : 'blocks'}`;
+    return isSectionShown(section) ? blocks : `Off, not on the site · ${blocks}`;
   };
   // What the site is set to, so the "follow the site" option can say what
   // following it means instead of sending the operator to another tab to
@@ -398,13 +399,15 @@ function PageEditor({ mode }) {
   // blocks, for the one pull quote a page may draw (blocks/pullQuoteBudget):
   // a system page reads its slots above, main, below (SystemPage); a custom
   // page reads its stored order (ContentPage).
-  const slots = sectionsBySlot(page.sections ?? []);
+  // A switched-off section is not on the public page, so it takes no part.
+  const visitorPage = { ...page, sections: (page.sections ?? []).filter(isSectionShown) };
+  const slots = sectionsBySlot(visitorPage.sections);
   const quoteBudget = {
-    sections: page.systemPage ? [...slots.above, ...slots.main, ...slots.below] : (page.sections ?? []),
+    sections: page.systemPage ? [...slots.above, ...slots.main, ...slots.below] : visitorPage.sections,
     getSectionBlocks: (id) => sectionPreviewBlocks({ id }),
   };
-  const longReadSectionId = longReadSection(page);
-  const firstShownSectionId = firstShownSection(page);
+  const longReadSectionId = longReadSection(visitorPage);
+  const firstShownSectionId = firstShownSection(visitorPage);
   // ContentPage hides a heading that repeats the page title, after the
   // reader's language is applied to both. Any page hides the heading of a
   // section whose label the organizer hid (issue #1461).
@@ -1211,6 +1214,13 @@ function PageEditor({ mode }) {
                         onChange={(checked) =>
                           updateSection(sectionIndex, { reorderable: checked })
                         }
+                      />
+                    </div>
+                    <div className="flex items-center">
+                      <CheckboxField help="Turn this off to keep the section saved and editable here but leave it off the site. Visitors get none of it. The change goes live when you publish the page."
+                        label={`Show section ${sectionIndex + 1} on the site`}
+                        checked={section.visible !== false}
+                        onChange={(checked) => updateSection(sectionIndex, { visible: checked })}
                       />
                     </div>
                     <div className="flex items-center">

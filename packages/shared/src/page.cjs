@@ -145,6 +145,51 @@ function isPublicPage(page, features) {
   return gate === null || features?.[gate] === true;
 }
 
+/**
+ * Whether visitors see a page section. An organizer can switch a section off
+ * until it is ready; the section stays saved and editable in the admin.
+ * Absent means on, so every section stored before the switch stays shown.
+ */
+function isSectionShown(section) {
+  return section?.visible !== false;
+}
+
+/**
+ * Section ids by state across a list of page documents. Blocks are keyed by
+ * section id, and two pages can name the same section, so a section's
+ * blocks are off only where no visible page shows that section.
+ *
+ * @returns {{ off: Set<string>, shown: Set<string> }}
+ */
+function sectionStates(pages) {
+  const off = new Set();
+  const shown = new Set();
+  for (const page of pages ?? []) {
+    // A hidden page shows its sections to no one, so it cannot keep a
+    // shared section's blocks on. Its own sections are left as they are.
+    const pageShown = page?.visible === true;
+    for (const section of Array.isArray(page?.sections) ? page.sections : []) {
+      if (!section?.id) continue;
+      if (!isSectionShown(section)) off.add(section.id);
+      else if (pageShown) shown.add(section.id);
+    }
+  }
+  // Home renders its hero without a section record (apps/web Home.jsx), so
+  // a visible Home shows it unless Home itself switches it off.
+  const home = (pages ?? []).find((page) => page?.id === 'home');
+  if (home?.visible === true) {
+    const hero = Array.isArray(home.sections) ? home.sections.find((section) => section?.id === 'hero') : null;
+    if (!hero || isSectionShown(hero)) shown.add('hero');
+  }
+  for (const id of shown) off.delete(id);
+  return { off, shown };
+}
+
+/** Ids of the sections whose blocks are off the site: off on a page, shown on none. */
+function offSectionIds(pages) {
+  return sectionStates(pages).off;
+}
+
 /** Revision of the stored content an editor opens, preferring the draft. */
 function pageEditRevision(draft, live) {
   if (draft?.draftRevision) return draft.draftRevision;
@@ -164,4 +209,7 @@ module.exports = {
   isNavigationLink,
   navigationLinkUrl,
   pageEditRevision,
+  isSectionShown,
+  offSectionIds,
+  sectionStates,
 };

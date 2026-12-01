@@ -36,6 +36,7 @@ const { ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { isKnownBlockType } = require('./blockTypes.cjs');
 const { isAlreadyExistsError } = require('./store.cjs');
+const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
 const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('./pageTemplates.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -59,7 +60,7 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations']);
 const NAVIGATION_EDIT_KEYS = Object.freeze(['id', 'label', 'url', 'visible']);
 const NAVIGATION_LINK_KEYS = Object.freeze([...NAVIGATION_EDIT_KEYS, 'order', 'systemPage']);
-const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'defaultBlocks', 'slot', 'layout', 'translations']);
+const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'visible', 'defaultBlocks', 'slot', 'layout', 'translations']);
 const DEFAULT_BLOCK_KEYS = Object.freeze(['field', 'blockType', 'description']);
 
 /**
@@ -294,6 +295,10 @@ function validatePageDoc(doc) {
     if (section.hideLabel !== undefined && typeof section.hideLabel !== 'boolean') {
       errors.push(`${at}.hideLabel: must be a boolean`);
     }
+    // Optional, and absent means visitors see the section (issue #1496).
+    if (section.visible !== undefined && typeof section.visible !== 'boolean') {
+      errors.push(`${at}.visible: must be a boolean`);
+    }
     // Optional, and absent means `main`. A custom page ignores the slot
     // because it has no core component, but the value is still checked
     // there: a page that stops being a system page must not carry a slot
@@ -515,14 +520,25 @@ function createDeletePageHandler({ db, auth, getConfig, store, now = Date.now, l
 
     let deleted;
     try {
+      await ensureSectionToken(db);
       deleted = await db.runTransaction(async (tx) => {
-        const [draft, live] = await tx.getAll(
+        // Deleting a page changes which sections a visible page shows, so it
+        // is bound to the section token and commits the holds it needs
+        // (sectionVisibility.cjs). Reads first: the token, then the pages.
+        const [draft, live, token] = await tx.getAll(
           db.collection(PAGES_DRAFTS).doc(id),
           db.collection(PAGES_COLLECTION).doc(id),
+          sectionTokenRef(db),
         );
         if (!draft.exists && !live.exists) return 'missing';
         if (draft.data()?.systemPage === true || live.data()?.systemPage === true) return 'system';
-        return store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        const { holds, offSections } = live.exists
+          ? await pageChangeHolds(db, new Map([[id, null]]), token, tx)
+          : { holds: [], offSections: null };
+        const result = await store.deleteBoth({ db, tx, collection: PAGES_COLLECTION, docId: id, expectedVersion: req.body.expectedVersion });
+        for (const { doc, fields } of holds) tx.update(doc.ref, fields);
+        tx.update(token.ref, { updatedAt: new Date(now()), ...(offSections ? { offSections } : {}) });
+        return result;
       });
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);

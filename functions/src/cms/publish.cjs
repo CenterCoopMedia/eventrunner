@@ -33,6 +33,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { confirmationVersion, matchesConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
+const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, internals } = require('./store.cjs');
 const { publisherNotificationSecrets, refreshSiteAfterPublish, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
@@ -47,8 +48,8 @@ const SETTABLE_STATUSES = Object.freeze(['failed', 'done']);
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function countPlannedChunks(request) {
-  return Object.values(request).reduce((total, ids) => (
-    total + (Array.isArray(ids) ? Math.ceil(ids.length / internals.DOCS_PER_CHUNK) : 0)
+  return Object.entries(request).reduce((total, [collection, ids]) => (
+    total + (Array.isArray(ids) ? Math.ceil(ids.length / internals.docsPerChunk(collection)) : 0)
   ), 0);
 }
 
@@ -303,8 +304,15 @@ function createCmsPublishHandler({
 
     const results = {};
     try {
-      for (const [collection, docIds] of Object.entries(request)) {
+      // Pages go first. Each page commits with the holds of the sections it
+      // switches off (store.cjs publishDocs), so a block published with them
+      // already sees those sections. The sync after them releases blocks
+      // whose section is on again. All of these writes are bound to the
+      // section token (sectionVisibility.cjs).
+      const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
+      for (const [collection, docIds] of ordered) {
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
+        if (collection === 'cmsPages') await syncSectionContent({ db });
       }
     } catch (err) {
       log.error('cmsPublish failed part-way', err);

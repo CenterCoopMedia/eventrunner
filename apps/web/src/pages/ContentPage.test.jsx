@@ -4,7 +4,7 @@ vi.mock('../lib/firebaseSettings.js', async (importOriginal) => ({ ...await impo
 // `path` via the catch-all route, and unknown paths get the same designed
 // 404 used everywhere else on the site.
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router';
 
 // Credential-free (spec §8.1): stub the provider seams so no Firebase env or
@@ -264,6 +264,21 @@ describe('ContentPage (catch-all route)', () => {
     expect(headings.at(-1)).toHaveTextContent('Venue map');
     expect(screen.getByAltText(CLIENT_VENUE.map.alt)).toBeInTheDocument();
     expect(screen.getByText(eventConfig.venue.places[0].name)).toBeInTheDocument();
+  });
+
+  it('draws no venue map when the travel page switches its map section off', async () => {
+    renderAt('/travel');
+    publishClientVenue();
+    await screen.findByRole('heading', { name: 'Venue map' });
+    const travel = pagesData.find((p) => p.id === 'travel');
+    act(() => {
+      subscriptions.get('cmsPages')([
+        ...pagesData.filter((page) => page.id !== 'travel'),
+        { ...travel, sections: travel.sections.map((s) => (s.id === 'travel_map' ? { ...s, visible: false } : s)) },
+      ]);
+    });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Venue map' })).not.toBeInTheDocument());
+    expect(screen.queryByAltText(CLIENT_VENUE.map.alt)).not.toBeInTheDocument();
   });
 
   it('keeps an area-map section when it has no CMS blocks', async () => {

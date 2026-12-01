@@ -57,4 +57,13 @@ describe('pagePreviewContent', () => {
     expect(preview.getPublicPage('/travel', {})).toBe(OTHER);
     expect(preview.getSectionBlocks('getting_here')).toEqual([{ id: 'getting_here__bus', section: 'getting_here', field: 'bus' }]);
   });
+
+  it('leaves a switched-off section and its blocks out, as visitors will see it', () => {
+    const offPage = { ...page, sections: [...page.sections, { id: 'getting_here', label: 'Soon', allowedBlocks: [], visible: false }] };
+    const offPreview = pagePreviewContent(site, { page: offPage, path: '/about-us', contentRows });
+    expect(offPreview.getPublicPage('/about-us', {}).sections.map((section) => section.label)).toEqual(['Welcome', 'New section']);
+    // Neither its saved drafts nor the site's published blocks are drawn.
+    expect(offPreview.getSectionBlocks('getting_here')).toEqual([]);
+    expect(offPreview.getBlock('getting_here', 'car')).toBeNull();
+  });
 });

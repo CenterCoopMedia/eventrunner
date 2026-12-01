@@ -1,5 +1,7 @@
 'use strict';
 
+const { isSectionShown } = require('./page.cjs');
+
 /**
  * Who seeded a document, and whether it is still the seed's.
  *
@@ -67,7 +69,15 @@ function isSeedOwned(doc) {
  * @returns {object}
  */
 function publicContentDoc(doc) {
-  const { seeded, publishedBy, publishedByUid, updatedBy, ...rest } = doc;
+  const { seeded, publishedBy, publishedByUid, updatedBy, blockVisible, ...rest } = doc;
+  // A switched-off page section is not part of the public page at all. Its
+  // id stays in `sectionsOff`, so a reader can tell it from a section the
+  // page never had (ContentPage's venue map fallback).
+  if (Array.isArray(rest.sections)) {
+    const off = rest.sections.filter((section) => !isSectionShown(section)).map((section) => section?.id);
+    rest.sections = rest.sections.filter(isSectionShown);
+    if (off.length > 0) rest.sectionsOff = off;
+  }
   return isSeedOwned(doc) ? { ...rest, seeded: true } : rest;
 }
 

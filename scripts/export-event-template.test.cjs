@@ -182,6 +182,24 @@ test('--page narrows the export to the named pages', async () => {
   assert.ok(template.content.every((c) => template.pages[0].sections.some((s) => s.id === c.section)));
 });
 
+test('a page with a switched-off section exports with the section whole', async () => {
+  const db = await pastEvent();
+  const page = db.read('cmsPages', 'faq');
+  const sections = page.sections.map((section, index) => (index === 0 ? { ...section, visible: false } : section));
+  await db.collection('cmsPages').doc('faq').set({ ...page, sections });
+  const sectionId = sections[0].id;
+  const blockId = db.ids('cmsContent').find((id) => db.read('cmsContent', id).section === sectionId);
+  assert.ok(blockId, 'the past event has a block in the section');
+  await db.collection('cmsContent').doc(blockId).update({ visible: false, blockVisible: true });
+  const { template, value, output } = await exportFrom(db, { page: ['faq'] });
+  assert.equal(value, 0, output);
+  assert.deepEqual(template.pages[0].sections[0], sections[0]);
+  // A held block carries its own choice, not the hold.
+  const block = template.content.find((entry) => entry.id === blockId);
+  assert.equal(block?.visible, true);
+  assert.equal(template.content.some((entry) => 'blockVisible' in entry), false);
+});
+
 test('a template carries navigation links and their order alongside pages', async () => {
   const db = await pastEvent();
   const links = [

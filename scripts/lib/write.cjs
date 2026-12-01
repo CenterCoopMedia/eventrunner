@@ -20,6 +20,7 @@
 
 const { decideSeedWrite, decideConfigWrite } = require('./idempotency.cjs');
 const { draftCollectionFor } = require('../../functions/src/cms/blockTypes.cjs');
+const { syncSectionContent } = require('../../functions/src/cms/sectionVisibility.cjs');
 
 // The actor recorded on seeded writes; not a person, and deliberately
 // visible. Defined once in shared/seed, because the functions and the web
@@ -165,6 +166,9 @@ async function seedCollection({
     // unpublished renders an empty site, and the operator's next step
     // (§5.1 step 5) is generating the build snapshot from PUBLISHED docs.
     await store.publishDocs({ db, collection, docIds: toPublish, actor: SEED_ACTOR, now });
+    // A page publish holds in its own batch; releasing blocks whose section
+    // is on again follows it, as in the CMS publish (functions publish.cjs).
+    if (collection === 'cmsPages') await syncSectionContent({ db });
   }
   return { created, refreshed, skipped };
 }

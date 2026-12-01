@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes } = require('./page.cjs');
+const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, offSectionIds } = require('./page.cjs');
 
 test('pageHeading prefers the page title over the navigation label', () => {
   assert.equal(
@@ -133,4 +133,11 @@ test('only sections with dedicated Home renderers restrict block types', () => {
     assert.deepEqual(sectionBlockTypes(home, { id, allowedBlocks: ['text'] }, all), all);
   }
   assert.deepEqual(sectionBlockTypes({ id: 'other' }, { id: 'hero', allowedBlocks: [] }, all), all);
+});
+
+test('offSectionIds: a visible Home keeps its implicit hero unless Home switches it off', () => {
+  const other = { id: 'more', visible: true, sections: [{ id: 'hero', visible: false }] };
+  assert.equal(offSectionIds([{ id: 'home', visible: true, sections: [] }, other]).has('hero'), false);
+  assert.equal(offSectionIds([{ id: 'home', visible: false, sections: [] }, other]).has('hero'), true);
+  assert.equal(offSectionIds([{ id: 'home', visible: true, sections: [{ id: 'hero', visible: false }] }]).has('hero'), true);
 });

@@ -36,6 +36,7 @@ export const SECTION_KEYS = Object.freeze([
   'maxBlocks',
   'reorderable',
   'hideLabel',
+  'visible',
   'defaultBlocks',
   'slot',
   'layout',
@@ -113,6 +114,7 @@ export function toEditablePage(doc) {
             maxBlocks: Number.isInteger(s.maxBlocks) ? s.maxBlocks : 1,
             reorderable: s.reorderable !== false,
             hideLabel: s.hideLabel === true,
+            visible: s.visible !== false,
             slot: slotOf(s),
             // Absent stays absent: a section that never chose keeps the
             // reading layout and stores nothing new on save.
@@ -149,6 +151,7 @@ export function blankSection() {
     maxBlocks: 6,
     reorderable: true,
     hideLabel: false,
+    visible: true,
     slot: DEFAULT_SECTION_SLOT,
     layout: null,
     defaultBlocks: [],
@@ -206,6 +209,8 @@ export function toPagePayload(page) {
         // Absent means shown, so a section that never hid its label stores
         // nothing new on save.
         ...(section.hideLabel === true ? { hideLabel: true } : {}),
+        // Absent means on, so a section never switched off stores nothing new.
+        ...(section.visible === false ? { visible: false } : {}),
         slot: slotOf(section),
         ...(SECTION_LAYOUTS.includes(section.layout) ? { layout: section.layout } : {}),
         defaultBlocks: (section.defaultBlocks ?? []).map((block) => ({
@@ -283,6 +288,17 @@ export function publishStateOf({ live, draft }) {
 }
 
 /**
+ * A live block held by a switched-off page section is stored hidden, with
+ * its own choice in `blockVisible` (functions/src/cms/sectionVisibility.cjs).
+ * The admin works with the block's own choice; the section says it is off.
+ */
+function withOwnVisibility(doc) {
+  if (typeof doc?.blockVisible !== 'boolean') return doc;
+  const { blockVisible, ...rest } = doc;
+  return { ...rest, visible: blockVisible };
+}
+
+/**
  * Merge live + draft cmsPages rows into one list, newest-editable-first
  * fields taken from the draft (what an editor would open).
  *
@@ -292,7 +308,7 @@ export function publishStateOf({ live, draft }) {
 export function mergePageRevisions(live, drafts) {
   const rows = new Map();
   for (const doc of live ?? []) {
-    rows.set(doc.id, { id: doc.id, live: doc, draft: null });
+    rows.set(doc.id, { id: doc.id, live: withOwnVisibility(doc), draft: null });
   }
   for (const doc of drafts ?? []) {
     const existing = rows.get(doc.id) ?? { id: doc.id, live: null, draft: null };
