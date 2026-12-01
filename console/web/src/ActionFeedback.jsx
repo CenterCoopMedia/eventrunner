@@ -32,7 +32,7 @@ export function ActionResult({ result, onRefresh, refreshing = false, refreshLab
       {result.refreshError ? (
         <>
           <p>{result.refreshError}</p>
-          {onRefresh ? <IconControl icon="refresh" label={refreshLabel} disabled={refreshing} aria-busy={refreshing} onClick={onRefresh} /> : null}
+          {onRefresh ? <IconControl icon="refresh" label={refreshLabel} busy={refreshing} onClick={onRefresh} /> : null}
         </>
       ) : null}
     </ActionFeedback>

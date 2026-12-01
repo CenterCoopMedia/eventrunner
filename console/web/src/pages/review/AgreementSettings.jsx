@@ -3,6 +3,7 @@ import ActionFeedback from '../../ActionFeedback.jsx';
 import { callApi } from '../../api.js';
 import { TextField } from '../../setup/Field.jsx';
 import { formatDateTime } from '../../reviewText.js';
+import BusyButton from '../../BusyButton.jsx';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 200000;
@@ -64,8 +65,8 @@ export default function AgreementSettings({ agreement, onSaved }) {
           maxLength={BODY_MAX}
           className="agreement-text-field"
         />
-        <div><button type="submit" className="button primary" aria-label="Save agreement" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Saving…' : 'Save'}</button></div>
         </fieldset>
+        <div><BusyButton type="submit" className="button primary" aria-label="Save agreement" busy={busy} pending="Saving…">Save</BusyButton></div>
         {notice ? <ActionFeedback revealKey={notice}>{notice}</ActionFeedback> : null}
         {error ? <ActionFeedback kind="error" revealKey={error}>{error}</ActionFeedback> : null}
       </form>

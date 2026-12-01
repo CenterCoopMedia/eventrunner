@@ -3,6 +3,7 @@ import { ActionResult } from '../../ActionFeedback.jsx';
 import NoteForm from './NoteForm.jsx';
 import { CONSOLE_REQUEST_GROUPS } from 'shared/consoleRequest';
 import IconControl from '../../IconControl.jsx';
+import BusyButton from '../../BusyButton.jsx';
 
 const SPAM_STATUSES = CONSOLE_REQUEST_GROUPS.spamDeletable;
 const ACCEPTED = CONSOLE_REQUEST_GROUPS.building;
@@ -65,8 +66,8 @@ export default function ReviewActions({ status, canClose = false, onDecide, busy
         <>
           <div className="confirm" role="group" aria-label="Mark as launched">
             <span>Mark this site as open to the public? Each Owner gets an email that says so.</span>
-            <button type="button" className="button primary" disabled={busy || disabled} aria-busy={busy || undefined}
-              onClick={() => submit('launchApplication', {})}>{busy ? 'Saving…' : 'Mark as launched'}</button>
+            <BusyButton className="button primary" busy={busy} disabled={disabled && !busy} pending="Saving…"
+              onClick={() => submit('launchApplication', {})}>Mark as launched</BusyButton>
             <button type="button" className="button" autoFocus disabled={busy || disabled} onClick={close}>Cancel</button>
           </div>
           <ActionResult result={result?.kind === 'error' ? result : null} />
@@ -90,8 +91,8 @@ export default function ReviewActions({ status, canClose = false, onDecide, busy
             <>
               <div className="confirm" role="group" aria-label="Delete as spam">
                 <span>Delete this request and free its web address? You cannot undo this.</span>
-                <button type="button" className="button danger" disabled={busy || disabled} aria-busy={busy || undefined}
-                  onClick={() => submit('deleteSpamApplication', { confirm: true })}>{busy ? 'Deleting…' : 'Delete'}</button>
+                <BusyButton className="button danger" busy={busy} disabled={disabled && !busy} pending="Deleting…"
+                  onClick={() => submit('deleteSpamApplication', { confirm: true })}>Delete</BusyButton>
                 <button type="button" className="button" autoFocus disabled={busy || disabled} onClick={close}>Cancel</button>
               </div>
               <ActionResult result={result?.kind === 'error' ? result : null} />

@@ -37,7 +37,7 @@ describe('SignIn', () => {
     renderPage(<SignIn />, { path: '/signin', auth });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'sam@example.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send link' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We sent a sign-in link to sam@example.org.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We sent a sign-in link to sam@example.org.'));
     expect(auth.sendEmailLink).toHaveBeenCalledWith('sam@example.org');
     const edit = screen.getByRole('button', { name: 'Use another email address' });
     expect(edit).toHaveAttribute('title', 'Use another email address');

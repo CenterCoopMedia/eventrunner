@@ -8,6 +8,7 @@ import { firstSettingError } from '../../reviewText.js';
 import AgreementSettings from './AgreementSettings.jsx';
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 import SettingsFields from './SettingsFields.jsx';
+import BusyButton from '../../BusyButton.jsx';
 
 const FIELDS = ['gcpFolder', 'billingAccount', 'region'];
 
@@ -95,7 +96,7 @@ export default function ConsoleSettings() {
       <p>Choose the hosting settings for new sites.</p>
       <form noValidate onSubmit={onSubmit} className="stack narrow">
         <SettingsFields fields={FIELDS} values={values} onChange={change} error={fieldError} fieldRefs={fieldRefs} idPrefix="settings" disabled={busy} />
-        <button type="submit" className="button primary" aria-label="Save settings" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Saving…' : 'Save'}</button>
+        <BusyButton type="submit" className="button primary" aria-label="Save settings" busy={busy} pending="Saving…">Save</BusyButton>
         {notice ? <p className="message success" role="status" ref={resultRef}>{notice}</p> : null}
         {error ? <p className="message error" role="alert" ref={resultRef}>{error}</p> : null}
       </form>

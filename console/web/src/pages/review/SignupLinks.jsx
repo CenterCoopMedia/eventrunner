@@ -8,6 +8,7 @@ import { ORGANIZATION_NAME_ERROR, cleanOrganizationName, formatDate } from '../.
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
+import BusyButton from '../../BusyButton.jsx';
 
 /** The new link. The server gives it once, so it lives only in this page's memory. */
 function NewLink({ created }) {
@@ -53,14 +54,14 @@ function Revoke({ name, onRevoke, disabled }) {
   return (
     <div className="confirm" role="group" aria-label={`Revoke the link for ${name}`}>
       <span>Revoke this link? It stops working, and you cannot undo this.</span>
-      <button type="button" className="button danger" disabled={busy || disabled} aria-busy={busy || undefined}
+      <BusyButton className="button danger" busy={busy} disabled={disabled && !busy} pending="Revoking…"
         onClick={async () => {
           if (busy || disabled) return;
           setBusy(true);
           try { if (await onRevoke()) setAsking(false); } finally { setBusy(false); }
         }}>
-        {busy ? 'Revoking…' : 'Revoke'}
-      </button>
+        Revoke
+      </BusyButton>
       <button type="button" className="button" autoFocus disabled={busy || disabled} onClick={() => { setAsking(false); setTimeout(() => button.current?.focus(), 0); }}>
         Cancel
       </button>
@@ -164,7 +165,7 @@ export default function SignupLinks() {
     <section aria-labelledby="links-title">
       <div className="directory-heading">
         <PageHeading id="links-title" tabIndex={-1}>Signup links</PageHeading>
-        <IconControl icon="refresh" label="Refresh links" disabled={busy || Boolean(pending) || loading} onClick={load} />
+        <IconControl icon="refresh" label="Refresh links" busy={loading} disabled={(busy || Boolean(pending)) && !loading} onClick={load} />
       </div>
       <p className="folio">Hosting team</p>
       <p>Create a signup link after the client's invoice is paid. Each link can be used once within 30 days. Anyone with the link can use it.</p>
@@ -186,7 +187,7 @@ export default function SignupLinks() {
           />
           {fieldError ? <p id="link-org-name-error" className="field-error">{fieldError}</p> : null}
         </div>
-        <div><button type="submit" className="button primary" disabled={busy || Boolean(pending)} aria-busy={busy || undefined}>{busy ? 'Creating…' : 'Create link'}</button></div>
+        <div><BusyButton type="submit" className="button primary" busy={busy} disabled={Boolean(pending) && !busy} pending="Creating…">Create link</BusyButton></div>
         {error ? <ActionFeedback kind="error" revealKey={error.message}>
           {error.code === 'signups-closed' ? <>Sign-ups are closed. <Link to="/review/settings">Save hosting settings and an agreement</Link> to open them.</> : error.message}
         </ActionFeedback> : null}

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { callApi } from '../api.js';
+import BusyButton from '../BusyButton.jsx';
 
 /** Destructive operator action. The server checks whether the organization was ever used. */
 export default function DeleteOrganization({ organization }) {
@@ -54,7 +55,7 @@ export default function DeleteOrganization({ organization }) {
         {error ? <p className="message error" role="alert">{error}</p> : null}
         <div className="row-actions">
           <button type="button" className="button" ref={cancel} disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-          <button type="button" className="button danger" disabled={busy} aria-busy={busy || undefined} onClick={remove}>{busy ? 'Deleting…' : 'Delete this organization'}</button>
+          <BusyButton className="button danger" busy={busy} pending="Deleting…" onClick={remove}>Delete this organization</BusyButton>
         </div>
       </dialog>
     </section>

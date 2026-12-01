@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { callApi } from './api.js';
 import ReportProblem from './ReportProblem.jsx';
@@ -26,7 +26,7 @@ it('keeps the report open after sending and returns focus when the success is cl
   fireEvent.click(opener);
   fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The event name did not save.' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('Report sent.');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Report sent.'));
   expect(callApi).toHaveBeenCalledWith('reportProblem', expect.objectContaining({
     category: 'bug', description: 'The event name did not save.',
   }));
