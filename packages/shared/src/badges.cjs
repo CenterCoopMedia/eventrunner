@@ -27,86 +27,296 @@
  */
 const MAX_TOTAL_BADGES = 40;
 
-// --- Free-text custom badges (issue #176) ----------------------------------
+// --- Free-text custom badges (issue #176, ADR 0011) -------------------------
 //
 // A client may write their OWN badge word when config/features.customBadges
-// is on. It is user-generated text on a public profile, so the word list
-// check and the caps are part of the feature, not a follow-up: three badges
-// of at most twenty-four characters each, letters and numbers and a little
-// punctuation, and never a word the operator has blocklisted. The defaults
-// below block the words a badge must never borrow — the roles the event
-// itself grants — because a self-written "ADMIN" or "SPEAKER" tag is an
-// impersonation, not a badge.
+// is on. It is user-generated text on a public profile, so the caps and the
+// word list are part of the feature: three badges of at most twenty-four
+// characters each, letters and numbers and a little punctuation, and never a
+// word on the block list. The defaults below are the roles the event itself
+// grants: a self-written "ADMIN" or "SPEAKER" tag is an impersonation.
 //
-// The word list is extensible per event: config/badges.customBadgeBlockList
-// adds words to (never replaces) the defaults, and every layer that touches
-// custom badges checks the same combined list.
+// config/badges.customBadgeBlockList adds words to (never replaces) the
+// defaults. The browser form, the server save (saveOwnCustomBadges) and the
+// users_public projection all use the functions below; the server decides.
+//
+// The matching rule is ADR 0011 section 3: store NFC; for matching only,
+// fold with NFKC and then lowercase; split into words; compare whole words,
+// role words also with digits and symbols removed; compare the whole label
+// with separators removed.
 
 const MAX_CUSTOM_BADGES = 3;
 const MAX_CUSTOM_BADGE_LENGTH = 24;
 
-/**
- * Words a self-written badge may never use, lower-case. Role terms first:
- * the platform grants those badges, and a word that borrows them reads as
- * the event's own attestation.
- */
-const DEFAULT_CUSTOM_BADGE_BLOCK_LIST = Object.freeze([
+/** The twelve role words (ADR 0011 section 3). */
+const CUSTOM_BADGE_ROLE_TERMS = Object.freeze([
   'admin', 'administrator', 'organizer', 'organiser', 'staff', 'speaker',
   'sponsor', 'press', 'volunteer', 'vip', 'moderator', 'owner',
 ]);
 
-/** Characters a badge may carry: letters, numbers, space, apostrophe, hyphen, period. */
-const CUSTOM_BADGE_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} '’.-]{0,23}$/u;
+/**
+ * Plural forms of the role words. Matching is by exact word, so the default
+ * list carries each plural it blocks (ADR 0011 section 3, step 9). `staff`
+ * and `press` are collective nouns and have no role plural.
+ */
+const CUSTOM_BADGE_ROLE_PLURALS = Object.freeze([
+  'admins', 'administrators', 'organizers', 'organisers', 'speakers',
+  'sponsors', 'volunteers', 'vips', 'moderators', 'owners',
+]);
+
+/** Words a self-written badge may never use, folded. */
+const DEFAULT_CUSTOM_BADGE_BLOCK_LIST = Object.freeze([
+  ...CUSTOM_BADGE_ROLE_TERMS,
+  ...CUSTOM_BADGE_ROLE_PLURALS,
+]);
 
 /**
- * Validate free-text custom badges against the caps and the word list.
+ * Characters a badge may carry, checked on the NFC form: letters, numbers,
+ * space, apostrophe (straight or curly), hyphen, period. Combining marks may
+ * follow the first character, because some scripts have no precomposed form
+ * for a letter and its mark (the rule rejects no script).
+ */
+const CUSTOM_BADGE_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’.-]*$/u;
+
+/** Word separators (ADR 0011 section 3, step 5): space, hyphen, apostrophes, period. */
+const WORD_SEPARATORS = /[ \-'’.]+/u;
+const WORD_SEPARATORS_GLOBAL = /[ \-'’.]+/gu;
+/** Everything that is not a letter: removed from a word before a role-word comparison. */
+const NON_LETTERS = /[^\p{L}\p{M}]+/gu;
+
+/** Reasons a label is refused, in the order a check finds them. */
+const CUSTOM_BADGE_PROBLEMS = Object.freeze([
+  'not-text', 'empty', 'too-long', 'characters', 'blocked', 'removed', 'duplicate', 'too-many',
+]);
+
+/**
+ * Trim, collapse runs of white space, and convert to NFC: the form a label
+ * is stored and counted in. Null for a non-string.
  *
- * Trim and collapse inner whitespace; reject empties, anything past the
- * length cap, disallowed characters, duplicates, a word on the block list
- * (case-insensitive, substring both ways not required — exact folded word
- * match plus containment of the block word), and everything past the count
- * cap. Never throws; `rejected` carries what did not survive, in order.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function normalizeCustomBadgeLabel(value) {
+  if (typeof value !== 'string') return null;
+  return value.trim().replace(/\s+/g, ' ').normalize('NFC');
+}
+
+/**
+ * The matching key: the normalized label under NFKC, then lowercased.
+ * Folding after NFKC matters: `𝐀dmin` only becomes `Admin` under NFKC.
+ * Two labels with the same key are duplicates, and a staff removal blocks
+ * the key.
+ *
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function foldCustomBadgeLabel(value) {
+  const text = normalizeCustomBadgeLabel(value);
+  if (text === null) return null;
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function wordsOf(folded) {
+  return folded.split(WORD_SEPARATORS).filter(Boolean);
+}
+
+/**
+ * The default role words plus a configured list, folded and split once.
+ *
+ * @param {unknown} blockList config/badges.customBadgeBlockList
+ */
+function compileCustomBadgeBlockList(blockList) {
+  const roleTerms = new Set(DEFAULT_CUSTOM_BADGE_BLOCK_LIST);
+  const configured = (Array.isArray(blockList) ? blockList : [])
+    .map(foldCustomBadgeLabel)
+    .filter(Boolean);
+  const terms = [...DEFAULT_CUSTOM_BADGE_BLOCK_LIST, ...configured]
+    .map(wordsOf)
+    .filter((words) => words.length > 0);
+  const joined = new Set(terms.map((words) => words.join('')));
+  return { roleTerms, terms, joined };
+}
+
+function isCompiled(value) {
+  return Boolean(value) && value.roleTerms instanceof Set && Array.isArray(value.terms);
+}
+
+/**
+ * Whether a folded label matches a blocked term (ADR 0011 section 3, steps
+ * 5 to 7): a word, or a run of words, equals a term; a word with its digits
+ * and symbols removed equals a role word; or the whole label with its
+ * separators removed equals a term.
+ *
+ * @param {string} folded the output of foldCustomBadgeLabel
+ * @param {ReturnType<typeof compileCustomBadgeBlockList>} compiled
+ * @returns {boolean}
+ */
+function matchesBlockedTerm(folded, compiled) {
+  const words = wordsOf(folded);
+  for (const term of compiled.terms) {
+    for (let start = 0; start + term.length <= words.length; start += 1) {
+      if (term.every((word, offset) => words[start + offset] === word)) return true;
+    }
+  }
+  if (words.some((word) => compiled.roleTerms.has(word.replace(NON_LETTERS, '')))) return true;
+  return compiled.joined.has(folded.replace(WORD_SEPARATORS_GLOBAL, ''));
+}
+
+/**
+ * Check one label against the caps, the characters and the block list.
+ *
+ * @param {unknown} raw
+ * @param {{ blockList?: unknown } | ReturnType<typeof compileCustomBadgeBlockList>} [policy]
+ * @returns {{ ok: true, label: string, key: string } |
+ *           { ok: false, reason: string, label: string|null, key: string|null }}
+ */
+function checkCustomBadgeLabel(raw, policy = {}) {
+  const compiled = isCompiled(policy) ? policy : compileCustomBadgeBlockList(policy?.blockList);
+  const label = normalizeCustomBadgeLabel(raw);
+  if (label === null) return { ok: false, reason: 'not-text', label: null, key: null };
+  const key = foldCustomBadgeLabel(label);
+  if (!label) return { ok: false, reason: 'empty', label, key };
+  if (label.length > MAX_CUSTOM_BADGE_LENGTH) return { ok: false, reason: 'too-long', label, key };
+  if (!CUSTOM_BADGE_PATTERN.test(label)) return { ok: false, reason: 'characters', label, key };
+  if (matchesBlockedTerm(key, compiled)) return { ok: false, reason: 'blocked', label, key };
+  return { ok: true, label, key };
+}
+
+function removedKeys(removed) {
+  if (removed instanceof Set) return removed;
+  return new Set((Array.isArray(removed) ? removed : []).filter((key) => typeof key === 'string'));
+}
+
+/**
+ * Validate free-text custom badges against the caps, the word list and the
+ * account's removal decisions. Never throws. `valid` holds NFC labels;
+ * `rejected` holds the input values that did not survive, in order; each
+ * `problems` entry names the input index and the reason.
  *
  * @param {unknown} values
- * @param {{ blockList?: string[] }} [options]
- * @returns {{ valid: string[], rejected: string[] }}
+ * @param {{ blockList?: unknown, removed?: string[]|Set<string> }} [options]
+ *   `removed`: folded labels with a current staff removal decision.
+ * @returns {{ valid: string[], rejected: unknown[], problems: Array<{ index: number, reason: string }> }}
  */
-function validateCustomBadges(values, { blockList = [] } = {}) {
+function validateCustomBadges(values, { blockList = [], removed = [] } = {}) {
   const valid = [];
   const rejected = [];
-  if (!Array.isArray(values)) return { valid, rejected };
+  const problems = [];
+  if (!Array.isArray(values)) return { valid, rejected, problems };
 
-  const blocked = [...DEFAULT_CUSTOM_BADGE_BLOCK_LIST, ...(Array.isArray(blockList) ? blockList : [])]
-    .filter((word) => typeof word === 'string')
-    .map((word) => word.trim().toLowerCase())
-    .filter(Boolean);
-
+  const compiled = compileCustomBadgeBlockList(blockList);
+  const blocked = removedKeys(removed);
   const seen = new Set();
-  for (const raw of values) {
-    if (typeof raw !== 'string') {
+  values.forEach((raw, index) => {
+    const verdict = checkCustomBadgeLabel(raw, compiled);
+    let reason = verdict.ok ? null : verdict.reason;
+    if (!reason && blocked.has(verdict.key)) reason = 'removed';
+    if (!reason && seen.has(verdict.key)) reason = 'duplicate';
+    if (!reason && valid.length >= MAX_CUSTOM_BADGES) reason = 'too-many';
+    if (reason) {
       rejected.push(raw);
-      continue;
+      problems.push({ index, reason });
+      return;
     }
-    const text = raw.trim().replace(/\s+/g, ' ');
-    const lowered = text.toLowerCase();
-    if (
-      !text ||
-      text.length > MAX_CUSTOM_BADGE_LENGTH ||
-      !CUSTOM_BADGE_PATTERN.test(text) ||
-      seen.has(lowered) ||
-      blocked.some((word) => lowered.includes(word))
-    ) {
-      rejected.push(raw);
-      continue;
-    }
-    if (valid.length >= MAX_CUSTOM_BADGES) {
-      rejected.push(raw);
-      continue;
-    }
-    seen.add(lowered);
-    valid.push(text);
+    seen.add(verdict.key);
+    valid.push(verdict.label);
+  });
+  return { valid, rejected, problems };
+}
+
+/**
+ * Decide a requested custom badge list against what the account stores
+ * (ADR 0011 sections 4 and 5). Pure; the server save runs it inside its
+ * transaction on the current account, policy and decisions, and the form
+ * runs it as advice.
+ *
+ * A request that only removes or reorders stored labels is a removal: it is
+ * never refused, whatever the feature state or policy. Otherwise only the
+ * added or changed labels are checked against the current policy and the
+ * account's removal decisions; a stored label kept as it is stays, even one
+ * a later list change hides from the public profile. Duplicates and the
+ * count cap apply to the whole list.
+ *
+ * @param {{ stored: unknown, requested: unknown, blockList?: unknown,
+ *           removed?: string[]|Set<string> }} args
+ * @returns {{ ok: true, removalOnly: boolean, customBadges: string[], added: string[] } |
+ *           { ok: false, removalOnly: false, index: number, reason: string, label: string|null }}
+ */
+function reviewCustomBadgeChange({ stored, requested, blockList = [], removed = [] }) {
+  const storedList = Array.isArray(stored) ? stored.filter((entry) => typeof entry === 'string') : [];
+  const list = Array.isArray(requested) ? requested : [];
+  const blocked = removedKeys(removed);
+  const available = storedList.map((entry) => ({ entry, label: normalizeCustomBadgeLabel(entry), used: false }));
+  const takeStored = (label) => {
+    const match = available.find((slot) => !slot.used && slot.label === label);
+    if (match) match.used = true;
+    return match ? match.entry : null;
+  };
+
+  const plan = list.map((raw) => {
+    const label = normalizeCustomBadgeLabel(raw);
+    const kept = label ? takeStored(label) : null;
+    return { raw, label, kept };
+  });
+  if (plan.every((item) => item.kept !== null)) {
+    return { ok: true, removalOnly: true, customBadges: plan.map((item) => item.kept), added: [] };
   }
-  return { valid, rejected };
+
+  const compiled = compileCustomBadgeBlockList(blockList);
+  const seen = new Set();
+  const customBadges = [];
+  const added = [];
+  for (let index = 0; index < plan.length; index += 1) {
+    const item = plan[index];
+    const fail = (reason) => ({ ok: false, removalOnly: false, index, reason, label: item.label });
+    let key;
+    let text;
+    if (item.kept !== null && !blocked.has(foldCustomBadgeLabel(item.kept))) {
+      // Kept as stored: not re-checked against a policy that changed since.
+      key = foldCustomBadgeLabel(item.kept);
+      text = item.kept;
+    } else {
+      const verdict = checkCustomBadgeLabel(item.raw, compiled);
+      if (!verdict.ok) return fail(verdict.reason);
+      if (blocked.has(verdict.key)) return fail('removed');
+      key = verdict.key;
+      text = verdict.label;
+      added.push(verdict.label);
+    }
+    if (seen.has(key)) return fail('duplicate');
+    if (customBadges.length >= MAX_CUSTOM_BADGES) return fail('too-many');
+    seen.add(key);
+    customBadges.push(text);
+  }
+  return { ok: true, removalOnly: false, customBadges, added };
+}
+
+/**
+ * The attendee-facing sentence for a refused label: what is wrong and what
+ * to do next. Shared by the form and the server so both say the same thing.
+ *
+ * @param {string} reason one of CUSTOM_BADGE_PROBLEMS
+ * @param {number} index zero-based position on the form
+ * @returns {string}
+ */
+function customBadgeProblemMessage(reason, index = 0) {
+  const which = `Custom badge ${index + 1}`;
+  switch (reason) {
+    case 'too-long':
+      return `${which} is longer than ${MAX_CUSTOM_BADGE_LENGTH} characters. Shorten it, then save again.`;
+    case 'characters':
+      return `${which} can use only letters, numbers, spaces, apostrophes, hyphens and periods. Change it, then save again.`;
+    case 'blocked':
+      return `${which} uses a word this event does not allow on badges. Change it or clear it, then save again.`;
+    case 'removed':
+      return `Event staff removed ${which.toLowerCase()} from your profile, so it cannot be added again. Choose a different badge or clear it, then save again.`;
+    case 'duplicate':
+      return `${which} repeats another of your badges. Change it or clear it, then save again.`;
+    case 'too-many':
+      return `You can have up to ${MAX_CUSTOM_BADGES} custom badges. Clear one, then save again.`;
+    default:
+      return `${which} is empty or not text. Enter a badge or clear it, then save again.`;
+  }
 }
 
 /**
@@ -171,7 +381,15 @@ module.exports = {
   validateBadgeSelection,
   MAX_TOTAL_BADGES,
   validateCustomBadges,
+  checkCustomBadgeLabel,
+  reviewCustomBadgeChange,
+  customBadgeProblemMessage,
+  normalizeCustomBadgeLabel,
+  foldCustomBadgeLabel,
+  compileCustomBadgeBlockList,
   MAX_CUSTOM_BADGES,
   MAX_CUSTOM_BADGE_LENGTH,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
+  CUSTOM_BADGE_ROLE_TERMS,
+  CUSTOM_BADGE_PROBLEMS,
 };

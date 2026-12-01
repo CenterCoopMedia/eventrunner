@@ -30,6 +30,21 @@ test('enabled custom badges are validated against the platform and event block l
   assert.deepEqual(pub.customBadges, ['Writer']);
 });
 
+test('custom badges follow the ADR 0011 matching rule and the removal decisions', () => {
+  const source = user({ customBadges: ['Impressionist', 'Cafe\u0301', 'News nerd'] });
+  const pub = buildPublicProfile(source, BADGES_CONFIG, { customBadges: true }, 'u1', {
+    removedCustomBadges: ['news nerd'],
+  });
+  assert.deepEqual(pub.customBadges, ['Impressionist', 'Caf\u00E9']);
+});
+
+test('custom badges are omitted when the removal decisions could not be read', () => {
+  const pub = buildPublicProfile(user({ customBadges: ['Reader'] }), BADGES_CONFIG, { customBadges: true }, 'u1', {
+    removedCustomBadges: null,
+  });
+  assert.equal(Object.hasOwn(pub, 'customBadges'), false);
+});
+
 function user(overrides = {}) {
   return {
     displayName: 'Rae Okonkwo',

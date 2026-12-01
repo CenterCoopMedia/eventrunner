@@ -199,10 +199,14 @@ function isProfileComplete(user) {
  *   custom badges project only when `features.customBadges` is exactly true
  * @param {string} [uid] - the account id. The document path wins; `user.uid`
  *   is the fallback for callers that hold the account document alone.
+ * @param {{ removedCustomBadges?: string[] | null }} [options]
+ *   `removedCustomBadges`: the folded labels staff removed from this account
+ *   (ADR 0011 section 4). `null` means the decisions could not be read, and
+ *   no custom badge is published.
  * @returns {object} the users_public/{uid} payload (no timestamps — the
  *   caller stamps `updatedAt` with a server value)
  */
-function buildPublicProfile(user, badgesConfig, features = null, uid = null) {
+function buildPublicProfile(user, badgesConfig, features = null, uid = null, { removedCustomBadges = [] } = {}) {
   const source = user && typeof user === 'object' ? user : {};
   const ownerId = typeof uid === 'string' && uid.length > 0
     ? uid
@@ -255,14 +259,18 @@ function buildPublicProfile(user, badgesConfig, features = null, uid = null) {
   }
   out.speakerId = typeof source.speakerId === 'string' && source.speakerId.length <= 128 && source.speakerId ? source.speakerId : null;
 
-  // Free-text custom badges (issue #176) are re-validated at projection
-  // time — the word list and the caps are checked where the config is
-  // readable, exactly like `badges` above. A field the feature flag does
-  // not ask for (features.customBadges off, or the flag document absent or
-  // unreadable) is dropped entirely rather than published: fail closed.
-  if (features && typeof features === 'object' && features.customBadges === true) {
+  // Free-text custom badges (issue #176, ADR 0011) are re-validated at
+  // projection time against the CURRENT policy and the account's removal
+  // decisions: a stored label publishes only if it passes both, and one that
+  // fails stays on the account, hidden. A field the feature flag does not ask
+  // for (features.customBadges off, or the flag document absent or
+  // unreadable) is dropped entirely rather than published: fail closed. The
+  // same holds when the policy or the decisions could not be read.
+  if (features && typeof features === 'object' && features.customBadges === true
+    && Array.isArray(removedCustomBadges)) {
     out.customBadges = validateCustomBadges(source.customBadges, {
       blockList: badgesConfig?.customBadgeBlockList,
+      removed: removedCustomBadges,
     }).valid;
   } else {
     delete out.customBadges;

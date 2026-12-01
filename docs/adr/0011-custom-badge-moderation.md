@@ -64,7 +64,7 @@ Sites with the flag missing or off stay off. No migration writes a value to them
 2. Convert the label to Unicode Normalization Form C (NFC). Store the NFC form. Count length and check characters after this step.
 3. For matching only, apply compatibility folding (NFKC), so fullwidth, mathematical and other compatibility forms compare as their plain letters. The stored label keeps its NFC form.
 4. For matching only, then fold case with locale-independent lowercase. Folding after NFKC matters: `𝐀dmin` lowercases unchanged and only becomes `Admin` under NFKC, so lowercasing first would miss it.
-5. Split the folded label into words at space, hyphen, apostrophe and period.
+5. Split the folded label into words at space, hyphen, apostrophe (the straight `'` and the curly `’`, U+2019, which the label pattern also accepts) and period.
 6. Reject the label when a word equals a blocked term, or when a run of consecutive words equals a multi-word blocked term. For the role-impersonation terms, also compare each word with its digits and symbols removed, so `admin123`, `123admin` and `admin_` read as `admin` and are rejected, as the current substring check rejects them. Letters next to a role term keep it a different word: `badminton` stays allowed.
 7. Reject the label when the whole folded label, with separators removed, equals a blocked term.
 8. Treat two labels as duplicates when their folded forms are equal.
