@@ -2,7 +2,7 @@
 
 /** Durable commerce records. None is a work queue; ticket_sync_queue remains the only queue. */
 const crypto = require('node:crypto');
-const { MAX_AMOUNT, CURRENCY_MINIMUMS, isSalesWindowOpen } = require('shared/ticketCommerce');
+const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen } = require('shared/ticketCommerce');
 const { applyPromoCode } = require('shared/promoCodes');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
@@ -335,11 +335,11 @@ function configuredPublicBase(config, env = process.env) {
   }
 }
 
-function lineItem(order, line, metadata) {
+function lineItem(order, line, metadata, description) {
   return {
     price_data: {
       currency: order.currency,
-      product_data: { name: line.name, metadata },
+      product_data: { name: line.name, ...(description ? { description } : {}), metadata },
       unit_amount: line.unitAmount,
       ...(order.taxTreatment === 'inclusive' ? { tax_behavior: 'inclusive' } : {}),
     },
@@ -347,11 +347,22 @@ function lineItem(order, line, metadata) {
   };
 }
 
-function checkoutRequestFor(order, publicBase) {
+const stripeText = (value) => (typeof value === 'string' ? value.trim().slice(0, MAX_STRIPE_TEXT) : '');
+
+/**
+ * The Checkout Session for a paid order. Metadata carries only event and order
+ * facts the organizer can filter on in Stripe, never attendee details (#1516).
+ */
+function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventName = '', siteId = '' } = {}) {
+  const description = stripeText(stripeDescription) || stripeText(eventName);
+  const ticketTypes = [...new Set(order.lines.map((line) => line.name))].join(', ');
   const metadata = {
     eventRunnerOrderId: order.id,
     eventRunnerEventId: order.eventId,
     eventRunnerAttemptId: order.attemptId,
+    ...(stripeText(eventName) ? { eventName: stripeText(eventName) } : {}),
+    ...(stripeText(siteId) ? { siteId: stripeText(siteId) } : {}),
+    ...(ticketTypes ? { ticketTypes: stripeText(ticketTypes) } : {}),
   };
   const returnUrl = joinEventPath(publicBase, `/tickets/status?orderId=${encodeURIComponent(order.id)}`);
   return {
@@ -364,11 +375,11 @@ function checkoutRequestFor(order, publicBase) {
     client_reference_id: order.id,
     customer_email: order.purchaserEmail,
     line_items: [
-      ...order.lines.map((line) => lineItem(order, line, { eventRunnerTicketTypeId: line.ticketTypeId })),
-      ...(order.addOnLines || []).map((line) => lineItem(order, line, { eventRunnerAddOnId: line.addOnId })),
+      ...order.lines.map((line) => lineItem(order, line, { eventRunnerTicketTypeId: line.ticketTypeId }, description)),
+      ...(order.addOnLines || []).map((line) => lineItem(order, line, { eventRunnerAddOnId: line.addOnId }, description)),
     ],
     metadata,
-    payment_intent_data: { metadata: { ...metadata } },
+    payment_intent_data: { ...(description ? { description } : {}), metadata: { ...metadata } },
     expires_at: Math.floor(Date.parse(order.expiresAt) / 1000),
     success_url: returnUrl,
     cancel_url: `${returnUrl}&cancelled=1`,

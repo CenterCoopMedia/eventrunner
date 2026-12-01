@@ -12,7 +12,7 @@ import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, Te
 
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
-    refundPolicy: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, salesStartAt: null, salesEndAt: null,
+    refundPolicy: '', stripeDescription: '', taxTreatment: 'not_collected', commercialTermsConfirmed: false, salesStartAt: null, salesEndAt: null,
     ticketTypes: [{ id: 'general', name: 'General admission', description: '', unitAmount: 0, capacity: 100, active: true,
       visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null }], addOns: [] };
 }
@@ -25,7 +25,7 @@ const addOnKey = (id) => `addon:${id}`;
 const FIELD_NAMES = {
   catalog: { '': 'Ticket catalog' },
   '': {
-    currency: 'Currency', capacity: 'Event capacity', maxPerOrder: 'Maximum tickets per order', refundPolicy: 'Refund policy',
+    currency: 'Currency', capacity: 'Event capacity', maxPerOrder: 'Maximum tickets per order', refundPolicy: 'Refund policy', stripeDescription: 'Stripe description',
     taxTreatment: 'Tax treatment', commercialTermsConfirmed: 'Commercial terms', published: 'Publish tickets',
     salesPaused: 'Ticket sales', salesStartAt: 'Event sales start', salesEndAt: 'Event sales end',
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
@@ -236,6 +236,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         </div>
         <p className="text-admin-sm text-admin-ink-secondary">Sales times use the event’s time zone. Processing fees are paid by the organizer. No tax exemption is inferred from the tax setting.</p>
         <TextAreaField label="Refund policy" error={issue('refundPolicy')} value={draft.refundPolicy} onChange={(value) => changed('refundPolicy', value)} rows={4} maxLength={2000} hint="Attendees must see and accept these terms before proceeding to payment." />
+        <TextField label="Stripe description" error={issue('stripeDescription')} value={draft.stripeDescription ?? ''} maxLength={500} onChange={(value) => changed('stripeDescription', value)} hint="Shown on each ticket payment in your Stripe account. Leave empty to use the event name. Payments also carry the event name, site, ticket types, and order ID as metadata you can filter on, with no attendee details." />
         <Checkbox tone="admin" label="Commercial terms are approved for this event" checked={draft.commercialTermsConfirmed} onChange={(event) => changed('commercialTermsConfirmed', event.target.checked)} />
         <FieldError message={issue('commercialTermsConfirmed')} />
         <p className="text-admin-sm text-admin-ink-secondary">Confirm the organizer’s merchant account, currency, taxes, refund/support responsibilities, and fee allocation before opening sales.</p>

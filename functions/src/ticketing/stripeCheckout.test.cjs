@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {
   createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder, readTicketingCatalog,
 } = require('./stripeCheckout.cjs');
-const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS } = require('./stripeCommerce.cjs');
+const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS, checkoutRequestFor } = require('./stripeCommerce.cjs');
 const { claimTicketsForUser } = require('./registration.cjs');
 const { createStripeProvider } = require('./providers/stripe.cjs');
 const { drainTicketSyncQueue } = require('./sync.cjs');
@@ -162,6 +162,13 @@ test('paid checkout reserves inventory before external creation and freezes exac
   assert.equal(calls[0].params.allow_promotion_codes, false);
   assert.deepEqual(calls[0].params.payment_intent_data.metadata, calls[0].params.metadata);
   assert.equal(calls[0].params.line_items[0].price_data.product_data.metadata.eventRunnerTicketTypeId, 'general');
+  // #1516: with no organizer text the payment is described by the event name,
+  // and metadata names the event and ticket types but no attendee.
+  assert.equal(calls[0].params.payment_intent_data.description, 'Example event');
+  assert.equal(calls[0].params.line_items[0].price_data.product_data.description, 'Example event');
+  assert.equal(calls[0].params.metadata.eventName, 'Example event');
+  assert.equal(calls[0].params.metadata.ticketTypes, order.lines[0].name);
+  assert.doesNotMatch(JSON.stringify([calls[0].params.metadata, calls[0].params.line_items]), /@/);
   assert.equal(calls[0].params.success_url, `https://event.example.com/tickets/status?orderId=${order.id}`);
   assert.equal(calls[0].params.cancel_url, `${calls[0].params.success_url}&cancelled=1`);
   assert.equal(db.read('ticket_sync_queue', order.id).status, 'pending');
@@ -1064,4 +1071,20 @@ test('free orders and comps hold answers the same way and the claim moves them t
     ...deps, actorUid: 'organizer-uid', ticketTypeId: 'general', attendees: [{ ...PERSON, email: 'di@example.com', answers: ANSWERS }],
     requestId: 'organizer-comp-0003', reason: 'Speaker guest', formRevision: 1,
   }), (err) => err.code === 'form-changed' && err.status === 409);
+});
+
+test('the organizer Stripe description replaces the event name and stays within Stripe limits (issue 1516)', () => {
+  const order = {
+    id: 'ord_1', eventId: 'evt', attemptId: 'att_1', currency: 'usd', purchaserEmail: 'ada@example.com',
+    expiresAt: new Date(0).toISOString(), lines: [{ ticketTypeId: 'general', name: 'Full pass', unitAmount: 100, quantity: 1 }],
+  };
+  const params = checkoutRequestFor(order, 'https://event.example.com', {
+    stripeDescription: '  Summit 2026  ', eventName: 'x'.repeat(600), siteId: 'er-example',
+  });
+  assert.equal(params.payment_intent_data.description, 'Summit 2026');
+  assert.equal(params.line_items[0].price_data.product_data.description, 'Summit 2026');
+  assert.equal(params.metadata.eventName.length, 500);
+  assert.equal(params.metadata.siteId, 'er-example');
+  assert.equal(params.metadata.eventRunnerOrderId, 'ord_1');
+  assert.deepEqual(params.payment_intent_data.metadata, params.metadata);
 });
