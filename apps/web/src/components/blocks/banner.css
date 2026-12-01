@@ -39,3 +39,15 @@
     outline-color: rgb(var(--color-surface-rgb));
   }
 }
+
+/* A picture banner with its gradient switched off (#1508): the picture
+   without the hero's shaded edge beside the text (index.css
+   .event-hero__veil, and the captioned figure's veil in
+   captionedImageFigure.css). */
+.banner-block--no-gradient .event-hero__veil {
+  display: none;
+}
+
+.banner-block--no-gradient .event-hero:not(.event-hero--compact) > .event-hero__figure.image-figure > .event-hero__media::after {
+  content: none;
+}

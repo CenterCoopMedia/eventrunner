@@ -209,3 +209,11 @@ test('draftCollectionFor throws on anything outside the set', () => {
     assert.throws(() => draftCollectionFor(bad), /Not a publishable collection/);
   }
 });
+
+test('a banner gradient is on, off, or absent', () => {
+  const banner = { blockType: 'banner', heading: 'Join us', image: 'cms-images/abc/hall.jpg', alt: 'The hall' };
+  assert.deepEqual(requiredBlockErrors({ ...banner, gradient: false }), []);
+  assert.deepEqual(requiredBlockErrors({ ...banner, gradient: true }), []);
+  assert.deepEqual(requiredBlockErrors({ ...banner, gradient: 'off' }), ['gradient: turn the gradient on or off.']);
+  assert.ok(BLOCK_TYPES.banner.fields.some((f) => f.id === 'gradient' && f.type === 'boolean' && !f.required));
+});

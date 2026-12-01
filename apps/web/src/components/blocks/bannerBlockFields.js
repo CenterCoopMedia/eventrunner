@@ -10,7 +10,8 @@ function words(value) {
 /**
  * @param {object} block a published banner block
  * @returns {null | { heading: string, text: string, background: string,
- *   image: { url: string, alt: string } | null, button: { label: string, url: string } | null }}
+ *   image: { url: string, alt: string } | null, gradient: boolean,
+ *   button: { label: string, url: string } | null }}
  */
 export function bannerFields(block) {
   const heading = words(block?.heading);
@@ -26,6 +27,8 @@ export function bannerFields(block) {
     // A picture banner whose picture cannot be drawn falls back to the band.
     background: background === 'picture' && !image ? 'band' : background,
     image,
+    // The shaded edge beside a picture (#1508): on unless stored as false.
+    gradient: block.gradient !== false,
     button: label && url ? { label, url } : null,
   };
 }

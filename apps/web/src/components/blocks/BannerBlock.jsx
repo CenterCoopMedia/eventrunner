@@ -32,7 +32,10 @@ export default function BannerBlock({ block }) {
     </div>
   ) : null;
   return (
-    <div className={`banner-block banner-block--${banner.background}`} lang={block.publicLanguage}>
+    <div
+      className={`banner-block banner-block--${banner.background}${banner.gradient ? '' : ' banner-block--no-gradient'}`}
+      lang={block.publicLanguage}
+    >
       <EventHero name={banner.heading} nameAs="h3" tagline={banner.text} image={banner.image} lazy>
         {button}
       </EventHero>
