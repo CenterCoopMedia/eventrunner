@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -270,4 +270,20 @@ test('staff can reword a standard question without changing its id, staff name o
   for (const field of ['standard.organization.label:', 'standard.organization.help:', 'standard.organization.colour:']) {
     assert.ok(bad.errors.some((error) => error.startsWith(field)), field);
   }
+});
+
+test('a save keeps the earlier question for an answer the attendee did not change, selections in any order', () => {
+  const earlier = [
+    { id: 'q_topics', name: 'Topics', label: 'Topics', help: 'Pick any.', kind: 'many_choices', choices: ['AI', 'Maps'] },
+    { id: 'organization', name: 'Organization', label: 'Organization', help: '', kind: 'short_text', choices: [] },
+  ];
+  const current = [
+    { id: 'q_topics', name: 'Subjects', label: 'Subjects', help: 'Pick up to two.', kind: 'many_choices', choices: ['Maps', 'AI'] },
+    { id: 'organization', name: 'Organization', label: 'Organization or school', help: '', kind: 'short_text', choices: [] },
+  ];
+  const previous = { answers: { q_topics: ['AI', 'Maps'], organization: 'Example News' }, questions: earlier };
+  const kept = keepAnsweredQuestions(current, previous, { q_topics: ['Maps', 'AI'], organization: 'Example Times' });
+  assert.equal(kept[0], earlier[0]);
+  assert.equal(kept[1], current[1]);
+  assert.deepEqual(keepAnsweredQuestions(current, null, previous.answers), current);
 });

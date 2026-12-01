@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { activeQuestions, answerText, answeredQuestions, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
+import { STANDARD_QUESTIONS, activeQuestions, answerText, answeredQuestions, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -54,6 +54,17 @@ function fieldErrorsOf(message) {
   return Object.keys(errors).length ? errors : null;
 }
 
+/**
+ * The words an answer was given under. A snapshot from before wording was
+ * saved has none: a standard question then had its standard words, and a
+ * custom question's name was its words.
+ */
+function askedWording(question, asked) {
+  if (!asked) return question.label;
+  if (asked.label) return asked.label;
+  return question.standard ? STANDARD_QUESTIONS.find((entry) => entry.id === question.id)?.label ?? asked.name : asked.name;
+}
+
 /** A saved record's answers, each read with the question as it was answered. */
 function AnswerList({ form, record }) {
   const answered = Array.isArray(record?.questions) ? record.questions : [];
@@ -65,7 +76,7 @@ function AnswerList({ form, record }) {
           <div key={question.id}>
             {/* The wording the attendee answered, if staff have reworded it since. */}
             <dt className="font-data text-caption font-semibold text-text-secondary">
-              {asked?.label || question.label}
+              {askedWording(question, asked)}
               {asked?.help ? <span className="block font-normal">{asked.help}</span> : null}
             </dt>
             <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
@@ -264,8 +275,10 @@ export default function CompleteRegistration() {
         return;
       }
       const { answers, formRevision, answerRevision } = result;
-      // Keep the questions as answered even if the live form has changed.
-      data.setSaved(target.id, { answers, formRevision, answerRevision, questions: answeredQuestions(submittedForm, answers) });
+      // Keep the questions as answered even if the live form has changed,
+      // and an unchanged answer's earlier question, as the server does.
+      const questions = keepAnsweredQuestions(answeredQuestions(submittedForm, answers), data.saved[target.id], answers);
+      data.setSaved(target.id, { answers, formRevision, answerRevision, questions });
       // The saved record is now the source, which also empties this target's draft.
       setValues(({ [target.id]: _saved, ...rest }) => rest);
       setErrors((previous) => ({ ...previous, [target.id]: {} }));

@@ -446,13 +446,39 @@ function afterOther(part) {
  * the wording the attendee answered; `name` stays the staff name exports
  * use.
  *
- * The save endpoint keeps an earlier snapshot for an answer the attendee
- * did not change, so a reworded question never relabels an old answer.
+ * A save keeps the earlier snapshot for an answer the attendee did not
+ * change (`keepAnsweredQuestions`), so a reworded question never relabels
+ * an old answer.
  */
 function answeredQuestions(form, answers) {
   return activeQuestions(form)
     .filter((question) => Object.prototype.hasOwnProperty.call(answers || {}, question.id))
     .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices] }));
+}
+
+/** An answer in a form that compares by meaning: selections compare as sets. */
+function canonicalAnswer(value) {
+  if (Array.isArray(value)) return JSON.stringify(value.map(canonicalAnswer).sort());
+  if (isPlainObject(value)) return JSON.stringify(Object.keys(value).sort().map((key) => [key, canonicalAnswer(value[key])]));
+  return JSON.stringify(value ?? null);
+}
+
+/**
+ * The snapshots to store with a save: `current` (from answeredQuestions),
+ * except that an answer the attendee did not change keeps the question it
+ * was given under in `previous` (the stored record), even if staff have
+ * reworded or reordered that question since.
+ */
+function keepAnsweredQuestions(current, previous, answers) {
+  const before = new Map((Array.isArray(previous?.questions) ? previous.questions : []).map((question) => [question?.id, question]));
+  const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
+  return current.map((question) => {
+    const earlier = before.get(question.id);
+    const unchanged = earlier && earlier.kind === question.kind
+      && Object.prototype.hasOwnProperty.call(earlierAnswers, question.id)
+      && canonicalAnswer(earlierAnswers[question.id]) === canonicalAnswer(answers?.[question.id]);
+    return unchanged ? earlier : question;
+  });
 }
 
 /**
@@ -496,6 +522,7 @@ module.exports = {
   answerFromText,
   answerText,
   answeredQuestions,
+  keepAnsweredQuestions,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,
   MAX_CHOICES,

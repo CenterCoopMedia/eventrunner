@@ -4,6 +4,7 @@ export const {
   answerFromText,
   answerText,
   answeredQuestions,
+  keepAnsweredQuestions,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,
   MAX_CHOICES,
