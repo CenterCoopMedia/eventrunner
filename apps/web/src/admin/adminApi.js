@@ -97,8 +97,11 @@ const READ_ACTIONS = new Set([
   'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
 ]);
 
+// A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
+// `preview`, imports/recordImport.cjs `dryRun`) sends and stores nothing.
 function isReadCall(name, body) {
-  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action);
+  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action)
+    || body?.preview === true || body?.dryRun === true;
 }
 
 /**
