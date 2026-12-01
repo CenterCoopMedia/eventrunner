@@ -431,3 +431,21 @@ describe('gallery content', () => {
     expect(validateRequiredContent(tooMany)).toEqual([{ field: 'images', message: 'Pictures: a gallery holds at most 24.' }]);
   });
 });
+
+describe('banner gradient switch', () => {
+  const banner = { blockType: 'banner', heading: 'Join us', background: 'picture', image: 'cms-images/a/hall.jpg', alt: 'The hall' };
+
+  it('is on for a new banner and for a banner saved before the switch existed', () => {
+    expect(blankContent('banner').values.gradient).toBe(true);
+    expect(toEditableContent(banner).values.gradient).toBe(true);
+    expect(toEditableContent({ ...banner, gradient: false }).values.gradient).toBe(false);
+  });
+
+  it('stores false only when the gradient is off, and nothing on other backgrounds', () => {
+    const on = toEditableContent(banner);
+    expect(toContentFields(on).gradient).toBe(DELETE_FIELD_SENTINEL);
+    expect(toContentFields({ ...on, values: { ...on.values, gradient: false } }).gradient).toBe(false);
+    const brand = toEditableContent({ ...banner, background: 'brand', gradient: false });
+    expect(toContentFields(brand).gradient).toBe(DELETE_FIELD_SENTINEL);
+  });
+});

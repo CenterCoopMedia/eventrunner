@@ -55,8 +55,18 @@ export function valueFieldsOf(blockTypeId) {
   return (type?.fields ?? []).filter((field) => field.id !== 'order');
 }
 
-function blankValue(field) {
-  if (field.type === 'boolean') return false;
+/**
+ * Switches that are on unless a block stores `false` (#1508), so blocks
+ * saved before the switch existed keep their look.
+ */
+const ON_BY_DEFAULT = Object.freeze({ banner: Object.freeze(['gradient']) });
+
+function isOnByDefault(blockTypeId, fieldId) {
+  return ON_BY_DEFAULT[blockTypeId]?.includes(fieldId) ?? false;
+}
+
+function blankValue(field, blockTypeId) {
+  if (field.type === 'boolean') return isOnByDefault(blockTypeId, field.id);
   if (field.type === 'images') return [];
   return '';
 }
@@ -69,11 +79,11 @@ function galleryImage(entry) {
   };
 }
 
-/** A blank `values` map for a block type: '' for text-ish fields, false for booleans. */
+/** A blank `values` map for a block type: '' for text-ish fields, false for booleans unless on by default. */
 export function blankContentValues(blockTypeId) {
   const values = {};
   for (const field of valueFieldsOf(blockTypeId)) {
-    values[field.id] = blankValue(field);
+    values[field.id] = blankValue(field, blockTypeId);
   }
   if (blockTypeId === 'latest_updates') values.count = DEFAULT_LATEST_UPDATES_COUNT;
   return values;
@@ -94,7 +104,7 @@ export function toEditableContent(doc, blockTypeId) {
   const values = blankContentValues(resolvedType);
   for (const field of valueFieldsOf(resolvedType)) {
     const raw = doc?.[field.id];
-    if (field.type === 'boolean') values[field.id] = raw === true;
+    if (field.type === 'boolean') values[field.id] = isOnByDefault(resolvedType, field.id) ? raw !== false : raw === true;
     else if (field.type === 'number') values[field.id] = typeof raw === 'number' ? raw : values[field.id];
     else if (field.type === 'images') values[field.id] = Array.isArray(raw) ? raw.map(galleryImage) : [];
     else values[field.id] = typeof raw === 'string' ? raw : '';
@@ -142,11 +152,14 @@ export function toContentFields(content) {
     const raw = content.values?.[field.id];
     if (field.id === 'embedUrl' && content.values?.useEventVenue) {
       fields[field.id] = DELETE_FIELD_SENTINEL;
-    } else if (content.blockType === 'banner' && ['image', 'alt'].includes(field.id)
+    } else if (content.blockType === 'banner' && ['image', 'alt', 'gradient'].includes(field.id)
       && (content.values?.background || 'picture') !== 'picture') {
       // A banner on theme colors keeps no picture, so the media library does
       // not count it as in use.
       fields[field.id] = DELETE_FIELD_SENTINEL;
+    } else if (field.type === 'boolean' && isOnByDefault(content.blockType, field.id)) {
+      // Stored only when off, so the block keeps the default look otherwise.
+      fields[field.id] = raw === false ? false : DELETE_FIELD_SENTINEL;
     } else if (field.type === 'boolean') {
       fields[field.id] = Boolean(raw);
     } else if (field.choices) {
@@ -245,6 +258,7 @@ const EDITORIAL_FIELD_LABELS = Object.freeze({
     background: 'Background',
     image: 'Picture',
     alt: 'Alt text',
+    gradient: 'Gradient',
     buttonLabel: 'Button text',
     buttonUrl: 'Button destination',
   },

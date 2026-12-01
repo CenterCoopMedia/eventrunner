@@ -49,6 +49,15 @@ describe('BannerBlock', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('keeps the gradient beside the picture unless the block turns it off', () => {
+    const { container, unmount } = draw(BANNER);
+    expect(container.querySelector('.banner-block')).not.toHaveClass('banner-block--no-gradient');
+    expect(container.querySelector('.event-hero__veil')).not.toBeNull();
+    unmount();
+    const off = draw({ ...BANNER, gradient: false });
+    expect(off.container.querySelector('.banner-block')).toHaveClass('banner-block--no-gradient');
+  });
+
   it('draws nothing without a heading', () => {
     const { container } = draw({ ...BANNER, heading: '  ' });
     expect(container).toBeEmptyDOMElement();

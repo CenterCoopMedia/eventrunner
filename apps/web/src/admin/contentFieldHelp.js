@@ -52,6 +52,7 @@ const FIELD_HINTS = Object.freeze({
     background: 'Picture puts a picture from the media library beside the text, with the same shaded edge as the home page. Brand color, Brand gradient and Band put the text on the theme’s colors.',
     image: 'Choose a wide picture. On a phone it shows above the text, as on the home page.',
     alt: 'Describe the picture for people who cannot see it.',
+    gradient: 'Turn this off to show the picture without the shaded edge beside the text.',
     buttonLabel: 'Optional. Add both the button text and its destination, or neither.',
     buttonUrl: destinationHelp,
   },

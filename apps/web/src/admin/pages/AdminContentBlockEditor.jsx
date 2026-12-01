@@ -211,8 +211,8 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
   return (
     <div className="admin-content-fields grid items-end gap-sm sm:grid-cols-2">
       {fields.filter((field) => field.id !== 'captionMode' && field.id !== 'captionAlign')
-        // A banner's picture and its alt text belong only to the picture background.
-        .filter((field) => blockTypeId !== 'banner' || !['image', 'alt'].includes(field.id)
+        // A banner's picture, its alt text and its gradient belong only to the picture background.
+        .filter((field) => blockTypeId !== 'banner' || !['image', 'alt', 'gradient'].includes(field.id)
           || (values.background || 'picture') === 'picture')
         .map((field) => {
         const name = editorialFieldLabel(blockTypeId, field.id);

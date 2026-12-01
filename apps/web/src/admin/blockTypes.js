@@ -82,6 +82,7 @@ export const BLOCK_TYPES = Object.freeze({
       { id: 'background', type: 'string', required: false, choices: ['picture', 'brand', 'gradient', 'band'] },
       { id: 'image', type: 'url', required: false },
       { id: 'alt', type: 'string', required: false },
+      { id: 'gradient', type: 'boolean', required: false },
       { id: 'buttonLabel', type: 'string', required: false },
       { id: 'buttonUrl', type: 'url', required: false },
     ],

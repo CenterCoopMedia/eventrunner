@@ -70,6 +70,9 @@ function bannerErrors(fields) {
       errors.push('alt: describe the picture for people who cannot see it.');
     }
   }
+  if (fields.gradient !== undefined && fields.gradient !== null && typeof fields.gradient !== 'boolean') {
+    errors.push('gradient: turn the gradient on or off.');
+  }
   const hasLabel = typeof fields.buttonLabel === 'string' && fields.buttonLabel.trim().length > 0;
   const hasUrl = typeof fields.buttonUrl === 'string' && fields.buttonUrl.trim().length > 0;
   if (hasLabel && !hasUrl) errors.push('buttonUrl: add where the button goes, or clear the button text.');
@@ -153,6 +156,9 @@ const BLOCK_TYPES = Object.freeze({
       field('background', 'string', false, BANNER_BACKGROUNDS),
       field('image', 'url', false),
       field('alt', 'string', false),
+      // The shaded edge between a picture and the text (#1508). Absent means
+      // on; only `false` turns it off.
+      field('gradient', 'boolean', false),
       field('buttonLabel', 'string', false),
       field('buttonUrl', 'url', false),
     ],
