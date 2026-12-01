@@ -23,6 +23,7 @@ const { BLOCK_TYPES } = require('./blockTypes.cjs');
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.org'], staffEmails: ['staff@example.org'] };
 const TEST_PAGE = {
   id: 'test-page',
+  visible: true,
   sections: ['hero', 'faq', 'info', 'sponsor_packages', 'stats'].map((id) => ({
     id,
     allowedBlocks: Object.keys(BLOCK_TYPES),

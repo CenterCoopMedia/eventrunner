@@ -126,10 +126,12 @@ test('a block saved but never published in a removed off section stays off', asy
   await publish(db, 'cmsPages', ['info']);
   await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
 
-  // The off section is removed before its new block is ever published.
+  // The off section is removed before its new block is ever published. A
+  // hidden page that names the section with its switch on does not show it.
   const removed = page(false);
   await save(db, 'cmsPages', 'info', { ...removed, sections: removed.sections.filter((s) => s.id !== 'keynote') });
-  await publish(db, 'cmsPages', ['info']);
+  await save(db, 'cmsPages', 'draft', { ...page(true), id: 'draft', path: '/draft', order: 3 }, false);
+  await publish(db, 'cmsPages', ['info', 'draft']);
   await publish(db, 'cmsContent', ['keynote__body']);
   assert.deepEqual(await publicContent(db), []);
 

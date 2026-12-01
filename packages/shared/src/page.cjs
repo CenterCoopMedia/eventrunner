@@ -164,20 +164,18 @@ function isSectionShown(section) {
 function sectionStates(pages) {
   const off = new Set();
   const shown = new Set();
-  const named = new Set();
   for (const page of pages ?? []) {
     // A hidden page shows its sections to no one, so it cannot keep a
     // shared section's blocks on. Its own sections are left as they are.
     const pageShown = page?.visible === true;
     for (const section of Array.isArray(page?.sections) ? page.sections : []) {
       if (!section?.id) continue;
-      named.add(section.id);
       if (!isSectionShown(section)) off.add(section.id);
       else if (pageShown) shown.add(section.id);
     }
   }
   for (const id of shown) off.delete(id);
-  return { off, shown, named };
+  return { off, shown };
 }
 
 /** Ids of the sections whose blocks are off the site: off on a page, shown on none. */
