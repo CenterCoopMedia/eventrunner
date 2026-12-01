@@ -1176,6 +1176,23 @@ describe('feature flags', () => {
     expect(bodyOf(0).features).toEqual({ changes: { speakers: true }, expected: { speakers: null } });
   });
 
+  // ADR 0011 section 6: badge reports need a run-time contact address.
+  it('warns while custom badges are on and Event settings holds no conduct or support email', async () => {
+    const warning = /Custom badges are on, but Event settings has no code of conduct email or support email/;
+    await renderAt('/admin/features');
+    await pushConfig('event', { ...LIVE_EVENT, legal: { conductEmail: null, supportEmail: '  ' } });
+    await pushConfig('features', { schedule: true, customBadges: true });
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: 'Custom badges' });
+    fireEvent.click(toggle);
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    await pushConfig('event', { ...LIVE_EVENT, legal: { conductEmail: null, supportEmail: 'help@example.test' } });
+    await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('names missing calendar prerequisites before saving and allows correction', async () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true, sessionBookmarks: true, calendarSync: true, icsExport: false });

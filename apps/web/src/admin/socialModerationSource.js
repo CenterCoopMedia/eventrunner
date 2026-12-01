@@ -8,7 +8,9 @@ import { useEmulators } from '../lib/firebaseSettings.js';
 // This lazy staff screen needs fresh reads, not an offline store. Keeping
 // its query APIs in the Lite module also keeps them out of the public SDK
 // chunk. The same app supplies Auth; Firestore rules enforce each read.
-const moderationDb = getFirestore(app);
+// Exported for the other lazy staff report screens (customBadgeReportSource.js),
+// so the app holds one Lite instance and connects the emulator once.
+export const moderationDb = getFirestore(app);
 if (useEmulators) connectFirestoreEmulator(moderationDb, '127.0.0.1', 8080);
 
 export const REPORT_LIMIT = 50;

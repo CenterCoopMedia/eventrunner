@@ -1,0 +1,250 @@
+// Custom badge reports on the Attendees screen (ADR 0011 section 6, issue
+// #1081). AdminAttendees loads this panel lazily. It reads the private
+// custom_badge_reports store (staff and operators only, whatever the
+// customBadges, attendeeDirectory, socialFeed and feedbackInbox flags say)
+// and records one disposition per report:
+//
+//   removed   removeUserCustomBadge with the report id (staff tier), which
+//             removes the label, blocks it, and marks the report in one
+//             transaction.
+//   kept      keepCustomBadgeReport (staff tier).
+//   reversed  reverseUserCustomBadgeRemoval with the report id (operator
+//             tier), offered only to operators after a removal.
+//
+// The endpoints decide; a refusal or a failed call is stated on the row and
+// the row keeps its actions, so staff can try again. Nothing here sends a
+// message to the reporter or the reported attendee, and the reporter's
+// identity is never loaded.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { foldCustomBadgeLabel } from 'shared/badges';
+import { plannerMessage } from '../plannerErrors.js';
+import { toDate } from '../versionHistory.js';
+import { BADGE_REPORT_LIMIT, loadCustomBadgeReports } from '../customBadgeReportSource.js';
+import { StatusBadge } from './adminChrome.jsx';
+import {
+  DestructiveConfirm, Notice, Panel, SaveStatus, SelectField, rowMetaClass, secondaryButtonClass,
+} from './formControls.jsx';
+
+const STATUS_LABELS = { open: 'Open', removed: 'Removed', kept: 'Kept', reversed: 'Reversed' };
+const STATUS_TONES = { open: 'info', removed: 'dead', kept: 'neutral', reversed: 'neutral' };
+const REASONS = [
+  { value: 'listed-term', label: 'Listed term' },
+  { value: 'role-impersonation', label: 'Role impersonation' },
+  { value: 'other', label: 'Other' },
+];
+
+/** Whether the account row still stores this folded label. */
+function stillStored(row, labelKey) {
+  if (!row || !Array.isArray(row.customBadges)) return false;
+  return row.customBadges.some((entry) => typeof entry === 'string' && foldCustomBadgeLabel(entry) === labelKey);
+}
+
+function BadgeReport({ report, row, isOperator, call, onStatus, onAccessDenied }) {
+  const [reason, setReason] = useState('listed-term');
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState('');
+  const heading = useRef(null);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  const name = row ? row.displayName || row.email || 'An attendee' : 'A deleted or unknown account';
+  const received = toDate(report.createdAt);
+  const shown = stillStored(row, report.labelKey);
+
+  async function run(action, endpoint, body, status, done) {
+    if (busy) return;
+    setBusy(action);
+    setError(null);
+    setResult('');
+    try {
+      await call(endpoint, body);
+      if (!mounted.current) return;
+      onStatus(report.id, status);
+      setResult(done);
+      heading.current?.focus();
+    } catch (err) {
+      if (!mounted.current) return;
+      if (err.status === 401) {
+        onAccessDenied();
+        return;
+      }
+      setError(`${plannerMessage(err.message)} The report is unchanged; you can try again.`);
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  }
+
+  const remove = () => run('remove', 'removeUserCustomBadge', {
+    uid: report.targetUid, badge: report.label, reason, reportId: report.id,
+  }, 'removed', `“${report.label}” was removed and blocked for this account.`);
+  const keep = () => run('keep', 'keepCustomBadgeReport', { reportId: report.id }, 'kept', 'Recorded: badge kept.');
+  const reverse = () => run('reverse', 'reverseUserCustomBadgeRemoval', {
+    uid: report.targetUid, badge: report.label, reportId: report.id,
+  }, 'reversed', 'Removal reversed. The attendee may add this badge again.');
+
+  const canDecide = report.status === 'open' || report.status === 'kept';
+  return (
+    <li className="border-b-admin-hairline border-admin-rule-hairline px-md py-md last:border-b-0">
+      <div className="flex flex-col gap-sm">
+        <div className="flex flex-wrap items-center gap-sm">
+          <h3 ref={heading} tabIndex={-1} className="break-words text-admin-base font-bold text-admin-ink">
+            “{report.label}” on {name}
+          </h3>
+          <StatusBadge tone={STATUS_TONES[report.status]}>{STATUS_LABELS[report.status]}</StatusBadge>
+          {received ? (
+            <time dateTime={received.toISOString()} className={rowMetaClass}>Reported {received.toLocaleString()}</time>
+          ) : null}
+        </div>
+        {report.status === 'open' && !shown ? (
+          <p className={rowMetaClass}>The account no longer stores this badge. Record “Keep” if no action is needed.</p>
+        ) : null}
+        {error ? <Notice tone="error" message={error} /> : null}
+        {result ? <SaveStatus message={result} /> : null}
+        {canDecide ? (
+          <div className="flex flex-wrap items-end gap-sm">
+            <div className="w-full max-w-xs sm:w-auto">
+              <SelectField
+                label="Removal reason"
+                help="Recorded on the private removal decision. Choose the policy reason that applies."
+                value={reason}
+                onChange={setReason}
+                options={REASONS}
+                disabled={Boolean(busy)}
+              />
+            </div>
+            <DestructiveConfirm
+              trigger="Remove badge"
+              title={`Remove “${report.label}”?`}
+              confirmLabel={`Remove “${report.label}”`}
+              busyLabel="Removing…"
+              busy={busy === 'remove'}
+              disabled={Boolean(busy)}
+              consequence="The badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal. No message is sent."
+              onConfirm={remove}
+            />
+            {report.status === 'open' ? (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                disabled={Boolean(busy)}
+                aria-busy={busy === 'keep' || undefined}
+                onClick={keep}
+              >
+                {busy === 'keep' ? 'Recording…' : 'Keep badge'}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {report.status === 'removed' && isOperator ? (
+          <div>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={Boolean(busy)}
+              aria-busy={busy === 'reverse' || undefined}
+              onClick={reverse}
+            >
+              {busy === 'reverse' ? 'Reversing…' : 'Reverse removal'}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * @param {{ rows: object[]|null, call: Function, isOperator: boolean }} props
+ */
+export default function CustomBadgeReports({ rows, call, isOperator }) {
+  const [cursor, setCursor] = useState(null);
+  const [reports, setReports] = useState(null);
+  const [error, setError] = useState(null);
+  const [reload, setReload] = useState(0);
+  const denied = useRef(false);
+
+  const denyAccess = useCallback(() => {
+    denied.current = true;
+    setReports(null);
+    setError('Your staff access could not be confirmed. Reload the page or sign in again.');
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    loadCustomBadgeReports(cursor).then((next) => {
+      if (!live || denied.current) return;
+      setReports(next);
+      setError(null);
+    }, (err) => {
+      if (!live) return;
+      if (err?.code === 'permission-denied' || err?.code === 'unauthenticated') {
+        denyAccess();
+        return;
+      }
+      setReports(null);
+      if (!denied.current) setError('We could not read the badge reports. Refresh to try again.');
+    });
+    return () => { live = false; };
+  }, [cursor, reload, denyAccess]);
+
+  const rowsById = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);
+  const setStatus = useCallback((id, status) => {
+    setReports((current) => current?.map((entry) => (entry.id === id ? { ...entry, status } : entry)) ?? current);
+  }, []);
+
+  const last = reports?.length === BADGE_REPORT_LIMIT ? reports[reports.length - 1] : null;
+  return (
+    <Panel
+      title="Custom badge reports"
+      description="Attendees report a custom badge from its profile. Review each report within one business day, and the same day during the event."
+      actions={
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          onClick={() => { denied.current = false; setReload((value) => value + 1); }}
+        >
+          Refresh reports
+        </button>
+      }
+      flush
+    >
+      {error ? <div className="px-md py-sm"><Notice tone="error" message={error} /></div> : null}
+      {!error && reports === null ? <p className={`px-md py-sm ${rowMetaClass}`}>Loading badge reports…</p> : null}
+      {reports && reports.length === 0 ? (
+        <p className={`px-md py-sm ${rowMetaClass}`}>{cursor ? 'No older reports.' : 'No badge reports.'}</p>
+      ) : null}
+      {reports && reports.length > 0 ? (
+        <ul aria-label="Custom badge reports">
+          {reports.map((report) => (
+            <BadgeReport
+              key={report.id}
+              report={report}
+              row={rowsById.get(report.targetUid)}
+              isOperator={isOperator}
+              call={call}
+              onStatus={setStatus}
+              onAccessDenied={denyAccess}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {last || cursor ? (
+        <div className="flex flex-wrap gap-xs px-md py-sm">
+          {cursor ? (
+            <button type="button" className={secondaryButtonClass} onClick={() => setCursor(null)}>Newest reports</button>
+          ) : null}
+          {last ? (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setCursor({ createdAt: last.createdAt, id: last.id })}
+            >
+              Older reports
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
