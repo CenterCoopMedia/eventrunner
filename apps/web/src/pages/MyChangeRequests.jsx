@@ -30,7 +30,7 @@ const STATUS_WORDS = Object.freeze({
   new: 'Received',
   in_progress: 'In progress',
   done: 'Done',
-  declined: 'Declined',
+  declined: 'Not planned',
 });
 
 /** The word a requester reads for a status. Anything unknown reads as Received. */

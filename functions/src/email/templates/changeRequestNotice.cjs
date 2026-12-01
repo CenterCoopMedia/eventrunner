@@ -40,7 +40,7 @@ const WORDING = Object.freeze({
   },
   'changeRequest.declined': {
     subject: 'An update on your change request for {{event_name}}',
-    lead: 'The event team decided not to make the change you asked for.',
+    lead: 'The event team read your change request and is not planning to make this change.',
     link: 'You can see its status, and any reply from the team, on your change requests page:',
   },
 });

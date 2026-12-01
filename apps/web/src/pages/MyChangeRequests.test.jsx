@@ -100,7 +100,7 @@ describe('MyChangeRequests', () => {
     expect(statusLine(open, 'Received')).toBeInTheDocument();
     // A request opened again after an outcome reads "Reopened" in its history.
     const openHistory = within(open).getByRole('list', { name: 'History' });
-    expect(within(openHistory).getAllByRole('listitem').map((li) => li.querySelector('span').textContent)).toEqual(['Received', 'Declined', 'Reopened']);
+    expect(within(openHistory).getAllByRole('listitem').map((li) => li.querySelector('span').textContent)).toEqual(['Received', 'Not planned', 'Reopened']);
     expect(within(open).queryByText('Reply from the event team')).toBeNull();
   });
 
@@ -192,7 +192,7 @@ describe('MyChangeRequests', () => {
 
   it('names each status in plain words', () => {
     expect(['new', 'in_progress', 'done', 'declined', 'other'].map((status) => statusWord(status))).toEqual(
-      ['Received', 'In progress', 'Done', 'Declined', 'Received'],
+      ['Received', 'In progress', 'Done', 'Not planned', 'Received'],
     );
   });
 });
