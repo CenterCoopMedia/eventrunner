@@ -70,8 +70,14 @@ function isSeedOwned(doc) {
  */
 function publicContentDoc(doc) {
   const { seeded, publishedBy, publishedByUid, updatedBy, blockVisible, ...rest } = doc;
-  // A switched-off page section is not part of the public page at all.
-  if (Array.isArray(rest.sections)) rest.sections = rest.sections.filter(isSectionShown);
+  // A switched-off page section is not part of the public page at all. Its
+  // id stays in `sectionsOff`, so a reader can tell it from a section the
+  // page never had (ContentPage's venue map fallback).
+  if (Array.isArray(rest.sections)) {
+    const off = rest.sections.filter((section) => !isSectionShown(section)).map((section) => section?.id);
+    rest.sections = rest.sections.filter(isSectionShown);
+    if (off.length > 0) rest.sectionsOff = off;
+  }
   return isSeedOwned(doc) ? { ...rest, seeded: true } : rest;
 }
 

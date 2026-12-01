@@ -33,7 +33,8 @@ export function pagePreviewContent(content, { page, path, contentRows }) {
   const shown = sections.filter(isSectionShown);
   const shownIds = new Set(shown.map((section) => section.id));
   // Shown in the preview even while the page is hidden: seeing it is the point.
-  const edited = { ...payload, sections: shown, path, visible: true };
+  const off = sections.filter((section) => !isSectionShown(section)).map((section) => section.id);
+  const edited = { ...payload, sections: shown, ...(off.length > 0 ? { sectionsOff: off } : {}), path, visible: true };
   const isEdited = (idOrPath) => idOrPath === edited.id || idOrPath === edited.path;
   const ownSections = new Set(sections.map((section) => section.id));
   const blocks = contentRows

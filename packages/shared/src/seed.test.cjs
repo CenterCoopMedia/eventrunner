@@ -39,3 +39,10 @@ test('a block still holding starter text is starter content; a filled one is not
   assert.equal(isStarterContent({ blockType: 'text', value: 'Hall', section: '[Replace]' }), false);
   assert.equal(isStarterContent(null), false);
 });
+
+test('publicContentDoc drops a switched-off section and keeps only its id', () => {
+  const page = publicContentDoc({ id: 'travel', sections: [{ id: 'a' }, { id: 'map', label: 'Venue map', visible: false }] });
+  assert.deepEqual(page.sections, [{ id: 'a' }]);
+  assert.deepEqual(page.sectionsOff, ['map']);
+  assert.equal('sectionsOff' in publicContentDoc({ id: 'p', sections: [{ id: 'a' }] }), false);
+});

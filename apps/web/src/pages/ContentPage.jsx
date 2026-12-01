@@ -266,9 +266,12 @@ export default function ContentPage() {
   // tell why. The section is how the map is POSITIONED; it is not what makes
   // the map exist. It is not a section, so it is not in baseSections: it
   // never reaches the long-page gate, the filter, or the section index.
+  // A switched-off map section is not a missing one (shared/seed
+  // publicContentDoc keeps its id in sectionsOff): no map at all then.
   const trailingMap =
     map && page.id === VENUE_MAP_PAGE_ID
       && !(page.sections ?? []).some((section) => section.id === VENUE_MAP_SECTION_ID)
+            && !(page.sectionsOff ?? []).includes(VENUE_MAP_SECTION_ID)
       ? map
       : null;
 
