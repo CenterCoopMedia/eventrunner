@@ -174,7 +174,7 @@ test.describe.serial('custom badge reports', () => {
     await expect(row.getByText('Open', { exact: true })).toBeVisible();
     await expect(row).not.toContainText(reporterUid);
     await expect(row).not.toContainText('Fictional Reporter');
-    await row.getByLabel('Removal reason').selectOption('listed-term');
+    await row.getByLabel('Removal reason', { exact: true }).selectOption('listed-term');
     await staff.route('**/removeUserCustomBadge', (route) => route.abort('failed'));
     const trigger = row.getByRole('button', { name: 'Remove badge', exact: true });
     await trigger.focus();
