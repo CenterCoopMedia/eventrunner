@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { routePage } from '../lib/routePage.jsx';
 import { useAdminApi } from './adminApi.js';
@@ -67,7 +67,8 @@ function DeletionResult({ record, owningPageId, fallback }) {
     && (record.collection !== 'cmsOrganizations' || (record.removedRepresentatives === 0 && record.removedQueuedEdit === false))
     && (record.collection !== 'cmsContent' || (owningPageId !== null && owningPageId === record.pageId));
 
-  useEffect(() => {
+  // Move focus in the commit that draws Undo or Open draft, so focus never rests on the removed button.
+  useLayoutEffect(() => {
     if (state.phase === 'restored') draftRef.current?.focus({ preventScroll: true });
     else if (state.phase === 'deleted' && eligible) undoRef.current?.focus({ preventScroll: true });
   }, [state.phase, eligible]);
