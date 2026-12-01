@@ -174,6 +174,13 @@ function sectionStates(pages) {
       else if (pageShown) shown.add(section.id);
     }
   }
+  // Home renders its hero without a section record (apps/web Home.jsx), so
+  // a visible Home shows it unless Home itself switches it off.
+  const home = (pages ?? []).find((page) => page?.id === 'home');
+  if (home?.visible === true) {
+    const hero = Array.isArray(home.sections) ? home.sections.find((section) => section?.id === 'hero') : null;
+    if (!hero || isSectionShown(hero)) shown.add('hero');
+  }
   for (const id of shown) off.delete(id);
   return { off, shown };
 }

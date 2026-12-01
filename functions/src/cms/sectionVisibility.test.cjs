@@ -234,4 +234,10 @@ test('a visible Home page shows its hero without a hero section record', () => {
   assert.equal(hidden.shown.has('hero'), false);
   const off = visitorSectionStates(new Map([['home', { visible: true, sections: [{ id: 'hero', visible: false }] }]]), null);
   assert.equal(holdsBlock(off, 'hero'), true);
+  // Another page that switches its own "hero" off does not hide Home's.
+  const other = visitorSectionStates(new Map([
+    ['home', { visible: true, sections: [] }],
+    ['more', { visible: true, sections: [{ id: 'hero', visible: false }] }],
+  ]), null);
+  assert.equal(holdsBlock(other, 'hero'), false);
 });

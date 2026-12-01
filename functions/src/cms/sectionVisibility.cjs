@@ -73,17 +73,14 @@ function bindToSectionToken(batch, token, fields = {}) {
 }
 
 /**
- * Section states of the live pages, keyed by page id, with the token's
- * record: a section switched off stays off, even after a page removes it,
- * until a visible live page shows it. A visible Home page shows its hero
- * even without a hero section record (apps/web Home.jsx).
+ * Section states (shared/page sectionStates) of the live pages, keyed by
+ * page id, with the token's record: a section switched off stays off, even
+ * after a page removes it, until a visible live page shows it.
  */
 function visitorSectionStates(pages, token) {
-  const states = sectionStates([...pages.values()]);
-  const shown = new Set(states.shown);
-  if (pages.get('home')?.visible === true && !states.off.has('hero')) shown.add('hero');
+  const { shown, off: pageOff } = sectionStates([...pages].map(([id, page]) => ({ ...page, id })));
   const recorded = token?.data?.()?.offSections;
-  const off = new Set([...states.off, ...(Array.isArray(recorded) ? recorded : [])]);
+  const off = new Set([...pageOff, ...(Array.isArray(recorded) ? recorded : [])]);
   for (const id of shown) off.delete(id);
   return { off, shown };
 }
