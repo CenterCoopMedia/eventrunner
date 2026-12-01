@@ -16,6 +16,11 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function RegistrationSummary({ form, records }) {
   const summary = summarizeAnswers(records, form);
   const hasCounts = summary.dietary || summary.accessNeeds || summary.photoConsent;
+  // Name the terms whenever any consent was given under words other than the current ones.
+  const photo = activeQuestions(form).find((question) => question.id === 'photoConsent');
+  const photoTermsDiffer = Boolean(summary.photoConsent?.byWording.some((group) => (
+    !group.helpRecorded || group.label !== photo?.label || group.help !== (photo?.help || '')
+  )));
   return (
     <Panel help="Review totals for attendees’ diet, access and photo consent answers. Diet and access details are private to staff."
       title="Registration answers"
@@ -48,7 +53,7 @@ export function RegistrationSummary({ form, records }) {
             <div>
               <dt className="font-semibold text-admin-ink">Photo consent</dt>
               <dd className="text-admin-sm text-admin-ink-secondary">
-                {summary.photoConsent.byWording.length > 1 ? (
+                {photoTermsDiffer ? (
                   <ul aria-label="Photo consent by wording">
                     {summary.photoConsent.byWording.map((group) => (
                       <li key={JSON.stringify([group.label, group.help, group.helpRecorded])}>
