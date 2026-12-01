@@ -64,6 +64,7 @@ const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { notifySubmissionOnce } = require('shared/operatorAlert');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
+const { defaultApp } = require('./adminApp.cjs');
 
 // Fixed, not a setting: console/firebase.json routes every /api/<name> to
 // this region, and the web app calls only those routes. Moving the console
@@ -140,11 +141,10 @@ const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOpera
 let services = null;
 function adminServices() {
   if (!services) {
-    const { getApps, initializeApp } = require('firebase-admin/app');
     const { getFirestore } = require('firebase-admin/firestore');
     const { getAuth } = require('firebase-admin/auth');
-    if (getApps().length === 0) initializeApp();
-    services = { db: getFirestore(), auth: getAuth() };
+    const app = defaultApp();
+    services = { db: getFirestore(app), auth: getAuth(app) };
   }
   return services;
 }
@@ -243,7 +243,7 @@ function buildHandlers({ startBuild } = {}) {
       if (spec.action === manageEventMount) {
         deps.routeMaps = createRouteMapStore({
           bucket: process.env.CONSOLE_CLIENT_ROUTE_MAP_BUCKET,
-          getStorage: () => require('firebase-admin/storage').getStorage(),
+          getStorage: () => require('firebase-admin/storage').getStorage(defaultApp()),
         });
       }
       if (spec.privateRead) res.set('Cache-Control', 'private, no-store');

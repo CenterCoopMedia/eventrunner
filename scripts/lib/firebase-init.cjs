@@ -110,7 +110,8 @@ function initFirebase({ env = process.env } = {}) {
   // ADC there would fail on a machine that has none, which is most of them.
   if (resolved.mode === 'application-default') options.credential = applicationDefault();
 
-  const app = existing.length > 0 ? existing[0] : initializeApp(options);
+  // The default app by name: a named app may already exist.
+  const app = existing.find((item) => item.name === '[DEFAULT]') || initializeApp(options);
   const db = getFirestore(app);
   // gax builds `new GoogleAuth(settings)`, and GoogleAuth uses `authClient` as
   // its credential, so no ADC lookup happens. Checked Nov. 30, 2026 (#1008): a
