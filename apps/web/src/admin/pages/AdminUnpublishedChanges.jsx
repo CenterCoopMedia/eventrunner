@@ -24,6 +24,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { useDirtyDrafts } from '../useDirtyDrafts.js';
+import { useRecountWhenDrifted } from '../PendingChangesContext.jsx';
 import usePublishRun from '../usePublishRun.js';
 import { subscribeFailedPublishRuns, subscribeRecentPublishRuns } from '../publishRunsSource.js';
 import { countWords } from '../collectionWords.js';
@@ -217,7 +218,8 @@ function usePublishRuns() {
 }
 
 export default function AdminUnpublishedChanges() {
-  const { ready, error, docsByCollection, total, sentence } = useDirtyDrafts();
+  const { ready, error, docsByCollection, counts, total, sentence } = useDirtyDrafts();
+  useRecountWhenDrifted(ready && !error ? counts : null);
   const { rows: pages } = useAdminPages({ includeNavigationLinks: true });
   const { eventConfig } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;

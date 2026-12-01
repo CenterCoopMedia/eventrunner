@@ -1,6 +1,6 @@
 // The shell reads one server-maintained count document. The Unpublished
 // changes page loads its own rows only while it is open.
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
@@ -23,10 +23,12 @@ export function PendingChangesProvider({ children }) {
 
   const value = useMemo(() => ({
     ready: state.counts !== null,
+    counts: state.counts,
+    recount: () => call('cmsEnsurePendingCounts', { force: true }),
     error: state.error,
     total: COLLECTION_CHOICES.reduce((total, { id }) => total + (state.counts?.[id] ?? 0), 0),
     sentence: pendingSentence(state.counts),
-  }), [state]);
+  }), [state, call]);
 
   return <PendingChangesContext.Provider value={value}>{children}</PendingChangesContext.Provider>;
 }
@@ -34,4 +36,35 @@ export function PendingChangesProvider({ children }) {
 /** The banner's count; outside a provider it is never ready. */
 export function usePendingChanges() {
   return useContext(PendingChangesContext) ?? OUTSIDE;
+}
+
+// Long enough for the count document and the draft listeners, which change
+// in one server transaction, to both deliver.
+const RECOUNT_SETTLE_MS = 3000;
+
+/**
+ * The Unpublished changes page holds the live draft rows. When their counts
+ * still differ from the stored count after the settle time, the server
+ * recounts once. The stored count drifts only through writes outside the CMS
+ * functions (an older function during a deploy, a direct database edit), and
+ * the server repairs only a count that would go below zero, so without this
+ * an overcount stays on the banner. Pass null until the rows are complete.
+ */
+export function useRecountWhenDrifted(liveCounts) {
+  const { counts, recount } = usePendingChanges();
+  const recounted = useRef(null);
+  const drift = liveCounts && counts
+    && COLLECTION_CHOICES.some(({ id }) => liveCounts[id] !== counts[id])
+    ? JSON.stringify([liveCounts, counts])
+    : null;
+  useEffect(() => {
+    if (!drift || !recount || recounted.current === drift) return undefined;
+    const timer = setTimeout(() => {
+      recounted.current = drift;
+      Promise.resolve(recount()).catch((error) => {
+        console.warn('Unpublished count recount failed.', error);
+      });
+    }, RECOUNT_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [drift, recount]);
 }

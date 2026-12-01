@@ -560,6 +560,28 @@ describe('the Unpublished changes page', () => {
     expect(figure()).toHaveAttribute('data-pending-total', String(total));
   });
 
+  it('asks the server to recount once when the stored count stays apart from the rows', async () => {
+    fetch.mockResolvedValue(ok({ ok: true }));
+    await renderAt('/admin/unpublished');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => sendCounts(countDoc({ cmsContent: 1 })));
+    pushDrafts();
+    const recounts = () => fetch.mock.calls.filter(([url]) => /\/cmsEnsurePendingCounts$/.test(String(url)));
+    // Two listeners that change together may deliver apart; wait it out.
+    act(() => vi.advanceTimersByTime(2999));
+    expect(recounts()).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(recounts()).toHaveLength(1);
+    expect(JSON.parse(recounts()[0][1].body)).toEqual({ force: true });
+    // The same disagreement is not retried while it stands.
+    await act(async () => { vi.advanceTimersByTime(10_000); });
+    expect(recounts()).toHaveLength(1);
+    // The recounted document agrees, so nothing more is asked.
+    act(() => sendCounts(countDoc()));
+    await act(async () => { vi.advanceTimersByTime(10_000); });
+    expect(recounts()).toHaveLength(1);
+  });
+
   it('holds every publish control while one call runs, and keeps focus on the pressed one', async () => {
     await renderAt('/admin/unpublished');
     pushDrafts({ cmsContent: [block('subtitle')], cmsPages: [{ id: 'home', label: 'Home', status: 'dirty' }] });

@@ -42,6 +42,6 @@ export function useDirtyDrafts() {
       total += counts[id];
       error = error || errors[id] || null;
     }
-    return { ready, error, docsByCollection, total, sentence: pendingSentence(counts) };
+    return { ready, error, docsByCollection, counts, total, sentence: pendingSentence(counts) };
   }, [docsByCollection, errors]);
 }

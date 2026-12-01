@@ -523,6 +523,8 @@ HTTP 200 with `{"ok":true}` and verify `cmsMeta/pending` against the Unpublished
 recounts all six dirty draft collections in one transaction, including any drift caused by old and
 new function versions overlapping during deployment. Never initialize an existing site's count to
 zero. The same forced request repairs a count that is too high after an out-of-band data edit.
+The Unpublished changes page sends the same forced request when its rows and the stored count
+still differ three seconds after they load, so opening that page also repairs a drifted count.
 
 Ordinary requests to `cmsEnsurePendingCounts` with `{}` leave a valid summary unchanged. Draft
 saves, publishes, and deletes also prepare a missing or invalid summary before changing the count.
