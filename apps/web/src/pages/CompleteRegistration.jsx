@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { STANDARD_QUESTIONS, activeQuestions, answerText, answeredQuestions, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
+import { activeQuestions, answerText, answeredQuestions, askedWording, checkAnswers, keepAnsweredQuestions, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -54,17 +54,6 @@ function fieldErrorsOf(message) {
   return Object.keys(errors).length ? errors : null;
 }
 
-/**
- * The words an answer was given under. A snapshot from before wording was
- * saved has none: a standard question then had its standard words, and a
- * custom question's name was its words.
- */
-function askedWording(question, asked) {
-  if (!asked) return question.label;
-  if (asked.label) return asked.label;
-  return question.standard ? STANDARD_QUESTIONS.find((entry) => entry.id === question.id)?.label ?? asked.name : asked.name;
-}
-
 /** A saved record's answers, each read with the question as it was answered. */
 function AnswerList({ form, record }) {
   const answered = Array.isArray(record?.questions) ? record.questions : [];
@@ -72,12 +61,14 @@ function AnswerList({ form, record }) {
     <dl className="space-y-xs">
       {activeQuestions(form).map((question) => {
         const asked = answered.find((entry) => entry.id === question.id);
+        const wording = askedWording(question, asked);
         return (
           <div key={question.id}>
             {/* The wording the attendee answered, if staff have reworded it since. */}
             <dt className="font-data text-caption font-semibold text-text-secondary">
-              {askedWording(question, asked)}
-              {asked?.help ? <span className="block font-normal">{asked.help}</span> : null}
+              {wording.label}
+              {wording.help ? <span className="block font-normal">{wording.help}</span> : null}
+              {wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
             </dt>
             <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
           </div>

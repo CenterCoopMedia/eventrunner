@@ -456,6 +456,22 @@ function answeredQuestions(form, answers) {
     .map(({ id, name, label, help, kind, choices }) => ({ id, name, label, help, kind, choices: [...choices] }));
 }
 
+/**
+ * The words an answer was given under, from its snapshot. A snapshot from
+ * before wording was saved has none: a standard question then had its
+ * standard words, and a custom question's name was its label, while its
+ * help text was not recorded (`helpRecorded: false`).
+ *
+ * @returns {{ label: string, help: string, helpRecorded: boolean }}
+ */
+function askedWording(question, asked) {
+  if (!asked) return { label: question.label, help: question.help || '', helpRecorded: true };
+  const standard = STANDARD_QUESTIONS.find((entry) => entry.id === question.id);
+  const label = asked.label || (standard ? standard.label : asked.name);
+  if (typeof asked.help === 'string') return { label, help: asked.help, helpRecorded: true };
+  return standard ? { label, help: standard.help || '', helpRecorded: true } : { label, help: '', helpRecorded: false };
+}
+
 /** An answer in a form that compares by meaning: selections compare as sets. */
 function canonicalAnswer(value) {
   if (Array.isArray(value)) return JSON.stringify(value.map(canonicalAnswer).sort());
@@ -523,6 +539,7 @@ module.exports = {
   answerText,
   answeredQuestions,
   keepAnsweredQuestions,
+  askedWording,
   summarizeAnswers,
   MAX_CUSTOM_QUESTIONS,
   MAX_CHOICES,

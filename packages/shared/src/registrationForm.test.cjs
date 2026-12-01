@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -286,4 +286,15 @@ test('a save keeps the earlier question for an answer the attendee did not chang
   assert.equal(kept[0], earlier[0]);
   assert.equal(kept[1], current[1]);
   assert.deepEqual(keepAnsweredQuestions(current, null, previous.answers), current);
+});
+
+test('an old snapshot without saved wording reads with the words it had, and says when help was not recorded', () => {
+  const photo = activeQuestions({ standard: { photoConsent: { enabled: true } } })[0];
+  assert.deepEqual(askedWording(photo, { id: 'photoConsent', name: 'Photo consent', kind: 'yes_no', choices: [] }),
+    { label: 'May the organizers photograph you and use the photos?', help: '', helpRecorded: true });
+  const custom = { id: 'q_rules', label: 'I accept the new rules', help: 'Version 2.', standard: false };
+  assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', kind: 'yes_no', choices: [] }),
+    { label: 'I accept the rules', help: '', helpRecorded: false });
+  assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', label: 'I accept the rules', help: '', kind: 'yes_no', choices: [] }),
+    { label: 'I accept the rules', help: '', helpRecorded: true });
 });

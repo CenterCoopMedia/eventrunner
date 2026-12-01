@@ -6,7 +6,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 //
 // Access needs are counted in the summary, never quoted there: staff read
 // them one by one on each attendee's record.
-import { activeQuestions, answerText, summarizeAnswers } from 'shared/registrationForm';
+import { activeQuestions, answerText, askedWording, summarizeAnswers } from 'shared/registrationForm';
 import { Panel, fieldHintClass } from './formControls.jsx';
 import { ticketStatusLabel } from '../../lib/ticketingDetails.js';
 
@@ -75,13 +75,15 @@ export function AttendeeAnswers({ form, records }) {
             {questions.map((question) => {
               // The question as this attendee answered it, when the record has it.
               const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry.id === question.id) : null;
+              const wording = askedWording(question, answered);
               return (
                 <div key={question.id} className="contents">
                   <dt className="text-admin-sm font-semibold text-admin-ink">
                     {answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}
                     {/* The words the attendee answered, when they differ from the staff name. */}
-                    {answered?.label && answered.label !== (answered.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{answered.label}”</span> : null}
-                    {answered?.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “{answered.help}”</span> : null}
+                    {wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
+                    {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “{wording.help}”</span> : null}
+                    {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
                   </dt>
                   <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>
                 </div>
