@@ -85,6 +85,27 @@ describe('AdminRegistrationForm', () => {
     expect(callMock.mock.calls[0][1].form).toMatchObject({ standard: { phone: { enabled: true, required: true } }, custom: [] });
   });
 
+  it('rewords a standard question for attendees and saves the wording under the same id', async () => {
+    callMock.mockResolvedValue({ revision: 3 });
+    await renderPage();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Question: Organization' }), { target: { value: 'Organization or school' } });
+    expect(preview().getByLabelText('Organization or school (required)')).toBeInTheDocument();
+    // The staff name stays, so the editor and exports still say Organization.
+    expect(screen.getByRole('checkbox', { name: 'Ask: Organization' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
+    expect(callMock.mock.calls[0][1].form.standard.organization).toEqual({ enabled: true, required: true, label: 'Organization or school' });
+  });
+
+  it('treats cleared wording as the standard wording, so nothing is left to save', async () => {
+    await renderPage();
+    const wording = screen.getByRole('textbox', { name: 'Question: Organization' });
+    fireEvent.change(wording, { target: { value: 'School' } });
+    fireEvent.change(wording, { target: { value: '' } });
+    expect(preview().getByLabelText('Organization (required)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('names a mistake on its field without calling the server', async () => {
     await renderPage({ ...SAVED, custom: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));

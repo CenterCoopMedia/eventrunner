@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm,
+  validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
 } = require('./registrationForm.cjs');
 
@@ -242,4 +242,26 @@ test('the directory answer offers each profile visibility once, in the same orde
   const { DIRECTORY_CHOICES } = require('./registrationForm.cjs');
   const { PROFILE_VISIBILITIES } = require('./profile.cjs');
   assert.deepEqual(DIRECTORY_CHOICES.map((choice) => choice.id), PROFILE_VISIBILITIES);
+});
+
+test('staff can reword a standard question without changing its id, staff name or export column', () => {
+  const result = validateRegistrationForm({
+    standard: { organization: { enabled: true, required: true, label: '  Organization or school ', help: '' }, jobTitle: { enabled: false, label: 'Role' } },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.form.standard.organization, { enabled: true, required: true, label: 'Organization or school' });
+  assert.deepEqual(result.form.standard.jobTitle, { enabled: false, required: false, label: 'Role' });
+  const [organization] = activeQuestions(result.form);
+  assert.equal(organization.id, 'organization');
+  assert.equal(organization.name, 'Organization');
+  assert.equal(organization.label, 'Organization or school');
+  assert.deepEqual(answeredQuestions(result.form, { organization: 'Montclair State' }), [{ id: 'organization', name: 'Organization', kind: 'short_text', choices: [] }]);
+  // Wording kept on a question that is off returns with it.
+  assert.equal(readRegistrationForm(result.form).standard.jobTitle.label, 'Role');
+
+  const bad = validateRegistrationForm({ standard: { organization: { enabled: true, label: 5, help: 'x'.repeat(301), colour: 'red' } } });
+  assert.equal(bad.ok, false);
+  for (const field of ['standard.organization.label:', 'standard.organization.help:', 'standard.organization.colour:']) {
+    assert.ok(bad.errors.some((error) => error.startsWith(field)), field);
+  }
 });

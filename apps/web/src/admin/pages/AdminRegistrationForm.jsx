@@ -3,7 +3,8 @@ import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 // /admin/registration-form: the questions each attendee answers (ADR 0008
 // §4). An operator turns the standard questions on or off and makes them
-// required, and writes up to 10 questions of their own. The preview beside
+// required, may reword what attendees read, and writes up to 10 questions of
+// their own. The preview beside
 // the editor shows the attendee's view of the unsaved form.
 //
 // SAVING. The shared check (shared/registrationForm) runs here first, so a
@@ -13,7 +14,7 @@ import '../plannerFields.css';
 // version; the unsaved edits stay on the page until then.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MAX_CUSTOM_QUESTIONS, STANDARD_QUESTIONS, readRegistrationForm, validateRegistrationForm,
+  LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_QUESTIONS, readRegistrationForm, validateRegistrationForm,
 } from 'shared/registrationForm';
 import { subscribeRegistrationForm } from '../../lib/registrationFormSource.js';
 import { useAdminApi } from '../adminApi.js';
@@ -21,7 +22,7 @@ import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.js
 import RegistrationFormPreview from '../components/RegistrationFormPreview.jsx';
 import RegistrationQuestionEditor, { isChoiceKind, newQuestion } from '../components/RegistrationQuestionEditor.jsx';
 import {
-  CheckboxField, Notice, Panel, SaveStatus, ServerErrorSummary, fieldHintClass, primaryButtonClass, secondaryButtonClass,
+  CheckboxField, Notice, Panel, SaveStatus, ServerErrorSummary, TextField, fieldHintClass, primaryButtonClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -37,10 +38,15 @@ function toDraft(stored) {
   };
 }
 
+/** A standard question's state without empty wording, which means the standard words. */
+function standardEntry({ label, help, ...entry }) {
+  return { ...entry, ...(label?.trim() ? { label } : {}), ...(help?.trim() ? { help } : {}) };
+}
+
 /** Editor state as the form the shared check and the server read. */
 function toForm(draft) {
   return {
-    standard: draft.standard,
+    standard: Object.fromEntries(Object.entries(draft.standard).map(([id, entry]) => [id, standardEntry(entry)])),
     custom: draft.custom.map(({ choicesText, ...question }) => ({
       ...question,
       choices: isChoiceKind(question.kind) ? choicesText.split('\n').map((line) => line.trim()).filter(Boolean) : [],
@@ -58,7 +64,8 @@ function clientError(errors) {
   const fieldErrors = errors.map((segment) => {
     const [field, ...parts] = segment.split(':');
     const question = field.match(/^custom\.(\d+)/);
-    const name = question ? `Question ${Number(question[1]) + 1}` : 'Registration form';
+    const standard = STANDARD_QUESTIONS.find((entry) => field.startsWith(`standard.${entry.id}.`));
+    const name = question ? `Question ${Number(question[1]) + 1}` : standard ? standard.name : 'Registration form';
     const reason = parts.join(':').trim();
     return { field, message: `${name}: ${reason === 'required' ? 'Enter a question.' : reason.replace(/^./, (letter) => letter.toUpperCase())}` };
   });
@@ -167,19 +174,30 @@ export default function AdminRegistrationForm() {
       <div className="grid items-start gap-md xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <form id={FORM_ID} onSubmit={save} noValidate className="min-w-0">
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-md">
-          <Panel title="Standard questions" description="Choose which questions to ask and which answers are required.">
+          <Panel title="Standard questions" description="Choose which questions to ask and which answers are required. You can change the wording attendees read; exports keep the name.">
             <ul className="flex flex-col gap-sm">
               {STANDARD_QUESTIONS.map((question) => {
                 const entry = draft.standard[question.id];
                 return (
                   <li key={question.id} className="flex flex-col gap-2xs border-admin-rule-hairline border-b-admin-hairline pb-sm last:border-b-0 last:pb-0">
                     <p className="font-semibold text-admin-ink">{question.name}{question.sensitive ? ' (private to staff)' : ''}</p>
-                    {attendeeWording(question) ? <p className={fieldHintClass}>{attendeeWording(question)}</p> : null}
+                    {!entry.enabled && attendeeWording(question) ? <p className={fieldHintClass}>{attendeeWording(question)}</p> : null}
                     {/* The question's name shows once, above. Screen readers hear it on each box. */}
                     <div className="flex flex-wrap gap-md">
                       <CheckboxField label="Ask" aria-label={`Ask: ${question.name}`} checked={entry.enabled} onChange={(enabled) => setStandard(question.id, { enabled, required: enabled && entry.required })} />
                       <CheckboxField label="Required" aria-label={`Required: ${question.name}`} checked={entry.required} disabled={!entry.enabled} onChange={(required) => setStandard(question.id, { required })} />
                     </div>
+                    {/* Attendees read this wording; staff and exports keep the name above. */}
+                    {entry.enabled ? (
+                      <div className="grid gap-sm md:grid-cols-2">
+                        <TextField label="Question" aria-label={`Question: ${question.name}`} value={entry.label ?? ''} placeholder={question.label}
+                          hint={`Leave empty for “${question.label}”.`} maxLength={LIMITS.label} error={errorFor(`standard.${question.id}.label`)}
+                          onChange={(label) => setStandard(question.id, { label })} />
+                        <TextField label="Help text" aria-label={`Help text: ${question.name}`} value={entry.help ?? ''} placeholder={question.help || ''}
+                          hint={question.help ? `Leave empty for the standard help text.` : 'Leave empty for no help text.'} maxLength={LIMITS.help} error={errorFor(`standard.${question.id}.help`)}
+                          onChange={(help) => setStandard(question.id, { help })} />
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}

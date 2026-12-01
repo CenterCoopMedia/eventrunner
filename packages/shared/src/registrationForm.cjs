@@ -7,10 +7,12 @@
  *
  * The form lives in `config/registration_form`:
  *
- *   { standard: { [id]: { enabled, required } }, custom: [question], revision }
+ *   { standard: { [id]: { enabled, required, label?, help? } }, custom: [question], revision }
  *
- * STANDARD questions are fixed in wording and shape; an operator turns each
- * one on or off and makes it required or optional. CUSTOM questions (at
+ * STANDARD questions are fixed in shape; an operator turns each one on or
+ * off, makes it required or optional, and may reword what attendees read
+ * (`label`, `help`). The id and the staff `name` never change, so stored
+ * answers and export columns keep their meaning. CUSTOM questions (at
  * most 10) are written by the operator. Answers are keyed by question id.
  *
  * Every error is `field: reason`, the shape the admin forms split on.
@@ -74,7 +76,10 @@ function readRegistrationForm(stored) {
   if (isPlainObject(source.standard)) {
     for (const id of STANDARD_IDS) {
       const entry = source.standard[id];
-      if (isPlainObject(entry) && entry.enabled === true) form.standard[id] = { enabled: true, required: entry.required === true };
+      // Wording stays with a question that is off, so turning it on again keeps it.
+      if (!isPlainObject(entry)) continue;
+      const enabled = entry.enabled === true;
+      form.standard[id] = { enabled, required: enabled && entry.required === true, ...readWording(entry) };
     }
   }
   if (Array.isArray(source.custom)) {
@@ -89,6 +94,16 @@ function readRegistrationForm(stored) {
   }
   form.revision = Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0;
   return form;
+}
+
+/** A standard question's own wording, kept only when it is usable text. */
+function readWording(entry) {
+  const wording = {};
+  for (const key of ['label', 'help']) {
+    const value = typeof entry[key] === 'string' ? entry[key].trim() : '';
+    if (value && value.length <= LIMITS[key]) wording[key] = value;
+  }
+  return wording;
 }
 
 function text(value, max, field, errors, { required = false } = {}) {
@@ -169,8 +184,19 @@ function validateRegistrationForm(payload) {
         errors.push(`standard.${id}: set enabled and required to true or false`);
         continue;
       }
+      for (const key of Object.keys(entry)) {
+        if (!['enabled', 'required', 'label', 'help'].includes(key)) errors.push(`standard.${id}.${key}: is not a question field`);
+      }
+      // Empty wording means the standard wording; only a change is stored.
+      const label = text(entry.label, LIMITS.label, `standard.${id}.label`, errors);
+      const help = text(entry.help, LIMITS.help, `standard.${id}.help`, errors);
       // A question that is off cannot be required.
-      standard[id] = { enabled: entry.enabled, required: entry.enabled && entry.required === true };
+      standard[id] = {
+        enabled: entry.enabled,
+        required: entry.enabled && entry.required === true,
+        ...(label ? { label } : {}),
+        ...(help ? { help } : {}),
+      };
     }
   }
   const custom = [];
@@ -204,8 +230,8 @@ function activeQuestions(form) {
       id: question.id,
       name: question.name,
       kind: question.kind,
-      label: question.label,
-      help: question.help || '',
+      label: read.standard[question.id].label || question.label,
+      help: read.standard[question.id].help || question.help || '',
       required: read.standard[question.id].required,
       sensitive: question.sensitive === true,
       choices: question.kind === 'dietary' ? [...DIETARY_CHOICES]
