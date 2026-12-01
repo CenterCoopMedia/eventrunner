@@ -28,7 +28,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, sectionBlockTypes } = require('shared/page');
+const { builtInSectionBlockTypes, sectionBlockTypes, offSectionIds } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
@@ -785,13 +785,16 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
         } else {
           const publishedAt = new Date(now());
           const revision = 1 + await storeInternals.maxHistoryRevision({ db, tx, docPath: `${collection}/${newId}` });
-          const publication = storeInternals.publicationOf({ collection, docId: newId, revision, publishedAt, actor, draft: fields });
+          // A block moved into a switched-off section is held like any
+          // block published there (sectionVisibility.cjs).
+          const offSections = offSectionIds(livePages.docs.map((page) => page.data()));
+          const publication = storeInternals.publicationOf({ collection, docId: newId, revision, publishedAt, actor, draft: fields, offSections });
           if (pendingDraft && !keepDraft) await writePendingDelta({ db, tx, collection, delta: -1, now });
           tx.create(liveCollection.doc(newId), publication.live);
           tx.create(draftCollection.doc(newId), {
             ...(keepDraft ? withoutSeedFlag({ ...draft, ...moved }) : {
               ...publication.version.fields,
-              visible: publication.live.visible,
+              visible: publication.version.visible,
               status: 'clean',
               updatedAt: publishedAt,
               updatedBy: actor.email,

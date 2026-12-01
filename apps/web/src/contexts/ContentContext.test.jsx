@@ -374,6 +374,31 @@ describe('ContentProvider', () => {
     expect(screen.getByTestId('hero-block-count')).toHaveTextContent('1');
   });
 
+  it('leaves a switched-off section and its blocks out of a draft preview', () => {
+    function SectionProbe() {
+      const { getPage } = useContent();
+      return <span data-testid="faq-sections">{(getPage('faq')?.sections ?? []).map((section) => section.id).join('|')}</span>;
+    }
+    render(
+      <ContentProvider readSource="draft">
+        <Probe />
+        <SectionProbe />
+      </ContentProvider>,
+    );
+    act(() => {
+      subscriptions.get('cmsPages').onNext([{
+        id: 'faq', label: 'FAQ', path: '/faq', visible: true, order: 1,
+        sections: [{ id: 'hero', label: 'Not yet', visible: false }, { id: 'questions', label: 'Questions' }],
+      }]);
+      subscriptions.get('cmsContent').onNext([
+        { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Secret', visible: true, order: 0 },
+      ]);
+    });
+    expect(screen.getByTestId('faq-sections')).toHaveTextContent(/^questions$/);
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('');
+    expect(screen.getByTestId('hero-block-count')).toHaveTextContent('0');
+  });
+
   it('reads a live block’s seeded flag by who published it, and drops the publisher', () => {
     // The live listener hands the page raw documents. A deployment from
     // before the CMS cleared the flag on edit holds edited blocks that still

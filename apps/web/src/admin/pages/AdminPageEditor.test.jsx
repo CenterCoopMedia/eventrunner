@@ -920,6 +920,22 @@ describe('page editor', () => {
     expect(intro).toHaveFocus();
   });
 
+  // Issue #1496: a section can be switched off until it is ready.
+  it('switches a section off the site, marks it Off, and saves the switch', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT];
+    fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
+    await renderAt('/admin/pages/scholarships');
+    fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
+    const shown = screen.getByLabelText('Show section 1 on the site');
+    expect(shown).toBeChecked();
+    fireEvent.click(shown);
+    expect(screen.getByRole('button', { name: 'Intro Off, not on the site · 0 blocks' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).page.sections[0].visible).toBe(false);
+  });
+
   // The starter list is not edited here (issue #1153), but a save must not
   // drop or rewrite it: a new site is still seeded from it.
   it('passes stored starter blocks through a save unchanged', async () => {

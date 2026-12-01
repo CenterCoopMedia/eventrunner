@@ -145,6 +145,26 @@ function isPublicPage(page, features) {
   return gate === null || features?.[gate] === true;
 }
 
+/**
+ * Whether visitors see a page section. An organizer can switch a section off
+ * until it is ready; the section stays saved and editable in the admin.
+ * Absent means on, so every section stored before the switch stays shown.
+ */
+function isSectionShown(section) {
+  return section?.visible !== false;
+}
+
+/** Ids of the switched-off sections across a list of page documents. */
+function offSectionIds(pages) {
+  const ids = new Set();
+  for (const page of pages ?? []) {
+    for (const section of Array.isArray(page?.sections) ? page.sections : []) {
+      if (section?.id && !isSectionShown(section)) ids.add(section.id);
+    }
+  }
+  return ids;
+}
+
 /** Revision of the stored content an editor opens, preferring the draft. */
 function pageEditRevision(draft, live) {
   if (draft?.draftRevision) return draft.draftRevision;
@@ -164,4 +184,6 @@ module.exports = {
   isNavigationLink,
   navigationLinkUrl,
   pageEditRevision,
+  isSectionShown,
+  offSectionIds,
 };

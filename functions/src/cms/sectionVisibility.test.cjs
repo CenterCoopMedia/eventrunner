@@ -1,0 +1,92 @@
+'use strict';
+
+// Issue #1496: a switched-off page section keeps its saved content in the
+// admin, and the public read path gets none of it.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createCmsPublishHandler } = require('./publish.cjs');
+const { createGetSiteContentHandler } = require('./content.cjs');
+const { makeFakeDb } = require('./firestoreFake.cjs');
+const { writeDraft } = require('./store.cjs');
+
+const NOW = 1_750_000_000_000;
+const now = () => NOW;
+const ADMIN = { uid: 'admin1', email: 'admin@example.org', email_verified: true };
+const deps = (db) => ({
+  db,
+  auth: { async verifyIdToken() { return ADMIN; } },
+  getConfig: async () => ({ bootstrap: { adminEmails: [ADMIN.email] } }),
+  now,
+  log: { warn() {}, error() {} },
+});
+
+function page(sectionVisible) {
+  return {
+    id: 'info', label: 'Info', path: '/info', order: 1, visible: true, systemPage: false,
+    sections: [
+      { id: 'intro', label: 'Welcome', description: null, allowedBlocks: [], maxBlocks: 6, reorderable: true, slot: 'main', defaultBlocks: [] },
+      {
+        id: 'keynote', label: 'Keynote reveal', description: 'Secret until announced', allowedBlocks: [], maxBlocks: 6,
+        reorderable: true, slot: 'main', defaultBlocks: [{ field: 'body', blockType: 'text', description: 'Speaker name' }],
+        translations: { es: { label: 'Revelación' } },
+        ...(sectionVisible ? {} : { visible: false }),
+      },
+    ],
+  };
+}
+
+async function publish(db, collection, docIds) {
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
+  await createCmsPublishHandler(deps(db))({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { collection, docIds } }, res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+}
+
+async function publicContent(db) {
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; }, set() { return this; } };
+  await createGetSiteContentHandler({ db })({ method: 'GET', headers: {} }, res);
+  return res.body.content.map((doc) => doc.id).sort();
+}
+
+const save = (db, collection, docId, fields, visible = true) => writeDraft({ db, collection, docId, fields, visible, actor: ADMIN, now });
+
+test('an off section stays editable in the admin and is left out of every public read', async () => {
+  const db = makeFakeDb({ 'config/bootstrap': { adminEmails: [ADMIN.email] } });
+  await save(db, 'cmsPages', 'info', page(true));
+  await save(db, 'cmsContent', 'intro__body', { section: 'intro', field: 'body', blockType: 'text', value: 'Hello' });
+  await save(db, 'cmsContent', 'keynote__body', { section: 'keynote', field: 'body', blockType: 'text', value: 'Jane Doe' });
+  await save(db, 'cmsContent', 'keynote__note', { section: 'keynote', field: 'note', blockType: 'text', value: 'Own hide' }, false);
+  await publish(db, 'cmsPages', ['info']);
+  await publish(db, 'cmsContent', ['intro__body', 'keynote__body', 'keynote__note']);
+  assert.deepEqual(await publicContent(db), ['intro__body', 'keynote__body']);
+
+  // Switching the section off is a draft change: nothing moves until publish.
+  await save(db, 'cmsPages', 'info', page(false));
+  assert.deepEqual(await publicContent(db), ['intro__body', 'keynote__body']);
+  await publish(db, 'cmsPages', ['info']);
+
+  assert.deepEqual(await publicContent(db), ['intro__body']);
+  const livePage = db.read('cmsPages', 'info');
+  assert.deepEqual(livePage.sections[1], { id: 'keynote', visible: false, allowedBlocks: [], maxBlocks: 6, reorderable: true, slot: 'main' });
+  assert.equal(JSON.stringify(livePage).includes('Keynote reveal'), false);
+  // The admin's copies are untouched.
+  assert.equal(db.read('cmsPages_drafts', 'info').sections[1].label, 'Keynote reveal');
+  assert.equal(db.read('cmsContent_drafts', 'keynote__body').visible, true);
+  assert.equal(db.read('cmsContent_drafts', 'keynote__note').visible, false);
+
+  // A block added and published while the section is off stays off the site.
+  await save(db, 'cmsContent', 'keynote__extra', { section: 'keynote', field: 'extra', blockType: 'text', value: 'More' });
+  await publish(db, 'cmsContent', ['keynote__extra']);
+  assert.deepEqual(await publicContent(db), ['intro__body']);
+  // An edit forked from a held live block keeps the block's own choice.
+  await db.collection('cmsContent_drafts').doc('keynote__body').delete();
+  await writeDraft({ db, collection: 'cmsContent', docId: 'keynote__body', fields: { value: 'Jane Q. Doe' }, actor: ADMIN, now });
+  assert.equal(db.read('cmsContent_drafts', 'keynote__body').visible, true);
+
+  // On again: every block returns to its own choice.
+  await save(db, 'cmsPages', 'info', page(true));
+  await publish(db, 'cmsPages', ['info']);
+  assert.deepEqual(await publicContent(db), ['intro__body', 'keynote__body', 'keynote__extra']);
+  assert.equal(db.read('cmsPages', 'info').sections[1].label, 'Keynote reveal');
+});

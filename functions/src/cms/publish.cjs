@@ -33,6 +33,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
 const { confirmationVersion, matchesConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
+const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, internals } = require('./store.cjs');
 const { publisherNotificationSecrets, refreshSiteAfterPublish, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
@@ -303,9 +304,15 @@ function createCmsPublishHandler({
 
     const results = {};
     try {
-      for (const [collection, docIds] of Object.entries(request)) {
+      // Pages go first, so a block published with them already sees a
+      // section they switch off (sectionVisibility.cjs).
+      const ordered = Object.entries(request).sort(([a], [b]) => Number(b === 'cmsPages') - Number(a === 'cmsPages'));
+      for (const [collection, docIds] of ordered) {
         results[collection] = await publishDocs({ db, collection, docIds, actor, now, queueRef, expectedVersions: expectedVersions?.[collection] });
       }
+      // Inside the try: a failed sync fails the publish, and its resume
+      // runs the sync again.
+      if (request.cmsPages || request.cmsContent) await syncSectionContent({ db });
     } catch (err) {
       log.error('cmsPublish failed part-way', err);
       try {

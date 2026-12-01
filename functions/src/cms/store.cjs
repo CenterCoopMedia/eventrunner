@@ -26,6 +26,7 @@ const { draftCollectionFor } = require('./blockTypes.cjs');
 const { requireConfirmation } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
+const { liveSections, ownVisible, liveOffSections } = require('./sectionVisibility.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const {
   countsAfterPublish,
@@ -71,6 +72,9 @@ const RESERVED_FIELDS = Object.freeze([
   // session's material count the next time its schedule content is
   // edited and republished.
   'materialCount',
+  // A live block's own visibility while its page section is switched off
+  // (sectionVisibility.cjs). Only the publish path writes it.
+  'blockVisible',
 ]);
 
 const MAX_DOC_ID_LENGTH = 300;
@@ -179,7 +183,8 @@ async function writeDraft({ db, tx = null, collection, docId, fields, visible, a
     if (liveSnap.exists) {
       const live = liveSnap.data();
       basedOnRevision = typeof live.revision === 'number' ? live.revision : null;
-      priorVisible = isVisible(live);
+      // A block held by a switched-off section keeps its own choice.
+      priorVisible = ownVisible(live);
       priorOrder = live.order;
     }
   }
@@ -292,15 +297,34 @@ async function maxHistoryRevision({ db, tx, docPath }) {
   return typeof rev === 'number' ? rev : 0;
 }
 
-function publicationOf({ collection, docId, draft, live, revision, publishedAt, actor }) {
+/**
+ * The live document and history row for one publish. `offSections` (ids of
+ * the switched-off page sections, sectionVisibility.cjs) holds a cmsContent
+ * block in one of them: live `visible: false`, its own choice in
+ * `blockVisible`. A page's off sections go live without their words. The
+ * history row keeps the draft as the editor wrote it.
+ */
+function publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, offSections = null }) {
   const fields = sanitizeRichTextVariants(contentFieldsOf(draft));
   const errors = collectionVariantErrors(fields, collection);
   if (errors.length) throw new Error(`Invalid translated content: ${errors.join('; ')}`);
   const visible = isVisible(draft);
+  const held = collection === 'cmsContent' && Boolean(offSections?.has(fields.section));
+  const liveFields = collection === 'cmsPages' && Array.isArray(fields.sections)
+    ? { ...fields, sections: liveSections(fields.sections) }
+    : fields;
   const materialCountFields =
     typeof live?.materialCount === 'number' ? { materialCount: live.materialCount } : {};
   return {
-    live: { ...fields, ...materialCountFields, visible, revision, publishedAt, publishedBy: actor.uid },
+    live: {
+      ...liveFields,
+      ...materialCountFields,
+      visible: visible && !held,
+      ...(held ? { blockVisible: visible } : {}),
+      revision,
+      publishedAt,
+      publishedBy: actor.uid,
+    },
     version: {
       docPath: `${collection}/${docId}`,
       revision,
@@ -375,6 +399,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
   const draftCol = draftCollectionFor(collection);
   await ensurePendingCounts({ db, now });
   const metaRef = pendingCountsRef(db);
+  const offSections = collection === 'cmsContent' ? await liveOffSections(db) : null;
 
   const queueSnap = queueRef ? await queueRef.get() : null;
   const progress = queueSnap?.data()?.progress?.[collection];
@@ -436,7 +461,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
           ? live.revision
           : historyRevisions.get(docId);
         const revision = baseRevision + 1;
-        const publication = publicationOf({ collection, docId, draft, live, revision, publishedAt, actor });
+        const publication = publicationOf({ collection, docId, draft, live, revision, publishedAt, actor, offSections });
 
         batch.set(liveRefs[j], publication.live);
         batch.update(

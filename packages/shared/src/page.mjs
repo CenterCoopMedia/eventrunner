@@ -1,1 +1,1 @@
-export { pageHeading, pageFeatureGate, isPublicPage, isNavigationLink, navigationLinkUrl, builtInSectionBlockTypes, sectionBlockTypes, pageEditRevision } from './page.cjs';
+export { pageHeading, pageFeatureGate, isPublicPage, isNavigationLink, navigationLinkUrl, builtInSectionBlockTypes, sectionBlockTypes, pageEditRevision, isSectionShown, offSectionIds } from './page.cjs';

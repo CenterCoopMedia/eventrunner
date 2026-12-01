@@ -51,7 +51,7 @@ import snapshotOrganizationsData from '@generated/organizationsData.js';
 import snapshotTimelineData from '@generated/timelineData.js';
 import snapshotPages from '@generated/pagesData.js';
 import { updatesData as snapshotUpdates } from '@generated/updatesData.js';
-import { isPublicPage } from 'shared/page';
+import { isPublicPage, offSectionIds } from 'shared/page';
 import { subscribeContentCollection, subscribeSpeakersPublic } from '../lib/contentSource.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { publicSubscriptionsForRoute, RUNTIME_COLLECTIONS } from '../lib/publicSubscriptions.js';
@@ -191,6 +191,11 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
       overlay.cmsContent != null
         ? Object.fromEntries(overlay.cmsContent.map((doc) => [doc.id, publicContentDoc(doc)]))
         : snapshotSiteContent;
+    // A switched-off section and its blocks are not part of the public site.
+    // Live documents already hold its blocks (functions/src/cms/
+    // sectionVisibility.cjs); a draft preview reads the editors' own copies,
+    // so the blocks are dropped here too. publicContentDoc drops the section.
+    const offSections = offSectionIds(overlay.cmsPages ?? []);
     const pages = (overlay.cmsPages != null ? overlay.cmsPages.map(publicContentDoc) : snapshotPages)
       .slice()
       .sort(byOrder);
@@ -213,7 +218,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     const timeline = prepareTimelineDocs(
       overlay.cmsTimeline != null ? overlay.cmsTimeline : snapshotTimelineData,
     );
-    const blocks = Object.values(siteContent);
+    const blocks = Object.values(siteContent).filter((block) => !offSections.has(block?.section));
     const pageHasTimelineBlock = (page) => blocks.some((block) => block?.blockType === 'timeline'
       && isDrawable(block) && page?.sections?.some((section) => section?.id === block.section));
     const live = Boolean(
@@ -226,7 +231,7 @@ export function ContentProvider({ readSource = 'published', pathname, search = '
     );
 
     const getBlock = (section, field) => {
-      const block = siteContent[`${section}__${field}`] ?? null;
+      const block = offSections.has(section) ? null : siteContent[`${section}__${field}`] ?? null;
       // Draft preview reads unfiltered collections; hide what a publish
       // would hide. No hardcoded fallback text — event-neutrality (§5.3).
       return isDrawable(block) ? block : null;
