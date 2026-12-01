@@ -330,7 +330,7 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 
 Everything that is saved and not yet on the site, in one place, under Content on the rail. Staff and operators both open it. The page lists pages, content blocks, sessions, organizations, updates, and timeline entries. Speaker edits are not listed here: You review them on each speaker's page.
 
-**One count, two places.** The sentence under the title, such as "5 unpublished changes: 2 content blocks, 1 page, 2 sessions.", is the same sentence the banner shows on every other admin page. Both read the same saved drafts, so they always agree. A save in any editor raises the count at once, and a publish lowers it at once.
+**One count, two places.** The sentence under the title, such as "5 unpublished changes: 2 content blocks, 1 page, 2 sessions.", is the same sentence the banner shows on every other admin page. Both count the same saved drafts. If the banner ever counts differently, opening this page corrects it within a few seconds. A save in any editor raises the count at once, and a publish lowers it at once.
 
 **One table per kind of record.** Each row names the record, with its id under the name, and gives its state (**Draft** for a record that was never published, **Live with unpublished changes** for one that was), when it was saved on the event's clock, and which account saved it. A record set to hidden also reads **Hidden**. The newest save comes first. The name links to the record's editor, where the admin has an editor for that kind of record.
 
