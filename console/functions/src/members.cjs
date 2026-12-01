@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Change a member's role, or remove a member (ADR 0007 §2). Owners only.
+ * Change a member's role, or remove a member (ADR 0007). Owners only.
  *
  * An organization always keeps at least one Owner. The check and the write
  * run in one transaction over the whole member list, so two Owners who

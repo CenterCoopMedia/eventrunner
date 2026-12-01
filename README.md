@@ -67,7 +67,7 @@ The reference implementation is the [2026 Collaborative Journalism Summit](https
 - An event data package for the handoff after the event
 - A "Report a problem" button in the admin and the console that sends the report to the hosting team
 
-What v1 does not include is listed in the [triage record](docs/plans/2026-08-16-event-platform-v1-triage.md). Video generation, social feeds, and speaker chat stay out. Sponsor invoicing was cut in the triage and is back in scope ([ADR 0001 §4.2 amendment](docs/adr/0001-event-platform-v1.md#42-collections-not-carried-over), [#208](https://github.com/CenterCoopMedia/eventrunner/issues/208)). Announcement email goes only to the event's attendees and speakers; it is not a marketing list tool.
+What v1 does not include is listed in the [triage record](docs/plans/2026-08-16-event-platform-v1-triage.md). Video generation, social feeds, and speaker chat stay out. Sponsor invoicing was cut in the triage and is back in scope ([#208](https://github.com/CenterCoopMedia/eventrunner/issues/208)). Announcement email goes only to the event's attendees and speakers; it is not a marketing list tool.
 
 ## Operating model
 

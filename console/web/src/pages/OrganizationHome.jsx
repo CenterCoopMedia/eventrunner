@@ -9,7 +9,7 @@ import { SIGNUP_LINK_HELP } from '../text.js';
 import { CONSOLE_REQUEST_GROUPS } from 'shared/consoleRequest';
 import DeleteOrganization from './DeleteOrganization.jsx';
 
-/** One organization and its event sites. Each event is its own request and its own site (ADR 0007 §2). */
+/** One organization and its event sites. Each event is its own request and its own site (ADR 0007). */
 export default function OrganizationHome() {
   const { orgId } = useParams();
   const [data, setData] = useState(null);

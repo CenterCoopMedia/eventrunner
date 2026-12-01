@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Console settings and the agreement (ADR 0007, amendment 2026-11-04), and the
+ * Console settings and the agreement (ADR 0007), and the
  * settings a build uses (§5).
  *
  * `console_config/settings` = { gcpFolder, billingAccount, region }, the values

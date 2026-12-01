@@ -1,4 +1,4 @@
-// AdminWebAddress: the custom web address, an optional upgrade (ADR 0007 §8).
+// AdminWebAddress: the custom web address, an optional upgrade (ADR 0007).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';

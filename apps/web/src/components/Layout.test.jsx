@@ -1169,7 +1169,7 @@ describe('Layout footer', () => {
   });
 
   it('names the handle beside the platform, so two accounts read apart', () => {
-    // config/event records `{ platform, handle, url }` (ADR 0001 §config).
+    // config/event records `{ platform, handle, url }`.
     // An event with two accounts on one service is the case that needs the
     // handle: without it both links read “Mastodon” and a reader cannot tell
     // which is which.

@@ -295,7 +295,7 @@ test('onUserDeleted throws when a store cannot be cleared, so the trigger retrie
   assert.equal(db.docs.has('users/u1'), false);
 });
 
-// --- the welcome email (ADR 0001 §3.1, §6.2; audit 02 #9) -------------------
+// --- the welcome email (ADR 0001, decision 7; audit 02 #9) -------------------
 
 const SITE = 'https://summit.example.org';
 const welcomeConfig = async () => ({ event: { name: 'Summit 2027' }, tierA: { publicUrl: `${SITE}/` } });

@@ -7,7 +7,7 @@ const PROVIDERS = TICKET_CHOICES.filter((choice) => choice.connect).map((choice)
 
 /**
  * Step 5: how the event sells tickets. A client who sells with Stripe or
- * Eventbrite connects their own account here (ADR 0007 §4), and picks an
+ * Eventbrite connects their own account here (ADR 0007), and picks an
  * Eventbrite event. A connected account that is no longer the choice stays
  * listed, so the client can disconnect it.
  */

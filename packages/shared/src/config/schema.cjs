@@ -68,7 +68,7 @@ const HHMM_RE = /^\d{2}:\d{2}$/;
 const NAIVE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
-/** Keys `config/event.legal` may carry (ADR 0001 §2.2). */
+/** Keys `config/event.legal` may carry. */
 const LEGAL_KEYS = Object.freeze([
   'operatorName',
   'postalAddressHtml',
@@ -76,7 +76,7 @@ const LEGAL_KEYS = Object.freeze([
   'conductEmail',
   'reviewRequired',
 ]);
-/** Keys `config/event.social` may carry (ADR 0001 §2.2). */
+/** Keys `config/event.social` may carry. */
 const SOCIAL_KEYS = Object.freeze(['hashtag', 'handles']);
 /**
  * Keys one `config/event.social.handles[]` entry may carry. `handle` is the
@@ -622,7 +622,7 @@ function validateEventConfig(event) {
     }
   }
 
-  // THE LEGAL BLOCK (ADR 0001 §2.2). Optional, and so is every field in it:
+  // THE LEGAL BLOCK. Optional, and so is every field in it:
   // init seeds the block and an admin edits it. What IS checked is what a
   // reader meets. The support address becomes the footer's `mailto:` link
   // and the `support_email` token in every email, and the seeded conduct
@@ -661,7 +661,7 @@ function validateEventConfig(event) {
     }
   }
 
-  // THE SOCIAL BLOCK (ADR 0001 §2.2): the event's own accounts, which the
+  // THE SOCIAL BLOCK: the event's own accounts, which the
   // site footer and the email footer both list, and a hashtag.
   //
   // A HANDLE'S LINK IS CHECKED WITH shared/urlSafety, NOT A RULE OF ITS OWN.

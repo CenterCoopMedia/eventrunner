@@ -1,6 +1,6 @@
 import HelpTooltip from './HelpTooltip.jsx';
 import '../plannerFields.css';
-// One promo code's form (ADR 0004 amendment 2026-11-04). It checks the
+// One promo code's form (ADR 0004). It checks the
 // fields with the shared validator before sending; the server checks again
 // and owns the use count, which this form never sends.
 import PlannerSwitch from './PlannerSwitch.jsx';

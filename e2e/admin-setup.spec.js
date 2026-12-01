@@ -1,4 +1,4 @@
-// "Set up your event" (ADR 0007 §6) against the seeded emulator.
+// "Set up your event" (ADR 0007) against the seeded emulator.
 //
 // The unit tests drive the page over a mocked fetch. This spec runs the real
 // chain: the readiness policy in webMcpCheckEventReadiness, the page that

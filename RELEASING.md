@@ -18,7 +18,7 @@ tag is a label a fork, a downstream integrator, or an operator doing a deliberat
   break in an issue before it lands, per [CONTRIBUTING.md](CONTRIBUTING.md)'s contribution policy.
 
 The project is pre-1.0 (`0.x`) until the v1 feature set in
-[docs/adr/0001-event-platform-v1.md](docs/adr/0001-event-platform-v1.md) is complete and has run a
+[triage record](docs/plans/2026-08-16-event-platform-v1-triage.md) is complete and has run a
 real client event end to end. Before 1.0, a minor bump can still include a breaking change if it's
 called out plainly in the changelog entry — SemVer's normal pre-1.0 allowance.
 

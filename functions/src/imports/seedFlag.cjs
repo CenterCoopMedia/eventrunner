@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The seed's bookkeeping, cleared by every admin write (ADR 0001 §5.4), the
+ * The seed's bookkeeping, cleared by every admin write, the
  * same rule cms/content.cjs applies to an editor save. An import that
  * updates a seeded record makes it the client's, so the next seed run does
  * not overwrite it.

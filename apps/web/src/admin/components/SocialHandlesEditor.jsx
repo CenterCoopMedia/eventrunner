@@ -1,7 +1,7 @@
 // The event's social accounts (#231): config/event.social, edited on the
 // event settings page.
 //
-// `handles` is `{ platform, handle?, url }[]` (ADR 0001 §2.2). The site
+// `handles` is `{ platform, handle?, url }[]`. The site
 // footer (components/Layout.jsx) and the email footer
 // (functions/src/email/templates/layout.cjs, html and text) both list it,
 // in this order. `hashtag` sits in the same block and is stored only:

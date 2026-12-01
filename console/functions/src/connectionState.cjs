@@ -2,7 +2,7 @@
 
 /**
  * What the console's database knows about a client's connected accounts
- * (ADR 0007 §4). Pure rules, with no provider or secret code, so the answer
+ * (ADR 0007). Pure rules, with no provider or secret code, so the answer
  * checks can use them.
  *
  *   applications/{appId}.connections = {
@@ -25,7 +25,7 @@ const { toIso, toMillis } = require('./access.cjs');
 const PROVIDERS = Object.freeze(['stripe', 'eventbrite']);
 const PROVIDER_NAMES = Object.freeze({ stripe: 'Stripe', eventbrite: 'Eventbrite' });
 // A client can change a connection freely until accepting the agreement starts
-// the build (ADR 0007 §4, amendment 2026-11-04). From `approved` on, the
+// the build (ADR 0007). From `approved` on, the
 // provisioner owns the tokens, and an Owner can only reconnect the chosen
 // account after a failed build (requireConnectable in connections.cjs).
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');

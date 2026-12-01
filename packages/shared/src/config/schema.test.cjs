@@ -617,7 +617,7 @@ test('validateEventConfig refuses a long hostile address in linear time', () => 
   }
 });
 
-// THE LEGAL BLOCK (ADR 0001 §2.2). The shapes a deployment arrives in: the
+// THE LEGAL BLOCK. The shapes a deployment arrives in: the
 // block init seeds, the block the admin form sends (nulls for blanks), and
 // no block at all.
 const SEEDED_LEGAL = Object.freeze({
@@ -674,7 +674,7 @@ test('validateEventConfig names every problem with the legal block', () => {
   }
 });
 
-// THE SOCIAL BLOCK (ADR 0001 §2.2): the accounts the site footer and the
+// THE SOCIAL BLOCK: the accounts the site footer and the
 // email footer list, and a hashtag.
 test('validateEventConfig accepts social accounts with and without a handle, and none', () => {
   const result = validateEventConfig({

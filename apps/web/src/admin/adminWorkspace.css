@@ -532,7 +532,7 @@
 .stepper--admin .stepper-place { font-family: var(--admin-font-data, inherit); }
 .stepper--admin .stepper-heading-title { font-size: var(--admin-text-lg, 1.25rem); }
 
-/* "Set up your event" (ADR 0007 §7): the step list beside the step on a
+/* "Set up your event" (ADR 0007): the step list beside the step on a
    wide screen, above it on a narrow one. */
 .admin-setup-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); align-items: start; }
 .admin-setup-detail { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }

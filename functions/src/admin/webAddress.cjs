@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * `webAddress`: the custom web address, an optional upgrade (ADR 0007 §8,
+ * `webAddress`: the custom web address, an optional upgrade (ADR 0007,
  * slice P9a). POST `{ action }`:
  *
  *   status          → the stored address and its state (operator)

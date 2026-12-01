@@ -8,7 +8,7 @@
  *                           'pending' (the only entry state in the §3.4
  *                           table), speakerId null, and the default
  *                           profile visibility. Then it sends the
- *                           `account.welcome` email once (ADR 0001 §3.1).
+ *                           `account.welcome` email once (ADR 0001, decision 7).
  *   onUserDeleted          auth onDelete — removes the account document, so
  *                           a deleted sign-in does not leave an unreachable
  *                           profile or a public schedule behind.
@@ -83,7 +83,7 @@ function welcomeName(displayName) {
 }
 
 /**
- * The welcome email (ADR 0001 §3.1, §6.2): once per account, through the
+ * The welcome email (ADR 0001, decision 7): once per account, through the
  * one send path. The `welcome:{uid}` claim makes a repeat delivery send
  * nothing. Never throws: the account document is already written, and a
  * retry for a lost email would only repeat the trigger. An admin resend is

@@ -1,4 +1,4 @@
-// The console's own favicon and sharing metadata (ADR 0007 §1). A shared
+// The console's own favicon and sharing metadata (ADR 0007). A shared
 // console link must preview as the console, with its own image, and the
 // tab must not look like a docs or an event site tab.
 import { readFileSync } from 'node:fs';

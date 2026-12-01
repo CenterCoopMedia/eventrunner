@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Promo code preview for the checkout review step (ADR 0004 amendment
- * 2026-11-04). It prices a cart with a code and writes no order and no use;
+ * Promo code preview for the checkout review step (ADR 0004). It prices a
+ * cart with a code and writes no order and no use;
  * the reservation checks the code again. Each check spends one of the
  * account's code checks (promoCodes.cjs), which checkout shares.
  */

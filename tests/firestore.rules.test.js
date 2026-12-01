@@ -1,5 +1,5 @@
 // Firestore rules tests, run against the emulator via `npm run test:rules`.
-// Pins the v1 rules from docs/adr/0001-event-platform-v1.md §4 and §8.4:
+// Pins the v1 rules from docs/adr/0001-event-platform-v1.md (decision 5):
 // public config (minus config/bootstrap), visibility-gated published CMS
 // collections, admin-only drafts and bookkeeping, deny-all everywhere else.
 import { readFileSync } from "node:fs";

@@ -6,7 +6,7 @@
  *
  *   mailer.sendInvite({ to, organizationName, inviterEmail, role, link, expiresInDays })
  *   mailer.sendStatusChange({ to, organizationName, eventName, status, link, note })
- *     to a client Owner, when the status of a request changes (ADR 0007 §3)
+ *     to a client Owner, when the status of a request changes (ADR 0007)
  *     `status` can also be 'build-failed' or 'build-waiting', when a build stops
  *   mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, problem })
  *     to a CCM operator. `kind` is 'started', 'build-waiting', 'build-failed' or
@@ -66,7 +66,7 @@ function inviteMessage({ organizationName, inviterEmail, role, link, expiresInDa
 }
 
 /**
- * What the client reads for each status (ADR 0007 §3 and §5). The first
+ * What the client reads for each status (ADR 0007). The first
  * line is the status as the status page says it.
  */
 const STATUS_WORDS = Object.freeze({

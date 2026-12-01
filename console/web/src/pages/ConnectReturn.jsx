@@ -7,7 +7,7 @@ import { setupPath, stepById } from '../setup/steps.js';
 import LoadingState from '../LoadingState.jsx';
 
 /**
- * Where a provider sends the client back to (ADR 0007 §4). This page hands
+ * Where a provider sends the client back to (ADR 0007). This page hands
  * what the provider sent to the server with the signed-in user's ID token,
  * takes it out of the address at once, and returns the client to the page
  * they came from.

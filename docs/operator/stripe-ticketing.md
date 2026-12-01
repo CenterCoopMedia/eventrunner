@@ -6,7 +6,7 @@ Merging the implementation does not authorize a Stripe account connection, a pay
 
 ## 1. Name the owners and approve the offer
 
-One deployment serves one event, one organizer-owned Stripe account, one explicit test/live mode, and one currency. There are no Connect transfers, platform fees, subscriptions, or Stripe Invoices in this ticket flow. The same account also takes card payments for issued sponsor invoices through a pay link (section 6a and the [ADR 0004 amendment](../adr/0004-stripe-ticket-commerce.md#amendment-2026-10-20-invoice-pay-links)). The purchaser pays through Stripe-hosted Checkout; Event Runner never collects card details.
+One deployment serves one event, one organizer-owned Stripe account, one explicit test/live mode, and one currency. There are no Connect transfers, platform fees, subscriptions, or Stripe Invoices in this ticket flow. The same account also takes card payments for issued sponsor invoices through a pay link (section 6a and the [ADR 0004](../adr/0004-stripe-ticket-commerce.md)). The purchaser pays through Stripe-hosted Checkout; Event Runner never collects card details.
 
 | Responsibility | Owner and access |
 | --- | --- |

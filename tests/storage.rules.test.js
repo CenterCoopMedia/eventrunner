@@ -1,5 +1,5 @@
 // Storage rules tests, run against the emulator via `npm run test:rules`.
-// Pins the v1 rules from docs/adr/0001-event-platform-v1.md §8.5:
+// Pins the v1 rules from docs/adr/0001-event-platform-v1.md (decision 5):
 //
 //   • `profile-photos/{uid}/**` refuses all client allocation; owners of
 //     live accounts can still delete their own objects;

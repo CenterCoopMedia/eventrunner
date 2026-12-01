@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * The checks on config/event.announcedAt and archivedAt (ADR 0001 §2.2,
- * audit 07 #1 and #6). getEventPhase (shared/config lifecycle) reads a
+ * The checks on config/event.announcedAt and archivedAt
+ * (audit 07 #1 and #6). getEventPhase (shared/config lifecycle) reads a
  * malformed stamp as null, so a bad announce date would put a public site
  * back in draft with no sign.
  *

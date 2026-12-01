@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The checks on an application's answers (ADR 0007 §3), by field path.
+ * The checks on an application's answers (ADR 0007), by field path.
  *
  * Principle 5 says the console and init-event.cjs run one validator. So
  * the answers are turned into the answers file init-event.cjs reads

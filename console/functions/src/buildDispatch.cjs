@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * startBuild (ADR 0007 §6): start `provision-client.yml` for one request.
+ * startBuild (ADR 0007): start `provision-client.yml` for one request.
  * The console holds one narrow credential for this, a GitHub App
  * installation token with `actions: write` on one repository.
  *

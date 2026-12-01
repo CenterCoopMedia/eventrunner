@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Shared parts of operator review (ADR 0007 §5): the operator gate, the
+ * Shared parts of operator review (ADR 0007): the operator gate, the
  * application lookup, the Owners to email, and the web-address name.
  *
  * `applications/{appId}` is written by the guided setup (P5) and by these

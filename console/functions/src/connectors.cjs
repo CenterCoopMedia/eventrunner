@@ -2,7 +2,7 @@
 
 /**
  * The provider HTTP calls behind "Connect with Stripe" and "Connect with
- * Eventbrite" (ADR 0007 §4, ADR 0004 amendment 2026-11-03). `fetch` is
+ * Eventbrite" (ADR 0007, ADR 0004). `fetch` is
  * injected, so tests make no network call.
  *
  * A connector has:

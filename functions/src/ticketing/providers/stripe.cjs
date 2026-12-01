@@ -92,7 +92,7 @@ function metadataMatches(metadata, order) {
 const INVOICE_ID = /^inv_[a-z0-9]{16,40}$/;
 
 /**
- * The invoice pay link policy (issue #519, ADR 0004 amendment): hosted
+ * The invoice pay link policy (issue #519, ADR 0004): hosted
  * Checkout, card only, one line of quantity one at a fixed amount, no
  * tax, promotion, adaptive price, transfer or fee, and metadata that names
  * one invoice of this event and one pay link. No ticket order id.

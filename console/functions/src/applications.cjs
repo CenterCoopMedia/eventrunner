@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Applications (ADR 0007 §3 and §5): read one, list them. One starts only when
+ * Applications (ADR 0007): read one, list them. One starts only when
  * a signup link is redeemed (signupLinks.cjs).
  *
  * `applications/{appId}` {

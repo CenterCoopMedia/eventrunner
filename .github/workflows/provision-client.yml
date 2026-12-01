@@ -1,6 +1,6 @@
 name: Provision client
 
-# The site builder (ADR 0007 §6): build one client's event site from one
+# The site builder (ADR 0007): build one client's event site from one
 # request in the client console. The console's startBuild dispatches this with
 # a GitHub App token (console/functions/src/buildDispatch.cjs), and an operator
 # can run it again with Retry the build. Every step is safe to run again.

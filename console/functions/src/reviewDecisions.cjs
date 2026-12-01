@@ -3,7 +3,7 @@
 const { requireConfirmation } = require('./confirmation.cjs');
 
 /**
- * The operator's one decision on a request (ADR 0007 §5):
+ * The operator's one decision on a request (ADR 0007):
  *
  *   declineApplication  draft -> declined (note; frees the name)
  *

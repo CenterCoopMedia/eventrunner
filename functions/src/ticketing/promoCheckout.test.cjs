@@ -1,6 +1,6 @@
 'use strict';
 
-// Promo codes at checkout (ADR 0004 amendment 2026-11-04): the server prices
+// Promo codes at checkout (ADR 0004): the server prices
 // the code inside the reservation, and a limit holds under racing checkouts.
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -75,7 +75,7 @@ function StepErrorFocus({ showAll, visit }) {
 }
 
 /**
- * The guided setup (ADR 0007 §3): one step per page at its own address,
+ * The guided setup (ADR 0007): one step per page at its own address,
  * a step list with progress, Back and Next, and autosave as the client
  * types. A teammate can open the same address and continue.
  */

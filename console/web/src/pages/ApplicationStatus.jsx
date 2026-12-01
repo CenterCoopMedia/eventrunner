@@ -16,7 +16,7 @@ const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;
 const BUILD_TOTAL = CONSOLE_BUILD_PHASES.flatMap((phase) => phase.steps).length;
 
-/** The plain steps (ADR 0007, amendment 2026-11-04), and the statuses that reach each one. */
+/** The plain steps (ADR 0007), and the statuses that reach each one. */
 const STAGES = [
   { label: 'Answer the setup questions and accept the agreement', reached: CONSOLE_REQUEST_GROUPS.editable },
   { label: 'We are building your site', reached: CONSOLE_REQUEST_GROUPS.building },

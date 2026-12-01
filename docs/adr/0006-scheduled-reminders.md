@@ -1,46 +1,32 @@
 # ADR 0006: Scheduled speaker and attendee reminders
 
-**Date:** 2026-10-20  
-**Status:** Proposed for review with the first pull request of [issue #518](https://github.com/CenterCoopMedia/eventrunner/issues/518).  
-**Extends:** [ADR 0001 §3.1](0001-event-platform-v1.md#31-emailprovider) and the one-queue rule in [CONTRIBUTING](../../CONTRIBUTING.md#there-is-exactly-one-queue), for scheduled reminders only.
-
-## Context
-
-Staff can send speaker reminders by hand (`speakerReminders`) and announcements to attendees (`sendAnnouncementEmail`). Both send in the request that asked for them. Nothing sends on a timer.
-
-Issue #518 asks for reminders that go out on their own: to speakers who still owe readiness items before a due date, and to attendees a few days before the event. A timer means a scheduled function, and a scheduled function that sends email looks like the machinery ADR 0001 §3.1 removed: a per-minute processor, a list of pending sends, and a drain. CONTRIBUTING says a change like that needs an ADR first, and that `ticket_sync_queue` stays the only queue. This record says why a reminder schedule is not a queue, and what keeps it from becoming one.
-
 ## Decision
 
-A scheduled function, `runScheduledReminders`, runs every 60 minutes. On each run it works out what is due, sends it through the send paths that already exist, and records what it did.
+A scheduled function sends speaker readiness reminders and attendee pre-event reminders on a timer. It is not a queue.
 
-- **What is due is computed, not stored.** Each run reads the schedule settings (`reminder_schedules/{speakers|attendees}`) and the clock, and computes the due window with the pure planner `shared/reminderSchedule`. Nothing writes a "to send" row for a later run to find. A run that does not happen loses nothing: the next run computes the same answer.
-- **The ledger records only what was done.** `reminder_ledger/{schedule}__{windowKey}__{speakerId}` is created in the same transaction as the `speaker_reminders` reservation, so each speaker gets at most one reminder per window. No run reads the ledger to find work. It only stops a second send.
-- **The scheduler is one more caller of the existing send paths.** Speaker reminders go through `functions/src/speakers/reminderCore.cjs`, the code the staff endpoint uses. The 24-hour cooldown applies in both directions between manual and scheduled sends, and the email core's send-once claim is the second barrier. Attendee reminders go through `functions/src/announcements/sendRunner.cjs`, the code staff announcements use. They get the suppression check, both unsubscribe modes, the stream check before each chunk, and the send history. A deterministic `announcement_sends/{sendId}` and the email core's claim make each attendee send idempotent.
-- **One run at a time.** The run holds a lease on `reminder_schedule_runs/{id}` to prevent overlapping runs.
-- **Server only.** Firestore rules deny clients `reminder_schedules`, `reminder_schedule_runs` and `reminder_ledger`. Staff change a schedule only through a staff-tier endpoint, which writes an `admin_logs` row.
-- **Bounded and visible.** Each run writes one `admin_logs` row. A run refuses on a read-only demo and does nothing after the event ends. A run that cannot send (for example, the wording or the facts changed) pauses the schedule and tells the operator. It never retries in the background.
+- What is due is computed on each run from the schedule settings and the clock by a pure planner. No run writes a "to send" record for a later run to find. A missed run loses nothing, because the next run computes the same answer within the same window.
+- A ledger records only what was sent, to stop a second send in a window. No run reads it to find work.
+- The scheduler calls the same send paths as the staff speaker reminder and staff announcement, so cooldowns, suppression, unsubscribe handling and send-once claims apply to both.
+- One run at a time, under a lease. Schedule settings are server only and change through a staff endpoint that writes an audit row.
+- A run that cannot send pauses the schedule and tells the operator. Nothing retries in the background. A failed or uncertain send is recorded and not sent again.
+- Every schedule is off by default and sends only wording staff have previewed and approved. A change to the approved wording, the attendee facts, or the shipped copy pauses the schedule until staff approve again.
+- Offsets are calendar days before the anchor at a local send time on the event's clock, with quiet hours overnight.
 
-### Timing rules
+This extends ADR 0001 decision 7 and the one-queue rule in CONTRIBUTING, for scheduled reminders only. Another kind of scheduled email needs a new decision or an amendment to this one.
 
-- Offsets are calendar days before the anchor, at a staff-set local send time on the event's clock. Across a daylight saving change, 7 days before at 10:00 is 10:00 on the clock people read, not 168 hours earlier.
-- A local send time that daylight saving skips fires at the first minute after the gap. A time that happens twice fires at the earlier instant. The server uses `shared/eventDateTime`, the same conversion the admin uses.
-- Each offset has a window. It runs from the offset's fire time until the next offset fires, and the last window runs until the anchor. Its key is the anchor's local date and the offset, for example `2026-11-20-7d`.
-- A missed run is made up inside the same window. A window that has closed is dropped, because a later offset has replaced it.
-- Quiet hours are 20:00 to 08:00 on the event's clock. Nothing sends then. A window that opens in quiet hours waits for 08:00.
+## Why
 
-### Owner decisions (2026-10-20)
+ADR 0001 decision 7 removed the reference implementation's email machinery: a per-minute processor, a list of pending sends and a drain. CONTRIBUTING keeps `ticket_sync_queue` as the only queue. Timed reminders need a scheduled function, which looks like that machinery returning. Computing due work from settings and the clock, and recording only completed sends, keeps the reminder schedule from accumulating pending work that something must later drain or repair.
 
-- **Offsets.** Speakers: 14, 7 and 2 days before the readiness due date. Attendees: 7 and 1 days before the event. Staff can change them.
-- **Opt-in.** Every schedule is off by default.
-- **Approved wording.** Staff preview the wording, then approve it and turn the schedule on. The schedule sends only the approved wording version. For attendees the approval also covers a facts version (start, venue, ticket link). A change to the wording or the facts pauses the schedule until staff approve it again. The shipped wording has a digest version (`shipped:{digest}`), so a deploy that changes the shipped copy also pauses it.
-- **Who gets a speaker reminder.** Only speakers who still owe items. A speaker who finishes stops getting them.
-- **Ticket link.** The attendee reminder links to `/tickets/mine` when the deployment sells tickets through Stripe ([ADR 0004](0004-stripe-ticket-commerce.md)), and to `/dashboard` otherwise.
+Reusing the staff send paths means a scheduled reminder and a manual one cannot double up or bypass suppression and unsubscribe rules. Reminders can arrive late, but never twice.
 
-## Consequences
+Requiring staff approval of the exact wording, and pausing on any change, means an automatic send never carries copy or event facts nobody approved, including after a deploy changes the shipped text.
 
-- `ticket_sync_queue` stays the only queue. The reminder schedule has no pending-work collection, no drain, and no retry of failed sends. A failed or uncertain send is recorded and is not sent again by a later run.
-- Reminders can be late but never doubled. A run that is missed or fails sends later in the same window, or not at all if the window closed.
-- A change to the planner's rules changes what every later run sends. The planner is pure and has its own tests, so a change is visible in review.
-- Turning on the attendee schedule needs the Postmark Broadcasts stream (#91) and `config/providers.email.announcementStream`. The operator sends a test announcement first.
-- A request for another kind of scheduled email needs a new record, or an amendment to this one.
+Calendar-day offsets on the event's clock match how people read dates: 7 days before at 10:00 stays 10:00 across a daylight saving change, not 168 hours earlier. Quiet hours keep reminders out of the night.
+
+## Options considered
+
+- Store pending sends and drain them on a timer. Rejected: it is the queue ADR 0001 decision 7 removed, and it needs retry and repair logic of its own.
+- Retry failed sends in the background. Rejected: an uncertain send could reach the recipient twice. A failure pauses the schedule for a person to resolve.
+- Fixed-hour offsets. Rejected: they drift by an hour across daylight saving changes.
+- Schedules on by default with shipped wording. Rejected: a deployment would email speakers and attendees before staff reviewed what is said.

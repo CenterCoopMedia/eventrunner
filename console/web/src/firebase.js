@@ -1,4 +1,4 @@
-// Firebase client for the console project (ADR 0007 §1). These values are
+// Firebase client for the console project (ADR 0007). These values are
 // public client settings of the console project, never of a client event
 // project. Tests mock this module (src/test/setup.js).
 import { initializeApp } from 'firebase/app';

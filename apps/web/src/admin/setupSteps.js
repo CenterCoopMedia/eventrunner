@@ -1,4 +1,4 @@
-// The tasks and hosting status on "Set up your event" (ADR 0007 §6),
+// The tasks and hosting status on "Set up your event" (ADR 0007),
 // joined to launch-readiness rows in packages/shared/src/readiness.cjs.
 //
 // The server says only which rows are met (webMcpCheckEventReadiness). This

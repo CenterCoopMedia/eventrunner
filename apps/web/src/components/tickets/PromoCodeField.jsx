@@ -1,5 +1,5 @@
-// The promo code field on the ticket review step (ADR 0004 amendment
-// 2026-11-04). The server prices the code; this only asks for a preview to
+// The promo code field on the ticket review step (ADR 0004). The server
+// prices the code; this only asks for a preview to
 // show the lower total. The reservation checks the code again.
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { secondaryActionClass } from '../controlClasses.js';

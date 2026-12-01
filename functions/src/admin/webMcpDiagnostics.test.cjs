@@ -130,7 +130,7 @@ test('readiness reuses the launch policy and returns only check state', async ()
 });
 
 test('readiness reads the config fresh, not from the container cache', async () => {
-  // The setup page (ADR 0007 §6) checks again right after a save. A cached
+  // The setup page (ADR 0007) checks again right after a save. A cached
   // config (core/config.cjs, five minutes) would show the old state.
   const db = makeFakeDb(seed());
   const calls = [];

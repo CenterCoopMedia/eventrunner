@@ -3,7 +3,7 @@
 const { clientHostRef } = require('./clientHostRecords.cjs');
 
 /**
- * Web-address names (ADR 0007 §3, "Your web address").
+ * Web-address names (the "Your web address" step of the guided setup, ADR 0007).
  *
  * `site_names/{name}` { appId, orgId, reservedAt }
  *

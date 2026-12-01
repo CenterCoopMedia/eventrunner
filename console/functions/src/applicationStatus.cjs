@@ -3,7 +3,7 @@
 const { requireConfirmation } = require('./confirmation.cjs');
 
 /**
- * The client's status changes (ADR 0007 §3 and §5): withdraw a draft
+ * The client's status changes (ADR 0007): withdraw a draft
  * (withdrawApplication, Owners only), and the parts acceptAgreement shares.
  *
  * Each change appends to `history` and emails the client's Owners. The email

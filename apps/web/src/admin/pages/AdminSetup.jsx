@@ -1,5 +1,5 @@
 import HelpTooltip from '../components/HelpTooltip.jsx';
-// "Set up your event" (ADR 0007 §7): client tasks and read-only hosting status.
+// "Set up your event" (ADR 0007): client tasks and read-only hosting status.
 // One step shows at a time, at its own address (/admin/setup/<slug>), with a
 // list of every step beside it and Back and Next under it. /admin/setup
 // opens the first step that is not done.

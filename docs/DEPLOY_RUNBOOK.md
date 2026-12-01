@@ -1,8 +1,7 @@
 # Deploy runbook
 
 One-time setup an operator does per client deployment, before the first `workflow_dispatch` run of
-`deploy.yml`. Everything here is provisioned once; `deploy-client.yml` (spec
-`docs/adr/0001-event-platform-v1.md` §8.1) then runs unattended. There is no service-account key
+`deploy.yml`. Everything here is provisioned once; `deploy-client.yml` then runs unattended. There is no service-account key
 anywhere in this flow — auth is Workload Identity Federation (WIF), so nothing here is a secret an
 operator has to store, rotate manually, or worry about leaking from a runner log.
 
@@ -877,7 +876,7 @@ ordinary per-client environment with no domain coupling, so nothing in §9 waits
 ### Custom web address status in the admin
 
 An operator sets up a custom web address. A client admin cannot add or remove one: the `webAddress`
-function refuses `add` and `remove` for every admin tier. **Settings → Web address** (ADR 0007 §8)
+function refuses `add` and `remove` for every admin tier. **Settings → Web address** (ADR 0007)
 shows the site's current address and, for a stored domain, its status (**Waiting for the
 records**, **Ready to switch**, or **In use**) and **Check now**. A check, and the hourly
 `webAddressCheck`, reads the domain's state in Firebase Hosting. The first time Hosting serves the
@@ -1339,7 +1338,7 @@ The client console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)
    ```
 
 7. In the Firestore data viewer, make the document `console_config/operators` with an array field `emails`. Add each CCM operator's address in lowercase.
-8. Set up account connections (ADR 0007 §4). The two secrets must exist before any deploy, because a function that names a secret will not deploy without it. Until a provider is ready, store a placeholder and leave its client id out of `.env`: the tickets step then says the choice is not available yet.
+8. Set up account connections (ADR 0007). The two secrets must exist before any deploy, because a function that names a secret will not deploy without it. Until a provider is ready, store a placeholder and leave its client id out of `.env`: the tickets step then says the choice is not available yet.
 
    ```sh
    cd console
@@ -1413,7 +1412,7 @@ Check after the first deploy:
 
 ### 11.3 Creating a signup link
 
-A client starts from a signup link and from nowhere else. The event fee is invoiced outside the console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md#amendment-2026-11-04-invoice-and-signup-link)), and the console holds no fee, price or invoice data. Once the invoice is paid:
+A client starts from a signup link and from nowhere else. The event fee is invoiced outside the console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)), and the console holds no fee, price or invoice data. Once the invoice is paid:
 
 1. Sign in as an operator and open `/review/links`, which the review queue links to.
 2. Enter the organization name. The client can change it when they use the link.

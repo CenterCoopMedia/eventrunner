@@ -1,5 +1,5 @@
 import { plannerMessage } from '../plannerErrors.js';
-// Promo codes for Stripe ticket sales (ADR 0004 amendment 2026-11-04,
+// Promo codes for Stripe ticket sales (ADR 0004,
 // ADR 0008 §6). Staff and operators list, add, change and delete codes. A
 // used code cannot be deleted: its orders name it, so it is made inactive.
 import AdminIconControl from './AdminIconControl.jsx';
