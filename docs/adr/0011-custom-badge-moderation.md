@@ -1,7 +1,7 @@
 # ADR 0011: Custom badge moderation and the new-site default
 
 **Date:** 2026-12-01  
-**Status:** Accepted on December 1, 2026. The decisions under "Escalated to the coordinator" apply pending the coordinator's sign-off.  
+**Status:** Accepted on December 1, 2026; the coordinator signed off every decision the same day (see "Sign-offs").
 **Issue:** [#1079](https://github.com/CenterCoopMedia/eventrunner/issues/1079). Parent: [#338](https://github.com/CenterCoopMedia/eventrunner/issues/338). Implementation belongs to [#1080](https://github.com/CenterCoopMedia/eventrunner/issues/1080) (server saves and removals) and [#1081](https://github.com/CenterCoopMedia/eventrunner/issues/1081) (reports and acceptance).  
 **Scope:** The moderation contract for attendee-entered custom badges. This record changes no live event, default, feature flag, policy, stored data, provider or deployment. #1080 and #1081 make the code changes.
 
@@ -34,7 +34,7 @@ Source read at main `5aa12cacacb9e1d59bde201cc38313d501c8bc40` on December 1, 20
 
 **Considered:** keep the November 5 default on, with the Admin guide and the Badges page stating that the default list blocks role words only. Rejected: attendees could publish free text with no report path and no offensive-language list.
 
-**Decision: sites that already have the feature on.** No automatic change. Nothing in this record turns off, migrates or edits an existing event's flag or stored labels. The coordinator asks each event's owner to accept a policy version or to turn the feature off. Until then the site keeps its current behavior, and its owner is told which protections it lacks. **Escalated to the coordinator** (see the last section).
+**Decision: sites that already have the feature on.** No automatic change. Nothing in this record turns off, migrates or edits an existing event's flag or stored labels. The coordinator asks each event's owner to accept a policy version or to turn the feature off. Until then the site keeps its current behavior, and its owner is told which protections it lacks. See "Sign-offs".
 
 **Considered:** a cutoff date after which a site with no accepted policy version refuses new or changed labels. Rejected: it changes live sites without each event owner's consent.
 
@@ -120,7 +120,7 @@ The same rule applies in the browser, on the server save from #1080 and in the p
 
 **Decision data.** Each row holds: account id, folded label, action (`removed` or `reversed`), reason code, actor id, time, policy version and report id when a report led to it. Reason codes are a fixed short list: `role-impersonation`, `listed-term`, `other`. No free-text notes. The rows are private to staff and operators and never appear in `users_public`. Gap for #1080: today's `admin_logs` row has no label, reason or version.
 
-**Decision: retention.** Decision rows stay until the account is deleted or the site is retired, and are deleted with the account or site. **Escalated to the coordinator** (see the last section).
+**Decision: retention.** Decision rows stay until the account is deleted or the site is retired, and are deleted with the account or site. See "Sign-offs".
 
 **Considered:** delete decision rows a fixed time after the event's last day. Rejected: a removal would stop working after that time, and no period has a basis yet.
 
@@ -155,11 +155,11 @@ Gaps for #1080 (**UNVERIFIED**, from source reading):
 
 **Considered:** the generic feedback form with a badge target. Rejected: `feedbackInbox` would have to be on whenever `customBadges` is on, and the Features page would have to enforce that.
 
-**Decision: staff response.** Staff review each report within one business day, and the same day during the event's dates. They record one disposition: removed, kept or reversed. No message is sent to the reporter or the reported attendee automatically. **Escalated to the coordinator** (see the last section).
+**Decision: staff response.** Staff review each report within one business day, and the same day during the event's dates. This is the event staff's commitment; organizers see it as a recommendation. They record one disposition: removed, kept or reversed. No message is sent to the reporter or the reported attendee automatically. See "Sign-offs".
 
 **Considered:** a response time set per event. Rejected: the report control would make no consistent statement to attendees.
 
-**Decision: interim path before #1081 ships.** A site that keeps custom badges on names its code-of-conduct contact (`event.legal.conductEmail`) as the report route in the Admin guide and on the profile page. That contact is never empty on a site setup built: it falls back to the support address (`packages/shared/src/answers.cjs:419`), and setup requires the support address (`:80`). A site whose stored config has neither shows no report route; the Admin guide tells its staff to set the support address before badges stay on. **Escalated to the coordinator** (see the last section).
+**Decision: interim path before #1081 ships.** A site that keeps custom badges on shows a report route on the profile page and in the Admin guide. The route resolves at run time: the code-of-conduct contact (`event.legal.conductEmail`) when it is set, else the support address (`event.legal.supportEmail`). Event settings save the two fields separately, and a config written with `--answers` or edited later can leave both empty, so the fallback to the support address made when the config is built (`packages/shared/src/answers.cjs:419`) is not enough. With both empty, no route shows and the Features page tells staff to set one. #1080 implements the run-time route and the warning.
 
 **Considered:** sites with no report path turn the feature off. Rejected: it changes live sites without each event owner's consent.
 
@@ -175,11 +175,12 @@ Reports follow the retention decision in section 4.
 
 #1080 implements sections 3 to 5 on the server and in the rules, and changes the new-site default. #1081 implements section 6 and gathers the browser, server, rules and deployed acceptance. Both use the "Rule" column above as expected values. All five acceptance criteria on #338 stay open until that work and its acceptance are complete.
 
-## Escalated to the coordinator
+## Sign-offs
 
-These decisions apply pending the coordinator's sign-off.
+The coordinator accepted every decision in this record on Dec. 1, 2026 (agents own Event Runner product decisions). Three points that touch personal data or promises to attendees were signed off as product defaults on the same day:
 
-- **Already enabled sites (section 1).** Decision: no automatic change; the coordinator asks each event's owner to accept a policy version or turn the feature off. Escalated because it contacts a named client's people about their live site.
-- **Retention of removal decisions and reports (sections 4 and 6).** Decision: keep rows until account deletion or site retirement. Escalated because it sets a retention period for personal data.
-- **Staff response time (section 6).** Decision: one business day, and the same day during the event's dates. Escalated because it is a response-time promise to attendees.
-- **Interim report route (section 6).** Decision: the code-of-conduct contact receives badge reports until #1081 ships. Escalated because it adds to each event's code-of-conduct obligations.
+- **Retention of removal decisions and reports (sections 4 and 6):** rows stay until account deletion or site retirement.
+- **Staff response time (section 6):** one business day, the same day during the event's dates; the event staff's commitment, shown to organizers as a recommendation.
+- **Interim report route (section 6):** reports go to the code-of-conduct contact, else the support address, until #1081 ships.
+
+**Already enabled sites (section 1):** no live site has the feature on, so no outreach is needed. Read on Dec. 1, 2026 at 19:03 UTC from each site's public `config/features` (Firestore REST, no sign-in): `customBadges` is `false` on ncsummit (`er-ncsummit`) and on rehearsal-nov4 (`er-rehearsal-nov4`). A site that turns it on later follows section 1.
