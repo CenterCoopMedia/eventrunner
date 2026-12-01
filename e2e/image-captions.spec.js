@@ -86,8 +86,8 @@ test.afterAll(async () => {
   expect((await adminDb().doc(`media_captions/${asset.id}`).get()).exists).toBe(false);
 });
 
-async function saveLibraryText() {
-  const updated = await callFunction('mediaUpdateMetadata', { assetId: asset.id, caption, credit }, idToken);
+async function saveLibraryText(text = caption) {
+  const updated = await callFunction('mediaUpdateMetadata', { assetId: asset.id, caption: text, credit }, idToken);
   expect(updated.status).toBe(200);
 }
 
@@ -216,15 +216,20 @@ test('published dimensions preserve the responsive column width and the chosen p
 test('library text follows an open non-home image and fits inside its overlay', async ({ page }) => {
   await page.goto(`/${pageId}`, { waitUntil: 'domcontentloaded' });
   const image = page.getByRole('img', { name: alt });
-  await image.scrollIntoViewIfNeeded();
+  // The live block and the caption chunk replace the first image element after
+  // the page loads, so measurePhoto scrolls to and reads whichever element is
+  // current until it has loaded. Holding the first element failed when it was
+  // detached during a scroll (#1486).
+  await measurePhoto(image);
   await expect(image).toHaveAttribute('src', /127\.0\.0\.1:9199\/v0\/b\/[^/]+\/o\/cms-images%2F/);
-  const loadedImage = expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
-  if (process.env.CAPTION_EVIDENCE_DIR) {
-    await loadedImage;
-    await capture(page, 'public-before', image);
-  }
-  await Promise.all([loadedImage, saveLibraryText()]);
+  if (process.env.CAPTION_EVIDENCE_DIR) await capture(page, 'public-before', image);
+  // A first caption shows the open image's listener is live, so the second
+  // proves the caption follows a later library edit.
+  const firstCaption = 'An earlier caption';
+  await saveLibraryText(firstCaption);
   const figure = page.getByRole('figure').filter({ has: image });
+  await expect(figure.locator('figcaption')).toHaveText(`${firstCaption}Credit: ${credit}`);
+  await saveLibraryText();
   await expect(figure.locator('figcaption')).toHaveText(`${caption}Credit: ${credit}`);
   const overlay = figure.getByText(caption, { exact: true });
   const attribution = figure.getByText(`Credit: ${credit}`, { exact: true });
