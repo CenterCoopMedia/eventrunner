@@ -24,9 +24,15 @@ jobs:
   changes:
     name: Classify changed paths
     runs-on: ubuntu-latest
+    # actions: read lets a merge group find an earlier passed run of its tree.
+    permissions:
+      contents: read
+      statuses: read
+      actions: read
     # PRs and merge groups select tiers by changed paths. Manual runs use all tiers.
     outputs:
       local: ${{ steps.local.outputs.verified }}
+      tested: ${{ steps.tested.outputs.verified }}
       docs: ${{ steps.classify.outputs.docs }}
       demo: ${{ steps.classify.outputs.demo }}
       lint: ${{ steps.classify.outputs.lint }}
@@ -81,6 +87,50 @@ jobs:
             git show "$GITHUB_BASE_SHA:scripts/ci/classify-changes.cjs" > "$script"
           fi
           node "$script"
+      - name: Check for a passed run of this tree
+        id: tested
+        # A merge group whose head tree already passed every selected job in a
+        # pull request run reuses that result (#1485). A new tree runs its tiers.
+        uses: actions/github-script@v7
+        env:
+          SELECTED: ${{ toJSON(steps.classify.outputs) }}
+        with:
+          script: |
+            core.setOutput('verified', 'false');
+            if (context.eventName !== 'merge_group') return;
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { execFileSync } = require('node:child_process');
+            // Load the finder from the group's base, never its proposed replacement.
+            // Its first rollout runs the selected tiers until this file is in the base.
+            const finder = path.join(process.env.RUNNER_TEMP, 'tested-tree.cjs');
+            try {
+              fs.writeFileSync(finder, execFileSync('git', ['show', `${process.env.GITHUB_BASE_SHA}:scripts/ci/tested-tree.cjs`]));
+              const tree = execFileSync('git', ['rev-parse', `${process.env.GITHUB_HEAD_SHA}^{tree}`], { encoding: 'utf8' }).trim();
+              const { findTestedRun } = require(finder);
+              const run = await findTestedRun({
+                tree,
+                selected: JSON.parse(process.env.SELECTED),
+                listRuns: async () => (await github.rest.actions.listWorkflowRuns({
+                  ...context.repo, workflow_id: 'ci.yml', event: 'pull_request', status: 'success', per_page: 100,
+                })).data.workflow_runs,
+                listJobs: (run_id) => github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id, filter: 'latest', per_page: 100,
+                }),
+                baseIsAncestorOf: async (sha) => {
+                  const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                    ...context.repo, basehead: `${process.env.GITHUB_BASE_SHA}...${sha}`, per_page: 1,
+                  });
+                  return data.status === 'ahead' || data.status === 'identical';
+                },
+              });
+              if (run) {
+                core.setOutput('verified', 'true');
+                core.notice(`Tree ${tree} passed every selected job in ${run.html_url}; the tiers are not run again.`);
+              }
+            } catch (error) {
+              core.warning(`Tested-tree lookup unavailable; running the selected tiers: ${error.message}`);
+            }
 
   dco:
     name: DCO sign-off
@@ -141,7 +191,7 @@ jobs:
   docs:
     name: Documentation checks
     needs: changes
-    if: needs.changes.outputs.docs == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.docs == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     # This tier intentionally uses only the runner's Node installation. It
     # checks local links and generated Pages HTML without an npm install.
@@ -161,7 +211,7 @@ jobs:
   lint:
     name: Lint
     needs: changes
-    if: needs.changes.outputs.lint == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.lint == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -181,7 +231,7 @@ jobs:
   audit:
     name: Dependency audit policy
     needs: changes
-    if: needs.changes.outputs.audit == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.audit == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     # Credential-free (spec §8.1): `npm audit` reads the committed lockfiles
     # against the public npm advisory database, no token or project needed,
@@ -207,7 +257,7 @@ jobs:
   unit:
     name: Shared package tests
     needs: changes
-    if: needs.changes.outputs.unit == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.unit == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -225,7 +275,7 @@ jobs:
   unit-web:
     name: Web unit tests (shard ${{ matrix.shard }} of 2)
     needs: changes
-    if: needs.changes.outputs.unitWeb == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.unitWeb == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     # About 4,000 tests; Vitest splits the files across two runners.
     strategy:
@@ -252,7 +302,7 @@ jobs:
   build:
     name: Web build
     needs: changes
-    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     # Credential-free (spec §8.1): the committed synthetic snapshot in
     # apps/web/src/generated/ feeds the build, and VITE_FIREBASE_* values are
@@ -292,7 +342,7 @@ jobs:
   hygiene:
     name: Generated-content hygiene
     needs: changes
-    if: needs.changes.outputs.hygiene == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.hygiene == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     # Regenerates apps/web/src/generated/* from the synthetic demo fixture
     # (spec §8.6) and fails on any byte-for-byte difference, so the
@@ -315,7 +365,7 @@ jobs:
   demo:
     name: Demo build hygiene
     needs: changes
-    if: needs.changes.outputs.demo == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.demo == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     env:
       CHROME_DEVEL_SANDBOX: /opt/eventrunner-chromium-sandbox
@@ -383,7 +433,7 @@ jobs:
   rules:
     name: Security rules on emulators
     needs: changes
-    if: needs.changes.outputs.rules == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.rules == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -411,7 +461,7 @@ jobs:
   e2e:
     name: ${{ needs.changes.outputs.e2eConsoleOnly == 'true' && 'Console E2E on emulators' || format('E2E on emulators (shard {0} of 3)', matrix.shard) }}
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true'
+    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     # The pinned Playwright WebKit build supports Ubuntu 24.04.
     runs-on: ${{ matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     # Full e2e uses three runners, each with its own emulator suite. Console
@@ -591,6 +641,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           LOCAL_VALIDATED: ${{ needs.changes.outputs.local }}
+          TREE_TESTED: ${{ needs.changes.outputs.tested }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           DCO_RESULT: ${{ needs.dco.result }}
           SECRETS_RESULT: ${{ needs.secrets.result }}

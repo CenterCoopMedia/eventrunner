@@ -12,6 +12,7 @@ function passingEnvironment() {
     DCO_RESULT: 'success',
     SECRETS_RESULT: 'success',
     LOCAL_VALIDATED: 'false',
+    TREE_TESTED: 'false',
   };
   for (const { selected, result } of JOBS) {
     env[selected] = 'false';
@@ -89,4 +90,26 @@ test('missing local decision fails closed and manual runs cannot use local resul
   assert.throws(() => verifyGate(env), /Only pull requests/);
   env.LOCAL_VALIDATED = 'false';
   assert.doesNotThrow(() => verifyGate(env));
+});
+
+test('a merge group that reuses a tested tree must skip every selected tier', () => {
+  const env = passingEnvironment();
+  env.EVENT_NAME = 'merge_group';
+  env.DCO_RESULT = 'skipped';
+  env.TREE_TESTED = 'true';
+  env.E2E_SELECTED = 'true';
+  assert.doesNotThrow(() => verifyGate(env));
+
+  env.E2E_RESULT = 'success';
+  assert.throws(() => verifyGate(env), /e2e was selected but finished with success/);
+});
+
+test('only a merge group can reuse a tested tree, and the flag must be exact', () => {
+  const pr = passingEnvironment();
+  pr.TREE_TESTED = 'true';
+  assert.throws(() => verifyGate(pr), /Only merge groups can reuse a tested tree/);
+
+  const missing = passingEnvironment();
+  delete missing.TREE_TESTED;
+  assert.throws(() => verifyGate(missing), /TREE_TESTED must be exactly true or false/);
 });
