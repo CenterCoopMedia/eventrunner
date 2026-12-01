@@ -459,3 +459,20 @@ test('a refused key leaves a paid order paid and its tickets unchanged, with the
   assert.ok(result.tickets.every((ticket) => ticket.status === 'valid'));
   assert.equal(db.read('ticket_inventory', 'current').sold, 2);
 });
+
+test('a refused key stays retryable when the connection marker cannot be written', async () => {
+  const connection = require('./stripeConnection.cjs');
+  const original = connection.endStripeConnection;
+  connection.endStripeConnection = async () => { throw new Error('marker write failed'); };
+  try {
+    const { db, provider, reconcile } = fixture();
+    provider.readFinancialState = async () => { throw refusedKey(); };
+    await assert.rejects(reconcile(), (err) => err.message === 'Stripe reconciliation is temporarily unavailable.');
+    const order = db.read('ticket_orders', ORDER.id);
+    assert.equal(order.status, 'pending');
+    assert.equal(order.reconciliationException, undefined);
+    assert.equal(order.reconciliationLease, null);
+  } finally {
+    connection.endStripeConnection = original;
+  }
+});

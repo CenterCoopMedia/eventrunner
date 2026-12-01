@@ -314,11 +314,13 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
     });
     return { orderId, externalEventId: provider.externalEventId, ...result };
   } catch (err) {
-    const keyRefused = err?.statusCode === 401;
+    let keyRefused = err?.statusCode === 401;
     if (keyRefused) {
-      // A refused key ends the connection (stripeConnection.cjs), as checkout does.
+      // A refused key ends the connection (stripeConnection.cjs), as checkout
+      // does; the marker closes paid sales. If it cannot be written, the work
+      // stays retryable below so a later pass writes it.
       const { endStripeConnection } = require('./stripeConnection.cjs');
-      await endStripeConnection(db, now).catch(() => {});
+      keyRefused = await endStripeConnection(db, now).then(() => true, () => false);
     }
     if (err instanceof ReconciliationMismatch || keyRefused) {
       const exception = keyRefused ? CONNECTION_ENDED : { code: err.code, message: err.message };
