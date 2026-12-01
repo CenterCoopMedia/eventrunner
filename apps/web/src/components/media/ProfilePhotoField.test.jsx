@@ -297,6 +297,23 @@ describe('ProfilePhotoField', () => {
     expect(deleteObject).toHaveBeenCalledWith({ path: staged });
   });
 
+  it('retries a failed delete of a dropped photo on the next save', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    const staged = await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+
+    deleteObject.mockRejectedValueOnce(new Error('network'));
+    await expect(ref.current.discard()).rejects.toThrow('network');
+    // The default avatar saves next; its success retries the delete.
+    ref.current.release();
+    await waitFor(() => expect(deleteObject).toHaveBeenCalledTimes(2));
+    expect(deleteObject).toHaveBeenLastCalledWith({ path: staged });
+  });
+
   it('cleans an expired staged photo before uploading again and retains it when cleanup fails', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
     uploadRequest.mockResolvedValueOnce({

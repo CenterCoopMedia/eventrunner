@@ -50,6 +50,17 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   // parent's settlement decides: discard() deletes it, release() and
   // protect() leave it, because a stored profile may name it.
   const droppedRef = useRef(null);
+  // A dropped path whose delete failed after a refused write. No profile
+  // names it, so each later settlement tries the delete again.
+  const orphanRef = useRef(null);
+
+  function retryOrphan() {
+    const orphan = orphanRef.current;
+    if (!orphan) return;
+    deleteOwnPhoto(orphan).then(() => {
+      if (orphanRef.current === orphan) orphanRef.current = null;
+    }, () => {});
+  }
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -165,13 +176,20 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       dropLocal();
       rememberStaged(null);
       droppedRef.current = null;
+      retryOrphan();
     },
     async discard() {
       // The parent settles its write as refused: only a kept object stays.
+      retryOrphan();
       const dropped = droppedRef.current;
       if (dropped) {
-        await deleteOwnPhoto(dropped);
         droppedRef.current = null;
+        try {
+          await deleteOwnPhoto(dropped);
+        } catch (error) {
+          orphanRef.current = dropped;
+          throw error;
+        }
       }
       const staged = stagedPathRef.current;
       if (!staged) return;
