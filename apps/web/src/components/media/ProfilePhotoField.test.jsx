@@ -265,13 +265,14 @@ describe('ProfilePhotoField', () => {
     expect(uploadRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('never deletes a staged photo that an unconfirmed save may have stored', async () => {
+  it('never deletes a staged photo while a write may store it, or after an unconfirmed save', async () => {
     const onChange = vi.fn();
     const ref = createRef();
     render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
     await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    // The profile write is still in flight: a photo change must not delete
+    // the path that write may store.
     await ref.current.commit();
-    ref.current.protect();
     fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
 
