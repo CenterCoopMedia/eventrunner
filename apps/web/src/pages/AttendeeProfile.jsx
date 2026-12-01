@@ -140,7 +140,9 @@ export default function AttendeeProfile() {
 
   return (
     <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
-      <article>
+      {/* min-w-0 and break-words let a long unbroken name wrap at phone
+          width instead of widening the grid track and the page. */}
+      <article className="min-w-0">
         <div className="flex items-start gap-sm">
           <ProfilePhoto
             size="lg"
@@ -148,8 +150,8 @@ export default function AttendeeProfile() {
             photoPath={profile.photoPath}
             displayName={text(profile.displayName)}
           />
-          <div>
-            <h1 className="font-heading text-h1 font-semibold text-text-primary">
+          <div className="min-w-0">
+            <h1 className="break-words font-heading text-h1 font-semibold text-text-primary">
               {text(profile.displayName)}
             </h1>
             {text(profile.pronouns) ? (

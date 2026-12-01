@@ -41,6 +41,11 @@ test.beforeAll(async () => {
         content: [path.join(ROOT, 'apps/web/index.html'), path.join(ROOT, 'apps/web/src/**/*.{js,jsx}'), `!${path.join(ROOT, 'apps/web/src/**/*.test.{js,jsx}')}`],
       }), autoprefixer()] } },
       optimizeDeps: webConfig.optimizeDeps,
+      // Its own dependency cache. The default cache under apps/web is the one
+      // the main dev server is serving; re-optimizing it here rewrites the
+      // shared chunks, and a dependency a later test loads for the first time
+      // (firebase/firestore/lite) then registers with a second Firebase app copy.
+      cacheDir: path.join(ROOT, 'apps/web/node_modules/.vite-admin-specimen'),
       server: { ...webConfig.server, host: '127.0.0.1', port: 0, strictPort: false },
     });
     await server.listen();
