@@ -160,6 +160,8 @@
   color: rgb(var(--admin-ground-raised-rgb));
   box-shadow: var(--admin-shadow-float);
 }
+/* The room's focus ring is drawn for its light grounds; on ink it inverts. */
+.admin-room .admin-record-list__bulk :focus-visible { outline-color: rgb(var(--admin-ground-raised-rgb)); }
 
 .admin-record-list__bulk button {
   display: inline-flex;
