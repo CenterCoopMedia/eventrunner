@@ -135,6 +135,7 @@ jobs:
       - name: Build the site
         env:
           EVENT_SUPPORT_ADMIN_EMAILS: ${{ vars.EVENT_SUPPORT_ADMIN_EMAILS || 'jamditis@gmail.com,amditisjunk@gmail.com' }}
+          EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}
           APPLICATION_ID: ${{ inputs.application_id }}
           SYNC_ACCESS: ${{ inputs.sync_access }}
           SYNC_EVENT_MOUNT: ${{ inputs.sync_event_mount }}
@@ -216,5 +217,6 @@ jobs:
       - name: Sync teams
         env:
           EVENT_SUPPORT_ADMIN_EMAILS: ${{ vars.EVENT_SUPPORT_ADMIN_EMAILS || 'jamditis@gmail.com,amditisjunk@gmail.com' }}
+          EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node scripts/provision-client.cjs --sync-teams
