@@ -55,6 +55,11 @@
   .admin-toast .admin-toast__dismiss:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
 }
 
+/* On a phone the save bar runs along the bottom too. */
+@media (max-width: 639px) {
+  .admin-toasts { inset-block-end: calc(var(--admin-dock-height, 0px) + var(--admin-save-bar-height, 0px) + var(--space-sm)); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .admin-toast { animation: admin-toast-in var(--motion-base) var(--motion-ease); }
   @keyframes admin-toast-in { from { opacity: 0; transform: translateY(8px); } }

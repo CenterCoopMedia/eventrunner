@@ -45,20 +45,20 @@ export function DeletionUndoProvider({ children }) {
   const showToast = useCallback((message, action = null) => {
     toastCount.current += 1;
     const id = toastCount.current;
-    setToasts((list) => [...list.slice(-2), { id, message, action }]);
-  }, []);
+    // A toast belongs to the page that raised it, so leaving drops it.
+    setToasts((list) => [...list.filter((toast) => toast.key === key).slice(-2), { id, key, message, action }]);
+  }, [key]);
   const dismissToast = useCallback((id) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
-  // A toast belongs to the page that raised it.
-  useEffect(() => { setToasts([]); }, [key]);
+  const shown = toasts.filter((toast) => toast.key === key);
 
   return (
     <DeletionContext.Provider value={value}>
       <ToastContext.Provider value={showToast}>
         {children}
-        {toasts.length ? createPortal(
+        {shown.length ? createPortal(
           <div className="admin-room">
             <section aria-label="Notifications" className="admin-toasts font-admin-ui">
-              {toasts.map((toast) => <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />)}
+              {shown.map((toast) => <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />)}
             </section>
           </div>,
           document.body,

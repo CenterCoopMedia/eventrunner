@@ -22,16 +22,25 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
   const barRef = useRef(null);
   const shown = count > 0;
 
-  // Line the bar up with the workspace, whatever the rail beside it does.
+  // Line the bar up with the workspace, whatever the rail beside it does,
+  // and give its height to toasts so on a phone they rise above it.
   useLayoutEffect(() => {
     const bar = barRef.current;
-    const work = bar?.ownerDocument.getElementById('admin-content');
-    if (!bar || !work || typeof ResizeObserver === 'undefined') return undefined;
-    const place = () => bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
+    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    const root = bar.ownerDocument.documentElement;
+    const work = bar.ownerDocument.getElementById('admin-content');
+    const place = () => {
+      if (work) bar.style.setProperty('--admin-save-bar-start', `${work.getBoundingClientRect().left}px`);
+      root.style.setProperty('--admin-save-bar-height', `${bar.offsetHeight}px`);
+    };
     const observer = new ResizeObserver(place);
-    observer.observe(work);
+    observer.observe(bar);
+    if (work) observer.observe(work);
     place();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--admin-save-bar-height');
+    };
   }, [shown]);
 
   if (!shown) return null;

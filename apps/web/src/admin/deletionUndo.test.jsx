@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -213,5 +214,15 @@ describe('toasts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  });
+
+  it('keeps a toast raised as a page opens', () => {
+    function OnArrival() {
+      const showToast = useToast();
+      useEffect(() => { showToast('Speaker saved.'); }, [showToast]);
+      return null;
+    }
+    render(<MemoryRouter initialEntries={['/list']}><DeletionUndoProvider><OnArrival /></DeletionUndoProvider></MemoryRouter>);
+    expect(screen.getByRole('region', { name: 'Notifications' })).toHaveTextContent('Speaker saved.');
   });
 });
