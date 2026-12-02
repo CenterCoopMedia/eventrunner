@@ -65,9 +65,11 @@ async function findMisses({ db, now }, closedIssues) {
       });
     }
   }
-  for (const close of reportCloses(closedIssues)) {
-    if (close.closedAt > until || close.closedAt < since) continue;
-    const data = (await db.collection(RECEIPTS).doc(close.id).get()).data();
+  const closes = reportCloses(closedIssues).filter((close) => close.closedAt <= until && close.closedAt >= since);
+  // One batched read for every close, however many the workflow sends.
+  const receipts = closes.length ? await db.getAll(...closes.map((close) => db.collection(RECEIPTS).doc(close.id))) : [];
+  for (const [i, close] of closes.entries()) {
+    const data = receipts[i].data();
     if (!data?.reporterEmail || !(toMillis(data.expiresAt) > close.closedAt)) {
       skipped.push({ issue: close.issue, reason: 'no receipt to email' });
       continue;
@@ -130,6 +132,8 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found) {
     };
     let sentNow = false;
     for (const to of operators.filter((operator) => !sentTo[operator])) {
+      // The budget holds between operators too; the rest of this miss stays pending.
+      if (now() - started > ALERT_BUDGET_MS) break;
       try {
         const { messageId } = await mailer.sendSubmissionAlert({ to, message });
         if (messageId) {

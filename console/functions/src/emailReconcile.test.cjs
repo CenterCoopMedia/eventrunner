@@ -201,3 +201,17 @@ test('every miss is stored before alerts go out, and a slow run leaves the rest 
   assert.equal(second.alerted.length, 1);
   assert.ok(!first.alerted.includes(second.alerted[0]), 'the next run starts with a miss not tried yet');
 });
+
+test('the alert budget also stops between the operators of one miss', async () => {
+  const { db, deps } = setup({
+    [`problem_report_receipts/${id('a')}`]: receipt(30),
+    'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] },
+  });
+  let clock = NOW;
+  const sentTo = [];
+  const slow = { ...deps, now: () => clock, mailer: { async sendSubmissionAlert(mail) { sentTo.push(mail.to); clock += 61 * 1000; return { messageId: 'pm' }; } } };
+  const result = await reconcileEmails(slow, { closedIssues: [] });
+  assert.deepEqual(sentTo, ['ops@example.org'], 'the second operator waits for the next run');
+  assert.deepEqual([result.alerted, result.unsent], [[`report-received:${id('a')}`], [`report-received:${id('a')}`]]);
+  assert.deepEqual(db.read(`email_reconcile_alerts/report-received:${id('a')}`).sentTo, { 'ops@example.org': 'pm' });
+});

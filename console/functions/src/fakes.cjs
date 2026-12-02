@@ -190,6 +190,9 @@ function makeFakeDb(seed = {}) {
     collectionGroup(id) {
       return queryMethods({ matches: (path) => path.split('/').slice(-2, -1)[0] === id });
     },
+    async getAll(...refs) {
+      return refs.map((ref) => snapshot(ref.path));
+    },
     async runTransaction(fn) {
       const ops = [];
       const tx = {
