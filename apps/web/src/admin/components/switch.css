@@ -41,7 +41,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .admin-switch { transition: background-color var(--motion-fast) var(--motion-ease); }
   .admin-switch::after { transition: transform var(--motion-fast) var(--motion-ease); }
 }
 
