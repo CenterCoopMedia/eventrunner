@@ -39,7 +39,7 @@ test('every pattern uses the shared glob grammar and names a path that exists', 
 
 test('the client deploy reads its functions filter from the surfaces file, with the same paths as before', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/deploy-client.yml'), 'utf8');
-  assert.match(workflow, /uses: dorny\/paths-filter@v3[\s\S]*?filters: \.github\/deploy-surfaces\.json/);
+  assert.match(workflow, /uses: dorny\/paths-filter@[0-9a-f]{40}[\s\S]*?filters: \.github\/deploy-surfaces\.json/);
   assert.deepEqual(surfaces.functions, [
     'functions/**', 'packages/shared/**', 'package-lock.json', 'firebase.json',
     'scripts/prepare-functions.cjs', '.github/workflows/deploy-client.yml',
