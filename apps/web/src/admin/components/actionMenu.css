@@ -1,0 +1,28 @@
+/* The ⋯ menu (ActionMenu.jsx). A square button at the control height, and
+   a list that floats over the work, so it takes the one admin shadow. */
+.admin-action-menu__button {
+  inline-size: var(--admin-control-height);
+}
+.admin-action-menu__item:focus-visible {
+  outline-offset: -2px;
+}
+.admin-action-menu__item:focus {
+  background: rgb(var(--admin-action-soft-rgb));
+}
+@media (hover: hover) {
+  .admin-action-menu__item:hover {
+    background: rgb(var(--admin-action-soft-rgb));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-action-menu__list {
+    transform-origin: top right;
+    animation: admin-action-menu-in var(--motion-base) var(--motion-ease);
+  }
+  @keyframes admin-action-menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}

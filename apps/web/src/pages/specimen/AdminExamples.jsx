@@ -8,8 +8,8 @@ import PendingChangesNotice from '../../admin/components/PendingChangesNotice.js
 import PublishRunRow from '../../admin/components/PublishRunRow.jsx';
 import RichTextEditor from '../../admin/components/RichTextEditor.jsx';
 import VersionEntry from '../../admin/components/VersionEntry.jsx';
-import { AdminEmptyState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
-import { Notice, Panel, SelectField, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordState } from '../../admin/components/adminChrome.jsx';
+import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { INVOICE_LIMITS, blankAdjustment, blankInvoiceForm, blankLine, prefillFromOrganization, previewTotals } from '../../admin/invoiceDoc.js';
 import { EXAMPLE_ACCOUNTS, EXAMPLE_INVOICES, EXAMPLE_MATERIALS, EXAMPLE_MESSAGES, EXAMPLE_MESSAGE_BODY, EXAMPLE_RUNS, EXAMPLE_SESSIONS, EXAMPLE_TIME, EXAMPLE_VERSIONS } from './adminExampleData.js';
 
@@ -274,6 +274,39 @@ function RichTextExample() {
   );
 }
 
+function PageHeaderExample() {
+  const program = { label: 'Program' };
+  return (
+    <Example id="page-header" title="Page header" files={['admin/components/adminChrome.jsx', 'admin/components/ActionMenu.jsx']}>
+      <AdminPageHeader
+        as="h2"
+        title="Speakers"
+        breadcrumb={[program]}
+        description="The speaker directory is public."
+        actions={<><button type="button" className={secondaryButtonClass}>Send reminders</button><button type="button" className={primaryButtonClass}>Add speaker</button></>}
+        more={[{ label: 'Import speakers', onSelect: () => {} }, { label: 'Export the list', onSelect: () => {} }]}
+      />
+      <AdminPageHeader
+        as="h2"
+        title="Ada Lovelace"
+        breadcrumb={[program, { label: 'Speakers', to: '/specimen/admin' }]}
+        state={<RecordState state={{ id: 'draft', label: 'Draft' }} />}
+        identifiers="2 sessions"
+        actions={<button type="button" className={secondaryButtonClass}>View on site</button>}
+        more={[{ label: 'Duplicate', onSelect: () => {} }, { label: 'Delete', onSelect: () => {}, tone: 'danger' }]}
+      />
+      <AdminPageHeader
+        as="h2"
+        title="Home"
+        breadcrumb={[{ label: 'Website' }, { label: 'Pages', to: '/specimen/admin' }]}
+        state={<RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} />}
+        feedback={null}
+        actions={<><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
+      />
+    </Example>
+  );
+}
+
 export default function AdminExamples() {
-  return <><MaterialsExample /><QueueExample /><FigureExample /><EmailExample /><VersionsExample /><PendingExample /><AccessExample /><InvoicesExample /><RichTextExample /></>;
+  return <><PageHeaderExample /><MaterialsExample /><QueueExample /><FigureExample /><EmailExample /><VersionsExample /><PendingExample /><AccessExample /><InvoicesExample /><RichTextExample /></>;
 }

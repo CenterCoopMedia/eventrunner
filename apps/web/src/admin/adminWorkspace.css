@@ -110,8 +110,40 @@
     top: 0;
   }
 }
+/* The title row: the title takes the room, the actions keep the end. */
+.admin-job-line__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
+.admin-job-line__actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (min-width: 640px) {
+  .admin-job-line__heading--editor { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+}
+/* On a phone a list keeps its actions in one row under the status line,
+   the last action before the ⋯ menu (the filled one) taking the spare
+   width. The row is laid out flat so the status line can sit between the
+   title and the actions. An editor's actions sit in a bar fixed to the
+   bottom of the screen, and the room keeps the bar's height free below the
+   work so nothing ends under it. */
 @media (max-width: 639px) {
+  .admin-job-line__heading { flex-wrap: wrap; }
+  .admin-job-line__heading:not(.admin-job-line__heading--editor) { display: contents; }
+  .admin-job-line__status { order: 1; }
+  .admin-job-line__actions:not(.admin-job-line__actions--bar) { order: 2; flex-wrap: nowrap; }
+  .admin-job-feedback { order: 3; }
   .admin-job-line .admin-job-line__actions > * { padding-inline: var(--space-xs); }
+  .admin-job-line__actions > :is(:has(+ .admin-action-menu), :last-child:not(.admin-action-menu)) { flex: 1 1 auto; }
+  .admin-job-line__actions--bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 20;
+    flex-wrap: nowrap;
+    padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + env(safe-area-inset-bottom));
+    border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb));
+    background: rgb(var(--admin-ground-raised-rgb));
+  }
+  .admin-room:has(.admin-job-line__actions--bar) {
+    padding-block-end: calc(var(--admin-control-height) + 2 * var(--space-xs) + env(safe-area-inset-bottom));
+  }
+  .admin-job-line__actions--bar .admin-action-menu__list { inset-block: auto 100%; margin-block: 0 var(--space-2xs); }
 }
 /* The editor tour (issue #198) is the one panel the shell sets inside the
    stone above a page: the desk's panel ground and rule, named once here
@@ -234,15 +266,8 @@
 }
 
 
-/* Title bands and work share one bounded grid; prose keeps its own measure. */
+/* Admin pages fill the workspace on one grid and set no maximum width. */
 .admin-stone { --font-heading: var(--admin-font-ui); }
-.admin-stone, .admin-pending-notice { max-inline-size: var(--admin-canvas-max); }
-/* Lists, dashboards and the page and content editors use the whole workspace
-   (admin/screenWidth.js); plain forms keep the bound. The resizable client
-   preview needs the available workspace beside its editor. */
-.admin-stone[data-screen-width='wide'], .admin-stone:has(.admin-branding-workspace) { max-inline-size: none; }
-:where(.admin-prose, .admin-stone p,
-.admin-editor-disclosure__description) { max-inline-size: var(--admin-measure-text); }
 .admin-version-records-table :is(th, time) { white-space: nowrap; }
 .speaker-photo-field--admin fieldset > .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .admin-panel { overflow-wrap: anywhere; }

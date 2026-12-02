@@ -12,7 +12,7 @@ async function firstId(collection) {
   return snapshot.docs[0].id;
 }
 
-test('admin workspaces bound their reading width and group readable cards without narrow overflow', async ({ page }) => {
+test('admin workspaces fill the workspace and group readable cards without narrow overflow', async ({ page }) => {
   test.setTimeout(180_000);
   const [sessionId, organizationId, speakerId, event] = await Promise.all([
     firstId('cmsSchedule'), firstId('cmsOrganizations'), firstId('speakers'),
@@ -72,13 +72,11 @@ test('admin workspaces bound their reading width and group readable cards withou
         const main = document.getElementById('admin-content').getBoundingClientRect();
         const canvasElement = document.querySelector('.admin-stone');
         const canvas = canvasElement.getBoundingClientRect();
-        const canvasToken = document.defaultView.getComputedStyle(canvasElement).getPropertyValue('--admin-canvas-max').trim();
         const controls = [...document.querySelectorAll('#admin-content input, #admin-content select, #admin-content textarea, #admin-content button')]
           .filter((control) => control.getClientRects().length > 0);
         return {
           canvasWidth: canvas.width, mainWidth: main.width,
-          canvasLeft: canvas.left, mainLeft: main.left, canvasToken,
-          canvasLimit: Number.parseFloat(canvasToken) * Number.parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize),
+          canvasLeft: canvas.left, mainLeft: main.left,
           viewportWidth: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
           cardsFit: [...document.querySelectorAll('#admin-content .admin-panel')]
             .filter((card) => card.getClientRects().length > 0)
@@ -100,12 +98,9 @@ test('admin workspaces bound their reading width and group readable cards withou
           }),
         };
       });
-      expect(geometry.canvasToken, 'the organizer canvas uses the approved width token').toBe('64rem');
-      // Editors that draw the site use the whole workspace; forms keep the
-      // bound (apps/web/src/admin/screenWidth.js, issue #1153).
-      const wide = ['branding', 'page-editor', 'content-editor'].includes(task.name);
-      const expectedWidth = wide ? geometry.mainWidth : Math.min(geometry.mainWidth, geometry.canvasLimit);
-      expect(Math.abs(geometry.canvasWidth - expectedWidth), `${task.name} uses its bounded workspace or the whole workspace`).toBeLessThanOrEqual(1);
+      // Admin pages fill the workspace and set no maximum width
+      // (docs/interface-guidelines.md, The admin surface).
+      expect(Math.abs(geometry.canvasWidth - geometry.mainWidth), `${task.name} fills the workspace`).toBeLessThanOrEqual(1);
       expect(Math.abs(geometry.canvasLeft - geometry.mainLeft), `${task.name} keeps its leading grid edge`).toBeLessThanOrEqual(1);
       expect(geometry.pageWidth, `${task.name} page overflow at ${viewport.width}`).toBeLessThanOrEqual(geometry.viewportWidth + 1);
       expect(geometry.cardsFit, `${task.name} cards contain their content at ${viewport.width}`).toBe(true);
