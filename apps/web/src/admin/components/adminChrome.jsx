@@ -16,7 +16,7 @@
 // `Live`, and `Live with unpublished changes`. One term per flow (§8.5). The
 // state is always a word — set in a badge whose tinted ground and ink agree
 // with the word, and never colour alone (§8.1).
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
@@ -168,10 +168,37 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
 export const AdminCrumbContext = createContext([]);
 
 /**
+ * Keeps the room's bottom free for an editor's fixed phone bar: its measured
+ * height goes to --admin-dock-height, which the room reserves on a phone, so
+ * a bar that grows (a wrapped label, a status line) never covers the work.
+ *
+ * @param {boolean} active whether this header has a dock
+ */
+function useDockReserve(active) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dock = ref.current;
+    if (!active || !dock || typeof ResizeObserver === 'undefined') return undefined;
+    const root = dock.ownerDocument.documentElement;
+    const write = () => root.style.setProperty('--admin-dock-height', `${dock.offsetHeight}px`);
+    const observer = new ResizeObserver(write);
+    observer.observe(dock);
+    write();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--admin-dock-height');
+    };
+  }, [active]);
+  return ref;
+}
+
+/**
  * The page anatomy: breadcrumb, the title with the page's actions at the end
  * of its row, an optional status line, then the work. One filled action per
  * screen; the rest go in `more`, the ⋯ menu. An editor passes `feedback`,
- * and on a phone its actions sit in a fixed bar at the bottom of the screen.
+ * and on a phone its actions and that feedback sit together in a bar fixed
+ * to the bottom of the screen, so the result of a save shows where it was
+ * pressed.
  *
  * @param {object} props
  * @param {string} props.title the section or record name
@@ -204,7 +231,14 @@ export default function AdminPageHeader({
   const crumbs = breadcrumb ?? (Heading === 'h1' ? shellCrumbs : []);
   const editor = feedback !== undefined;
   const sentence = description ?? help;
+  const dockRef = useDockReserve(editor);
   useCommandRecent(Heading === 'h1' ? recentTitle : null);
+  const toolbar = actions || more.length > 0 ? (
+    <div className="admin-job-line__actions flex items-center gap-xs">
+      {actions}
+      <ActionMenu label="More actions" items={more} />
+    </div>
+  ) : null;
   return (
     <header ref={headerRef} className="admin-job-line flex flex-col gap-2xs border-admin-rule-header border-b-admin-header bg-admin-ground">
       {crumbs.length > 0 ? (
@@ -220,32 +254,33 @@ export default function AdminPageHeader({
         </nav>
       ) : null}
       <div className={`admin-job-line__heading ${editor ? 'admin-job-line__heading--editor' : ''}`}>
-        <div className="flex min-w-0 items-center gap-xs">
-          {/* The one place the client accent appears: a small mark beside the name. */}
-          <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-admin-small bg-admin-page-header-mark" />
-          <Heading className="min-w-0 break-words font-admin-ui text-admin-title font-bold leading-tight text-admin-ink">
-            {title}
-          </Heading>
-        </div>
-        {actions || more.length > 0 ? (
-          <div className={`admin-job-line__actions flex items-center gap-xs ${editor ? 'admin-job-line__actions--bar' : ''}`}>
-            {actions}
-            <ActionMenu label="More actions" items={more} />
+        <div className="admin-job-line__title flex min-w-0 flex-col gap-2xs">
+          <div className="flex min-w-0 items-center gap-xs">
+            {/* The one place the client accent appears: a small mark beside the name. */}
+            <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-admin-small bg-admin-page-header-mark" />
+            <Heading className="min-w-0 break-words font-admin-ui text-admin-title font-bold leading-tight text-admin-ink">
+              {title}
+            </Heading>
           </div>
-        ) : null}
+          {state || identifiers || sentence ? (
+            <div className="admin-job-line__status flex flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary">
+              {state}
+              {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
+              {sentence ? <p className="m-0 text-pretty">{sentence}</p> : null}
+            </div>
+          ) : null}
+        </div>
+        {editor ? (
+          <div ref={dockRef} className="admin-job-line__dock">
+            {toolbar}
+            {feedback ? (
+              <div className="admin-job-feedback" role="region" aria-label="Editor action status">
+                {feedback}
+              </div>
+            ) : null}
+          </div>
+        ) : toolbar}
       </div>
-      {state || identifiers || sentence ? (
-        <div className="admin-job-line__status flex flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary">
-          {state}
-          {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
-          {sentence ? <p className="m-0 text-pretty">{sentence}</p> : null}
-        </div>
-      ) : null}
-      {feedback ? (
-        <div className="admin-job-feedback" role="region" aria-label="Editor action status">
-          {feedback}
-        </div>
-      ) : null}
     </header>
   );
 }

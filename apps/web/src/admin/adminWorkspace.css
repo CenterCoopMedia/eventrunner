@@ -113,37 +113,40 @@
 /* The title row: the title takes the room, the actions keep the end. */
 .admin-job-line__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
 .admin-job-line__actions { flex-wrap: wrap; justify-content: flex-end; }
+/* An editor's dock holds its actions and their feedback. On a wider screen
+   it lays its two parts into the title grid: the actions at the end of the
+   title row, the feedback in its own full-width row under it. */
+.admin-job-line__dock { display: contents; }
+.admin-job-line__dock > .admin-job-feedback { grid-column: 1 / -1; flex: 1 1 100%; }
 @media (min-width: 640px) {
   .admin-job-line__heading--editor { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
 }
-/* On a phone a list keeps its actions in one row under the status line,
-   the last action before the ⋯ menu (the filled one) taking the spare
-   width. The row is laid out flat so the status line can sit between the
-   title and the actions. An editor's actions sit in a bar fixed to the
-   bottom of the screen, and the room keeps the bar's height free below the
+/* On a phone a list keeps its actions in one row under the title and its
+   status line, the last action before the ⋯ menu (the filled one) taking
+   the spare width. An editor's dock is a bar fixed to the bottom of
+   the screen, its feedback over its actions, and the room keeps the bar's
+   measured height (--admin-dock-height, adminChrome.jsx) free below the
    work so nothing ends under it. */
 @media (max-width: 639px) {
   .admin-job-line__heading { flex-wrap: wrap; }
-  .admin-job-line__heading:not(.admin-job-line__heading--editor) { display: contents; }
-  .admin-job-line__status { order: 1; }
-  .admin-job-line__actions:not(.admin-job-line__actions--bar) { order: 2; flex-wrap: nowrap; }
-  .admin-job-feedback { order: 3; }
+  .admin-job-line__heading > .admin-job-line__actions { flex: 1 1 100%; flex-wrap: nowrap; }
   .admin-job-line .admin-job-line__actions > * { padding-inline: var(--space-xs); }
   .admin-job-line__actions > :is(:has(+ .admin-action-menu), :last-child:not(.admin-action-menu)) { flex: 1 1 auto; }
-  .admin-job-line__actions--bar {
+  .admin-job-line__dock {
     position: fixed;
     inset-inline: 0;
     inset-block-end: 0;
     z-index: 20;
-    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
     padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + env(safe-area-inset-bottom));
     border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb));
     background: rgb(var(--admin-ground-raised-rgb));
   }
-  .admin-room:has(.admin-job-line__actions--bar) {
-    padding-block-end: calc(var(--admin-control-height) + 2 * var(--space-xs) + env(safe-area-inset-bottom));
-  }
-  .admin-job-line__actions--bar .admin-action-menu__list { inset-block: auto 100%; margin-block: 0 var(--space-2xs); }
+  .admin-job-line__dock > .admin-job-feedback { order: -1; }
+  .admin-room:has(.admin-job-line__dock) { padding-block-end: var(--admin-dock-height, 0px); }
+  .admin-job-line__dock .admin-action-menu__list { inset-block: auto 100%; margin-block: 0 var(--space-2xs); }
 }
 /* The editor tour (issue #198) is the one panel the shell sets inside the
    stone above a page: the desk's panel ground and rule, named once here

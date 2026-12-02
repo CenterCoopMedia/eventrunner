@@ -1,0 +1,54 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import AdminPageHeader, { AdminCrumbContext } from './adminChrome.jsx';
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+function renderHeader(props, crumbs = []) {
+  return render(
+    <MemoryRouter>
+      <AdminCrumbContext.Provider value={crumbs}>
+        <AdminPageHeader title="Speakers" {...props} />
+      </AdminCrumbContext.Provider>
+    </MemoryRouter>,
+  );
+}
+
+describe('the admin page header', () => {
+  it('takes its breadcrumb from the shell and keeps older help text as its sentence', () => {
+    renderHeader({ help: 'People who speak at the event.' }, [{ label: 'Program' }, { label: 'Speakers', to: '/admin/speakers' }]);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByText('Program')).toBeInTheDocument();
+    expect(within(crumbs).getByRole('link', { name: 'Speakers' })).toHaveAttribute('href', '/admin/speakers');
+    expect(screen.getByText('People who speak at the event.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /help/i })).toBeNull();
+  });
+
+  it('keeps an editor’s feedback beside its actions and reserves the bar’s measured height', () => {
+    const observed = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { observed.push(element); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(96);
+    const { unmount } = renderHeader({
+      actions: <button type="button">Publish</button>,
+      feedback: <p>Saved</p>,
+    });
+    const status = screen.getByRole('region', { name: 'Editor action status' });
+    const dock = status.parentElement;
+    expect(dock).toHaveClass('admin-job-line__dock');
+    expect(within(dock).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
+    expect(observed).toContain(dock);
+    expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('96px');
+    unmount();
+    expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('');
+  });
+
+  it('gives a list no dock', () => {
+    renderHeader({ actions: <button type="button">Add speaker</button> });
+    expect(document.querySelector('.admin-job-line__dock')).toBeNull();
+  });
+});
