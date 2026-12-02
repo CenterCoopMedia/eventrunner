@@ -25,8 +25,7 @@ describe('RuledTable', () => {
     const cells = within(table).getAllByRole('cell');
     expect(cells.map((cell) => cell.textContent)).toEqual(['Second', '9', 'First', '4']);
     expect(cells[1].className).toMatch(/text-end/);
-    expect(cells[1].className).toMatch(/tabular-nums/);
-    expect(cells[1].className).not.toMatch(/font-admin-data/);
+    expect(cells[1].className).toMatch(/font-admin-data/);
     expect(cells[0].className).not.toMatch(/text-end/);
   });
 
