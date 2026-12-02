@@ -385,6 +385,12 @@
   .page-surface {
     @apply relative bg-surface;
   }
+  /* The footer follows the page, so it is drawn once the page is. Under a
+     route's loading state (DeferredPage.jsx) it sat on the first screen and
+     the arriving page pushed it down. */
+  .page-surface:has([data-route-pending]) > #site-footer {
+    display: none;
+  }
   :root[data-texture='paper'] .page-surface::before {
     content: '';
     position: absolute;
