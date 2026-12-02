@@ -144,6 +144,19 @@ describe('Tickets step', () => {
     expect(document.activeElement).toBeEnabled();
   });
 
+  it('an event problem with no event list to pick from moves the focus to its message', async () => {
+    serve({ answers: answersWith('eventbrite'), errors: { 'tickets.event': 'Choose your Eventbrite event.' }, connections: connections({ eventbrite: eventbriteAccount() }) },
+      { listEventbriteEvents: { events: [] } });
+    renderSetup('tickets', { query: '?check=1' });
+    await screen.findByText(/Create an upcoming event on Eventbrite/);
+    const problems = screen.getByRole('region', { name: 'Answers that need attention' });
+    const link = within(problems).getByRole('link', { name: 'Choose your Eventbrite event.' });
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement).toHaveClass('field-error');
+    expect(document.activeElement).toHaveTextContent('Choose your Eventbrite event.');
+  });
+
   it('with ?check=1 shows the field error next to the button and focuses the button', async () => {
     serve({
       answers: answersWith('stripe'),

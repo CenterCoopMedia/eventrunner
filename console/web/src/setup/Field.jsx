@@ -10,15 +10,23 @@ export function fieldId(path) {
 /**
  * The control an error summary link moves to: the field for that path (an
  * enabled one of its radio group when the first is disabled), else its group
- * error line, else the step's first problem, else the step heading, so the
- * press always moves the focus.
+ * error line, else its own error line when no control shows (for example an
+ * empty Eventbrite event list), else the step's first problem, else the step
+ * heading, so the press always moves the focus.
  */
 export function problemTarget(path) {
-  let field = document.getElementById(fieldId(path));
+  const id = fieldId(path);
+  let field = document.getElementById(id);
   if (field?.disabled && field.name) field = document.querySelector(`.step-body [name="${field.name}"]:not(:disabled)`);
-  return (field && !field.disabled ? field : null)
-    || [...document.querySelectorAll('.step-body [data-group-error]')].find((node) => node.dataset.groupError === path)
-    || document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
+  if (field && !field.disabled) return field;
+  const group = [...document.querySelectorAll('.step-body [data-group-error]')].find((node) => node.dataset.groupError === path);
+  if (group) return group;
+  const line = document.getElementById(`${id}-error`);
+  if (line) {
+    line.tabIndex = -1;
+    return line;
+  }
+  return document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
     || document.getElementById('step-title');
 }
 
