@@ -24,6 +24,9 @@ test('distinct pages get distinct names', async () => {
     .map(([page, search]) => pageName(page, search));
   assert.equal(new Set(names).size, names.length);
   assert.equal(names[5], 'about~lang%3Des');
+  const long = pageName(`/${'a'.repeat(240)}`, '?lang=es');
+  assert.equal(long.length, 120);
+  assert.notEqual(long, pageName(`/${'a'.repeat(240)}`, '?lang=en'));
 });
 
 test('sitemap pages keep order, language versions and the mounted base path', async () => {

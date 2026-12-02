@@ -27,6 +27,7 @@
 
 /* global document, Image, ImageData, OffscreenCanvas */ // Page code in capturePage and comparePngs.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,13 +42,17 @@ const CHANNEL_TOLERANCE = 2;
 // home, path segments join with "_", and any other character, "_" and "%"
 // included, is %-escaped. A path that would read "home" is spelled %68ome.
 // A query follows "~". Ordinary paths keep the names of earlier captures.
+const MAX_NAME = 120;
 const escapeName = (text) => text.replace(/[^A-Za-z0-9.-]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 
 export function pageName(relativePath, search = '') {
   const trimmed = relativePath.replace(/^\//, '');
   const segments = trimmed.split('/').map(escapeName).join('_');
   const name = trimmed === '' ? 'home' : segments === 'home' ? '%68ome' : segments;
-  return search ? `${name}~${escapeName(search.slice(1))}` : name;
+  const full = search ? `${name}~${escapeName(search.slice(1))}` : name;
+  // A file name has a 255-byte limit; a long name keeps its start and a digest.
+  if (full.length <= MAX_NAME) return full;
+  return `${full.slice(0, MAX_NAME - 17)}-${crypto.createHash('sha256').update(full).digest('hex').slice(0, 16)}`;
 }
 
 // Pages to capture, in sitemap order, on the target site. Two pages with one
