@@ -3,7 +3,10 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import AdminPageHeader, { AdminCrumbContext } from './adminChrome.jsx';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 function renderHeader(props, crumbs = []) {
   return render(
@@ -45,6 +48,13 @@ describe('the admin page header', () => {
     expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('96px');
     unmount();
     expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('');
+  });
+
+  it('reserves the bar without ResizeObserver', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80);
+    renderHeader({ actions: <button type="button">Publish</button>, feedback: null });
+    expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('80px');
   });
 
   it('gives a list no dock', () => {

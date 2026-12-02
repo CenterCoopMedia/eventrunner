@@ -22,6 +22,7 @@ import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
 import ActionMenu from './ActionMenu.jsx';
 import useLoadingStage from '../../lib/useLoadingStage.js';
+import { observeSize } from '../../lib/observeSize.js';
 import useAdminHeaderPadding from './useAdminHeaderPadding.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { Notice, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
@@ -178,12 +179,11 @@ function useDockReserve(active) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const dock = ref.current;
-    if (!active || !dock || typeof ResizeObserver === 'undefined') return undefined;
+    if (!active || !dock) return undefined;
     const root = dock.ownerDocument.documentElement;
     const write = () => root.style.setProperty('--admin-dock-height', `${dock.offsetHeight}px`);
-    const observer = new ResizeObserver(write);
-    observer.observe(dock);
     write();
+    const observer = observeSize(dock, write);
     return () => {
       observer.disconnect();
       root.style.removeProperty('--admin-dock-height');
