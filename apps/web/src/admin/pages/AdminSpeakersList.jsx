@@ -69,7 +69,7 @@ const nameOf = (speaker) => speaker.displayName || 'Unnamed speaker';
 
 export default function AdminSpeakersList({ creating = false }) {
   const { speakers, loading, error, findSpeaker } = useAdminSpeakers();
-  const { rows: sessionRows } = useAdminSessions();
+  const { rows: sessionRows, ready: sessionsReady, error: sessionsError } = useAdminSessions();
   const { speakerId: openId = null } = useParams();
   const navigate = useNavigate();
   const call = useAdminApi();
@@ -80,18 +80,24 @@ export default function AdminSpeakersList({ creating = false }) {
   const requestPending = useRef(false);
   const actionFocus = useActionResultFocus(busy !== null);
 
-  // Each speaker's sessions, current revision first, for the Sessions
-  // column and the editor's "Where this shows".
+  // Each speaker's sessions, for the Sessions column and the editor's
+  // "Where this shows". A speaker counts as published in a session only when
+  // the published revision names them; one named only in an unpublished
+  // draft is listed as not published yet. Null until both revisions load.
   const sessionsBySpeaker = useMemo(() => {
+    if (!sessionsReady) return null;
     const map = new Map();
     for (const row of sessionRows) {
-      for (const id of row.current?.speakerIds ?? []) {
+      const published = new Set(row.live?.speakerIds ?? []);
+      const named = new Set([...published, ...(row.draft?.speakerIds ?? [])]);
+      for (const id of named) {
+        const live = published.has(id);
         if (!map.has(id)) map.set(id, []);
-        map.get(id).push({ id: row.id, title: row.current?.title || 'Untitled session', live: Boolean(row.live) });
+        map.get(id).push({ id: row.id, title: (live ? row.live.title : row.current?.title) || 'Untitled session', live });
       }
     }
     return map;
-  }, [sessionRows]);
+  }, [sessionRows, sessionsReady]);
 
   const refreshInvites = useCallback(async () => {
     try {
@@ -226,6 +232,7 @@ export default function AdminSpeakersList({ creating = false }) {
       : <span className="sr-only">Nothing</span>;
   };
   const sessionsCell = (speaker) => {
+    if (!sessionsBySpeaker) return <span className="text-admin-ink-secondary">{sessionsError ? 'Sessions not loaded' : 'Loading sessions…'}</span>;
     const sessions = sessionsBySpeaker.get(speaker.id) ?? [];
     if (!sessions.length) return <span className="text-admin-ink-secondary">Not in a session yet</span>;
     return <>{sessions[0].title}{sessions.length > 1 ? <span className="text-admin-ink-secondary"> and {sessions.length - 1} more</span> : null}</>;
@@ -241,7 +248,7 @@ export default function AdminSpeakersList({ creating = false }) {
         actions={
           <>
             <Link to="reminders/send" className={secondaryButtonClass}>Send reminders</Link>
-            <Link to="new" className={primaryButtonClass}>Add speaker</Link>
+            <Link to="new" state={{ keepScroll: true }} className={primaryButtonClass}>Add speaker</Link>
           </>
         }
         more={[{ label: 'Edit email wording', to: 'mail/wording' }]}
@@ -249,6 +256,7 @@ export default function AdminSpeakersList({ creating = false }) {
       <PlannerFeatureControls choices={[{ key: 'speakers', label: 'Speaker directory' }]} />
 
       {error ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
+      {sessionsError ? <Notice tone="caution" message="The sessions did not load, so each speaker's sessions are not shown. Trying again…" /> : null}
       <div ref={actionFocus.resultRef('list')} tabIndex={-1} className="admin-row-result">
         <ActionFeedback message={result?.message} tone={result?.tone} />
       </div>
@@ -276,7 +284,7 @@ export default function AdminSpeakersList({ creating = false }) {
             { id: 'status', header: 'Status', cell: statusCell },
           ]}
           search={{ placeholder: 'Search by name, organization or session', text: (speaker) => [
-            nameOf(speaker), speaker.jobTitle, speaker.organization, ...(sessionsBySpeaker.get(speaker.id) ?? []).map((session) => session.title),
+            nameOf(speaker), speaker.jobTitle, speaker.organization, ...(sessionsBySpeaker?.get(speaker.id) ?? []).map((session) => session.title),
           ].filter(Boolean).join(' ') }}
           filters={[
             { id: 'needs', label: 'Needs something', match: (speaker) => stillNeeded(speaker).length > 0 },
@@ -287,7 +295,7 @@ export default function AdminSpeakersList({ creating = false }) {
             const of = shown === total ? `${total} ${total === 1 ? 'speaker' : 'speakers'}` : `${shown} of ${total} speakers`;
             return filter === 'needs' ? `${of} still need something` : of;
           }}
-          onOpen={(speaker) => navigate(encodeURIComponent(speaker.id))}
+          onOpen={(speaker) => navigate(encodeURIComponent(speaker.id), { state: { keepScroll: true } })}
           openKey={openId}
           rowActions={rowActions}
           card={(speaker) => (
@@ -313,7 +321,7 @@ export default function AdminSpeakersList({ creating = false }) {
       {creating || openId ? (
         <AdminSpeakerEditor key={creating ? 'new' : `${openId}:${loading ? 'loading' : 'ready'}`} mode={creating ? 'create' : 'edit'}
           speakerId={openId} loading={loading} speaker={openId ? findSpeaker(openId) : null}
-          sessions={openId ? sessionsBySpeaker.get(openId) ?? [] : []} />
+          sessions={sessionsBySpeaker ? sessionsBySpeaker.get(openId) ?? [] : null} />
       ) : null}
     </div>
   );

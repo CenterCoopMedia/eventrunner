@@ -47,7 +47,7 @@ export function inAppPath(href, currentHref) {
 /**
  * @param {boolean} unsaved
  * @param {{ blocked?: boolean }} [options] blocked while a save is still running
- * @returns {{ pending: boolean, canDiscard: boolean, stay: () => void, discard: () => void, leave: (to: string) => void }}
+ * @returns {{ pending: boolean, canDiscard: boolean, stay: () => void, discard: () => void, leave: (to: string, options?: import('react-router').NavigateOptions) => void }}
  */
 export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
   const navigate = useNavigate();
@@ -154,20 +154,20 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
     allowLeaveRef.current = true;
     setPending(null);
     if (!next) return;
-    if (next.kind === 'push') navigate(next.to);
+    if (next.kind === 'push') navigate(next.to, next.options);
     if (next.kind === 'history') window.history.go(-next.undo);
     if (next.kind === 'signout') next.button?.click();
   }
 
   // A close button or Escape navigates in code, which the click guard never
   // sees, so it asks here first.
-  function leave(to) {
+  function leave(to, options) {
     if (!unsavedRef.current || allowLeaveRef.current) {
-      navigate(to);
+      navigate(to, options);
       return;
     }
     if (pendingRef.current) return;
-    setPending(blockedRef.current ? { kind: 'blocked', to } : { kind: 'push', to });
+    setPending(blockedRef.current ? { kind: 'blocked', to } : { kind: 'push', to, options });
   }
 
   return {

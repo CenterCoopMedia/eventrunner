@@ -24,6 +24,9 @@ let speakerDocs = [];
 // speaker_logistics/{id} documents the logistics panel reads, by path.
 let logisticsDocs = {};
 let listenerError = null;
+// cmsSchedule and cmsSchedule_drafts documents, by collection name; null
+// holds every other listener before its first snapshot.
+let sessionDocs = {};
 // The live speakers listener, so a test can deliver a teammate's change.
 let pushSpeakers = null;
 vi.mock('../adminSource.js', () => ({
@@ -32,8 +35,8 @@ vi.mock('../adminSource.js', () => ({
       pushSpeakers = onNext;
       onNext(speakerDocs);
       if (listenerError) onError?.(listenerError);
-    } else {
-      onNext([]);
+    } else if (sessionDocs !== null) {
+      onNext(sessionDocs[name] ?? [], { fromCache: false });
     }
     return () => {};
   },
@@ -134,6 +137,7 @@ beforeEach(() => {
   speakerDocs = [];
   logisticsDocs = {};
   listenerError = null;
+  sessionDocs = {};
   // The list asks for open invites whenever it mounts, editor routes
   // included, so that call is answered here and `api` sees only the rest.
   api = vi.fn();
@@ -173,6 +177,31 @@ describe('speakers list', () => {
     expect(screen.getByRole('link', { name: 'Send reminders' })).toHaveAttribute('href', '/admin/speakers/reminders/send');
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.getByRole('menuitem', { name: 'Edit email wording' })).toHaveAttribute('href', '/admin/speakers/mail/wording');
+  });
+
+  it('counts a speaker as published in a session only when the published revision names them', async () => {
+    const sam = { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example' };
+    speakerDocs = [RAE, sam];
+    // The published session names Rae; an unsaved-to-the-site draft swaps
+    // her for Sam. The site still shows Rae until the draft is published.
+    sessionDocs = {
+      cmsSchedule: [{ id: 's1', title: 'Opening session', dayId: 'day-1', speakerIds: ['rae-okonkwo'] }],
+      cmsSchedule_drafts: [{ id: 's1', title: 'Opening session, renamed', dayId: 'day-1', speakerIds: ['sam-example'] }],
+    };
+    await renderAt('/admin/speakers/sam-example');
+    const rows = table().getAllByRole('row');
+    expect(rows.find((row) => row.textContent.includes('Rae Okonkwo'))).toHaveTextContent('Opening session');
+    expect(rows.find((row) => row.textContent.includes('Sam Example'))).toHaveTextContent('Opening session, renamed');
+    const where = screen.getByRole('region', { name: 'Where this speaker shows' });
+    expect(within(where).getByRole('link', { name: 'Opening session, renamed' }).closest('li')).toHaveTextContent('(not published yet)');
+  });
+
+  it('says the sessions are not loaded rather than that a speaker has none', async () => {
+    speakerDocs = [RAE];
+    sessionDocs = null;
+    await renderAt('/admin/speakers');
+    expect(table().getByText('Loading sessions…')).toBeInTheDocument();
+    expect(table().queryByText('Not in a session yet')).toBeNull();
   });
 
   it('offers an empty state with a way in when there are no speakers', async () => {

@@ -164,10 +164,11 @@ function WhereThisShows({ speaker, sessions }) {
       <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
         <li>The speakers page</li>
         {speaker?.slug ? <li>Their own page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li> : <li>Their own speaker page</li>}
-        {sessions.map((session) => (
+        {(sessions ?? []).map((session) => (
           <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{session.live ? '' : ' (not published yet)'}</li>
         ))}
       </ul>
+      {sessions ? null : <p className="text-admin-sm text-admin-ink-secondary">Sessions are still loading, so they are not listed here yet.</p>}
       <p className="text-admin-sm text-admin-ink-secondary">A saved change shows in each of these places.</p>
     </section>
   );
@@ -270,7 +271,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         const response = await call('createSpeaker', {
           speaker: { ...profileFields(form, { includeHeadshot: false }), status: form.status },
         });
-        navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true } });
+        navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
         const body = editPayload(form, savedForm);
         if (Object.keys(body.speaker).length > 0) {
@@ -320,7 +321,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     }
   }
 
-  const close = () => leaveGuard.leave(SPEAKERS_LIST);
+  const close = () => leaveGuard.leave(SPEAKERS_LIST, { state: { keepScroll: true } });
   const name = mode === 'create' ? 'New speaker' : `${form.firstName} ${form.lastName}`.trim() || speaker?.displayName || 'Speaker';
 
   if (mode === 'edit' && (loading || !speaker)) {
