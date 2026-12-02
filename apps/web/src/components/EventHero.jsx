@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { heroImageSizes } from '@generated/siteContent.js';
 import WayfindingIcon from './editorial/WayfindingIcon.jsx';
 import { focalPosition, useSizedImageSources } from '../lib/useImageSizeSrcSet.js';
 import { isSafeHref } from '../lib/sanitizeHtml.js';
+import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
 
 // One live content contract; each preset composes its own artwork and marks.
@@ -25,9 +25,10 @@ export default function EventHero({
 }) {
   // The organizer's logo above the name, or in its place (#1167). The name
   // stays in the document as the heading either way, so assistive tech and
-  // search read the event name. A logo that fails leaves the name in view.
-  const [failedLogo, setFailedLogo] = useState(null);
-  const showLogo = Boolean(logo) && logoPlacement !== 'off' && failedLogo !== logo;
+  // search read the event name. A logo that fails twice leaves the name in
+  // view (lib/useImageRetry.js).
+  const logoRetry = useImageRetry(logo);
+  const showLogo = Boolean(logo) && logoPlacement !== 'off' && !logoRetry.failed;
   const nameHidden = showLogo && logoPlacement === 'instead';
   const alt = typeof image?.alt === 'string' ? image.alt.trim() : '';
   const src = image?.url && isSafeHref(image.url) && alt ? image.url : null;
@@ -69,7 +70,7 @@ export default function EventHero({
       {figure}
       <div className="event-hero__copy">
         {showLogo ? (
-          <img className="event-hero__logo mb-sm block" src={logo} alt="" onError={() => setFailedLogo(logo)} />
+          <img key={logoRetry.attempt} className="event-hero__logo mb-sm block" src={logo} alt="" onError={logoRetry.onError} />
         ) : null}
         {name ? <Name id={nameId} className={`event-hero__title font-heading${nameHidden ? ' sr-only' : ''}`}>{name}</Name> : null}
         {dates || place ? (

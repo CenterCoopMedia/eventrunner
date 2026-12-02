@@ -10,12 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const { assetUrl } = vi.hoisted(() => ({ assetUrl: vi.fn() }));
 vi.mock('../lib/mediaSource.js', () => ({ assetUrl }));
 
 import VenueMap, { useVenueMapImage } from './VenueMap.jsx';
+import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const venueMapCss = fs.readFileSync(path.join(here, 'VenueMap.css'), 'utf8');
@@ -136,7 +137,15 @@ describe('VenueMap', () => {
     const { container } = render(<MapHarness map={MAP} />);
     expect(container.querySelectorAll('.venue-map__marker')).toHaveLength(2);
 
-    fireEvent.error(screen.getByAltText(MAP.alt));
+    // One retry first (lib/useImageRetry.js): error, wait, error again.
+    vi.useFakeTimers();
+    try {
+      fireEvent.error(screen.getByAltText(MAP.alt));
+      act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
+      fireEvent.error(screen.getByAltText(MAP.alt));
+    } finally {
+      vi.useRealTimers();
+    }
 
     // No picture, so no numbered dots over nothing, no room list, and
     // nothing for the caller to hang a heading on either.

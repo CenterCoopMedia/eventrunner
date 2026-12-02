@@ -7,8 +7,8 @@
 // already named directly under the mark. `decorative` is the caller saying
 // the image carries no information of its own, and a miss is then silent
 // while still holding its space in the layout.
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { BRAND_UTILITY_PREFIX } from '../../test/retiredUtilityNames.js';
 
 // The display size lookup: a speaker photo has a manifest with two copies;
@@ -25,6 +25,18 @@ vi.mock('../../lib/mediaSource.js', () => ({
 }));
 
 const { default: AssetImage } = await import('./AssetImage.jsx');
+const { IMAGE_RETRY_DELAY_MS } = await import('../../lib/useImageRetry.js');
+
+// The original gets one retry before it is a miss (lib/useImageRetry.js):
+// an error, the retry delay, and an error on the remounted image.
+function failAfterRetry(container) {
+  vi.useFakeTimers();
+  fireEvent.error(container.querySelector('img'));
+  act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
+  fireEvent.error(container.querySelector('img'));
+}
+
+afterEach(() => vi.useRealTimers());
 
 describe('AssetImage', () => {
   it('renders the image for a path that resolves', () => {
@@ -57,7 +69,7 @@ describe('AssetImage', () => {
 
   it('tells an operator when the object is gone from the bucket', () => {
     const { container } = render(<AssetImage path="branding/gone.png" alt="A mark" />);
-    fireEvent.error(container.querySelector('img'));
+    failAfterRetry(container);
     expect(container.textContent).toContain('This image could not load. Try again.');
   });
 
@@ -76,7 +88,7 @@ describe('AssetImage', () => {
 
   it('says nothing when a decorative image fails to load either', () => {
     const { container } = render(<AssetImage path="branding/gone.png" alt="" decorative />);
-    fireEvent.error(container.querySelector('img'));
+    failAfterRetry(container);
     expect(container.textContent).toBe('');
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
   });
@@ -135,7 +147,7 @@ describe('AssetImage', () => {
     it('reports a miss only when the original fails too', async () => {
       const { container } = render(<AssetImage path={PHOTO} alt="Rae" sizes="14rem" />);
       fireEvent.error(await sized(container));
-      fireEvent.error(container.querySelector('img'));
+      failAfterRetry(container);
       expect(container.querySelector('img')).toBeNull();
       expect(container.textContent).toContain('This image could not load. Try again.');
     });
