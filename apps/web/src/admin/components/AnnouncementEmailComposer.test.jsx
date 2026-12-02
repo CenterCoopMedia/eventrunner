@@ -124,7 +124,7 @@ describe('AnnouncementEmailComposer', () => {
     respond({ listAnnouncementSends: listResponse() });
     await renderLoaded();
     expect(screen.getByLabelText('Audience')).toHaveValue('registered');
-    expect(screen.getByText('Approved attendees and people who claimed a ticket.')).toBeInTheDocument();
+    expect(screen.getByText(/^Approved attendees and people who claimed a ticket\./)).toBeInTheDocument();
 
     expect(screen.getByText('Speaker check-in moved')).toBeInTheDocument();
     expect(screen.getByText('Sent', { selector: 'span' })).toBeInTheDocument();

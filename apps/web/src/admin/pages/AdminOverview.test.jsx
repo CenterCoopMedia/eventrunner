@@ -478,7 +478,6 @@ describe('the admin overview', () => {
         'Manage speakers',
         'Help with Program',
         'Manage sessions',
-        'Help with Content readiness',
         'Review changes',
         'Records on the site and records with unpublished changes, by content type.',
         'Pages',
@@ -487,7 +486,6 @@ describe('the admin overview', () => {
         'Organizations',
         'Timeline',
         'Updates',
-        'Help with Registration funnel',
         'Help with System health',
         'Review system errors',
       ]);
