@@ -792,10 +792,10 @@ function buildTokenCss(theme, { tokensDir } = {}) {
 
   // Admin scalars that change with the pointer: 36px controls with a mouse,
   // 44px wherever touch is available, even when a trackpad is the primary
-  // pointer (design/tokens/admin.json, coarse).
+  // pointer, and on any phone-width screen (design/tokens/admin.json, coarse).
   const coarse = tokenEntries(tokens.admin.coarse);
   if (coarse.length > 0) {
-    lines.push('', '@media (any-pointer: coarse) {', '  :root {');
+    lines.push('', '@media (any-pointer: coarse), (max-width: 639px) {', '  :root {');
     for (const [name, value] of coarse) lines.push(`    ${name}: ${value};`);
     lines.push('  }', '}');
   }

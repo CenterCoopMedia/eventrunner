@@ -474,7 +474,7 @@
   --admin-tracking-folio: 0.08em;
 }
 
-@media (any-pointer: coarse) {
+@media (any-pointer: coarse), (max-width: 639px) {
   :root {
     --admin-control-height: 2.75rem;
   }
