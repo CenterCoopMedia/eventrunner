@@ -4,4 +4,4 @@
 
 ### Fixed
 
-- On the attendee profile and in the directory, pressing a badge's Report control again, or another badge's, no longer closes a report while it is sending; a failed send now always shows its error (#1534).
+- On the attendee profile and in the directory, pressing a badge's Report control again, or another badge's, no longer closes a report while it is sending, so its result stays on screen (#1534).
