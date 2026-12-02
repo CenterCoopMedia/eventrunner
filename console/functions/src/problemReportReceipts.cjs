@@ -78,8 +78,13 @@ async function readProblemReportScreenshot({ db, now }, { user, body }) {
  * ('received', 'fixed', 'closed'). `reporterUpdates.<key>` is claimed in a
  * transaction before the send and then records `sent` or `failed`, which
  * operators read on the receipt. `fields` are stored with the claim.
- * `send(receipt)` sends the email. A failed send is logged, never thrown.
- * Returns `{ status }`: 'sent', 'failed', 'already' or 'no-receipt'.
+ * `send(receipt)` sends the email and resolves to the mailer's
+ * `{ messageId }`; 'sent' also stores that ID, and a send without one is
+ * 'failed'. A failed send records its `error`, is logged, and is never
+ * thrown. Returns `{ status }`: 'sent' or 'already' (with `messageId`),
+ * 'failed' (with `reason`, also for an earlier attempt that is not 'sent')
+ * or 'no-receipt'. Only 'sent' and 'already' mean the reporter has the
+ * email; callers surface any other status as a failure.
  */
 async function sendReporterUpdate({ db, now, log }, id, key, fields, send) {
   const ref = db.collection(RECEIPTS).doc(id);
@@ -90,24 +95,34 @@ async function sendReporterUpdate({ db, now, log }, id, key, fields, send) {
   const receipt = await db.runTransaction(async (tx) => {
     const data = (await tx.get(ref)).data();
     if (!data?.reporterEmail || !(toMillis(data.expiresAt) > now())) return { missing: true };
-    if (data.reporterUpdates?.[key]) return { already: true };
+    if (data.reporterUpdates?.[key]) return { earlier: data.reporterUpdates[key] };
     record(tx, data, { ...fields, state: 'sending' });
     return data;
   });
   if (receipt.missing) return { status: 'no-receipt' };
-  if (receipt.already) return { status: 'already' };
-  let state = 'sent';
+  // An earlier attempt is never repeated: a lost provider answer could mean
+  // it went out. Only an accepted one counts as 'already'.
+  if (receipt.earlier) {
+    return receipt.earlier.state === 'sent'
+      ? { status: 'already', messageId: receipt.earlier.messageId }
+      : { status: 'failed', reason: `an earlier attempt was not accepted (${receipt.earlier.state})` };
+  }
+  let result;
   try {
-    await send(receipt);
+    const { messageId } = (await send(receipt)) || {};
+    if (typeof messageId !== 'string' || !messageId) throw new Error('the mailer returned no message ID');
+    result = { state: 'sent', messageId };
   } catch (err) {
-    state = 'failed';
-    log.error(`reporter ${key} email was not sent`, id, err.message);
+    // The receipt is shown to operators; a provider error can name the address.
+    const error = String(err?.message).replace(/\S+@\S+/g, '[address]').slice(0, 300);
+    result = { state: 'failed', error };
+    log.error(`reporter ${key} email was not sent`, id, error);
   }
   await db.runTransaction(async (tx) => {
     const data = (await tx.get(ref)).data();
-    if (data) record(tx, data, { state });
+    if (data) record(tx, data, result);
   });
-  return { status: state };
+  return result.state === 'sent' ? { status: 'sent', messageId: result.messageId } : { status: 'failed', reason: result.error };
 }
 
 module.exports = { storeProblemReportReceipt, getProblemReportReceipts, readProblemReportScreenshot, sendReporterUpdate };

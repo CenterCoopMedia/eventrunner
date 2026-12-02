@@ -40,6 +40,7 @@ const NOTE_RE = /^Note for the reporter:[ \t]*(.+)$/m;
 const MAX_NOTE = 500;
 const TRUSTED_PERMISSIONS = Object.freeze(['admin', 'write']);
 const OUTCOMES = Object.freeze({ completed: 'fixed', not_planned: 'closed', duplicate: 'closed' });
+const HTTP_STATUS = Object.freeze({ sent: 200, already: 200, failed: 502, ignored: 422, 'no-receipt': 404 });
 const SKEW_SECONDS = 60;
 const TIMEOUT_MS = 10000;
 
@@ -107,8 +108,9 @@ function reporterNote(comment) {
 /**
  * Sends the outcome email for one closed issue at most once per receipt and
  * outcome. Returns `{ status }`: 'sent', 'failed', 'already', 'no-receipt'
- * or 'ignored' with a `reason`. The workflow fails on anything but 'sent'
- * or 'already', so a close that emails nobody shows as a red run.
+ * or 'ignored' with a `reason`. The handler answers 200 only for 'sent' or
+ * 'already', and the workflow fails on anything else, so a close that
+ * emails nobody shows as a red run.
  */
 async function sendReportOutcome({ db, mailer, now, log }, close) {
   const outcome = OUTCOMES[close.reason];
@@ -158,7 +160,8 @@ function reportOutcomeHandler(deps) {
     const result = await sendReportOutcome(deps, {
       issue: body.issue, reason: body.reason, permission: body.permission, body: body.body, comment: body.comment,
     });
-    res.status(result.status === 'failed' ? 502 : 200).json(result);
+    // 200 only when the reporter has the email; every other answer is an error status.
+    res.status(HTTP_STATUS[result.status]).json(result);
   };
 }
 

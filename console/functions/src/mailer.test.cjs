@@ -63,6 +63,15 @@ test('the Postmark mailer posts one message with the server token', async () => 
   assert.ok(body.TextBody && body.HtmlBody);
 });
 
+test('the Postmark mailer resolves to the MessageID and treats an answer without one as not accepted', async () => {
+  const answer = (json) => createPostmarkMailer({ token: 't', from: 'a@b.example', fetch: async () => ({ ok: true, status: 200, json }) });
+  assert.deepEqual(await answer(async () => ({ MessageID: 'pm-7', ErrorCode: 0 })).sendInvite(invite), { messageId: 'pm-7' });
+  for (const json of [async () => ({}), async () => ({ MessageID: '' }), async () => { throw new SyntaxError('not JSON'); }]) {
+    await assert.rejects(answer(json).sendReportReceived({ to: 'pat@example.org', category: 'bug', url: 'https://x.example/p', description: 'x', reference: 'er_1' }),
+      /Postmark answered the report received email with HTTP 200 and no MessageID/);
+  }
+});
+
 test('the Postmark mailer throws on a refused send and never logs the token', async () => {
   const fetch = async () => ({ ok: false, status: 422, json: async () => ({ ErrorCode: 300, Message: 'Invalid' }) });
   const mailer = createPostmarkMailer({ token: 'pm-token', from: 'a@b.example', fetch });
@@ -167,7 +176,7 @@ test('agreement delivery retries temporary failures with the same dated PDF and 
           if (first === 'aborted') throw Object.assign(new Error('request aborted'), { name: 'AbortError' });
           return { ok: false, status: first, json: async () => ({ ErrorCode: 100 }) };
         }
-        return { ok: true, status: 200 };
+        return { ok: true, status: 200, json: async () => ({ MessageID: 'm2' }) };
       },
     });
     await mailer.sendAgreementCopy(COPY);
@@ -242,7 +251,7 @@ test('the Postmark mailer attaches the agreement as a PDF of its text and record
   const bodies = [];
   const fetch = async (url, init) => {
     bodies.push(JSON.parse(init.body));
-    return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ MessageID: 'm1' }) };
   };
   await createPostmarkMailer({ token: 't', from: 'a@b.example', fetch }).sendAgreementCopy(COPY);
   const [sent] = bodies;
@@ -285,7 +294,7 @@ test('the Postmark mailer sends status and operator email with their own tags', 
   const bodies = [];
   const fetch = async (url, init) => {
     bodies.push(JSON.parse(init.body));
-    return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ MessageID: 'm1' }) };
   };
   const mailer = createPostmarkMailer({ token: 't', from: 'a@b.example', fetch });
   await mailer.sendStatusChange(change);

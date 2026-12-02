@@ -18,8 +18,9 @@
  *   mailer.sendAgreementCopy({ to, organizationName, eventName, title, version, body, sha256, typedName, legalName, signerTitle, acceptedAt, link })
  *     to the person who accepted the agreement, with a PDF of the text attached
  *
- * Each returns Promise<void> and rejects when the provider refuses the
- * message. `link` may be '' when the console address is not set; the
+ * Each resolves to `{ messageId }`, the provider's acceptance ID, and
+ * rejects when the provider refuses the message or answers without an ID.
+ * `link` may be '' when the console address is not set; the
  * message then has no link.
  *
  * The real mailer is Postmark. Its server token is the console project's
@@ -258,7 +259,19 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
         if (!(err instanceof TypeError) && err?.name !== 'AbortError' && err?.name !== 'TimeoutError') throw err;
         failure = err;
       }
-      if (response?.ok) return;
+      if (response?.ok) {
+        // Postmark's MessageID is the only proof it accepted the message.
+        // Callers that keep state for an email store it there (a report
+        // receipt, a reconcile alert); emails without caller state are not
+        // logged separately. A general send log was rejected (coordinator,
+        // Dec. 1, 2026): an unawaited write can be lost when the function
+        // returns, and an awaited one spends the caller's time budget.
+        const messageId = await response.json().then((answer) => answer?.MessageID, () => undefined);
+        if (typeof messageId !== 'string' || !messageId) {
+          throw new Error(`Postmark answered the ${what} email with HTTP ${response.status} and no MessageID`);
+        }
+        return { messageId };
+      }
       if (response) {
         let code = '';
         try {

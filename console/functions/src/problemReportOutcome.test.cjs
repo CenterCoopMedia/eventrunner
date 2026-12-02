@@ -52,6 +52,7 @@ function setup({ seed = { [`problem_report_receipts/${ID}`]: receipt() }, fail =
     async sendReportOutcome(update) {
       if (fail) throw new Error('Postmark refused the report outcome email: HTTP 422');
       sent.push(update);
+      return { messageId: `pm-${sent.length}` };
     },
   };
   const fetch = async (url) => {
@@ -81,25 +82,28 @@ test('a completed close emails the reporter once and records it on the receipt',
   const { call, sent, stored } = setup();
   const res = await call(close());
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { status: 'sent' });
+  assert.deepEqual(res.body, { status: 'sent', messageId: 'pm-1' });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, 'reporter@example.org');
   assert.equal(sent[0].outcome, 'fixed');
   const update = (await stored()).reporterUpdates.fixed;
   assert.equal(update.issue, 42);
   assert.equal(update.state, 'sent');
+  assert.equal(update.messageId, 'pm-1');
 
-  assert.deepEqual((await call(close())).body, { status: 'already' });
+  const again = await call(close());
+  assert.equal(again.statusCode, 200);
+  assert.deepEqual(again.body, { status: 'already', messageId: 'pm-1' });
   assert.equal(sent.length, 1, 'a second close event sends nothing');
 });
 
 test('not planned and duplicate share one outcome, separate from fixed', async () => {
   const { call, sent, stored } = setup();
-  assert.deepEqual((await call(close({ reason: 'duplicate' }))).body, { status: 'sent' });
-  assert.deepEqual((await call(close({ reason: 'not_planned' }))).body, { status: 'already' });
+  assert.deepEqual((await call(close({ reason: 'duplicate' }))).body, { status: 'sent', messageId: 'pm-1' });
+  assert.deepEqual((await call(close({ reason: 'not_planned' }))).body, { status: 'already', messageId: 'pm-1' });
   assert.equal(sent[0].outcome, 'closed');
   assert.equal(sent[0].duplicate, true);
-  assert.deepEqual((await call(close())).body, { status: 'sent' }, 'reopened and fixed later still tells them');
+  assert.deepEqual((await call(close())).body, { status: 'sent', messageId: 'pm-2' }, 'reopened and fixed later still tells them');
   assert.deepEqual(Object.keys((await stored()).reporterUpdates).sort(), ['closed', 'fixed']);
 });
 
@@ -136,21 +140,30 @@ test('nothing is sent for an outsider issue, an unknown reason, or an expired or
   ];
   for (const [body, answer] of cases) {
     const { call, sent } = setup();
-    assert.deepEqual((await call(body)).body, answer, JSON.stringify(body));
+    const res = await call(body);
+    assert.deepEqual(res.body, answer, JSON.stringify(body));
+    assert.equal(res.statusCode, answer.status === 'ignored' ? 422 : 404, 'a close that sends nothing is never a 200');
     assert.equal(sent.length, 0);
   }
   const expired = setup({ seed: { [`problem_report_receipts/${ID}`]: receipt({ expiresAt: new Date(NOW - 1) }) } });
-  assert.deepEqual((await expired.call(close())).body, { status: 'no-receipt' });
+  const res = await expired.call(close());
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.body, { status: 'no-receipt' });
   assert.equal(expired.sent.length, 0);
 });
 
-test('a failed send is recorded and answers 502 without a second try', async () => {
-  const { call, stored } = setup({ fail: true });
+test('a failed send is recorded and answers 502, again on a second close, without a second try', async () => {
+  const { call, stored, sent } = setup({ fail: true });
   const res = await call(close());
   assert.equal(res.statusCode, 502);
-  assert.deepEqual(res.body, { status: 'failed' });
-  assert.equal((await stored()).reporterUpdates.fixed.state, 'failed');
-  assert.deepEqual((await call(close())).body, { status: 'already' });
+  assert.deepEqual(res.body, { status: 'failed', reason: 'Postmark refused the report outcome email: HTTP 422' });
+  const update = (await stored()).reporterUpdates.fixed;
+  assert.equal(update.state, 'failed');
+  assert.equal(update.error, 'Postmark refused the report outcome email: HTTP 422');
+  const again = await call(close());
+  assert.equal(again.statusCode, 502);
+  assert.deepEqual(again.body, { status: 'failed', reason: 'an earlier attempt was not accepted (failed)' });
+  assert.equal(sent.length, 0);
 });
 
 test('only the marked line of a maintainer comment reaches the reporter', () => {

@@ -25,6 +25,8 @@ const {
   SIGNED_IN_SCREENSHOT_MIB, ScreenshotError, readScreenshots, renderScreenshots, screenshotBodyBytes, screenshotWireBytes,
 } = require('shared/screenshots');
 const { BUILD_COLLECTION } = require('./buildRetry.cjs');
+const { notifySubmissionOnce } = require('shared/operatorAlert');
+const { notifyProblemReport } = require('./applicationStatus.cjs');
 
 const CATEGORIES = Object.freeze(['bug', 'suggestion', 'question']);
 const LEVELS = Object.freeze(['log', 'info', 'warn', 'error']);
@@ -309,4 +311,42 @@ function sendReportReceived({ db, mailer, now = Date.now, log }, id) {
   }));
 }
 
-module.exports = { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportReceived };
+/**
+ * The two emails a new receipt sends: the operator alert and the reporter's
+ * "received" email. Each is claimed separately and neither waits on the
+ * other. The alert's result is stored as `operatorAlert.state` on the
+ * receipt, so a second trigger run that finds the claim taken can tell an
+ * alert that went out from one that did not. Throws when either email did
+ * not go out, so the trigger run fails and shows as a function error; the
+ * report itself already stands.
+ */
+async function sendReportArrivalMail(deps, ref) {
+  const { now = Date.now } = deps;
+  const notify = async ({ screenshotCount, project }) => {
+    let sent = false;
+    try {
+      sent = await notifyProblemReport(deps, { id: ref.id, screenshotCount, project });
+    } finally {
+      await ref.update({ operatorAlert: { state: sent ? 'sent' : 'failed', at: new Date(now()) } });
+    }
+    return sent;
+  };
+  const [alert, received] = await Promise.allSettled([
+    notifySubmissionOnce({ db: deps.db, ref, notify }),
+    sendReportReceived(deps, ref.id),
+  ]);
+  const problems = [];
+  if (alert.status === 'rejected') problems.push(`operator alert: ${alert.reason?.message}`);
+  else if (alert.value === false) problems.push('operator alert: not sent');
+  else if (alert.value === null) {
+    const earlier = (await ref.get()).data()?.operatorAlert?.state;
+    if (earlier !== 'sent') problems.push(`operator alert: an earlier attempt was not accepted (${earlier || 'not finished'})`);
+  }
+  if (received.status === 'rejected') problems.push(`received email: ${received.reason?.message}`);
+  else if (!['sent', 'already'].includes(received.value.status)) {
+    problems.push(`received email: ${received.value.status}${received.value.reason ? ` (${received.value.reason})` : ''}`);
+  }
+  if (problems.length) throw new Error(`problem report ${ref.id}: ${problems.join('; ')}`);
+}
+
+module.exports = { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived };

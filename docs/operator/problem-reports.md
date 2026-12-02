@@ -38,8 +38,13 @@ email from the Console sender. The `onProblemReportOperatorAlert` trigger
 sends it with the operator alert, so `reportProblem` never holds the mail
 secret. It repeats the report type, page, report reference (`er_<id>`) and
 the text the reporter wrote. Browser messages and screenshots stay out of
-it. A failed send is recorded on the receipt and the report still goes
-through.
+it. The report still goes through when a send fails. The failure is
+recorded on the receipt and fails the trigger run, as does an operator
+alert that did not go out (its result is `operatorAlert.state` on the
+receipt; an empty operator list counts as not sent), so it shows as a
+function error. Every sent
+email stores Postmark's MessageID on the receipt; a send without one counts
+as failed.
 
 When a filed issue closes, the reporter gets one more email from the Console
 sender. The issue's first line, `<!-- eventrunner-report:er_<id> -->`, names
@@ -75,7 +80,10 @@ the Console receipt; the issue itself never holds the address.
    email went out; the close stands.
 
 An expired receipt (after 30 days) or a report that was never filed sends
-nothing. The workflow run passes only when the console answers `sent` or
+nothing. `reportOutcome` answers HTTP 200 only for `sent` or `already`, and
+`already` only when the earlier attempt was accepted. An earlier attempt
+that failed or never finished answers 502 again, `ignored` answers 422 and
+a missing receipt 404. The workflow run passes only on `sent` or
 `already`; any other answer turns it red with the console's status and
 reason, so a close that emails nobody is visible in Actions.
 

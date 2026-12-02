@@ -161,7 +161,7 @@ The review functions read the operator allowlist on each call. A caller who is n
 
 The invite email carries the token after `#` in the link, so the browser does not send it to a server. The database keeps only its SHA-256. A new invite to the same address replaces the open one.
 
-Mail goes through an injected mailer with four methods: `sendInvite`, `sendStatusChange` (to the Owners), `sendOperatorNotice` (to each operator) and `sendAgreementCopy` (to the signer). In production it is Postmark, with the console project's own `CONSOLE_POSTMARK_TOKEN` secret. The tests make no network call.
+Mail goes through an injected mailer (`mailer.cjs`): `sendInvite`, `sendStatusChange` (to the Owners), `sendOperatorNotice` and `sendSubmissionAlert` (to each operator), `sendAgreementCopy` (to the signer), and `sendReportReceived` and `sendReportOutcome` (to a problem reporter). In production it is Postmark, with the console project's own `CONSOLE_POSTMARK_TOKEN` secret. Each send resolves to Postmark's MessageID or rejects; a caller that keeps state for an email (a problem report receipt, a reconcile alert) stores that ID with it. The tests make no network call.
 
 ## Signup links and the agreement
 
