@@ -5,6 +5,10 @@ on:
   # default. GitHub skips pull_request runs while a PR has a merge conflict;
   # accepted (coordinator ruling, Dec. 2): a conflicting PR cannot merge, and
   # the push that resolves the conflict runs this check before any merge.
+  # A pull_request run uses the PR's copy of this file, so a fork could edit
+  # it; accepted (same ruling): the check tidies text and is not a security
+  # boundary, a workflow edit shows in the reviewed diff, and the push
+  # ruleset still refuses attribution trailers.
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
   issues:
