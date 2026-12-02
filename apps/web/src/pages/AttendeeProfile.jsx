@@ -55,14 +55,14 @@ export default function AttendeeProfile() {
   // frozen on screen until a manual reload.
   const { attendeeAccess, status: accountStatus, uid: viewerUid } = useProfile();
   const [state, setState] = useState({ status: 'loading', profile: null });
-  const [reporting, setReporting] = useState(null);
+  const [selected, setSelected] = useState(null);
   const reportTriggers = useRef(new Map());
 
   useEffect(() => {
     let cancelled = false;
     let retry = null;
     setState({ status: 'loading', profile: null });
-    setReporting(null);
+    setSelected(null);
     const read = async () => {
       let checkAgain = attendeeAccess;
       try {
@@ -133,9 +133,13 @@ export default function AttendeeProfile() {
     && canStoreCustomBadgeReport(profile, { targetUid: uid, reporterUid: viewerUid });
   const reportContact = customBadges.length > 0 ? badgeReportContact(eventConfig?.legal) : null;
 
+  // The open report, or null once its badge is gone (a live update can remove it).
+  const reporting = canReport && customBadges.includes(selected) ? selected : null;
+  if (selected !== null && reporting === null) setSelected(null);
+
   function closeReport() {
     const badge = reporting;
-    setReporting(null);
+    setSelected(null);
     // Hand focus back to the control the report came from.
     requestAnimationFrame(() => reportTriggers.current.get(badge)?.focus());
   }
@@ -203,7 +207,7 @@ export default function AttendeeProfile() {
                       // Open only: closing or switching here would unmount a report mid-send and
                       // lose its answer. The panel closes itself (Cancel, Escape, Done).
                       aria-disabled={(reporting !== null && reporting !== badge) || undefined}
-                      onClick={() => setReporting((current) => current ?? badge)}
+                      onClick={() => setSelected(reporting ?? badge)}
                     >
                       Report
                     </button>
@@ -211,7 +215,7 @@ export default function AttendeeProfile() {
                 </li>
               ))}
             </ul>
-            {canReport && reporting && customBadges.includes(reporting) ? (
+            {reporting ? (
               <CustomBadgeReportPanel
                 key={reporting}
                 uid={uid}

@@ -317,6 +317,22 @@ describe('Attendees', () => {
       await act(async () => answer({ ok: false, error: 'Too many reports. Try again later.' }));
       expect(screen.getByRole('alert')).toHaveTextContent('Too many reports. Try again later.');
     });
+
+    it('frees the other Report controls when the open report’s badge is removed live', () => {
+      features.customBadges = true;
+      signedIn();
+      renderPage();
+      pushProfiles([{ ...entries[0], customBadges: ['News nerd', 'Night owl'] }]);
+      fireEvent.click(screen.getByRole('button', { name: 'Report Amara Diallo’s badge “News nerd”' }));
+      pushProfiles([{ ...entries[0], customBadges: ['Night owl'] }]);
+      expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
+      const other = screen.getByRole('button', { name: 'Report Amara Diallo’s badge “Night owl”' });
+      expect(other).not.toHaveAttribute('aria-disabled');
+      fireEvent.click(other);
+      expect(other).toHaveAttribute('aria-expanded', 'true');
+      pushProfiles([{ ...entries[0], customBadges: ['News nerd', 'Night owl'] }]);
+      expect(screen.getByRole('button', { name: 'Report Amara Diallo’s badge “News nerd”' })).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   it('does not render custom badges unless their feature is exactly true', () => {

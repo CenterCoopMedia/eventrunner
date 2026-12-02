@@ -163,7 +163,7 @@ const homeLink = (
  * `reporter` is the signed-in viewer ({ user, uid }) who may report, or null.
  */
 const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, showBadges, showCustomBadges, reporter }) {
-  const [reporting, setReporting] = useState(null);
+  const [selected, setSelected] = useState(null);
   const reportTriggers = useRef(new Map());
   const badges = showBadges
     ? visibleBadgeIds(profile.badges, badgesConfig)
@@ -176,9 +176,13 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
   const canReport = Boolean(reporter)
     && canStoreCustomBadgeReport(profile, { targetUid: profile.id, reporterUid: reporter.uid });
 
+  // The open report, or null once its badge is gone (a live update can remove it).
+  const reporting = canReport && customBadges.includes(selected) ? selected : null;
+  if (selected !== null && reporting === null) setSelected(null);
+
   function closeReport() {
     const badge = reporting;
-    setReporting(null);
+    setSelected(null);
     // Hand focus back to the control the report came from.
     requestAnimationFrame(() => reportTriggers.current.get(badge)?.focus());
   }
@@ -249,7 +253,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
                   // Open only: closing or switching here would unmount a report mid-send and
                   // lose its answer. The panel closes itself (Cancel, Escape, Done).
                   aria-disabled={(reporting !== null && reporting !== badge) || undefined}
-                  onClick={() => setReporting((current) => current ?? badge)}
+                  onClick={() => setSelected(reporting ?? badge)}
                 >
                   Report
                 </button>
@@ -258,7 +262,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
           ))}
         </ul>
       ) : null}
-      {canReport && reporting && customBadges.includes(reporting) ? (
+      {reporting ? (
         <div role="group" aria-label={`Report about ${profile.displayName}`} className="basis-full">
           <CustomBadgeReportPanel key={reporting} uid={profile.id} badge={reporting} user={reporter.user} onClose={closeReport} />
         </div>
