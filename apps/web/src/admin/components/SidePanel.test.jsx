@@ -17,7 +17,6 @@ describe('SidePanel', () => {
     const dialog = screen.getByRole('dialog', { name: 'Aminah Ghaffar-Fulp' });
     expect(dialog.tagName).toBe('DIALOG');
     expect(dialog).toHaveAttribute('open');
-    expect(dialog.className).not.toContain('shadow');
     expect(within(dialog).getByText('Live on the site')).toBeInTheDocument();
     expect(within(dialog).getByText('Speaker details')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Publish changes' })).toBeInTheDocument();

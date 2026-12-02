@@ -1,4 +1,4 @@
-/* SidePanel.jsx. Lifted by tint and a strong rule, never a shadow. */
+/* SidePanel.jsx. A floating layer: a strong rule and the admin's one shadow. */
 .admin-side-panel {
   --font-heading: var(--admin-font-ui);
   position: fixed;
@@ -12,6 +12,7 @@
   border: 0;
   border-inline-start: var(--admin-rule-strong-width) solid rgb(var(--admin-rule-strong-rgb));
   background: rgb(var(--admin-ground-raised-rgb));
+  box-shadow: var(--admin-shadow-float);
   overflow: hidden;
 }
 
