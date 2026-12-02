@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isSessionPast, isDayPast, parseSessionDatetime, nowInZone } = require('./time.cjs');
+const { isSessionPast, isDayPast, parseSessionDatetime, nowInZone, sessionClockMinutes } = require('./time.cjs');
 
 const CONFIG = {
   timezone: 'America/Chicago',
@@ -107,4 +107,14 @@ test('nowInZone produces a full naive ISO string in the requested zone', () => {
   assert.equal(s, '2027-06-10T17:04:05');
   const chicago = nowInZone('America/Chicago', new Date('2027-06-10T17:04:05Z'));
   assert.equal(chicago, '2027-06-10T12:04:05');
+});
+
+test('sessionClockMinutes reads 24-hour, legacy 12-hour and ISO datetime clocks', () => {
+  assert.equal(sessionClockMinutes('09:30'), 570);
+  assert.equal(sessionClockMinutes('9:30 AM'), 570);
+  assert.equal(sessionClockMinutes('12 PM'), 720);
+  assert.equal(sessionClockMinutes('12:15 AM'), 15);
+  assert.equal(sessionClockMinutes('2027-06-10T14:05:00'), 845);
+  assert.equal(sessionClockMinutes('9:30'), null);
+  assert.equal(sessionClockMinutes(undefined), null);
 });

@@ -190,6 +190,26 @@ describe('admin Sessions workspace', () => {
     });
   });
 
+  it('warns about a room clash and a session past the day end, and still saves', async () => {
+    await renderAt('/admin/sessions/panel');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27', startTime: '08:00', endTime: '16:30' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }] },
+    }));
+    const panel = { title: 'Panel', description: 'Panel description.', dayId: 'day-1', startTime: '16:00', endTime: '17:15', placeId: 'hall' };
+    await pushSessions([], [
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall', status: 'dirty' },
+      { id: 'panel', ...panel, visible: true, status: 'dirty' },
+    ]);
+    await screen.findByText(/“Keynote” is in this room from 16:00 to 16:30\./);
+    expect(screen.getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room from 16:00 to 16:30\./);
+    expect(screen.getByLabelText('End time')).toHaveAccessibleDescription(/This session ends at 17:15, after the event day ends at 16:30\./);
+    fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  });
+
   it('sends Spanish session fields only when the editor changes or removes the translation', async () => {
     await renderAt('/admin/sessions/panel');
     const panel = {
@@ -363,6 +383,28 @@ describe('admin Sessions workspace', () => {
       docId: 'opening-session',
       fields: { title: 'Opening session', dayId: 'day-1', startTime: '09:00', endTime: '10:00', speakerIds: ['pat'] },
     });
+  });
+
+  it('keeps an empty new session quiet until a save is attempted, then names every missing field', async () => {
+    await renderAt('/admin/sessions/new/session');
+    await screen.findByRole('heading', { name: 'New session' });
+    expect(screen.queryByText(/Enter a public title\./)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Public title')).not.toHaveAttribute('aria-invalid');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText(/Enter a public title\./)).toBeInTheDocument();
+    expect(screen.getByText(/Select an event day\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Public title')).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('names a wrong time span at once, before any save', async () => {
+    await renderAt('/admin/sessions/new/session');
+    await screen.findByRole('heading', { name: 'New session' });
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '09:00' } });
+    expect(screen.getByText(/End time must be after start time\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Enter a public title\./)).not.toBeInTheDocument();
   });
 
   it('reuses the first session id when a save fails and the title changes', async () => {

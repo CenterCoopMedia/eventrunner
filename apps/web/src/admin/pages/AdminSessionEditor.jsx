@@ -3,7 +3,7 @@ import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 import PlannerSwitch from '../components/PlannerSwitch.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isSafeUrl } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -23,6 +23,7 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
+import { endsAfterDay, roomWarning } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import {
@@ -88,13 +89,18 @@ function editorSnapshot(form) {
   return JSON.stringify(form);
 }
 
-function validateForm(form) {
+// A new session's empty fields say nothing until a save is attempted: a
+// blank form has nothing wrong with it yet. A value that is filled in and
+// wrong is named at once.
+function validateForm(form, { requireFilled = true } = {}) {
   const errors = new Map();
-  if (!form.title.trim()) errors.set('title', 'Enter a public title.');
-  if (!form.description.trim()) errors.set('description', 'Enter a public description.');
-  if (!form.dayId) errors.set('dayId', 'Select an event day.');
-  if (!form.startTime) errors.set('startTime', 'Enter a start time.');
-  if (!form.endTime) errors.set('endTime', 'Enter an end time.');
+  if (requireFilled) {
+    if (!form.title.trim()) errors.set('title', 'Enter a public title.');
+    if (!form.description.trim()) errors.set('description', 'Enter a public description.');
+    if (!form.dayId) errors.set('dayId', 'Select an event day.');
+    if (!form.startTime) errors.set('startTime', 'Enter a start time.');
+    if (!form.endTime) errors.set('endTime', 'Enter an end time.');
+  }
   if (form.startTime && form.endTime && form.startTime >= form.endTime) {
     errors.set('endTime', 'End time must be after start time.');
   }
@@ -176,7 +182,12 @@ export default function AdminSessionEditor({ mode }) {
     return () => node.removeAttribute('inert');
   }, [leaveGuard.pending]);
 
+  const [saveAttempted, setSaveAttempted] = useState(false);
   const localErrors = useMemo(() => validateForm(form), [form]);
+  const shownErrors = useMemo(
+    () => (creating && !saveAttempted ? validateForm(form, { requireFilled: false }) : localErrors),
+    [creating, saveAttempted, form, localErrors],
+  );
   const serverErrors = useMemo(() => {
     const map = new Map();
     for (const segment of error?.fieldErrors ?? []) {
@@ -184,7 +195,7 @@ export default function AdminSessionEditor({ mode }) {
     }
     return map;
   }, [error]);
-  const errorFor = (field) => localErrors.get(field) ?? serverErrors.get(field);
+  const errorFor = (field) => shownErrors.get(field) ?? serverErrors.get(field);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const configuredDays = eventConfig.days ?? [];
@@ -213,6 +224,8 @@ export default function AdminSessionEditor({ mode }) {
       label: track.name || `Track ${track.letter}`,
     })),
   ];
+  const placeWarning = roomWarning(form, rows, { ready, error: listenerError });
+  const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
     { value: '', label: 'No recorded place' },
     ...(eventConfig.venue?.places ?? []).map((place) => ({
@@ -260,6 +273,7 @@ export default function AdminSessionEditor({ mode }) {
     // value and presses Save would get silence. Pressing it now moves the
     // operator to the field that stopped the save, and sends nothing.
     if (localErrors.size > 0) {
+      flushSync(() => setSaveAttempted(true));
       focusFirstError(formRef.current);
       return;
     }
@@ -370,6 +384,7 @@ export default function AdminSessionEditor({ mode }) {
     <form
       ref={formRef}
       className="flex flex-col gap-md"
+      noValidate
       onSubmit={(event) => { event.preventDefault(); save(); }}
     >
       <AdminPageHeader help="Edit session details for the public schedule."
@@ -536,6 +551,7 @@ export default function AdminSessionEditor({ mode }) {
                 value={form.endTime}
                 onChange={(value) => set({ endTime: value })}
                 error={errorFor('endTime')}
+                warning={dayEnd ? `This session ends at ${form.endTime}, after the event day ends at ${dayEnd}. You can still save it.` : ''}
               />
                 <SelectField help="Choose the parallel schedule line for this session."
                 label="Track"
@@ -556,6 +572,7 @@ export default function AdminSessionEditor({ mode }) {
                 onChange={(value) => set({ placeId: value })}
                 options={placeOptions}
                 error={errorFor('placeId')}
+                warning={placeWarning}
               />
               <div>
                 <TextField help="For example: Main hall, second floor."

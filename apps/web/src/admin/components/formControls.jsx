@@ -117,6 +117,32 @@ export const rowMetaClass = 'font-admin-data text-admin-xs text-admin-ink-data';
 /** One list row's inner padding, so every galley in the room keeps one rhythm. */
 export const rowClass = 'flex flex-wrap items-center justify-between gap-sm px-md py-sm';
 
+/*
+ * A warning does not block the save. It states a consequence of the
+ * value in words, under the field, and the field names it. It can
+ * appear while the operator types, so it lands in a polite live
+ * region that is on the page before it: a region added together with
+ * its text is not announced. A caller that may warn passes a string,
+ * empty while there is nothing to say; undefined draws no region.
+ */
+function FieldFeedback({ warning, warningId, error, errorId, errorRole }) {
+  if (warning === undefined && !error) return null;
+  return (
+    <div className="admin-field__feedback">
+      {warning !== undefined ? (
+        <div aria-live="polite">
+          {warning ? (
+            <p id={warningId} className="wrap-anywhere text-admin-sm font-medium text-admin-state-caution">
+              {warning}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? <FieldError id={errorId} message={error} role={errorRole} /> : null}
+    </div>
+  );
+}
+
 /** A labelled input. Help can provide tooltip text and a value-specific warning. */
 export function TextField({
   label,
@@ -160,26 +186,7 @@ export function TextField({
         aria-describedby={describedBy || undefined}
         {...rest}
       />
-      {/* A warning does not block the save. It states a consequence of the
-          value in words, under the field, and the field names it. It can
-          appear while the operator types, so it lands in a polite live
-          region that is on the page before it: a region added together with
-          its text is not announced. A caller that may warn passes a string,
-          empty while there is nothing to say; undefined draws no region. */}
-      {fieldWarning !== undefined || error ? (
-        <div className="admin-field__feedback">
-          {fieldWarning !== undefined ? (
-            <div aria-live="polite">
-              {fieldWarning ? (
-                <p id={warningId} className="wrap-anywhere text-admin-sm font-medium text-admin-state-caution">
-                  {fieldWarning}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {error ? <FieldError id={errorId} message={error} role={errorRole} /> : null}
-        </div>
-      ) : null}
+      <FieldFeedback warning={fieldWarning} warningId={warningId} error={error} errorId={errorId} errorRole={errorRole} />
     </div>
   );
 }
@@ -236,13 +243,15 @@ export function SelectField({
   error,
   hint,
   help,
+  warning,
   className = '',
   ...rest
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null, help && help !== hint ? `${id}-help` : null]
+  const warningId = `${id}-warning`;
+  const describedBy = [hint ? hintId : null, warning ? warningId : null, error ? errorId : null, help && help !== hint ? `${id}-help` : null]
     .filter(Boolean)
     .join(' ');
   return (
@@ -270,7 +279,7 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {error ? <div className="admin-field__feedback"><FieldError id={errorId} message={error} /></div> : null}
+      <FieldFeedback warning={warning} warningId={warningId} error={error} errorId={errorId} />
     </div>
   );
 }

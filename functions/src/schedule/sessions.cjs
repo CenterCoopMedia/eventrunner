@@ -69,7 +69,7 @@
  */
 
 const { TRACK_LETTER_RE } = require('shared/config');
-const { CLOCK_TIME_RE, ISO_DATETIME_RE } = require('shared/time');
+const { sessionClockMinutes } = require('shared/time');
 const { PLACE_ID_RE } = require('shared/venue');
 const { isSafeUrl, safeUrlHref } = require('shared/urlSafety');
 const { isValidDocId } = require('../cms/store.cjs');
@@ -86,38 +86,6 @@ const IN_QUERY = 30;
 /** Where the event's track definitions live (shared/config validates them). */
 const CONFIG_COLLECTION = 'config';
 const CONFIG_EVENT_DOC = 'event';
-
-/** The current stored clock shape. Legacy rows may use a 12-hour clock or a full ISO datetime. */
-const TIME_24H_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-
-/**
- * Parse a stored 24-hour time, the shared legacy 12-hour grammar, or a full
- * ISO datetime to minutes after midnight. A number gives validateSessionShape
- * one canonical basis for both validity and chronological comparison.
- */
-function sessionClockMinutes(value) {
-  if (typeof value !== 'string') return null;
-  const clock = value.trim();
-  if (TIME_24H_RE.test(clock)) {
-    const [hour, minute] = clock.split(':').map(Number);
-    return hour * 60 + minute;
-  }
-  // The same naive datetime isSessionPast already accepts. The date is not
-  // part of the clock comparison; seconds, when present, are ignored.
-  if (ISO_DATETIME_RE.test(clock)) {
-    const [hour, minute] = clock.slice(11, 16).split(':').map(Number);
-    return hour * 60 + minute;
-  }
-  if (!CLOCK_TIME_RE.test(clock)) return null;
-  const match = clock.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
-  if (!match) return null;
-  let hour = Number(match[1]);
-  const minute = match[2] ? Number(match[2]) : 0;
-  const period = match[3].toUpperCase();
-  if (period === 'PM' && hour !== 12) hour += 12;
-  if (period === 'AM' && hour === 12) hour = 0;
-  return hour * 60 + minute;
-}
 
 /** The letter a field states, or null for "this session names no track". */
 function statedTrack(value) {

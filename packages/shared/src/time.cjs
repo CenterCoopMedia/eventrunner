@@ -154,6 +154,39 @@ function isDayPast(eventConfig, dayId, now = new Date()) {
   return nowInZone(eventConfig.timezone, now).slice(0, 16) > `${day.date}T${day.endTime}`;
 }
 
+/** The current stored clock shape. Legacy rows may use a 12-hour clock or a full ISO datetime. */
+const TIME_24H_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Parse a stored 24-hour time, the shared legacy 12-hour grammar, or a full
+ * ISO datetime to minutes after midnight. A number gives the server's
+ * session checks and the admin's schedule warnings one canonical basis for
+ * both validity and chronological comparison.
+ */
+function sessionClockMinutes(value) {
+  if (typeof value !== 'string') return null;
+  const clock = value.trim();
+  if (TIME_24H_RE.test(clock)) {
+    const [hour, minute] = clock.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+  // The same naive datetime isSessionPast already accepts. The date is not
+  // part of the clock comparison; seconds, when present, are ignored.
+  if (ISO_DATETIME_RE.test(clock)) {
+    const [hour, minute] = clock.slice(11, 16).split(':').map(Number);
+    return hour * 60 + minute;
+  }
+  if (!CLOCK_TIME_RE.test(clock)) return null;
+  const match = clock.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  const period = match[3].toUpperCase();
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  return hour * 60 + minute;
+}
+
 module.exports = {
   nowInZone,
   getDay,
@@ -162,4 +195,5 @@ module.exports = {
   isDayPast,
   CLOCK_TIME_RE,
   ISO_DATETIME_RE,
+  sessionClockMinutes,
 };
