@@ -11,6 +11,7 @@ vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
+import { CATALOG_WAIT_MS } from '../lib/useRegistrationLink.js';
 
 let endpoint = 0;
 function Navigator() {
@@ -170,6 +171,19 @@ describe('registration provider destination', () => {
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
     await waitFor(() => expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0));
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('turns a Stripe site\'s held place into the ticket link when the catalog never answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    const { container } = render(surface());
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS - 1); });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
   });
 
   it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {

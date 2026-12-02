@@ -48,6 +48,9 @@ function isPublishedCatalog(catalog) {
 
 const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
 
+/** How long the ticket action waits for the catalog lookup before showing. */
+export const CATALOG_WAIT_MS = 10_000;
+
 function nativeAction(eventConfig) {
   const registration = eventConfig?.registration;
   const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
@@ -86,12 +89,19 @@ export function useRegistrationLink() {
   useEffect(() => {
     if (!enabled) return undefined;
     let active = true;
+    // A lookup that has not answered by CATALOG_WAIT_MS (a silent function or
+    // a stalled App Check token) is treated as an outage, which shows the
+    // native action; its page carries the catalog error and the retry. Only
+    // this display waits; the shared lookup is unchanged for other readers.
+    const wait = setTimeout(() => {
+      if (active) setResolved((current) => (current?.key === key ? current : { key, provider: null, published: null }));
+    }, CATALOG_WAIT_MS);
     readProvider(key).then((catalog) => {
       if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });
     }).catch(() => {
       if (active) setResolved({ key, provider: null, published: null });
     });
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(wait); };
   }, [enabled, key, pathname, visits]);
 
   // A Stripe site keeps its action's place while the published-catalog check
