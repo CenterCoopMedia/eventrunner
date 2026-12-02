@@ -4,10 +4,12 @@
 // id and the badge text. Staff and operators read it; the attendee it is
 // about does not see who sent it.
 //
-// Focus stays with the report: on "Send report" when the panel opens, on the
-// confirmation once it is sent. A cancel hands focus back to the trigger
-// (the parent's onClose does that).
+// Focus stays with the report: on "Send report" when the panel opens and
+// while the report sends (the control is aria-disabled, never disabled, so
+// it keeps focus), on the confirmation once it is sent. A cancel hands
+// focus back to the trigger (the parent's onClose does that).
 import { useEffect, useId, useRef, useState } from 'react';
+import BusyLabel from './BusyLabel.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 
 /**
@@ -95,11 +97,11 @@ export default function CustomBadgeReportPanel({ uid, badge, user, onClose, send
           ref={confirmRef}
           type="button"
           className={primaryActionClass}
-          disabled={phase === 'sending'}
+          aria-disabled={phase === 'sending' || undefined}
           aria-busy={phase === 'sending' || undefined}
           onClick={submit}
         >
-          {phase === 'sending' ? 'Sending report…' : phase === 'failed' ? 'Try again' : 'Send report'}
+          <BusyLabel busy={phase === 'sending'} pending="Sending report…">{phase === 'failed' ? 'Try again' : 'Send report'}</BusyLabel>
         </button>
         <button type="button" className={secondaryActionClass} disabled={phase === 'sending'} onClick={onClose}>
           Cancel
