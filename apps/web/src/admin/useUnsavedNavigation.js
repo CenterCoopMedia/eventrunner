@@ -47,7 +47,7 @@ export function inAppPath(href, currentHref) {
 /**
  * @param {boolean} unsaved
  * @param {{ blocked?: boolean }} [options] blocked while a save is still running
- * @returns {{ pending: boolean, canDiscard: boolean, stay: () => void, discard: () => void }}
+ * @returns {{ pending: boolean, canDiscard: boolean, stay: () => void, discard: () => void, leave: (to: string) => void }}
  */
 export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
   const navigate = useNavigate();
@@ -159,10 +159,22 @@ export function useUnsavedNavigation(unsaved, { blocked = false } = {}) {
     if (next.kind === 'signout') next.button?.click();
   }
 
+  // A close button or Escape navigates in code, which the click guard never
+  // sees, so it asks here first.
+  function leave(to) {
+    if (!unsavedRef.current || allowLeaveRef.current) {
+      navigate(to);
+      return;
+    }
+    if (pendingRef.current) return;
+    setPending(blockedRef.current ? { kind: 'blocked', to } : { kind: 'push', to });
+  }
+
   return {
     pending: pending !== null,
     canDiscard: pending !== null && pending.kind !== 'blocked' && !blocked,
     stay,
     discard,
+    leave,
   };
 }

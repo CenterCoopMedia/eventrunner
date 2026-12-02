@@ -1,5 +1,3 @@
-import { plannerMessage } from '../plannerErrors.js';
-import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // Speakers list (issue #20): every canonical `speakers/{speakerId}` record
 // with its pipeline status, plus the entry points to create and edit — and
 // the invite actions the pipeline needs (issue #21).
@@ -21,6 +19,10 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 //               offering a button the server will reject is worse than
 //               offering none.
 //
+// The list is the shared RecordList, and a speaker opens in a side panel
+// over it (the editor is a child route rendered through the Outlet), so the
+// list keeps its search, filter and place while a record is open.
+//
 // Approve lives HERE rather than in the editor because the editor shows a
 // mid-pipeline status read-only — the pipeline states belong to the
 // invitation flow, not to a form that saves every field at once. Without
@@ -35,80 +37,61 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // invitation that was recorded and never delivered is the one case an
 // organizer must be able to see, because the speaker is waiting for mail
 // that will never arrive.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { plannerMessage } from '../plannerErrors.js';
+import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
+import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminApi } from '../adminApi.js';
 import {
   DestructiveConfirm,
   Notice,
-  Panel,
   linkButtonClass,
   primaryButtonClass,
-  rowClass,
-  rowMetaClass,
-  rowTitleLinkClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { ActionFeedback, EditRecordLink, useActionResultFocus } from '../components/ActionFeedback.jsx';
-import AdminPageHeader, {
-  AdminEmptyState,
-  AdminLoadingState,
-  RecordState,
-  StatusBadge,
-  proofRowClass,
-} from '../components/adminChrome.jsx';
-import { pendingFieldsOf, speakerRecordState } from '../speakerRecord.js';
+import { ActionFeedback, useActionResultFocus } from '../components/ActionFeedback.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import RecordList from '../components/RecordList.jsx';
+import AdminSpeakerEditor from './AdminSpeakerEditor.jsx';
+import { pendingFieldsOf, speakerStatusWord } from '../speakerRecord.js';
 
-/**
- * Where a speaker is in the INVITATION pipeline. This is a different axis
- * from the record's publish state below, and it keeps its own words because
- * collapsing "invite sent" into "Draft" would throw away the one fact an
- * organizer is watching for.
- */
-const PIPELINE_LABELS = {
-  draft: 'Not invited',
-  invited: 'Invite sent',
-  accepted: 'Accepted',
-  approved: 'Approved',
-  removed: 'Removed',
-};
-
-
-
-/**
- * The tone under each pipeline word. The word itself is always rendered and
- * is the first signal; the tint is the second one, never the only one
- * (§8.1). An invitation still waiting on its speaker sits on the proof
- * ground, the same tint an unpublished record carries elsewhere in the room.
- */
-const PIPELINE_TONES = {
-  draft: 'neutral',
-  invited: 'draft',
-  accepted: 'ok',
-  approved: 'ok',
-  removed: 'dead',
-};
-
-/** The pipeline word, set in a badge whose tone agrees with it. */
-function PipelineStatus({ status }) {
-  return (
-    <StatusBadge tone={PIPELINE_TONES[status] ?? 'neutral'}>
-      {PIPELINE_LABELS[status] ?? 'Unknown'}
-    </StatusBadge>
-  );
+/** What the public profile still lacks, in the organizer's words. */
+function stillNeeded(speaker) {
+  const needs = [];
+  if (!speaker.headshotPath) needs.push('headshot');
+  if (!String(speaker.bio ?? '').trim()) needs.push('bio');
+  return needs;
 }
 
-export default function AdminSpeakersList() {
-  const { speakers, loading, error } = useAdminSpeakers();
+const nameOf = (speaker) => speaker.displayName || 'Unnamed speaker';
+
+export default function AdminSpeakersList({ creating = false }) {
+  const { speakers, loading, error, findSpeaker } = useAdminSpeakers();
+  const { rows: sessionRows } = useAdminSessions();
+  const { speakerId: openId = null } = useParams();
+  const navigate = useNavigate();
   const call = useAdminApi();
 
   const [invites, setInvites] = useState(null); // speakerId → newest invite row
   const [busy, setBusy] = useState(null); // `${speakerId}:${action}`
-  const [results, setResults] = useState({});
+  const [result, setResult] = useState(null); // { tone, message }
   const requestPending = useRef(false);
   const actionFocus = useActionResultFocus(busy !== null);
-  const setResult = (id, result) => setResults((current) => ({ ...current, [id]: result }));
+
+  // Each speaker's sessions, current revision first, for the Sessions
+  // column and the editor's "Where this shows".
+  const sessionsBySpeaker = useMemo(() => {
+    const map = new Map();
+    for (const row of sessionRows) {
+      for (const id of row.current?.speakerIds ?? []) {
+        if (!map.has(id)) map.set(id, []);
+        map.get(id).push({ id: row.id, title: row.current?.title || 'Untitled session', live: Boolean(row.live) });
+      }
+    }
+    return map;
+  }, [sessionRows]);
 
   const refreshInvites = useCallback(async () => {
     try {
@@ -140,22 +123,19 @@ export default function AdminSpeakersList() {
   async function run(action, endpoint, speaker, body = {}) {
     if (requestPending.current) return;
     requestPending.current = true;
-    actionFocus.remember(speaker.id);
+    actionFocus.remember('list');
     setBusy(`${speaker.id}:${action}`);
-    setResult(speaker.id, null);
-    const name = speaker.displayName || 'Unnamed speaker';
+    setResult(null);
+    const name = nameOf(speaker);
     try {
       await call(endpoint, { speakerId: speaker.id, ...body });
-      setResult(speaker.id, {
-        tone: 'ok',
-        message: (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name),
-      });
+      setResult({ tone: 'ok', message: (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name) });
       await refreshInvites();
     } catch (err) {
       // Verbatim: the server's message is the actionable part — which
       // transition it refused, or that the invitation was recorded but not
       // delivered.
-      setResult(speaker.id, { tone: 'error', message: plannerMessage(err?.message ?? 'The speaker action could not be confirmed. Check the speaker status before trying again.') });
+      setResult({ tone: 'error', message: `${name}: ${plannerMessage(err?.message ?? 'The speaker action could not be confirmed. Check the speaker status before trying again.')}` });
       await refreshInvites();
     } finally {
       requestPending.current = false;
@@ -177,182 +157,164 @@ export default function AdminSpeakersList() {
     return null;
   }
 
+  function actionButton(speaker, action, label, busyLabel, onClick, className = secondaryButtonClass) {
+    const key = `${speaker.id}:${action}`;
+    return (
+      <button type="button" onClick={onClick} disabled={busy !== null && busy !== key}
+        aria-disabled={busy !== null || undefined} aria-busy={busy === key || undefined}
+        aria-label={`${label} ${nameOf(speaker)}`} className={className}>
+        {busy === key ? busyLabel : label}
+      </button>
+    );
+  }
+
+  function rowActions(speaker) {
+    const pending = pendingFieldsOf(speaker).length > 0;
+    return (
+      <>
+        {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', () => run('invite', 'sendSpeakerInvite', speaker)) : null}
+        {speaker.status === 'invited' ? (
+          <>
+            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', () => run('resend', 'resendSpeakerInvite', speaker))}
+            {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', () => run('cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
+          </>
+        ) : null}
+        {speaker.status === 'accepted'
+          ? actionButton(speaker, 'approve', 'Approve', 'Approving…',
+            () => run('approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status }), primaryButtonClass)
+          : null}
+        {pending ? (
+          <>
+            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', () => run('apply', 'applySpeakerPendingEdits', speaker), primaryButtonClass)}
+            <DestructiveConfirm
+              trigger="Discard changes"
+              title={`Discard changes from ${nameOf(speaker)}`}
+              confirmLabel="Discard pending changes"
+              consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
+              busy={busy === `${speaker.id}:discard`}
+              busyLabel="Discarding…"
+              disabled={busy !== null}
+              onConfirm={() => run('discard', 'discardSpeakerPendingEdits', speaker)}
+            />
+          </>
+        ) : null}
+        {speaker.status === 'accepted' || speaker.status === 'approved' ? (
+          <Link to={`reminders/send?speaker=${encodeURIComponent(speaker.id)}`} aria-label={`Remind ${nameOf(speaker)}`} className={linkButtonClass}>
+            Remind
+          </Link>
+        ) : null}
+      </>
+    );
+  }
+
+  const statusCell = (speaker) => {
+    const status = speakerStatusWord(speaker);
+    const note = inviteNote(speaker);
+    const pending = pendingFieldsOf(speaker).length;
+    return (
+      <span className="flex flex-col items-start gap-3xs">
+        {status ? <StatusBadge tone={status.tone}>{status.word}</StatusBadge> : null}
+        {note ? <span className="text-admin-sm text-admin-ink-secondary">{note}</span> : null}
+        {pending ? <span className="text-admin-sm text-admin-ink-secondary">{pending} profile {pending === 1 ? 'change' : 'changes'} from the speaker</span> : null}
+      </span>
+    );
+  };
+  const needsCell = (speaker) => {
+    const needs = stillNeeded(speaker);
+    return needs.length
+      ? <span className="font-semibold text-admin-state-caution">No {needs.join(', no ')}</span>
+      : <span className="sr-only">Nothing</span>;
+  };
+  const sessionsCell = (speaker) => {
+    const sessions = sessionsBySpeaker.get(speaker.id) ?? [];
+    if (!sessions.length) return <span className="text-admin-ink-secondary">Not in a session yet</span>;
+    return <>{sessions[0].title}{sessions.length > 1 ? <span className="text-admin-ink-secondary"> and {sessions.length - 1} more</span> : null}</>;
+  };
+  const role = (speaker) => [speaker.jobTitle, speaker.organization].filter(Boolean).join(', ');
+
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Manage speaker profiles, invitations and approval status."
+      <AdminPageHeader
         title="Speakers"
-        identifiers={`${speakers.length} record${speakers.length === 1 ? '' : 's'}`}
+        identifiers={`${speakers.length} ${speakers.length === 1 ? 'speaker' : 'speakers'}`}
         description="Edit a speaker here and every session shows the change."
         actions={
           <>
-            <Link to="reminders/send" className={secondaryButtonClass}>
-              Send reminders
-            </Link>
-            <Link to="mail/wording" className={secondaryButtonClass}>
-              Edit email wording
-            </Link>
-            <Link to="new" className={primaryButtonClass}>
-              Create a speaker
-            </Link>
+            <Link to="reminders/send" className={secondaryButtonClass}>Send reminders</Link>
+            <Link to="new" className={primaryButtonClass}>Add speaker</Link>
           </>
         }
+        more={[{ label: 'Edit email wording', to: 'mail/wording' }]}
       />
       <PlannerFeatureControls choices={[{ key: 'speakers', label: 'Speaker directory' }]} />
 
-      {error ? (
-        <Notice
-          tone="caution"
-          message="The list did not refresh. Trying again…"
-        />
-      ) : null}
+      {error ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
+      <div ref={actionFocus.resultRef('list')} tabIndex={-1} className="admin-row-result">
+        <ActionFeedback message={result?.message} tone={result?.tone} />
+      </div>
 
       {loading ? (
-        <AdminLoadingState recover label="Loading speakers…" />
-      ) : speakers.length === 0 ? (
-        <AdminEmptyState
-          title="No speakers yet"
-          description="Add a speaker to start building your program."
-          action={
-            <Link to="new" className={primaryButtonClass}>
-              Create a speaker
-            </Link>
-          }
-        />
+        <AdminLoadingState recover label="Loading speakers…" rows={4} />
       ) : (
-        <Panel flush>
-          <ul>
-            {speakers.map((speaker) => {
-              const note = inviteNote(speaker);
-              const recordState = speakerRecordState(speaker);
-              return (
-                <li
-                  key={speaker.id}
-                  className={`border-admin-rule-hairline border-b-admin-hairline last:border-b-0 ${proofRowClass(
-                    recordState.id,
-                  )}`}
-                >
-                  <div className={rowClass}>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-                        <Link to={speaker.id} className={rowTitleLinkClass}>
-                          {speaker.displayName || 'Unnamed speaker'}
-                        </Link>
-                        <RecordState state={recordState} />
-                        <PipelineStatus status={speaker.status} />
-                        {speaker.uid ? (
-                          <StatusBadge tone="neutral">Account linked</StatusBadge>
-                        ) : null}
-                        {pendingFieldsOf(speaker).length > 0 ? (
-                          <StatusBadge tone="caution">Changes pending review</StatusBadge>
-                        ) : null}
-                      </div>
-                      <p className={`mt-3xs break-words ${rowMetaClass}`}>
-                        {[speaker.jobTitle, speaker.organization].filter(Boolean).join(', ') || '—'}
-                        {note ? ` · ${note}` : ''}
-                      </p>
-                      {pendingFieldsOf(speaker).length > 0 ? (
-                        <p className="mt-3xs text-admin-sm text-admin-ink-secondary">
-                          Speaker-submitted changes awaiting review:{' '}
-                          {pendingFieldsOf(speaker).length} profile {pendingFieldsOf(speaker).length === 1 ? 'change' : 'changes'}.
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-xs">
-                      {speaker.status === 'draft' ? (
-                        <button
-                          type="button"
-                          onClick={() => run('invite', 'sendSpeakerInvite', speaker)}
-                          disabled={busy !== null && busy !== `${speaker.id}:invite`}
-                          aria-disabled={busy !== null || undefined}
-                          aria-busy={busy === `${speaker.id}:invite` || undefined}
-                          className={secondaryButtonClass}
-                        >
-                          {busy === `${speaker.id}:invite` ? 'Inviting…' : 'Invite'}
-                        </button>
-                      ) : null}
-                      {speaker.status === 'invited' ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => run('resend', 'resendSpeakerInvite', speaker)}
-                            disabled={busy !== null && busy !== `${speaker.id}:resend`}
-                            aria-disabled={busy !== null || undefined}
-                            aria-busy={busy === `${speaker.id}:resend` || undefined}
-                            className={secondaryButtonClass}
-                          >
-                            {busy === `${speaker.id}:resend` ? 'Resending…' : 'Resend invite'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => run('cancel', 'cancelSpeakerInvite', speaker)}
-                            disabled={busy !== null && busy !== `${speaker.id}:cancel`}
-                            aria-disabled={busy !== null || undefined}
-                            aria-busy={busy === `${speaker.id}:cancel` || undefined}
-                            className={linkButtonClass}
-                          >
-                            {busy === `${speaker.id}:cancel` ? 'Cancelling…' : 'Cancel invite'}
-                          </button>
-                        </>
-                      ) : null}
-                      {speaker.status === 'accepted' ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            run('approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status })
-                          }
-                          disabled={busy !== null && busy !== `${speaker.id}:approve`}
-                          aria-disabled={busy !== null || undefined}
-                          aria-busy={busy === `${speaker.id}:approve` || undefined}
-                          className={primaryButtonClass}
-                        >
-                          {busy === `${speaker.id}:approve` ? 'Approving…' : 'Approve'}
-                        </button>
-                      ) : null}
-                      {pendingFieldsOf(speaker).length > 0 ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => run('apply', 'applySpeakerPendingEdits', speaker)}
-                            disabled={busy !== null && busy !== `${speaker.id}:apply`}
-                            aria-disabled={busy !== null || undefined}
-                            aria-busy={busy === `${speaker.id}:apply` || undefined}
-                            className={primaryButtonClass}
-                          >
-                            {busy === `${speaker.id}:apply` ? 'Applying…' : 'Apply changes'}
-                          </button>
-                          <DestructiveConfirm
-                            trigger="Discard changes"
-                            title={`Discard changes from ${speaker.displayName || 'Unnamed speaker'}`}
-                            confirmLabel="Discard pending changes"
-                            consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
-                            busy={busy === `${speaker.id}:discard`}
-                            busyLabel="Discarding…"
-                            disabled={busy !== null}
-                            onConfirm={() => run('discard', 'discardSpeakerPendingEdits', speaker)}
-                          />
-                        </>
-                      ) : null}
-                      {speaker.status === 'accepted' || speaker.status === 'approved' ? (
-                        <Link
-                          to={`reminders/send?speaker=${encodeURIComponent(speaker.id)}`}
-                          aria-label={`Remind ${speaker.displayName || 'Unnamed speaker'}`}
-                          className={linkButtonClass}
-                        >
-                          Remind
-                        </Link>
-                      ) : null}
-                      <EditRecordLink to={speaker.id} label={`Edit ${speaker.displayName || 'Unnamed speaker'}`} />
-                    </div>
-                  </div>
-                  <div ref={actionFocus.resultRef(speaker.id)} tabIndex={-1} className="admin-row-result">
-                    <ActionFeedback message={results[speaker.id]?.message} tone={results[speaker.id]?.tone} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
+        <RecordList
+          noun={{ one: 'speaker', other: 'speakers' }}
+          items={speakers}
+          getKey={(speaker) => speaker.id}
+          itemName={nameOf}
+          columns={[
+            {
+              id: 'name', header: 'Name', sort: (a, b) => nameOf(a).localeCompare(nameOf(b)),
+              cell: (speaker) => (
+                <span className="flex min-w-0 flex-col">
+                  <b className="text-admin-base">{nameOf(speaker)}</b>
+                  {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
+                </span>
+              ),
+            },
+            { id: 'sessions', header: 'Sessions', cell: sessionsCell },
+            { id: 'needs', header: 'Still needed', cell: needsCell },
+            { id: 'status', header: 'Status', cell: statusCell },
+          ]}
+          search={{ placeholder: 'Search by name, organization or session', text: (speaker) => [
+            nameOf(speaker), speaker.jobTitle, speaker.organization, ...(sessionsBySpeaker.get(speaker.id) ?? []).map((session) => session.title),
+          ].filter(Boolean).join(' ') }}
+          filters={[
+            { id: 'needs', label: 'Needs something', match: (speaker) => stillNeeded(speaker).length > 0 },
+            { id: 'unconfirmed', label: 'Not confirmed', match: (speaker) => speaker.status === 'invited' || speaker.status === 'accepted' },
+            { id: 'offsite', label: 'Not on the site', match: (speaker) => speaker.status !== 'approved' },
+          ]}
+          describe={({ shown, total, filter }) => {
+            const of = shown === total ? `${total} ${total === 1 ? 'speaker' : 'speakers'}` : `${shown} of ${total} speakers`;
+            return filter === 'needs' ? `${of} still need something` : of;
+          }}
+          onOpen={(speaker) => navigate(encodeURIComponent(speaker.id))}
+          openKey={openId}
+          rowActions={rowActions}
+          card={(speaker) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              <b>{nameOf(speaker)}</b>
+              {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
+              {needsCell(speaker)}
+              {statusCell(speaker)}
+            </span>
+          )}
+          empty={(
+            <AdminEmptyState
+              title="No speakers yet"
+              description="Add a speaker to start building your program."
+              action={<Link to="new" className={primaryButtonClass}>Add speaker</Link>}
+            />
+          )}
+        />
       )}
+      {/* Keyed by the record and by whether it has loaded, so the form starts
+          from the stored record, and moving straight to another speaker starts
+          a fresh form. */}
+      {creating || openId ? (
+        <AdminSpeakerEditor key={creating ? 'new' : `${openId}:${loading ? 'loading' : 'ready'}`} mode={creating ? 'create' : 'edit'}
+          speakerId={openId} loading={loading} speaker={openId ? findSpeaker(openId) : null}
+          sessions={openId ? sessionsBySpeaker.get(openId) ?? [] : []} />
+      ) : null}
     </div>
   );
 }
