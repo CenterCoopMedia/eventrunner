@@ -48,14 +48,30 @@ function refuseStatus(status) {
   throw new ConsoleError(409, 'locked', 'This request already moved past the agreement.');
 }
 
-function typed(value, field, message) {
-  const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
-  if (text.length < NAME_MIN || text.length > NAME_MAX) {
-    const err = new ConsoleError(400, `${field}-required`, message);
-    err.field = field;
+/** The signer's typed fields, in the order the form shows them. */
+const SIGNER_FIELDS = Object.freeze([
+  ['legalName', "Type your organization's legal name to accept the agreement."],
+  ['title', 'Type your job title to accept the agreement.'],
+  ['name', 'Type your full name to accept the agreement.'],
+]);
+
+/** Every missing signer field at once, so one press shows them all. */
+function signer(body) {
+  const typed = {};
+  const fields = {};
+  for (const [field, message] of SIGNER_FIELDS) {
+    const text = typeof body[field] === 'string' ? body[field].trim().replace(/\s+/g, ' ') : '';
+    if (text.length < NAME_MIN || text.length > NAME_MAX) fields[field] = message;
+    else typed[field] = text;
+  }
+  const [first] = Object.keys(fields);
+  if (first) {
+    const err = new ConsoleError(400, `${first}-required`, fields[first]);
+    err.fields = fields;
+    err.field = first;
     throw err;
   }
-  return text;
+  return typed;
 }
 
 /** Email the signer a copy. A failed email is logged and does not undo the acceptance. */
@@ -108,9 +124,7 @@ async function acceptAgreement(deps, { body, user }) {
   const first = await readApplication((r) => r.get(), db, orgId, appId);
   refuseStatus(first.data.status);
   if (body.accept !== true) throw new ConsoleError(400, 'accept-required', 'Select Accept the agreement to continue.');
-  const name = typed(body.name, 'name', 'Type your full name to accept the agreement.');
-  const legalName = typed(body.legalName, 'legalName', "Type your organization's legal name to accept the agreement.");
-  const title = typed(body.title, 'title', 'Type your job title to accept the agreement.');
+  const { name, legalName, title } = signer(body);
   if (!(await readSignupTerms((r) => r.get(), db)).open) throw signupsClosed();
   refuseIncomplete(checkAnswers(first.data.answers, first.data.connections, { testMode }));
 

@@ -52,7 +52,7 @@ describe('Console action feedback and recovery', () => {
 
   it('focuses a server-invalid signer field after enabling the form again', async () => {
     serveApi({ getAgreement: { agreement: AGREEMENT }, acceptAgreement: () => {
-      throw new ApiError(400, 'legalName-required', 'Enter the legal name.', {}, 'legalName');
+      throw new ApiError(400, 'legalName-required', 'Enter the legal name.', { legalName: 'Enter the legal name.' }, 'legalName');
     } });
     renderSetup('agreement');
     fireEvent.click(await screen.findByRole('button', { name: 'Accept agreement' }));

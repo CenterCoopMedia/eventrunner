@@ -60,8 +60,10 @@ export default function AgreementStep({ app, orgId, appId, onAccepted, onRefresh
       });
       await onAccepted(result);
     } catch (err) {
-      if (err.field in signer) {
-        setFieldErrors({ [err.field]: err.message });
+      // The server names every missing signer field at once.
+      const missing = Object.fromEntries(Object.entries(err.fields || {}).filter(([field]) => field in signer));
+      if (Object.keys(missing).length > 0) {
+        setFieldErrors(missing);
         return;
       }
       setError(err.message);

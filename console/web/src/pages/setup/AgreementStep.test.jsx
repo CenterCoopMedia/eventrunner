@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api.js';
 import { application, callsTo, serveApi } from '../../test/application.js';
@@ -59,7 +59,7 @@ describe('Agreement step', () => {
   it('shows a refused name at the field', async () => {
     serveApi({
       getAgreement: { agreement: AGREEMENT, accepted: null },
-      acceptAgreement: () => { throw new ApiError(400, 'name-required', 'Type your full name to accept the agreement.', {}, 'name'); },
+      acceptAgreement: () => { throw new ApiError(400, 'name-required', 'Type your full name to accept the agreement.', { name: 'Type your full name to accept the agreement.' }, 'name'); },
     });
     renderSetup('agreement');
     await screen.findByLabelText('Your full name');
@@ -71,7 +71,7 @@ describe('Agreement step', () => {
   it('shows a refused legal name at its own field', async () => {
     serveApi({
       getAgreement: { agreement: AGREEMENT, accepted: null },
-      acceptAgreement: () => { throw new ApiError(400, 'legalName-required', "Type your organization's legal name to accept the agreement.", {}, 'legalName'); },
+      acceptAgreement: () => { throw new ApiError(400, 'legalName-required', "Type your organization's legal name to accept the agreement.", { legalName: "Type your organization's legal name to accept the agreement." }, 'legalName'); },
     });
     renderSetup('agreement');
     await screen.findByLabelText("Your organization's legal name");
@@ -79,6 +79,27 @@ describe('Agreement step', () => {
     expect(await screen.findByText("Type your organization's legal name to accept the agreement.")).toBeInTheDocument();
     expect(screen.getByLabelText("Your organization's legal name")).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Your full name')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows every missing field after one press, and focuses the first', async () => {
+    const fields = {
+      legalName: "Type your organization's legal name to accept the agreement.",
+      title: 'Type your job title to accept the agreement.',
+      name: 'Type your full name to accept the agreement.',
+    };
+    serveApi({
+      getAgreement: { agreement: AGREEMENT, accepted: null },
+      acceptAgreement: () => { throw new ApiError(400, 'legalName-required', fields.legalName, fields, 'legalName'); },
+    });
+    renderSetup('agreement');
+    await screen.findByLabelText('Your full name');
+    fireEvent.click(screen.getByRole('button', { name: 'Accept agreement' }));
+    const legalName = screen.getByLabelText("Your organization's legal name");
+    await waitFor(() => expect(legalName).toHaveFocus());
+    expect(legalName).toHaveAccessibleDescription(expect.stringContaining(fields.legalName));
+    expect(screen.getByLabelText('Your job title')).toHaveAccessibleDescription(fields.title);
+    expect(screen.getByLabelText('Your full name')).toHaveAccessibleDescription(expect.stringContaining(fields.name));
+    expect(callsTo('acceptAgreement')).toHaveLength(1);
   });
 
   it('shows the new text when the agreement changed, and keeps the typed name', async () => {
