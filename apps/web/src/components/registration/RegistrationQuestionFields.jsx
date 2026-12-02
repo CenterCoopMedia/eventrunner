@@ -46,7 +46,8 @@ function ChoiceGroup({ question, options, multiple, value, onChange, error, note
   );
 }
 
-const REWORDED_NOTE = 'The organizers changed this question after you answered it. Choose your answer to agree to the new wording, or leave it blank to keep your earlier answer.';
+// Also shown when the wording of the earlier answer was not recorded (#1519), so it never claims a change.
+const REWORDED_NOTE = 'Your earlier answer is not on record under this wording. Choose your answer to agree to this wording, or leave it blank to keep your earlier answer.';
 const CLEAR_LABEL = 'Clear my choice and keep my earlier answer';
 
 const plain = (choices) => choices.map((choice) => ({ value: choice, label: choice }));

@@ -337,7 +337,7 @@ describe('CompleteRegistration', () => {
       questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May the organizers photograph you and use the photos?', help: '', kind: 'yes_no', choices: [] }],
     };
     renderAt();
-    expect(await screen.findByText(/The organizers changed this question after you answered it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your earlier answer is not on record under this wording/)).toBeInTheDocument();
     expect(screen.getByLabelText('Yes')).not.toBeChecked();
     expect(screen.getByLabelText('No')).not.toBeChecked();
     if (choose) fireEvent.click(screen.getByLabelText('Yes'));
@@ -361,7 +361,7 @@ describe('CompleteRegistration', () => {
     await waitFor(() => expect(screen.getByLabelText('Yes')).toBeChecked());
     fireEvent.click(screen.getByRole('button', { name: 'Clear my choice and keep my earlier answer' }));
     expect(screen.getByLabelText('Yes')).not.toBeChecked();
-    expect(screen.getByText(/The organizers changed this question after you answered it/)).toBeInTheDocument();
+    expect(screen.getByText(/Your earlier answer is not on record under this wording/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
     expect(saveMock.mock.calls[0][0]).toMatchObject({ answers: { photoConsent: true }, reanswered: [] });
@@ -382,7 +382,7 @@ describe('CompleteRegistration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     expect(await screen.findByText(/The questions changed while you were answering/)).toBeInTheDocument();
     act(() => formListener({ ...FORM, standard: { ...FORM.standard, photoConsent: { enabled: true, required: false, label: 'May we film you?' } }, revision: 3 }));
-    expect(await screen.findByText(/The organizers changed this question after you answered it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your earlier answer is not on record under this wording/)).toBeInTheDocument();
     expect(screen.getByLabelText('Yes')).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
@@ -473,5 +473,7 @@ describe('CompleteRegistration', () => {
     expect(await screen.findByText(/Registration has closed/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: /Next/ })).not.toBeInTheDocument());
     expect(screen.getByText('Acme')).toBeInTheDocument();
+    // Saved with no snapshot, so the words this answer was given under are unknown (issue 1519).
+    expect(screen.getByText('The wording you answered was not recorded.')).toBeInTheDocument();
   });
 });

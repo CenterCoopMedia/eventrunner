@@ -69,14 +69,15 @@ function AnswerList({ form, record }) {
     <dl className="space-y-xs">
       {activeQuestions(form).map((question) => {
         const asked = answered.find((entry) => entry.id === question.id);
-        const wording = askedWording(question, asked);
+        const wording = askedWording(question, asked, Object.prototype.hasOwnProperty.call(record?.answers ?? {}, question.id));
         return (
           <div key={question.id}>
             {/* The wording the attendee answered, if staff have reworded it since. */}
             <dt className="font-data text-caption font-semibold text-text-secondary">
-              {wording.label}
+              {wording.labelRecorded ? wording.label : question.label}
               {wording.help ? <span className="block font-normal"><QuestionHelp text={wording.help} /></span> : null}
-              {wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
+              {!wording.labelRecorded ? <span className="block font-normal">The wording you answered was not recorded.</span>
+                : wording.helpRecorded ? null : <span className="block font-normal">The help text shown then was not recorded.</span>}
             </dt>
             <dd className="text-body text-text-primary">{answerText(question, record?.answers?.[question.id], asked) || 'Not answered'}</dd>
           </div>

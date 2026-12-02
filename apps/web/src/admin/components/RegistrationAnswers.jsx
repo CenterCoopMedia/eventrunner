@@ -20,7 +20,7 @@ export function RegistrationSummary({ form, records }) {
   // Name the terms whenever any consent was given under words other than the current ones.
   const photo = activeQuestions(form).find((question) => question.id === 'photoConsent');
   const photoTermsDiffer = Boolean(summary.photoConsent?.byWording.some((group) => (
-    !group.helpRecorded || group.label !== photo?.label || group.help !== (photo?.help || '')
+    !group.labelRecorded || !group.helpRecorded || group.label !== photo?.label || group.help !== (photo?.help || '')
   )));
   return (
     <Panel help="Review totals for attendees’ diet, access and photo consent answers. Diet and access details are private to staff."
@@ -57,8 +57,8 @@ export function RegistrationSummary({ form, records }) {
                 {photoTermsDiffer ? (
                   <ul aria-label="Photo consent by wording">
                     {summary.photoConsent.byWording.map((group) => (
-                      <li key={JSON.stringify([group.label, group.help, group.helpRecorded])}>
-                        Asked as “{group.label}”{group.help ? `, help “${group.help}”` : ''}{group.helpRecorded ? '' : ', help not recorded'}: yes {group.yes}, no {group.no}.
+                      <li key={JSON.stringify([group.label, group.help, group.labelRecorded, group.helpRecorded])}>
+                        {group.labelRecorded ? `Asked as “${group.label}”` : 'Asked as: not recorded'}{group.help ? `, help “${group.help}”` : ''}{group.labelRecorded && !group.helpRecorded ? ', help not recorded' : ''}: yes {group.yes}, no {group.no}.
                       </li>
                     ))}
                   </ul>
@@ -91,13 +91,14 @@ export function AttendeeAnswers({ form, records }) {
             {questions.map((question) => {
               // The question as this attendee answered it, when the record has it.
               const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry.id === question.id) : null;
-              const wording = askedWording(question, answered);
+              const wording = askedWording(question, answered, Object.prototype.hasOwnProperty.call(record.answers ?? {}, question.id));
               return (
                 <div key={question.id} className="contents">
                   <dt className="text-admin-sm font-semibold text-admin-ink">
                     <span>{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</span>
                     {/* The words the attendee answered, when they differ from the staff name. */}
-                    {wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
+                    {!wording.labelRecorded ? <span className="block font-normal text-admin-ink-secondary">Asked as: not recorded</span>
+                      : wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
                     {/* Saved help renders links the same as new help: no screen showed saved help before #1505, and the words are unchanged (review finding rejected). */}
                     {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “<QuestionHelp text={wording.help} />”</span> : null}
                     {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}

@@ -337,13 +337,16 @@ describe('AdminAttendees record and delete', () => {
       formCallback({ revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] });
       collectionCallbacks.ticket_answers([
         { id: 't-ada', uid: row().id, answers: { photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' }] },
-        { id: 't-bo', uid: 'uid-bo', answers: { photoConsent: false } },
+        { id: 't-bo', uid: 'uid-bo', answers: { photoConsent: false }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we film you?', help: 'For the livestream.' }] },
+        // Saved before snapshots: the words were not recorded (#1519).
+        { id: 't-cy', uid: 'uid-cy', answers: { photoConsent: true } },
       ]);
     });
     const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
     const groups = within(summary.getByRole('list', { name: 'Photo consent by wording' }));
     expect(groups.getByText('Asked as “May we photograph you?”, help “For our website.”: yes 1, no 0.')).toBeInTheDocument();
     expect(groups.getByText('Asked as “May we film you?”, help “For the livestream.”: yes 0, no 1.')).toBeInTheDocument();
+    expect(groups.getByText('Asked as: not recorded: yes 1, no 0.')).toBeInTheDocument();
     expect(summary.queryByText(/^Yes: /)).toBeNull();
   });
 
@@ -367,8 +370,8 @@ describe('AdminAttendees record and delete', () => {
     act(() => {
       formCallback({ revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } }, custom: [] });
       collectionCallbacks.ticket_answers([
-        { id: 't-ada', uid: row().id, answers: { dietary: { choices: ['Vegan'], other: null }, accessNeeds: 'Step-free stage.', photoConsent: true } },
-        { id: 't-bo', uid: 'uid-bo', answers: { dietary: { choices: ['Vegan', 'Other'], other: 'Low sodium' }, photoConsent: false } },
+        { id: 't-ada', uid: row().id, answers: { dietary: { choices: ['Vegan'], other: null }, accessNeeds: 'Step-free stage.', photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent' }] },
+        { id: 't-bo', uid: 'uid-bo', answers: { dietary: { choices: ['Vegan', 'Other'], other: 'Low sodium' }, photoConsent: false }, questions: [{ id: 'photoConsent', name: 'Photo consent' }] },
         // Refunded: kept on record, left out of the counts.
         { id: 't-cy', uid: 'uid-cy', ticketStatus: 'refunded', answers: { dietary: { choices: ['Vegan'], other: null }, photoConsent: true } },
       ]);
@@ -383,6 +386,8 @@ describe('AdminAttendees record and delete', () => {
     const answers = within(screen.getByRole('region', { name: 'Registration answers' }));
     expect(answers.getByText('Step-free stage.')).toBeInTheDocument();
     expect(answers.getByText('Access needs (private)')).toBeInTheDocument();
+    // Ada's diet and access answers have no snapshot, so their wording was not recorded (#1519).
+    expect(answers.getAllByText('Asked as: not recorded')).toHaveLength(2);
   });
 
   it('shows past attendance as a meta line on the row face', () => {

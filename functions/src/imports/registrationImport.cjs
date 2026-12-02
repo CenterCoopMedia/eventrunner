@@ -138,9 +138,11 @@ function labelOf(values) {
  * record. `kept` holds the saved question for each answer this import did
  * not change, so an answer stays readable after its question changes.
  */
-function answerRecord({ ticketId, uid, answers, form, status, at, kept = new Map() }) {
+function answerRecord({ ticketId, uid, answers, form, status, at, kept = null }) {
   const current = new Map(answeredQuestions(form, answers).map((question) => [question.id, question]));
-  const questions = Object.keys(answers).map((id) => kept.get(id) ?? current.get(id)).filter(Boolean);
+  // An unchanged answer keeps its stored question; one stored without a
+  // question keeps none, so its wording stays not recorded (#1519).
+  const questions = Object.keys(answers).map((id) => (kept?.has(id) ? kept.get(id) : current.get(id))).filter(Boolean);
   return {
     ticketId, ...(uid ? { uid } : {}), answers, formRevision: form.revision,
     questions, ticketStatus: status, updatedAt: at, updatedBy: 'import',
@@ -244,8 +246,9 @@ async function planRow({ db, tx, input, key, context, now }) {
       } else if (Object.keys(answerPatch).length) {
         const answers = answersFrom({ ...Object.fromEntries(Object.entries(storedAnswers).map(([k, v]) => [`${ANSWER_PREFIX}${k}`, v])), ...answerPatch });
         const changed = new Set(Object.keys(answerPatch).map((field) => field.slice(ANSWER_PREFIX.length)));
-        const stored = Array.isArray(answersSnap.data()?.questions) ? answersSnap.data().questions : [];
-        const kept = new Map(stored.filter((question) => question?.id && !changed.has(question.id)).map((question) => [question.id, question]));
+        const stored = new Map((Array.isArray(answersSnap.data()?.questions) ? answersSnap.data().questions : [])
+          .filter((question) => question?.id).map((question) => [question.id, question]));
+        const kept = new Map(Object.keys(storedAnswers).filter((key) => !changed.has(key)).map((key) => [key, stored.get(key)]));
         writeTx.set(answersRef, answerRecord({ ticketId: id, uid: claimedBy, answers, form: context.form, status: ticket.status, at, kept }));
       }
     },

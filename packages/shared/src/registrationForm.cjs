@@ -519,14 +519,22 @@ function answeredQuestions(form, answers) {
  * standard words, and a custom question's name was its label, while its
  * help text was not recorded (`helpRecorded: false`).
  *
- * @returns {{ label: string, help: string, helpRecorded: boolean }}
+ * An answer with no snapshot at all (`answered` and no `asked`) was saved
+ * before snapshots existed, so neither its label nor its help is known
+ * (`labelRecorded: false`). With no answer, the current words apply.
+ *
+ * @returns {{ label: string, help: string, labelRecorded: boolean, helpRecorded: boolean }}
  */
-function askedWording(question, asked) {
-  if (!asked) return { label: question.label, help: question.help || '', helpRecorded: true };
+function askedWording(question, asked, answered = false) {
+  if (!asked) {
+    return answered
+      ? { label: '', help: '', labelRecorded: false, helpRecorded: false }
+      : { label: question.label, help: question.help || '', labelRecorded: true, helpRecorded: true };
+  }
   const standard = STANDARD_QUESTIONS.find((entry) => entry.id === question.id);
   const label = asked.label || (standard ? standard.label : asked.name);
-  if (typeof asked.help === 'string') return { label, help: asked.help, helpRecorded: true };
-  return standard ? { label, help: standard.help || '', helpRecorded: true } : { label, help: '', helpRecorded: false };
+  if (typeof asked.help === 'string') return { label, help: asked.help, labelRecorded: true, helpRecorded: true };
+  return { label, help: standard ? standard.help || '' : '', labelRecorded: true, helpRecorded: Boolean(standard) };
 }
 
 /** An answer in a form that compares by meaning: selections compare as sets. */
@@ -540,19 +548,23 @@ function canonicalAnswer(value) {
  * The snapshots to store with a save: `current` (from answeredQuestions),
  * except that an answer the attendee did not change keeps the question it
  * was given under in `previous` (the stored record), even if staff have
- * reworded or reordered that question since. An id in `reanswered` was
- * answered again on its current wording (#1520), so it takes `current`.
+ * reworded or reordered that question since. An unchanged answer saved
+ * before snapshots existed keeps having none, so its wording stays not
+ * recorded (#1519). An id in `reanswered` was answered again on its current
+ * wording (#1520), so it takes `current`.
  */
 function keepAnsweredQuestions(current, previous, answers, reanswered = []) {
   const before = new Map((Array.isArray(previous?.questions) ? previous.questions : []).map((question) => [question?.id, question]));
   const earlierAnswers = isPlainObject(previous?.answers) ? previous.answers : {};
   const again = new Set(Array.isArray(reanswered) ? reanswered : []);
-  return current.map((question) => {
-    const earlier = before.get(question.id);
-    const unchanged = earlier && earlier.kind === question.kind && !again.has(question.id)
+  return current.flatMap((question) => {
+    const unchanged = !again.has(question.id)
       && Object.prototype.hasOwnProperty.call(earlierAnswers, question.id)
       && canonicalAnswer(earlierAnswers[question.id]) === canonicalAnswer(answers?.[question.id]);
-    return unchanged ? earlier : question;
+    if (!unchanged) return [question];
+    const earlier = before.get(question.id);
+    if (!earlier) return [];
+    return [earlier.kind === question.kind ? earlier : question];
   });
 }
 
@@ -562,19 +574,20 @@ const CONSENT_KINDS = Object.freeze(['yes_no', 'directory']);
 
 /**
  * The consent questions in `record` (a stored answer record) whose wording
- * staff have changed since the attendee answered (#1520). The edit form asks
- * these again, so agreeing to the new words is a choice the attendee makes.
+ * staff have changed since the attendee answered (#1520), or whose wording
+ * was not recorded (#1519). The edit form asks these again, so agreeing to
+ * the current words is a choice the attendee makes.
  */
 function rewordedConsent(form, record) {
   const answers = isPlainObject(record?.answers) ? record.answers : {};
   const asked = new Map((Array.isArray(record?.questions) ? record.questions : []).map((question) => [question?.id, question]));
   return activeQuestions(form)
-    .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id) && asked.has(question.id))
+    .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id))
     .filter((question) => {
-      const wording = askedWording(question, asked.get(question.id));
-      // helpRecorded is false only for a snapshot with no help field; every
-      // custom snapshot has one since #589, so no stored answer reaches it.
-      return wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
+      const wording = askedWording(question, asked.get(question.id), true);
+      // helpRecorded is false with a label only for a snapshot with no help
+      // field; every custom snapshot has one since #589.
+      return !wording.labelRecorded || wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
     })
     .map((question) => question.id);
 }
@@ -616,8 +629,8 @@ function summarizeAnswers(records, form) {
       const value = answersOf(record).photoConsent;
       if (value !== true && value !== false) continue;
       const asked = Array.isArray(record.questions) ? record.questions.find((entry) => entry?.id === 'photoConsent') : null;
-      const wording = askedWording(question, asked);
-      const key = JSON.stringify([wording.label, wording.help, wording.helpRecorded]);
+      const wording = askedWording(question, asked, true);
+      const key = JSON.stringify([wording.label, wording.help, wording.labelRecorded, wording.helpRecorded]);
       if (!groups.has(key)) groups.set(key, { ...wording, yes: 0, no: 0 });
       groups.get(key)[value ? 'yes' : 'no'] += 1;
     }
