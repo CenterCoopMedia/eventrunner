@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import AdminAccessList from '../../admin/components/AdminAccessList.jsx';
 import AdminInvoiceTable from '../../admin/components/AdminInvoiceTable.jsx';
 import EmailLogTable, { EmailLogFigure } from '../../admin/components/EmailLogTable.jsx';
@@ -9,7 +10,7 @@ import PublishRunRow from '../../admin/components/PublishRunRow.jsx';
 import RichTextEditor from '../../admin/components/RichTextEditor.jsx';
 import VersionEntry from '../../admin/components/VersionEntry.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordState } from '../../admin/components/adminChrome.jsx';
-import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import { Notice, Panel, SelectField, linkButtonClass, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { INVOICE_LIMITS, blankAdjustment, blankInvoiceForm, blankLine, prefillFromOrganization, previewTotals } from '../../admin/invoiceDoc.js';
 import { EXAMPLE_ACCOUNTS, EXAMPLE_INVOICES, EXAMPLE_MATERIALS, EXAMPLE_MESSAGES, EXAMPLE_MESSAGE_BODY, EXAMPLE_RUNS, EXAMPLE_SESSIONS, EXAMPLE_TIME, EXAMPLE_VERSIONS } from './adminExampleData.js';
 
@@ -302,7 +303,7 @@ function PageHeaderExample() {
           breadcrumb={[{ label: 'Website' }, { label: 'Pages', to: '/specimen/admin' }]}
           state={<RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} />}
           feedback={null}
-          actions={<><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
+          actions={<><Link to="/specimen/admin" className={linkButtonClass}>Back to pages</Link><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
         />
       </div>
     </Example>

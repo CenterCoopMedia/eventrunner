@@ -16,7 +16,7 @@
 // `Live`, and `Live with unpublished changes`. One term per flow (§8.5). The
 // state is always a word — set in a badge whose tinted ground and ink agree
 // with the word, and never colour alone (§8.1).
-import { createContext, useContext, useLayoutEffect, useRef } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
@@ -240,6 +240,17 @@ export default function AdminPageHeader({
       <ActionMenu label="More actions" items={more} />
     </div>
   ) : null;
+  // An editor's last two actions (Save and Publish, the filled one last) go
+  // in its phone bar, which then holds one row; any earlier ones and the ⋯
+  // menu stay in the title row.
+  const items = Children.toArray(isValidElement(actions) && actions.type === Fragment ? actions.props.children : actions);
+  const lead = items.slice(0, -2);
+  const leadBar = lead.length > 0 || more.length > 0 ? (
+    <div className="admin-job-line__actions admin-job-line__lead flex items-center gap-xs">
+      {lead}
+      <ActionMenu label="More actions" items={more} />
+    </div>
+  ) : null;
   return (
     <header ref={headerRef} className="admin-job-line flex flex-col gap-2xs border-admin-rule-header border-b-admin-header bg-admin-ground">
       {crumbs.length > 0 ? (
@@ -271,9 +282,10 @@ export default function AdminPageHeader({
             </div>
           ) : null}
         </div>
+        {editor ? leadBar : null}
         {editor ? (
           <div ref={dockRef} className="admin-job-line__dock">
-            {toolbar}
+            {items.length > 0 ? <div className="admin-job-line__actions flex items-center gap-xs">{items.slice(-2)}</div> : null}
             {feedback ? (
               <div className="admin-job-feedback" role="region" aria-label="Editor action status">
                 {feedback}

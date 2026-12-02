@@ -63,6 +63,28 @@ describe('the admin page header', () => {
     expect(screen.getByText('Add a Timeline block in the page editor to show them.')).toBeInTheDocument();
   });
 
+  it('keeps an editor\u2019s last two actions in its bar and the rest under the title', () => {
+    renderHeader({
+      feedback: null,
+      more: [{ label: 'Duplicate', onSelect: () => {} }],
+      actions: (
+        <>
+          <a href="/admin/pages">Back to pages</a>
+          <button type="button">Preview</button>
+          {null}
+          <button type="button">Save draft</button>
+          <button type="button">Save and publish</button>
+        </>
+      ),
+    });
+    const dock = document.querySelector('.admin-job-line__dock');
+    expect([...dock.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['Save draft', 'Save and publish']);
+    const lead = document.querySelector('.admin-job-line__lead');
+    expect(within(lead).getByRole('link', { name: 'Back to pages' })).toBeInTheDocument();
+    expect(within(lead).getByRole('button', { name: 'Preview' })).toBeInTheDocument();
+    expect(within(lead).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+  });
+
   it('gives a list no dock', () => {
     renderHeader({ actions: <button type="button">Add speaker</button> });
     expect(document.querySelector('.admin-job-line__dock')).toBeNull();
