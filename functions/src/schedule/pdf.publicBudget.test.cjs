@@ -199,6 +199,9 @@ test('public PDF: deployed wrapper preserves the handler and enforces runtime ca
   assert.equal(options[0].cpu, 1);
   assert.equal(options[0].memory, '256MiB');
   assert.equal(options[0].timeoutSeconds, 60);
+  const { region, ...personalOptions } = options[1];
+  assert.equal(typeof region, 'string');
+  assert.deepEqual(personalOptions, { maxInstances: 10, concurrency: 20, memory: '256MiB', timeoutSeconds: 60 });
   for (let i = 0; i < 3; i += 1) {
     const res = response();
     await handlers.buildSchedulePdf({ method: 'GET' }, res);
