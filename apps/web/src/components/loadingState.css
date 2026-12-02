@@ -42,15 +42,26 @@
   margin: 0;
 }
 
-.loading-status__label,
-.loading-status__detail {
+.loading-status__label {
   display: block;
 }
 
-.loading-status__detail {
+/* The late wording arrives at ten seconds and a minute. Its slot holds the
+   longest wording from the first render, so the rows below never move. */
+.loading-status__detail-slot {
+  display: grid;
   margin-block-start: var(--space-2xs);
   color: var(--loading-detail-color, rgb(var(--color-text-secondary-rgb)));
   overflow-wrap: break-word;
+}
+
+.loading-status__detail,
+.loading-status__detail-reserve {
+  grid-area: 1 / 1;
+}
+
+.loading-status__detail-reserve {
+  visibility: hidden;
 }
 
 .loading-state {
