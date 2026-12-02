@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const {
+  createCreateSocialPostHandler,
   createReportSocialPostHandler,
   createRemoveSocialPostHandler,
   internals: { reportIdFor, MAX_BODY_BYTES },
@@ -72,6 +73,9 @@ async function call(create, deps, token, body, method = 'POST') {
 const report = (deps, token, body = { postId: 'p1' }) => call(createReportSocialPostHandler, deps, token, body);
 const removal = (deps, token, body = { postId: 'p1' }) => call(createRemoveSocialPostHandler, deps, token, body);
 const logs = (db) => db.ids('admin_logs').map((id) => db.read('admin_logs', id));
+const post = (deps, n, parentPostId) => call(createCreateSocialPostHandler, deps, 'ada', {
+  text: `Post ${n}.`, submissionKey: `intent_${String(n).padStart(3, '0')}`, ...(parentPostId ? { parentPostId } : {}),
+});
 
 /** A clock that answers each value in turn, then the last one. */
 function clockOf(...values) {
@@ -191,4 +195,38 @@ test('the report and removal requests refuse a wrong method, an oversized body a
   }
   assert.deepEqual(db.ids('social_reports'), []);
   assert.deepEqual(logs(db), []);
+});
+
+test('an author gets ten posts and replies a minute; the eleventh is refused and stores nothing', async () => {
+  // Replies go under Ada's own root: a self-reply writes no notification, which the fake cannot store.
+  const db = seeded({ 'social_posts/own': { ...ACTIVE_POST, authorUid: 'uid-ada' } });
+  for (let n = 1; n <= 10; n += 1) {
+    // Replies spend the same window as roots.
+    const res = await post({ db, now: () => T0 + n }, n, n % 2 ? 'own' : undefined);
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  }
+  const refusedRoot = await post({ db, now: () => T0 + 11 }, 11);
+  const refusedReply = await post({ db, now: () => T0 + 12 }, 12, 'own');
+  for (const res of [refusedRoot, refusedReply]) {
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.headers['Retry-After'], '60');
+    assert.deepEqual(res.body, {
+      error: { code: 'rate-limited', message: 'You are posting too fast. Try again in a minute.', retryAfterSeconds: 60 },
+    });
+  }
+  assert.equal(db.ids('social_posts').length, 12);
+  // An exact replay of a stored post still answers 200 inside a full window.
+  assert.equal((await post({ db, now: () => T0 + 13 }, 1, 'own')).statusCode, 200);
+  // The window rolls: the first post leaves it 60 seconds after it was sent.
+  assert.equal((await post({ db, now: () => T0 + 60_000 }, 13)).statusCode, 429);
+  assert.equal((await post({ db, now: () => T0 + 60_001 }, 14)).statusCode, 201);
+  assert.equal((await post({ db, now: () => T0 + 60_001 }, 15)).statusCode, 429);
+  assert.equal((await post({ db, now: () => T0 + 120_000 }, 16)).statusCode, 201);
+});
+
+test('two posts racing for the last slot in the window store one', async () => {
+  const db = seeded({ 'social_post_rate_limits/uid-ada': { requests: Array.from({ length: 9 }, (_, i) => T0 + i) } });
+  const results = await Promise.all([post({ db, now: () => T0 + 10 }, 1), post({ db, now: () => T0 + 10 }, 2)]);
+  assert.deepEqual(results.map((res) => res.statusCode).sort(), [201, 429]);
+  assert.equal(db.ids('social_posts').length, 2);
 });
