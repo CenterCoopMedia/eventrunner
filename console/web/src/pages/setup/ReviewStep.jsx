@@ -3,7 +3,7 @@ import { SIGNUPS_CLOSED, SITE_DOMAIN, TICKET_CHOICES, setupPath, stepById, stepO
 import { senderPreview } from './EmailStep.jsx';
 import { eventDayText } from '../../reviewText.js';
 import IconControl from '../../IconControl.jsx';
-import { fieldId, problemTarget } from '../../setup/Field.jsx';
+import { problemTarget } from '../../setup/Field.jsx';
 
 function Row({ label, children, optional = false }) {
   const hasValue = typeof children === 'string' ? children.trim() : children;
@@ -73,8 +73,9 @@ function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
 }
 
 /**
- * Each open problem, linked to its field. On the step itself (`here`) the
- * link moves the focus to the field; from Review it opens the step at it.
+ * Each open problem, named in its link. On the step itself (`here`) the link
+ * moves the focus to the field; from Review it opens the step, which focuses
+ * its first problem.
  */
 export function Problems({ fields, orgId, appId, fromReview = false, here = null }) {
   const items = Object.entries(fields)
@@ -90,10 +91,10 @@ export function Problems({ fields, orgId, appId, fromReview = false, here = null
           <li key={item.path}>
             {item.step.id === here ? null : `${item.step.title}: `}
             <Link
-              to={`${setupPath(orgId, appId, item.step)}?check=1${fromReview ? '&from=review' : ''}#${fieldId(item.path)}`}
+              to={`${setupPath(orgId, appId, item.step)}?check=1${fromReview ? '&from=review' : ''}`}
               onClick={item.step.id === here ? (event) => {
                 event.preventDefault();
-                problemTarget(fieldId(item.path))?.focus();
+                problemTarget(item.path)?.focus();
               } : undefined}
             >
               {item.message}

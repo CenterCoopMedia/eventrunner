@@ -367,7 +367,7 @@ describe('Setup', () => {
     await waitFor(() => expect(website).toHaveFocus());
     const stepProblems = screen.getByRole('region', { name: 'Answers that need attention' });
     expect(within(stepProblems).getByRole('link', { name: 'Use a complete website address.' }))
-      .toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1&from=review#f-organization-website');
+      .toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1&from=review');
     expect(screen.getByRole('button', { name: 'Back to Review' })).toBeInTheDocument();
   });
 
@@ -482,7 +482,7 @@ describe('Setup', () => {
     const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
     expect(within(problems).getByRole('listitem')).toHaveTextContent('Use at least 10 characters.');
     const link = within(problems).getByRole('link', { name: 'Use at least 10 characters.' });
-    expect(link).toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1#f-organization-address');
+    expect(link).toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1');
     await waitFor(() => expect(field).toHaveFocus());
     expect(field).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Saved. Some answers still need attention.')).toHaveAttribute('role', 'status');

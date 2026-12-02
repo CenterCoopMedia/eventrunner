@@ -6,7 +6,6 @@ import {
   ANSWER_STEPS, STEPS, errorsOfStep, lockedReason, openStepIds, setupPath, statusPath, stepById, stepByPath,
 } from '../../setup/steps.js';
 import { saveStatusText, useAutosave } from '../../setup/useAutosave.js';
-import { problemTarget } from '../../setup/Field.jsx';
 import ActionFeedback from '../../ActionFeedback.jsx';
 import AgreementStep from './AgreementStep.jsx';
 import EmailStep from './EmailStep.jsx';
@@ -65,14 +64,13 @@ function withStepErrors(app, step, stepErrors) {
 }
 
 /** Focus only after a suspended step has mounted its fields. */
-function StepErrorFocus({ showAll, visit, hash }) {
+function StepErrorFocus({ showAll, visit }) {
   const focusedVisit = useRef(null);
   useEffect(() => {
     if (!showAll || focusedVisit.current === visit) return;
     focusedVisit.current = visit;
-    // A Review summary link names its field after `#`.
-    problemTarget(hash.replace(/^#/, ''))?.focus?.();
-  }, [showAll, visit, hash]);
+    document.querySelector('.step-body [aria-invalid="true"], .step-body [data-group-error]')?.focus?.();
+  }, [showAll, visit]);
   return null;
 }
 
@@ -271,7 +269,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           onUse={restoreAnswer}
           onDone={() => document.querySelector('.step-body input, .step-body select')?.focus()} />
           <Suspense fallback={<LoadingState>Loading your setup.</LoadingState>}>
-          <StepErrorFocus showAll={showAll} visit={location.key} hash={location.hash} />
+          <StepErrorFocus showAll={showAll} visit={location.key} />
           <View
             value={preset?.visit === location.key && preset.step === step.id ? preset.answers : app.answers[step.id]}
             answers={app.answers}

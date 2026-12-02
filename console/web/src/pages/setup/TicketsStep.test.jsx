@@ -129,6 +129,21 @@ describe('Tickets step', () => {
     expect(screen.queryByRole('button', { name: /Connect with/ })).not.toBeInTheDocument();
   });
 
+  it('a ticket-choice problem link moves the focus to a choice that can be picked', async () => {
+    serve({
+      answers: emptyAnswers(),
+      errors: { 'tickets.choice': 'Choose how you sell tickets.' },
+      connections: connections({ stripe: { ...notConnected, available: false }, eventbrite: { ...notConnected, available: false, event: null } }),
+    });
+    renderSetup('tickets', { query: '?check=1' });
+    const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
+    const link = within(problems).getByRole('link', { name: 'Choose how you sell tickets.' });
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement).toHaveAttribute('type', 'radio');
+    expect(document.activeElement).toBeEnabled();
+  });
+
   it('with ?check=1 shows the field error next to the button and focuses the button', async () => {
     serve({
       answers: answersWith('stripe'),

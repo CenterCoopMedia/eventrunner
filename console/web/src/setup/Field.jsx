@@ -8,14 +8,18 @@ export function fieldId(path) {
 }
 
 /**
- * The control an error summary link moves to: the field with that DOM id,
- * else the group error line for that path, else the step's first problem.
+ * The control an error summary link moves to: the field for that path (an
+ * enabled one of its radio group when the first is disabled), else its group
+ * error line, else the step's first problem, else the step heading, so the
+ * press always moves the focus.
  */
-export function problemTarget(id) {
-  const groups = [...document.querySelectorAll('.step-body [data-group-error]')];
-  return document.getElementById(id)
-    || groups.find((node) => fieldId(node.dataset.groupError) === id)
-    || document.querySelector('.step-body [aria-invalid="true"], .step-body [data-group-error]');
+export function problemTarget(path) {
+  let field = document.getElementById(fieldId(path));
+  if (field?.disabled && field.name) field = document.querySelector(`.step-body [name="${field.name}"]:not(:disabled)`);
+  return (field && !field.disabled ? field : null)
+    || [...document.querySelectorAll('.step-body [data-group-error]')].find((node) => node.dataset.groupError === path)
+    || document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
+    || document.getElementById('step-title');
 }
 
 function describedBy(id, hint, error) {

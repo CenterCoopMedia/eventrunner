@@ -69,7 +69,7 @@ describe('Review step', () => {
     const title = await screen.findByRole('heading', { name: 'Answers that need attention' });
     const problems = within(title.closest('section'));
     expect(problems.getByRole('link', { name: 'Choose how you sell tickets.' }))
-      .toHaveAttribute('href', '/organizations/o1/applications/a1/tickets?check=1&from=review#f-tickets-choice');
+      .toHaveAttribute('href', '/organizations/o1/applications/a1/tickets?check=1&from=review');
     expect(problems.getByRole('listitem')).toHaveTextContent('Tickets: Choose how you sell tickets.');
     expect(screen.queryByText(/Add a second Owner/)).not.toBeInTheDocument();
     expect(screen.getByText(/A second owner can help manage your team/)).toBeInTheDocument();
