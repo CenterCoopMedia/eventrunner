@@ -12,11 +12,13 @@
  *   - a closed report issue whose receipt has no sent outcome email for
  *     that close. A receipt that expired or never existed cannot be
  *     emailed, so it is listed under `skipped`, not as a miss.
- * Each miss has a stable `errorId`. The first time it is seen, one operator
- * alert names the record and the errorId; `email_reconcile_alerts/<errorId>`
- * records the alert's MessageID so later runs do not repeat it. The answer
- * lists every miss and which ones are new; the workflow fails when any is
- * new, or when an alert did not go out (it is tried again on the next run).
+ * Each miss has a stable `errorId`. Every Console operator gets one alert
+ * that names the record and the errorId. `email_reconcile_alerts/<errorId>`
+ * keeps the miss and each operator's alert MessageID. Until every operator
+ * has one it stays `pending`, and later runs retry the operators still owed
+ * an alert, even after the record leaves the two-day window. The answer
+ * lists every miss, the ones alerted now and the ones still owed an alert;
+ * the workflow fails on either of the last two.
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('./githubActionsToken.cjs');
@@ -29,14 +31,13 @@ const RECEIPTS = 'problem_report_receipts';
 const ALERTS = 'email_reconcile_alerts';
 const GRACE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
-const MAX_ISSUES = 200;
 const MARKER_RE = /^<!-- eventrunner-report:er_([a-f0-9]{32}) -->/;
 const OUTCOMES = Object.freeze({ completed: 'fixed', not_planned: 'closed', duplicate: 'closed' });
 
 /** Closed issues as the workflow sends them, keeping only well-formed report closes. */
 function reportCloses(issues) {
   if (!Array.isArray(issues)) return [];
-  return issues.slice(0, MAX_ISSUES).flatMap((issue) => {
+  return issues.flatMap((issue) => {
     const id = typeof issue?.body === 'string' ? MARKER_RE.exec(issue.body)?.[1] : null;
     const outcome = OUTCOMES[issue?.reason];
     const closedAt = Date.parse(issue?.closedAt);
@@ -82,20 +83,23 @@ async function findMisses({ db, now }, closedIssues) {
 }
 
 /**
- * One operator alert per miss, the first time it is seen. Returns the
- * errorIds alerted now and those whose alert did not go out.
+ * Alerts every operator still owed an alert for each miss, and for each
+ * pending miss from an earlier run. Returns every miss, the errorIds
+ * alerted now and the errorIds still owed an alert.
  */
-async function alertNewMisses({ db, mailer, now, log, publicUrl }, misses) {
+async function alertMisses({ db, mailer, now, log, publicUrl }, found) {
+  const misses = new Map(found.map((miss) => [miss.errorId, miss]));
+  for (const doc of (await db.collection(ALERTS).where('pending', '==', true).get()).docs) {
+    if (!misses.has(doc.id)) misses.set(doc.id, doc.data().miss);
+  }
+  const operators = await operatorEmails(db);
   const alerted = [];
   const unsent = [];
-  const operators = await operatorEmails(db);
-  for (const miss of misses) {
+  for (const miss of misses.values()) {
     const ref = db.collection(ALERTS).doc(miss.errorId);
-    if ((await ref.get()).data()?.messageIds?.length) continue;
-    if (operators.length === 0) {
-      unsent.push(miss.errorId);
-      continue;
-    }
+    const stored = (await ref.get()).data();
+    if (stored && !stored.pending) continue;
+    const sentTo = { ...stored?.sentTo };
     const message = {
       kind: 'email-miss',
       title: `A ${miss.email} email did not go out`,
@@ -106,29 +110,31 @@ async function alertNewMisses({ db, mailer, now, log, publicUrl }, misses) {
       deployment: 'console',
       timestamp: new Date(now()).toISOString(),
     };
-    const messageIds = [];
-    for (const to of operators) {
+    let sentNow = false;
+    for (const to of operators.filter((operator) => !sentTo[operator])) {
       try {
         const { messageId } = await mailer.sendSubmissionAlert({ to, message });
-        if (messageId) messageIds.push(messageId);
+        if (messageId) {
+          sentTo[to] = messageId;
+          sentNow = true;
+        }
       } catch (err) {
         log.error('email reconcile alert failed', miss.errorId, String(err?.message).replace(/\S+@\S+/g, '[address]'));
       }
     }
-    if (messageIds.length === 0) {
-      unsent.push(miss.errorId);
-      continue;
-    }
-    await ref.set({ errorId: miss.errorId, record: miss.record, messageIds, at: new Date(now()) });
-    alerted.push(miss.errorId);
+    // No operator at all is an alert that did not go out.
+    const pending = operators.length === 0 || operators.some((operator) => !sentTo[operator]);
+    await ref.set({ errorId: miss.errorId, miss, sentTo, pending, at: new Date(now()) });
+    if (sentNow) alerted.push(miss.errorId);
+    if (pending) unsent.push(miss.errorId);
   }
-  return { alerted, unsent };
+  return { misses: [...misses.values()], alerted, unsent };
 }
 
 async function reconcileEmails(deps, { closedIssues }) {
-  const { misses, skipped } = await findMisses(deps, closedIssues);
-  const { alerted, unsent } = await alertNewMisses(deps, misses);
-  return { misses, skipped, alerted, unsent };
+  const found = await findMisses(deps, closedIssues);
+  const { misses, alerted, unsent } = await alertMisses(deps, found.misses);
+  return { misses, skipped: found.skipped, alerted, unsent };
 }
 
 /** The `emailReconcile` HTTP function. Only the email-reconcile workflow may call it. */

@@ -45,7 +45,7 @@ function setup(seed, { failAlert = false } = {}) {
   const alerts = [];
   const mailer = {
     async sendSubmissionAlert(mail) {
-      if (failAlert) throw new Error('Postmark refused the submission alert email: HTTP 500');
+      if (failAlert === true || failAlert === mail.to) throw new Error('Postmark refused the submission alert email: HTTP 500');
       alerts.push(mail);
       return { messageId: `pm-alert-${alerts.length}` };
     },
@@ -74,7 +74,9 @@ test('a receipt older than 10 minutes without a sent received email is one alert
   assert.equal(alerts[0].message.errorId, `report-received:${id('b')}`);
   assert.deepEqual(alerts[0].message.fields, { record: `problem_report_receipts/${id('b')}` });
   assert.equal(alerts[0].message.url, `https://console.example.test/review/problem-reports?id=${id('b')}`);
-  assert.deepEqual(db.read(`email_reconcile_alerts/report-received:${id('b')}`).messageIds, ['pm-alert-1']);
+  const stored = db.read(`email_reconcile_alerts/report-received:${id('b')}`);
+  assert.deepEqual(stored.sentTo, { 'ops@example.org': 'pm-alert-1' });
+  assert.equal(stored.pending, false);
 
   const again = await reconcileEmails(deps, { closedIssues: [] });
   assert.equal(again.misses.length, 2, 'the miss is still listed');
@@ -109,16 +111,52 @@ test('a closed report issue needs a sent outcome email for its close reason', as
   assert.equal(result.alerted.length, 2);
 });
 
-test('an alert that does not go out is not recorded, so the next run tries again', async () => {
+test('an alert that does not go out stays pending, so the next run tries again', async () => {
   const seed = { [`problem_report_receipts/${id('b')}`]: receipt(30) };
   const failing = setup(seed, { failAlert: true });
   const first = await reconcileEmails(failing.deps, { closedIssues: [] });
   assert.deepEqual(first.alerted, []);
   assert.deepEqual(first.unsent, [`report-received:${id('b')}`]);
-  assert.equal(failing.db.read(`email_reconcile_alerts/report-received:${id('b')}`), undefined);
+  const stored = failing.db.read(`email_reconcile_alerts/report-received:${id('b')}`);
+  assert.deepEqual([stored.pending, stored.sentTo], [true, {}]);
 
   const noOperators = setup({ ...seed, 'console_config/operators': { emails: [] } });
   assert.deepEqual((await reconcileEmails(noOperators.deps, { closedIssues: [] })).unsent, [`report-received:${id('b')}`]);
+});
+
+test('an operator whose alert failed is retried until every operator has one, after the window too', async () => {
+  const seed = {
+    [`problem_report_receipts/${id('b')}`]: receipt(30),
+    'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] },
+  };
+  const first = setup(seed, { failAlert: 'lead@example.org' });
+  const run1 = await reconcileEmails(first.deps, { closedIssues: [] });
+  assert.deepEqual([run1.alerted, run1.unsent], [[`report-received:${id('b')}`], [`report-received:${id('b')}`]]);
+  assert.deepEqual(first.alerts.map((a) => a.to), ['ops@example.org']);
+
+  // Three days later the receipt is outside the window, and the provider works again.
+  const later = { ...first.deps, now: () => NOW + 3 * 24 * 60 * MIN };
+  const alerts = [];
+  later.mailer = { async sendSubmissionAlert(mail) { alerts.push(mail.to); return { messageId: 'pm-late' }; } };
+  const run2 = await reconcileEmails(later, { closedIssues: [] });
+  assert.deepEqual(alerts, ['lead@example.org'], 'only the operator still owed an alert gets one');
+  assert.deepEqual([run2.alerted, run2.unsent], [[`report-received:${id('b')}`], []]);
+  assert.deepEqual(run2.misses.map((m) => m.errorId), [`report-received:${id('b')}`]);
+  const run3 = await reconcileEmails(later, { closedIssues: [] });
+  assert.deepEqual([run3.misses, run3.alerted, run3.unsent], [[], [], []]);
+});
+
+test('every close the workflow sends is checked, however many there are', async () => {
+  const seed = {};
+  const closes = [];
+  for (let i = 0; i < 250; i += 1) {
+    const rid = i.toString(16).padStart(32, '0');
+    seed[`problem_report_receipts/${rid}`] = receipt(3000, { received: sent(), ...(i === 249 ? {} : { fixed: sent({ issue: i + 1 }) }) });
+    closes.push({ issue: i + 1, reason: 'completed', closedAt: new Date(NOW - 30 * MIN).toISOString(), body: `<!-- eventrunner-report:er_${rid} -->` });
+  }
+  const { deps } = setup(seed);
+  const result = await reconcileEmails(deps, { closedIssues: closes });
+  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-outcome:${(249).toString(16).padStart(32, '0')}:250`]);
 });
 
 test('the endpoint takes only the email-reconcile workflow token on main, from a schedule or a manual run', async () => {

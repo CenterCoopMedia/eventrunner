@@ -108,8 +108,10 @@ Each miss has a stable errorId (`report-received:<receipt>` or
 `report-outcome:<receipt>:<issue>`). The first time a miss is seen, every
 Console operator gets one alert that names the record and the errorId, and
 the run fails. Later runs list the miss again without another alert or
-failure. An alert that did not go out is tried again on the next run, and
-that run fails too.
+failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert
+MessageID. An operator whose alert did not go out is tried again on every
+run, even after the record leaves the two-day window, and each of those
+runs fails until every operator has the alert.
 
 ## Settings
 
