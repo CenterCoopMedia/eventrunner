@@ -82,6 +82,21 @@ test('the Postmark mailer throws on a refused send and never logs the token', as
   });
 });
 
+test('the suppression lookup asks the outbound stream about one address with the server token', async () => {
+  const calls = [];
+  const lookup = (status, json) => createPostmarkMailer({
+    token: 'pm-token', from: 'a@b.example',
+    fetch: async (url, init) => { calls.push({ url, init }); return { ok: status === 200, status, json }; },
+  });
+  assert.equal(await lookup(200, async () => ({ Suppressions: [{ EmailAddress: 'Ops@Example.org', SuppressionReason: 'HardBounce' }] })).isSuppressed('ops@example.org'), true);
+  assert.equal(calls[0].url, 'https://api.postmarkapp.com/message-streams/outbound/suppressions/dump?EmailAddress=ops%40example.org');
+  assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.headers['X-Postmark-Server-Token'], 'pm-token');
+  assert.equal(await lookup(200, async () => ({ Suppressions: [] })).isSuppressed('ops@example.org'), false);
+  await assert.rejects(lookup(401, async () => ({})).isSuppressed('ops@example.org'), /suppression lookup with HTTP 401/);
+  await assert.rejects(lookup(200, async () => ({})).isSuppressed('ops@example.org'), /without a list/);
+});
+
 const change = {
   to: 'ana@example.org',
   organizationName: 'NC Local',

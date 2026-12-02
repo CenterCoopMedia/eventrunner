@@ -34,6 +34,7 @@ const { button, detailsTable, fineprint, heading, kicker, note, paragraph, wrapC
 const { renderOperatorMail } = require('shared/operatorAlert');
 
 const POSTMARK_URL = 'https://api.postmarkapp.com/email';
+const SUPPRESSIONS_URL = 'https://api.postmarkapp.com/message-streams/outbound/suppressions/dump';
 const ROLE_WORDS = Object.freeze({ owner: 'Owner', editor: 'Editor' });
 
 function escapeHtml(value) {
@@ -287,7 +288,22 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
     }
   }
 
+  /** True when the outbound stream's suppression list holds `address`; throws when Postmark does not answer with the list. */
+  async function isSuppressed(address) {
+    const response = await fetch(`${SUPPRESSIONS_URL}?EmailAddress=${encodeURIComponent(address)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json', 'X-Postmark-Server-Token': token },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw new Error(`Postmark answered the suppression lookup with HTTP ${response.status}`);
+    const answer = await response.json().catch(() => null);
+    if (!Array.isArray(answer?.Suppressions)) throw new Error('Postmark answered the suppression lookup without a list');
+    const wanted = address.trim().toLowerCase();
+    return answer.Suppressions.some((entry) => String(entry?.EmailAddress || '').trim().toLowerCase() === wanted);
+  }
+
   return {
+    isSuppressed,
     sendInvite: (invite) => send(invite.to, inviteMessage(invite), 'console-invite', 'invite'),
     sendStatusChange: (change) => send(change.to, statusChangeMessage(change), 'console-status', 'status'),
     sendOperatorNotice: (notice) => send(notice.to, operatorNoticeMessage(notice), 'console-operator', 'operator notice'),

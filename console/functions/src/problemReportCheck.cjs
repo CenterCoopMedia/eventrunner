@@ -13,12 +13,17 @@
  *   - `{ action: 'status', id }` answers each reporter email's state and
  *     Postmark MessageID on the receipt, and the operator alert's state;
  *   - `{ action: 'close', id }` sends the "change made" outcome email
- *     through the same send a closed issue uses (sendOutcomeEmail).
+ *     through the same send a closed issue uses (sendOutcomeEmail);
+ *   - `{ action: 'operators' }` counts the operator addresses and how many
+ *     are on Postmark's suppression list. The synthetic alert goes to the
+ *     discard address, so this is what proves a real alert can reach each
+ *     operator. It answers counts only, never an address.
  * Only a receipt marked `synthetic` is answered, so the job can never read
  * or email a real reporter.
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
+const { operatorEmails } = require('./applicationStatus.cjs');
 const { HTTP_STATUS, sendOutcomeEmail } = require('./problemReportOutcome.cjs');
 
 const AUDIENCE = 'eventrunner-report-check';
@@ -57,6 +62,19 @@ function reportCheckHandler(deps) {
       return;
     }
     const { action, id } = req.body && typeof req.body === 'object' ? req.body : {};
+    if (action === 'operators') {
+      const addresses = await operatorEmails(deps.db);
+      let suppressed = 0;
+      try {
+        for (const address of addresses) if (await deps.mailer.isSuppressed(address)) suppressed += 1;
+      } catch (err) {
+        deps.log.error('reportCheck: the suppression lookup failed', err.message);
+        res.status(503).json({ error: { code: 'unavailable', message: 'Try again later.' } });
+        return;
+      }
+      res.status(200).json({ operators: addresses.length, suppressed });
+      return;
+    }
     const receipt = typeof id === 'string' && ID_RE.test(id) ? (await deps.db.collection(RECEIPTS).doc(id).get()).data() : null;
     if (!receipt?.synthetic) {
       res.status(404).json({ error: { code: 'not-found', message: 'No synthetic receipt has this ID.' } });
@@ -76,7 +94,7 @@ function reportCheckHandler(deps) {
       res.status(HTTP_STATUS[result.status]).json(result);
       return;
     }
-    res.status(400).json({ error: { code: 'bad-request', message: 'The action must be status or close.' } });
+    res.status(400).json({ error: { code: 'bad-request', message: 'The action must be status, close or operators.' } });
   };
 }
 

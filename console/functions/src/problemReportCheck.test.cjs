@@ -34,9 +34,17 @@ function setup() {
       reporterUpdates: { received: { state: 'sent', messageId: 'pm-r', at: new Date(NOW) } },
     }),
     [`problem_report_receipts/${REAL}`]: receipt({ reporterUpdates: { received: { state: 'sent', messageId: 'pm-x', at: new Date(NOW) } } }),
+    'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] },
   });
   const outcomes = [];
-  const mailer = { async sendReportOutcome(mail) { outcomes.push(mail); return { messageId: 'pm-o' }; } };
+  const suppressed = new Set();
+  const mailer = {
+    async sendReportOutcome(mail) { outcomes.push(mail); return { messageId: 'pm-o' }; },
+    async isSuppressed(address) {
+      if (suppressed.has('*')) throw new Error('Postmark answered the suppression lookup with HTTP 500');
+      return suppressed.has(address);
+    },
+  };
   const call = async (body, claims = CLAIMS) => {
     const res = makeRes();
     await reportCheckHandler({
@@ -44,7 +52,7 @@ function setup() {
     })(makeReq({ token: sign(claims), body }), res);
     return res;
   };
-  return { call, outcomes };
+  return { call, outcomes, suppressed };
 }
 
 test('the check reads and closes only a synthetic receipt, through the real outcome send', async () => {
@@ -67,6 +75,19 @@ test('the check reads and closes only a synthetic receipt, through the real outc
   }
   assert.equal(outcomes.length, 1, 'a real reporter is never emailed');
   assert.equal((await call({ action: 'other', id: SYNTHETIC })).statusCode, 400);
+});
+
+test('the check counts the operator addresses the provider suppresses and never names one', async () => {
+  const { call, suppressed } = setup();
+  let res = await call({ action: 'operators' });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { operators: 2, suppressed: 0 });
+  suppressed.add('lead@example.org');
+  assert.deepEqual((await call({ action: 'operators' })).body, { operators: 2, suppressed: 1 });
+  suppressed.add('*');
+  res = await call({ action: 'operators' });
+  assert.equal(res.statusCode, 503);
+  assert.ok(!JSON.stringify(res.body).includes('@'));
 });
 
 test('the check takes only the deploy-console workflow token on main', async () => {

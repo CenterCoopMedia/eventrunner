@@ -39,6 +39,7 @@ function fakeWeb(overrides = {}) {
         : { received: { state: 'sent', messageId: 'pm-r' }, fixed: null, operatorAlert: { state: 'sent' } });
     },
     close: () => answer(200, { status: 'sent', messageId: 'pm-o' }),
+    operators: () => answer(200, { operators: 2, suppressed: 0 }),
     ...overrides,
   };
   const fetch = async (url, init = {}) => {
@@ -47,7 +48,7 @@ function fakeWeb(overrides = {}) {
     if (url.startsWith('https://iamcredentials.googleapis.com/')) return routes.sign(url, init);
     if (url.startsWith('https://identitytoolkit.googleapis.com/')) return routes.signIn(url, init);
     if (url === `${CONSOLE}/api/reportProblem`) return init.method === 'OPTIONS' ? routes.preflight() : routes.report(init);
-    if (url === `${CONSOLE}/api/reportCheck`) return JSON.parse(init.body).action === 'status' ? routes.status() : routes.close();
+    if (url === `${CONSOLE}/api/reportCheck`) return routes[JSON.parse(init.body).action]();
     throw new Error(`unexpected ${url}`);
   };
   return { calls, fetch };
@@ -89,6 +90,9 @@ test('each broken step fails the check with its reason', async () => {
     [{ status: () => answer(200, { received: { state: 'sent', messageId: 'pm-r' }, operatorAlert: { state: 'failed' } }) }, /operator alert .* was not sent/],
     [{ status: () => answer(200, { received: null }) }, /not accepted in 3 minutes \(received never attempted, operator alert never attempted\)/],
     [{ close: () => answer(502, { status: 'failed' }) }, /reportCheck close answered HTTP 502/],
+    [{ operators: () => answer(200, { operators: 2, suppressed: 1 }) }, /1 of 2 operator addresses are on Postmark's suppression list/],
+    [{ operators: () => answer(200, { operators: 0, suppressed: 0 }) }, /no operator address/],
+    [{ operators: () => answer(503, { error: { code: 'unavailable' } }) }, /reportCheck operators answered HTTP 503/],
   ];
   for (const [override, message] of cases) {
     await assert.rejects(runReportCheck(deps(fakeWeb(override))), (err) => err instanceof CheckFailure && message.test(err.message), String(message));
