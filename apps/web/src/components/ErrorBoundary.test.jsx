@@ -128,6 +128,31 @@ describe('installChunkReload', () => {
   });
 });
 
+describe('the page a recovery reload lands on', () => {
+  // Each fresh import stands for a new page load in the same tab.
+  const loadPage = async () => { vi.resetModules(); return import('../lib/chunkReload.js'); };
+
+  it('keeps its spent reload after other chunks load, and a later page load clears it', async () => {
+    sessionStorage.setItem(RELOAD_FLAG, '1');
+    try {
+      const landed = await loadPage();
+      landed.clearReloadFlag();
+      const reload = vi.fn();
+      expect(landed.reloadOnce({ reload })).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      expect(landed.hasReloaded()).toBe(true);
+
+      const later = await loadPage();
+      later.clearReloadFlag();
+      expect(later.hasReloaded()).toBe(false);
+      expect(later.reloadOnce({ reload })).toBe(true);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      sessionStorage.removeItem(RELOAD_FLAG);
+    }
+  });
+});
+
 describe('ErrorBoundary', () => {
   it('does not report when Vite has started a recovery reload', async () => {
     const fetch = captureReports();

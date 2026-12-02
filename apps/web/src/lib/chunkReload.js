@@ -22,6 +22,7 @@ const CHUNK_ERROR_RE =
   /(dynamically imported module|importing a module script failed|loading chunk|failed to fetch dynamically|unable to preload css)/i;
 const RECOVERY_FAILURE = 'A page file still failed to load after automatic reload';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
+const LANDED = ':landed';
 let reloadStartedHere;
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
@@ -77,13 +78,36 @@ export function hasReloaded(storage = safeStorage()) {
   return readReloadAttempt(storage) !== null;
 }
 
-function readReloadAttempt(storage = safeStorage()) {
+function readStoredFlag(storage) {
   try {
     return storage?.getItem(RELOAD_FLAG);
   } catch {
     return undefined;
   }
 }
+
+function readReloadAttempt(storage = safeStorage()) {
+  const stored = readStoredFlag(storage);
+  return typeof stored === 'string' && stored.endsWith(LANDED) ? stored.slice(0, -LANDED.length) : stored;
+}
+
+// The page a recovery reload lands on loads other chunks before a chunk that
+// is still broken fails again. If those loads cleared the flag, every landing
+// would reload once more, without end (issue #1583). So the first page to read
+// an attempt marks it as landed and keeps it; a later page load clears it on
+// its first good chunk, as before.
+function markLanding(storage = safeStorage()) {
+  const stored = readStoredFlag(storage);
+  if (typeof stored !== 'string' || stored.endsWith(LANDED)) return false;
+  try {
+    storage.setItem(RELOAD_FLAG, `${stored}${LANDED}`);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+const landedHere = markLanding();
 
 function safeStorage() {
   try {
@@ -142,12 +166,13 @@ export function reloadOnce({ storage = safeStorage(), reload } = {}) {
 
 /**
  * Clear the flag once a chunk has loaded, so a later deploy gets its own
- * single reload rather than inheriting a spent one.
+ * single reload rather than inheriting a spent one. The page a recovery
+ * reload landed on keeps it (see markLanding).
  *
  * @param {Storage|null} storage
  */
 export function clearReloadFlag(storage = safeStorage()) {
-  if (!storage) return;
+  if (!storage || landedHere) return;
   try {
     storage.removeItem(RELOAD_FLAG);
     reloadStartedHere = undefined;
