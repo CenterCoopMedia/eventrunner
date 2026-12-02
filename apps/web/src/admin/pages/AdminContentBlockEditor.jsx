@@ -400,7 +400,7 @@ export default function AdminContentBlockEditor({ mode }) {
   // so the create-defaults effect below does not re-run every render.
   const allowed = useMemo(() => sectionBlockTypes(page?.current, section, BLOCK_TYPE_IDS), [page, section]);
   const canAddMap = section && allowed.includes('map') && contentReady && (
-    sectionHasRoom(page?.current, section, heldBlockTypes(contentRows.filter((row) => row.current?.section === sectionId)), 'map')
+    sectionHasRoom(page?.current, section, heldBlockTypes(contentRows.filter((row) => row.current?.section === sectionId), page?.current, section), 'map')
   );
   const existingRow =
     mode === 'edit'

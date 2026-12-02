@@ -2170,6 +2170,22 @@ test('cmsUpdateContent refuses a hero block turning into a second picture, and l
   assert.equal(first.ids('cmsContentSectionLocks').length, 1);
 });
 
+test('cmsUpdateContent refuses turning the hero picture into a fifth counted block', async () => {
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 }] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__subtitle': { section: 'hero', field: 'subtitle', blockType: 'text', value: 'Line', visible: true },
+    'cmsContent/hero__cta1': { section: 'hero', field: 'cta1', blockType: 'cta', label: 'Go', url: '/schedule', visible: true },
+    'cmsContent/hero__cta2': { section: 'hero', field: 'cta2', blockType: 'cta', label: 'Register', url: '/register', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+  });
+  const res = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(req({ body: { section: 'hero', field: 'photo', fields: { blockType: 'cta', label: 'More', url: '/about' } } }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /^blockType: the hero already has its maximum of 4 blocks/);
+  assert.equal(db.ids('cmsContent_drafts').length, 0);
+});
+
 test('cmsUpdateContent rejects a type change the built-in renderer cannot show', async () => {
   const db = makeFakeDb({
     'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 }] },

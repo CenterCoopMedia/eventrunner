@@ -171,7 +171,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
         pageNeedsPublish: !sectionsOf(page.live).some((published) => published?.id === section.id),
         allowed: sectionBlockTypes({ ...page.current, id: page.id }, section, BLOCK_TYPE_IDS),
         hasRoom: (type) => Number.isInteger(section.maxBlocks)
-          && sectionHasRoom({ ...page.current, id: page.id }, section, heldBlockTypes(sectionRows), type),
+          && sectionHasRoom({ ...page.current, id: page.id }, section, heldBlockTypes(sectionRows, { ...page.current, id: page.id }, section), type),
         occupied: sectionRows.flatMap(({ live, draft }) => [live, draft]).filter((block) => block?.section === section.id),
       };
     })) : [];

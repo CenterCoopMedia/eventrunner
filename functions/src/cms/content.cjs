@@ -360,8 +360,8 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
   }
 
   const { blocks, revisions } = await readSectionRevisions(db, tx, sectionId);
-  const held = heldBlockTypes([...revisions.values()]);
   const pageWithId = { ...page, id: pageId };
+  const held = heldBlockTypes([...revisions.values()], pageWithId, section);
   if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, held, type))) {
     const secondLeadImage = blockTypes.includes('image') && held.includes('image')
       && sectionId === 'hero' && builtInSectionBlockTypes(pageWithId, section) !== null;
@@ -651,16 +651,22 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           if (allowed && !allowed.includes(references.fields.blockType)) {
             throw new RequestError(400, 'bad-request', 'blockType: this built-in section cannot show that type.');
           }
-          // The hero shows one picture, so a block that becomes an image is
-          // checked like a new one, under the section lock a create takes.
-          // A page draft that drops the hero section skips this check (#1571).
-          if (allowed && extraFields.section === 'hero' && references.fields.blockType === 'image' && base.blockType !== 'image') {
+          // A hero block that changes type is checked like a new block of
+          // that type, under the section lock a create takes: a second image
+          // is refused, and an image leaving its own place needs a counted
+          // place. A page draft that drops the hero section skips this check (#1571).
+          if (allowed && extraFields.section === 'hero' && references.fields.blockType !== base.blockType) {
             const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
             const lockSnap = await tx.get(lockRef);
             const { revisions } = await readSectionRevisions(db, tx, extraFields.section);
             revisions.delete(docId);
-            if (!sectionHasRoom({ ...home, id: 'home' }, section, heldBlockTypes([...revisions.values()]), 'image')) {
-              throw new RequestError(400, 'bad-request', 'blockType: the home hero shows one picture. Edit or replace its image block.');
+            const homeWithId = { ...home, id: 'home' };
+            const nextType = references.fields.blockType;
+            const others = heldBlockTypes([...revisions.values()], homeWithId, section);
+            if (!sectionHasRoom(homeWithId, section, others, nextType)) {
+              throw new RequestError(400, 'bad-request', nextType === 'image' && others.includes('image')
+                ? 'blockType: the home hero shows one picture. Edit or replace its image block.'
+                : `blockType: the hero already has its maximum of ${section.maxBlocks} blocks.`);
             }
             const sequence = lockSnap.exists && Number.isSafeInteger(lockSnap.data()?.sequence) ? lockSnap.data().sequence : 0;
             heroLock = { ref: lockRef, data: { pageId: 'home', sectionId: extraFields.section, sequence: sequence + 1 } };

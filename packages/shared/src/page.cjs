@@ -61,16 +61,18 @@ function countedSectionBlocks(page, section, blockTypes) {
 
 /**
  * The block types a section holds, from each block's live and draft
- * revisions, for `sectionHasRoom`. A block's draft speaks for its type, but a
- * published image whose draft changes type keeps the picture place until
- * that draft is published.
+ * revisions, for `sectionHasRoom`. A block's draft speaks for its type. In
+ * the home hero, a published image whose draft changes type keeps the
+ * picture place until that draft is published; other sections have no
+ * picture place, so each block counts once.
  *
  * @param {Array<{ live?: object|null, draft?: object|null }>} blocks
  * @returns {string[]}
  */
-function heldBlockTypes(blocks) {
+function heldBlockTypes(blocks, page, section) {
   const types = blocks.map(({ live, draft }) => (draft ?? live)?.blockType);
-  if (!types.includes('image') && blocks.some(({ live }) => live?.blockType === 'image')) types.push('image');
+  if (hasLeadImageSlot(page, section) && !types.includes('image')
+    && blocks.some(({ live }) => live?.blockType === 'image')) types.push('image');
   return types;
 }
 

@@ -97,7 +97,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
   // create past maxBlocks on a slow connection. Block the action instead of
   // guessing until both listeners have actually reported.
   const atMax = !pagesReady || !contentReady
-    || !sectionHasRoom(page.current, section, heldBlockTypes(serverBlocks));
+    || !sectionHasRoom(page.current, section, heldBlockTypes(serverBlocks, page.current, section));
   const blockedReason = !pagesReady || !contentReady
     ? 'Waiting for this section and its draft blocks…'
     : atMax ? `This section already has its maximum of ${maxBlocks} blocks.` : '';

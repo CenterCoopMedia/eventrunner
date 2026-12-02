@@ -162,7 +162,14 @@ test('sectionHasRoom counts every block outside the built-in home hero', () => {
 });
 
 test('heldBlockTypes keeps a published image in the picture place until its type change is published', () => {
-  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'text' }, draft: null }, { live: null, draft: { blockType: 'cta' } }]), ['text', 'cta']);
-  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'cta' } }]), ['cta', 'image']);
-  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'image' } }]), ['image']);
+  const home = { id: 'home', systemPage: true };
+  const hero = { id: 'hero', maxBlocks: 2 };
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'text' }, draft: null }, { live: null, draft: { blockType: 'cta' } }], home, hero), ['text', 'cta']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'cta' } }], home, hero), ['cta', 'image']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'image' } }], home, hero), ['image']);
+  // Outside the home hero a block counts once, so a custom section is not full early.
+  const custom = { id: 'custom-1', maxBlocks: 2 };
+  const changed = heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'text' } }], { id: 'about' }, custom);
+  assert.deepEqual(changed, ['text']);
+  assert.equal(sectionHasRoom({ id: 'about' }, custom, changed, 'text'), true);
 });
