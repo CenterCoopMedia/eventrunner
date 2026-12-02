@@ -390,7 +390,7 @@ describe('admin identity', () => {
 
   it('sizes controls by pointer: 36px with a mouse, 44px on touch', () => {
     expect(baseline['--admin-control-height']).toBe('2.25rem');
-    const coarse = RULES.find((rule) => rule.selectors.join(',').includes('(pointer: coarse)'));
+    const coarse = RULES.find((rule) => rule.selectors.join(',').includes('(any-pointer: coarse)'));
     expect(coarse?.body).toMatch(/:root\s*\{\s*--admin-control-height:\s*2\.75rem;/);
   });
 

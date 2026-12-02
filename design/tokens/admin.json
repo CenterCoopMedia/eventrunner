@@ -264,7 +264,7 @@
     "--admin-tracking-folio": "0.08em"
   },
 
-  "$coarse-note": "Values that replace a scalar above on a coarse pointer, emitted inside @media (pointer: coarse). A field and a button are 36px with a mouse and 44px on touch, so density comes from the pointer and the touch target never shrinks.",
+  "$coarse-note": "Values that replace a scalar above on a coarse pointer, emitted inside @media (any-pointer: coarse), so a touchscreen laptop keeps 44px targets. A field and a button are 36px with a mouse and 44px on touch, so density comes from the pointer and the touch target never shrinks.",
   "coarse": {
     "--admin-control-height": "2.75rem"
   },
