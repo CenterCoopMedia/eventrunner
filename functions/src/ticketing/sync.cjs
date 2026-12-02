@@ -115,14 +115,25 @@ function normalizeTicket(record, providerName, eventId = null) {
   };
 }
 
-function ticketForUpdate(current, ticket, unmappedCsvFields) {
-  const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
+class TicketScopeConflict extends Error {
+  constructor() {
+    super('A ticket with this ID belongs to a different provider or event.');
+    this.status = 409;
+    this.code = 'ticket-scope-conflict';
+  }
+}
+
+function ticketForUpdate(current, ticket, unmappedCsvFields = []) {
+  // A document ID is not authority to migrate provider or event ownership.
+  // Such migrations need a separate operator-only path with explicit claim handling.
+  if (current.provider !== ticket.provider ||
+      (current.eventId ?? null) !== (ticket.eventId ?? null)) {
+    throw new TicketScopeConflict();
+  }
   const updated = { ...ticket };
-  if (sameScope) {
-    for (const field of unmappedCsvFields) {
-      if (field === 'status' && !TICKET_STATUSES.includes(current.status)) continue;
-      if (Object.hasOwn(current, field)) updated[field] = current[field];
-    }
+  for (const field of unmappedCsvFields) {
+    if (field === 'status' && !TICKET_STATUSES.includes(current.status)) continue;
+    if (Object.hasOwn(current, field)) updated[field] = current[field];
   }
   if (TICKET_TERMINAL_STATUSES.includes(current.status) && !TICKET_TERMINAL_STATUSES.includes(updated.status)) {
     updated.status = current.status;
@@ -605,6 +616,7 @@ module.exports = {
   writeTicket,
   upsertTickets,
   ticketForUpdate,
+  TicketScopeConflict,
   get handlers() {
     return buildHandlers();
   },

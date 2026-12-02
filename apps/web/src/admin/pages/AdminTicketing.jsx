@@ -737,7 +737,7 @@ export default function AdminTicketing() {
           <StripeTicketingWorkspace call={call} chargesEnabled={status.chargesEnabled} />
         </Suspense>
       </> : ['eventbrite', 'manual', 'none'].includes(confirmedProvider) ? <>
-        <ImportPanel call={call} onImported={onImported} />
+        {confirmedProvider === 'manual' ? <ImportPanel call={call} onImported={onImported} /> : null}
         <TicketList call={call} refreshToken={refreshToken} />
       </> : null}
     </div>

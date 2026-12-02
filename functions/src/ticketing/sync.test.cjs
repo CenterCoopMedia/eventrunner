@@ -44,6 +44,7 @@ const {
   runFullSync,
   createTicketingSyncHandler,
   upsertTickets,
+  TicketScopeConflict,
   internals,
 } = require('./sync.cjs');
 const { createFakeTicketingProvider, fakeTicket } = require('./ticketingFake.cjs');
@@ -375,6 +376,23 @@ test('the upsert is idempotent and never unclaims a ticket', async () => {
   assert.deepEqual(ticket.claimPromptSentAt, T0);
   assert.deepEqual(ticket.createdAt, T0);
   assert.deepEqual(ticket.updatedAt, later);
+});
+
+test('the shared upsert boundary refuses provider and event ownership changes', async (t) => {
+  const before = { ...fakeTicket(), provider: 'eventbrite', eventId: 'evt-1' };
+  for (const [name, providerName, eventId] of [
+    ['provider', 'manual', 'evt-1'],
+    ['event', 'eventbrite', 'evt-2'],
+  ]) {
+    await t.test(name, async () => {
+      const db = makeFakeDb({ 'tickets/tkt-1': before });
+      await assert.rejects(
+        upsertTickets({ db, tickets: [fakeTicket()], providerName, eventId, now: () => T0, log: QUIET }),
+        (err) => err instanceof TicketScopeConflict && err.code === 'ticket-scope-conflict',
+      );
+      assert.deepEqual(db.read('tickets', 'tkt-1'), before);
+    });
+  }
 });
 
 for (const terminal of ['refunded', 'cancelled']) {

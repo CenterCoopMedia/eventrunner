@@ -172,9 +172,9 @@ describe('AdminTicketing', () => {
     expect(callMock).not.toHaveBeenCalledWith('ticketingListTickets', expect.anything());
   });
 
-  it.each(['manual', 'eventbrite', 'none'])('preserves the existing import and ticket list for a confirmed %s provider', async (provider) => {
+  it('offers the CSV import and ticket list for the manual provider', async () => {
     callMock.mockImplementation((name) => {
-      if (name === 'getTicketingStatus') return Promise.resolve({ ...STATUS, provider });
+      if (name === 'getTicketingStatus') return Promise.resolve(STATUS);
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
@@ -183,6 +183,18 @@ describe('AdminTicketing', () => {
     expect(screen.getByRole('heading', { name: 'Tickets', exact: true })).toBeInTheDocument();
     expect(callMock.mock.calls.filter(([name]) => name === 'ticketingListTickets')).toHaveLength(1);
     expect(callMock).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.anything());
+  });
+
+  it.each(['eventbrite', 'none'])('keeps the ticket list but does not offer manual CSV import for %s', async (provider) => {
+    callMock.mockImplementation((name) => {
+      if (name === 'getTicketingStatus') return Promise.resolve({ ...STATUS, provider });
+      if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
+      return Promise.reject(new Error(`unexpected call: ${name}`));
+    });
+    render(<AdminTicketing />);
+    expect(await screen.findByRole('heading', { name: 'Tickets', exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
+    expect(callMock.mock.calls.filter(([name]) => name === 'ticketingListTickets')).toHaveLength(1);
   });
 
   it('does not keep an earlier manual workspace open while refreshing or after refresh fails', async () => {

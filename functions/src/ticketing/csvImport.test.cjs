@@ -328,13 +328,11 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   const db = makeFakeDb({
     'tickets/claimed': claimed,
     'tickets/pending': { ...claimed, status: 'pending_info' },
-    'tickets/other-event': { ...claimed, eventId: 'other-event' },
-    'tickets/other-provider': { ...claimed, provider: 'eventbrite' },
   });
   const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), eventId, now: () => T0, log: QUIET });
   const mapping = { email: 'Email', id: 'Order ID', name: 'Name' };
   const row = (id, cells = {}) => ({ Email: 'a@example.com', 'Order ID': id, Name: 'Ada Byron', ...cells });
-  const rows = ['claimed', 'pending', 'other-event', 'other-provider', 'new'].map((id) => row(id));
+  const rows = ['claimed', 'pending', 'new'].map((id) => row(id));
   const runImport = async (body) => {
     const res = makeRes();
     await handler(req({ body }), res);
@@ -354,11 +352,9 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   assert.equal(db.read('tickets', 'claimed').orderId, 'ord-1');
   assert.equal(db.read('tickets', 'claimed').claimedByUid, 'uid-1');
   assert.equal(db.read('tickets', 'claimed').lastName, 'Byron');
-  for (const id of ['other-event', 'other-provider', 'new']) {
-    assert.equal(db.read('tickets', id).ticketClassId, null);
-    assert.equal(db.read('tickets', id).ticketClass, null);
-    assert.equal(db.read('tickets', id).orderId, id);
-  }
+  assert.equal(db.read('tickets', 'new').ticketClassId, null);
+  assert.equal(db.read('tickets', 'new').ticketClass, null);
+  assert.equal(db.read('tickets', 'new').orderId, 'new');
   assert.equal(db.read('tickets', 'new').status, 'valid');
 
   await runImport({
@@ -369,6 +365,58 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   assert.equal(db.read('tickets', 'claimed').ticketClassId, null);
   assert.equal(db.read('tickets', 'pending').ticketClassId, 'day-pass');
   assert.equal(db.read('tickets', 'pending').status, 'valid');
+});
+
+test('ticketingImportCsv: provider-backed deployments refuse manual CSV imports', async (t) => {
+  for (const providerName of ['eventbrite', 'stripe']) {
+    await t.test(providerName, async () => {
+      const before = ticket({ provider: providerName, eventId: 'server-event' });
+      const db = makeFakeDb({ 'tickets/protected': before });
+      const handler = createTicketingImportCsvHandler({
+        db, ...makeAuthDeps(), providerName, eventId: 'server-event', now: () => T0, log: QUIET,
+      });
+      for (const dryRun of [true, false]) {
+        const res = makeRes();
+        await handler(req({ body: {
+          mapping: MAPPING, dryRun,
+          rows: [{ Email: 'attacker@example.com', 'Order ID': 'protected' }],
+        } }), res);
+        assert.equal(res.statusCode, 409);
+        assert.equal(res.body.error.code, 'ticket-provider-conflict');
+        assert.deepEqual(db.read('tickets', 'protected'), before);
+        assert.deepEqual(db.ids('admin_logs'), []);
+      }
+    });
+  }
+});
+
+test('ticketingImportCsv: a manual import rejects scope collisions before writing any row', async (t) => {
+  const eventId = 'server-event';
+  for (const [name, protectedTicket] of [
+    ['eventbrite ticket', ticket({ provider: 'eventbrite', eventId })],
+    ['stripe ticket', ticket({ provider: 'stripe', eventId })],
+    ['another event', ticket({ provider: 'manual', eventId: 'other-event' })],
+  ]) {
+    await t.test(name, async () => {
+      const db = makeFakeDb({ 'tickets/protected': protectedTicket });
+      const handler = createTicketingImportCsvHandler({
+        db, ...makeAuthDeps(), providerName: 'manual', eventId, now: () => T0, log: QUIET,
+      });
+      const rows = [
+        { Email: 'legitimate@example.com', 'Order ID': 'new-ticket' },
+        { Email: 'attacker@example.com', 'Order ID': 'protected' },
+      ];
+      for (const dryRun of [true, false]) {
+        const res = makeRes();
+        await handler(req({ body: { mapping: MAPPING, rows, dryRun } }), res);
+        assert.equal(res.statusCode, 409);
+        assert.equal(res.body.error.code, 'ticket-scope-conflict');
+        assert.deepEqual(db.read('tickets', 'protected'), protectedTicket);
+        assert.deepEqual(db.ids('tickets'), ['protected']);
+        assert.deepEqual(db.ids('admin_logs'), []);
+      }
+    });
+  }
 });
 
 test('ticketingImportCsv: each mapping projects the values a re-import stores', async (t) => {

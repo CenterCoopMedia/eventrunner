@@ -31,7 +31,7 @@ const { logAdminAction } = require('../cms/store.cjs');
 const {
   internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
 } = require('./index.cjs');
-const { ticketForUpdate, upsertTicket, writeTicket, internals: { normalizeTicket } } = require('./sync.cjs');
+const { ticketForUpdate, writeTicket, TicketScopeConflict, internals: { normalizeTicket } } = require('./sync.cjs');
 const { iso } = require('./stripeCommerce.cjs');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
 
@@ -201,6 +201,14 @@ function mapRow({ row, mapping }) {
  * @returns {Promise<{ results: object[], summary: Record<string, number> }>}
  */
 async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, expectedVersion }) {
+  // Commit the whole file as one unit. Besides keeping preview confirmation
+  // atomic, this ensures a scope collision on any row prevents every write.
+  if (commitAt && !tx) {
+    return db.runTransaction((writeTx) => processImport({
+      db, mapping, rows, eventId, commitAt, tx: writeTx, expectedVersion,
+    }));
+  }
+
   const seenAt = new Map();
   const results = [];
   const candidates = [];
@@ -240,9 +248,9 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     let verdict;
     let effective;
     if (commitAt) {
-      const saved = tx
-        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields })
-        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields });
+      const saved = writeTicket({
+        tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields,
+      });
       verdict = saved.action === 'updated' ? 'update' : 'create';
       effective = saved.ticket;
     } else {
@@ -287,11 +295,17 @@ async function gateAdminPost({ auth, db, getConfig }, req, res) {
   return { uid: verdict.uid, email: verdict.email };
 }
 
-/** @param {{ db, auth, getConfig, eventId?, now?, log? }} deps */
-function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, now = Date.now, log = console }) {
+/** @param {{ db, auth, getConfig, providerName?, eventId?, now?, log? }} deps */
+function createTicketingImportCsvHandler({
+  db, auth, getConfig, providerName = PROVIDER_NAME, eventId = null, now = Date.now, log = console,
+}) {
   return async function ticketingImportCsv(req, res) {
     const actor = await gateAdminPost({ auth, db, getConfig }, req, res);
     if (!actor) return;
+    if (providerName !== PROVIDER_NAME) {
+      return sendError(res, 409, 'ticket-provider-conflict',
+        'CSV ticket imports are available only when this event uses manual ticketing.');
+    }
 
     const validated = validateImportRequest(req.body);
     if (!validated.ok) return badRequest(res, validated.message);
@@ -299,13 +313,15 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
 
     let result;
     try {
-      const args = { db, mapping, rows, eventId, commitAt: dryRun ? undefined : () => new Date(now()) };
-      const expectedVersion = req.body.expectedVersion;
-      result = !dryRun && expectedVersion !== undefined
-        ? await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }))
-        : await processImport(args);
+      const args = {
+        db, mapping, rows, eventId, commitAt: dryRun ? undefined : () => new Date(now()),
+        expectedVersion: dryRun ? undefined : req.body.expectedVersion,
+      };
+      result = await processImport(args);
     } catch (err) {
-      if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
+      if (err instanceof ConfirmationConflict || err instanceof TicketScopeConflict) {
+        return sendError(res, err.status, err.code, err.message);
+      }
       log.error(`ticketingImportCsv ${dryRun ? 'preview' : 'commit'} failed`, err);
       return internal(res, dryRun
         ? 'The import could not be checked. Keep this page open and contact support for help.'
@@ -455,6 +471,7 @@ function buildHandlers() {
     const { getEventConfig } = require('../core/config.cjs');
     const db = getDb();
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }),
+      providerName: (process.env.EVENT_TICKETING_PROVIDER || '').trim(),
       eventId: normalizeTicketClassId(process.env.EVENT_TICKETING_EVENT_ID), now: Date.now, log: console };
   };
 
