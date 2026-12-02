@@ -43,6 +43,7 @@ import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
+  IDENTIFIERS_PENDING,
   RecordState,
   StatusBadge,
   proofRowClass,
@@ -131,7 +132,7 @@ export default function AdminUpdatesList() {
       <AdminPageHeader help="News and announcements for the Updates page."
         title="Updates"
         description="News and announcements for the Updates page."
-        identifiers={loading ? null : `${rows.length} update${rows.length === 1 ? '' : 's'}`}
+        identifiers={loading ? IDENTIFIERS_PENDING : `${rows.length} update${rows.length === 1 ? '' : 's'}`}
         actions={
           <>
             {resume ? (

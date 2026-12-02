@@ -30,7 +30,7 @@ import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminLoadingState, IDENTIFIERS_PENDING } from '../components/adminChrome.jsx';
 import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
@@ -100,7 +100,7 @@ export default function AdminOverview() {
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
       <AdminPageHeader help="Review event progress, upcoming dates and content that needs attention."
         title="Overview"
-        identifiers={readAt ? `Read at ${readAt}` : null}
+        identifiers={readAt ? `Read at ${readAt}` : error ? null : IDENTIFIERS_PENDING}
         description={`${eventConfig.shortName || eventConfig.name || 'Your event'} at a glance. Check attendance, tickets, and event progress.`}
         actions={
           <>
