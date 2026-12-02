@@ -759,3 +759,38 @@ test('createBuildMySchedulePdfHandler: a caller with no bookmarks still gets a v
   assert.equal(res.statusCode, 200);
   assert.equal(res.sent.toString('latin1', 0, 5), '%PDF-');
 });
+
+test('createBuildMySchedulePdfHandler: reads only the bookmarked sessions by id and drops hidden ones', async () => {
+  const db = makeFakeDb({
+    'users/u1': { displayName: 'Alex Rivera', registrationStatus: 'approved' },
+    'cmsSchedule/kept': session({ title: 'Kept session title' }),
+    'cmsSchedule/hidden': session({ title: 'Hidden session title', visible: false }),
+    'cmsSchedule/other': session({ title: 'Other session title' }),
+  });
+  for (const id of ['kept', 'hidden', 'deleted']) {
+    await db.collection('users/u1/bookmarks').doc(id).set({ bookmarkedAt: new Date() });
+  }
+  const reads = [];
+  const collection = db.collection.bind(db);
+  db.collection = (name) => {
+    const col = collection(name);
+    if (name !== 'cmsSchedule') return col;
+    return { ...col, get: () => reads.push('scan'), where: () => reads.push('scan'), limit: () => reads.push('scan') };
+  };
+  const getAll = db.getAll.bind(db);
+  db.getAll = (...refs) => {
+    reads.push(...refs.map((ref) => ref.path));
+    return getAll(...refs);
+  };
+  const res = fakeRes();
+  await createBuildMySchedulePdfHandler({
+    db,
+    auth: fakeAuth('u1'),
+    getConfig: async () => ({ features: { schedulePdf: true }, event: EVENT, theme: THEME }),
+  })({ method: 'POST', headers: { authorization: 'Bearer valid-token' }, body: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(reads.sort(), ['cmsSchedule/deleted', 'cmsSchedule/hidden', 'cmsSchedule/kept']);
+  const drawn = pdfDrawnText(res.sent);
+  assert.match(drawn, /Kept session title/);
+  assert.doesNotMatch(drawn, /Hidden session title|Other session title/);
+});
