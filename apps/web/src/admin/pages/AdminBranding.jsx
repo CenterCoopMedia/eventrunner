@@ -275,6 +275,27 @@ function toForm(theme) {
 }
 
 /** Drop the blank entries: an empty field means "not set", never "". */
+const sameColour = (a, b) => toPickerHex(a)?.toLowerCase() === toPickerHex(b)?.toLowerCase();
+
+/**
+ * The form after the main brand colour is set to `value`. The brand colour
+ * derives primary, primaryDark and primaryLight in both modes, and a stored
+ * override of the same key wins over it (shared/theme resolveThemePalettes).
+ * So a different valid colour clears those overrides in the form, and the
+ * preview and the published theme show it. Overrides entered afterwards
+ * stay. Going back to the saved colour brings the saved overrides back.
+ */
+export function withBrandColor(form, value, savedForm) {
+  if (!toPickerHex(value) || sameColour(value, form.brandColor)) return { ...form, brandColor: value };
+  const restore = sameColour(value, savedForm.brandColor);
+  const tokens = { ...form.tokens };
+  for (const mode of ['light', 'dark']) {
+    tokens[mode] = { ...form.tokens[mode] };
+    for (const key of BRAND_STEP_KEYS) tokens[mode][key] = restore ? savedForm.tokens[mode]?.[key] ?? '' : '';
+  }
+  return { ...form, brandColor: value, tokens };
+}
+
 function filled(map) {
   const out = {};
   for (const [key, value] of Object.entries(map)) {
@@ -287,16 +308,11 @@ function filled(map) {
  * The candidate config/theme document — the WHOLE document, every time.
  * `colors` rides along as stored: for a preset document it is an output the
  * publish path materializes from the resolved palette, and for a pre-preset
- * document it is still the palette.
+ * document it is still the palette. `tokens` is always written, even empty:
+ * the live document overlays the deployment snapshot field by field, so an
+ * omitted map would let the snapshot's overrides return.
  */
-// A brand colour derives primary, primaryDark and primaryLight in both
-// modes, and a stored token override of the same key wins over it
-// (shared/theme resolveThemePalettes). Publishing a brand colour that differs
-// from the saved one drops those overrides, or the colour would show nowhere.
-// `tokens` is always written, even empty: the live document overlays the
-// deployment snapshot field by field, so an omitted map would let the
-// snapshot's overrides return.
-export function toThemeDoc(form, savedBrandColor = form.brandColor) {
+export function toThemeDoc(form) {
   const doc = {
     colors: filled(form.colors),
     fonts: filled(form.fonts),
@@ -307,11 +323,9 @@ export function toThemeDoc(form, savedBrandColor = form.brandColor) {
     doc.preset = form.preset;
     doc.optionPicks = { ...form.optionPicks };
   }
-  const newBrand = Boolean(form.brandColor.trim()) && form.brandColor.trim() !== String(savedBrandColor ?? '').trim();
   const tokens = {};
   for (const mode of ['light', 'dark']) {
     const overrides = filled(form.tokens[mode]);
-    if (newBrand) for (const key of BRAND_STEP_KEYS) delete overrides[key];
     if (Object.keys(overrides).length > 0) tokens[mode] = overrides;
   }
   doc.tokens = tokens;
@@ -499,10 +513,11 @@ export default function AdminBranding() {
     reseedFromTheme(theme);
   }, [sources.theme, theme, reseedFromTheme]);
 
-  const candidate = useMemo(() => toThemeDoc(form, theme?.brandColor), [form, theme]);
+  const candidate = useMemo(() => toThemeDoc(form), [form]);
   // Whether the saved theme has a header choice (#1167).
   const savedHeaderLogo = THEME_HEADER_LOGOS.includes(theme?.headerLogo);
-  const saved = useMemo(() => JSON.stringify(toThemeDoc(toForm(theme))), [theme]);
+  const savedForm = useMemo(() => toForm(theme), [theme]);
+  const saved = useMemo(() => JSON.stringify(toThemeDoc(savedForm)), [savedForm]);
   const isDirty = JSON.stringify(candidate) !== saved;
 
   useEffect(() => {
@@ -862,7 +877,7 @@ export default function AdminBranding() {
                       aria-label="Main brand colour picker"
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
-                        setForm((c) => ({ ...c, brandColor: event.target.value }))
+                        setForm((c) => withBrandColor(c, event.target.value, savedForm))
                       }
                       className="min-h-admin-control w-12 rounded-admin-small border-admin-hairline border-admin-rule-control bg-admin-ground-input p-3xs"
                     />
@@ -871,7 +886,7 @@ export default function AdminBranding() {
                     <TextField
                       label="Main brand colour"
                       value={form.brandColor}
-                      onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
+                      onChange={(value) => setForm((c) => withBrandColor(c, value, savedForm))}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />

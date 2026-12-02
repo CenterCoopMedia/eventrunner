@@ -83,7 +83,7 @@ import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '../themePreview.js';
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
-import { BRANDING_SPLIT } from './AdminBranding.jsx';
+import { BRANDING_SPLIT, withBrandColor } from './AdminBranding.jsx';
 
 // Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
@@ -814,7 +814,7 @@ describe('publishing the theme', () => {
     const tokens = { light: { surface: hex('f7f4ee'), primary: hex('093a46') } };
     await renderBranding({ ...PRESET_THEME, tokens });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: '#7a' } });
+    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: hex('7a1f5c') } });
     fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: PRESET_THEME.brandColor } });
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
@@ -1206,5 +1206,37 @@ describe('room for the preview, issue 477', () => {
     } finally {
       width.mockRestore();
     }
+  });
+});
+
+describe('withBrandColor', () => {
+  const blank = { primary: '', primaryDark: '', primaryLight: '', surface: '' };
+  const saved = {
+    brandColor: '#093a46',
+    tokens: { light: { ...blank, primary: '#093a46', surface: '#f7f4ee' }, dark: { ...blank, primaryLight: '#093a46' } },
+  };
+
+  it('clears the shade overrides in the form when a different colour is chosen, and keeps the rest', () => {
+    const next = withBrandColor(saved, '#7a1f5c', saved);
+    expect(next.brandColor).toBe('#7a1f5c');
+    expect(next.tokens.light).toEqual({ ...blank, surface: '#f7f4ee' });
+    expect(next.tokens.dark).toEqual(blank);
+  });
+
+  it('keeps an override entered after the colour change', () => {
+    const changed = withBrandColor(saved, '#7a1f5c', saved);
+    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: '#101010' } } };
+    expect(withBrandColor(typed, '#7A1F5C', saved).tokens.light.primary).toBe('#101010');
+  });
+
+  it('treats another spelling of the same colour, or an unfinished value, as no change', () => {
+    const short = { ...saved, brandColor: '#abc' };
+    expect(withBrandColor(short, '#AABBCC', short).tokens).toBe(short.tokens);
+    expect(withBrandColor(saved, '#7a', saved).tokens).toBe(saved.tokens);
+  });
+
+  it('brings the saved overrides back when the saved colour is chosen again', () => {
+    const changed = withBrandColor(saved, '#7a1f5c', saved);
+    expect(withBrandColor(changed, '#093A46', saved).tokens).toEqual(saved.tokens);
   });
 });
