@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
-import { expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
+import { adminControlTarget, expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
 
 const pageWidth = (page) =>
   page.evaluate(() => ({
@@ -140,6 +140,8 @@ test('the phone menu uses a compact named icon and keeps the current destination
   }
 
   await checkReflow(heading, async ({ minimumTarget }) => {
+    // The sheet's rows are admin controls: 36px with a mouse at 720.
+    const target = Math.min(minimumTarget, await adminControlTarget(page));
     await expectPageFits(page);
     await expectTextFits(heading);
     await expect(summary).toHaveAccessibleName('Open menu');
@@ -151,10 +153,10 @@ test('the phone menu uses a compact named icon and keeps the current destination
     await expect(page.locator('#admin-content')).toHaveAttribute('inert');
     const nav = page.getByRole('navigation', { name: 'Admin sections' });
     const operations = nav.getByRole('button', { name: 'Operations', exact: true });
-    await expectControlFits(operations, minimumTarget);
+    await expectControlFits(operations, target);
     if (await operations.getAttribute('aria-expanded') === 'false') await operations.press('Enter');
     const feedback = nav.getByRole('link', { name: 'Feedback', exact: true });
-    await expectControlFits(feedback, minimumTarget);
+    await expectControlFits(feedback, target);
     await expectTextFits(feedback);
     await expectPageFits(page);
     await feedback.press('Escape');
