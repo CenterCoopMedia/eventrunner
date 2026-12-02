@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { sectionBlockTypes } from 'shared/page';
+import { sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from '../blockTypes.js';
 import { pageSectionPath } from '../../lib/adminPaths.js';
@@ -170,7 +170,8 @@ export default function OrphanedContent({ pages, pagesReady }) {
         lang: page.current.label || section.label ? '' : language,
         pageNeedsPublish: !sectionsOf(page.live).some((published) => published?.id === section.id),
         allowed: sectionBlockTypes({ ...page.current, id: page.id }, section, BLOCK_TYPE_IDS),
-        hasRoom: Number.isInteger(section.maxBlocks) && sectionRows.length < section.maxBlocks,
+        hasRoom: Number.isInteger(section.maxBlocks)
+          && sectionHasRoom({ ...page.current, id: page.id }, section, sectionRows.map(({ live, draft }) => (draft ?? live)?.blockType)),
         occupied: sectionRows.flatMap(({ live, draft }) => [live, draft]).filter((block) => block?.section === section.id),
       };
     })) : [];

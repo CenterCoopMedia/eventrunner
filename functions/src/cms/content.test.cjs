@@ -346,6 +346,23 @@ test('cmsCreateContent uses the current page draft block limit', async () => {
   assert.match(res.body.error.message, /^maxBlocks:/);
 });
 
+test('cmsCreateContent places the home hero lead image beside a full hero, and refuses a second image', async () => {
+  const hero = { id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 2 };
+  const image = { pageId: 'home', section: 'hero', fields: { blockType: 'image', url: 'https://example.org/hero.jpg', alt: 'The hall' } };
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [hero] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__subtitle': { section: 'hero', field: 'subtitle', blockType: 'text', value: 'Line', visible: true },
+  });
+  const first = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image' }, rawBody: true }), first);
+  assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  const second = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image2' }, rawBody: true }), second);
+  assert.equal(second.statusCode, 400);
+  assert.match(second.body.error.message, /^maxBlocks:/);
+});
+
 test('cmsCreateContent serializes concurrent creates at maxBlocks', async () => {
   const db = makeFakeDb({
     'cmsPages_drafts/test-page': {

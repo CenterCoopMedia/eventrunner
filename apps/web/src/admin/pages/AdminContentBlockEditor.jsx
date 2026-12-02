@@ -15,7 +15,7 @@
 // allows (widening to show a mismatched existing type, same pattern
 // AdminPageEditor's block-type picker uses), and a section already at its
 // cap has no "Add block" link pointing here in the first place.
-import { sectionBlockTypes } from 'shared/page';
+import { sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -400,7 +400,7 @@ export default function AdminContentBlockEditor({ mode }) {
   // so the create-defaults effect below does not re-run every render.
   const allowed = useMemo(() => sectionBlockTypes(page?.current, section, BLOCK_TYPE_IDS), [page, section]);
   const canAddMap = section && allowed.includes('map') && contentReady && (
-    !Number.isFinite(section.maxBlocks) || contentRows.filter((row) => row.current?.section === sectionId).length < section.maxBlocks
+    sectionHasRoom(page?.current, section, contentRows.filter((row) => row.current?.section === sectionId).map((row) => row.current?.blockType), 'map')
   );
   const existingRow =
     mode === 'edit'

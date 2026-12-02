@@ -28,7 +28,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, sectionBlockTypes } = require('shared/page');
+const { builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
@@ -364,8 +364,10 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
     tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
   ]);
   const blocks = [...liveBlocks.docs, ...draftBlocks.docs];
-  const ids = new Set(blocks.map((doc) => doc.id));
-  if (ids.size >= section.maxBlocks) {
+  // One entry per block id; a draft row speaks for its block's current type.
+  const typeById = new Map(blocks.map((doc) => [doc.id, doc.data()?.blockType]));
+  const pageWithId = { ...page, id: pageId };
+  if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, [...typeById.values()], type))) {
     return {
       ok: false,
       message: `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,

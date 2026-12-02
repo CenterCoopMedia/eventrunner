@@ -36,9 +36,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const errorRef = useRef(null);
   const values = edit ?? toEditableContent(image?.current, 'image').values;
   const dirty = edit !== null && EDITED_FIELDS.some((field) => edit[field] !== baseline?.[field]);
-  const maxBlocks = Number.isFinite(section?.maxBlocks) ? section.maxBlocks : Infinity;
-  const full = !image && !savedField && blocks.length >= maxBlocks;
-  const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image')) || full;
+  const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image'));
   const fieldErrors = new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message]));
 
   useEffect(() => {
@@ -205,9 +203,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       </fieldset>
       {unavailable ? <Notice tone="caution" message={!ready
         ? 'Loading the home page…'
-        : full
-          ? `The top of your home page is full (${maxBlocks} items). Remove one to add a picture.`
-          : 'This home page has no place for a picture at the top.'} /> : null}
+        : 'This home page has no place for a picture at the top.'} /> : null}
       <AdminPendingSave busy={busy} unconfirmed={unconfirmed} offline={offline} />
       <ServerErrorSummary error={error} errorRef={errorRef} title="The image was not saved or published" />
       <EditorActionFeedback status={status} error={error} />

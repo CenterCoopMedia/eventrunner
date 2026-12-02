@@ -46,6 +46,33 @@ function sectionBlockTypes(page, section, allTypes) {
   return builtInSectionBlockTypes(page, section) ?? allTypes;
 }
 
+// The built-in home hero draws one image as the lead picture beside its text
+// (apps/web Home.jsx), not as a stacked item, so that image takes no place
+// under the section's maxBlocks.
+function hasLeadImageSlot(page, section) {
+  return section?.id === 'hero' && builtInSectionBlockTypes(page, section) !== null;
+}
+
+/** @param {string[]} blockTypes @returns {number} blocks that use a place under maxBlocks */
+function countedSectionBlocks(page, section, blockTypes) {
+  const images = blockTypes.filter((type) => type === 'image').length;
+  return blockTypes.length - (hasLeadImageSlot(page, section) && images > 0 ? 1 : 0);
+}
+
+/**
+ * Whether a block of `newType` (omit it when the type is not chosen yet) can
+ * join a section that holds `blockTypes`. The server and every admin control
+ * that offers an addition ask this one rule.
+ */
+function sectionHasRoom(page, section, blockTypes, newType) {
+  if (!Number.isFinite(section?.maxBlocks)) return true;
+  if (newType !== undefined
+    && countedSectionBlocks(page, section, [...blockTypes, newType]) === countedSectionBlocks(page, section, blockTypes)) {
+    return true;
+  }
+  return countedSectionBlocks(page, section, blockTypes) < section.maxBlocks;
+}
+
 /** @param {unknown} v @returns {boolean} */
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;
@@ -203,6 +230,7 @@ function pageEditRevision(draft, live) {
 module.exports = {
   builtInSectionBlockTypes,
   sectionBlockTypes,
+  sectionHasRoom,
   pageHeading,
   pageFeatureGate,
   isPublicPage,
