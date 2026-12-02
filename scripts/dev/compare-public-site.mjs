@@ -17,7 +17,7 @@
  * anything differs.
  *
  * Why it exists: a client's public site must not change its look without
- * Joe seeing it first (Dec. 2, 2026), and no other check catches that.
+ * Joe seeing the change (Dec. 2, 2026), and no other check catches that.
  * Delete this script when the Deploy workflow captures and compares pages
  * itself.
  *
