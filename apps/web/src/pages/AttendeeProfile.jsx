@@ -200,7 +200,10 @@ export default function AttendeeProfile() {
                       className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4`}
                       aria-label={`Report badge “${badge}”`}
                       aria-expanded={reporting === badge}
-                      onClick={() => setReporting((current) => (current === badge ? null : badge))}
+                      // Open only: closing or switching here would unmount a report mid-send and
+                      // lose its answer. The panel closes itself (Cancel, Escape, Done).
+                      aria-disabled={(reporting !== null && reporting !== badge) || undefined}
+                      onClick={() => setReporting((current) => current ?? badge)}
                     >
                       Report
                     </button>

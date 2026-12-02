@@ -243,9 +243,13 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
                   }}
                   type="button"
                   className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4`}
-                  aria-label={`Report badge “${badge}”`}
+                  // Two attendees can share a badge, so the name says whose it is.
+                  aria-label={`Report ${profile.displayName}’s badge “${badge}”`}
                   aria-expanded={reporting === badge}
-                  onClick={() => setReporting((current) => (current === badge ? null : badge))}
+                  // Open only: closing or switching here would unmount a report mid-send and
+                  // lose its answer. The panel closes itself (Cancel, Escape, Done).
+                  aria-disabled={(reporting !== null && reporting !== badge) || undefined}
+                  onClick={() => setReporting((current) => current ?? badge)}
                 >
                   Report
                 </button>
@@ -255,7 +259,7 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
         </ul>
       ) : null}
       {canReport && reporting && customBadges.includes(reporting) ? (
-        <div className="basis-full">
+        <div role="group" aria-label={`Report about ${profile.displayName}`} className="basis-full">
           <CustomBadgeReportPanel key={reporting} uid={profile.id} badge={reporting} user={reporter.user} onClose={closeReport} />
         </div>
       ) : null}

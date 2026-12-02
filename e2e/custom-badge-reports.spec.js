@@ -151,7 +151,7 @@ test.describe.serial('custom badge reports', () => {
       await reporter.goto('/attendees');
       await expect(reporter.getByRole('link', { name: targetName, exact: true })).toBeVisible();
       await expect(reporter.getByRole('link', { name: 'conduct@example.test' })).toBeVisible();
-      const trigger = reporter.getByRole('button', { name: `Report badge “${label}”`, exact: true });
+      const trigger = reporter.getByRole('button', { name: `Report ${targetName}’s badge “${label}”`, exact: true });
       await trigger.focus();
       await reporter.keyboard.press('Enter');
       await expect(trigger).toHaveAttribute('aria-expanded', 'true');
