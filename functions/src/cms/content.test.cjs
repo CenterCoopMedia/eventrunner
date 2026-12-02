@@ -2159,6 +2159,15 @@ test('cmsUpdateContent refuses a hero block turning into a second picture, and l
   const edited = fakeRes();
   await createCmsUpdateContentHandler(deps(db))(toImage('photo'), edited);
   assert.equal(edited.statusCode, 200, JSON.stringify(edited.body));
+
+  const first = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [hero] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+  });
+  const converted = fakeRes();
+  await createCmsUpdateContentHandler(deps(first))(toImage('title'), converted);
+  assert.equal(converted.statusCode, 200, JSON.stringify(converted.body));
+  assert.equal(first.ids('cmsContentSectionLocks').length, 1);
 });
 
 test('cmsUpdateContent rejects a type change the built-in renderer cannot show', async () => {

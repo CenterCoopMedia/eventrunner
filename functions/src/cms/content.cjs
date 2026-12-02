@@ -653,7 +653,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           }
           // The hero shows one picture, so a block that becomes an image is
           // checked like a new one, under the section lock a create takes.
-          if (allowed && references.fields.blockType === 'image' && base.blockType !== 'image') {
+          if (allowed && extraFields.section === 'hero' && references.fields.blockType === 'image' && base.blockType !== 'image') {
             const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
             const lockSnap = await tx.get(lockRef);
             const { revisions } = await readSectionRevisions(db, tx, extraFields.section);
@@ -692,7 +692,6 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
 
-        if (heroLock) tx.set(heroLock.ref, heroLock.data);
         const written = await writeDraft({
           db,
           tx,
@@ -703,6 +702,8 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           actor,
           now,
         });
+        // After writeDraft: a Firestore transaction refuses a read after a write.
+        if (heroLock) tx.set(heroLock.ref, heroLock.data);
         return written.docPath;
       });
     } catch (err) {
