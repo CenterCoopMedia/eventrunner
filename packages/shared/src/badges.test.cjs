@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   validateBadgeSelection,
   validateCustomBadges,
+  canStoreCustomBadgeReport,
   checkCustomBadgeLabel,
   foldCustomBadgeLabel,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
@@ -298,4 +299,16 @@ test('the matching key is normalized again after invisible code points are remov
   // reorder canonically (dot below first), so this folds to the same key as dot below then acute
   const a = 'e\u0301\u034f\u0323x', b = 'e\u0323\u0301x';
   assert.equal(foldCustomBadgeLabel(a), foldCustomBadgeLabel(b));
+});
+
+test('a custom badge report is stored only for a shown profile that is not the reporter’s own', () => {
+  const ids = { targetUid: 'u1', reporterUid: 'viewer-1' };
+  assert.equal(canStoreCustomBadgeReport({ profileVisibility: 'public' }, ids), true);
+  assert.equal(canStoreCustomBadgeReport({ profileVisibility: 'attendees_only' }, ids), true);
+  // An account without attendee access is projected as private; staff can read it, but no report is stored.
+  assert.equal(canStoreCustomBadgeReport({ profileVisibility: 'private' }, ids), false);
+  assert.equal(canStoreCustomBadgeReport({}, ids), false);
+  assert.equal(canStoreCustomBadgeReport(null, ids), false);
+  assert.equal(canStoreCustomBadgeReport({ profileVisibility: 'public' }, { targetUid: 'u1', reporterUid: 'u1' }), false);
+  assert.equal(canStoreCustomBadgeReport({ profileVisibility: 'public' }, { targetUid: 'u1', reporterUid: null }), false);
 });

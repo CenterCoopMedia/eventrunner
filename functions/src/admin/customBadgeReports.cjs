@@ -52,7 +52,7 @@
  */
 
 const crypto = require('node:crypto');
-const { foldCustomBadgeLabel } = require('shared/badges');
+const { canStoreCustomBadgeReport, foldCustomBadgeLabel } = require('shared/badges');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
@@ -67,7 +67,6 @@ const RATE_LIMIT_MAX = 10;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const DISPOSITIONS = Object.freeze(['removed', 'kept', 'reversed']);
 const REPORT_ID_RE = /^[a-f0-9]{64}$/;
-const SHOWN_VISIBILITIES = Object.freeze(['public', 'attendees_only']);
 
 const CLOSED_MESSAGE = 'Custom badges are not available for this event.';
 const NO_ACCOUNT_MESSAGE = 'Your account is not set up yet. Try again in a moment.';
@@ -112,13 +111,12 @@ function readTarget(body) {
   return { uid, badge, labelKey };
 }
 
-/** The label the target's public profile shows for this folded key, or null. */
-function shownLabel(publicSnap, labelKey) {
-  if (!publicSnap?.exists) return null;
-  const data = publicSnap.data() || {};
-  if (!SHOWN_VISIBILITIES.includes(data.profileVisibility)) return null;
+/** The label a reportable target profile shows for this folded key, or null. */
+function shownLabel(publicSnap, target, reporterUid) {
+  const data = publicSnap?.exists ? publicSnap.data() : null;
+  if (!canStoreCustomBadgeReport(data, { targetUid: target.uid, reporterUid })) return null;
   const labels = Array.isArray(data.customBadges) ? data.customBadges : [];
-  return labels.find((label) => typeof label === 'string' && foldCustomBadgeLabel(label) === labelKey) ?? null;
+  return labels.find((label) => typeof label === 'string' && foldCustomBadgeLabel(label) === target.labelKey) ?? null;
 }
 
 /**
@@ -153,7 +151,7 @@ async function storeCustomBadgeReport({ db, reporterUid, target, now = Date.now 
     // Every accepted request spends a slot, stored or not, so the limit
     // says nothing about the target.
     tx.set(limitRef, { requests: [...window.requests, nowMs], keys: [...recentKeys, { k: reportRef.id, t: nowMs }], updatedAt: at });
-    const label = target.uid === reporterUid ? null : shownLabel(publicSnap, target.labelKey);
+    const label = shownLabel(publicSnap, target, reporterUid);
     if (!label || reportSnap.exists) return { outcome: 'accepted', stored: false };
     tx.create(reportRef, {
       targetUid: target.uid,

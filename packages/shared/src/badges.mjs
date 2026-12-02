@@ -10,4 +10,5 @@ export {
   MAX_CUSTOM_BADGE_LENGTH,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
   CUSTOM_BADGE_ROLE_TERMS,
+  canStoreCustomBadgeReport,
 } from './badges.cjs';
