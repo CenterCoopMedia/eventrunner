@@ -574,19 +574,20 @@ const CONSENT_KINDS = Object.freeze(['yes_no', 'directory']);
 
 /**
  * The consent questions in `record` (a stored answer record) whose wording
- * staff have changed since the attendee answered (#1520). The edit form asks
- * these again, so agreeing to the new words is a choice the attendee makes.
+ * staff have changed since the attendee answered (#1520), or whose wording
+ * was not recorded (#1519). The edit form asks these again, so agreeing to
+ * the current words is a choice the attendee makes.
  */
 function rewordedConsent(form, record) {
   const answers = isPlainObject(record?.answers) ? record.answers : {};
   const asked = new Map((Array.isArray(record?.questions) ? record.questions : []).map((question) => [question?.id, question]));
   return activeQuestions(form)
-    .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id) && asked.has(question.id))
+    .filter((question) => CONSENT_KINDS.includes(question.kind) && Object.prototype.hasOwnProperty.call(answers, question.id))
     .filter((question) => {
-      const wording = askedWording(question, asked.get(question.id));
-      // helpRecorded is false only for a snapshot with no help field; every
-      // custom snapshot has one since #589, so no stored answer reaches it.
-      return wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
+      const wording = askedWording(question, asked.get(question.id), true);
+      // helpRecorded is false with a label only for a snapshot with no help
+      // field; every custom snapshot has one since #589.
+      return !wording.labelRecorded || wording.label !== question.label || (wording.helpRecorded && wording.help !== (question.help || ''));
     })
     .map((question) => question.id);
 }

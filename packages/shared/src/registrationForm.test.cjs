@@ -380,7 +380,8 @@ test('a reworded consent question is asked again, and a new answer to it records
   // Only the consent question is asked again; a reworded text question is not.
   assert.deepEqual(rewordedConsent(after, record), ['photoConsent']);
   assert.deepEqual(rewordedConsent(before, record), []);
-  assert.deepEqual(rewordedConsent(after, { answers }), [], 'a record without snapshots has nothing to compare');
+  // A consent answer saved without a snapshot has unknown wording, so it is asked again too (issue 1519).
+  assert.deepEqual(rewordedConsent(before, { answers }), ['photoConsent']);
   const current = answeredQuestions(after, answers);
   const kept = keepAnsweredQuestions(current, record, answers);
   assert.equal(kept.find((q) => q.id === 'photoConsent').label, record.questions.find((q) => q.id === 'photoConsent').label);
