@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useRef } from 'react';
-import { dangerButtonClass, secondaryButtonClass, unavailableButtonClass } from './formControls.jsx';
+import { buttonBase, dangerButtonClass, secondaryButtonClass, unavailableButtonClass } from './formControls.jsx';
 
 // The add and remove controls of a repeated list in a settings form (issue
 // #475): one compact add control in the panel heading, and one remove
@@ -45,7 +45,8 @@ export const RemoveItemButton = forwardRef(function RemoveItemButton({ name, onC
     <button
       ref={ref}
       type="button"
-      className={`inline-flex min-h-admin-control items-center rounded-admin px-sm text-admin-sm font-semibold text-admin-state-error hover:bg-admin-ground-alarm ${unavailableButtonClass}`}
+      // The same frame as the add control beside it, so both keep one height.
+      className={`${buttonBase} border-transparent bg-transparent px-sm font-semibold text-admin-state-error hover:bg-admin-ground-alarm ${unavailableButtonClass}`}
       aria-label={name}
       aria-disabled={unavailable ? 'true' : undefined}
       onClick={press(unavailable, onClick)}

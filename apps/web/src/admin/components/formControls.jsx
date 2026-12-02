@@ -49,7 +49,7 @@ export const inputClass =
 // hierarchy is in the fill: one filled action per surface, quiet secondary
 // controls beside it. An oversized primary action is the pattern §2.4
 // rejects, and the room never shouts (admin story part 5).
-const buttonBase =
+export const buttonBase =
   'admin-button inline-flex min-h-admin-control items-center justify-center gap-2xs rounded-admin ' +
   'border-admin-hairline px-md py-xs font-admin-ui text-admin-base leading-tight ' +
   'disabled:cursor-not-allowed';
