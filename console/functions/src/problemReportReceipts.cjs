@@ -27,6 +27,7 @@ async function storeProblemReportReceipt({ db, now }, id, report, reporter, rend
       createdAt,
       expiresAt,
       screenshotCount: images.length,
+      ...(reporter.synthetic ? { synthetic: true } : {}),
     });
     writeScreenshots(db, tx, RECEIPTS, id, images, { expiresAt });
     return true;

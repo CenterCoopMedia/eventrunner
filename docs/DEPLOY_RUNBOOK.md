@@ -1553,6 +1553,7 @@ Use placeholders from your own records. Nothing below belongs in the repository.
    | Variable | `CONSOLE_PUBLIC_URL` | `https://console.eventrunner.org` |
    | Variable | `CONSOLE_MAIL_FROM` | The console's sender |
    | Variable, optional | `EVENT_SUPPORT_ADMIN_EMAILS` | Comma-separated CCM support identities for site operator access, permanent project Editor access and token signing on the existing compute runtime account. The workflow supplies the default list when unset or empty. |
+   | Variable, optional | `EVENT_SUPPORT_SIGNERS` | Comma-separated `<project>=serviceAccount:<email>` entries. Each service account gets Token Creator on that one project's compute account at build and on **Sync access**. That account is the site's runtime identity, so the grant lets the listed account sign in as any site user and act with the runtime's access to the site's data. List only a test site: the Console deploy account is listed for the rehearsal site so the post-deploy report check can sign in there (docs/operator/problem-reports.md). |
    | Variable | `CLOUDFLARE_ZONE_ID` | The `eventrunner.org` zone |
    | Variable | `PROVISIONER_APP_ID`, `PROVISIONER_INSTALLATION_ID` | The provisioner App |
    | Secret | `PROVISIONER_APP_PRIVATE_KEY` | The provisioner App's key |

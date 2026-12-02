@@ -217,7 +217,7 @@ async function forwardReport({ fetch, intake }, payload) {
 /**
  * The onRequest handler body. CORS is answered by the caller.
  * deps: { auth, authFor, db, fetch, intake: { url, secret, accessId, accessSecret },
- *   consoleProject, extraProjects, now, log }
+ *   consoleProject, extraProjects, syntheticReporters (`<project>:<uid>`), now, log }
  */
 function reportProblemHandler(deps) {
   const log = deps.log || console;
@@ -271,10 +271,17 @@ function reportProblemHandler(deps) {
         ])).digest('hex').slice(0, 32)
         : crypto.randomBytes(16).toString('hex');
       const receiptId = screenshots.length ? requestId : `er_${requestId}`;
-      const created = await storeProblemReportReceipt({ db: deps.db, now }, requestId, report, reporter,
+      // The post-deploy check's own reporter (CONSOLE_REPORT_SYNTHETIC_UIDS): its
+      // receipt and emails are real, but it never reaches the triage service.
+      const synthetic = (deps.syntheticReporters || []).includes(`${reporter.project}:${reporter.uid}`);
+      const created = await storeProblemReportReceipt({ db: deps.db, now }, requestId, report, { ...reporter, synthetic },
         () => screenshots.length ? render(screenshots) : []);
       if (!created) {
         log.info('reportProblem: replay matched an existing Console receipt', requestId);
+        res.status(200).json({ id: receiptId });
+        return;
+      }
+      if (synthetic) {
         res.status(200).json({ id: receiptId });
         return;
       }
@@ -338,10 +345,10 @@ function sendReportReceived({ db, mailer, now = Date.now, log }, id) {
  */
 async function sendReportArrivalMail(deps, ref) {
   const { now = Date.now } = deps;
-  const notify = async ({ screenshotCount, project }) => {
+  const notify = async ({ screenshotCount, project, synthetic }) => {
     let sent = false;
     try {
-      sent = await notifyProblemReport(deps, { id: ref.id, screenshotCount, project });
+      sent = await notifyProblemReport(deps, { id: ref.id, screenshotCount, project, synthetic: synthetic === true });
     } finally {
       await ref.update({ operatorAlert: { state: sent ? 'sent' : 'failed', at: new Date(now()) } });
     }

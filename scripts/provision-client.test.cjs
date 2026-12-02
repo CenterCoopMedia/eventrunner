@@ -1328,6 +1328,24 @@ test('existing-site access sync repairs only support signer members, preserves t
   assert.equal(retry.filter((call) => policyCall(call, 'get')).length, 2, 'an already-correct policy is still read back');
 });
 
+test('a support signer for this project only gets token signing on its compute signer', async () => {
+  const fake = setup();
+  await existingSite(fake);
+  fake.deps.env = {
+    ...fake.deps.env,
+    EVENT_SUPPORT_SIGNERS: `${PROJECT}=serviceAccount:deploy-console@eventrunner-console.iam.gserviceaccount.com, other-project=serviceAccount:x@other-project.iam.gserviceaccount.com`,
+  };
+  assert.equal(await syncAccess({ appId: 'a1', deps: fake.deps }), 0);
+  const signer = bindingsOf(fake, SIGNER_KEY).find((binding) => binding.role === 'roles/iam.serviceAccountTokenCreator' && !binding.condition);
+  assert.ok(signer.members.includes('serviceAccount:deploy-console@eventrunner-console.iam.gserviceaccount.com'));
+  assert.ok(!signer.members.includes('serviceAccount:x@other-project.iam.gserviceaccount.com'));
+  const projectWrites = fake.calls.filter((call) => call.url.includes(`/projects/${PROJECT}:setIamPolicy`));
+  assert.equal(projectWrites.length, 0, 'no project role');
+
+  fake.deps.env = { ...fake.deps.env, EVENT_SUPPORT_SIGNERS: 'not an entry' };
+  assert.equal(await syncAccess({ appId: 'a1', deps: { ...fake.deps, log: { log() {}, error() {}, warn() {} } } }), 1);
+});
+
 test('existing-site access sync fails when the provider readback does not contain the requested grants', async () => {
   const fake = setup();
   await existingSite(fake);

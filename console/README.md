@@ -283,6 +283,8 @@ The console does not hear about a client who removes the app from their provider
 | `VITE_CONSOLE_SIGN_IN_PROVIDERS` | Repo variable, passed to the web build | The sign-in buttons, comma-separated. Unset: `google,microsoft` |
 | `CONSOLE_REPORT_INTAKE_URL` | `functions/.env` | Where "Report a problem" sends reports (the operator's triage service) |
 | `CONSOLE_REPORT_PROJECTS` | `functions/.env` | Extra client projects whose admins may report, for sites from before the console |
+| `CONSOLE_REPORT_SYNTHETIC_UIDS` | `functions/.env` and the `report-check` deploy job | `<project>:<uid>` of the post-deploy check's synthetic reporter: its reports are kept and emailed but never sent to the triage service |
+| `CONSOLE_REPORT_E2E_ORIGIN` | the `report-check` deploy job | The client site the post-deploy check reports from |
 | `CONSOLE_REPORT_INTAKE_SECRET` | Secret Manager in the console project | The triage service's intake key |
 | `CONSOLE_REPORT_ACCESS_ID`, `CONSOLE_REPORT_ACCESS_SECRET` | Secret Manager in the console project | The access-gate service token for that intake path: its id and its secret |
 

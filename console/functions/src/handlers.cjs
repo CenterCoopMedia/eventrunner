@@ -25,6 +25,7 @@
  *   CONSOLE_GITHUB_REPOSITORY also names the only repository whose report-outcome workflow may call reportOutcome
  *   CONSOLE_REPORT_INTAKE_URL          where "Report a problem" sends reports (the operator's triage service)
  *   CONSOLE_REPORT_PROJECTS            extra client projects whose admins may report, for sites from before the console
+ *   CONSOLE_REPORT_SYNTHETIC_UIDS      `<project>:<uid>` reporters of the post-deploy report check: kept, emailed, never sent to triage
  *   CONSOLE_REPORT_INTAKE_SECRET       secret: the triage service's intake key
  *   CONSOLE_REPORT_ACCESS_ID           secret: the access-gate service token id for that intake path
  *   CONSOLE_REPORT_ACCESS_SECRET       secret: that service token's secret
@@ -62,6 +63,7 @@ const { reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = req
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { emailReconcileHandler } = require('./emailReconcile.cjs');
+const { reportCheckHandler } = require('./problemReportCheck.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
 const { defaultApp } = require('./adminApp.cjs');
@@ -137,6 +139,8 @@ const REPORT_FUNCTION = 'reportProblem';
 const REPORT_OUTCOME_FUNCTION = 'reportOutcome';
 // Called by the email-reconcile workflow with a GitHub OIDC token (emailReconcile.cjs).
 const EMAIL_RECONCILE_FUNCTION = 'emailReconcile';
+// Called by deploy-console.yml's post-deploy report check with a GitHub OIDC token (problemReportCheck.cjs).
+const REPORT_CHECK_FUNCTION = 'reportCheck';
 
 const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportReceived', 'sendReportOutcome']);
 
@@ -293,6 +297,7 @@ function buildHandlers({ startBuild } = {}) {
       log: console,
       consoleProject: process.env.GCLOUD_PROJECT,
       extraProjects: parseAllowedOrigins(process.env.CONSOLE_REPORT_PROJECTS),
+      syntheticReporters: parseAllowedOrigins(process.env.CONSOLE_REPORT_SYNTHETIC_UIDS),
       extraOrigins,
       intake: { url: process.env.CONSOLE_REPORT_INTAKE_URL || '', secret, accessId, accessSecret },
     })(req, res);
@@ -300,6 +305,17 @@ function buildHandlers({ startBuild } = {}) {
   handlers[REPORT_OUTCOME_FUNCTION] = onRequest({ region, secrets: [postmarkToken], timeoutSeconds: 60 }, async (req, res) => {
     const { db } = adminServices();
     await reportOutcomeHandler({
+      db,
+      mailer: lazyMailer(),
+      fetch: globalThis.fetch,
+      now: Date.now,
+      log: console,
+      repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
+    })(req, res);
+  });
+  handlers[REPORT_CHECK_FUNCTION] = onRequest({ region, secrets: [postmarkToken], timeoutSeconds: 60 }, async (req, res) => {
+    const { db } = adminServices();
+    await reportCheckHandler({
       db,
       mailer: lazyMailer(),
       fetch: globalThis.fetch,
@@ -348,4 +364,6 @@ function buildHandlers({ startBuild } = {}) {
   return handlers;
 }
 
-module.exports = { EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers };
+module.exports = {
+  EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_CHECK_FUNCTION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers,
+};

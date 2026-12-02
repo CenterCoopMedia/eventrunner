@@ -337,6 +337,26 @@ async function requirePolicyGrants(ctx, label, resource, wanted, options = {}) {
   if (missing.length > 0) throw new Error(`${label}: readback is missing ${missing.length} required binding${missing.length === 1 ? '' : 's'}`);
 }
 
+/**
+ * Service accounts that may also sign tokens with one site's compute signer,
+ * from EVENT_SUPPORT_SIGNERS (`<project>=serviceAccount:<email>`, comma
+ * separated): the Console deploy account on the rehearsal test site, which
+ * the post-deploy report check signs in to. The only binding is Token
+ * Creator on that project's compute account, but that account is the site's
+ * runtime identity: the grant lets the listed account sign in as any site
+ * user and act with the runtime's access to the site's data. List only a
+ * test site.
+ */
+function supportSigners(ctx) {
+  const members = [];
+  for (const entry of (ctx.deps.env.EVENT_SUPPORT_SIGNERS || '').split(',').map((part) => part.trim()).filter(Boolean)) {
+    const match = /^([a-z][a-z0-9-]{4,28}[a-z0-9])=(serviceAccount:[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com)$/.exec(entry);
+    if (!match) throw new Error('EVENT_SUPPORT_SIGNERS must contain <project>=serviceAccount:<email> entries');
+    if (match[1] === ctx.projectId) members.push(match[2]);
+  }
+  return members;
+}
+
 /** One support identity list for project IAM and site operator access. */
 function supportAdminEmails(ctx) {
   const emails = [...new Set((ctx.deps.env.EVENT_SUPPORT_ADMIN_EMAILS || '')
@@ -591,6 +611,7 @@ async function stepDeployIdentity(ctx) {
   if (await grant(ctx, 'compute token signing', accountResource(ctx, compute), [
     { role: 'roles/iam.serviceAccountTokenCreator', member: serviceAccount(compute) },
     ...supportAdminEmails(ctx).map((email) => ({ role: 'roles/iam.serviceAccountTokenCreator', member: `user:${email}` })),
+    ...supportSigners(ctx).map((member) => ({ role: 'roles/iam.serviceAccountTokenCreator', member })),
   ])) notes.push('let compute and CCM support sign tokens');
 
   await identityPool(ctx, notes);
@@ -1990,8 +2011,8 @@ async function syncAccess({ appId, deps }) {
     }
     const emails = supportAdminEmails(ctx);
     if (emails.length === 0) throw new Error('EVENT_SUPPORT_ADMIN_EMAILS has no support identities');
-    const wanted = emails.map((email) => ({
-      role: 'roles/iam.serviceAccountTokenCreator', member: `user:${email}`,
+    const wanted = [...emails.map((email) => `user:${email}`), ...supportSigners(ctx)].map((member) => ({
+      role: 'roles/iam.serviceAccountTokenCreator', member,
     }));
     const readOptions = { readQuery: '?options.requestedPolicyVersion=3' };
     const changed = await grant(ctx, 'support token signing', resource, wanted, readOptions);
