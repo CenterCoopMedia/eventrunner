@@ -44,4 +44,6 @@ test('text differences ignore trailing spaces and list each side', async () => {
   const { normalizeText, textDiff } = await import(MODULE_URL);
   assert.deepEqual(textDiff(normalizeText('Home  \r\nDates\nTravel'), normalizeText('Home\nTravel\n')), ['- Dates']);
   assert.deepEqual(textDiff(normalizeText('Home'), normalizeText('Home\nNew')), ['+ New']);
+  assert.deepEqual(textDiff('A\nB\nA', 'A\nB'), ['- A']);
+  assert.deepEqual(textDiff('A\nB', 'B\nA'), ['+ B', '- B']);
 });

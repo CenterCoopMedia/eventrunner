@@ -56,7 +56,9 @@ export function pageName(relativePath, search = '') {
   return `${full.slice(0, MAX_NAME - 17)}-${crypto.createHash('sha256').update(full).digest('hex').slice(0, 16)}`;
 }
 
-// Pages to capture, in sitemap order, on the target site. Two pages with one
+// Pages to capture, in sitemap order, on the target site. Sitemap pages
+// only (operator ruling, Dec. 2, 2026): a page published since the last
+// deploy has no baseline capture and is reported as a new page. Two pages with one
 // name would overwrite each other's capture, so that is refused.
 export function sitemapPages(xml, baseUrl) {
   const base = new URL(baseUrl);
@@ -78,17 +80,36 @@ export function normalizeText(text) {
   return text.replace(/\r\n/g, '\n').split('\n').map((line) => line.trimEnd()).join('\n').trim() + '\n';
 }
 
-// Lines present on one side only, in page order. Enough for an operator to
-// see what changed; the side-by-side image shows where.
+// A line diff in page order (longest common subsequence), so a moved,
+// added or removed line shows even when the same text appears elsewhere.
 export function textDiff(before, after) {
   const a = before.split('\n');
   const b = after.split('\n');
-  const inB = new Set(b);
-  const inA = new Set(a);
-  return [
-    ...a.filter((line) => line && !inB.has(line)).map((line) => `- ${line}`),
-    ...b.filter((line) => line && !inA.has(line)).map((line) => `+ ${line}`),
-  ];
+  const width = b.length + 1;
+  const common = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      common[i * width + j] = a[i] === b[j]
+        ? common[(i + 1) * width + j + 1] + 1
+        : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
+    }
+  }
+  const lines = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      i += 1;
+      j += 1;
+    } else if (j < b.length && (i === a.length || common[i * width + j + 1] >= common[(i + 1) * width + j])) {
+      lines.push(`+ ${b[j]}`);
+      j += 1;
+    } else {
+      lines.push(`- ${a[i]}`);
+      i += 1;
+    }
+  }
+  return lines;
 }
 
 function parseArgs(argv) {
@@ -108,15 +129,17 @@ function parseArgs(argv) {
 async function capturePage(browser, url, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   try {
-    // A live site keeps a data connection open, so network idle never comes.
-    // Wait for the page text to hold still for a second instead.
+    // A live site keeps a data connection open, so network idle never comes,
+    // and it paints its saved snapshot before live content and theme arrive.
+    // Wait until the text and the first screen hold still for two seconds.
     await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
     let previous = null;
-    for (let waited = 0; waited < 15_000; waited += 1_000) {
-      const current = await page.locator('body').innerText();
-      if (current === previous) break;
-      previous = current;
+    let steady = 0;
+    for (let waited = 0; waited < 20_000 && steady < 2; waited += 1_000) {
       await page.waitForTimeout(1_000);
+      const current = `${await page.locator('body').innerText()}\n${(await page.screenshot()).toString('base64')}`;
+      steady = current === previous ? steady + 1 : 0;
+      previous = current;
     }
     // Full-page captures include lazy images below the viewport; load and
     // decode them first, as dev/check-public-site.mjs does.
