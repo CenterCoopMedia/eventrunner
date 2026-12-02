@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react';
+import AdminIcon from './AdminIcon.jsx';
+import ListFilters from './ListFilters.jsx';
+import { inputClass, secondaryButtonClass } from './formControls.jsx';
+import './recordList.css';
+
+const INTERACTIVE = 'a, button, input, label, select, textarea';
+
+/**
+ * The admin's one record list: search, filter tabs with counts, a result
+ * sentence, then the table. Rows open on click; the first column's content
+ * is the keyboard way in. Row actions show on hover and focus, and always on
+ * touch screens. Selecting rows raises a bulk-action bar. On phones the rows
+ * become cards drawn by `card(item)`.
+ *
+ * @param {{
+ *   noun: { one: string, other: string },
+ *   items: object[],
+ *   getKey: (item: object) => string,
+ *   itemName: (item: object) => string,
+ *   columns: Array<{ id: string, header: string, cell: (item: object) => import('react').ReactNode,
+ *                    sort?: (a: object, b: object) => number, className?: string }>,
+ *   search?: { placeholder: string, text: (item: object) => string },
+ *   filters?: Array<{ id: string, label: string, match: (item: object) => boolean }>,
+ *   describe?: (counts: { shown: number, total: number, filter: string }) => string,
+ *   onOpen?: (item: object) => void,
+ *   openKey?: string | null,
+ *   rowActions?: (item: object) => import('react').ReactNode,
+ *   bulkActions?: (selected: object[], clear: () => void) => import('react').ReactNode,
+ *   card: (item: object) => import('react').ReactNode,
+ *   empty: import('react').ReactNode,
+ * }} props
+ */
+export default function RecordList({
+  noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
+  rowActions, bulkActions, card, empty,
+}) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const allBox = useRef(null);
+
+  const needle = query.trim().toLowerCase();
+  const filterMatch = filters?.find((item) => item.id === filter)?.match ?? (() => true);
+  const shown = items.filter((item) => filterMatch(item) && (!needle || search.text(item).toLowerCase().includes(needle)));
+  const sortColumn = columns.find((column) => column.id === sort?.column);
+  if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
+
+  const chosen = items.filter((item) => selected.has(getKey(item)));
+  const shownChosen = shown.filter((item) => selected.has(getKey(item))).length;
+  useEffect(() => {
+    if (allBox.current) allBox.current.indeterminate = shownChosen > 0 && shownChosen < shown.length;
+  });
+
+  if (items.length === 0) return empty;
+
+  const clear = () => setSelected(new Set());
+  const toggle = (key) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const toggleShown = () => setSelected((current) => {
+    const next = new Set(current);
+    const all = shownChosen === shown.length;
+    for (const item of shown) if (all) next.delete(getKey(item)); else next.add(getKey(item));
+    return next;
+  });
+  const sortBy = (id) => setSort((current) => ({
+    column: id,
+    direction: current?.column === id && current.direction === 'ascending' ? 'descending' : 'ascending',
+  }));
+  const openRow = (event, item) => {
+    if (!onOpen || event.target.closest(INTERACTIVE)) return;
+    onOpen(item);
+  };
+  const sentence = describe
+    ? describe({ shown: shown.length, total: items.length, filter })
+    : shown.length === items.length
+      ? `${items.length} ${items.length === 1 ? noun.one : noun.other}`
+      : `${shown.length} of ${items.length} ${noun.other}`;
+  const first = columns[0];
+  const opener = (item) => (onOpen
+    ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{first.cell(item)}</button>
+    : first.cell(item));
+
+  return (
+    <div className="admin-record-list flex min-w-0 flex-col gap-sm">
+      {search || filters ? (
+        <div className="flex flex-wrap items-center gap-xs">
+          {search ? (
+            <div className="admin-record-list__search">
+              <AdminIcon name="search" className="admin-record-list__search-icon" />
+              <input type="search" className={inputClass} value={query} placeholder={search.placeholder}
+                aria-label={`Search ${noun.other}`} onChange={(event) => setQuery(event.target.value)} />
+            </div>
+          ) : null}
+          {filters ? <ListFilters label={`Show ${noun.other}`} filters={filters} value={filter} onChange={setFilter} items={items} /> : null}
+        </div>
+      ) : null}
+      <p role="status" className="text-admin-sm text-admin-ink-secondary">{sentence}</p>
+      {shown.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline px-md py-lg">
+          <p className="text-admin-base text-admin-ink">No {noun.other} match.</p>
+          <button type="button" className={secondaryButtonClass} onClick={() => { setQuery(''); setFilter('all'); }}>Clear search and filters</button>
+        </div>
+      ) : (
+        <>
+          <table className="admin-record-list__table">
+            <thead>
+              <tr>
+                {bulkActions ? (
+                  <th scope="col" className="admin-record-list__check">
+                    <input ref={allBox} type="checkbox" aria-label={`Select all ${shown.length} shown`}
+                      checked={shownChosen > 0 && shownChosen === shown.length} onChange={toggleShown} />
+                  </th>
+                ) : null}
+                {columns.map((column) => (
+                  <th key={column.id} scope="col" className={column.className}
+                    aria-sort={sort?.column === column.id ? sort.direction : undefined}>
+                    {column.sort ? (
+                      <button type="button" onClick={() => sortBy(column.id)}>
+                        {column.header}<AdminIcon name="sort" className="h-[14px] w-[14px]" />
+                      </button>
+                    ) : column.header}
+                  </th>
+                ))}
+                {rowActions ? <th scope="col" className="admin-record-list__actions"><span className="sr-only">Actions</span></th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((item) => {
+                const key = getKey(item);
+                return (
+                  <tr key={key} aria-selected={bulkActions ? selected.has(key) : undefined}
+                    data-open={openKey === key || undefined} onClick={(event) => openRow(event, item)}>
+                    {bulkActions ? (
+                      <td className="admin-record-list__check">
+                        <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)}
+                          aria-label={`Select ${itemName(item)}`} />
+                      </td>
+                    ) : null}
+                    <td>{opener(item)}</td>
+                    {columns.slice(1).map((column) => <td key={column.id}>{column.cell(item)}</td>)}
+                    {rowActions ? <td className="admin-record-list__actions"><span>{rowActions(item)}</span></td> : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <ul className="admin-record-list__cards">
+            {shown.map((item) => (
+              <li key={getKey(item)} data-open={openKey === getKey(item) || undefined}>
+                {onOpen
+                  ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{card(item)}</button>
+                  : <div>{card(item)}</div>}
+                {rowActions ? <span>{rowActions(item)}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {bulkActions && chosen.length ? (
+        <div className="admin-record-list__bulk" role="region" aria-label="Selected records">
+          <span className="font-bold">{chosen.length} selected</span>
+          {bulkActions(chosen, clear)}
+          <button type="button" onClick={clear}>Clear selection</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+/* More columns past an edge: that edge fades, so the table reads as scrollable. */
+.admin-table-scroll[data-more='end'] { mask-image: linear-gradient(to left, transparent, #000 2rem); }
+.admin-table-scroll[data-more='start'] { mask-image: linear-gradient(to right, transparent, #000 2rem); }
+.admin-table-scroll[data-more='start end'] {
+  mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+}

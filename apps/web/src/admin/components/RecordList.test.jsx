@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import RecordList from './RecordList.jsx';
+
+const speakers = [
+  { id: 'a', name: 'Alicia Bell', org: 'Borealis', hidden: false },
+  { id: 'b', name: 'Beth Soja', org: 'Reporters Committee', hidden: true },
+  { id: 'c', name: 'Chris Rudisill', org: 'Charlotte Journalism Collaborative', hidden: false },
+];
+
+function list(props = {}) {
+  return (
+    <RecordList
+      noun={{ one: 'speaker', other: 'speakers' }}
+      items={speakers}
+      getKey={(item) => item.id}
+      itemName={(item) => item.name}
+      columns={[
+        { id: 'name', header: 'Name', cell: (item) => item.name, sort: (a, b) => a.name.localeCompare(b.name) },
+        { id: 'org', header: 'Organization', cell: (item) => item.org },
+      ]}
+      search={{ placeholder: 'Search by name or organization', text: (item) => `${item.name} ${item.org}` }}
+      filters={[{ id: 'hidden', label: 'Hidden', match: (item) => item.hidden }]}
+      card={(item) => item.name}
+      empty={<p>No speakers yet.</p>}
+      {...props}
+    />
+  );
+}
+
+const rowNames = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+describe('RecordList', () => {
+  it('searches, filters with counts and states the result', () => {
+    render(list());
+    expect(screen.getByRole('status')).toHaveTextContent('3 speakers');
+    expect(screen.getByRole('button', { name: 'Hidden 1' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 3 speakers');
+    fireEvent.click(screen.getByRole('button', { name: 'All 3' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'charlotte' } });
+    expect(rowNames()).toEqual(['Chris Rudisill']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(screen.getByRole('status')).toHaveTextContent('3 speakers');
+  });
+
+  it('sorts by a column and says the order', () => {
+    render(list());
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
+    expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+  });
+
+  it('opens a row on click but not from its checkbox, and raises a bulk bar for the selection', () => {
+    const onOpen = vi.fn();
+    const send = vi.fn();
+    render(list({ onOpen, bulkActions: (selected) => <button type="button" onClick={() => send(selected.map((item) => item.id))}>Send reminder</button> }));
+    const [, first] = within(screen.getByRole('table')).getAllByRole('row');
+    fireEvent.click(within(first).getAllByRole('cell')[2]);
+    expect(onOpen).toHaveBeenCalledWith(speakers[0]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alicia Bell' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('checkbox', { name: 'Select all 3 shown' })).toHaveProperty('indeterminate', true);
+    const bar = screen.getByRole('region', { name: 'Selected records' });
+    expect(bar).toHaveTextContent('1 selected');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Send reminder' }));
+    expect(send).toHaveBeenCalledWith(['a']);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
+    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+  });
+
+  it('shows the empty state when there are no records', () => {
+    render(list({ items: [] }));
+    expect(screen.getByText('No speakers yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
