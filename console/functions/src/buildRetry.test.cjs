@@ -256,6 +256,11 @@ test('a client hears only that the build failed and whether the ticket account i
   const failed = { status: 'building', buildStart: { state: 'started', at: new Date(NOW) } };
   assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'tickets', error: 'x' }, NOW), { failed: true, needsReconnect: true });
   assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'domain' }, NOW), { failed: true, needsReconnect: false });
+  const failedAt = new Date(NOW - 60_000);
+  const withStripe = (connectedAt) => ({ ...failed, frozen: { tickets: { choice: 'stripe' } }, connections: { stripe: { connected: true, livemode: true, connectedAt } } });
+  const ticketsRun = { state: 'failed', failedStep: 'tickets', finishedAt: failedAt };
+  assert.equal(buildForClient(withStripe(new Date(NOW - 120_000)), ticketsRun, NOW).needsReconnect, true, 'the account the run could not use is still the one connected');
+  assert.equal(buildForClient(withStripe(new Date(NOW)), ticketsRun, NOW).needsReconnect, false, 'an account connected after the failure is a new one, so a retry comes next');
   assert.deepEqual(buildForClient({ ...failed, buildStart: { state: 'failed', at: new Date(NOW) } }, { state: 'queued', failedStep: 'tickets' }, NOW), { failed: true, needsReconnect: true }, 'a retry whose dispatch failed keeps the way to reconnect');
   assert.deepEqual(buildForClient(failed, { state: 'running', failedStep: 'tickets' }, NOW), { failed: false, needsReconnect: false,
     current: null, done: 0, total: 13, step: 0, phrase: 'Starting the build', startedAt: null, delayed: false });

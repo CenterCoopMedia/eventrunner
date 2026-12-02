@@ -550,11 +550,23 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
-    it('once the account is connected again, an Owner can retry', async () => {
+    it('an account the build could not use is not called connected, and Reconnect comes before Retry', async () => {
       serveStatus({ ...FAILED, build: { failed: true, needsReconnect: true } });
       page();
+      const note = await screen.findByRole('note');
+      const reconnect = within(note).getByRole('button', { name: 'Reconnect' });
+      const retry = within(note).getByRole('button', { name: 'Retry' });
+      expect(reconnect.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(note).getByText('We could not use this account: NC Local')).toBeInTheDocument();
+      expect(screen.queryByText(/^Connected:/)).not.toBeInTheDocument();
+    });
+
+    it('once the account is connected again, an Owner retries', async () => {
+      serveStatus({ ...FAILED, build: { failed: true, needsReconnect: false } });
+      page();
       expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+      expect(screen.getByText('Connected: NC Local')).toBeInTheDocument();
     });
 
     it('an Editor can do neither, and is told who can', async () => {

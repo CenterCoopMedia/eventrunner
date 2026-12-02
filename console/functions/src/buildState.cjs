@@ -94,10 +94,13 @@ function buildForClient(app, build, at, { testMode = false } = {}) {
   const retryable = canRetryBuild(app, build, at);
   const waiting = retryable && build?.state === 'waiting';
   const failed = retryable && !waiting;
+  const choice = reviewedAnswers(app)?.tickets?.choice;
   // A retry whose dispatch failed leaves the record `queued`, with the failed step still on it.
-  const ticketsFailed = build?.failedStep === TICKETS_STEP;
+  // An account connected after that run finished is a new one, so the Owner has reconnected already.
+  const ticketsFailed = build?.failedStep === TICKETS_STEP
+    && !(toMillis(app.connections?.[choice]?.connectedAt) > toMillis(build.finishedAt));
   // The same check a retry makes, so the page offers a way out of every connection refusal.
-  const refused = Boolean(connectionProblem(reviewedAnswers(app)?.tickets?.choice, app.connections, { testMode }));
+  const refused = Boolean(connectionProblem(choice, app.connections, { testMode }));
   return {
     failed, needsReconnect: retryable && (ticketsFailed || refused),
     ...(waiting ? { waiting: true } : {}),

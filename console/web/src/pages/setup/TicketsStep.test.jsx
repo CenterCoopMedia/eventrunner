@@ -152,6 +152,7 @@ describe('Tickets step', () => {
     });
     renderSetup('tickets');
     expect(await screen.findByText('Connected: NC Local')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toHaveTextContent('Disconnect');
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(callsTo('disconnectAccount')).toEqual([]);
     const confirm = screen.getByRole('group', { name: 'Disconnect your Stripe account' });

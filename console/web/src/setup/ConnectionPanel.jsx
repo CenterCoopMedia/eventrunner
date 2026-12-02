@@ -51,7 +51,7 @@ function Disconnect({ name, warning, requireConfirmation, orderContext, onDiscon
   const button = useRef(null);
   const blocked = busy || disabled || (requireConfirmation && confirmation !== 'DISCONNECT');
   if (!asking) {
-    return <IconControl icon="disconnect" label="Disconnect" className="danger" ref={button} disabled={disabled} onClick={() => setAsking(true)} />;
+    return <button type="button" className="button danger" ref={button} disabled={disabled} onClick={() => setAsking(true)}>Disconnect</button>;
   }
   return (
     <div className="confirm" role="group" aria-label={`Disconnect your ${name} account`}>
@@ -186,11 +186,12 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
  * `beforeLeave` saves pending answers before the browser leaves for the
  * provider, and returns false when it could not. `returnPath` is where the
  * client comes back to. `connectLabel` names the connect button when the
- * button means something narrower than a first connection.
+ * button means something narrower than a first connection. `needsReconnect`
+ * says the connected account is the one a build could not use.
  */
 export default function ConnectionPanel({
   provider, orgId, appId, connections, errors = {}, canConnect = connections.canChange, myRole,
-  beforeLeave, returnPath, onConnections, onNotice, connectLabel, preserveResult = false, onResult,
+  beforeLeave, returnPath, onConnections, onNotice, connectLabel, needsReconnect = false, preserveResult = false, onResult,
 }) {
   const copy = PROVIDER_COPY[provider];
   const account = connections[provider];
@@ -258,10 +259,14 @@ export default function ConnectionPanel({
 
       {account.connected ? (
         <>
-          <p>
-            <strong>Connected: {account.displayName || copy.name}</strong>
-            {account.connectedAt ? <span className="muted"> since {formatDate(account.connectedAt)}</span> : null}
-          </p>
+          {needsReconnect ? (
+            <p><strong>We could not use this account: {account.displayName || copy.name}</strong></p>
+          ) : (
+            <p>
+              <strong>Connected: {account.displayName || copy.name}</strong>
+              {account.connectedAt ? <span className="muted"> since {formatDate(account.connectedAt)}</span> : null}
+            </p>
+          )}
           {connections.canChange && connections.canDisconnect ? <p>{canDisconnectWords(provider)}</p> : null}
           {connections.built && provider === 'eventbrite' ? <p>To disconnect this account, ask {hostName()} to remove it from your site.</p> : null}
           {provider === 'eventbrite' && showPicker ? (
@@ -280,7 +285,7 @@ export default function ConnectionPanel({
           {canConnect && copy.consent ? <p>{copy.consent}</p> : null}
           {canConnect || mayDisconnect ? (
             <div className="step-actions">
-              {canConnect ? <BusyButton className="button" busy={leaving} disabled={disconnecting} pending="Opening account provider…" onClick={connect}>{connectLabel || 'Connect again'}</BusyButton> : null}
+              {canConnect ? <BusyButton className={needsReconnect ? 'button primary' : 'button'} busy={leaving} disabled={disconnecting} pending="Opening account provider…" onClick={connect}>{connectLabel || 'Connect again'}</BusyButton> : null}
               {mayDisconnect ? <Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} orderContext={requireConfirmation ? <StripeOrderContext orgId={orgId} appId={appId} /> : null} onDisconnect={disconnect} disabled={leaving} /> : null}
             </div>
           ) : null}
