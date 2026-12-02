@@ -215,6 +215,8 @@ export default function Home() {
       // here, so the starter check runs after that, not before. The seeded
       // When fact stays out while the event has days, even with the Dates
       // list turned off: off takes the dates out of the row (issue #1574).
+      // Dropping the fact also drops its card boundary; that predates #1574
+      // and is tracked in #1577.
       const infoBlocks = getSectionBlocks('info', { keepStarter: true });
       // Grouped before the section is opened, because a section whose
       // blocks are all of some type this arrangement does not draw would
