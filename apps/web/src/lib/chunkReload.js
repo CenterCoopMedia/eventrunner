@@ -119,7 +119,8 @@ function markLanding(storage = safeStorage()) {
   try {
     writeAttempt(storage, attempt, true);
   } catch {
-    return false;
+    // The page still landed. Without the marker a later page also keeps the
+    // attempt, which costs a reload at most and never loops.
   }
   return true;
 }
