@@ -526,16 +526,28 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
   return { runtime, remaps: remapsText, appearance: appearanceText, copy: copyText, doc: buildPresetDoc(sources) };
 }
 
-if (require.main === module) {
-  const built = buildPresetCatalog();
-  const check = process.argv.includes('--check');
-  const outputs = [
+/**
+ * Every file the generator writes, with its text. The write loop and the
+ * freshness test both read this list, so a new output is checked as soon as
+ * it is written.
+ *
+ * @param {ReturnType<typeof buildPresetCatalog>} built
+ * @returns {Array<[string, string]>}
+ */
+function catalogOutputs(built) {
+  return [
     [TARGET, built.runtime],
     [REMAPS_TARGET, built.remaps],
     [APPEARANCE_TARGET, built.appearance],
     [COPY_TARGET, built.copy],
     [DOC_TARGET, built.doc],
   ];
+}
+
+if (require.main === module) {
+  const built = buildPresetCatalog();
+  const check = process.argv.includes('--check');
+  const outputs = catalogOutputs(built);
   let stale = 0;
   for (const [file, text] of outputs) {
     const relative = path.relative(ROOT, file);
@@ -559,6 +571,7 @@ if (require.main === module) {
 
 module.exports = {
   buildPresetCatalog,
+  catalogOutputs,
   PRESET_ORDER,
   TARGET,
   REMAPS_TARGET,
