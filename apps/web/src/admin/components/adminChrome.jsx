@@ -206,7 +206,7 @@ function useDockReserve(active) {
  * @param {React.ReactNode} [props.state] the record's state badge
  * @param {React.ReactNode} [props.identifiers] a count or a record fact, in words
  * @param {React.ReactNode} [props.description] what this page does, one sentence under the header
- * @param {React.ReactNode} [props.help] older pages' help text; shown as the description when there is none
+ * @param {React.ReactNode} [props.help] older pages' help text, shown in the status line after the description
  * @param {React.ReactNode} [props.actions] the page's own controls
  * @param {{ label: string, onSelect?: () => void, to?: string, tone?: 'danger' }[]} [props.more] the ⋯ menu
  * @param {{ label: string, to?: string }[]} [props.breadcrumb] replaces the shell's breadcrumb
@@ -230,7 +230,8 @@ export default function AdminPageHeader({
   const shellCrumbs = useContext(AdminCrumbContext);
   const crumbs = breadcrumb ?? (Heading === 'h1' ? shellCrumbs : []);
   const editor = feedback !== undefined;
-  const sentence = description ?? help;
+  // The "?" icon is gone; its help text joins the status line so no text is lost.
+  const sentences = [description, help !== description ? help : null].filter(Boolean);
   const dockRef = useDockReserve(editor);
   useCommandRecent(Heading === 'h1' ? recentTitle : null);
   const toolbar = actions || more.length > 0 ? (
@@ -262,11 +263,11 @@ export default function AdminPageHeader({
               {title}
             </Heading>
           </div>
-          {state || identifiers || sentence ? (
+          {state || identifiers || sentences.length > 0 ? (
             <div className="admin-job-line__status flex flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary">
               {state}
               {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
-              {sentence ? <p className="m-0 text-pretty">{sentence}</p> : null}
+              {sentences.map((text, index) => <p key={index} className="m-0 text-pretty">{text}</p>)}
             </div>
           ) : null}
         </div>

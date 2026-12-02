@@ -57,6 +57,12 @@ describe('the admin page header', () => {
     expect(document.documentElement.style.getPropertyValue('--admin-dock-height')).toBe('80px');
   });
 
+  it('keeps help text beside a description', () => {
+    renderHeader({ description: 'Entries appear on the Timeline page.', help: 'Add a Timeline block in the page editor to show them.' });
+    expect(screen.getByText('Entries appear on the Timeline page.')).toBeInTheDocument();
+    expect(screen.getByText('Add a Timeline block in the page editor to show them.')).toBeInTheDocument();
+  });
+
   it('gives a list no dock', () => {
     renderHeader({ actions: <button type="button">Add speaker</button> });
     expect(document.querySelector('.admin-job-line__dock')).toBeNull();

@@ -145,8 +145,10 @@
     background: rgb(var(--admin-ground-raised-rgb));
   }
   .admin-job-line__dock > .admin-job-feedback { order: -1; }
-  .admin-room:has(.admin-job-line__dock) { padding-block-end: var(--admin-dock-height, 0px); }
-  html:has(.admin-job-line__dock) { scroll-padding-block-end: var(--admin-dock-height, 0px); }
+  .admin-room:has(.admin-job-line__dock:not(.admin-dock-sample *)) { padding-block-end: var(--admin-dock-height, 0px); }
+  html:has(.admin-job-line__dock:not(.admin-dock-sample *)) { scroll-padding-block-end: var(--admin-dock-height, 0px); }
+  /* The specimen shows the bar where its example sits, not over the page. */
+  .admin-dock-sample .admin-job-line__dock { position: static; }
   .admin-job-line__dock .admin-action-menu__list { inset-block: auto 100%; margin-block: 0 var(--space-2xs); }
 }
 /* The editor tour (issue #198) is the one panel the shell sets inside the

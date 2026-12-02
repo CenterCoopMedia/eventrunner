@@ -295,14 +295,16 @@ function PageHeaderExample() {
         actions={<button type="button" className={secondaryButtonClass}>View on site</button>}
         more={[{ label: 'Duplicate', onSelect: () => {} }, { label: 'Delete', onSelect: () => {}, tone: 'danger' }]}
       />
-      <AdminPageHeader
-        as="h2"
-        title="Home"
-        breadcrumb={[{ label: 'Website' }, { label: 'Pages', to: '/specimen/admin' }]}
-        state={<RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} />}
-        feedback={null}
-        actions={<><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
-      />
+      <div className="admin-dock-sample">
+        <AdminPageHeader
+          as="h2"
+          title="Home"
+          breadcrumb={[{ label: 'Website' }, { label: 'Pages', to: '/specimen/admin' }]}
+          state={<RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} />}
+          feedback={null}
+          actions={<><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
+        />
+      </div>
     </Example>
   );
 }
