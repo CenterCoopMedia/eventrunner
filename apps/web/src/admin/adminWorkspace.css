@@ -120,7 +120,9 @@
 .admin-job-line__dock > .admin-job-feedback { grid-column: 1 / -1; flex: 1 1 100%; }
 @media (min-width: 640px) {
   .admin-job-line__heading--editor { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
-  .admin-job-line__heading--editor:has(> .admin-job-line__lead) { grid-template-columns: minmax(0, 1fr) fit-content(40%) auto; }
+  /* The title keeps at least 8rem: the action groups wrap their buttons
+     before they take that room. */
+  .admin-job-line__heading--editor:has(> .admin-job-line__lead) { grid-template-columns: minmax(min(8rem, 100%), 1fr) fit-content(40%) auto; }
 }
 /* On a phone a list keeps its actions under the title and its status line,
    wrapping when they do not fit one row, the last action before the ⋯ menu
