@@ -3,8 +3,18 @@
 // inside its parent block. The editor names the conflict and lets the
 // organizer decide.
 
-function overlaps(a, b) {
-  return a.startTime < b.endTime && b.startTime < a.endTime;
+import { sessionClockMinutes } from 'shared/time';
+
+// Stored sessions may hold a legacy 12-hour clock or an ISO datetime, so
+// times are compared as minutes after midnight, never as strings.
+function span(revision) {
+  const start = sessionClockMinutes(revision.startTime);
+  const end = sessionClockMinutes(revision.endTime);
+  return start !== null && end !== null && start < end ? [start, end] : null;
+}
+
+function overlaps([startA, endA], [startB, endB]) {
+  return startA < endB && startB < endA;
 }
 
 function nested(a, b) {
@@ -22,9 +32,13 @@ function nested(a, b) {
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
-  if (!form.placeId || !form.dayId || !form.startTime || !form.endTime || form.startTime >= form.endTime) return [];
-  const clashesWith = (revision, id) => Boolean(revision) && revision.placeId === form.placeId && revision.dayId === form.dayId
-    && revision.startTime && revision.endTime && overlaps(form, revision) && !nested(form, { id, ...revision });
+  const formSpan = span(form);
+  if (!form.placeId || !form.dayId || !formSpan) return [];
+  const clashesWith = (revision, id) => {
+    if (!revision || revision.placeId !== form.placeId || revision.dayId !== form.dayId) return false;
+    const other = span(revision);
+    return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
+  };
   const found = [];
   for (const row of rows) {
     if (row.id === form.id) continue;
@@ -33,7 +47,7 @@ export function roomClashes(form, rows) {
     const add = (revision, version) => found.push({
       id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
     });
-    if (live && draft && row.live.startTime === row.draft.startTime && row.live.endTime === row.draft.endTime) {
+    if (live && draft && span(row.live).join() === span(row.draft).join()) {
       add(row.draft, null);
       continue;
     }
@@ -74,6 +88,8 @@ export function roomWarning(form, rows, { ready, error }) {
  */
 export function endsAfterDay(form, days) {
   const day = days.find((candidate) => candidate.id === form.dayId);
-  if (!day?.endTime || !form.endTime) return null;
-  return form.endTime > day.endTime ? day.endTime : null;
+  const dayEnd = sessionClockMinutes(day?.endTime);
+  const end = sessionClockMinutes(form.endTime);
+  if (dayEnd === null || end === null) return null;
+  return end > dayEnd ? day.endTime : null;
 }

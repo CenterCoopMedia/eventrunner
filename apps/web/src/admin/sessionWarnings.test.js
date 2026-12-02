@@ -31,6 +31,14 @@ describe('roomClashes', () => {
     expect(roomClashes(form, [retimed]).map(({ version, startTime }) => [version, startTime])).toEqual([['published', '14:00'], ['draft', '15:00']]);
   });
 
+  it('compares a legacy 12-hour or ISO stored time by the clock, not as text', () => {
+    expect(roomClashes({ ...form, startTime: '09:30', endTime: '10:30' }, [row('legacy', { startTime: '9:00 AM', endTime: '10:00 AM' })]))
+      .toEqual([{ id: 'legacy', title: 'legacy', startTime: '9:00 AM', endTime: '10:00 AM', version: null }]);
+    expect(roomClashes({ ...form, startTime: '09:30', endTime: '10:30' }, [row('iso', { startTime: '2027-06-10T10:00:00', endTime: '2027-06-10T11:00:00' })]))
+      .toHaveLength(1);
+    expect(endsAfterDay({ dayId: 'day-1', endTime: '5:00 PM' }, [{ id: 'day-1', endTime: '16:30' }])).toBe('16:30');
+  });
+
   it('says nothing until the room, day and a valid time span are set', () => {
     expect(roomClashes({ ...form, placeId: '' }, [row('ai')])).toEqual([]);
     expect(roomClashes({ ...form, endTime: '14:00' }, [row('ai')])).toEqual([]);

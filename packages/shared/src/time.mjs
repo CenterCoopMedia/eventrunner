@@ -6,4 +6,5 @@ export {
   isDayPast,
   CLOCK_TIME_RE,
   ISO_DATETIME_RE,
+  sessionClockMinutes,
 } from './time.cjs';
