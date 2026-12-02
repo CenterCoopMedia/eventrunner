@@ -363,6 +363,22 @@ test('cmsCreateContent places the home hero lead image beside a full hero, and r
   assert.match(second.body.error.message, /^maxBlocks:/);
 });
 
+test('cmsCreateContent keeps the hero picture place for a published image whose draft changes type', async () => {
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 2 }] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+    'cmsContent_drafts/hero__photo': { section: 'hero', field: 'photo', blockType: 'cta', label: 'Go', url: '/schedule', status: 'dirty' },
+  });
+  const res = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({
+    body: { pageId: 'home', section: 'hero', field: 'image2', fields: { blockType: 'image', url: 'https://example.org/b.jpg', alt: 'B' } },
+    rawBody: true,
+  }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /^maxBlocks:/);
+});
+
 test('cmsCreateContent serializes concurrent creates at maxBlocks', async () => {
   const db = makeFakeDb({
     'cmsPages_drafts/test-page': {

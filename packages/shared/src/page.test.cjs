@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom, offSectionIds } = require('./page.cjs');
+const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom, heldBlockTypes, offSectionIds } = require('./page.cjs');
 
 test('pageHeading prefers the page title over the navigation label', () => {
   assert.equal(
@@ -157,4 +157,10 @@ test('sectionHasRoom counts every block outside the built-in home hero', () => {
   assert.equal(sectionHasRoom({ id: 'about' }, section, ['text', 'text'], 'image'), false);
   assert.equal(sectionHasRoom({ id: 'home', systemPage: true }, { id: 'info', maxBlocks: 1 }, ['fact'], 'image'), false);
   assert.equal(sectionHasRoom({ id: 'about' }, { id: 'body' }, ['text', 'text', 'text'], 'text'), true);
+});
+
+test('heldBlockTypes keeps a published image in the picture place until its type change is published', () => {
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'text' }, draft: null }, { live: null, draft: { blockType: 'cta' } }]), ['text', 'cta']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'cta' } }]), ['cta', 'image']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'image' } }]), ['image']);
 });

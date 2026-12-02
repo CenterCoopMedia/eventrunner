@@ -28,7 +28,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
+const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
@@ -364,10 +364,12 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
     tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
   ]);
   const blocks = [...liveBlocks.docs, ...draftBlocks.docs];
-  // One entry per block id; a draft row speaks for its block's current type.
-  const typeById = new Map(blocks.map((doc) => [doc.id, doc.data()?.blockType]));
+  const revisions = new Map();
+  for (const doc of liveBlocks.docs) revisions.set(doc.id, { live: doc.data(), draft: null });
+  for (const doc of draftBlocks.docs) revisions.set(doc.id, { live: revisions.get(doc.id)?.live ?? null, draft: doc.data() });
+  const held = heldBlockTypes([...revisions.values()]);
   const pageWithId = { ...page, id: pageId };
-  if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, [...typeById.values()], type))) {
+  if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, held, type))) {
     return {
       ok: false,
       message: `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,

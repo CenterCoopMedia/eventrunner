@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { sectionBlockTypes, sectionHasRoom } from 'shared/page';
+import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
 import { BLOCK_TYPE_IDS } from '../blockTypes.js';
 import { pageSectionPath } from '../../lib/adminPaths.js';
@@ -57,7 +57,7 @@ function canMoveTo(row, { pageId, sectionId, allowed, hasRoom, occupied }, asDra
   const source = contentToMove(row, asDraft);
   const blockTypes = !asDraft && row.live && row.draft?.status === 'dirty'
     ? [source.blockType, row.draft.blockType] : [source.blockType];
-  if (!hasRoom || !blockTypes.every((type) => allowed.includes(type))) return false;
+  if (!blockTypes.every((type) => hasRoom(type) && allowed.includes(type))) return false;
   if (sectionId === 'hero') {
     const textTaken = blockTypes.includes('text') && (!['title', 'subtitle'].includes(source.field) ||
       occupied.some((block) => block.field === source.field || block.id === `hero__${source.field}`));
@@ -170,8 +170,8 @@ export default function OrphanedContent({ pages, pagesReady }) {
         lang: page.current.label || section.label ? '' : language,
         pageNeedsPublish: !sectionsOf(page.live).some((published) => published?.id === section.id),
         allowed: sectionBlockTypes({ ...page.current, id: page.id }, section, BLOCK_TYPE_IDS),
-        hasRoom: Number.isInteger(section.maxBlocks)
-          && sectionHasRoom({ ...page.current, id: page.id }, section, sectionRows.map(({ live, draft }) => (draft ?? live)?.blockType)),
+        hasRoom: (type) => Number.isInteger(section.maxBlocks)
+          && sectionHasRoom({ ...page.current, id: page.id }, section, heldBlockTypes(sectionRows), type),
         occupied: sectionRows.flatMap(({ live, draft }) => [live, draft]).filter((block) => block?.section === section.id),
       };
     })) : [];

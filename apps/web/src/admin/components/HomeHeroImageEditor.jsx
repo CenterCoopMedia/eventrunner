@@ -24,7 +24,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const { eventConfig } = useEventConfig();
   const section = page?.current?.sections?.find((item) => item.id === 'hero');
   const blocks = byStoredOrder(rows.filter((row) => row.current?.section === 'hero'));
-  const image = blocks.find((row) => row.current?.blockType === 'image' && isDrawable(row.current));
+  // The hero has one picture place, and a hidden picture still holds it, so
+  // the editor edits that picture (and shows it again) instead of adding one.
+  const image = blocks.find((row) => row.current?.blockType === 'image' && isDrawable(row.current))
+    ?? blocks.find((row) => row.current?.blockType === 'image');
   const imageId = image?.id ?? null;
   const [edit, setEdit] = useState(null);
   const [baseline, setBaseline] = useState(null);
@@ -112,9 +115,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       const response = await call(existingField ? 'cmsUpdateContent' : 'cmsCreateContent', {
         section: 'hero',
         field,
-        // A partial update preserves the crop, order and visibility.
+        // A partial update preserves the crop and order. A picture saved here
+        // is meant to show, so a hidden one is shown again.
         fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
-        ...(!existingField ? { pageId: page.id, visible: true } : {}),
+        ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
       });
       setSavedField(field);
       setBaseline(cleanValues);

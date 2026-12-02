@@ -60,6 +60,21 @@ function countedSectionBlocks(page, section, blockTypes) {
 }
 
 /**
+ * The block types a section holds, from each block's live and draft
+ * revisions, for `sectionHasRoom`. A block's draft speaks for its type, but a
+ * published image whose draft changes type keeps the picture place until
+ * that draft is published.
+ *
+ * @param {Array<{ live?: object|null, draft?: object|null }>} blocks
+ * @returns {string[]}
+ */
+function heldBlockTypes(blocks) {
+  const types = blocks.map(({ live, draft }) => (draft ?? live)?.blockType);
+  if (!types.includes('image') && blocks.some(({ live }) => live?.blockType === 'image')) types.push('image');
+  return types;
+}
+
+/**
  * Whether a block of `newType` (omit it when the type is not chosen yet) can
  * join a section that holds `blockTypes`. The server and every admin control
  * that offers an addition ask this one rule.
@@ -231,6 +246,7 @@ module.exports = {
   builtInSectionBlockTypes,
   sectionBlockTypes,
   sectionHasRoom,
+  heldBlockTypes,
   pageHeading,
   pageFeatureGate,
   isPublicPage,

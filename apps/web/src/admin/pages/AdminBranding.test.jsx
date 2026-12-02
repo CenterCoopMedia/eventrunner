@@ -329,6 +329,22 @@ describe('the Homepage hero image field', () => {
     expect(screen.getByLabelText('Alt text')).toHaveValue(photo.alt);
   });
 
+  it('edits a hidden hero picture and shows it again instead of adding a second one', async () => {
+    adminSources.cmsContent = [
+      ...['title', 'subtitle', 'extra', 'another'].map((field) => ({
+        id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
+      })),
+      { ...photo, visible: false },
+    ];
+    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id, status: 'dirty' }));
+    await renderBranding();
+    fireEvent.change(screen.getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ field: 'photo', visible: true, fields: { url: 'cms-images/new.jpg' } });
+  });
+
   it('offers the picture when the hero already holds its four text and button items', async () => {
     adminSources.cmsContent = ['title', 'subtitle', 'extra', 'another'].map((field) => ({
       id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
