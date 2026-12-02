@@ -87,6 +87,16 @@ describe('RecordList', () => {
     expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
   });
 
+  it('drops a selected row that an update hides from the bulk action', () => {
+    const { rerender } = render(list({ bulkActions: () => null }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    expect(screen.getByRole('region', { name: 'Selected records' })).toHaveTextContent('1 selected');
+    rerender(list({ bulkActions: () => null, items: speakers.map((item) => ({ ...item, hidden: item.id === 'c' })) }));
+    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
+  });
+
   it('gives phone cards the selection and sort the hidden table head carries', () => {
     render(list({ bulkActions: () => null }));
     const cards = screen.getByRole('list');

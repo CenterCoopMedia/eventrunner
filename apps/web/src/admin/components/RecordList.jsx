@@ -49,8 +49,10 @@ export default function RecordList({
   const sortColumn = columns.find((column) => column.id === sort?.column);
   if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
 
-  const chosen = items.filter((item) => selected.has(getKey(item)));
-  const shownChosen = shown.filter((item) => selected.has(getKey(item))).length;
+  // Only rows on screen count as chosen, so a row an update hides drops out
+  // of every bulk action even while its key stays in `selected`.
+  const chosen = shown.filter((item) => selected.has(getKey(item)));
+  const shownChosen = chosen.length;
   useEffect(() => {
     for (const box of allBoxes.current) if (box) box.indeterminate = shownChosen > 0 && shownChosen < shown.length;
   });
