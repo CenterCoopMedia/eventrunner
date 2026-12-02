@@ -9,10 +9,10 @@
  *
  *   1. Sign in as the synthetic reporter (CONSOLE_REPORT_SYNTHETIC_UIDS,
  *      `<project>:<uid>`) with a five-minute custom token from the site's
- *      own compute signer, read from the site's public Firebase config. The
- *      config comes from the project's default Hosting domain, which always
- *      serves it; a site published under a shared host mount does not serve
- *      it at its own origin.
+ *      own compute signer, read from the site's public Firebase config at
+ *      CONSOLE_REPORT_E2E_ORIGIN. That origin must be one the site's own
+ *      Hosting site serves (its web.app domain or a custom domain on it); a
+ *      site published under a shared host mount does not serve the config.
  *   2. Preflight and send a report to the public reportProblem endpoint
  *      with the site's Origin (CONSOLE_REPORT_E2E_ORIGIN), and require the
  *      CORS answer a browser needs.
@@ -62,9 +62,8 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
   const call = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
   // 1. Sign in as the synthetic reporter.
-  const configUrl = `https://${project}.web.app/__/firebase/init.json`;
-  const config = await json(await call(configUrl), 'the site Firebase config');
-  if (config?.projectId !== project) fail(`${configUrl} is project ${config?.projectId}, not ${project}`);
+  const config = await json(await call(`${origin}/__/firebase/init.json`), 'the site Firebase config');
+  if (config?.projectId !== project) fail(`the site at ${origin} is project ${config?.projectId}, not ${project}`);
   if (!/^\d+$/.test(String(config.messagingSenderId))) fail('the site Firebase config has no project number');
   const signer = `${config.messagingSenderId}-compute@developer.gserviceaccount.com`;
   const issued = Math.floor(now() / 1000);
@@ -90,7 +89,11 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
     method: 'OPTIONS',
     headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' },
   });
-  if (!preflight.ok || preflight.headers.get('access-control-allow-origin') !== origin) {
+  // Node's fetch does not enforce CORS, so check every header a browser needs.
+  const allowed = (name) => String(preflight.headers.get(name) || '').toLowerCase().split(',').map((item) => item.trim());
+  if (!preflight.ok || preflight.headers.get('access-control-allow-origin') !== origin
+    || !allowed('access-control-allow-methods').includes('post')
+    || !['authorization', 'content-type'].every((name) => allowed('access-control-allow-headers').includes(name))) {
     fail(`reportProblem refused the CORS preflight from ${origin} (HTTP ${preflight.status})`);
   }
   const sent = await call(endpoint, {

@@ -151,15 +151,20 @@ The check runs when the `console` environment sets
 neither set, the job notes that it did not run; with only one set, it
 fails. To turn it on for an installation:
 
-1. Pick a test client site the Console built or lists in
-   `CONSOLE_REPORT_PROJECTS`. Never use a client's live site.
+1. Pick a test client site the Console built. Step 4 needs its build
+   record, so a site from before the Console cannot be used. Never use a
+   client's live site.
 2. In that site's Firebase Auth, create a user with Postmark's discard
    address `test@blackhole.postmarkapp.com` as its email, marked verified,
    with no password. Postmark accepts mail to that address and never
    delivers or bounces it, so later sends are not refused.
 3. On the `console` environment, set `CONSOLE_REPORT_SYNTHETIC_UIDS` to
-   `<project>:<uid>` for that user and `CONSOLE_REPORT_E2E_ORIGIN` to the
-   site's https origin. Deploy the Console so it reads the first one.
+   `<project>:<uid>` for that user and `CONSOLE_REPORT_E2E_ORIGIN` to an
+   https origin the site's own Hosting site serves: its `web.app` domain or
+   a custom domain connected to it. The check reads the site's Firebase
+   config from `/__/firebase/init.json` there, which a site published under
+   a shared host mount does not serve. Deploy the Console so it reads the
+   first setting.
 4. On the `provisioning` environment, set `EVENT_SUPPORT_SIGNERS` to
    `<project>=serviceAccount:<Console deploy account>` and run **Provision
    client** with **Sync access** for that site. The deploy account can then

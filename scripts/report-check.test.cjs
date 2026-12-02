@@ -28,7 +28,9 @@ function fakeWeb(overrides = {}) {
     config: () => answer(200, { projectId: 'er-rehearsal', apiKey: 'public-key', messagingSenderId: '1234' }),
     sign: () => answer(200, { signedJwt: 'custom-token' }),
     signIn: () => answer(200, { idToken: 'id-token' }),
-    preflight: () => answer(204, null, cors),
+    preflight: () => answer(204, null, {
+      ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'Content-Type, Authorization',
+    }),
     report: () => answer(200, { id: `er_${ID}` }, cors),
     status: () => {
       statusCalls += 1;
@@ -41,7 +43,7 @@ function fakeWeb(overrides = {}) {
   };
   const fetch = async (url, init = {}) => {
     calls.push({ url, init });
-    if (url === 'https://er-rehearsal.web.app/__/firebase/init.json') return routes.config();
+    if (url === `${ORIGIN}/__/firebase/init.json`) return routes.config();
     if (url.startsWith('https://iamcredentials.googleapis.com/')) return routes.sign(url, init);
     if (url.startsWith('https://identitytoolkit.googleapis.com/')) return routes.signIn(url, init);
     if (url === `${CONSOLE}/api/reportProblem`) return init.method === 'OPTIONS' ? routes.preflight() : routes.report(init);
@@ -79,6 +81,8 @@ test('each broken step fails the check with its reason', async () => {
     [{ config: () => answer(200, { projectId: 'other', messagingSenderId: '1' }) }, /is project other/],
     [{ sign: () => answer(403, { error: 'denied' }) }, /custom token signer answered HTTP 403/],
     [{ preflight: () => answer(204, null, {}) }, /refused the CORS preflight/],
+    [{ preflight: () => answer(204, null, { 'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': 'Content-Type, Authorization' }) }, /refused the CORS preflight/],
+    [{ preflight: () => answer(204, null, { 'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'Content-Type' }) }, /refused the CORS preflight/],
     [{ report: () => answer(200, { id: `er_${ID}` }, {}) }, /without its CORS header/],
     [{ report: () => answer(503, { error: { code: 'unavailable' } }, { 'access-control-allow-origin': ORIGIN }) }, /reportProblem answered HTTP 503/],
     [{ status: () => answer(200, { received: { state: 'failed' } }) }, /received email .* failed/],
