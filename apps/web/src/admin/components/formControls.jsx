@@ -166,6 +166,16 @@ function useFieldError(name, error) {
   return error || form.errors.find((item) => item.name === name)?.message;
 }
 
+/**
+ * Label help no longer opens a tooltip: its text joins the hint until each
+ * area rewrites its labels, so no guidance is lost meanwhile.
+ */
+export function withHelp(hint, help) {
+  if (!help || help === hint) return hint;
+  if (!hint) return help;
+  return <>{hint} {help}</>;
+}
+
 /** Field widths sized to the answer; no width fills the column. */
 const FIELD_WIDTHS = Object.freeze({ xs: 'max-w-[7rem]', sm: 'max-w-[12rem]', md: 'max-w-[22rem]', lg: 'max-w-[36rem]' });
 
@@ -227,7 +237,7 @@ export function TextField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  hint ||= help?.text ?? help;
+  hint = withHelp(hint, help?.text ?? help);
   const fieldWarning = warning || (help?.warningForValue?.(value) ?? warning);
   const describedBy = [hint ? hintId : null, fieldWarning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
@@ -272,7 +282,7 @@ export function TextAreaField({
   error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  hint ||= help;
+  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
@@ -319,7 +329,7 @@ export function SelectField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  hint ||= help;
+  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, warning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
@@ -369,7 +379,7 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
   const [draft, setDraft] = useState('');
   const [heldRows, setHeldRows] = useState(null);
   const mouseIsDown = useRef(false);
-  hint ||= help;
+  hint = withHelp(hint, help);
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   // A click on Save blurs this input first. A new row drawn at that moment
@@ -453,7 +463,7 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
 /** A labelled checkbox. */
 export function CheckboxField({ label, checked, onChange, hint, help, ...rest }) {
   const id = useId();
-  hint ||= help;
+  hint = withHelp(hint, help);
   const hintId = `${id}-hint`;
   return (
     <div className="admin-field-toggle">
@@ -718,7 +728,7 @@ export function Panel({
   flush = false,
 }) {
   const descriptionId = useId();
-  description ||= help;
+  description = withHelp(description, help);
   return (
     <section
       className={`admin-panel min-w-0 rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised ${

@@ -13,6 +13,11 @@ describe('staff help tooltips', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('keeps distinct help beside the hint', () => {
+    render(<TextField label="Page address" value="" onChange={() => {}} hint="Choose the link." help="It stays fixed after save." />);
+    expect(screen.getByRole('textbox', { name: 'Page address' })).toHaveAccessibleDescription('Choose the link. It stays fixed after save.');
+  });
+
   it('keeps date and time names separate from their help', () => {
     render(<EventDateTimeField label="Deadline" value="" timeZone="UTC" onChange={() => {}} help="Choose when proposals close." />);
     expect(screen.getByRole('group', { name: 'Deadline' })).toBeInTheDocument();

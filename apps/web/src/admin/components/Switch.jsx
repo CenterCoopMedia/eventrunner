@@ -8,7 +8,7 @@ export default function Switch({ label, checked, onChange, hint, disabled, ...pr
   const hintId = `${id}-hint`;
   return (
     <div className="flex min-w-0 flex-col gap-3xs">
-      <div className="flex min-h-admin-control items-center gap-xs">
+      <label htmlFor={id} className="flex min-h-admin-control cursor-pointer items-center gap-xs self-start">
         <input
           {...props}
           id={id}
@@ -20,9 +20,9 @@ export default function Switch({ label, checked, onChange, hint, disabled, ...pr
           aria-describedby={hint ? hintId : undefined}
           onChange={(event) => onChange(event.target.checked)}
         />
-        <label htmlFor={id} className={`${fieldLabelClass} cursor-pointer`}>{label}</label>
+        <span className={fieldLabelClass}>{label}</span>
         <span aria-hidden="true" className="text-admin-sm text-admin-ink-secondary">{checked ? 'On' : 'Off'}</span>
-      </div>
+      </label>
       {hint ? <p id={hintId} className={fieldHintClass}>{hint}</p> : null}
     </div>
   );
