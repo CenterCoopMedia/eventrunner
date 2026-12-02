@@ -83,7 +83,7 @@ import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '../themePreview.js';
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
-import { BRANDING_SPLIT, withBrandColor } from './AdminBranding.jsx';
+import { BRANDING_SPLIT, brandColourCommitted } from './AdminBranding.jsx';
 
 // Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
@@ -810,19 +810,27 @@ it('previews readable background and accent controls and publishes the existing 
 });
 
 describe('publishing the theme', () => {
-  it('keeps the token overrides when the brand colour is put back before publishing', async () => {
+  // Typing in the brand field commits on leaving it: the brand shades clear
+  // once, against the colour the field held when it took focus.
+  const commitBrand = (value) => {
+    const field = screen.getByLabelText('Main brand colour');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+
+  it('keeps the token overrides when the same brand colour is typed back', async () => {
     const tokens = { light: { surface: hex('f7f4ee'), primary: hex('093a46') } };
     await renderBranding({ ...PRESET_THEME, tokens });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: hex('7a1f5c') } });
-    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: PRESET_THEME.brandColor } });
+    commitBrand(PRESET_THEME.brandColor.toUpperCase());
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
   });
 
-  it('drops the token overrides that would hide a newly chosen brand colour', async () => {
+  it('clears the brand shade overrides once a different brand colour is committed', async () => {
     await renderBranding({
       ...PRESET_THEME,
       tokens: {
@@ -831,13 +839,33 @@ describe('publishing the theme', () => {
       },
     });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: hex('7a1f5c') } });
+    commitBrand(hex('7a1f5c'));
+    expect(screen.getByLabelText('Primary — light')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
     expect(theme.brandColor).toBe(hex('7a1f5c'));
     expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
+  });
+
+  it('clears the brand shade overrides when the picker closes on a different colour', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
+    const picker = screen.getByLabelText('Main brand colour picker');
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
+    expect(screen.getByLabelText('Primary — light')).toHaveValue('');
+  });
+
+  it('keeps a shade typed after the brand colour change through publishing', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(hex('7a1f5c'));
+    fireEvent.change(screen.getByLabelText('Primary — light'), { target: { value: hex('101010') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual({ light: { primary: hex('101010') } });
   });
 
   it('posts the WHOLE document: preset, picks, brand colour, tokens, motif set, mode', async () => {
@@ -1209,42 +1237,22 @@ describe('room for the preview, issue 477', () => {
   });
 });
 
-describe('withBrandColor', () => {
+describe('brandColourCommitted', () => {
   const blank = { primary: '', primaryDark: '', primaryLight: '', surface: '' };
-  const saved = {
-    brandColor: hex('093a46'),
+  const form = {
+    brandColor: hex('7a1f5c'),
     tokens: { light: { ...blank, primary: hex('093a46'), surface: hex('f7f4ee') }, dark: { ...blank, primaryLight: hex('093a46') } },
   };
 
-  it('clears the shade overrides in the form when a different colour is chosen, and keeps the rest', () => {
-    const next = withBrandColor(saved, hex('7a1f5c'), saved);
-    expect(next.brandColor).toBe(hex('7a1f5c'));
+  it('clears only the brand shades when a different valid colour is committed', () => {
+    const next = brandColourCommitted(form, hex('093a46'), hex('7a1f5c'));
     expect(next.tokens.light).toEqual({ ...blank, surface: hex('f7f4ee') });
     expect(next.tokens.dark).toEqual(blank);
   });
 
-  it('keeps an override entered after the colour change', () => {
-    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
-    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: hex('101010') } } };
-    expect(withBrandColor(typed, hex('7A1F5C'), saved).tokens.light.primary).toBe(hex('101010'));
-  });
-
-  it('treats another spelling of the same colour, or an unfinished value, as no change', () => {
-    const short = { ...saved, brandColor: hex('abc') };
-    expect(withBrandColor(short, hex('AABBCC'), short).tokens).toBe(short.tokens);
-    expect(withBrandColor(saved, hex('7a'), saved).tokens).toBe(saved.tokens);
-  });
-
-  it('brings the saved overrides back for the saved colour or a blank, while the shade fields are blank', () => {
-    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
-    expect(withBrandColor(changed, hex('093A46'), saved).tokens).toEqual(saved.tokens);
-    const unset = { ...saved, brandColor: '' };
-    expect(withBrandColor(withBrandColor(unset, hex('7a1f5c'), unset), '', unset).tokens).toEqual(saved.tokens);
-  });
-
-  it('never replaces a shade override the organizer typed', () => {
-    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
-    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: hex('101010') } } };
-    expect(withBrandColor(typed, hex('093a46'), saved).tokens).toBe(typed.tokens);
+  it('changes nothing for another spelling of the same colour, an unfinished value or a blank', () => {
+    expect(brandColourCommitted(form, hex('abc'), hex('AABBCC'))).toBe(form);
+    expect(brandColourCommitted(form, hex('093a46'), hex('7a'))).toBe(form);
+    expect(brandColourCommitted(form, hex('093a46'), '')).toBe(form);
   });
 });

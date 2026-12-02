@@ -281,31 +281,22 @@ function sameColour(a, b) {
 }
 
 /**
- * The form after the main brand colour is set to `value`. The brand colour
- * derives primary, primaryDark and primaryLight in both modes, and a stored
- * override of the same key wins over it (shared/theme resolveThemePalettes).
- * So a different valid colour clears those overrides in the form, and the
- * preview and the published theme show it. Overrides entered afterwards
- * stay. A blank colour derives nothing, so a blank or the saved colour
- * brings the saved overrides back, but only while those fields are still
- * blank: an entry the organizer typed is never replaced.
+ * A brand colour derives primary, primaryDark and primaryLight in both
+ * modes, and a stored override of the same key wins over it
+ * (shared/theme resolveThemePalettes). When the organizer commits a
+ * different valid brand colour (leaves the field, or closes the picker),
+ * those overrides are cleared once, so the preview and the published theme
+ * show the colour. Nothing is restored: the empty fields are on screen, and
+ * leaving without saving keeps the saved theme. Shades typed afterwards stay.
  */
-export function withBrandColor(form, value, savedForm) {
-  const next = { ...form, brandColor: value };
-  const modes = ['light', 'dark'];
-  const restore = !value.trim() || sameColour(value, savedForm.brandColor);
-  if (restore) {
-    const untouched = modes.every((mode) => BRAND_STEP_KEYS.every((key) => !form.tokens[mode]?.[key]?.trim()));
-    if (!untouched) return next;
-  } else if (!toPickerHex(value) || sameColour(value, form.brandColor)) {
-    return next;
-  }
+export function brandColourCommitted(form, before, after) {
+  if (!toPickerHex(after) || sameColour(after, before)) return form;
   const tokens = { ...form.tokens };
-  for (const mode of modes) {
+  for (const mode of ['light', 'dark']) {
     tokens[mode] = { ...form.tokens[mode] };
-    for (const key of BRAND_STEP_KEYS) tokens[mode][key] = restore ? savedForm.tokens[mode]?.[key] ?? '' : '';
+    for (const key of BRAND_STEP_KEYS) tokens[mode][key] = '';
   }
-  return { ...next, tokens };
+  return { ...form, tokens };
 }
 
 function filled(map) {
@@ -505,6 +496,24 @@ export default function AdminBranding() {
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
   const siteStylePicker = useRef(null);
+  // The brand colour when its field or picker took focus, for brandColourCommitted.
+  const brandAtFocus = useRef('');
+  const brandPicker = useRef(null);
+  const commitBrandColour = useCallback((after) => {
+    const before = brandAtFocus.current;
+    brandAtFocus.current = after;
+    setForm((current) => brandColourCommitted(current, before, after));
+  }, []);
+  // A colour input's native change event fires when the picker closes with a
+  // new colour; React's onChange fires on every move inside it.
+  const pickerShown = Boolean(toPickerHex(form.brandColor));
+  useEffect(() => {
+    const node = brandPicker.current;
+    if (!node) return undefined;
+    const onCommit = (event) => commitBrandColour(event.target.value);
+    node.addEventListener('change', onCommit);
+    return () => node.removeEventListener('change', onCommit);
+  }, [pickerShown, commitBrandColour]);
   const adoptedRef = useRef(sources.theme === 'live');
 
   // Seeding reads unset colors back from the resolved custom properties, so
@@ -528,8 +537,7 @@ export default function AdminBranding() {
   const candidate = useMemo(() => toThemeDoc(form), [form]);
   // Whether the saved theme has a header choice (#1167).
   const savedHeaderLogo = THEME_HEADER_LOGOS.includes(theme?.headerLogo);
-  const savedForm = useMemo(() => toForm(theme), [theme]);
-  const saved = useMemo(() => JSON.stringify(toThemeDoc(savedForm)), [savedForm]);
+  const saved = useMemo(() => JSON.stringify(toThemeDoc(toForm(theme))), [theme]);
   const isDirty = JSON.stringify(candidate) !== saved;
 
   useEffect(() => {
@@ -886,10 +894,12 @@ export default function AdminBranding() {
                   {toPickerHex(form.brandColor) ? (
                     <input
                       type="color"
+                      ref={brandPicker}
                       aria-label="Main brand colour picker"
+                      onFocus={() => { brandAtFocus.current = form.brandColor; }}
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
-                        setForm((c) => withBrandColor(c, event.target.value, savedForm))
+                        setForm((c) => ({ ...c, brandColor: event.target.value }))
                       }
                       className="min-h-admin-control w-12 rounded-admin-small border-admin-hairline border-admin-rule-control bg-admin-ground-input p-3xs"
                     />
@@ -898,7 +908,9 @@ export default function AdminBranding() {
                     <TextField
                       label="Main brand colour"
                       value={form.brandColor}
-                      onChange={(value) => setForm((c) => withBrandColor(c, value, savedForm))}
+                      onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
+                      onFocus={() => { brandAtFocus.current = form.brandColor; }}
+                      onBlur={(event) => commitBrandColour(event.target.value)}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />
