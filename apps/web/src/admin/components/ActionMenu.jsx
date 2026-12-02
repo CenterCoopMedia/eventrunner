@@ -2,7 +2,7 @@
 // filled action (docs/interface-guidelines.md, The admin surface). It is the
 // WAI-ARIA menu button: Enter, Space or Down opens on the first item, Up on
 // the last; the arrow keys, Home and End move; Escape closes and returns
-// focus to the button; Tab closes and lets focus move on.
+// focus to the button; Tab closes and moves on from the button.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
@@ -71,7 +71,9 @@ export default function ActionMenu({ label, items }) {
       event.preventDefault();
       close();
     } else if (event.key === 'Tab') {
-      close({ refocus: false });
+      // Focus the button before the item goes, so the browser's own Tab
+      // moves on from the menu's place in the page.
+      close();
     }
   }
 

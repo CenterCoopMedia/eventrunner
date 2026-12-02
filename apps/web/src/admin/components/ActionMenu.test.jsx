@@ -59,8 +59,11 @@ describe('the ⋯ action menu', () => {
     expect(button).toHaveFocus();
 
     fireEvent.click(button);
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Tab' });
+    const tab = fireEvent.keyDown(screen.getByRole('menu'), { key: 'Tab' });
+    expect(tab).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
+    // The browser's Tab then moves on from the button, not from a removed item.
+    expect(button).toHaveFocus();
 
     fireEvent.click(button);
     fireEvent.pointerDown(document.body);
