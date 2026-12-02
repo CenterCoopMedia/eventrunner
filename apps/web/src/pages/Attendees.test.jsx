@@ -1,7 +1,7 @@
 // Attendee directory: the feature gate, the two query shapes, and the
 // fail-soft states (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { act, render, screen, within } from '@testing-library/react';
 import { flushSync } from 'react-dom';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
@@ -9,11 +9,21 @@ import { onSnapshot } from 'firebase/firestore';
 
 let features;
 let badgesConfig;
+let eventConfig;
 let profileValue;
+let authValue;
 const subscribeDirectoryMock = vi.fn();
+const reportCustomBadgeMock = vi.fn();
 
 vi.mock('../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ features, badges: badgesConfig }),
+  useEventConfig: () => ({ features, badges: badgesConfig, eventConfig }),
+}));
+vi.mock('../contexts/AuthContext.jsx', async () => {
+  const { createContext } = await import('react');
+  return { default: createContext(null) };
+});
+vi.mock('../lib/customBadgeReportSource.js', () => ({
+  reportCustomBadge: (...args) => reportCustomBadgeMock(...args),
 }));
 vi.mock('../contexts/ProfileContext.jsx', () => ({
   useProfile: () => profileValue,
@@ -33,12 +43,15 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 vi.mock('../components/AttendeeFeed.jsx', () => ({ default: () => null }));
 
 const { default: Attendees, visibleDirectorySnapshot } = await import('./Attendees.jsx');
+const { default: AuthContext } = await import('../contexts/AuthContext.jsx');
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <Attendees />
-    </MemoryRouter>,
+    <AuthContext.Provider value={authValue}>
+      <MemoryRouter>
+        <Attendees />
+      </MemoryRouter>
+    </AuthContext.Provider>,
   );
 }
 
@@ -52,6 +65,9 @@ beforeEach(() => {
   sessionStorage.clear();
   features = { attendeeDirectory: true, publicAttendeeProfiles: false, badges: false };
   badgesConfig = null;
+  eventConfig = { legal: { conductEmail: null, supportEmail: null } };
+  authValue = null;
+  reportCustomBadgeMock.mockReset();
   profileValue = { status: 'ready', attendeeAccess: true, profile: null, needsProfileSetup: false };
   subscribeDirectoryMock.mockReset();
   subscribeDirectoryMock.mockReturnValue(() => {});
@@ -225,6 +241,61 @@ describe('Attendees', () => {
     expect(screen.getByText('News nerd')).toBeInTheDocument();
     expect(screen.queryByText('Crypto fan')).toBeNull();
     expect(screen.queryByText('Speaker')).toBeNull();
+  });
+
+  describe('custom badge reports (issue 1534)', () => {
+    const reporter = { uid: 'viewer-1', getIdToken: async () => 'token' };
+    const entries = [
+      { id: 'u1', displayName: 'Amara Diallo', profileVisibility: 'public', customBadges: ['News nerd'] },
+      { id: 'u2', displayName: 'Bo Reyes', profileVisibility: 'private', customBadges: ['Night owl'] },
+      { id: 'viewer-1', displayName: 'Cy Park', profileVisibility: 'attendees_only', customBadges: ['Early bird'] },
+    ];
+
+    function signedIn() {
+      authValue = { user: reporter };
+      profileValue = { ...profileValue, uid: 'viewer-1' };
+    }
+
+    it('offers Report only on another attendee’s entry where a report is stored, with the report address', () => {
+      features.customBadges = true;
+      eventConfig = { legal: { conductEmail: 'conduct@example.org', supportEmail: 'help@example.org' } };
+      signedIn();
+      renderPage();
+      pushProfiles(entries);
+      expect(screen.getByRole('button', { name: 'Report badge “News nerd”' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Report badge “Night owl”' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Report badge “Early bird”' })).toBeNull();
+      expect(screen.getByText(/To report a custom badge, use Report next to it where shown, or write to/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'conduct@example.org' })).toHaveAttribute('href', 'mailto:conduct@example.org');
+    });
+
+    it('shows a signed-out visitor no Report control, only the address', () => {
+      features.customBadges = true;
+      features.publicAttendeeProfiles = true;
+      eventConfig = { legal: { conductEmail: null, supportEmail: 'help@example.org' } };
+      profileValue = { ...profileValue, status: 'signed-out', attendeeAccess: false };
+      renderPage();
+      pushProfiles(entries.slice(0, 1));
+      expect(screen.queryByRole('button', { name: /^Report badge/ })).toBeNull();
+      expect(screen.getByText(/To report a custom badge, write to/)).toBeInTheDocument();
+    });
+
+    it('sends the attendee and label from the directory, and returns focus to the trigger on Escape', async () => {
+      features.customBadges = true;
+      signedIn();
+      reportCustomBadgeMock.mockResolvedValue({ ok: true });
+      renderPage();
+      pushProfiles(entries);
+      const trigger = screen.getByRole('button', { name: 'Report badge “News nerd”' });
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Send report' }), { key: 'Escape' });
+      await waitFor(() => expect(trigger).toHaveFocus());
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+      expect(await screen.findByText(/Report sent for “News nerd”\./)).toHaveFocus();
+      expect(reportCustomBadgeMock).toHaveBeenCalledWith({ user: reporter, uid: 'u1', badge: 'News nerd' });
+    });
   });
 
   it('does not render custom badges unless their feature is exactly true', () => {
