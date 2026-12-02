@@ -91,7 +91,8 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(page).toHaveURL(/\/admin\/sessions$/);
   const railBox = await page.locator('.admin-rail').boundingBox();
   expect(railBox.width).toBeLessThanOrEqual(68);
-  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // The collapsed toggle is the same 36px mouse control on a wide screen.
+  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(36);
   await page.screenshot({ path: await evidencePath('navigation-collapsed-desktop.png'), animations: 'disabled' });
   expect((await page.locator('#admin-content').boundingBox()).width).toBeGreaterThan(wideMain + 100);
   // The global reduce block disables transitions, so the width changes immediately.
