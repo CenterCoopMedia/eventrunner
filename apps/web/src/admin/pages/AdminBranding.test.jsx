@@ -849,6 +849,20 @@ describe('publishing the theme', () => {
     expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
   });
 
+  it('commits a new brand colour submitted with Enter before the field loses focus', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { surface: hex('f7f4ee'), primary: hex('093a46') } } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    const field = screen.getByLabelText('Main brand colour');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: hex('7a1f5c') } });
+    fireEvent.submit(field.closest('form'));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme.brandColor).toBe(hex('7a1f5c'));
+    expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
+  });
+
   it('clears the brand shade overrides when the picker closes on a different colour', async () => {
     await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
     const picker = screen.getByLabelText('Main brand colour picker');

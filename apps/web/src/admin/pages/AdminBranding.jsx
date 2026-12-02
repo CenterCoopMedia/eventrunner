@@ -286,8 +286,11 @@ function sameColour(a, b) {
  * (shared/theme resolveThemePalettes). When the organizer commits a
  * different valid brand colour (leaves the field, or closes the picker),
  * those overrides are cleared once, so the preview and the published theme
- * show the colour. Nothing is restored: the empty fields are on screen, and
- * leaving without saving keeps the saved theme. Shades typed afterwards stay.
+ * show the colour. Shades typed afterwards stay. Nothing is restored, by
+ * decision: going back to the saved colour, or to a blank, also leaves the
+ * three fields empty, and a later different colour clears shades typed in
+ * between. The empty fields are on screen, and leaving without saving keeps
+ * the saved theme. A restore step was tried and lost typed shades.
  */
 export function brandColourCommitted(form, before, after) {
   if (!toPickerHex(after) || sameColour(after, before)) return form;
@@ -496,8 +499,9 @@ export default function AdminBranding() {
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
   const siteStylePicker = useRef(null);
-  // The brand colour when its field or picker took focus, for brandColourCommitted.
-  const brandAtFocus = useRef('');
+  // The brand colour when its field or picker took focus, for
+  // brandColourCommitted; null while neither holds an uncommitted edit.
+  const brandAtFocus = useRef(null);
   const brandPicker = useRef(null);
   const commitBrandColour = useCallback((after) => {
     const before = brandAtFocus.current;
@@ -631,8 +635,19 @@ export default function AdminBranding() {
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
+    // Enter in the brand field submits without a blur, so a pending brand
+    // colour is committed here before the theme is sent.
+    let theme = candidate;
+    if (brandAtFocus.current !== null) {
+      const committed = brandColourCommitted(form, brandAtFocus.current, form.brandColor);
+      brandAtFocus.current = form.brandColor;
+      if (committed !== form) {
+        setForm(committed);
+        theme = toThemeDoc(committed);
+      }
+    }
     try {
-      await call('updateTheme', { theme: candidate });
+      await call('updateTheme', { theme });
       setStatus('Published. The public site restyles live — no deploy needed.');
       showToast('Theme published.');
     } catch (err) {
@@ -910,7 +925,7 @@ export default function AdminBranding() {
                       value={form.brandColor}
                       onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
                       onFocus={() => { brandAtFocus.current = form.brandColor; }}
-                      onBlur={(event) => commitBrandColour(event.target.value)}
+                      onBlur={(event) => { commitBrandColour(event.target.value); brandAtFocus.current = null; }}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />
