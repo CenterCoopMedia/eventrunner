@@ -324,6 +324,7 @@ jobs:
           EVENT_STRIPE_ACCOUNT_ID: ${{ secrets.EVENT_STRIPE_ACCOUNT_ID }}
           EVENT_STRIPE_MODE: ${{ vars.EVENT_STRIPE_MODE }}
           EVENT_OPERATOR_NOTIFIER: ${{ vars.EVENT_OPERATOR_NOTIFIER }}
+          EVENT_GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
@@ -346,7 +347,7 @@ jobs:
             echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
             echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
             # The repository whose email-reconcile workflow may call orderEmailCheck.
-            echo "EVENT_GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            echo "EVENT_GITHUB_REPOSITORY=$EVENT_GITHUB_REPOSITORY"
             # When this deploy ran; orderEmailCheck starts from the first one it sees.
             echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             # Read by auth/otp.cjs at deploy time (§3.1). Defaulted here so
@@ -866,6 +867,7 @@ jobs:
           EVENT_STRIPE_ACCOUNT_ID: ${{ secrets.EVENT_STRIPE_ACCOUNT_ID }}
           EVENT_STRIPE_MODE: ${{ vars.EVENT_STRIPE_MODE }}
           EVENT_OPERATOR_NOTIFIER: ${{ vars.EVENT_OPERATOR_NOTIFIER }}
+          EVENT_GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
@@ -888,7 +890,7 @@ jobs:
             echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
             echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
             # The repository whose email-reconcile workflow may call orderEmailCheck.
-            echo "EVENT_GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            echo "EVENT_GITHUB_REPOSITORY=$EVENT_GITHUB_REPOSITORY"
             # When this deploy ran; orderEmailCheck starts from the first one it sees.
             echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
