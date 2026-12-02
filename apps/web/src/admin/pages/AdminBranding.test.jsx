@@ -871,6 +871,21 @@ describe('publishing the theme', () => {
     expect(screen.getByLabelText('Primary — light')).toHaveValue('');
   });
 
+  it('keeps the saved shade overrides when a picked colour is reverted before publishing', async () => {
+    const tokens = { light: { primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    const picker = screen.getByLabelText('Main brand colour picker');
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
   it('keeps a shade typed after the brand colour change through publishing', async () => {
     await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));

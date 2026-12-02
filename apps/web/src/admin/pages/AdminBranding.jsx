@@ -526,6 +526,7 @@ export default function AdminBranding() {
   // effect in ThemeProof re-applies from the fresh form on the next render.
   const reseedFromTheme = useCallback((themeDoc) => {
     clearThemePreview();
+    brandAtFocus.current = null;
     setForm(toForm(themeDoc));
     setError(null);
   }, []);
@@ -912,6 +913,7 @@ export default function AdminBranding() {
                       ref={brandPicker}
                       aria-label="Main brand colour picker"
                       onFocus={() => { brandAtFocus.current = form.brandColor; }}
+                      onBlur={() => { brandAtFocus.current = null; }}
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
                         setForm((c) => ({ ...c, brandColor: event.target.value }))
