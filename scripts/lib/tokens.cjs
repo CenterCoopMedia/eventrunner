@@ -241,6 +241,12 @@ function resolveAdminTokens(theme, tokens) {
     for (const mode of THEME_MODES) values[mode][name] = `var(${target})`;
   }
 
+  // The floating-layer shadow differs by mode, so it rides the mode blocks.
+  for (const [name, spec] of tokenEntries(admin.shadows)) {
+    names.push(name);
+    for (const mode of THEME_MODES) values[mode][name] = spec[mode];
+  }
+
   // The event's colours reach the admin (desk amendment): the rail and the
   // action family are rewritten per mode from the resolved brand colour, or
   // from the house scheme the document names. A document that resolves no
@@ -783,6 +789,15 @@ function buildTokenCss(theme, { tokensDir } = {}) {
   lines.push(':root {');
   lines.push(...rootBlock(theme, tokens));
   lines.push('}');
+
+  // Admin scalars that change with the pointer: 36px controls with a mouse,
+  // 44px on touch (design/tokens/admin.json, coarse).
+  const coarse = tokenEntries(tokens.admin.coarse);
+  if (coarse.length > 0) {
+    lines.push('', '@media (pointer: coarse) {', '  :root {');
+    for (const [name, value] of coarse) lines.push(`    ${name}: ${value};`);
+    lines.push('  }', '}');
+  }
 
   if (names.length > 0) {
     lines.push('');

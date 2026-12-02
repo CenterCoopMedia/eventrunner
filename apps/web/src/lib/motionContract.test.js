@@ -227,15 +227,16 @@ describe('the stylesheet', () => {
     expect(reduced.filter((decl) => decl.prop === 'animation-duration').map(place)).toEqual([]);
   });
 
-  it('draws no shadow and no blurred panel', () => {
+  it('draws no shadow but the admin floating layer, and no blurred panel', () => {
     const offenders = DECLARATIONS.filter(
       (decl) =>
-        decl.prop === 'box-shadow'
+        (decl.prop === 'box-shadow' && decl.value !== 'var(--admin-shadow-float)')
         || decl.prop === 'backdrop-filter'
         || decl.prop === '-webkit-backdrop-filter',
     ).map(place);
     // Shadow decorates nothing (§2.1) and a frosted panel is glassmorphism
-    // (§2.4). Elevation is the rule and the ground, everywhere.
+    // (§2.4). Elevation is the rule and the ground, except the one admin
+    // shadow on a layer that floats over the work (a menu, a side panel).
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 
