@@ -69,7 +69,9 @@ export default function SearchField({ label, value, onChange, status, placeholde
       </div>
       {/* The line is always in the document, so a reader's assistive
           technology is already watching it when the first count arrives. */}
-      <p id={statusId} role="status" className="font-data text-caption text-text-secondary">
+      {/* One line is held for the count even while it is empty, so the
+          sentence arriving after typing does not push the page down. */}
+      <p id={statusId} role="status" className="min-h-[1lh] font-data text-caption text-text-secondary">
         {status}
       </p>
     </div>

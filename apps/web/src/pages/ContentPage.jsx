@@ -383,8 +383,9 @@ export default function ContentPage() {
               />
               {/* Always mounted — even idle and empty — so the region itself
                   never appears or disappears as a change to announce; only its
-                  text does, and only once typing settles (STATUS_SETTLE_MS). */}
-              <p role="status" className="mt-2xs text-caption text-text-secondary">
+                  text does, and only once typing settles (STATUS_SETTLE_MS).
+                  It holds one line while empty, so that text moves nothing. */}
+              <p role="status" className="mt-2xs min-h-[1lh] text-caption text-text-secondary">
                 {resultsSummary}
               </p>
               {/* Filtering to nothing already gets its own Clear filter action
