@@ -395,11 +395,23 @@ const { requireAttendeeAccess } = require('../core/auth.cjs');
 const PUBLIC_PDF_TTL_MS = 60 * 1000;
 const MAX_PUBLIC_SESSIONS = 1000;
 const MAX_PUBLIC_SPEAKERS = 2000;
+const MAX_PERSONAL_SESSIONS = 1000;
+const PERSONAL_PDF_RATE_LIMIT_MAX = 5;
+const PERSONAL_PDF_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const PERSONAL_PDF_RATE_LIMIT_COLLECTION = 'personal_pdf_rate_limits';
+const PERSONAL_PDF_READ_BATCH = 300;
 const PUBLIC_PDF_OPTIONS = Object.freeze({
   maxInstances: 1,
   concurrency: 20,
   cpu: 1,
   memory: '256MiB',
+  timeoutSeconds: 60,
+});
+const PERSONAL_PDF_OPTIONS = Object.freeze({
+  maxInstances: 2,
+  concurrency: 4,
+  cpu: 1,
+  memory: '512MiB',
   timeoutSeconds: 60,
 });
 
@@ -420,6 +432,61 @@ async function publicSpeakerNames(db, sessions) {
     }
   }
   return names;
+}
+
+/**
+ * Spend one personal-PDF generation slot before reading schedule data. The
+ * transaction makes the per-account ceiling effective across function
+ * instances and concurrent requests. Account-backed callers re-read their
+ * account in the same transaction, so deletion cannot leave a new limit row
+ * after the account cleanup has passed it.
+ */
+async function takePersonalPdfRateLimitSlot({ db, uid, viaAccount, now = Date.now }) {
+  const ref = db.collection(PERSONAL_PDF_RATE_LIMIT_COLLECTION).doc(uid);
+  const accountRef = viaAccount ? db.collection('users').doc(uid) : null;
+  const nowMs = now();
+  return db.runTransaction(async (tx) => {
+    const [snap, accountSnap] = accountRef
+      ? await tx.getAll(ref, accountRef)
+      : [await tx.get(ref), null];
+    if (accountRef && !accountSnap.exists) return { denied: true };
+    const stored = snap.exists ? snap.data()?.requests : null;
+    const requests = (Array.isArray(stored) ? stored : [])
+      .filter((at) => typeof at === 'number' && nowMs - at < PERSONAL_PDF_RATE_LIMIT_WINDOW_MS);
+    if (requests.length >= PERSONAL_PDF_RATE_LIMIT_MAX) {
+      const oldest = Math.min(...requests);
+      return {
+        limited: true,
+        retryAfterMs: Math.max(0, oldest + PERSONAL_PDF_RATE_LIMIT_WINDOW_MS - nowMs),
+      };
+    }
+    tx.set(ref, { requests: [...requests, nowMs], updatedAt: new Date(nowMs) });
+    return { limited: false };
+  });
+}
+
+/**
+ * Read only the caller's bounded bookmark set and the schedule documents it
+ * names. Visibility is checked on each fetched document, preserving the
+ * personal PDF's public-session rule without materializing the full schedule.
+ */
+async function readPersonalSchedule(db, uid) {
+  const membersSnap = await db.collection(`users/${uid}/bookmarks`)
+    .limit(MAX_PERSONAL_SESSIONS + 1).get();
+  if (membersSnap.docs.length > MAX_PERSONAL_SESSIONS) {
+    throw new Error('Personal PDF session budget exceeded.');
+  }
+  const onlySessionIds = membersSnap.docs.map((doc) => doc.id);
+  const sessions = [];
+  for (let offset = 0; offset < onlySessionIds.length; offset += PERSONAL_PDF_READ_BATCH) {
+    const refs = onlySessionIds.slice(offset, offset + PERSONAL_PDF_READ_BATCH)
+      .map((id) => db.collection('cmsSchedule').doc(id));
+    const docs = await db.getAll(...refs);
+    for (const doc of docs) {
+      if (doc.exists && doc.data()?.visible === true) sessions.push({ ...doc.data(), id: doc.id });
+    }
+  }
+  return { onlySessionIds, sessions };
 }
 
 /**
@@ -490,7 +557,7 @@ function createBuildSchedulePdfHandler({ db, getConfig, now = Date.now, log = co
 }
 
 /** Deployable export: buildMySchedulePdf (owner POST). */
-function createBuildMySchedulePdfHandler({ db, auth, getConfig, log = console }) {
+function createBuildMySchedulePdfHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function handler(req, res) {
     res.set('Cache-Control', 'no-store');
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -518,34 +585,38 @@ function createBuildMySchedulePdfHandler({ db, auth, getConfig, log = console })
 
     try {
       const language = selectContentLanguage(config.event, req.body?.lang);
-      const [membersSnap, userSnap, sessionsSnap] = await Promise.all([
-        db.collection(`users/${gate.uid}/bookmarks`).get(),
+      const slot = await takePersonalPdfRateLimitSlot({
+        db, uid: gate.uid, viaAccount: gate.viaAccount, now,
+      });
+      if (slot.denied) {
+        return sendError(res, 403, 'forbidden', 'Attendee access required.');
+      }
+      if (slot.limited) {
+        const retryAfterSeconds = Math.max(1, Math.ceil(slot.retryAfterMs / 1000));
+        res.set('Retry-After', String(retryAfterSeconds));
+        return sendError(res, 429, 'resource-exhausted', 'Too many schedule PDFs. Try again later.');
+      }
+      const [{ onlySessionIds, sessions }, userSnap] = await Promise.all([
+        readPersonalSchedule(db, gate.uid),
         db
           .collection('users')
           .doc(gate.uid)
           .get()
           .catch(() => null),
-        db.collection('cmsSchedule').where('visible', '==', true).get(),
       ]);
 
-      const onlySessionIds = membersSnap.docs.map((d) => d.id);
       const storedName = userSnap?.exists ? userSnap.data()?.displayName : null;
       const ownerName =
         typeof storedName === 'string' && storedName.trim() ? storedName.trim() : null;
 
-      // Bookmark ids are document ids. A published body often has no id.
-      // The document id wins over a stale id stored in the body.
-      const sessions = sessionsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
       // Only the bookmarked sessions are drawn, so only their speakers are
       // read. A failed speaker read still gives a PDF without names.
-      const wanted = new Set(onlySessionIds);
-      const bookmarkedSessions = sessions.filter((session) => wanted.has(session.id));
       const [speakerNamesById, access] = await Promise.all([
-        publicSpeakerNames(db, bookmarkedSessions).catch(() => ({})),
+        publicSpeakerNames(db, sessions).catch(() => ({})),
         db.runTransaction((tx) => readGrantContext({ db, tx, uid: gate.uid,
           bootstrapEmail: gate.viaAccount ? null : gate.email }), { readOnly: true }),
       ]);
-      const excludedSessionIds = new Set(bookmarkedSessions.filter((session) =>
+      const excludedSessionIds = new Set(sessions.filter((session) =>
         decideSessionGrant({ ...access, session, sessionId: session.id }).code === 'ticket-resource',
       ).map((session) => session.id));
 
@@ -596,13 +667,15 @@ function buildHandlers() {
   };
 
   let publicHandler;
+  let personalHandler;
   return {
     buildSchedulePdf: onRequest({ region, ...PUBLIC_PDF_OPTIONS }, withCors(async (req, res) => {
       publicHandler ||= createBuildSchedulePdfHandler(buildDeps());
       await publicHandler(req, res);
     }, ['GET'])),
-    buildMySchedulePdf: onRequest({ region }, withCors(async (req, res) => {
-      await createBuildMySchedulePdfHandler(buildDeps())(req, res);
+    buildMySchedulePdf: onRequest({ region, ...PERSONAL_PDF_OPTIONS }, withCors(async (req, res) => {
+      personalHandler ||= createBuildMySchedulePdfHandler(buildDeps());
+      await personalHandler(req, res);
     }, ['POST'])),
   };
 }
@@ -619,6 +692,13 @@ module.exports = {
     MAX_PUBLIC_SESSIONS,
     MAX_PUBLIC_SPEAKERS,
     PUBLIC_PDF_OPTIONS,
+    MAX_PERSONAL_SESSIONS,
+    PERSONAL_PDF_RATE_LIMIT_MAX,
+    PERSONAL_PDF_RATE_LIMIT_WINDOW_MS,
+    PERSONAL_PDF_RATE_LIMIT_COLLECTION,
+    PERSONAL_PDF_OPTIONS,
+    takePersonalPdfRateLimitSlot,
+    readPersonalSchedule,
     DEFAULT_COLORS,
     hexToRgb01,
     resolveThemeColors,

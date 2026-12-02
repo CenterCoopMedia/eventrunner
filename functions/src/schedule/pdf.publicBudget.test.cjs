@@ -178,7 +178,7 @@ test('public PDF: session and speaker budgets refuse oversized builds before spe
   }
 });
 
-test('public PDF: deployed wrapper preserves the handler and enforces runtime caps', async (t) => {
+test('schedule PDFs: deployed wrappers preserve handlers and enforce runtime caps', async (t) => {
   const f = fixture();
   const original = Module._load;
   const options = [];
@@ -199,6 +199,11 @@ test('public PDF: deployed wrapper preserves the handler and enforces runtime ca
   assert.equal(options[0].cpu, 1);
   assert.equal(options[0].memory, '256MiB');
   assert.equal(options[0].timeoutSeconds, 60);
+  assert.equal(options[1].maxInstances, 2);
+  assert.equal(options[1].concurrency, 4);
+  assert.equal(options[1].cpu, 1);
+  assert.equal(options[1].memory, '512MiB');
+  assert.equal(options[1].timeoutSeconds, 60);
   for (let i = 0; i < 3; i += 1) {
     const res = response();
     await handlers.buildSchedulePdf({ method: 'GET' }, res);

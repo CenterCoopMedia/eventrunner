@@ -284,6 +284,8 @@ async function fullySeeded(overrides = {}) {
     'request_screenshots/change_requests-cr-ada-1-0': { uid: 'uid-ada' },
     'request_screenshots/change_requests-cr-bo-1-0': { uid: 'uid-bo' },
     'profile_photo_uploads/uid-ada': { slots: {}, count: 2 },
+    'personal_pdf_rate_limits/uid-ada': { requests: [T0.getTime()], updatedAt: T0 },
+    'personal_pdf_rate_limits/uid-bo': { requests: [T0.getTime()], updatedAt: T0 },
     'change_request_rate_limits/uid-ada': { requests: [T0.getTime()], updatedAt: T0 },
     'change_request_rate_limits/uid-bo': { requests: [T0.getTime()], updatedAt: T0 },
     // Organization representative access and a queued edit each (issue #334).
@@ -367,6 +369,7 @@ function assertUntouched(d) {
   assert.ok(auth.users.has('uid-ada'));
   assert.ok(bucket.files.has('profile-photos/uid-ada/photo.jpg'));
   assert.ok(db.read('change_requests', 'cr-ada-1'));
+  assert.ok(db.read('personal_pdf_rate_limits', 'uid-ada'));
   assert.ok(db.read('change_request_rate_limits', 'uid-ada'));
   assert.ok(db.read('organization_representatives', 'uid-ada'));
   assert.ok(db.read('organization_edit_requests', 'beacon-fund'));
@@ -388,6 +391,7 @@ function assertNeighbourKept({ db, auth, bucket }) {
   assert.ok(auth.users.has('uid-bo'));
   assert.ok(bucket.files.has('profile-photos/uid-bo/photo.jpg'));
   assert.ok(db.read('change_requests', 'cr-bo-1'));
+  assert.ok(db.read('personal_pdf_rate_limits', 'uid-bo'));
   assert.ok(db.read('change_request_rate_limits', 'uid-bo'));
   assert.ok(db.read('organization_representatives', 'uid-bo'));
   assert.ok(db.read('organization_edit_requests', 'tide-media'));
@@ -404,7 +408,8 @@ test('the per-account store list is one named constant the delete reads', () => 
     PER_ACCOUNT_STORES.map((store) => store.collection ?? store.subcollection ?? store.prefix),
     [
       'users_public', 'schedule_shares', 'organization_representatives', 'tickets', 'bookmarks',
-      'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'change_requests', 'request_screenshots', 'change_request_rate_limits',
+      'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'personal_pdf_rate_limits',
+      'change_requests', 'request_screenshots', 'change_request_rate_limits',
       'organization_edit_requests', 'ticket_answers', 'session_pitch_rate_limits', 'session_pitches',
       'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions',
       'custom_badge_reports', 'custom_badge_reports', 'custom_badge_report_rate_limits',
@@ -429,6 +434,7 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
       tickets: 1, bookmarks: 2, notes: 1, notifications: 2, photos: 2, photoUploads: 1, changeRequests: 2,
       requestScreenshots: 1,
       ticketResourceGrants: 1,
+      personalPdfLimits: 1,
       changeRequestLimits: 1, organizationEdits: 1, registrationAnswers: 1, sessionPitches: 2, sessionPitchLimits: 1,
       socialPosts: 2, socialReports: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
       customBadgeReportsSent: 1, customBadgeReportsReceived: 1, customBadgeReportLimits: 1,
@@ -447,6 +453,8 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
   assert.deepEqual(db.ids('social_posts').sort(), ['sp-bo-reply', 'sp-bo-root', 'sp-gone']);
   assert.deepEqual(db.ids('social_reports'), ['sr-bo-1']);
   assert.equal(db.read('ticket_answers', 't-ada'), undefined);
+  assert.equal(db.read('personal_pdf_rate_limits', 'uid-ada'), undefined);
+  assert.ok(db.read('personal_pdf_rate_limits', 'uid-bo'));
   assert.deepEqual(db.ids('session_pitches'), ['p-bo-1']);
   assert.deepEqual(db.ids('request_screenshots'), ['change_requests-cr-bo-1-0']);
   // The window goes; a fence holding only the delete time takes its place.
@@ -818,6 +826,7 @@ test('the sweep clears more than one page of every store, a page at a time', asy
     tickets: 0, bookmarks: 250, notes: 450, notifications: 0, photos: 501, photoUploads: 0, changeRequests: 450,
     requestScreenshots: 0,
     ticketResourceGrants: 0,
+    personalPdfLimits: 0,
     changeRequestLimits: 0, organizationEdits: 0, registrationAnswers: 0, sessionPitches: 0, sessionPitchLimits: 0,
     socialPosts: 0, socialReports: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
     customBadgeReportsSent: 0, customBadgeReportsReceived: 0, customBadgeReportLimits: 0,

@@ -679,6 +679,8 @@ describe("server-only collections stay deny-all", () => {
     "client_error_rate_limits",
     "web_vitals_daily",
     "email_templates",
+    // Personal schedule generation budget, one document per account.
+    "personal_pdf_rate_limits",
     // The change request rate limit (issue #188), one document per account.
     "change_request_rate_limits",
     "session_pitch_rate_limits",
