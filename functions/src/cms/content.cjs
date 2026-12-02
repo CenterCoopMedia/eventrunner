@@ -359,14 +359,7 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
     };
   }
 
-  const [liveBlocks, draftBlocks] = await Promise.all([
-    tx.get(db.collection('cmsContent').where('section', '==', sectionId)),
-    tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
-  ]);
-  const blocks = [...liveBlocks.docs, ...draftBlocks.docs];
-  const revisions = new Map();
-  for (const doc of liveBlocks.docs) revisions.set(doc.id, { live: doc.data(), draft: null });
-  for (const doc of draftBlocks.docs) revisions.set(doc.id, { live: revisions.get(doc.id)?.live ?? null, draft: doc.data() });
+  const { blocks, revisions } = await readSectionRevisions(db, tx, sectionId);
   const held = heldBlockTypes([...revisions.values()]);
   const pageWithId = { ...page, id: pageId };
   if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, held, type))) {
@@ -582,6 +575,18 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
   };
 }
 
+/** Every block in a section, live and draft, and each block's two revisions by id. */
+async function readSectionRevisions(db, tx, sectionId) {
+  const [liveBlocks, draftBlocks] = await Promise.all([
+    tx.get(db.collection('cmsContent').where('section', '==', sectionId)),
+    tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
+  ]);
+  const revisions = new Map();
+  for (const doc of liveBlocks.docs) revisions.set(doc.id, { live: doc.data(), draft: null });
+  for (const doc of draftBlocks.docs) revisions.set(doc.id, { live: revisions.get(doc.id)?.live ?? null, draft: doc.data() });
+  return { blocks: [...liveBlocks.docs, ...draftBlocks.docs], revisions };
+}
+
 /**
  * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
  */
@@ -633,6 +638,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
 
         // A type change must also fit the dedicated Home renderer. Other
         // sections use the generic renderer and accept every registered type.
+        let heroLock = null;
         if (collection === 'cmsContent' && checked.fields.blockType &&
             builtInSectionBlockTypes({ id: 'home', systemPage: true }, { id: extraFields.section })) {
           const [draftHome, liveHome] = await tx.getAll(
@@ -644,6 +650,19 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           const allowed = section && builtInSectionBlockTypes({ ...home, id: 'home' }, section);
           if (allowed && !allowed.includes(references.fields.blockType)) {
             throw new RequestError(400, 'bad-request', 'blockType: this built-in section cannot show that type.');
+          }
+          // The hero shows one picture, so a block that becomes an image is
+          // checked like a new one, under the section lock a create takes.
+          if (allowed && references.fields.blockType === 'image' && base.blockType !== 'image') {
+            const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
+            const lockSnap = await tx.get(lockRef);
+            const { revisions } = await readSectionRevisions(db, tx, extraFields.section);
+            revisions.delete(docId);
+            if (!sectionHasRoom({ ...home, id: 'home' }, section, heldBlockTypes([...revisions.values()]), 'image')) {
+              throw new RequestError(400, 'bad-request', 'blockType: the home hero shows one picture. Edit or replace its image block.');
+            }
+            const sequence = lockSnap.exists && Number.isSafeInteger(lockSnap.data()?.sequence) ? lockSnap.data().sequence : 0;
+            heroLock = { ref: lockRef, data: { pageId: 'home', sectionId: extraFields.section, sequence: sequence + 1 } };
           }
         }
 
@@ -673,6 +692,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         });
         if (!structure.ok) throw new RequestError(400, 'bad-request', structure.message);
 
+        if (heroLock) tx.set(heroLock.ref, heroLock.data);
         const written = await writeDraft({
           db,
           tx,
