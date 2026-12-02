@@ -17,6 +17,7 @@
 // `aria-invalid` plus `aria-describedby` carry the failure to a screen
 // reader; nothing is signalled by colour alone.
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import AdminIcon from './AdminIcon.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
@@ -145,12 +146,15 @@ export function AdminForm({ errors = [], onSubmit, children, ...rest }) {
     <FormAttempt.Provider value={{ attempted, errors }}>
       <form ref={formRef} noValidate onSubmit={submit} {...rest}>
         {attempted && errors.length ? (
-          <div ref={summaryRef} tabIndex={-1} role="alert" className="mb-md rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-sm text-admin-state-error">
-            <span className="font-bold">Fix {errors.length === 1 ? '1 thing' : `${errors.length} things`} before saving.</span>{' '}
-            {errors.map(({ name, message }) => (
-              <button key={name} type="button" className="me-xs font-semibold text-admin-ink-link underline underline-offset-2"
-                onClick={() => formRef.current?.elements.namedItem(name)?.focus()}>{message}</button>
-            ))}
+          <div ref={summaryRef} tabIndex={-1} role="alert" className="mb-md grid grid-cols-[auto_1fr] gap-xs rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-sm text-admin-state-error focus:outline-none">
+            <AdminIcon name="alert" />
+            <span>
+              <span className="font-bold">Fix {errors.length === 1 ? '1 thing' : `${errors.length} things`} before saving.</span>{' '}
+              {errors.map(({ name, message }) => (
+                <button key={name} type="button" className="me-xs font-semibold text-admin-ink-link underline underline-offset-2"
+                  onClick={() => formRef.current?.elements.namedItem(name)?.focus()}>{message}</button>
+              ))}
+            </span>
           </div>
         ) : null}
         {children}
