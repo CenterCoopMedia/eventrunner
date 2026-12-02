@@ -213,15 +213,15 @@ export default function Home() {
       // Read with starter text kept, not from `blocks`: the seeded When
       // fact holds starter text until it is filled from the event's dates
       // here, so the starter check runs after that, not before. The seeded
-      // When fact repeats the Dates list, so it is left out only while
-      // that list is drawn.
+      // When fact stays out while the event has days, even with the Dates
+      // list turned off: off takes the dates out of the row (issue #1574).
       const infoBlocks = getSectionBlocks('info', { keepStarter: true });
       // Grouped before the section is opened, because a section whose
       // blocks are all of some type this arrangement does not draw would
       // otherwise print its heading over nothing.
       const cards = groupIntoCards(
         infoBlocks
-          .filter((block) => !(listedDays.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'))
+          .filter((block) => !(days.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'))
           .map((block) => withLiveDates(block, eventConfig, language))
           .filter((block) => !isStarterContent(block)),
       );
