@@ -194,6 +194,10 @@ test('the documentation and gate jobs retain their required checks', () => {
   assert.doesNotMatch(workflow, /if \[ -f scripts\/build-pages\.test\.cjs \]; then/);
   assert.match(workflow, /git show "\$GITHUB_BASE_SHA:scripts\/ci\/classify-changes\.cjs"/);
   assert.doesNotMatch(workflow, /run: node scripts\/ci\/classify-changes\.cjs/);
+  const changes = workflow.slice(workflow.indexOf('\n  changes:'), workflow.indexOf('\n  dco:'));
+  assert.match(changes, /git cat-file -e "\$GITHUB_BASE_SHA:\$script"/);
+  assert.match(changes, /git show "\$GITHUB_BASE_SHA:\$script" > "\$trusted"/);
+  assert.match(changes, /node "\$script"/);
   // The gate and DCO verdicts are required checks. A pull request must not
   // be able to replace the scripts that decide them (#354), so both load
   // the copy from the base commit, as the classifier does.
