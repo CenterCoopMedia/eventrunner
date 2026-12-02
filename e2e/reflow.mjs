@@ -68,6 +68,12 @@ export async function expectTextFits(locator) {
   expect(clipped, `rendered text stays visible in ${locator}`).toEqual([]);
 }
 
+// Admin controls are 44px on touch or below 640px and 36px with a mouse on a
+// wider screen (design/tokens/admin.json, coarse). Public pages keep 44px.
+export async function adminControlTarget(page) {
+  return page.evaluate(() => (globalThis.matchMedia('(any-pointer: coarse), (max-width: 639px)').matches ? 44 : 36));
+}
+
 export async function expectControlFits(control, target = 44) {
   await expect(control).toBeVisible();
   await control.scrollIntoViewIfNeeded();

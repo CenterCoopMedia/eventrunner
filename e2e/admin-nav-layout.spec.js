@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
-import { expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
+import { adminControlTarget, expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
 
 const pageWidth = (page) =>
   page.evaluate(() => ({
@@ -63,7 +63,9 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   const toggle = page.getByRole('button', { name: 'Hide menu' });
   await expect(toggle).toHaveText('');
   await expect(toggle.locator('svg')).toBeVisible();
-  expect((await toggle.boundingBox()).width).toBeGreaterThanOrEqual(44);
+  // A mouse on a wide screen gets the 36px control (direction: 36px with a
+  // mouse, 44px on touch); the touch test below keeps 44px.
+  expect((await toggle.boundingBox()).width).toBeGreaterThanOrEqual(36);
   await page.screenshot({ path: await evidencePath('navigation-expanded-desktop.png'), animations: 'disabled' });
   await page.locator('body').focus();
   await page.keyboard.press('Tab');
@@ -89,7 +91,8 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(page).toHaveURL(/\/admin\/sessions$/);
   const railBox = await page.locator('.admin-rail').boundingBox();
   expect(railBox.width).toBeLessThanOrEqual(68);
-  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // The collapsed toggle is the same 36px mouse control on a wide screen.
+  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(36);
   await page.screenshot({ path: await evidencePath('navigation-collapsed-desktop.png'), animations: 'disabled' });
   expect((await page.locator('#admin-content').boundingBox()).width).toBeGreaterThan(wideMain + 100);
   // The global reduce block disables transitions, so the width changes immediately.
@@ -137,6 +140,8 @@ test('the phone menu uses a compact named icon and keeps the current destination
   }
 
   await checkReflow(heading, async ({ minimumTarget }) => {
+    // The sheet's rows are admin controls: 36px with a mouse at 720.
+    const target = Math.min(minimumTarget, await adminControlTarget(page));
     await expectPageFits(page);
     await expectTextFits(heading);
     await expect(summary).toHaveAccessibleName('Open menu');
@@ -148,10 +153,10 @@ test('the phone menu uses a compact named icon and keeps the current destination
     await expect(page.locator('#admin-content')).toHaveAttribute('inert');
     const nav = page.getByRole('navigation', { name: 'Admin sections' });
     const operations = nav.getByRole('button', { name: 'Operations', exact: true });
-    await expectControlFits(operations, minimumTarget);
+    await expectControlFits(operations, target);
     if (await operations.getAttribute('aria-expanded') === 'false') await operations.press('Enter');
     const feedback = nav.getByRole('link', { name: 'Feedback', exact: true });
-    await expectControlFits(feedback, minimumTarget);
+    await expectControlFits(feedback, target);
     await expectTextFits(feedback);
     await expectPageFits(page);
     await feedback.press('Escape');
@@ -240,4 +245,20 @@ test('the Branding bar resizes the panes by keyboard, keeps the frame width, and
   const linkBox = await link.boundingBox();
   expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(321);
   expect((await operations.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
+
+test.describe('with a touch pointer', () => {
+  test.use({ hasTouch: true });
+
+  test('a coarse pointer on a wide screen keeps 44px controls', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/pages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Pages' })).toBeVisible();
+    expect(await page.evaluate(() => globalThis.matchMedia('(any-pointer: coarse)').matches)).toBe(true);
+    const box = await page.getByRole('button', { name: 'Hide menu' }).boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
 });

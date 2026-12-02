@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
-import { REFLOW_PROFILES, expectControlFits, expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';
+import { REFLOW_PROFILES, adminControlTarget, expectControlFits, expectPageFits, expectTextFits, setReflowProfile } from './reflow.mjs';
 
 const EVIDENCE = process.env.EVENT_SETTINGS_EVIDENCE_DIR;
 const LONG = 'A very long label that keeps going well past the width of a narrow phone screen';
@@ -149,10 +149,11 @@ test('event days, tracks, and the time zone use labelled compact controls that f
       await expect(list).toBeVisible();
       await expectPageFits(page);
       await expectTextFits(option);
-      await expectControlFits(zone);
+      const target = await adminControlTarget(page);
+      await expectControlFits(zone, target);
       await expectTextFits(page.getByText(`${LONG} ${lastDay} will be removed when you save.`));
       const addTrack = page.getByRole('button', { name: 'Add track', exact: true });
-      await expectControlFits(addTrack);
+      await expectControlFits(addTrack, target);
       await expectTextFits(addTrack);
       await zone.press('Escape');
       await expect(list).toBeHidden();
