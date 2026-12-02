@@ -25,7 +25,8 @@ function nested(a, b) {
  * Other sessions in the same room at an overlapping time on the same day.
  * Publishing this session publishes no other session, so each other
  * session's published and draft versions are both checked. `version` names
- * the version when the two differ; each clashing version is listed.
+ * the version when the two differ; each clashing version is listed. A draft
+ * parent that is published along with this session is not checked (#1572).
  *
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, parentId: string }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
