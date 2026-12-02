@@ -167,7 +167,7 @@ test('guided setup keeps its controls readable and keyboard accessible', setting
       if (index === 0) {
         await body.getByRole('link', { name: 'Close setup' }).focus();
         await page.keyboard.press('Tab');
-        await expect(body.getByRole('link', { name: 'Your organization', exact: true })).toBeFocused();
+        await expect(body.getByRole('link', { name: validation, exact: true })).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(organization).toBeFocused();
         await organization.fill(longName);

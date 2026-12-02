@@ -16,17 +16,11 @@ export function fieldId(path) {
  */
 export function problemTarget(path) {
   const id = fieldId(path);
-  let field = document.getElementById(id);
-  if (field?.disabled && field.name) field = document.querySelector(`.step-body [name="${field.name}"]:not(:disabled)`);
-  if (field && !field.disabled) return field;
-  const group = [...document.querySelectorAll('.step-body [data-group-error]')].find((node) => node.dataset.groupError === path);
-  if (group) return group;
-  const line = document.getElementById(`${id}-error`);
-  if (line) {
-    line.tabIndex = -1;
-    return line;
-  }
-  return document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
+  let node = document.getElementById(id);
+  if (node?.disabled) node = node.name && document.querySelector(`.step-body [name="${node.name}"]:not(:disabled)`);
+  node ||= document.querySelector(`.step-body [data-group-error="${path}"]`) || document.getElementById(`${id}-error`);
+  if (node?.id === `${id}-error`) node.tabIndex = -1;
+  return node || document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
     || document.getElementById('step-title');
 }
 
