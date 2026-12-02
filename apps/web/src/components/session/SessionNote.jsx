@@ -20,6 +20,7 @@ const STATE_TEXT = {
   saving: 'Saving your note…',
   saved: 'Saved.',
   error: 'The note could not be saved. Try again.',
+  unconfirmed: 'The server did not confirm your note. It may be saved. Your text is still here: save it now to be sure.',
   denied: 'Access updating, or your ticket does not include this session. Your note is still here. Try again later.',
   restored: 'Unsaved text from your last visit. Save it now or discard it.',
 };
@@ -56,7 +57,7 @@ export default function SessionNote({ uid, sessionId, noteId }) {
       />
       {/* The answer is stated, and an error is announced, not painted. */}
       <p
-        role={state === 'error' || state === 'denied' ? 'alert' : 'status'}
+        role={state === 'error' || state === 'denied' || state === 'unconfirmed' ? 'alert' : 'status'}
         className="mt-3xs font-data text-caption text-text-secondary"
       >
         {STATE_TEXT[state] ?? ''}

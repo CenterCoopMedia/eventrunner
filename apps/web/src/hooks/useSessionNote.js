@@ -14,6 +14,7 @@
 // include the session) keeps the copy. The next visit shows a differing
 // copy as unsaved text and never saves it on its own: the note may have
 // changed since, so only the reader's "Save now" or new typing saves it.
+import { isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openLocalDraft } from '../lib/localDraft.js';
 import {
@@ -96,8 +97,10 @@ export function useSessionNote(uid, sessionId) {
         if (identityRef.current === editRecord.identity && latestEditRef.current === editRecord) {
           listenerErrorRef.current = false;
           // The rules refuse a note write when the ticket grant is updating
-          // or does not include this session (#557). The draft stays.
-          setState(err?.code === 'permission-denied' ? 'denied' : 'error');
+          // or does not include this session (#557). A write with no answer
+          // may have landed (#1525). The draft stays in every case.
+          setState(err?.code === 'permission-denied' ? 'denied'
+            : isUnconfirmedFirestoreError(err) ? 'unconfirmed' : 'error');
           setUnsaved(true);
         }
       },

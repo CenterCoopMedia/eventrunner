@@ -14,11 +14,12 @@
 import { functionsOrigin } from './firebaseSettings.js';
 import { appCheckHeaders } from './firebaseLoader.js';
 import { IS_DEMO } from './demoMode.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 /**
  * Error shape both calls normalize to. `code` mirrors the server's
  * `error.code` ('link-occupied', 'account-not-ready', 'invite-expired',
- * 'invite-invalid', …) plus 'network' for a fetch that never landed.
+ * 'invite-invalid', …) plus 'unconfirmed' for a request with no answer.
  */
 export class SpeakerInviteError extends Error {
   constructor({ code, message, status, invitedEmailMasked = null }) {
@@ -33,7 +34,7 @@ export class SpeakerInviteError extends Error {
   }
 }
 
-async function post(name, body, { idToken = null } = {}) {
+async function post(name, body, { idToken = null, unconfirmed } = {}) {
   // Static demo build: there is no functions origin behind it, and unlike
   // Firestore (taken offline wholesale in firebase.js) a bare fetch has
   // nothing switching it off. Refusing here is what makes the claim true at
@@ -52,53 +53,28 @@ async function post(name, body, { idToken = null } = {}) {
     });
   }
   const attestation = await appCheckHeaders();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/${name}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        ...attestation,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new SpeakerInviteError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
-    });
-  }
-
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null; // non-JSON body (proxy error page); fall through
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new SpeakerInviteError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      // Verbatim: these messages are the actionable part (which account is
-      // linked, whether to wait and retry), and rewriting them client-side
-      // would throw that away.
-      message:
-        typeof error.message === 'string' && error.message
-          ? error.message
-          : 'The invitation request could not be confirmed. Try again.',
-      invitedEmailMasked:
-        typeof error.invitedEmailMasked === 'string' ? error.invitedEmailMasked : null,
-    });
-  }
+  const payload = await postAuthedOrThrow(`${functionsOrigin()}/${name}`, {
+    token: idToken,
+    headers: attestation,
+    body,
+    // Verbatim: these messages are the actionable part (which account is
+    // linked, whether to wait and retry), and rewriting them client-side
+    // would throw that away.
+    toError: ({ error, ...fields }) => new SpeakerInviteError({
+      ...fields,
+      invitedEmailMasked: typeof error.invitedEmailMasked === 'string' ? error.invitedEmailMasked : null,
+    }),
+    refusal: 'The invitation request could not be confirmed. Try again.',
+    unconfirmed,
+  });
   return payload ?? {};
 }
 
 /** @param {string} token @returns {Promise<object>} the server's answer */
 export function validateSpeakerInvite(token) {
-  return post('validateSpeakerInvite', { token });
+  return post('validateSpeakerInvite', { token }, {
+    unconfirmed: 'We could not reach the server. Check your connection and try again.',
+  });
 }
 
 /**
@@ -106,5 +82,11 @@ export function validateSpeakerInvite(token) {
  * @returns {Promise<{ speakerId: string, speakerName: string, emailMismatch: boolean }>}
  */
 export function acceptSpeakerInvite({ token, idToken }) {
-  return post('acceptSpeakerInvite', { token }, { idToken });
+  // The server answers a repeat from the same account with the original
+  // success, so a second press is how the speaker checks (#1525). A reload
+  // would not: validation treats a used invitation as invalid.
+  return post('acceptSpeakerInvite', { token }, {
+    idToken,
+    unconfirmed: 'The server did not confirm your answer. It may have gone through. Select “Accept the invitation” again to check. Repeating it from this account is safe.',
+  });
 }

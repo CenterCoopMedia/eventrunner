@@ -11,6 +11,7 @@
 import { loadFirebase, subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
 import { subscribeWithRetry } from './retrySubscription.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 /**
  * Subscribe to the signed-in user's bookmarked session ids. Calls
@@ -91,36 +92,11 @@ export async function setSessionBookmarked({ user, sessionId, bookmarked, expect
     });
   }
   const token = await user.getIdToken();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/bookmarkSession`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ sessionId, bookmarked, expectedScheduleVisibility }),
-    });
-  } catch {
-    throw new BookmarkRequestError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
-    });
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw new BookmarkRequestError({
-      code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
-      message: typeof error.message === 'string' ? error.message : 'The bookmark could not be saved. Try again.',
-    });
-  }
-  return payload;
+  return postAuthedOrThrow(`${functionsOrigin()}/bookmarkSession`, {
+    token,
+    body: { sessionId, bookmarked, expectedScheduleVisibility },
+    toError: (fields) => new BookmarkRequestError(fields),
+    refusal: 'The bookmark could not be saved. Try again.',
+    unconfirmed: 'The server did not confirm the bookmark. It may be saved. Your schedule shows what is stored.',
+  });
 }

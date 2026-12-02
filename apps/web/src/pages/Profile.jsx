@@ -37,6 +37,8 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { completesRegistration, saveRegistrationProfile } from '../lib/profileRegistration.js';
+import { confirmOwnProfileSave } from '../lib/profileSource.js';
+import { isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { useToast } from '../contexts/ToastContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -46,6 +48,9 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
+
+const UNCONFIRMED_PROFILE_TOAST =
+  'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.';
 
 const VISIBILITY_COPY = {
   public: {
@@ -296,25 +301,45 @@ export default function Profile() {
       const storedVisibility = profile?.profileVisibility ?? 'attendees_only';
       const narrows = (VISIBILITY_RANK[form.profileVisibility] ?? 2) <= (VISIBILITY_RANK[storedVisibility] ?? 0);
       setSaving(true);
+      let badgeError = null;
       try {
         await saveProfile({
           customBadges: review.customBadges,
           ...(narrows ? { profileVisibility: form.profileVisibility } : {}),
         }, badgeOptions);
       } catch (error) {
-        const reason = typeof error?.code === 'string' && error.code.startsWith('custom-badge-')
-          ? error.code.slice('custom-badge-'.length)
-          : null;
-        const slot = reason && Number.isInteger(error.index) ? enteredSlots[error.index] ?? null : null;
-        const message = slot != null
-          ? customBadgeProblemMessage(reason, slot)
-          : (typeof error?.message === 'string' && error.message
-            ? error.message
-            : 'Your custom badges could not be saved. Try again.');
-        showBadgeError(slot, message);
-        showToast('Your profile was not saved. Your changes are still on this form.', { tone: 'error' });
-        setSaving(false);
-        return;
+        badgeError = error;
+      }
+      if (badgeError) {
+        // A lost answer may have stored the badges (#1525): read them back
+        // rather than call them not saved.
+        const confirmed = isUnconfirmedError(badgeError)
+          ? await confirmOwnProfileSave(user.uid, {
+            customBadges: review.customBadges,
+            ...(narrows ? { profileVisibility: form.profileVisibility } : {}),
+          })
+          : 'not-stored';
+        if (confirmed === 'unknown') {
+          showBadgeError(null, badgeError.message);
+          showToast(UNCONFIRMED_PROFILE_TOAST, { tone: 'error' });
+          setSaving(false);
+          return;
+        }
+        if (confirmed === 'not-stored') {
+          const reason = typeof badgeError.code === 'string' && badgeError.code.startsWith('custom-badge-')
+            ? badgeError.code.slice('custom-badge-'.length)
+            : null;
+          const slot = reason && Number.isInteger(badgeError.index) ? enteredSlots[badgeError.index] ?? null : null;
+          const message = slot != null
+            ? customBadgeProblemMessage(reason, slot)
+            : (typeof badgeError.message === 'string' && badgeError.message
+              ? badgeError.message
+              : 'Your custom badges could not be saved. Try again.');
+          showBadgeError(slot, message);
+          showToast('Your profile was not saved. Your changes are still on this form.', { tone: 'error' });
+          setSaving(false);
+          return;
+        }
       }
       savedCustomBadgesRef.current = review.customBadges;
     }
@@ -322,6 +347,7 @@ export default function Profile() {
     setCustomBadgeError(null);
     setSaving(true);
     let uploadedPath = null;
+    let fields = null;
     try {
       let photoPath = form.photoPath ? form.photoPath : null;
       if (photoRef.current?.hasPending()) {
@@ -333,7 +359,7 @@ export default function Profile() {
         }
         photoPath = uploadedPath;
       }
-      const fields = {
+      fields = {
         ...profileText,
         profileVisibility: form.profileVisibility,
         badges: form.badges,
@@ -354,7 +380,24 @@ export default function Profile() {
       // new path. Deleting it here would race that write and break the
       // directory image.
       showToast('Profile saved.');
-    } catch {
+    } catch (error) {
+      // A lost answer may have stored the profile (#1525): read it back.
+      const confirmed = fields && (isUnconfirmedError(error) || isUnconfirmedFirestoreError(error))
+        ? await confirmOwnProfileSave(user.uid, fields)
+        : 'not-stored';
+      if (confirmed === 'stored') {
+        photoRef.current?.release();
+        if (removal) savedCustomBadgesRef.current = removal;
+        showToast('Profile saved.');
+        return;
+      }
+      if (confirmed === 'unknown') {
+        // The stored profile may name the new photo, so it stays, and no
+        // later photo change may delete it.
+        photoRef.current?.protect();
+        showToast(UNCONFIRMED_PROFILE_TOAST, { tone: 'error' });
+        return;
+      }
       // The new object is public and no profile names it. Delete it. The
       // previous object stays for the directory. A failed delete keeps the
       // same object so the next save does not upload a second public file.

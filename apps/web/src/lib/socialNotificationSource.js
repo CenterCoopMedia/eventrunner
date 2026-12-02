@@ -15,6 +15,7 @@ import {
 import { db } from '../firebase.js';
 import { resolveFunctionsOrigin } from './errorReporting.js';
 import { subscribeWithRetry } from './retrySubscription.js';
+import { postAuthedOrThrow } from './authedWrite.js';
 
 const PAGE_SIZE = 20;
 
@@ -120,33 +121,17 @@ export async function markSocialNotificationRead({
   if (!send || !origin) {
     throw requestError('network', 0, 'Notifications are not available right now. Try again later.');
   }
-  let response;
-  try {
-    response = await send(`${origin}/markSocialNotificationRead`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ notificationId, action: 'read' }),
-    });
-  } catch {
-    throw requestError('network', 0, 'We could not reach the server. Check your connection and try again.');
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok) {
-    const error = payload?.error ?? {};
-    throw requestError(
-      typeof error.code === 'string' ? error.code : 'unknown',
-      response.status,
-      typeof error.message === 'string' ? error.message : 'The notification could not be marked read. Try again.',
-    );
-  }
+  const payload = await postAuthedOrThrow(`${origin}/markSocialNotificationRead`, {
+    token,
+    body: { notificationId, action: 'read' },
+    fetchImpl: send,
+    toError: ({ code, status, message }) => requestError(code, status, message),
+    refusal: 'The notification could not be marked read. Try again.',
+    unconfirmed: 'The server did not confirm the read state. Try “Mark as read” again.',
+  });
   if (payload?.notificationId !== notificationId || typeof payload.readAt !== 'string'
       || !Number.isFinite(Date.parse(payload.readAt))) {
-    throw requestError('invalid-response', response.status, 'The server returned an invalid notification result.');
+    throw requestError('invalid-response', 200, 'The server returned an invalid notification result.');
   }
   return { notificationId, readAt: new Date(payload.readAt).toISOString() };
 }

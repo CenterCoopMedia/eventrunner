@@ -49,11 +49,56 @@ describe('callAdminEndpoint', () => {
     });
   });
 
-  it('reports an unreachable server without inventing a server message', async () => {
+  it('reports a request with no answer as unconfirmed, never as not saved', async () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
-    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({
-      code: 'network',
-      status: 0,
+    const error = await callAdminEndpoint('cmsSavePage', {}, getIdToken).catch((caught) => caught);
+    expect(error).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed', status: 0 });
+    expect(error.message).toMatch(/did not confirm/);
+    expect(error.message).not.toMatch(/not saved/i);
+  });
+
+  it('reports a gateway error or the server catch-all as unconfirmed', async () => {
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
+    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 504 });
+    fetch.mockResolvedValueOnce(response(500, { error: { code: 'internal', message: 'The request could not be completed.' } }));
+    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 500 });
+  });
+
+  it('reports a read with no answer as a load failure, not an unconfirmed change', async () => {
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'settings' }, getIdToken))
+      .rejects.toMatchObject({ code: 'unreachable', status: 0, message: expect.stringMatching(/could not reach the server/) });
+    for (const action of ['orders', 'tickets', 'promoCodes', 'promoRedemptions']) {
+      fetch.mockRejectedValueOnce(new Error('offline'));
+      await expect(callAdminEndpoint('ticketingCommerceAdmin', { action }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    }
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'previewSend' }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    for (const name of ['listSentEmails', 'getTicketingStatus', 'getOwnSpeakerProfile', 'exportAttendees', 'cmsGetVersionHistory']) {
+      fetch.mockRejectedValueOnce(new Error('offline'));
+      await expect(callAdminEndpoint(name, {}, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    }
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('sendSessionPitchNotice', { preview: true }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('sendSessionConfirmation', { preview: true }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('importRecordsCsv', { dryRun: true }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('sendSessionPitchNotice', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('webAddress', { action: 'check' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(callAdminEndpoint('ticketingCommerceAdmin', { action: 'saveCatalog' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
+    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
+    await expect(callAdminEndpoint('invoiceAdmin', { action: 'get' }, getIdToken)).rejects.toMatchObject({ code: 'unknown', status: 504 });
+  });
+
+  it('keeps a server-coded 5xx as the server said it', async () => {
+    fetch.mockResolvedValueOnce(response(502, { error: { code: 'delivery-unknown', message: 'We do not know if the email went out.' } }));
+    await expect(callAdminEndpoint('decidePitch', {}, getIdToken)).rejects.toMatchObject({
+      code: 'delivery-unknown',
+      message: 'We do not know if the email went out.',
     });
   });
 });

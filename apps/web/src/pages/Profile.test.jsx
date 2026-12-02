@@ -34,6 +34,12 @@ vi.mock('../lib/photoUpload.js', () => ({
   uploadProfilePhoto: (...args) => uploadProfilePhotoMock(...args),
 }));
 
+const confirmSaveMock = vi.fn(async () => 'unknown');
+vi.mock('../lib/profileSource.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  confirmOwnProfileSave: (...args) => confirmSaveMock(...args),
+}));
+
 const { default: Profile } = await import('./Profile.jsx');
 
 function renderPage() {
@@ -64,6 +70,7 @@ beforeEach(() => {
   authValue = { user: { uid: 'u1' } };
   profileValue = { profile: SEEDED_PROFILE, status: 'ready', needsProfileSetup: false };
   saveProfileMock.mockClear();
+  confirmSaveMock.mockClear();
   showToastMock.mockClear();
   deleteOwnPhotoMock.mockClear();
   uploadProfilePhotoMock.mockClear();
@@ -128,6 +135,28 @@ describe('Profile', () => {
         { tone: 'error' },
       ),
     );
+  });
+
+  it('reads the profile back after a lost answer and reports it saved when it is stored', async () => {
+    saveProfileMock.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+    confirmSaveMock.mockResolvedValueOnce('stored');
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('Profile saved.'));
+    expect(confirmSaveMock.mock.calls[0][0]).toBe('u1');
+    expect(confirmSaveMock.mock.calls[0][1].displayName).toBe('Rae Okonkwo');
+  });
+
+  it('never calls a profile save with a lost answer "not saved" when the read-back fails too', async () => {
+    saveProfileMock.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' }));
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(showToastMock).toHaveBeenCalledWith(
+      'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.',
+      { tone: 'error' },
+    ));
+    expect(showToastMock).not.toHaveBeenCalledWith('Your profile could not be saved. Try again.', { tone: 'error' });
+    expect(deleteOwnPhotoMock).not.toHaveBeenCalled();
   });
 
   it('offers a public profile only when the event runs public attendee profiles', () => {
@@ -243,6 +272,34 @@ describe('Profile', () => {
     expect(showToastMock).toHaveBeenCalledWith(
       'Your profile was not saved. Your changes are still on this form.', { tone: 'error' },
     );
+  });
+
+  it('reads custom badges back after a lost answer and goes on when they are stored', async () => {
+    features.customBadges = true;
+    saveProfileMock.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('lost'), { code: 'unconfirmed' })));
+    confirmSaveMock.mockResolvedValueOnce('stored');
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(saveProfileMock).toHaveBeenCalledTimes(2));
+    expect(confirmSaveMock.mock.calls[0][1]).toEqual({ customBadges: ['News nerd'], profileVisibility: 'attendees_only' });
+    await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('Profile saved.'));
+  });
+
+  it('says custom badges with a lost answer could not be confirmed, not that they were not saved', async () => {
+    features.customBadges = true;
+    const lost = Object.assign(new Error('The server did not confirm your custom badges. They may be saved. Reload the page to check them before you save again.'), { code: 'unconfirmed' });
+    saveProfileMock.mockImplementationOnce(() => Promise.reject(lost));
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Custom badge 1'), { target: { value: 'News nerd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('They may be saved.'));
+    expect(saveProfileMock).toHaveBeenCalledTimes(1);
+    expect(showToastMock).toHaveBeenCalledWith(
+      'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.',
+      { tone: 'error' },
+    );
+    expect(showToastMock).not.toHaveBeenCalledWith('Your profile was not saved. Your changes are still on this form.', { tone: 'error' });
   });
 
   it('commits a narrower visibility with an added badge, before the photo and other fields', async () => {

@@ -50,6 +50,7 @@ import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import TicketButtonSettings from '../components/TicketButtonSettings.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import CreateAccountFromTicket, { canCreateAccountFromTicket } from '../components/CreateAccountFromTicket.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 const StripeTicketingWorkspace = lazy(() => import('../components/StripeTicketingWorkspace.jsx'));
 
@@ -146,7 +147,7 @@ function syncResultNotice(progress) {
 /** Words for a failed sync. The upsert is idempotent, so a new run is safe. */
 function syncErrorMessage(err) {
   if (err?.code === 'provider-error') return plannerMessage(err.message);
-  if (err?.code === 'network' || (err?.status >= 500 && err?.code !== 'config-unavailable')) {
+  if (isUnconfirmedError(err) || (err?.status >= 500 && err?.code !== 'config-unavailable')) {
     return 'The sync did not answer. Some tickets may be saved. Run the sync again. It does not make duplicate tickets.';
   }
   return plannerMessage(err?.message ?? 'The sync did not finish. Try again.');

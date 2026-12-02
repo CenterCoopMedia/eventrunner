@@ -114,6 +114,19 @@ describe('useSessionNote', () => {
     expect(textarea.value).toBe('pending text, retried');
   });
 
+  it('a note write with no answer says it may be saved and keeps the text', async () => {
+    saveMock.mockRejectedValueOnce(Object.assign(new Error('deadline'), { code: 'deadline-exceeded' }));
+    const view = render(createElement(SessionNote, { uid: 'u1', sessionId: 's1' }));
+    const textarea = view.getByLabelText('Private note');
+    fireEvent.change(textarea, { target: { value: 'maybe stored' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    expect(view.getByRole('alert').textContent).toMatch(/did not confirm your note. It may be saved/);
+    expect(textarea.value).toBe('maybe stored');
+    expect(view.getByRole('button', { name: 'Save now' })).toBeInTheDocument();
+  });
+
   it('flushes the latest draft on blur without waiting for the debounce', async () => {
     const delayedSave = deferred();
     saveMock.mockImplementationOnce(() => delayedSave.promise);

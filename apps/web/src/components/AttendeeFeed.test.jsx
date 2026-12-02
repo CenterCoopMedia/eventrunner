@@ -699,7 +699,8 @@ describe('reporting a post', () => {
     await act(async () => failed.resolve({
       ok: false, status: 500, json: async () => ({ error: { code: 'internal', message: 'The report could not be saved. Try again.' } }),
     }));
-    expect(screen.getByRole('alert')).toHaveTextContent('The report could not be saved. Try again.');
+    // A catch-all 500 does not say whether the report landed (#1525).
+    expect(screen.getByRole('alert')).toHaveTextContent('The server did not confirm the report. It may have been sent.');
 
     vi.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ postId: 'p1', reported: true }) });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

@@ -37,6 +37,28 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   const pendingFileRef = useRef(null);
   const stagedPathRef = useRef(null);
   const stagedExpiryRef = useRef(null);
+  // A profile write may name the staged path (#1525):
+  //   inWriteRef  from commit() until the parent settles the write with
+  //               release() (stored) or discard() (refused);
+  //   keptRef     after protect(): a write whose answer was lost may have
+  //               stored it, so nothing here deletes it again.
+  // A later save that stores another path leaves a kept object orphaned,
+  // which is safer than a broken profile image.
+  const inWriteRef = useRef(false);
+  const keptRef = useRef(false);
+  // A staged path the attendee replaced while a write might store it. The
+  // parent's settlement decides: discard() deletes it, release() and
+  // protect() leave it, because a stored profile may name it.
+  const droppedRef = useRef(null);
+  // Dropped paths whose delete failed after a refused write. No profile
+  // names them, so each later settlement tries every delete again.
+  const orphansRef = useRef(new Set());
+
+  function retryOrphans() {
+    for (const orphan of orphansRef.current) {
+      deleteOwnPhoto(orphan).then(() => orphansRef.current.delete(orphan), () => {});
+    }
+  }
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -62,6 +84,15 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
   function rememberStaged(path, expiresAtMs = null) {
     stagedPathRef.current = path;
     stagedExpiryRef.current = Number.isFinite(expiresAtMs) ? expiresAtMs : null;
+    inWriteRef.current = false;
+    keptRef.current = false;
+  }
+
+  /** Delete the staged object, unless a profile write may name it. */
+  async function deleteStaged(staged) {
+    if (inWriteRef.current && !keptRef.current) droppedRef.current = staged;
+    else if (!keptRef.current) await deleteOwnPhoto(staged);
+    rememberStaged(null);
   }
 
   const dropLocal = useCallback(() => {
@@ -79,12 +110,11 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     const staged = stagedPathRef.current;
     if (staged) {
       try {
-        await deleteOwnPhoto(staged);
+        await deleteStaged(staged);
       } catch {
         setError('Your new photo is still public. Try again.');
         return;
       }
-      rememberStaged(null);
     }
     setError(null);
     setCropFile(null);
@@ -99,12 +129,11 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     const staged = stagedPathRef.current;
     if (staged) {
       try {
-        await deleteOwnPhoto(staged);
+        await deleteStaged(staged);
       } catch {
         setError('Your new photo is still public. Try again.');
         return;
       }
-      rememberStaged(null);
     }
     dropLocal();
     onChange(nextPath);
@@ -119,6 +148,7 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       if (!file) return null;
       const staged = stagedPathRef.current;
       if (staged && (stagedExpiryRef.current === null || stagedExpiryRef.current > Date.now())) {
+        inWriteRef.current = true;
         onChange(staged);
         return staged;
       }
@@ -126,12 +156,10 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
       onPendingChange?.(true);
       setError(null);
       try {
-        if (staged) {
-          await deleteOwnPhoto(staged);
-          rememberStaged(null);
-        }
+        if (staged) await deleteStaged(staged);
         const { path, expiresAtMs } = await uploadProfilePhoto({ uid, file });
         rememberStaged(path, expiresAtMs);
+        inWriteRef.current = true;
         onChange(path);
         return path;
       } catch (error) {
@@ -145,12 +173,30 @@ const ProfilePhotoField = forwardRef(function ProfilePhotoField({ uid, value, on
     release() {
       dropLocal();
       rememberStaged(null);
+      droppedRef.current = null;
+      retryOrphans();
     },
     async discard() {
+      // The parent settles its write as refused: only a kept object stays.
+      retryOrphans();
+      const dropped = droppedRef.current;
+      if (dropped) {
+        droppedRef.current = null;
+        try {
+          await deleteOwnPhoto(dropped);
+        } catch (error) {
+          orphansRef.current.add(dropped);
+          throw error;
+        }
+      }
       const staged = stagedPathRef.current;
       if (!staged) return;
-      await deleteOwnPhoto(staged);
-      rememberStaged(null);
+      inWriteRef.current = false;
+      await deleteStaged(staged);
+    },
+    protect() {
+      droppedRef.current = null;
+      if (stagedPathRef.current) keptRef.current = true;
     },
   }), [dropLocal, onChange, onPendingChange, uid]);
 

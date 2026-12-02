@@ -152,12 +152,13 @@ describe('setSessionBookmarked', () => {
     });
   });
 
-  it('normalizes a network failure to a "network" BookmarkRequestError', async () => {
+  it('reports a bookmark with no answer as unconfirmed, not as refused', async () => {
     globalThis.fetch.mockRejectedValue(new TypeError('fetch failed'));
     const err = await setSessionBookmarked({ user: fakeUser(), sessionId: 's1', bookmarked: true }).catch(
       (e) => e,
     );
     expect(err).toBeInstanceOf(BookmarkRequestError);
-    expect(err.code).toBe('network');
+    expect(err.code).toBe('unconfirmed');
+    expect(err.message).toBe('The server did not confirm the bookmark. It may be saved. Your schedule shows what is stored.');
   });
 });

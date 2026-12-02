@@ -350,7 +350,7 @@ describe('the timeline entry editor', () => {
     await openNewEntry();
     fetch
       .mockImplementationOnce(async () => response({ status: 'dirty' }))
-      .mockImplementationOnce(async () => refusal(500, 'Publish failed.', 'internal'))
+      .mockImplementationOnce(async () => refusal(503, 'Publish failed.', 'unavailable'))
       .mockImplementationOnce(async () => response({ status: 'dirty' }))
       .mockImplementationOnce(async (_url, init) => published(JSON.parse(init.body).docIds));
     fillNewEntry();

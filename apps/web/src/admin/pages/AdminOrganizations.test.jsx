@@ -415,7 +415,7 @@ describe('the organization editor', () => {
     await openNewOrganization();
     fetch
       .mockResolvedValueOnce(response({ docId: 'example-fund', status: 'dirty' }))
-      .mockResolvedValueOnce(refusal(500, 'Publish failed.', 'internal'))
+      .mockResolvedValueOnce(refusal(503, 'Publish failed.', 'unavailable'))
       .mockResolvedValueOnce(response({ docId: 'example-fund', status: 'dirty' }))
       .mockResolvedValueOnce(published(['example-fund']));
     await fillNewOrganization();

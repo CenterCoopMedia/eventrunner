@@ -1,11 +1,16 @@
 // The attendee's custom badge save call (ADR 0011). profileSource.js loads
 // this module only for a profile save that carries custom badges.
 import { functionsOrigin } from './firebaseSettings.js';
+import { CONFIRMED, UNCONFIRMED, postAuthed } from './authedWrite.js';
+
+const UNCONFIRMED_BADGES =
+  'The server did not confirm your custom badges. They may be saved. Reload the page to check them before you save again.';
 
 /**
- * Thrown by {@link saveOwnCustomBadges} when the server refuses the list or
- * cannot be reached. `message` is the server's sentence, which names the
- * next action; `index` is the refused label's position in the list sent.
+ * Thrown by {@link saveOwnCustomBadges} when the server refuses the list,
+ * or with code `unconfirmed` when no answer says whether it was stored.
+ * `message` is the server's sentence, which names the next action; `index`
+ * is the refused label's position in the list sent.
  */
 export class CustomBadgeSaveError extends Error {
   constructor({ code, message, status, index = null }) {
@@ -41,35 +46,23 @@ export async function saveOwnCustomBadges(user, customBadges, { profileVisibilit
     });
   }
   const token = await user.getIdToken();
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/saveOwnCustomBadges`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        uid: user.uid,
-        customBadges,
-        ...(profileVisibility !== undefined ? { profileVisibility } : {}),
-      }),
-    });
-  } catch {
-    throw new CustomBadgeSaveError({
-      code: 'network',
-      status: 0,
-      message: 'Your custom badges could not be saved because the server could not be reached. Check your connection and save again.',
-    });
+  const { outcome, status, body } = await postAuthed(`${functionsOrigin()}/saveOwnCustomBadges`, {
+    token,
+    body: {
+      uid: user.uid,
+      customBadges,
+      ...(profileVisibility !== undefined ? { profileVisibility } : {}),
+    },
+  });
+  if (outcome === UNCONFIRMED) {
+    // The list may be stored (#1525): the form re-reads the account to say.
+    throw new CustomBadgeSaveError({ code: UNCONFIRMED, status, message: UNCONFIRMED_BADGES });
   }
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
+  if (outcome !== CONFIRMED) {
     const error = body?.error ?? {};
     throw new CustomBadgeSaveError({
       code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
+      status,
       message: typeof error.message === 'string' ? error.message : 'Your custom badges could not be saved. Try again.',
       index: error.index,
     });

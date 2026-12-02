@@ -370,8 +370,8 @@ describe('admin Sessions workspace', () => {
     await screen.findByRole('heading', { name: 'New session' });
     fetch.mockResolvedValueOnce({
       ok: false,
-      status: 500,
-      json: async () => ({ error: { message: 'The draft service is down.' } }),
+      status: 503,
+      json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     });
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Opening session' } });
     fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'Welcome everyone.' } });
@@ -397,7 +397,7 @@ describe('admin Sessions workspace', () => {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
     }
     fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }))
-      .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: { message: 'Publishing is unavailable.' } }) });
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { code: 'unavailable', message: 'Publishing is unavailable.' } }) });
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The draft is saved, and it is not published');

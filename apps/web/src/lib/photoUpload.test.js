@@ -46,6 +46,6 @@ describe('profile photo upload', () => {
     });
     await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toThrow('Photo storage is full.');
     request.mockRejectedValueOnce(new Error('network'));
-    await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toThrow('We could not reach the server.');
+    await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toMatchObject({ code: 'unconfirmed' });
   });
 });

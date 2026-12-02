@@ -23,6 +23,7 @@ vi.mock('./firebaseSettings.js', () => ({ functionsOrigin: () => 'https://functi
 
 const { CustomBadgeSaveError } = await import('./customBadgeSaveSource.js');
 const {
+  confirmOwnProfileSave,
   fetchPublicProfile,
   saveOwnProfile,
   subscribeDirectory,
@@ -164,10 +165,36 @@ describe('saveOwnProfile custom badges (ADR 0011)', () => {
     expect(updateDocMock).not.toHaveBeenCalled();
   });
 
+  it('reports a badge save with no answer as unconfirmed and writes nothing more', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const failure = saveOwnProfile('u1', { displayName: 'Rae', customBadges: ['Reader', 'Writer'] }, {
+      user, previousCustomBadges: ['Reader'],
+    });
+    await expect(failure).rejects.toMatchObject({ name: 'CustomBadgeSaveError', code: 'unconfirmed', status: 0 });
+    await failure.catch((error) => expect(error.message).toMatch(/may be saved/));
+    expect(updateDocMock).not.toHaveBeenCalled();
+  });
+
   it('sends a change to the server when the caller does not say what was stored', async () => {
     await saveOwnProfile('u1', { customBadges: [] }, { user });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(updateDocMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('confirmOwnProfileSave', () => {
+  it('says stored when the server copy holds every field sent', async () => {
+    getDocMock.mockResolvedValueOnce({ exists: () => true, data: () => ({ displayName: 'Rae', customBadges: ['A'], bio: 'x' }) });
+    await expect(confirmOwnProfileSave('u1', { displayName: 'Rae', customBadges: ['A'], updatedAt: {} })).resolves.toBe('stored');
+    expect(getDocMock.mock.calls[0][0]).toEqual({ path: 'users/u1' });
+  });
+
+  it('stays unknown when a field differs or the read fails', async () => {
+    getDocMock.mockResolvedValueOnce({ exists: () => true, data: () => ({ customBadges: ['A'] }) });
+    // The lost request may still commit, so a mismatch is not a refusal.
+    await expect(confirmOwnProfileSave('u1', { customBadges: ['A', 'B'] })).resolves.toBe('unknown');
+    getDocMock.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+    await expect(confirmOwnProfileSave('u1', { customBadges: ['A'] })).resolves.toBe('unknown');
   });
 });
 

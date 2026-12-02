@@ -13,6 +13,7 @@ import { useSessionAccessRefusal } from '../../hooks/useSessionAccessRefusal.js'
 import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 /**
  * @param {{ session: { id: string }, bookmarked?: boolean }} props
@@ -75,7 +76,9 @@ export default function BookmarkAction({ session, bookmarked = false }) {
       await setSessionBookmarked({ user, sessionId: session.id, bookmarked: next });
       setTicketDenial(null);
     } catch (err) {
-      if (deviceSaved && !next) setDeviceBookmarked(session.id, true);
+      // A removal with no answer may be stored (#1525); the account list
+      // shows what is, so the browser copy is not put back.
+      if (deviceSaved && !next && !isUnconfirmedError(err)) setDeviceBookmarked(session.id, true);
       setOptimistic(null);
       const ticket = ticketAccessState(err.code);
       if (ticket) setTicketDenial({ state: ticket, uid: user.uid, sessionId: session.id });

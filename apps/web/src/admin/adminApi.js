@@ -11,9 +11,14 @@
 // server joined with '; ': each keeps its field key in `field`, so a form can
 // mark the input, and its readable sentence, without the key, in `message`.
 // Screens show the segments, never the raw `field: reason` text.
+//
+// A request that got no answer, or an answer that does not say whether the
+// change was stored, throws AdminApiError('unconfirmed') with a sentence
+// that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
+import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
 
 /** Leading context the server prepends before the joined field errors. */
 const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
@@ -79,6 +84,27 @@ export function fieldErrorsOf(message) {
     });
 }
 
+const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
+
+// Calls that only read. Their lost answer is a load failure, not an
+// unconfirmed change (#1525). The actions match the servers' own read sets:
+// ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
+// reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
+// admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
+// `check` is not one: it can store the connection state.
+const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
+const READ_ACTIONS = new Set([
+  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
+  'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
+]);
+
+// A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
+// `preview`, imports/recordImport.cjs `dryRun`) sends and stores nothing.
+function isReadCall(name, body) {
+  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action)
+    || body?.preview === true || body?.dryRun === true;
+}
+
 /**
  * POST one admin endpoint with the caller's ID token.
  *
@@ -99,35 +125,26 @@ export async function callAdminEndpoint(name, body, getIdToken) {
     });
   }
 
-  let response;
-  try {
-    response = await fetch(`${functionsOrigin()}/${name}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
+  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, { token, body });
+  if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
+    // A read changes nothing, so a lost answer is only a load failure.
+    throw new AdminApiError({ code: 'unreachable', status, message: UNREACHABLE_MESSAGE });
+  }
+  if (outcome === UNCONFIRMED && !isReadCall(name, body)) {
+    // No answer, or an answer that does not say (#1525): the change may be
+    // stored, so it is never reported as not saved.
     throw new AdminApiError({
-      code: 'network',
-      status: 0,
-      message: 'We could not reach the server. Check your connection and try again.',
+      code: 'unconfirmed',
+      status,
+      message: UNCONFIRMED_MESSAGE,
+      queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
     });
   }
-
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null; // non-JSON body (proxy error page); fall through
-  }
-  if (!response.ok) {
+  if (outcome !== CONFIRMED) {
     const error = payload?.error ?? {};
     throw new AdminApiError({
       code: typeof error.code === 'string' ? error.code : 'unknown',
-      status: response.status,
+      status,
       message:
         typeof error.message === 'string' && error.message
           ? error.message

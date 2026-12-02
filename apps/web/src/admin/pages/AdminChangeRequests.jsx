@@ -65,6 +65,7 @@ import { encodeScreenshots, SIGNED_IN_SCREENSHOT_MIB } from '@screenshot-ui/brow
 import AdminScreenshotField from '../components/AdminScreenshotField.jsx';
 import RequestScreenshots from '../components/RequestScreenshots.jsx';
 import { useRequestAnchor } from '../useRequestAnchor.js';
+import { isUnconfirmedError } from '../../lib/authedWrite.js';
 
 /** The server's limits (functions/src/admin/changeRequests.cjs). */
 const MAX_MESSAGE_LENGTH = 2000;
@@ -338,7 +339,7 @@ export default function AdminChangeRequests() {
       // keyboard goes to the list's own heading rather than to the page.
       headingRef.current?.focus();
     } catch (err) {
-      setRowError({ id: row.id, message: `The request was not removed. ${err.message}` });
+      setRowError({ id: row.id, message: isUnconfirmedError(err) ? err.message : `The request was not removed. ${err.message}` });
     } finally {
       setPending(null);
     }

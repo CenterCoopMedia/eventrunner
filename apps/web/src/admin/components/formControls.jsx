@@ -20,6 +20,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import AdminIconControl from './AdminIconControl.jsx';
 import HelpTooltip from './HelpTooltip.jsx';
 import './adminControls.css';
+import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
 
 // The field boundary is --admin-rule-control, not the hairline: a form
 // control's boundary is non-text user interface under WCAG 1.4.11 and needs
@@ -439,7 +440,11 @@ export function FieldError({ id, message, role }) {
  */
 export function ServerErrorSummary({ error, errorRef, title = 'This was not saved' }) {
   if (!error) return null;
-  const segments = error.fieldErrors ?? [];
+  // A write whose answer was lost may be stored (#1525), so its title never
+  // says "not saved"; the message says how to check.
+  const unconfirmed = isUnconfirmedError(error);
+  const heading = unconfirmed ? UNCONFIRMED_TITLE : title;
+  const segments = unconfirmed ? [] : (error.fieldErrors ?? []);
   return (
     <div
       role="alert"
@@ -447,7 +452,7 @@ export function ServerErrorSummary({ error, errorRef, title = 'This was not save
       tabIndex={-1}
       className="rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-state-error"
     >
-      <p className="text-admin-base font-bold">{title}</p>
+      <p className="text-admin-base font-bold">{heading}</p>
       {segments.length > 1 ? (
         <ul className="mt-2xs list-disc ps-5 text-admin-sm">
           {segments.map((segment, index) => (

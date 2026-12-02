@@ -3,7 +3,7 @@
 // rollback deletes the staged object. The client rejects invalid files early.
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { chooseAndApplyCrop, installPhotoCropStubs, uninstallPhotoCropStubs } from '../../test/photoCropStubs.js';
 import { BRAND_UTILITY_PREFIX } from '../../test/retiredUtilityNames.js';
 import { auth } from '../../firebase.js';
@@ -263,6 +263,64 @@ describe('ProfilePhotoField', () => {
     const again = await ref.current.commit();
     expect(again).not.toBe(staged);
     expect(uploadRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('never deletes a staged photo while a write may store it, or after an unconfirmed save', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    // The profile write is still in flight: a photo change must not delete
+    // the path that write may store.
+    await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+
+    await chooseAndApplyCrop(new File(['y'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    await ref.current.commit();
+    ref.current.protect();
+    await ref.current.discard();
+    expect(deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('deletes a photo replaced during a write once the write is refused', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    const staged = await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+    expect(deleteObject).not.toHaveBeenCalled();
+
+    await ref.current.discard();
+    expect(deleteObject).toHaveBeenCalledWith({ path: staged });
+  });
+
+  it('retries every failed delete of a dropped photo on the next save', async () => {
+    const onChange = vi.fn();
+    const ref = createRef();
+    render(<ProfilePhotoField ref={ref} uid="attendee-1" value="" onChange={onChange} />);
+    await chooseAndApplyCrop(new File(['x'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    const staged = await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-01.svg'));
+
+    deleteObject.mockRejectedValueOnce(new Error('network'));
+    await expect(ref.current.discard()).rejects.toThrow('network');
+    // A second dropped photo fails too: both stay reachable.
+    await chooseAndApplyCrop(new File(['y'], 'me.png', { type: 'image/png' }), /your profile photo/);
+    const second = await ref.current.commit();
+    fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 02' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('default-avatars/avatar-02.svg'));
+    deleteObject.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    await expect(ref.current.discard()).rejects.toThrow('network');
+
+    // The next successful save retries every delete.
+    deleteObject.mockClear();
+    ref.current.release();
+    await waitFor(() => expect(deleteObject).toHaveBeenCalledTimes(2));
+    expect(deleteObject.mock.calls.map(([target]) => target.path).sort()).toEqual([staged, second].sort());
   });
 
   it('cleans an expired staged photo before uploading again and retains it when cleanup fails', async () => {

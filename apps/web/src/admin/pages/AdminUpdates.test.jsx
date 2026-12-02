@@ -269,7 +269,7 @@ describe('the update editor', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Public update' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Post' })).toBeNull();
 
-    fetch.mockResolvedValueOnce(response({ error: { code: 'internal', message: 'The update could not be saved.' } }, 500));
+    fetch.mockResolvedValueOnce(response({ error: { code: 'unavailable', message: 'The update could not be saved.' } }, 503));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
 
@@ -333,7 +333,7 @@ describe('the update editor', () => {
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
     fetch
       .mockImplementationOnce(async (_url, init) => response({ id: JSON.parse(init.body).id, status: 'dirty' }))
-      .mockResolvedValueOnce(response({ error: { code: 'internal', message: 'Publish failed.' } }, 500));
+      .mockResolvedValueOnce(response({ error: { code: 'unavailable', message: 'Publish failed.' } }, 503));
     fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
     expect(await screen.findByText('The draft is saved, and it is not published')).toBeInTheDocument();
     const id = bodyOf(callsTo('cmsSaveUpdate')[0]).id;

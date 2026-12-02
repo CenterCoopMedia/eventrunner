@@ -1,0 +1,134 @@
+// The outcome of a write to an authenticated endpoint (#1525).
+//
+// A write has three outcomes, not two:
+//   confirmed    the server answered 2xx: the change is stored.
+//   refused      the server answered and said why it did not store it.
+//   unconfirmed  no answer came back, or the answer does not say: the
+//                connection dropped after the request left, a gateway timed
+//                out, or the handler failed in its catch-all (core/errors.cjs
+//                `internal`) after a commit may have landed.
+// An unconfirmed write may be stored and even public. A form re-reads the
+// stored state where it can and reports what it finds; where it cannot, it
+// says the change could not be confirmed and how to check, never that it
+// was not saved.
+//
+// A 5xx with its own error code (for example `delivery-unknown`, or a
+// part-way publish with a queueId) is the server's own account of what
+// happened, so it is a refusal whose message is kept intact.
+
+export const CONFIRMED = 'confirmed';
+export const REFUSED = 'refused';
+export const UNCONFIRMED = 'unconfirmed';
+
+/** The heading for an unconfirmed change. */
+export const UNCONFIRMED_TITLE = 'This could not be confirmed';
+
+/** The generic sentence for an unconfirmed change that cannot be re-read. */
+export const UNCONFIRMED_MESSAGE =
+  'The server did not confirm this. It may have gone through. Reload the page to check before you try again.';
+
+/**
+ * Classify an HTTP answer.
+ *
+ * @param {number} status
+ * @param {any} body the parsed JSON body, or null when it was not JSON
+ * @returns {'confirmed'|'refused'|'unconfirmed'}
+ */
+export function responseOutcome(status, body) {
+  if (status >= 200 && status < 300) return CONFIRMED;
+  if (status === 408) return UNCONFIRMED;
+  if (status >= 500) {
+    const code = body?.error?.code;
+    if (typeof code !== 'string' || code === '' || code === 'internal') return UNCONFIRMED;
+  }
+  return REFUSED;
+}
+
+/**
+ * POST a JSON body with a Bearer token and classify the answer. Never throws
+ * for a network failure: a request that left and got no answer is
+ * `unconfirmed`.
+ *
+ * @param {string} url
+ * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
+ *           headers?: Record<string, string>, signal?: AbortSignal }} options
+ * @returns {Promise<{ outcome: 'confirmed'|'refused'|'unconfirmed',
+ *   status: number, body: any }>} status is 0 when no answer came back
+ */
+export async function postAuthed(url, { token, body, fetchImpl, headers = {}, signal } = {}) {
+  const send = fetchImpl ?? fetch;
+  let response;
+  try {
+    response = await send(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+      body: JSON.stringify(body ?? {}),
+      ...(signal ? { signal } : {}),
+    });
+  } catch {
+    return { outcome: UNCONFIRMED, status: 0, body: null };
+  }
+  let parsed = null;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = null;
+  }
+  // A Response always has a status; `ok` covers a minimal stand-in.
+  const status = typeof response.status === 'number' ? response.status : (response.ok ? 200 : 0);
+  return { outcome: responseOutcome(status, parsed), status, body: parsed };
+}
+
+// Firestore client SDK codes that leave a write's commit state unknown. A
+// refusal (permission-denied, invalid-argument, failed-precondition,
+// aborted contention) is a confirmed answer.
+const UNKNOWN_COMMIT_CODES = new Set(['unavailable', 'deadline-exceeded', 'unknown', 'internal', 'cancelled']);
+
+/**
+ * True when a Firestore SDK write rejected without saying whether it was
+ * stored.
+ *
+ * @param {unknown} error
+ */
+export function isUnconfirmedFirestoreError(error) {
+  const code = typeof error?.code === 'string' ? error.code.replace(/^firestore\//, '') : '';
+  return UNKNOWN_COMMIT_CODES.has(code);
+}
+
+/**
+ * True for an error that reports an unconfirmed write: `unconfirmed` from a
+ * helper on this module, or `network` from a module that has not moved to
+ * it (no answer came back).
+ *
+ * @param {unknown} error
+ */
+export function isUnconfirmedError(error) {
+  return error?.code === UNCONFIRMED || error?.code === 'network';
+}
+
+/**
+ * {@link postAuthed} for a module with its own error class: returns the
+ * confirmed answer's body, or throws `toError({ code, status, message })`.
+ * An unconfirmed write throws code `unconfirmed` with `unconfirmed` as its
+ * message; a refusal keeps the server's code and message, or `refusal`
+ * when the answer carries none.
+ *
+ * @param {string} url
+ * @param {{ token: string|null, body?: object, fetchImpl?: typeof fetch,
+ *           headers?: Record<string, string>,
+ *           toError: (fields: { code: string, status: number, message: string, error: object }) => Error,
+ *           refusal: string, unconfirmed?: string }} options
+ * @returns {Promise<any>}
+ */
+export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE }) {
+  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers });
+  if (outcome === CONFIRMED) return answer;
+  if (outcome === UNCONFIRMED) throw toError({ code: UNCONFIRMED, status, message: unconfirmed, error: {} });
+  const error = answer?.error ?? {};
+  throw toError({
+    code: typeof error.code === 'string' ? error.code : 'unknown',
+    status,
+    message: typeof error.message === 'string' && error.message ? error.message : refusal,
+    error,
+  });
+}

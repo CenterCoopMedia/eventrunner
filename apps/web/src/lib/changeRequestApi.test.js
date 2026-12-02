@@ -47,7 +47,7 @@ describe('submitChangeRequest', () => {
     const fetchImpl = vi.fn(async () => ({ ok: false, status: 502, json: async () => { throw new Error('html'); } }));
     expect(await submitChangeRequest(PAYLOAD, { user, env: ENV, fetchImpl })).toEqual({
       ok: false,
-      error: 'Your change request could not be confirmed. Try again.',
+      error: 'The server did not confirm your change request. It may have been sent. Send it again: the same request is stored only once.',
     });
   });
 
@@ -55,7 +55,7 @@ describe('submitChangeRequest', () => {
     const fetchImpl = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
     expect(await submitChangeRequest(PAYLOAD, { user, env: ENV, fetchImpl })).toEqual({
       ok: false,
-      error: 'We could not reach the server. Check your connection and try again.',
+      error: 'The server did not confirm your change request. It may have been sent. Send it again: the same request is stored only once.',
     });
   });
 
@@ -67,7 +67,7 @@ describe('submitChangeRequest', () => {
     const pending = submitChangeRequest(PAYLOAD, { user: slowUser, env: ENV, fetchImpl });
 
     await vi.advanceTimersByTimeAsync(CHANGE_REQUEST_TIMEOUT_MS);
-    expect(await pending).toEqual({ ok: false, error: 'Your change request could not be confirmed. Try again.' });
+    expect(await pending).toEqual({ ok: false, error: 'The server did not confirm your change request. It may have been sent. Send it again: the same request is stored only once.' });
     resolveToken('late-token');
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe('submitChangeRequest', () => {
     const { signal } = fetchImpl.mock.calls[0][1];
     expect(signal.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect(await pending).toEqual({ ok: false, error: 'Your change request could not be confirmed. Try again.' });
+    expect(await pending).toEqual({ ok: false, error: 'The server did not confirm your change request. It may have been sent. Send it again: the same request is stored only once.' });
     expect(signal.aborted).toBe(true);
   });
 
@@ -145,7 +145,7 @@ describe('listMyChangeRequests', () => {
     const offline = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
     expect(await listMyChangeRequests({ user, env: ENV, fetchImpl: offline })).toEqual({
       ok: false,
-      error: 'We could not reach the server. Check your connection and try again.',
+      error: 'Your change requests could not be loaded. Check your connection and try again.',
     });
   });
 
