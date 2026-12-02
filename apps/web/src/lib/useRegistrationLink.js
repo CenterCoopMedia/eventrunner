@@ -17,13 +17,16 @@ export function resolveRegistrationLink(eventConfig) {
 // Header and home lead share one credential-free provider lookup. The purchase
 // page still fetches fresh inventory when it opens and after a capacity refusal.
 const providerRequests = new Map();
-function readProvider(key) {
+function providerEntry(key) {
   let entry = providerRequests.get(key);
   if (!entry || Date.now() - entry.at > 30_000) {
     entry = { at: Date.now(), promise: ticketingRequest('ticketingCatalog') };
     providerRequests.set(key, entry);
   }
-  return entry.promise;
+  return entry;
+}
+function readProvider(key) {
+  return providerEntry(key).promise;
 }
 
 /** One cache key per functions endpoint and event, for both readers below. */
@@ -93,14 +96,23 @@ export function useRegistrationLink() {
     // a stalled App Check token) is treated as an outage, which shows the
     // native action; its page carries the catalog error and the retry. Only
     // this display waits; the shared lookup is unchanged for other readers.
+    // The deadline counts from the lookup's start, so route changes and
+    // visibility events while it is pending do not extend it.
+    const lookup = providerEntry(key);
     const wait = setTimeout(() => {
-      // An earlier answer stands, except "no published catalog": staff may
-      // have published since, and only this stalled lookup could say so.
-      if (active) setResolved((current) => (current?.key === key && current.published !== false ? current : { key, provider: null, published: null }));
-    }, CATALOG_WAIT_MS);
+      // An earlier answer stands, except a Stripe "no published catalog":
+      // staff may have published since, and only this stalled lookup could
+      // say so. A confirmed legacy provider has no catalog revision, so its
+      // published is false too, and it keeps its external link.
+      if (active) {
+        setResolved((current) => (current?.key === key
+          && (current.published !== false || LEGACY_PROVIDERS.includes(current.provider))
+          ? current : { key, provider: null, published: null }));
+      }
+    }, Math.max(0, lookup.at + CATALOG_WAIT_MS - Date.now()));
     // An answer ends the wait, so the timer never overrides it; an answer
     // after the wait still replaces the outage state.
-    readProvider(key).then((catalog) => {
+    lookup.promise.then((catalog) => {
       clearTimeout(wait);
       if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });
     }).catch(() => {

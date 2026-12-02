@@ -210,6 +210,35 @@ describe('registration provider destination', () => {
     expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
   });
 
+  it('keeps a confirmed Eventbrite answer\'s external link when a later lookup stalls', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValueOnce({ provider: 'eventbrite' }).mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => {});
+    expect(screen.getByRole('link', { name: /Register externally/ })).toBeInTheDocument();
+    vi.setSystemTime(Date.now() + 31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Open FAQ' }));
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: /Register externally/ })).toHaveAttribute('href', 'https://register.example.test/event');
+    expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
+  });
+
+  it('counts the wait from the lookup\'s start, so navigation while it is pending does not extend it', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS - 2000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Open travel' }));
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
+  });
+
   it('lets a catalog answer after the wait replace the outage state without redrawing the link', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe' };
