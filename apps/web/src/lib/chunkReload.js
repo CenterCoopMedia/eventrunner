@@ -94,8 +94,12 @@ function readReloadAttempt(storage = safeStorage()) {
 // The page a recovery reload lands on loads other chunks before a chunk that
 // is still broken fails again. If those loads cleared the flag, every landing
 // would reload once more, without end (issue #1583). So the first page to read
-// an attempt marks it as landed and keeps it; a later page load clears it on
-// its first good chunk, as before.
+// an attempt marks it as landed and keeps it until the page has stayed healthy
+// for LANDING_SETTLE_MS; a refused reload keeps it for the page's life. After
+// that, or on a later page load, the first good chunk clears it as before, so a
+// later deploy gets its own reload.
+const LANDING_SETTLE_MS = 30_000;
+let spentHere = false;
 function markLanding(storage = safeStorage()) {
   const stored = readStoredFlag(storage);
   if (typeof stored !== 'string' || stored.endsWith(LANDED)) return false;
@@ -107,7 +111,8 @@ function markLanding(storage = safeStorage()) {
   return true;
 }
 
-const landedHere = markLanding();
+let landedHere = markLanding();
+if (landedHere) setTimeout(() => { if (!spentHere) landedHere = false; }, LANDING_SETTLE_MS);
 
 function safeStorage() {
   try {
@@ -153,7 +158,10 @@ export function reloadOnce({ storage = safeStorage(), reload } = {}) {
   if (readSavedPublicBuild()) return false;
   const attempt = currentBuildId() || '1';
   const previous = readReloadAttempt(storage);
-  if (previous === undefined || previous === attempt) return false;
+  if (previous === undefined || previous === attempt) {
+    spentHere = true;
+    return false;
+  }
   try {
     storage.setItem(RELOAD_FLAG, attempt);
   } catch {

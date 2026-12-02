@@ -134,12 +134,16 @@ describe('the page a recovery reload lands on', () => {
 
   it('keeps its spent reload after other chunks load, and a later page load clears it', async () => {
     sessionStorage.setItem(RELOAD_FLAG, '1');
+    vi.useFakeTimers();
     try {
       const landed = await loadPage();
       landed.clearReloadFlag();
       const reload = vi.fn();
       expect(landed.reloadOnce({ reload })).toBe(false);
       expect(reload).not.toHaveBeenCalled();
+      // A page whose chunk failed again stays spent after the settle time.
+      vi.advanceTimersByTime(30_000);
+      landed.clearReloadFlag();
       expect(landed.hasReloaded()).toBe(true);
 
       const later = await loadPage();
@@ -148,6 +152,26 @@ describe('the page a recovery reload lands on', () => {
       expect(later.reloadOnce({ reload })).toBe(true);
       expect(reload).toHaveBeenCalledTimes(1);
     } finally {
+      vi.useRealTimers();
+      sessionStorage.removeItem(RELOAD_FLAG);
+    }
+  });
+});
+
+describe('a page a recovery reload landed on that stays healthy', () => {
+  it('clears the spent reload on a good chunk after the settle time, so a later deploy can reload', async () => {
+    sessionStorage.setItem(RELOAD_FLAG, '1');
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const landed = await import('../lib/chunkReload.js');
+      landed.clearReloadFlag();
+      expect(landed.hasReloaded()).toBe(true);
+      vi.advanceTimersByTime(30_000);
+      landed.clearReloadFlag();
+      expect(landed.hasReloaded()).toBe(false);
+    } finally {
+      vi.useRealTimers();
       sessionStorage.removeItem(RELOAD_FLAG);
     }
   });
