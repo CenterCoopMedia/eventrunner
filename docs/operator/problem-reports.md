@@ -91,6 +91,26 @@ A fix PR that says `Fixes #<issue>` closes the issue at merge, before a
 deploy, so the "change made" email says the change can take a day or two to
 reach the page.
 
+## Checking that every email went out
+
+`.github/workflows/email-reconcile.yml` runs every 10 minutes. It sends
+the report issues closed in the last two days by someone with write or
+admin permission to the Console function `emailReconcile`, with the job's
+GitHub OIDC token (audience `eventrunner-email-reconcile`). The function
+looks at receipts and closes from the last two days that are older than
+10 minutes:
+
+- every receipt needs a sent "received" email;
+- every closed report issue needs a sent outcome email for its close
+  reason, unless its receipt expired or never existed (listed as skipped).
+
+Each miss has a stable errorId (`report-received:<receipt>` or
+`report-outcome:<receipt>:<issue>`). The first time a miss is seen, every
+Console operator gets one alert that names the record and the errorId, and
+the run fails. Later runs list the miss again without another alert or
+failure. An alert that did not go out is tried again on the next run, and
+that run fails too.
+
 ## Settings
 
 Console project only:

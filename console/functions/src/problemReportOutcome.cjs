@@ -28,11 +28,9 @@
  * email.
  */
 
-const crypto = require('node:crypto');
+const { ActionsTokenError, verifyActionsToken } = require('./githubActionsToken.cjs');
 const { sendReporterUpdate } = require('./problemReportReceipts.cjs');
 
-const ISSUER = 'https://token.actions.githubusercontent.com';
-const JWKS_URL = `${ISSUER}/.well-known/jwks`;
 const AUDIENCE = 'eventrunner-report-outcome';
 const WORKFLOW = '.github/workflows/report-outcome.yml';
 const MARKER_RE = /^<!-- eventrunner-report:er_([a-f0-9]{32}) -->/;
@@ -41,61 +39,6 @@ const MAX_NOTE = 500;
 const TRUSTED_PERMISSIONS = Object.freeze(['admin', 'write']);
 const OUTCOMES = Object.freeze({ completed: 'fixed', not_planned: 'closed', duplicate: 'closed' });
 const HTTP_STATUS = Object.freeze({ sent: 200, already: 200, failed: 502, ignored: 422, 'no-receipt': 404 });
-const SKEW_SECONDS = 60;
-const TIMEOUT_MS = 10000;
-
-class OutcomeAuthError extends Error {}
-
-function decodePart(part) {
-  return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
-}
-
-/**
- * The claims of a GitHub Actions OIDC token from the report-outcome
- * workflow on main in `repository`; throws OutcomeAuthError otherwise.
- */
-async function verifyActionsToken({ token, repository, fetch, now }) {
-  const parts = typeof token === 'string' ? token.split('.') : [];
-  if (parts.length !== 3) throw new OutcomeAuthError('not a token');
-  let header;
-  let claims;
-  try {
-    header = decodePart(parts[0]);
-    claims = decodePart(parts[1]);
-  } catch {
-    throw new OutcomeAuthError('unreadable token');
-  }
-  if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new OutcomeAuthError('wrong algorithm');
-  let keys;
-  try {
-    const response = await fetch(JWKS_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    ({ keys } = await response.json());
-  } catch (err) {
-    throw new Error(`report outcome: GitHub signing keys unavailable (${err.message})`);
-  }
-  const jwk = Array.isArray(keys) && keys.find((key) => key.kid === header.kid && key.kty === 'RSA');
-  if (!jwk) throw new OutcomeAuthError('unknown signing key');
-  const signed = crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`),
-    crypto.createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(parts[2], 'base64url'));
-  if (!signed) throw new OutcomeAuthError('bad signature');
-  const seconds = Math.floor(now() / 1000);
-  const expected = {
-    iss: ISSUER,
-    aud: AUDIENCE,
-    repository,
-    event_name: 'issues',
-    ref: 'refs/heads/main',
-    workflow_ref: `${repository}/${WORKFLOW}@refs/heads/main`,
-  };
-  for (const [name, value] of Object.entries(expected)) {
-    if (claims[name] !== value) throw new OutcomeAuthError(`wrong ${name}`);
-  }
-  if (!(claims.exp > seconds - SKEW_SECONDS) || !(claims.nbf <= seconds + SKEW_SECONDS)) {
-    throw new OutcomeAuthError('token out of date');
-  }
-  return claims;
-}
 
 /** The single line for the reporter in a closing comment, or ''. */
 function reporterNote(comment) {
@@ -145,9 +88,11 @@ function reportOutcomeHandler(deps) {
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(deps.repository || '')) {
         throw new Error('report outcome: CONSOLE_GITHUB_REPOSITORY is not set');
       }
-      await verifyActionsToken({ token, repository: deps.repository, fetch: deps.fetch, now: deps.now });
+      await verifyActionsToken({
+        token, repository: deps.repository, fetch: deps.fetch, now: deps.now, audience: AUDIENCE, workflow: WORKFLOW, events: ['issues'],
+      });
     } catch (err) {
-      if (err instanceof OutcomeAuthError) {
+      if (err instanceof ActionsTokenError) {
         deps.log.warn('reportOutcome: refused a token', err.message);
         res.status(401).json({ error: { code: 'unauthenticated', message: 'This call needs the report-outcome workflow token.' } });
         return;
@@ -165,4 +110,4 @@ function reportOutcomeHandler(deps) {
   };
 }
 
-module.exports = { AUDIENCE, reporterNote, reportOutcomeHandler, sendReportOutcome, verifyActionsToken };
+module.exports = { AUDIENCE, reporterNote, reportOutcomeHandler, sendReportOutcome };

@@ -56,6 +56,7 @@
       { "source": "/api/chooseEventbriteEvent", "function": { "functionId": "chooseEventbriteEvent", "region": "us-central1" } },
       { "source": "/api/reportProblem", "function": { "functionId": "reportProblem", "region": "us-central1" } },
       { "source": "/api/reportOutcome", "function": { "functionId": "reportOutcome", "region": "us-central1" } },
+      { "source": "/api/emailReconcile", "function": { "functionId": "emailReconcile", "region": "us-central1" } },
       { "source": "/api/getProblemReportReceipts", "function": { "functionId": "getProblemReportReceipts", "region": "us-central1" } },
       { "source": "/api/readProblemReportScreenshot", "function": { "functionId": "readProblemReportScreenshot", "region": "us-central1" } },
       { "source": "!/assets/**", "destination": "/index.html" }

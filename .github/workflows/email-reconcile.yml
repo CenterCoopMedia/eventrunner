@@ -1,0 +1,85 @@
+name: Email reconcile
+
+# Every 10 minutes the console checks that each problem report email went
+# out (console/functions/src/emailReconcile.cjs): a "received" email for
+# every receipt, and an outcome email for every report issue closed by a
+# maintainer. A record older than 10 minutes without an accepted email is a
+# miss. The console sends one operator alert per new miss, and this run
+# fails, so a missing email is red here even when the mail provider is down.
+# The call carries this job's GitHub OIDC token; the console accepts only
+# this file on main in its own repository.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: email-reconcile
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  reconcile:
+    name: Check report emails
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # For CONSOLE_PUBLIC_URL only; this job reads no environment secret.
+    environment: console
+    permissions:
+      issues: read
+      id-token: write
+    steps:
+      - name: Send the recent report closes to the console
+        env:
+          CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CONSOLE_PUBLIC_URL" ]; then
+            echo "::error::CONSOLE_PUBLIC_URL is not set on the console environment."
+            exit 1
+          fi
+          since=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=closed&since=$since&per_page=100" --jq '.[]
+              | select(.pull_request == null and .closed_at >= "'"$since"'")
+              | select((.body // "") | startswith("<!-- eventrunner-report:er_"))
+              | {issue: .number, reason: .state_reason, closedAt: .closed_at, author: .user.login, body: (.body | .[0:200])}' > closes.jsonl
+          # Anyone can copy a marker into an issue in a public repository, and
+          # report-outcome.yml sends nothing for those, so only issues opened
+          # by someone with write or admin permission are checked. Only a 404
+          # (no such user, such as a bot) means no permission.
+          : > checked.jsonl
+          while IFS= read -r close; do
+            author=$(jq -r .author <<<"$close")
+            if permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .permission 2>&1 </dev/null); then
+              :
+            elif [[ "$permission" == *"(HTTP 404)"* ]]; then
+              permission=none
+            else
+              echo "::error::Could not read the repository permission of $author: $permission"
+              exit 1
+            fi
+            case "$permission" in
+              admin|write) jq -c 'del(.author)' <<<"$close" >> checked.jsonl ;;
+            esac
+          done < closes.jsonl
+          jq -s '{closedIssues: .}' checked.jsonl > reconcile.json
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=eventrunner-email-reconcile" | jq -r .value)
+          echo "::add-mask::$token"
+          status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")
+          if [ "$status" != 200 ]; then
+            echo "::error::The console did not run the email check (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
+            exit 1
+          fi
+          jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json
+          # A miss already alerted on an earlier run stays listed but does not
+          # fail again; a new miss or an alert that did not go out does.
+          if [ "$(jq '(.alerted | length) + (.unsent | length)' result.json)" != 0 ]; then
+            jq -r '.misses[] | "::error::\(.errorId): \(.email) email not accepted (\(.state))"' result.json
+            exit 1
+          fi

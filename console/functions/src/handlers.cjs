@@ -61,6 +61,7 @@ const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
 const { reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = require('./problemReports.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
+const { emailReconcileHandler } = require('./emailReconcile.cjs');
 const { freshScreenshotAuth } = require('shared/screenshots');
 const { STRIPE_WEBHOOK_FUNCTION, STRIPE_WEBHOOK_SECRET, stripeConnectWebhook } = require('./stripeWebhooks.cjs');
 const { defaultApp } = require('./adminApp.cjs');
@@ -134,6 +135,8 @@ const SCHEDULED = Object.freeze({
 const REPORT_FUNCTION = 'reportProblem';
 // Called by the report-outcome workflow with a GitHub OIDC token (problemReportOutcome.cjs).
 const REPORT_OUTCOME_FUNCTION = 'reportOutcome';
+// Called by the email-reconcile workflow with a GitHub OIDC token (emailReconcile.cjs).
+const EMAIL_RECONCILE_FUNCTION = 'emailReconcile';
 
 const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportReceived', 'sendReportOutcome']);
 
@@ -305,6 +308,18 @@ function buildHandlers({ startBuild } = {}) {
       repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
     })(req, res);
   });
+  handlers[EMAIL_RECONCILE_FUNCTION] = onRequest({ region, secrets: [postmarkToken], timeoutSeconds: 120 }, async (req, res) => {
+    const { db } = adminServices();
+    await emailReconcileHandler({
+      db,
+      mailer: lazyMailer(),
+      fetch: globalThis.fetch,
+      now: Date.now,
+      log: console,
+      publicUrl: publicUrl(),
+      repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
+    })(req, res);
+  });
   handlers.onProblemReportOperatorAlert = onDocumentCreated({
     document: 'problem_report_receipts/{id}', region, secrets: [postmarkToken], timeoutSeconds: 30,
   }, async (event) => {
@@ -332,4 +347,4 @@ function buildHandlers({ startBuild } = {}) {
   return handlers;
 }
 
-module.exports = { ENDPOINTS, REGION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers };
+module.exports = { EMAIL_RECONCILE_FUNCTION, ENDPOINTS, REGION, REPORT_FUNCTION, REPORT_OUTCOME_FUNCTION, SCHEDULED, buildHandlers };
