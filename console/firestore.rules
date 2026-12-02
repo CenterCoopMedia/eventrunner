@@ -134,6 +134,10 @@ service cloud.firestore {
     match /request_screenshots/{id} {
       allow read, write: if false;
     }
+    // Written by emailReconcile.cjs.
+    match /email_reconcile_alerts/{errorId} {
+      allow read, write: if false;
+    }
 
     // Operator review (ADR 0007). The review functions write the
     // audit log; an operator reads it.

@@ -177,6 +177,7 @@ module.exports = {
   answersToFreeze,
   notifyOperators,
   notifyProblemReport,
+  operatorEmails,
   notifyOwners,
   refuseIncomplete,
   statusLink,
