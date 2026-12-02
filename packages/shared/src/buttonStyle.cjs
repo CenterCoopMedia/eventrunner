@@ -129,7 +129,10 @@ const THEME_KEY_FOR_ROLE = Object.freeze({
  * editor offers that style disabled, with the reason, instead of saving it.
  * A palette that leaves either role unset in a mode cannot be measured here
  * (the page fills it from the build stylesheet), so that style is not
- * offered either: `missing` says so.
+ * offered either: `missing` says so. Measuring the rendered stylesheet
+ * instead was considered and rejected (#1619 review): every theme with a
+ * preset resolves every role, a preset-less legacy document gains a preset
+ * on its next Branding save, and "As now" stays available meanwhile.
  *
  * @param {object} theme config/theme
  * @returns {Record<string, { ratio: number|null, mode: string, ok: boolean, missing?: true }>}
