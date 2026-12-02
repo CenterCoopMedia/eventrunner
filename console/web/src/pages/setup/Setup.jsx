@@ -317,7 +317,9 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           <div ref={saveMessage} tabIndex={-1} role="group" aria-label="Save status">
           {saveStatus === 'error' || saveStatus === 'unsaved' ? (
             <ActionFeedback kind="error">{saveStatusText(saveStatus, saveError)}</ActionFeedback>
-          ) : <p className="save-status" role="status" aria-live="polite">{saveStatusText(saveStatus, saveError, Object.keys(shownErrors).length > 0)}</p>}
+          ) : <p className="save-status" role="status" aria-live="polite">{saveStatus === 'saved' && Object.keys(shownErrors).length > 0
+            // A bare "Saved." beside a shown error reads as if the step were done.
+            ? 'Saved. Some answers still need attention.' : saveStatusText(saveStatus, saveError)}</p>}
           </div>
           {recoveryError ? <ActionFeedback kind="error">{recoveryError}</ActionFeedback> : null}
           <div className="step-actions">
