@@ -126,11 +126,13 @@ const THEME_KEY_FOR_ROLE = Object.freeze({
  * Each ticket button style's label contrast on a theme, measured in both
  * modes. The theme publish gate holds every pair at 4.5:1 for a palette
  * published since the gate, so a failure here names an older palette; the
- * editor offers that style disabled, with the ratio, instead of saving it.
+ * editor offers that style disabled, with the reason, instead of saving it.
+ * A palette that leaves either role unset in a mode cannot be measured here
+ * (the page fills it from the build stylesheet), so that style is not
+ * offered either: `missing` says so.
  *
  * @param {object} theme config/theme
- * @returns {Record<string, { ratio: number, mode: string, ok: boolean } | null>}
- *   null when the palette cannot say
+ * @returns {Record<string, { ratio: number|null, mode: string, ok: boolean, missing?: true }>}
  */
 function ticketButtonContrast(theme) {
   const palettes = resolveThemePalettes(theme);
@@ -140,12 +142,16 @@ function ticketButtonContrast(theme) {
     const ground = THEME_KEY_FOR_ROLE[color];
     const text = THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]];
     let worst = null;
-    for (const [mode, palette] of Object.entries(palettes)) {
-      if (!palette?.[ground] || !palette?.[text]) continue;
+    for (const mode of ['light', 'dark']) {
+      const palette = palettes[mode];
+      if (!palette?.[ground] || !palette?.[text]) {
+        worst = { ratio: null, mode, ok: false, missing: true };
+        break;
+      }
       const ratio = contrastRatio(palette[text], palette[ground]);
-      if (!worst || ratio < worst.ratio) worst = { ratio, mode };
+      if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
     }
-    result[style] = worst ? { ...worst, ok: worst.ratio >= 4.5 } : null;
+    result[style] = worst;
   }
   return result;
 }

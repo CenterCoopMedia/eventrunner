@@ -170,6 +170,11 @@ describe('AdminTicketing', () => {
     expect(lead).toHaveClass('bg-accent', 'font-semibold');
     fireEvent.change(screen.getByLabelText('Color'), { target: { value: 'ink' } });
     for (const button of preview.getAllByText('Register')) expect(button).toHaveClass('bg-text-primary', 'text-surface');
+    // A status refresh (Refresh, or a sync finishing) keeps the unsaved edit.
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(callMock.mock.calls.filter(([name]) => name === 'getTicketingStatus')).toHaveLength(2));
+    expect(await screen.findByRole('heading', { name: 'Import tickets from a CSV' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Color')).toHaveValue('ink');
   });
 
   it('keeps provider workspaces closed after a status failure and recovers through Refresh', async () => {

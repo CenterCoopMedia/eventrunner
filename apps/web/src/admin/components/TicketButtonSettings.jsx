@@ -31,14 +31,17 @@ const FIELDS = ['ticketButtonLabel', 'ticketButtonStyle', 'ticketButtonSize', 't
 
 /**
  * The colors this site's theme can carry. A color whose label would read
- * below 4.5:1 in either mode stays in the list, disabled, with the reason.
+ * below 4.5:1 in either mode, or that the theme does not set, stays in the
+ * list, disabled, with the reason.
  */
 function styleOptions(contrast) {
   return [AS_NOW, ...Object.entries(STYLE_LABELS).map(([value, label]) => {
     const measured = contrast[value];
-    return measured && !measured.ok
-      ? { value, label: `${label} (text hard to read in ${measured.mode} mode)`, disabled: true }
-      : { value, label };
+    if (measured.ok) return { value, label };
+    const reason = measured.missing
+      ? `this theme does not set the color for ${measured.mode} mode`
+      : `text hard to read in ${measured.mode} mode`;
+    return { value, label: `${label} (${reason})`, disabled: true };
   })];
 }
 

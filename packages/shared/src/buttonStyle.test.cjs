@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rgbToHex } = require('./theme.cjs');
+const { PRESETS } = require('./presetCatalog.cjs');
 
 const {
   BUTTON_COLORS,
@@ -95,4 +96,15 @@ test('ticket button contrast names the style an older palette cannot carry', () 
   assert.equal(contrast.primary.mode, 'light');
   assert.ok(contrast.primary.ratio < 4.5);
   for (const style of ['accent-strong', 'ink', 'outline', 'surface-alt']) assert.equal(contrast[style].ok, true, style);
+});
+
+test('ticket button contrast refuses a style a sparse palette cannot measure, and offers every style on each preset', () => {
+  const sparse = ticketButtonContrast({ colors: { primaryDark: rgbToHex([255, 255, 255]) } });
+  assert.equal(sparse.primary.ok, false);
+  assert.equal(sparse.primary.missing, true);
+  for (const preset of Object.keys(PRESETS)) {
+    for (const [style, measured] of Object.entries(ticketButtonContrast({ preset }))) {
+      assert.equal(measured.ok, true, `${preset} ${style}`);
+    }
+  }
 });
