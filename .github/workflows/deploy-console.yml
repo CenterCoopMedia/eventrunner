@@ -136,9 +136,6 @@ jobs:
   report-check:
     name: Check the report emails end to end
     needs: deploy
-    # An installation turns the check on by setting these variables
-    # (docs/operator/problem-reports.md); once set, any failure is red.
-    if: vars.CONSOLE_REPORT_E2E_ORIGIN != '' && vars.CONSOLE_REPORT_SYNTHETIC_UIDS != ''
     environment: console
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -169,4 +166,13 @@ jobs:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           CONSOLE_REPORT_E2E_ORIGIN: ${{ vars.CONSOLE_REPORT_E2E_ORIGIN }}
           CONSOLE_REPORT_SYNTHETIC_UIDS: ${{ vars.CONSOLE_REPORT_SYNTHETIC_UIDS }}
-        run: node scripts/report-check.cjs
+        # An installation turns the check on by setting both variables on the
+        # console environment (docs/operator/problem-reports.md); they are
+        # read here because a job-level condition cannot see environment
+        # variables. Once set, any failure is red.
+        run: |
+          if [ -z "$CONSOLE_REPORT_E2E_ORIGIN" ] && [ -z "$CONSOLE_REPORT_SYNTHETIC_UIDS" ]; then
+            echo "::notice::The report check is not set up for this installation; it did not run."
+            exit 0
+          fi
+          node scripts/report-check.cjs

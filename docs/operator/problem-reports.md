@@ -146,9 +146,10 @@ the same send a closed issue uses, and requires the outcome email's
 MessageID. The operator alert must also be sent. Any failure turns the
 deploy red. `reportCheck` answers only a receipt marked `synthetic`.
 
-The job runs only when the `console` environment sets both
-`CONSOLE_REPORT_E2E_ORIGIN` and `CONSOLE_REPORT_SYNTHETIC_UIDS`. To turn it
-on for an installation:
+The check runs when the `console` environment sets
+`CONSOLE_REPORT_E2E_ORIGIN` and `CONSOLE_REPORT_SYNTHETIC_UIDS`. With
+neither set, the job notes that it did not run; with only one set, it
+fails. To turn it on for an installation:
 
 1. Pick a test client site the Console built or lists in
    `CONSOLE_REPORT_PROJECTS`. Never use a client's live site.
