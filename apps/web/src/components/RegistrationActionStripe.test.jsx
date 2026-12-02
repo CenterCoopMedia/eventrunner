@@ -199,6 +199,31 @@ describe('registration provider destination', () => {
     expect(screen.getByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
   });
 
+  it('keeps an answered Eventbrite lookup\'s external link past the wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValue({ provider: 'eventbrite', catalogRevision: null });
+    render(surface());
+    await act(async () => {});
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS + 1000); });
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
+  });
+
+  it('lets a catalog answer after the wait replace the outage state without redrawing the link', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    render(surface());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    const before = screen.getAllByRole('link', { name: 'Get tickets' });
+    await act(async () => resolve(PUBLISHED));
+    const after = screen.getAllByRole('link', { name: 'Get tickets' });
+    expect(after).toHaveLength(2);
+    after.forEach((link, index) => expect(link).toBe(before[index]));
+  });
+
   it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {
     state.ticketing = { provider };
     render(surface());

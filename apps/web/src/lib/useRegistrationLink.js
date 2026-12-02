@@ -98,9 +98,13 @@ export function useRegistrationLink() {
       // have published since, and only this stalled lookup could say so.
       if (active) setResolved((current) => (current?.key === key && current.published !== false ? current : { key, provider: null, published: null }));
     }, CATALOG_WAIT_MS);
+    // An answer ends the wait, so the timer never overrides it; an answer
+    // after the wait still replaces the outage state.
     readProvider(key).then((catalog) => {
+      clearTimeout(wait);
       if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });
     }).catch(() => {
+      clearTimeout(wait);
       if (active) setResolved({ key, provider: null, published: null });
     });
     return () => { active = false; clearTimeout(wait); };
