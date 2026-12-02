@@ -115,7 +115,7 @@ export function optionalOnDemand(importer, label) {
       return module;
     })
     .catch((error) => {
-      reloadOnce();
+      reloadOnce({ error });
       console.warn(`Optional ${label} could not load.`, error);
       return { default: () => null };
     }).then((module) => (loaded = module));
