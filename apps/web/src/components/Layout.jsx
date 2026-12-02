@@ -76,6 +76,11 @@ import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import BackToTop from './BackToTop.jsx';
 import FooterLinkGroups, { FOOTER_SECTION_ID, footerLinkGroups } from './FooterLinkGroups.jsx';
+// The footer's page links and text load with the shell: their data is there on
+// the first render, and a footer that grew when a late chunk arrived moved on
+// every short or still-loading page.
+import FooterPageLinks from './FooterPageLinks.jsx';
+import FooterContent from './FooterContent.jsx';
 import Header from './Header.jsx';
 import { quietActionClass } from './controlClasses.js';
 import { buildNameplate } from './editorial/Nameplate.jsx';
@@ -120,8 +125,6 @@ export function optionalOnDemand(importer, label) {
 // Only multi-role accounts need this menu; keep it out of public first paint.
 const AccountMenu = optionalOnDemand(() => import('./AccountMenu.jsx'), 'account menu');
 const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'language controls');
-const FooterPageLinks = optionalOnDemand(() => import('./FooterPageLinks.jsx'), 'footer page links');
-const FooterContent = optionalOnDemand(() => import('./FooterContent.jsx'), 'footer content');
 const FeedbackModal = onDemand(() => import('./FeedbackModal.jsx'));
 const ChangeRequestModal = onDemand(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
@@ -700,15 +703,9 @@ export default function Layout() {
             <p className="font-heading text-body font-semibold text-text-primary">
               {eventConfig?.name}
             </p>
-            {footerContent.length > 0 ? (
-              <Suspense fallback={null}>
-                <FooterContent blocks={footerContent} />
-              </Suspense>
-            ) : null}
+            <FooterContent blocks={footerContent} />
             <div className="grid gap-sm lg:grid-cols-2 lg:gap-lg">
-            <Suspense fallback={null}>
-              <FooterPageLinks pages={pages} defaultItems={navItems} linkClass={FOOTER_LINK_CLASS} />
-            </Suspense>
+            <FooterPageLinks pages={pages} defaultItems={navItems} linkClass={FOOTER_LINK_CLASS} />
             <FooterLinkGroups
               label={footerSection?.label || 'Footer links'}
               groups={footerGroups}
