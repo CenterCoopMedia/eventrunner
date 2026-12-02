@@ -13,7 +13,8 @@
  * /sponsors/x is sponsors_x. Without --baseline, the output directory is a baseline for a
  * later run. With --baseline, the script lists each page whose text or pixels
  * differ, flags a page that renders differently in two captures as
- * uncertain, writes <name>-<width>-compare.png (baseline | current | changed
+ * uncertain (keeping the second as <name>-<width>-second.png), writes
+ * <name>-<width>-compare.png (baseline | current | changed
  * pixels in red) and <name>.txt.diff, writes report.md, and exits 1 when
  * anything differs.
  *
@@ -117,19 +118,27 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
+    if (flag === '--baseline-clock') {
+      args['baseline-clock'] = true;
+      continue;
+    }
     if (!['--url', '--out', '--baseline'].includes(flag) || argv[i + 1] === undefined) {
-      throw new Error(`usage: compare-public-site.mjs --url <site> --out <dir> [--baseline <dir>] (bad argument ${flag})`);
+      throw new Error(`usage: compare-public-site.mjs --url <site> --out <dir> [--baseline <dir> [--baseline-clock]] (bad argument ${flag})`);
     }
     args[flag.slice(2)] = argv[i + 1];
     i += 1;
   }
   if (!args.url || !args.out) throw new Error('--url and --out are required');
+  if (args['baseline-clock'] && !args.baseline) throw new Error('--baseline-clock needs --baseline');
   return args;
 }
 
-async function capturePage(browser, url, width) {
+async function capturePage(browser, url, width, clock) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   try {
+    // One clock for the whole run, so a ticking countdown shows the same value
+    // in every capture.
+    await page.clock.setFixedTime(clock);
     // A live site keeps a data connection open, so network idle never comes,
     // and it paints its saved snapshot before live content and theme arrive.
     // Wait until the text and the first screen hold still for two seconds.
@@ -230,6 +239,13 @@ async function main() {
   const pages = sitemapPages(await response.text(), site.href);
   if (pages.length === 0) throw new Error('sitemap.xml lists no pages');
   fs.mkdirSync(args.out, { recursive: true });
+  // --baseline-clock reuses the baseline run's clock, so a countdown matches
+  // across the before and after captures.
+  const clock = args['baseline-clock']
+    ? new Date(JSON.parse(fs.readFileSync(path.join(args.baseline, 'capture.json'), 'utf8')).clock)
+    : new Date();
+  if (Number.isNaN(clock.getTime())) throw new Error('the baseline capture.json has no valid clock');
+  fs.writeFileSync(path.join(args.out, 'capture.json'), `${JSON.stringify({ url: site.href, clock: clock.toISOString() })}\n`);
 
   const { chromium } = await import('@playwright/test');
   // A root shell cannot run Chrome with its sandbox; connect to one started
@@ -243,13 +259,15 @@ async function main() {
   try {
     for (const { name, url } of pages) {
       for (const width of WIDTHS) {
-        const { png, text } = await capturePage(browser, url, width);
+        const { png, text } = await capturePage(browser, url, width, clock);
         // Live data can still arrive after the settle wait (ruling, Dec. 2,
         // 2026). A page that renders differently twice in a row is flagged.
-        const again = await capturePage(browser, url, width);
+        const again = await capturePage(browser, url, width, clock);
         if (!png.equals(again.png) || text !== again.text) {
           differences += 1;
-          lines.push(`- ${url} @${width}: uncertain, look by hand (two captures differ)`);
+          fs.writeFileSync(path.join(args.out, `${name}-${width}-second.png`), again.png);
+          if (text !== again.text) fs.writeFileSync(path.join(args.out, `${name}-second.txt`), again.text);
+          lines.push(`- ${url} @${width}: uncertain, look by hand (two captures differ; ${name}-${width}-second.png)`);
         }
         fs.writeFileSync(path.join(args.out, `${name}-${width}.png`), png);
         if (text !== null) fs.writeFileSync(path.join(args.out, `${name}.txt`), text);
@@ -294,12 +312,12 @@ async function main() {
         lines.push(`- ${match[1]}: in the baseline, missing from sitemap.xml`);
       }
     }
-    const report = [`# Public page comparison: ${site.href}`, '', `Baseline: ${path.resolve(args.baseline)}`, `Pages: ${pages.length}`, '',
+    const report = [`# Public page comparison: ${site.href}`, '', `Baseline: ${path.resolve(args.baseline)}`, `Page clock: ${clock.toISOString()}`, `Pages: ${pages.length}`, '',
       ...(lines.length ? lines : ['No differences.']), ''].join('\n');
     fs.writeFileSync(path.join(args.out, 'report.md'), report);
     process.stdout.write(report);
   } else {
-    process.stdout.write([`Captured ${pages.length} pages into ${path.resolve(args.out)}`, ...lines, ''].join('\n'));
+    process.stdout.write([`Captured ${pages.length} pages into ${path.resolve(args.out)} (page clock ${clock.toISOString()})`, ...lines, ''].join('\n'));
   }
   if (differences > 0) process.exitCode = 1;
 }

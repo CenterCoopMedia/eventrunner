@@ -416,7 +416,7 @@ red). Use it around a client deploy ([runbook §6](../docs/DEPLOY_RUNBOOK.md#6-v
 
 ```sh
 node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out before/
-node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out after/ --baseline before/
+node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out after/ --baseline before/ --baseline-clock
 ```
 
 It uses system Chrome (`CHROME=<path>`, otherwise Playwright's `chrome` channel) with the sandbox

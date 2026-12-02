@@ -701,14 +701,17 @@ job passes, capture them again and compare:
 ```sh
 node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out before/
 # dispatch and finish the deploy
-node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out after/ --baseline before/
+node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out after/ --baseline before/ --baseline-clock
 ```
 
 The script reads the site's `sitemap.xml` and captures each page at 1440 and 390 px. It exits 1
 and writes `after/report.md` when a page's text or pixels differ. Each listed page has a
 `<page>-<width>-compare.png` (before, after, changed pixels in red) and, for text, a
-`<page>.txt.diff`. The script captures each page twice; a page listed as "uncertain, look by hand"
-rendered differently each time, often because live content arrived late. Look at it, and run the
+`<page>.txt.diff`. Every capture in a run uses one fixed page clock, recorded in `capture.json` and `report.md`;
+`--baseline-clock` reuses the before run's clock, so a countdown shows the same value in both. The
+script captures each page twice; a page listed as "uncertain, look by hand" rendered differently
+each time (the second capture is kept as `<page>-<width>-second.png`), often because live content
+arrived late. Look at it, and run the
 capture again before you use it as a baseline. The script captures only the pages in
 `sitemap.xml`: a page published since the last deploy has no before capture and is listed as new. Show every listed change to the operator before you report the deploy done. The
 comparison runs after the deploy, so an unexpected change is already live: roll back (§8) unless the
