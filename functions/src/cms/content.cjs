@@ -370,9 +370,13 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
   const held = heldBlockTypes([...revisions.values()]);
   const pageWithId = { ...page, id: pageId };
   if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, held, type))) {
+    const secondLeadImage = blockTypes.includes('image') && held.includes('image')
+      && sectionId === 'hero' && builtInSectionBlockTypes(pageWithId, section) !== null;
     return {
       ok: false,
-      message: `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,
+      message: secondLeadImage
+        ? 'maxBlocks: the home hero shows one picture. Edit or replace its image block.'
+        : `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,
     };
   }
 

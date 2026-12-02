@@ -360,7 +360,7 @@ test('cmsCreateContent places the home hero lead image beside a full hero, and r
   const second = fakeRes();
   await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image2' }, rawBody: true }), second);
   assert.equal(second.statusCode, 400);
-  assert.match(second.body.error.message, /^maxBlocks:/);
+  assert.match(second.body.error.message, /^maxBlocks: the home hero shows one picture/);
 });
 
 test('cmsCreateContent keeps the hero picture place for a published image whose draft changes type', async () => {

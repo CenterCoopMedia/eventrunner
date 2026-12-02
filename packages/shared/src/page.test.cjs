@@ -149,6 +149,8 @@ test('sectionHasRoom gives the home hero lead image its own place, and only one'
   assert.equal(sectionHasRoom(home, hero, ['text', 'cta'], 'text'), false);
   assert.equal(sectionHasRoom(home, hero, ['text', 'image'], 'cta'), true);
   assert.equal(sectionHasRoom(home, hero, ['text', 'cta', 'image'], 'image'), false);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'image'], 'image'), false);
+  assert.equal(sectionHasRoom(home, { ...hero, maxBlocks: undefined }, ['image'], 'image'), false);
   assert.equal(sectionHasRoom(home, hero, ['text', 'cta']), false);
 });
 

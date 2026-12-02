@@ -77,9 +77,11 @@ function heldBlockTypes(blocks) {
 /**
  * Whether a block of `newType` (omit it when the type is not chosen yet) can
  * join a section that holds `blockTypes`. The server and every admin control
- * that offers an addition ask this one rule.
+ * that offers an addition ask this one rule. The home hero shows one picture
+ * (Home.jsx draws the first image only), so it refuses a second image.
  */
 function sectionHasRoom(page, section, blockTypes, newType) {
+  if (newType === 'image' && blockTypes.includes('image') && hasLeadImageSlot(page, section)) return false;
   if (!Number.isFinite(section?.maxBlocks)) return true;
   if (newType !== undefined
     && countedSectionBlocks(page, section, [...blockTypes, newType]) === countedSectionBlocks(page, section, blockTypes)) {
