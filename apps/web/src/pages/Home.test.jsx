@@ -595,6 +595,19 @@ describe('Home summary row', () => {
     ]);
   });
 
+  it('leaves the Dates cell out when the page turns the dates off (issue 1574)', () => {
+    infoBlocks = [stat, { section: 'info', field: 'when', blockType: 'fact', label: 'When', value: 'October 14, 2026', seeded: true }];
+    pageDoc = { ...pageDoc, hideDates: true };
+    const { container } = render(<Home />);
+    const cells = [...row(container).children];
+    expect(cells.map((cell) => cell.querySelector('h2').textContent.trim())).toEqual([
+      'Key facts',
+      'Countdown',
+    ]);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Dates' })).toBeNull();
+    expect(row(container).textContent).not.toContain('October 14');
+  });
+
   it('draws no row at all when nothing in it has anything to say', () => {
     eventConfig = { name: 'Demo Event', days: [] };
     const { container } = render(<Home />);
