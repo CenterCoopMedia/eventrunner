@@ -7,6 +7,23 @@ export function fieldId(path) {
   return `f-${path.replace(/[^a-zA-Z0-9]+/g, '-')}`;
 }
 
+/**
+ * The control an error summary link moves to: the field for that path (an
+ * enabled one of its radio group when the first is disabled), else its group
+ * error line, else its own error line when no control shows (for example an
+ * empty Eventbrite event list), else the step's first problem, else the step
+ * heading, so the press always moves the focus.
+ */
+export function problemTarget(path) {
+  const id = fieldId(path);
+  let node = document.getElementById(id);
+  if (node?.disabled) node = node.name && document.querySelector(`.step-body [name="${node.name}"]:not(:disabled)`);
+  node ||= document.querySelector(`.step-body [data-group-error="${path}"]`) || document.getElementById(`${id}-error`);
+  if (node?.id === `${id}-error`) node.tabIndex = -1;
+  return node || document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
+    || document.getElementById('step-title');
+}
+
 function describedBy(id, hint, error) {
   const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean);
   return ids.length > 0 ? ids.join(' ') : undefined;

@@ -63,7 +63,11 @@ function withStepErrors(app, step, stepErrors) {
   };
 }
 
-/** Focus only after a suspended step has mounted its fields. */
+/**
+ * Focus only after a suspended step has mounted its fields. Arrival focus
+ * (the Layout heading, late-loading controls, a fieldset group) is #1563, not
+ * the same-step summary links; reviewers: do not raise it on #1558 work.
+ */
 function StepErrorFocus({ showAll, visit }) {
   const focusedVisit = useRef(null);
   useEffect(() => {
@@ -261,7 +265,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
             onClick={(event) => { event.preventDefault(); go(statusPath(orgId, appId), 'leave'); }} />
         </div>
         {error ? <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" onClick={() => reload().catch(() => {})} /></ActionFeedback> : null}
-        {View && showAll ? <Problems fields={shownErrors} orgId={orgId} appId={appId} fromReview={fromReview} /> : null}
+        {View && showAll ? <Problems fields={shownErrors} orgId={orgId} appId={appId} fromReview={fromReview} here={step.id} /> : null}
         <fieldset disabled={navigating || signingOut || recovering} className="console-feedback-fields">
         {View ? (
           <form id={formId} noValidate onSubmit={(event) => { event.preventDefault(); if (continueStep) continueSetup(); }}>
@@ -313,7 +317,9 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           <div ref={saveMessage} tabIndex={-1} role="group" aria-label="Save status">
           {saveStatus === 'error' || saveStatus === 'unsaved' ? (
             <ActionFeedback kind="error">{saveStatusText(saveStatus, saveError)}</ActionFeedback>
-          ) : <p className="save-status" role="status" aria-live="polite">{saveStatusText(saveStatus, saveError)}</p>}
+          ) : <p className="save-status" role="status" aria-live="polite">{saveStatus === 'saved' && Object.keys(shownErrors).length > 0
+            // A bare "Saved." beside a shown error reads as if the step were done.
+            ? 'Saved. Some answers still need attention.' : saveStatusText(saveStatus, saveError)}</p>}
           </div>
           {recoveryError ? <ActionFeedback kind="error">{recoveryError}</ActionFeedback> : null}
           <div className="step-actions">

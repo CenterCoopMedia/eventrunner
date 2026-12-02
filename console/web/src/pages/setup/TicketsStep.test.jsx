@@ -129,6 +129,34 @@ describe('Tickets step', () => {
     expect(screen.queryByRole('button', { name: /Connect with/ })).not.toBeInTheDocument();
   });
 
+  it('a ticket-choice problem link moves the focus to a choice that can be picked', async () => {
+    serve({
+      answers: emptyAnswers(),
+      errors: { 'tickets.choice': 'Choose how you sell tickets.' },
+      connections: connections({ stripe: { ...notConnected, available: false }, eventbrite: { ...notConnected, available: false, event: null } }),
+    });
+    renderSetup('tickets', { query: '?check=1' });
+    const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
+    const link = within(problems).getByRole('link', { name: 'Choose how you sell tickets.' });
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement).toHaveAttribute('type', 'radio');
+    expect(document.activeElement).toBeEnabled();
+  });
+
+  it('an event problem with no event list to pick from moves the focus to its message', async () => {
+    serve({ answers: answersWith('eventbrite'), errors: { 'tickets.event': 'Choose your Eventbrite event.' }, connections: connections({ eventbrite: eventbriteAccount() }) },
+      { listEventbriteEvents: { events: [] } });
+    renderSetup('tickets', { query: '?check=1' });
+    await screen.findByText(/Create an upcoming event on Eventbrite/);
+    const problems = screen.getByRole('region', { name: 'Answers that need attention' });
+    const link = within(problems).getByRole('link', { name: 'Choose your Eventbrite event.' });
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement).toHaveClass('field-error');
+    expect(document.activeElement).toHaveTextContent('Choose your Eventbrite event.');
+  });
+
   it('with ?check=1 shows the field error next to the button and focuses the button', async () => {
     serve({
       answers: answersWith('stripe'),
@@ -137,7 +165,7 @@ describe('Tickets step', () => {
     });
     renderSetup('tickets', { query: '?check=1' });
     const button = await screen.findByRole('button', { name: 'Connect with Stripe' });
-    expect(screen.getByText('Connect your Stripe account.')).toHaveClass('field-error');
+    expect(screen.getByText('Connect your Stripe account.', { selector: '.field-error' })).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription('Connect your Stripe account.');
     await waitFor(() => expect(button).toHaveFocus());
   });
