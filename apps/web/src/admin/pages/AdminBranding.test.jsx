@@ -810,6 +810,18 @@ it('previews readable background and accent controls and publishes the existing 
 });
 
 describe('publishing the theme', () => {
+  it('keeps the token overrides when the brand colour is put back before publishing', async () => {
+    const tokens = { light: { surface: hex('f7f4ee'), primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: '#7a' } });
+    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: PRESET_THEME.brandColor } });
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
   it('drops the token overrides that would hide a newly chosen brand colour', async () => {
     await renderBranding({
       ...PRESET_THEME,

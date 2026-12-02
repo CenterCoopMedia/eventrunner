@@ -289,7 +289,14 @@ function filled(map) {
  * publish path materializes from the resolved palette, and for a pre-preset
  * document it is still the palette.
  */
-export function toThemeDoc(form) {
+// A brand colour derives primary, primaryDark and primaryLight in both
+// modes, and a stored token override of the same key wins over it
+// (shared/theme resolveThemePalettes). Publishing a brand colour that differs
+// from the saved one drops those overrides, or the colour would show nowhere.
+// `tokens` is always written, even empty: the live document overlays the
+// deployment snapshot field by field, so an omitted map would let the
+// snapshot's overrides return.
+export function toThemeDoc(form, savedBrandColor = form.brandColor) {
   const doc = {
     colors: filled(form.colors),
     fonts: filled(form.fonts),
@@ -300,12 +307,14 @@ export function toThemeDoc(form) {
     doc.preset = form.preset;
     doc.optionPicks = { ...form.optionPicks };
   }
+  const newBrand = Boolean(form.brandColor.trim()) && form.brandColor.trim() !== String(savedBrandColor ?? '').trim();
   const tokens = {};
   for (const mode of ['light', 'dark']) {
     const overrides = filled(form.tokens[mode]);
+    if (newBrand) for (const key of BRAND_STEP_KEYS) delete overrides[key];
     if (Object.keys(overrides).length > 0) tokens[mode] = overrides;
   }
-  if (Object.keys(tokens).length > 0) doc.tokens = tokens;
+  doc.tokens = tokens;
   for (const field of ['texture', 'radius', 'density', 'motifSet', 'header']) {
     if (form[field]) doc[field] = form[field];
   }
@@ -452,20 +461,6 @@ function brandingTaskForField(field) {
   return 'advanced';
 }
 
-// A brand colour derives primary, primaryDark and primaryLight in both
-// modes, and a stored token override of the same key wins over it
-// (shared/theme resolveThemePalettes). Choosing a brand colour clears those
-// overrides, or the published colour would show nowhere.
-function withBrandColor(form, brandColor) {
-  if (!brandColor.trim()) return { ...form, brandColor };
-  const tokens = {};
-  for (const mode of ['light', 'dark']) {
-    tokens[mode] = { ...form.tokens[mode] };
-    for (const key of BRAND_STEP_KEYS) if (key in tokens[mode]) tokens[mode][key] = '';
-  }
-  return { ...form, brandColor, tokens };
-}
-
 export default function AdminBranding() {
   const { theme, sources, eventConfig } = useEventConfig();
   const call = useAdminApi();
@@ -504,7 +499,7 @@ export default function AdminBranding() {
     reseedFromTheme(theme);
   }, [sources.theme, theme, reseedFromTheme]);
 
-  const candidate = useMemo(() => toThemeDoc(form), [form]);
+  const candidate = useMemo(() => toThemeDoc(form, theme?.brandColor), [form, theme]);
   // Whether the saved theme has a header choice (#1167).
   const savedHeaderLogo = THEME_HEADER_LOGOS.includes(theme?.headerLogo);
   const saved = useMemo(() => JSON.stringify(toThemeDoc(toForm(theme))), [theme]);
@@ -866,7 +861,9 @@ export default function AdminBranding() {
                       type="color"
                       aria-label="Main brand colour picker"
                       value={toPickerHex(form.brandColor)}
-                      onChange={(event) => setForm((c) => withBrandColor(c, event.target.value))}
+                      onChange={(event) =>
+                        setForm((c) => ({ ...c, brandColor: event.target.value }))
+                      }
                       className="min-h-admin-control w-12 rounded-admin-small border-admin-hairline border-admin-rule-control bg-admin-ground-input p-3xs"
                     />
                   ) : null}
@@ -874,7 +871,7 @@ export default function AdminBranding() {
                     <TextField
                       label="Main brand colour"
                       value={form.brandColor}
-                      onChange={(value) => setForm((c) => withBrandColor(c, value))}
+                      onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />
