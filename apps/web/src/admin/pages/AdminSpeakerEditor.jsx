@@ -165,7 +165,7 @@ function WhereThisShows({ speaker, sessions }) {
         <li>The speakers page</li>
         {speaker?.slug ? <li>Their own page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li> : <li>Their own speaker page</li>}
         {(sessions ?? []).map((session) => (
-          <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{session.live ? '' : ' (not published yet)'}</li>
+          <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{session.live ? (session.hidden ? ' (hidden from the site)' : '') : ' (not published yet)'}</li>
         ))}
       </ul>
       {sessions ? null : <p className="text-admin-sm text-admin-ink-secondary">Sessions are still loading, so they are not listed here yet.</p>}

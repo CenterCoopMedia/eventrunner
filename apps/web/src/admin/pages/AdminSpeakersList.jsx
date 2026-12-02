@@ -83,7 +83,8 @@ export default function AdminSpeakersList({ creating = false }) {
   // Each speaker's sessions, for the Sessions column and the editor's
   // "Where this shows". A speaker counts as published in a session only when
   // the published revision names them; one named only in an unpublished
-  // draft is listed as not published yet. Null until both revisions load.
+  // draft is listed as not published yet, and a published session hidden
+  // from the site is listed as hidden. Null until both revisions load.
   const sessionsBySpeaker = useMemo(() => {
     if (!sessionsReady) return null;
     const map = new Map();
@@ -93,7 +94,7 @@ export default function AdminSpeakersList({ creating = false }) {
       for (const id of named) {
         const live = published.has(id);
         if (!map.has(id)) map.set(id, []);
-        map.get(id).push({ id: row.id, title: (live ? row.live.title : row.current?.title) || 'Untitled session', live });
+        map.get(id).push({ id: row.id, title: (live ? row.live.title : row.current?.title) || 'Untitled session', live, hidden: live && row.live.visible === false });
       }
     }
     return map;

@@ -196,6 +196,17 @@ describe('speakers list', () => {
     expect(within(where).getByRole('link', { name: 'Opening session, renamed' }).closest('li')).toHaveTextContent('(not published yet)');
   });
 
+  it('lists a published session hidden from the site as hidden', async () => {
+    speakerDocs = [RAE];
+    sessionDocs = {
+      cmsSchedule: [{ id: 's1', title: 'Opening session', dayId: 'day-1', speakerIds: ['rae-okonkwo'], visible: false }],
+      cmsSchedule_drafts: [],
+    };
+    await renderAt('/admin/speakers/rae-okonkwo');
+    const where = screen.getByRole('region', { name: 'Where this speaker shows' });
+    expect(within(where).getByRole('link', { name: 'Opening session' }).closest('li')).toHaveTextContent('(hidden from the site)');
+  });
+
   it('says the sessions are not loaded rather than that a speaker has none', async () => {
     speakerDocs = [RAE];
     sessionDocs = null;
@@ -485,6 +496,7 @@ describe('speaker editor', () => {
     await renderAt('/admin/speakers/rae-okonkwo');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('keeps the public address when the name changes', async () => {
