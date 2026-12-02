@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { endsAfterDay, roomClashes } from './sessionWarnings.js';
+import { endsAfterDay, roomClashes, roomWarning } from './sessionWarnings.js';
 
 const form = { id: 'new', dayId: 'day-1', startTime: '14:15', endTime: '15:15', placeId: 'room-4', parentId: '' };
-const row = (id, current) => ({ id, current: { dayId: 'day-1', placeId: 'room-4', startTime: '14:15', endTime: '15:15', title: id, ...current } });
+const rev = (id, patch) => ({ dayId: 'day-1', placeId: 'room-4', startTime: '14:15', endTime: '15:15', title: id, ...patch });
+const row = (id, patch) => ({ id, live: null, draft: rev(id, patch) });
 
 describe('roomClashes', () => {
   it('names another session in the same room at an overlapping time', () => {
     expect(roomClashes(form, [row('ai'), row('lunch', { startTime: '12:00', endTime: '13:00' })]))
-      .toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15' }]);
+      .toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null }]);
   });
 
   it('ignores the session itself, back-to-back times, other rooms, other days and its parent block', () => {
@@ -20,9 +21,31 @@ describe('roomClashes', () => {
     expect(roomClashes({ ...form, parentId: 'block' }, [row('block', { startTime: '14:00', endTime: '16:00' })])).toEqual([]);
   });
 
+  it('checks the published version of a session whose draft moves it elsewhere, and says which version clashes', () => {
+    const moved = { id: 'ai', live: rev('ai'), draft: rev('ai', { placeId: 'room-6' }) };
+    expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
+    const movingIn = { id: 'ai', live: rev('ai', { placeId: 'room-6' }), draft: rev('ai') };
+    expect(roomClashes(form, [movingIn])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'draft' }]);
+    expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])[0].version).toBeNull();
+  });
+
   it('says nothing until the room, day and a valid time span are set', () => {
     expect(roomClashes({ ...form, placeId: '' }, [row('ai')])).toEqual([]);
     expect(roomClashes({ ...form, endTime: '14:00' }, [row('ai')])).toEqual([]);
+  });
+});
+
+describe('roomWarning', () => {
+  it('says the check is waiting or failed while the other sessions are not loaded', () => {
+    expect(roomWarning(form, [], { ready: false, error: null })).toMatch(/^Checking this room/);
+    expect(roomWarning(form, [], { ready: false, error: new Error('x') })).toMatch(/could not be loaded, so a room clash cannot be checked/);
+    expect(roomWarning({ ...form, placeId: '' }, [], { ready: false, error: null })).toBe('');
+  });
+  it('names each clash and its version once loaded, and is empty without one', () => {
+    const moved = { id: 'ai', live: rev('ai', { title: 'AI' }), draft: rev('ai', { placeId: 'room-6' }) };
+    expect(roomWarning(form, [moved], { ready: true, error: null }))
+      .toBe('“AI” (published version) is in this room from 14:15 to 15:15. You can still save, but the sessions will list the same room at the same time.');
+    expect(roomWarning(form, [], { ready: true, error: null })).toBe('');
   });
 });
 

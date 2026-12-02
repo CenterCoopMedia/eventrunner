@@ -23,7 +23,7 @@ import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
-import { endsAfterDay, roomClashes } from '../sessionWarnings.js';
+import { endsAfterDay, roomWarning } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import {
@@ -224,7 +224,7 @@ export default function AdminSessionEditor({ mode }) {
       label: track.name || `Track ${track.letter}`,
     })),
   ];
-  const clashes = roomClashes(form, rows);
+  const placeWarning = roomWarning(form, rows, { ready, error: listenerError });
   const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
     { value: '', label: 'No recorded place' },
@@ -551,10 +551,8 @@ export default function AdminSessionEditor({ mode }) {
                 value={form.endTime}
                 onChange={(value) => set({ endTime: value })}
                 error={errorFor('endTime')}
+                warning={dayEnd ? `This session ends at ${form.endTime}, after the event day ends at ${dayEnd}. You can still save it.` : ''}
               />
-              {dayEnd ? (
-                <Notice tone="caution" message={`This session ends at ${form.endTime}, after the event day ends at ${dayEnd}. You can still save it.`} />
-              ) : null}
                 <SelectField help="Choose the parallel schedule line for this session."
                 label="Track"
                 hint="Leave empty to use the parent session’s track."
@@ -574,10 +572,8 @@ export default function AdminSessionEditor({ mode }) {
                 onChange={(value) => set({ placeId: value })}
                 options={placeOptions}
                 error={errorFor('placeId')}
+                warning={placeWarning}
               />
-              {clashes.map((other) => (
-                <Notice key={other.id} tone="caution" message={`“${other.title}” is in this room from ${other.startTime} to ${other.endTime} on the same day. You can still save, but both sessions will list the same room.`} />
-              ))}
               <div>
                 <TextField help="For example: Main hall, second floor."
                   label="Location label"

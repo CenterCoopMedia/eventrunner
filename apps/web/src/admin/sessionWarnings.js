@@ -13,19 +13,49 @@ function nested(a, b) {
 
 /**
  * Other sessions in the same room at an overlapping time on the same day.
+ * Publishing this session publishes no other session, so each other
+ * session's published and draft versions are both checked; `version` says
+ * which one clashes when only one does.
  *
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, parentId: string }} form
- * @param {Array<{ id: string, current?: object }>} rows every session row
- * @returns {Array<{ id: string, title: string, startTime: string, endTime: string }>}
+ * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
   if (!form.placeId || !form.dayId || !form.startTime || !form.endTime || form.startTime >= form.endTime) return [];
-  return rows
-    .filter((row) => row.id !== form.id && row.current)
-    .map((row) => ({ id: row.id, ...row.current }))
-    .filter((other) => other.placeId === form.placeId && other.dayId === form.dayId
-      && other.startTime && other.endTime && overlaps(form, other) && !nested(form, other))
-    .map((other) => ({ id: other.id, title: other.title || 'Untitled session', startTime: other.startTime, endTime: other.endTime }));
+  const clashesWith = (revision, id) => Boolean(revision) && revision.placeId === form.placeId && revision.dayId === form.dayId
+    && revision.startTime && revision.endTime && overlaps(form, revision) && !nested(form, { id, ...revision });
+  const found = [];
+  for (const row of rows) {
+    if (row.id === form.id) continue;
+    const live = clashesWith(row.live, row.id);
+    const draft = clashesWith(row.draft, row.id);
+    if (!live && !draft) continue;
+    const revision = draft ? row.draft : row.live;
+    const version = live && draft ? null : live ? (row.draft ? 'published' : null) : (row.live ? 'draft' : null);
+    found.push({ id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version });
+  }
+  return found;
+}
+
+/**
+ * The warning under Room: the clashes, or why they cannot be checked yet.
+ * An empty string keeps the field's live region mounted with nothing to say.
+ */
+export function roomWarning(form, rows, { ready, error }) {
+  if (!form.placeId) return '';
+  if (!ready) {
+    return error
+      ? 'Other sessions could not be loaded, so a room clash cannot be checked. Reconnecting.'
+      : 'Checking this room against other sessions…';
+  }
+  const clashes = roomClashes(form, rows);
+  if (clashes.length === 0) return '';
+  const named = clashes.map((other) => {
+    const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
+    return `“${other.title}”${which} is in this room from ${other.startTime} to ${other.endTime}.`;
+  });
+  return `${named.join(' ')} You can still save, but the sessions will list the same room at the same time.`;
 }
 
 /**

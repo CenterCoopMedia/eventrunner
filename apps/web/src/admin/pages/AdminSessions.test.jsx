@@ -202,8 +202,9 @@ describe('admin Sessions workspace', () => {
       { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall', status: 'dirty' },
       { id: 'panel', ...panel, visible: true, status: 'dirty' },
     ]);
-    expect(await screen.findByText(/“Keynote” is in this room from 16:00 to 16:30 on the same day\./)).toBeInTheDocument();
-    expect(screen.getByText(/This session ends at 17:15, after the event day ends at 16:30\./)).toBeInTheDocument();
+    await screen.findByText(/“Keynote” is in this room from 16:00 to 16:30\./);
+    expect(screen.getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room from 16:00 to 16:30\./);
+    expect(screen.getByLabelText('End time')).toHaveAccessibleDescription(/This session ends at 17:15, after the event day ends at 16:30\./);
     fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
