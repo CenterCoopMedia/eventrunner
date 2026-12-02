@@ -40,6 +40,8 @@ Do not switch between near-synonyms to make the text sound varied.
 
 ## The admin's words
 
+These words are the standard for the admin redesign approved on December 2, 2026. A screen adopts them when it moves to the redesign (interface-guidelines.md, The admin surface); until then its current labels stand, including **Find work** and the reason a full section gives for refusing another item.
+
 Admin labels use the organizer's words, not the system's. A rail item takes the name the public site's menu gives the same thing. Write the label so it needs no hint; add a hint under the field only when it cannot.
 
 | Write | Not |
@@ -51,7 +53,7 @@ Admin labels use the organizer's words, not the system's. A rail item takes the 
 | Main session (for a session another session sits under) | Parent session |
 | The page's own name (Schedule, Speakers) | Built-in page, system page |
 | Sections can be moved | Is reorderable |
-| (no label: authoring limits do not reach the client) | Max blocks, Section 1 max blocks |
+| (no label: the redesign removes authoring limits from the client's view) | Max blocks, Section 1 max blocks |
 | Find anything | Docket, Find work |
 | Hidden from site | Not visible, visible: false |
 
