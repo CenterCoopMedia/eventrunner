@@ -94,7 +94,9 @@ export function useRegistrationLink() {
     // native action; its page carries the catalog error and the retry. Only
     // this display waits; the shared lookup is unchanged for other readers.
     const wait = setTimeout(() => {
-      if (active) setResolved((current) => (current?.key === key ? current : { key, provider: null, published: null }));
+      // An earlier answer stands, except "no published catalog": staff may
+      // have published since, and only this stalled lookup could say so.
+      if (active) setResolved((current) => (current?.key === key && current.published !== false ? current : { key, provider: null, published: null }));
     }, CATALOG_WAIT_MS);
     readProvider(key).then((catalog) => {
       if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });

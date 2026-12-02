@@ -186,6 +186,19 @@ describe('registration provider destination', () => {
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
   });
 
+  it('shows the ticket link when a later lookup stalls after a no-catalog answer', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValueOnce(UNPUBLISHED).mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => {});
+    expect(screen.queryAllByRole('link', { name: 'Get tickets' })).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Open FAQ' }));
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
+  });
+
   it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {
     state.ticketing = { provider };
     render(surface());
