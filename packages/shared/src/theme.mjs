@@ -66,6 +66,7 @@ export {
   BRAND_MIN_CONTRAST_UI,
   stepToContrast,
   deriveBrandSteps,
+  BRAND_STEP_KEYS,
   withBrandSteps,
   DARK_GROUND_RGB,
   DARK_MIN_CONTRAST,

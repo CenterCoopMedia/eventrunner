@@ -810,6 +810,24 @@ it('previews readable background and accent controls and publishes the existing 
 });
 
 describe('publishing the theme', () => {
+  it('drops the token overrides that would hide a newly chosen brand colour', async () => {
+    await renderBranding({
+      ...PRESET_THEME,
+      tokens: {
+        light: { surface: hex('f7f4ee'), primary: hex('093a46'), primaryDark: hex('001c28') },
+        dark: { primaryLight: hex('093a46') },
+      },
+    });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: hex('7a1f5c') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme.brandColor).toBe(hex('7a1f5c'));
+    expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
+  });
+
   it('posts the WHOLE document: preset, picks, brand colour, tokens, motif set, mode', async () => {
     // config/theme is a whole-doc replace, so a field this form forgets to
     // send is a field the save deletes. That is how the preset pipeline

@@ -572,6 +572,9 @@ function deriveBrandSteps(brand, ground) {
  * @param {readonly number[]|null} brand
  * @returns {Record<string, number[]>}
  */
+/** The palette keys `deriveBrandSteps` writes, in both modes. */
+const BRAND_STEP_KEYS = Object.freeze(['primary', 'primaryDark', 'primaryLight']);
+
 function withBrandSteps(palette, brand) {
   if (!isRgb(brand) || !isRgb(palette?.surface)) return palette;
   return { ...palette, ...deriveBrandSteps(brand, palette.surface) };
@@ -1235,6 +1238,7 @@ module.exports = {
   BRAND_MIN_CONTRAST_UI,
   stepToContrast,
   deriveBrandSteps,
+  BRAND_STEP_KEYS,
   withBrandSteps,
   DARK_GROUND_RGB,
   DARK_MIN_CONTRAST,

@@ -48,6 +48,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
+  BRAND_STEP_KEYS,
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_LOGO_ALT_MAX,
@@ -451,6 +452,20 @@ function brandingTaskForField(field) {
   return 'advanced';
 }
 
+// A brand colour derives primary, primaryDark and primaryLight in both
+// modes, and a stored token override of the same key wins over it
+// (shared/theme resolveThemePalettes). Choosing a brand colour clears those
+// overrides, or the published colour would show nowhere.
+function withBrandColor(form, brandColor) {
+  if (!brandColor.trim()) return { ...form, brandColor };
+  const tokens = {};
+  for (const mode of ['light', 'dark']) {
+    tokens[mode] = { ...form.tokens[mode] };
+    for (const key of BRAND_STEP_KEYS) if (key in tokens[mode]) tokens[mode][key] = '';
+  }
+  return { ...form, brandColor, tokens };
+}
+
 export default function AdminBranding() {
   const { theme, sources, eventConfig } = useEventConfig();
   const call = useAdminApi();
@@ -851,9 +866,7 @@ export default function AdminBranding() {
                       type="color"
                       aria-label="Main brand colour picker"
                       value={toPickerHex(form.brandColor)}
-                      onChange={(event) =>
-                        setForm((c) => ({ ...c, brandColor: event.target.value }))
-                      }
+                      onChange={(event) => setForm((c) => withBrandColor(c, event.target.value))}
                       className="min-h-admin-control w-12 rounded-admin-small border-admin-hairline border-admin-rule-control bg-admin-ground-input p-3xs"
                     />
                   ) : null}
@@ -861,7 +874,7 @@ export default function AdminBranding() {
                     <TextField
                       label="Main brand colour"
                       value={form.brandColor}
-                      onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
+                      onChange={(value) => setForm((c) => withBrandColor(c, value))}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />
