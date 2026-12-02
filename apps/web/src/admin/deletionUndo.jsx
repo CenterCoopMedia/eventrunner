@@ -81,20 +81,21 @@ export function useToast() {
 }
 
 function Toast({ toast, onDismiss }) {
-  const [held, setHeld] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const { id, message, action } = toast;
   useEffect(() => {
-    if (held) return undefined;
+    if (hovered || focused) return undefined;
     const timer = setTimeout(() => onDismiss(id), TOAST_MS);
     return () => clearTimeout(timer);
-  }, [held, id, onDismiss]);
+  }, [hovered, focused, id, onDismiss]);
   return (
     <div
       className="admin-toast"
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false); }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
     >
       <span className="admin-toast__message">{message}</span>
       {action ? (

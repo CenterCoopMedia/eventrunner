@@ -192,6 +192,11 @@ describe('toasts', () => {
       fireEvent.focus(dismiss);
       act(() => { vi.advanceTimersByTime(20000); });
       expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+      const toast = dismiss.closest('.admin-toast');
+      fireEvent.pointerEnter(toast);
+      fireEvent.pointerLeave(toast);
+      act(() => { vi.advanceTimersByTime(20000); });
+      expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
       fireEvent.blur(dismiss);
       act(() => { vi.advanceTimersByTime(8000); });
       expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();

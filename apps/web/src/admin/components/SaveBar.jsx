@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import './saveBar.css';
 
 /**
@@ -54,7 +55,7 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
               else if (!form) onSave?.();
             }}
           >
-            {busy ? 'Saving…' : 'Save changes'}
+            <BusyLabel busy={busy} pending="Saving your changes…">Save changes</BusyLabel>
           </button>
         </div>
       </div>

@@ -7,7 +7,7 @@ describe('SaveStatus', () => {
   it('says saving, the saved time, or not saved with Retry', () => {
     const onRetry = vi.fn();
     const { rerender } = render(<SaveStatus state="saving" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Saving…');
+    expect(screen.getByRole('status')).toHaveTextContent('Saving the draft…');
     rerender(<SaveStatus state="saved" savedAt={new Date(2026, 11, 2, 14, 14)} />);
     expect(screen.getByRole('status')).toHaveTextContent('Draft saved 2:14 PM');
     rerender(<SaveStatus state="error" onRetry={onRetry} />);
@@ -34,7 +34,7 @@ describe('SaveBar', () => {
   it('keeps Save focusable but inert while a save runs', () => {
     const onSave = vi.fn();
     render(<SaveBar count={1} onSave={onSave} onDiscard={() => {}} busy />);
-    const save = screen.getByRole('button', { name: 'Saving…' });
+    const save = screen.getByRole('button', { name: 'Saving your changes…' });
     expect(save).not.toBeDisabled();
     expect(save).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(save);
