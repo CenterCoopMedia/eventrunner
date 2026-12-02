@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createHash } = require('node:crypto');
 const { makeFakeDb } = require('./fakes.cjs');
-const { acceptInvite, inviteMember } = require('./invites.cjs');
+const { acceptInvite, getInvite, inviteMember } = require('./invites.cjs');
 
 const NOW = Date.parse('2026-11-04T15:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -185,6 +185,31 @@ test('acceptInvite gives one answer for a wrong token and a missing invite', asy
   ]) {
     await assert.rejects(acceptInvite(deps(db), { body, user: sam }), { status: 404, code: 'invite-invalid' });
   }
+});
+
+test('getInvite names the organization and role, and refuses every invite that acceptInvite would refuse', async () => {
+  const db = seeded();
+  const mailer = fakeMailer();
+  await inviteMember(deps(db, mailer), { body: { orgId: 'o1', email: 'sam@example.org', role: 'owner' }, user: ana });
+  const replaced = linkParts(mailer);
+  await inviteMember(deps(db, mailer), { body: { orgId: 'o1', email: 'sam@example.org', role: 'editor' }, user: ana });
+  const open = linkParts(mailer);
+  assert.deepEqual((await getInvite(deps(db), { body: open, user: sam })).body, { organization: { name: 'Org one' }, role: 'editor' });
+  assert.equal(db.read(`invites/${open.inviteId}`).status, 'pending', 'reading the invite does not use it');
+
+  const refusals = [
+    [{ body: replaced, user: sam }, deps(db), { status: 410, code: 'invite-replaced' }],
+    [{ body: open, user: { uid: 'eve', email: 'eve@example.org' } }, deps(db), { status: 403, code: 'wrong-email' }],
+    [{ body: open, user: sam }, deps(db, mailer, () => NOW + 7 * DAY), { status: 410, code: 'invite-expired' }],
+    [{ body: { ...open, token: 'x'.repeat(43) }, user: sam }, deps(db), { status: 404, code: 'invite-invalid' }],
+    [{ body: { inviteId: 'missing', token: open.token }, user: sam }, deps(db), { status: 404, code: 'invite-invalid' }],
+  ];
+  for (const [request, using, refusal] of refusals) {
+    await assert.rejects(getInvite(using, request), refusal);
+    await assert.rejects(acceptInvite(using, request), refusal);
+  }
+  await acceptInvite(deps(db), { body: open, user: sam });
+  await assert.rejects(getInvite(deps(db), { body: open, user: sam }), { status: 410, code: 'invite-used' });
 });
 
 test('acceptInvite keeps the role of someone who is already a member', async () => {

@@ -114,32 +114,53 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   };
 }
 
-async function acceptInvite({ db, now = Date.now }, { body, user }) {
-  const { inviteId, token } = body;
+function inviteRefFor(db, { inviteId, token }) {
   if (!validOrgId(inviteId) || typeof token !== 'string' || !token || token.length > TOKEN_MAX_LEN) {
     throw new ConsoleError(404, 'invite-invalid', INVALID);
   }
-  const inviteRef = db.collection('invites').doc(inviteId);
+  return db.collection('invites').doc(inviteId);
+}
+
+/**
+ * The invite, if this person can accept it now; otherwise the refusal that
+ * accepting would give. getInvite and acceptInvite share it, so the page
+ * shows a dead invite before anyone presses Join.
+ */
+function openInvite(snap, token, user, at) {
+  // A wrong token and a missing invite get the same answer, and the token
+  // is checked before anything else is said about the invite.
+  if (!snap.exists || !sameHash(snap.data().tokenHash, hashToken(token))) {
+    throw new ConsoleError(404, 'invite-invalid', INVALID);
+  }
+  const invite = snap.data();
+  if (invite.status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used.');
+  if (invite.status === 'replaced') {
+    throw new ConsoleError(410, 'invite-replaced', 'A newer invite replaced this one. Use the link in the latest email.');
+  }
+  if (invite.status !== 'pending') throw new ConsoleError(404, 'invite-invalid', INVALID);
+  if (!(toMillis(invite.expiresAt) > at)) {
+    throw new ConsoleError(410, 'invite-expired', 'This invite has expired. Ask an Owner to send a new one.');
+  }
+  if (invite.email !== user.email) {
+    throw new ConsoleError(403, 'wrong-email', 'This invite was sent to a different email address. Sign in with that address to accept it.');
+  }
+  return invite;
+}
+
+/** getInvite: what the invite link offers (organization and role), read when the page opens. */
+async function getInvite({ db, now = Date.now }, { body, user }) {
+  const inviteRef = inviteRefFor(db, body);
+  const invite = openInvite(await inviteRef.get(), body.token, user, now());
+  const org = await db.collection('organizations').doc(invite.orgId).get();
+  if (!org.exists) throw new ConsoleError(404, 'invite-invalid', INVALID);
+  return { body: { organization: { name: org.data().name }, role: invite.role } };
+}
+
+async function acceptInvite({ db, now = Date.now }, { body, user }) {
+  const inviteRef = inviteRefFor(db, body);
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(inviteRef);
-    // A wrong token and a missing invite get the same answer, and the token
-    // is checked before anything else is said about the invite.
-    if (!snap.exists || !sameHash(snap.data().tokenHash, hashToken(token))) {
-      throw new ConsoleError(404, 'invite-invalid', INVALID);
-    }
-    const invite = snap.data();
-    if (invite.status === 'accepted') throw new ConsoleError(410, 'invite-used', 'This invite was already used.');
-    if (invite.status === 'replaced') {
-      throw new ConsoleError(410, 'invite-replaced', 'A newer invite replaced this one. Use the link in the latest email.');
-    }
-    if (invite.status !== 'pending') throw new ConsoleError(404, 'invite-invalid', INVALID);
     const at = now();
-    if (!(toMillis(invite.expiresAt) > at)) {
-      throw new ConsoleError(410, 'invite-expired', 'This invite has expired. Ask an Owner to send a new one.');
-    }
-    if (invite.email !== user.email) {
-      throw new ConsoleError(403, 'wrong-email', 'This invite was sent to a different email address. Sign in with that address to accept it.');
-    }
+    const invite = openInvite(await tx.get(inviteRef), body.token, user, at);
     const orgRef = db.collection('organizations').doc(invite.orgId);
     const memberRef = orgRef.collection('members').doc(user.uid);
     const [org, member] = await Promise.all([tx.get(orgRef), tx.get(memberRef)]);
@@ -155,4 +176,4 @@ async function acceptInvite({ db, now = Date.now }, { body, user }) {
   });
 }
 
-module.exports = { acceptInvite, inviteMember, hashToken, sameHash, EXPIRES_IN_DAYS };
+module.exports = { acceptInvite, getInvite, inviteMember, hashToken, sameHash, EXPIRES_IN_DAYS };
