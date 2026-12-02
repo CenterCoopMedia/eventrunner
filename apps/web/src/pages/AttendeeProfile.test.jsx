@@ -273,7 +273,7 @@ describe('AttendeeProfile', () => {
       expect(screen.queryByRole('button', { name: /Report badge “Writer”/ })).not.toBeInTheDocument();
     });
 
-    it('shows no Report control to a signed-out viewer or on the viewer’s own profile', async () => {
+    it('shows no Report control to a signed-out viewer, on the viewer’s own profile or on a private profile', async () => {
       withCustomBadges();
       const { unmount } = renderPage();
       await screen.findByRole('heading', { name: 'Amara Diallo' });
@@ -281,8 +281,17 @@ describe('AttendeeProfile', () => {
       unmount();
       signedIn();
       profileValue = { ...profileValue, uid: 'u1' };
-      renderPage('u1');
+      const own = renderPage('u1');
       await screen.findByRole('heading', { name: 'Amara Diallo' });
+      expect(screen.queryByRole('button', { name: /^Report badge/ })).not.toBeInTheDocument();
+      own.unmount();
+      // Staff can read a private profile (an account without attendee access is projected as private), but a report there is not stored.
+      profileValue = { ...profileValue, uid: 'viewer-1' };
+      fetchPublicProfileMock.mockResolvedValue({
+        id: 'u1', displayName: 'Amara Diallo', profileVisibility: 'private', customBadges: ['News nerd'],
+      });
+      renderPage();
+      await screen.findByText('News nerd');
       expect(screen.queryByRole('button', { name: /^Report badge/ })).not.toBeInTheDocument();
     });
 

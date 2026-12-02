@@ -214,6 +214,28 @@ function validateCustomBadges(values, { blockList = [], removed = [] } = {}) {
   return { valid, rejected, problems };
 }
 
+// Profile visibilities whose custom badges other accounts can report. The
+// users_public projection forces an account without attendee access to
+// 'private', so this excludes it too.
+const REPORTABLE_PROFILE_VISIBILITIES = Object.freeze(['public', 'attendees_only']);
+
+/**
+ * Whether a report about a custom badge on this profile is stored (ADR 0011
+ * section 6). The report endpoint stores nothing for any other target, and
+ * the profile page shows its Report control only where this is true, so a
+ * success message always means a stored report. Staff can read private
+ * projections, so the page cannot rely on readability alone.
+ *
+ * @param {unknown} profile  The users_public/{targetUid} data, or null.
+ * @param {{ targetUid: unknown, reporterUid: unknown }} ids
+ * @returns {boolean}
+ */
+function canStoreCustomBadgeReport(profile, { targetUid, reporterUid }) {
+  if (!profile || typeof profile !== 'object') return false;
+  if (typeof reporterUid !== 'string' || !reporterUid || reporterUid === targetUid) return false;
+  return REPORTABLE_PROFILE_VISIBILITIES.includes(profile.profileVisibility);
+}
+
 module.exports = {
   validateBadgeSelection,
   MAX_TOTAL_BADGES,
@@ -226,4 +248,5 @@ module.exports = {
   MAX_CUSTOM_BADGE_LENGTH,
   DEFAULT_CUSTOM_BADGE_BLOCK_LIST,
   CUSTOM_BADGE_ROLE_TERMS,
+  canStoreCustomBadgeReport,
 };

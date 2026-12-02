@@ -11,13 +11,14 @@
 // use — never a pill, never a colored chip.
 //
 // Custom badge reports (ADR 0011 section 6): a signed-in viewer gets a
-// "Report" control after each custom badge on someone else's profile. It
+// "Report" control after each custom badge on someone else's profile when a
+// report there is stored (shared/badges canStoreCustomBadgeReport). It
 // opens CustomBadgeReportPanel under the list. The run-time report address
 // (conduct email, else support email) shows with the badges for everyone.
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { validateCustomBadges } from 'shared/badges';
+import { canStoreCustomBadgeReport, validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { fetchPublicProfile } from '../lib/profileSource.js';
@@ -128,7 +129,8 @@ export default function AttendeeProfile() {
         blockList: badgesConfig?.customBadgeBlockList,
       }).valid
     : [];
-  const canReport = Boolean(authUser) && accountStatus !== 'signed-out' && Boolean(viewerUid) && viewerUid !== uid;
+  const canReport = Boolean(authUser) && accountStatus !== 'signed-out'
+    && canStoreCustomBadgeReport(profile, { targetUid: uid, reporterUid: viewerUid });
   const reportContact = customBadges.length > 0 ? badgeReportContact(eventConfig?.legal) : null;
 
   function closeReport() {
