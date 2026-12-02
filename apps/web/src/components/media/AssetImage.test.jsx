@@ -34,6 +34,14 @@ describe('AssetImage', () => {
     expect(img).toHaveAttribute('alt', 'A mark');
   });
 
+  it('applies a size the caller states, so the box is held before the image loads', () => {
+    const style = { width: 'min(600px, 100%)', aspectRatio: '600 / 200' };
+    const { container } = render(<AssetImage path="branding/mark.svg" alt="" decorative style={style} />);
+    const img = container.querySelector('img');
+    expect(img.style.width).toBe('min(600px, 100%)');
+    expect(img.style.aspectRatio).toBe('600 / 200');
+  });
+
   it('tells an operator when the object cannot be resolved', () => {
     const { container } = render(<AssetImage path={null} alt="A mark" />);
     expect(container.textContent).toContain('This image could not load. Try again.');
