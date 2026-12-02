@@ -95,10 +95,13 @@ export function useRegistrationLink() {
   }, [enabled, key, pathname, visits]);
 
   // A Stripe site keeps its action's place while the published-catalog check
-  // runs. The action goes only when that check finds no published catalog,
-  // which happens before staff publish one. A catalog save does not publish
-  // the site, so the snapshot cannot say whether a catalog is published.
-  if (enabled && resolved?.key !== key) return deployedProvider === 'stripe' ? nativeAction(eventConfig) : null;
+  // runs: a pending action reserves the button's box and offers no link until
+  // the check confirms a published catalog. The place goes only when the check
+  // finds none, which happens before staff publish one. A catalog save does
+  // not publish the site, so the snapshot cannot say whether one is published.
+  if (enabled && resolved?.key !== key) {
+    return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig), pending: true } : null;
+  }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
   // the native page presents the catalog error and its retry control.

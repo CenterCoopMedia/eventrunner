@@ -146,22 +146,30 @@ describe('registration provider destination', () => {
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
   });
 
-  it('draws a Stripe site\'s ticket action on the first paint, before the catalog answers', async () => {
+  it('holds a Stripe site\'s ticket button place on the first paint, with no link until the catalog answers', async () => {
     state.ticketing = { provider: 'stripe' };
     let resolve;
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
-    render(surface());
-    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+    const { container } = render(surface());
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    const places = container.querySelectorAll('[aria-hidden="true"]');
+    expect(places).toHaveLength(2);
+    for (const place of places) {
+      expect(place).toHaveTextContent('Get tickets');
+      expect(place).toHaveClass('invisible', 'bg-accent');
+    }
     await act(async () => resolve(PUBLISHED));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
   });
 
-  it('removes a Stripe site\'s first-paint action when no catalog is published yet', async () => {
+  it('gives up a Stripe site\'s held place when no catalog is published yet', async () => {
     state.ticketing = { provider: 'stripe' };
     ticketingRequest.mockResolvedValue(UNPUBLISHED);
-    render(surface());
-    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
-    await waitFor(() => expect(screen.queryAllByRole('link')).toHaveLength(0));
+    const { container } = render(surface());
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
+    await waitFor(() => expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0));
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {
