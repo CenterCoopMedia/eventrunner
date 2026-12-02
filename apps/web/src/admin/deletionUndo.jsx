@@ -49,6 +49,9 @@ export function DeletionUndoProvider({ children }) {
     setToasts((list) => [...list.filter((toast) => toast.key === key).slice(-2), { id, key, message, action }]);
   }, [key]);
   const dismissToast = useCallback((id) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
+  // Drop the last page's toasts, but keep one raised as this page opened
+  // (its effect runs before this one), and never bring one back on Back.
+  useEffect(() => { setToasts((list) => list.filter((toast) => toast.key === key)); }, [key]);
   const shown = toasts.filter((toast) => toast.key === key);
 
   return (

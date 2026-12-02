@@ -167,6 +167,7 @@ describe('toasts', () => {
       <>
         <button type="button" onClick={() => showToast('3 speakers hidden after you publish.', { label: 'Undo', run: undo })}>Hide</button>
         <button type="button" onClick={() => navigate('/other')}>Leave</button>
+        <button type="button" onClick={() => navigate(-1)}>Back</button>
       </>
     );
   }
@@ -213,6 +214,8 @@ describe('toasts', () => {
     expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
   });
 
