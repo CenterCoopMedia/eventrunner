@@ -292,4 +292,15 @@ test('a new receipt fails its trigger when the received email or the operator al
   await assert.rejects((await run({ alert: 'HTTP 500' })).result, /operator alert: not sent/);
   await assert.rejects((await run({ seed: { expiresAt: new Date(0) } })).result, /received email: no-receipt/);
   await assert.rejects((await run({ received: 'down', alert: 'down' })).result, /operator alert: not sent; received email: failed/);
+  await assert.rejects((await run({ operators: [] })).result, /operator alert: not sent/);
+
+  // A second trigger run finds both claims taken: it passes only when both emails were accepted.
+  const repeat = await run({ alert: 'HTTP 500' });
+  await assert.rejects(repeat.result, /operator alert: not sent/);
+  assert.equal(repeat.db.read(`problem_report_receipts/${ID}`).operatorAlert.state, 'failed');
+  const mailer = { async sendReportReceived() { throw new Error('not called'); }, async sendSubmissionAlert() { throw new Error('not called'); } };
+  const again = { db: repeat.db, mailer, now: () => 2000, log: { error() {} }, publicUrl: 'https://console.example.test' };
+  await assert.rejects(sendReportArrivalMail(again, repeat.db.doc(`problem_report_receipts/${ID}`)), /operator alert: an earlier attempt was not accepted \(failed\)/);
+  await sendReportArrivalMail({ ...again, db: ok.db }, ok.db.doc(`problem_report_receipts/${ID}`));
+  assert.equal(ok.db.read(`problem_report_receipts/${ID}`).operatorAlert.state, 'sent');
 });

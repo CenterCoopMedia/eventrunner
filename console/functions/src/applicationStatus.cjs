@@ -90,6 +90,10 @@ async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now 
     return false;
   }
   const recipients = await operatorEmails(db);
+  if (recipients.length === 0) {
+    log.error('The problem report alert has no Console operator to go to.');
+    return false;
+  }
   const message = { ...alert, deployment: project, timestamp: new Date(now()).toISOString() };
   return sendAll(log, recipients.map((to) => () => mailer.sendSubmissionAlert({ to, message })));
 }

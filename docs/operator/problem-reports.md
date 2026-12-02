@@ -40,7 +40,9 @@ secret. It repeats the report type, page, report reference (`er_<id>`) and
 the text the reporter wrote. Browser messages and screenshots stay out of
 it. The report still goes through when a send fails. The failure is
 recorded on the receipt and fails the trigger run, as does an operator
-alert that did not go out, so it shows as a function error. Every sent
+alert that did not go out (its result is `operatorAlert.state` on the
+receipt; an empty operator list counts as not sent), so it shows as a
+function error. Every sent
 email stores Postmark's MessageID on the receipt; a send without one counts
 as failed.
 
