@@ -104,8 +104,8 @@ test('a closed report issue needs a sent outcome email for its close reason', as
     ],
   });
   assert.deepEqual(result.misses.map((m) => [m.errorId, m.state]), [
-    [`report-outcome:${id('b')}:11`, 'failed'],
-    [`report-outcome:${id('c')}:12`, 'never attempted'],
+    [`report-outcome:${id('b')}:fixed:11`, 'failed'],
+    [`report-outcome:${id('c')}:closed:12`, 'never attempted'],
   ]);
   assert.deepEqual(result.skipped, [{ issue: 14, reason: 'no receipt to email' }, { issue: 15, reason: 'no receipt to email' }]);
   assert.equal(result.alerted.length, 2);
@@ -156,7 +156,7 @@ test('every close the workflow sends is checked, however many there are', async 
   }
   const { deps } = setup(seed);
   const result = await reconcileEmails(deps, { closedIssues: closes });
-  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-outcome:${(249).toString(16).padStart(32, '0')}:250`]);
+  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-outcome:${(249).toString(16).padStart(32, '0')}:fixed:250`]);
 });
 
 test('the endpoint takes only the email-reconcile workflow token on main, from a schedule or a manual run', async () => {
@@ -225,10 +225,35 @@ test('one deadline from the start of the run covers discovery and alerts', async
   const slowDb = { ...db, collection: (name) => {
     const ref = db.collection(name);
     if (name !== 'problem_report_receipts') return ref;
-    return { ...ref, where: (...args) => ({ where: (...more) => ({ get: async () => { clock += 61 * 1000; return ref.where(...args).where(...more).get(); } }) }) };
+    return {
+      ...ref,
+      where: (...args) => ({
+        get: () => ref.where(...args).get(),
+        where: (...more) => ({ get: async () => { clock += 61 * 1000; return ref.where(...args).where(...more).get(); } }),
+      }),
+    };
   } };
   const result = await reconcileEmails({ ...deps, db: slowDb, now: () => clock }, { closedIssues: [] });
   assert.equal(alerts.length, 0);
   assert.deepEqual(result.alerted, []);
   assert.deepEqual(result.unsent.sort(), [`report-received:${id('a')}`, `report-received:${id('b')}`]);
+});
+
+test('an outcome email attempted and not sent is a miss even after its issue is reopened, one alert per outcome', async () => {
+  const failed = (issue, minutesAgo) => ({ state: 'failed', issue, reason: 'completed', at: new Date(NOW - minutesAgo * MIN) });
+  const { db, deps, alerts } = setup({
+    [`problem_report_receipts/${id('a')}`]: receipt(3000, { received: sent(), fixed: failed(20, 30) }),
+    [`problem_report_receipts/${id('b')}`]: receipt(3000, { received: sent(), fixed: failed(21, 5) }),
+  });
+  const first = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(first.misses.map((m) => [m.errorId, m.state]), [[`report-outcome:${id('a')}:fixed:20`, 'failed']], 'the issue is no longer in the closed list');
+  assert.equal(alerts.length, 1);
+
+  // Reopened, then closed as not planned, and that email fails too: a second, separate alert.
+  const ref = db.collection('problem_report_receipts').doc(id('a'));
+  const data = (await ref.get()).data();
+  await ref.set({ ...data, reporterUpdates: { ...data.reporterUpdates, closed: { state: 'failed', issue: 20, reason: 'not_planned', at: new Date(NOW - 30 * MIN) } } });
+  const second = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(second.alerted, [`report-outcome:${id('a')}:closed:20`]);
+  assert.equal(alerts.length, 2);
 });

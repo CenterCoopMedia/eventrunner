@@ -49,6 +49,23 @@ function reportCloses(issues) {
   });
 }
 
+/** A "change made" and a "not changing now" email are separate emails, with separate alerts. */
+function outcomeErrorId(id, outcome, issue) {
+  return `report-outcome:${id}:${outcome}:${issue}`;
+}
+
+/** A miss for each outcome email on this receipt attempted over 10 minutes ago and not sent. */
+function outcomeAttempts(doc, until, misses) {
+  for (const outcome of ['fixed', 'closed']) {
+    const update = doc.data().reporterUpdates?.[outcome];
+    if (!update || update.state === 'sent' || !(toMillis(update.at) <= until)) continue;
+    misses.push({
+      errorId: outcomeErrorId(doc.id, outcome, update.issue), email: `report outcome (${outcome})`,
+      record: `${RECEIPTS}/${doc.id}`, issue: update.issue, state: update.state,
+    });
+  }
+}
+
 /** The misses and skips for the receipts and closes in the window. */
 async function findMisses({ db, now }, closedIssues) {
   const until = now() - GRACE_MS;
@@ -66,6 +83,10 @@ async function findMisses({ db, now }, closedIssues) {
       });
     }
   }
+  // An outcome email attempted and not sent is a miss even when its issue has
+  // since been reopened and is no longer in the workflow's closed list.
+  const live = await db.collection(RECEIPTS).where('expiresAt', '>', new Date(now())).get();
+  for (const doc of live.docs) outcomeAttempts(doc, until, misses);
   const closes = reportCloses(closedIssues).filter((close) => close.closedAt <= until && close.closedAt >= since);
   // One batched read for every close, however many the workflow sends.
   const receipts = closes.length ? await db.getAll(...closes.map((close) => db.collection(RECEIPTS).doc(close.id))) : [];
@@ -77,9 +98,10 @@ async function findMisses({ db, now }, closedIssues) {
     }
     const update = data.reporterUpdates?.[close.outcome];
     // A reopened issue closed again with the same outcome is covered by the first email.
-    if (update?.state !== 'sent') {
+    const errorId = outcomeErrorId(close.id, close.outcome, close.issue);
+    if (update?.state !== 'sent' && !misses.some((miss) => miss.errorId === errorId)) {
       misses.push({
-        errorId: `report-outcome:${close.id}:${close.issue}`, email: `report outcome (${close.outcome})`,
+        errorId, email: `report outcome (${close.outcome})`,
         record: `${RECEIPTS}/${close.id}`, issue: close.issue, state: update?.state || 'never attempted',
       });
     }

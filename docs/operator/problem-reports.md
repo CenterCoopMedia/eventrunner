@@ -104,8 +104,11 @@ looks at receipts and closes from the last two days that are older than
 - every closed report issue needs a sent outcome email for its close
   reason, unless its receipt expired or never existed (listed as skipped).
 
+An outcome email that was attempted and not sent is a miss 10 minutes
+after the attempt even when its issue has since been reopened.
+
 Each miss has a stable errorId (`report-received:<receipt>` or
-`report-outcome:<receipt>:<issue>`). The first time a miss is seen, every
+`report-outcome:<receipt>:<fixed|closed>:<issue>`). The first time a miss is seen, every
 Console operator gets one alert that names the record and the errorId, and
 the run fails. Later runs list the miss again without another alert or
 failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert
