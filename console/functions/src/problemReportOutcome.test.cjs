@@ -71,7 +71,7 @@ function setup({ seed = { [`problem_report_receipts/${ID}`]: receipt() }, fail =
 const close = (overrides = {}) => ({
   issue: 42,
   reason: 'completed',
-  author: 'MEMBER',
+  permission: 'write',
   body: `<!-- eventrunner-report:er_${ID} -->\n\nReported by a signed-in Event Runner user`,
   comment: '',
   ...overrides,
@@ -126,16 +126,17 @@ test('the token must come from the report-outcome workflow on main in this repos
 
 test('nothing is sent for an outsider issue, an unknown reason, or an expired or missing receipt', async () => {
   const cases = [
-    [close({ author: 'NONE' }), 'ignored'],
-    [close({ author: 'CONTRIBUTOR' }), 'ignored'],
-    [close({ reason: 'reopened' }), 'ignored'],
-    [close({ reason: null }), 'ignored'],
-    [close({ body: `Copied: <!-- eventrunner-report:er_${ID} -->` }), 'ignored'],
-    [close({ body: '<!-- eventrunner-report:er_' + 'b'.repeat(32) + ' -->' }), 'no-receipt'],
+    [close({ permission: 'read' }), { status: 'ignored', reason: 'issue author permission "read" is not write or admin' }],
+    [close({ permission: 'none' }), { status: 'ignored', reason: 'issue author permission "none" is not write or admin' }],
+    [close({ permission: undefined }), { status: 'ignored', reason: 'issue author permission undefined is not write or admin' }],
+    [close({ reason: 'reopened' }), { status: 'ignored', reason: 'close reason "reopened" has no email' }],
+    [close({ reason: null }), { status: 'ignored', reason: 'close reason null has no email' }],
+    [close({ body: `Copied: <!-- eventrunner-report:er_${ID} -->` }), { status: 'ignored', reason: 'no receipt marker on the first line' }],
+    [close({ body: '<!-- eventrunner-report:er_' + 'b'.repeat(32) + ' -->' }), { status: 'no-receipt' }],
   ];
-  for (const [body, status] of cases) {
+  for (const [body, answer] of cases) {
     const { call, sent } = setup();
-    assert.deepEqual((await call(body)).body, { status }, JSON.stringify(body));
+    assert.deepEqual((await call(body)).body, answer, JSON.stringify(body));
     assert.equal(sent.length, 0);
   }
   const expired = setup({ seed: { [`problem_report_receipts/${ID}`]: receipt({ expiresAt: new Date(NOW - 1) }) } });
