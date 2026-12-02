@@ -329,4 +329,19 @@ describe('AdminForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it('still shows a new error after a first save that had none', () => {
+    const onSubmit = vi.fn();
+    render(<NameForm onSubmit={onSubmit} />);
+    const field = screen.getByRole('textbox', { name: 'Event name' });
+    fireEvent.change(field, { target: { value: 'NC News Summit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+  });
 });

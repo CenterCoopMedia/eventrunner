@@ -129,19 +129,18 @@ const FormAttempt = createContext(null);
 export function AdminForm({ errors = [], onSubmit, children, ...rest }) {
   const formRef = useRef(null);
   const summaryRef = useRef(null);
-  const [tries, setTries] = useState(0);
+  const [attempted, setAttempted] = useState(false);
+  // Counts blocked saves only, so each one moves focus to the summary again.
+  const [blocked, setBlocked] = useState(0);
   useEffect(() => {
-    if (tries) summaryRef.current?.focus();
-  }, [tries]);
+    if (blocked) summaryRef.current?.focus();
+  }, [blocked]);
   const submit = (event) => {
     event.preventDefault();
-    if (errors.length) setTries((count) => count + 1);
-    else {
-      if (!tries) setTries(-1);
-      onSubmit(event);
-    }
+    setAttempted(true);
+    if (errors.length) setBlocked((count) => count + 1);
+    else onSubmit(event);
   };
-  const attempted = tries !== 0;
   return (
     <FormAttempt.Provider value={{ attempted, errors }}>
       <form ref={formRef} noValidate onSubmit={submit} {...rest}>
