@@ -112,8 +112,9 @@ failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert
 MessageID. Every new miss is stored there before any alert is sent. An
 operator whose alert did not go out is tried again on every run, even after
 the record leaves the two-day window, and each of those runs fails until
-every operator has the alert. A run stops sending after 60 seconds and
-starts the next time with the misses tried least recently.
+every operator has the alert. A run stops 60 seconds after it starts,
+discovery included; whatever is left counts as owed, so that run fails,
+and the next run starts with the misses tried least recently.
 
 ## Settings
 

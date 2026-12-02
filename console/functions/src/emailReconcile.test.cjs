@@ -215,3 +215,20 @@ test('the alert budget also stops between the operators of one miss', async () =
   assert.deepEqual([result.alerted, result.unsent], [[`report-received:${id('a')}`], [`report-received:${id('a')}`]]);
   assert.deepEqual(db.read(`email_reconcile_alerts/report-received:${id('a')}`).sentTo, { 'ops@example.org': 'pm' });
 });
+
+test('one deadline from the start of the run covers discovery and alerts', async () => {
+  const seed = {};
+  for (const c of ['a', 'b']) seed[`problem_report_receipts/${id(c)}`] = receipt(30);
+  const { db, deps, alerts } = setup(seed);
+  let clock = NOW;
+  // Discovery itself takes past the deadline: nothing is alerted, and both misses are owed.
+  const slowDb = { ...db, collection: (name) => {
+    const ref = db.collection(name);
+    if (name !== 'problem_report_receipts') return ref;
+    return { ...ref, where: (...args) => ({ where: (...more) => ({ get: async () => { clock += 61 * 1000; return ref.where(...args).where(...more).get(); } }) }) };
+  } };
+  const result = await reconcileEmails({ ...deps, db: slowDb, now: () => clock }, { closedIssues: [] });
+  assert.equal(alerts.length, 0);
+  assert.deepEqual(result.alerted, []);
+  assert.deepEqual(result.unsent.sort(), [`report-received:${id('a')}`, `report-received:${id('b')}`]);
+});
