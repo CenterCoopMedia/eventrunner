@@ -691,6 +691,25 @@ client already past step 3 never needs it again.
   first thing to re-check — copy the exact `repository` and `ref` claims GitHub sent from the failed
   run's log against what the binding names.
 
+### Compare public pages around a client deploy
+
+A deploy must not change how a client's public site looks without the operator seeing it first.
+Before you dispatch `deploy.yml` for a live client, capture its public pages; after the `smoke`
+job passes, capture them again and compare:
+
+```sh
+node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out before/
+# dispatch and finish the deploy
+node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out after/ --baseline before/
+```
+
+The script reads the site's `sitemap.xml` and captures each page at 1440 and 390 px. It exits 1
+and writes `after/report.md` when a page's text or pixels differ. Each listed page has a
+`<page>-<width>-compare.png` (before, after, changed pixels in red) and, for text, a
+`<page>.txt.diff`. Show every listed change to the operator before you report the deploy done. An
+expected change (the content of this release) still needs that look; an unexpected one is a reason
+to roll back (§8). The script uses system Chrome with its sandbox on and needs no sign-in.
+
 ### Field performance monitoring
 
 Field performance monitoring is on by default for client sites. To turn it off for one site,

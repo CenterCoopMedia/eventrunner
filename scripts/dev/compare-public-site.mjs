@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+
+/**
+ * Public-page comparison for a client deploy (runbook §6).
+ *
+ * node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out <dir>
+ * node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out <dir> --baseline <dir>
+ *
+ * Reads <url>/sitemap.xml and captures every listed page at 1440 and 390 px:
+ * a full-page PNG per width (<name>-1440.png, <name>-390.png) and the page's
+ * visible text at 1440 px (<name>.txt). "/" is named home; other paths swap
+ * "/" for "_". Without --baseline, the output directory is a baseline for a
+ * later run. With --baseline, the script lists each page whose text or pixels
+ * differ, writes <name>-<width>-compare.png (baseline | current | changed
+ * pixels in red) and <name>.txt.diff, writes report.md, and exits 1 when
+ * anything differs.
+ *
+ * Why it exists: a client's public site must not change its look without
+ * Joe seeing it first (Dec. 2, 2026), and no other check catches that.
+ * Delete this script when the Deploy workflow captures and compares pages
+ * itself.
+ *
+ * Uses system Chrome (CHROME=<path>, otherwise Playwright's "chrome"
+ * channel) with its sandbox on. Visits only the given site; no sign-in.
+ */
+
+/* global document, Image, ImageData, OffscreenCanvas */ // Page code in capturePage and comparePngs.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const WIDTHS = [1440, 390];
+const TEXT_WIDTH = 1440;
+// A channel difference at or below this is antialiasing noise, not a change.
+const CHANNEL_TOLERANCE = 24;
+
+export function pageName(pathname) {
+  const trimmed = pathname.replace(/^\/+|\/+$/g, '');
+  return trimmed === '' ? 'home' : trimmed.replace(/\//g, '_');
+}
+
+export function sitemapPaths(xml) {
+  const paths = [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+  return [...new Set(paths)];
+}
+
+export function normalizeText(text) {
+  return text.replace(/\r\n/g, '\n').split('\n').map((line) => line.trimEnd()).join('\n').trim() + '\n';
+}
+
+// Lines present on one side only, in page order. Enough for an operator to
+// see what changed; the side-by-side image shows where.
+export function textDiff(before, after) {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  const inB = new Set(b);
+  const inA = new Set(a);
+  return [
+    ...a.filter((line) => line && !inB.has(line)).map((line) => `- ${line}`),
+    ...b.filter((line) => line && !inA.has(line)).map((line) => `+ ${line}`),
+  ];
+}
+
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    if (!['--url', '--out', '--baseline'].includes(flag) || argv[i + 1] === undefined) {
+      throw new Error(`usage: compare-public-site.mjs --url <site> --out <dir> [--baseline <dir>] (bad argument ${flag})`);
+    }
+    args[flag.slice(2)] = argv[i + 1];
+    i += 1;
+  }
+  if (!args.url || !args.out) throw new Error('--url and --out are required');
+  return args;
+}
+
+async function capturePage(browser, url, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  try {
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const png = await page.screenshot({ fullPage: true, animations: 'disabled' });
+    const text = width === TEXT_WIDTH ? normalizeText(await page.locator('body').innerText()) : null;
+    return { png, text };
+  } finally {
+    await page.close();
+  }
+}
+
+// Decodes both PNGs in a blank page, counts changed pixels and draws the
+// side-by-side image. Uses the browser's own decoder, so no image package.
+async function comparePngs(browser, before, after) {
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(async ({ beforeUrl, afterUrl, tolerance }) => {
+      const load = async (src) => { const img = new Image(); img.src = src; await img.decode(); return img; };
+      const [a, b] = await Promise.all([load(beforeUrl), load(afterUrl)]);
+      const w = Math.max(a.width, b.width);
+      const h = Math.max(a.height, b.height);
+      const pixels = (img) => {
+        const c = new OffscreenCanvas(w, h);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, w, h);
+      };
+      const pa = pixels(a);
+      const pb = pixels(b);
+      const diff = new ImageData(w, h);
+      let changed = 0;
+      for (let i = 0; i < pa.data.length; i += 4) {
+        const delta = Math.max(
+          Math.abs(pa.data[i] - pb.data[i]),
+          Math.abs(pa.data[i + 1] - pb.data[i + 1]),
+          Math.abs(pa.data[i + 2] - pb.data[i + 2]),
+        );
+        const gray = (pb.data[i] + pb.data[i + 1] + pb.data[i + 2]) / 3;
+        if (delta > tolerance) {
+          changed += 1;
+          diff.data.set([255, 0, 0, 255], i);
+        } else {
+          diff.data.set([gray, gray, gray, 64], i);
+        }
+      }
+      const gap = 16;
+      const out = new OffscreenCanvas(w * 3 + gap * 2, h);
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = 'gray';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.putImageData(pa, 0, 0);
+      ctx.putImageData(pb, w + gap, 0);
+      ctx.fillStyle = 'white';
+      ctx.fillRect((w + gap) * 2, 0, w, h);
+      const overlay = new OffscreenCanvas(w, h);
+      overlay.getContext('2d').putImageData(diff, 0, 0);
+      ctx.drawImage(overlay, (w + gap) * 2, 0);
+      const blob = await out.convertToBlob({ type: 'image/png' });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return { changed, total: w * h, sizeChanged: a.width !== b.width || a.height !== b.height, image: btoa(binary) };
+    }, {
+      beforeUrl: `data:image/png;base64,${before.toString('base64')}`,
+      afterUrl: `data:image/png;base64,${after.toString('base64')}`,
+      tolerance: CHANNEL_TOLERANCE,
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const origin = new URL(args.url).origin;
+  const response = await fetch(`${origin}/sitemap.xml`);
+  if (!response.ok) throw new Error(`sitemap.xml returned HTTP ${response.status}`);
+  const paths = sitemapPaths(await response.text());
+  if (paths.length === 0) throw new Error('sitemap.xml lists no pages');
+  fs.mkdirSync(args.out, { recursive: true });
+
+  const { chromium } = await import('@playwright/test');
+  const browser = await chromium.launch(process.env.CHROME
+    ? { executablePath: process.env.CHROME, chromiumSandbox: true }
+    : { channel: 'chrome', chromiumSandbox: true });
+  const lines = [];
+  let differences = 0;
+  try {
+    for (const pathname of paths) {
+      const name = pageName(pathname);
+      for (const width of WIDTHS) {
+        const { png, text } = await capturePage(browser, `${origin}${pathname}`, width);
+        fs.writeFileSync(path.join(args.out, `${name}-${width}.png`), png);
+        if (text !== null) fs.writeFileSync(path.join(args.out, `${name}.txt`), text);
+        if (!args.baseline) continue;
+
+        const basePng = path.join(args.baseline, `${name}-${width}.png`);
+        if (!fs.existsSync(basePng)) {
+          differences += 1;
+          lines.push(`- ${pathname} @${width}: new page, no baseline image`);
+          continue;
+        }
+        const result = await comparePngs(browser, fs.readFileSync(basePng), png);
+        if (result.changed > 0) {
+          differences += 1;
+          const file = `${name}-${width}-compare.png`;
+          fs.writeFileSync(path.join(args.out, file), Buffer.from(result.image, 'base64'));
+          const share = ((result.changed / result.total) * 100).toFixed(2);
+          lines.push(`- ${pathname} @${width}: ${result.changed} pixels differ (${share}%)${result.sizeChanged ? ', page size changed' : ''}; ${file}`);
+        }
+        if (text !== null) {
+          const baseTxt = path.join(args.baseline, `${name}.txt`);
+          const before = fs.existsSync(baseTxt) ? normalizeText(fs.readFileSync(baseTxt, 'utf8')) : '';
+          const diff = textDiff(before, text);
+          if (diff.length > 0) {
+            differences += 1;
+            fs.writeFileSync(path.join(args.out, `${name}.txt.diff`), `${diff.join('\n')}\n`);
+            lines.push(`- ${pathname}: text differs in ${diff.length} lines; ${name}.txt.diff`);
+          }
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  if (args.baseline) {
+    const captured = new Set(paths.map(pageName));
+    for (const file of fs.readdirSync(args.baseline)) {
+      const match = file.match(/^(.+)\.txt$/);
+      if (match && !captured.has(match[1])) {
+        differences += 1;
+        lines.push(`- ${match[1]}: in the baseline, missing from sitemap.xml`);
+      }
+    }
+    const report = [`# Public page comparison: ${origin}`, '', `Baseline: ${path.resolve(args.baseline)}`, `Pages: ${paths.length}`, '',
+      ...(lines.length ? lines : ['No differences.']), ''].join('\n');
+    fs.writeFileSync(path.join(args.out, 'report.md'), report);
+    process.stdout.write(report);
+  } else {
+    process.stdout.write(`Captured ${paths.length} pages into ${path.resolve(args.out)}\n`);
+  }
+  if (differences > 0) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 2;
+  });
+}
