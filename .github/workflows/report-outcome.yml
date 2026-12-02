@@ -45,8 +45,18 @@ jobs:
           # The event payload and the job token see a member with private
           # org membership as an outsider (#1543); the repository permission
           # does not, so trust is read from it.
+          # Only a 404 (no such user, such as a bot) means no permission; any
+          # other API error stops the run rather than skip a note.
           permission_of() {
-            gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission 2>/dev/null </dev/null || echo none
+            local out
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission 2>&1 </dev/null); then
+              echo "$out"
+            elif [[ "$out" == *"(HTTP 404)"* ]]; then
+              echo none
+            else
+              echo "::error::Could not read the repository permission of $1: $out" >&2
+              return 1
+            fi
           }
           permission=$(permission_of "$AUTHOR")
           # The newest "Note for the reporter:" line from someone with write
@@ -61,7 +71,9 @@ jobs:
               | select(.note != null)] | reverse | .[]' comments.jsonl > notes.jsonl
           comment='""'
           while IFS= read -r note; do
-            case "$(permission_of "$(jq -r .login <<<"$note")")" in
+            login=$(jq -r .login <<<"$note")
+            note_permission=$(permission_of "$login")
+            case "$note_permission" in
               admin|write) comment=$(jq -c '.note | .[0:1000]' <<<"$note"); break ;;
             esac
           done < notes.jsonl
