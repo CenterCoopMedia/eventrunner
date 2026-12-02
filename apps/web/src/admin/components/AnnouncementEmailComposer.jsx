@@ -672,7 +672,7 @@ export default function AnnouncementEmailComposer() {
         >
           {history === null && !historyError ? <AdminLoadingState label="Loading the email settings…" /> : null}
           {historyError ? <Notice tone="error" message={communicationsError(historyError, 'Email settings could not be loaded. Refresh the page to try again.')} /> : null}
-          {channel && !channel.canSend ? <Notice tone="caution" message="Email is not available. Ask an event administrator to check the email settings." /> : null}
+          {channel && !channel.canSend ? <Notice tone="caution" message={channel.blocker} /> : null}
           {history ? (
             <form className="mt-sm flex flex-col gap-sm" onSubmit={runPreview} noValidate>
               <ServerErrorSummary error={error ? { message: communicationsError(error, actionErrorMessage) } : null} errorRef={errorRef} title="The email action did not finish" />
@@ -768,7 +768,7 @@ export default function AnnouncementEmailComposer() {
               ) : null}
               <p className="text-admin-sm text-admin-ink-secondary">{preview.unsubscribeNote}</p>
               <PreviewFrame html={preview.html} text={preview.text} />
-              {preview.canSend ? null : <Notice tone="caution" message="This email cannot be sent yet. Check the audience and ask an event administrator to check email settings." />}
+              {preview.canSend ? null : <Notice tone="caution" message={preview.blocker} />}
               {preview.canSend && !confirming ? (
                 <div className="flex flex-wrap gap-xs">
                   <button

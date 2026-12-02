@@ -207,7 +207,7 @@ test('approve refuses when announcement email cannot be sent', async () => {
   const webhook = { name: 'webhook', async send() {} };
   const preview = (await call(db, { action: 'preview' }, { provider: webhook })).body;
   assert.equal(preview.canSend, false);
-  assert.match(preview.blocker, /webhook relay/);
+  assert.match(preview.blocker, /email service cannot send announcements/);
   const res = await call(db, {
     action: 'approve', wordingVersion: preview.wordingVersion, settingsVersion: preview.settingsVersion, factsVersion: preview.factsVersion,
   }, { provider: webhook });

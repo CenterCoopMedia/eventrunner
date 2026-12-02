@@ -83,7 +83,7 @@ test('every announcement channel refuses an empty or placeholder mailing address
       assert.deepEqual(verdict, {
         ok: false,
         code: 'mailing-address-missing',
-        message: 'Add your mailing address before sending announcements. Contact us to set it.',
+        message: 'Announcement email needs your organization’s mailing address in the email footer. Contact support to add it.',
       });
     }
   }
