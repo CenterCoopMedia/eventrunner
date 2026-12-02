@@ -127,6 +127,12 @@ test('a typed name and an explicit accept are required', async () => {
   await assert.rejects(accept(deps(db), { ...ACCEPT, legalName: ' ' }), { status: 400, code: 'legalName-required', field: 'legalName' });
   await assert.rejects(accept(deps(db), { ...ACCEPT, title: undefined }), { status: 400, code: 'title-required', field: 'title' });
   await assert.rejects(accept(deps(db), { ...ACCEPT, accept: 'yes' }), { status: 400, code: 'accept-required' });
+  await assert.rejects(accept(deps(db), { ...ACCEPT, name: '', legalName: '', title: '' }), (err) => {
+    assert.equal(err.code, 'legalName-required', 'the first field of the form leads');
+    assert.equal(err.field, 'legalName');
+    assert.deepEqual(Object.keys(err.fields), ['legalName', 'title', 'name'], 'one press names every missing field');
+    return true;
+  });
   assert.equal(db.read('applications/a1').status, 'draft');
 });
 
