@@ -215,16 +215,19 @@ export default function Home() {
       // here, so the starter check runs after that, not before. The seeded
       // When fact stays out while the event has days, even with the Dates
       // list turned off: off takes the dates out of the row (issue #1574).
-      // Dropping the fact also drops its card boundary; that predates #1574
-      // and is tracked in #1577.
+      // It stays as a fact with nothing to draw, so it still opens its card
+      // and the lines written under it do not join the card above (#1577).
       const infoBlocks = getSectionBlocks('info', { keepStarter: true });
       // Grouped before the section is opened, because a section whose
       // blocks are all of some type this arrangement does not draw would
       // otherwise print its heading over nothing.
       const cards = groupIntoCards(
         infoBlocks
-          .filter((block) => !(days.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'))
-          .map((block) => withLiveDates(block, eventConfig, language))
+          .map((block) =>
+            days.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'
+              ? { id: block.id, section: block.section, field: block.field, blockType: 'fact' }
+              : withLiveDates(block, eventConfig, language),
+          )
           .filter((block) => !isStarterContent(block)),
       );
       // THE KEY FACTS ARE ONE CELL OF THE SUMMARY ROW, and the row is drawn
