@@ -179,7 +179,7 @@ test('processImport: classifies create, update, duplicate, and invalid rows', as
     { Email: 'not-an-email', 'Order ID': 'ord-bad' }, // invalid
   ];
   const preview = await processImport({ db, mapping: MAPPING, rows });
-  assert.deepEqual(preview.summary, { create: 1, update: 1, duplicate: 1, invalid: 1 });
+  assert.deepEqual(preview.summary, { create: 1, update: 1, conflict: 0, duplicate: 1, invalid: 1 });
   assert.equal(preview.results.length, 4);
   assert.equal(preview.results[0].verdict, 'create');
   assert.equal(preview.results[1].verdict, 'update');
@@ -241,7 +241,7 @@ test('ticketingImportCsv: dry run writes nothing', async () => {
   }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.dryRun, true);
-  assert.deepEqual(res.body.summary, { create: 1, update: 0, duplicate: 0, invalid: 1 });
+  assert.deepEqual(res.body.summary, { create: 1, update: 0, conflict: 0, duplicate: 0, invalid: 1 });
   assert.deepEqual(db.ids('tickets'), []);
 });
 
@@ -354,7 +354,9 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   assert.equal(db.read('tickets', 'claimed').orderId, 'ord-1');
   assert.equal(db.read('tickets', 'claimed').claimedByUid, 'uid-1');
   assert.equal(db.read('tickets', 'claimed').lastName, 'Byron');
-  for (const id of ['other-event', 'other-provider', 'new']) {
+  assert.deepEqual(committed.rows.map((r) => r.verdict), ['update', 'update', 'update', 'conflict', 'create']);
+  assert.deepEqual(db.read('tickets', 'other-provider'), { ...claimed, provider: 'eventbrite' });
+  for (const id of ['other-event', 'new']) {
     assert.equal(db.read('tickets', id).ticketClassId, null);
     assert.equal(db.read('tickets', id).ticketClass, null);
     assert.equal(db.read('tickets', id).orderId, id);
@@ -369,6 +371,40 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   assert.equal(db.read('tickets', 'claimed').ticketClassId, null);
   assert.equal(db.read('tickets', 'pending').ticketClassId, 'day-pass');
   assert.equal(db.read('tickets', 'pending').status, 'valid');
+});
+
+test('ticketingImportCsv: a row naming a Stripe or Eventbrite ticket leaves it unchanged in preview and commit', async () => {
+  const stripe = ticket({ provider: 'stripe', email: 'buyer@example.com', orderId: 'pi_1', eventId: 'server-event' });
+  const eventbrite = ticket({ provider: 'eventbrite', email: 'eb@example.com', orderId: 'eb-order', eventId: 'server-event' });
+  const manual = ticket({ eventId: 'server-event' });
+  const seed = { 'tickets/stripe-1': stripe, 'tickets/eb-1': eventbrite, 'tickets/manual-1': manual };
+  const rows = ['stripe-1', 'eb-1', 'manual-1', 'new-1'].map((id) => ({ Email: 'staff-edit@example.com', 'Order ID': id }));
+  const reasons = {
+    'stripe-1': [0, 'This ticket came from Stripe; the import left it unchanged.'],
+    'eb-1': [1, 'This ticket came from Eventbrite; the import left it unchanged.'],
+  };
+
+  for (const confirmed of [false, true]) {
+    const db = makeFakeDb(seed);
+    const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), eventId: 'server-event', now: () => T0, log: QUIET });
+    const preview = makeRes();
+    await handler(req({ body: { mapping: MAPPING, rows, dryRun: true } }), preview);
+    assert.deepEqual(preview.body.summary, { create: 1, update: 1, conflict: 2, duplicate: 0, invalid: 0 });
+    const body = { mapping: MAPPING, rows, dryRun: false };
+    if (confirmed) body.expectedVersion = preview.body.confirmationVersion;
+    const commit = makeRes();
+    await handler(req({ body }), commit);
+    assert.equal(commit.statusCode, 200);
+    assert.deepEqual(commit.body.rows, preview.body.rows);
+    for (const [id, [index, reason]] of Object.entries(reasons)) {
+      const row = commit.body.rows.find((r) => r.externalId === id);
+      assert.deepEqual(row, { index, verdict: 'conflict', externalId: id, email: 'staff-edit@example.com', reasons: [reason] });
+    }
+    assert.deepEqual(db.read('tickets', 'stripe-1'), stripe);
+    assert.deepEqual(db.read('tickets', 'eb-1'), eventbrite);
+    assert.equal(db.read('tickets', 'manual-1').email, 'staff-edit@example.com');
+    assert.equal(db.read('tickets', 'new-1').provider, 'manual');
+  }
 });
 
 test('ticketingImportCsv: each mapping projects the values a re-import stores', async (t) => {

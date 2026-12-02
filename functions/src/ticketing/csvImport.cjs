@@ -31,11 +31,14 @@ const { logAdminAction } = require('../cms/store.cjs');
 const {
   internals: { TICKETS, isSafeDocId, TICKET_STATUSES },
 } = require('./index.cjs');
-const { ticketForUpdate, upsertTicket, writeTicket, internals: { normalizeTicket } } = require('./sync.cjs');
+const {
+  ticketForUpdate, ownedByOtherProvider, upsertTicket, writeTicket, internals: { normalizeTicket },
+} = require('./sync.cjs');
 const { iso } = require('./stripeCommerce.cjs');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
 
 const PROVIDER_NAME = 'manual';
+const PROVIDER_LABELS = { stripe: 'Stripe', eventbrite: 'Eventbrite' };
 
 /** The shared address check auth/otp.cjs and shared/speaker.cjs use. */
 const { EMAIL_ADDRESS_RE: EMAIL_RE } = require('shared/email');
@@ -194,6 +197,11 @@ function mapRow({ row, mapping }) {
   };
 }
 
+/** Why a row whose ticket another provider owns was left unchanged. */
+function conflictReason(current) {
+  return `This ticket came from ${PROVIDER_LABELS[current.provider] ?? current.provider}; the import left it unchanged.`;
+}
+
 /**
  * Validate and dedupe rows, then preview or apply each surviving row.
  *
@@ -237,22 +245,28 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
   }
 
   for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
-    let verdict;
-    let effective;
+    let saved;
     if (commitAt) {
-      const saved = tx
-        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields })
-        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields });
-      verdict = saved.action === 'updated' ? 'update' : 'create';
-      effective = saved.ticket;
+      saved = tx
+        ? writeTicket({ tx, snap: snapshots[candidateIndex], ticket, at: commitAt(), unmappedCsvFields, keepOtherProvider: true })
+        : await upsertTicket({ db, ticket, now: commitAt, unmappedCsvFields, keepOtherProvider: true });
     } else {
       const snap = snapshots[candidateIndex];
-      verdict = snap.exists ? 'update' : 'create';
-      effective = snap.exists ? ticketForUpdate(snap.data(), ticket, unmappedCsvFields) : ticket;
+      const current = snap.exists ? snap.data() : null;
+      if (!current) saved = { action: 'created', ticket };
+      else if (ownedByOtherProvider(current, ticket)) saved = { action: 'conflict', current };
+      else saved = { action: 'updated', ticket: ticketForUpdate(current, ticket, unmappedCsvFields) };
     }
+    if (saved.action === 'conflict') {
+      results.push({
+        index, verdict: 'conflict', externalId: ticket.externalId, email: ticket.email, reasons: [conflictReason(saved.current)],
+      });
+      continue;
+    }
+    const effective = saved.ticket;
     results.push({
       index,
-      verdict,
+      verdict: saved.action === 'updated' ? 'update' : 'create',
       externalId: effective.externalId,
       email: effective.email,
       orderId: effective.orderId,
@@ -267,7 +281,7 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
   }
 
   results.sort((a, b) => a.index - b.index);
-  const summary = { create: 0, update: 0, duplicate: 0, invalid: 0 };
+  const summary = { create: 0, update: 0, conflict: 0, duplicate: 0, invalid: 0 };
   for (const row of results) summary[row.verdict] += 1;
 
   return { results, summary, ...(previewVersion === undefined ? {} : { confirmationVersion: previewVersion }) };

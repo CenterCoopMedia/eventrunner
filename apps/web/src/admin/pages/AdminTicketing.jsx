@@ -77,6 +77,7 @@ function localDateTime(value) {
 const VERDICT_LABELS = {
   create: 'New ticket',
   update: 'Update existing',
+  conflict: 'Left unchanged',
   duplicate: 'Duplicate in file',
   invalid: 'Invalid',
 };
@@ -85,6 +86,7 @@ const VERDICT_LABELS = {
 const VERDICT_TONES = {
   create: 'ok',
   update: 'neutral',
+  conflict: 'caution',
   duplicate: 'caution',
   invalid: 'error',
 };
@@ -358,7 +360,8 @@ function PreviewTicketDetails({ row }) {
 }
 
 function PreviewTable({ preview }) {
-  const rows = preview.rows.slice(0, 50);
+  // Every row left unchanged stays listed, so staff can see each one.
+  const rows = preview.rows.filter((row, i) => i < 50 || row.verdict === 'conflict');
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-xs">
@@ -402,7 +405,7 @@ function PreviewTable({ preview }) {
       </AdminTableScroll>
       {preview.rows.length > rows.length ? (
         <p className="text-admin-sm text-admin-ink-secondary">
-          Showing the first {rows.length} of {preview.rows.length} rows.
+          Showing {rows.length} of {preview.rows.length} rows, including every row left unchanged.
         </p>
       ) : null}
     </div>
@@ -469,7 +472,7 @@ function ImportPanel({ call, onImported }) {
       const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: false });
       setNotice({
         kind: 'ok',
-        message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates.`,
+        message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates, ${result.summary.conflict ?? 0} left unchanged.`,
       });
       setPreview(result);
       setParsed(null);

@@ -475,7 +475,7 @@ describe('AdminTicketing', () => {
       total: 1,
       created: 1,
       updated: 0,
-      summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
+      summary: { create: 1, update: 0, conflict: 1, duplicate: 0, invalid: 0 },
       rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
     }));
     fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets/ }));
@@ -486,6 +486,36 @@ describe('AdminTicketing', () => {
       expect.objectContaining({ dryRun: false }),
     );
     await waitFor(() => expect(screen.getByText(/Imported: 1 new, 0 updated/)).toBeInTheDocument());
+    expect(screen.getByText(/1 left unchanged\./)).toBeInTheDocument();
+  });
+
+  it('lists every row the import left unchanged, by email and reason, past the first 50', async () => {
+    render(<AdminTicketing />);
+    await screen.findByText('Manual list');
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
+    });
+    await screen.findByText(/1 row/);
+
+    const rows = Array.from({ length: 60 }, (_, index) => ({ index, verdict: 'create', externalId: `ord-${index}`, email: `n${index}@example.com` }));
+    rows.push({
+      index: 60, verdict: 'conflict', externalId: 'pi-ticket', email: 'buyer@example.com',
+      reasons: ['This ticket came from Stripe; the import left it unchanged.'],
+    });
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: true, total: 61, summary: { create: 60, update: 0, conflict: 1, duplicate: 0, invalid: 0 }, rows,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    await flush();
+
+    expect(await screen.findByText('1 Left unchanged')).toBeInTheDocument();
+    const row = screen.getByText('buyer@example.com').closest('tr');
+    expect(row).toHaveTextContent('61');
+    expect(row).toHaveTextContent('Left unchanged');
+    expect(row).toHaveTextContent('This ticket came from Stripe; the import left it unchanged.');
+    expect(screen.queryByText('n50@example.com')).not.toBeInTheDocument();
+    expect(screen.getByText('Showing 51 of 61 rows, including every row left unchanged.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 60 tickets' })).toBeInTheDocument();
   });
 
   it('surfaces a preview error verbatim, without writing anything', async () => {

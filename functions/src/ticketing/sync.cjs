@@ -115,9 +115,14 @@ function normalizeTicket(record, providerName, eventId = null) {
   };
 }
 
+/** A stored ticket that names a provider other than the incoming one. */
+function ownedByOtherProvider(current, ticket) {
+  return Boolean(current.provider) && current.provider !== ticket.provider;
+}
+
 function ticketForUpdate(current, ticket, unmappedCsvFields) {
-  const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
   const updated = { ...ticket };
+  const sameScope = current.provider === ticket.provider && (current.eventId ?? null) === ticket.eventId;
   if (sameScope) {
     for (const field of unmappedCsvFields) {
       if (field === 'status' && !TICKET_STATUSES.includes(current.status)) continue;
@@ -146,19 +151,24 @@ function ticketForUpdate(current, ticket, unmappedCsvFields) {
  * cannot restore access or hold ticket-derived revocation. Check inside
  * the transaction so a racing terminal write also survives a retry.
  *
- * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean, unmappedCsvFields?: string[] }} deps
- * @returns {Promise<{ action: 'created'|'updated', ticket: object } | { action: 'blocked' }>}
+ * `keepOtherProvider` (CSV import only) leaves a ticket another provider
+ * owns untouched and answers `conflict` with the stored ticket.
+ *
+ * @param {{ db: object, ticket: object, now?: () => Date, respectDemoPolicy?: boolean, unmappedCsvFields?: string[],
+ *           keepOtherProvider?: boolean }} deps
+ * @returns {Promise<{ action: 'created'|'updated', ticket: object } | { action: 'conflict', current: object } |
+ *                   { action: 'blocked' }>}
  */
-async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [] }) {
+async function upsertTicket({ db, ticket, now = () => new Date(), respectDemoPolicy = false, unmappedCsvFields = [], keepOtherProvider = false }) {
   const ref = db.collection(TICKETS).doc(ticket.externalId);
   return db.runTransaction(async (tx) => {
     if (respectDemoPolicy && !await writesAllowed(db, tx)) return { action: 'blocked' };
     const snap = await tx.get(ref);
-    return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields });
+    return writeTicket({ tx, snap, ticket, at: now(), unmappedCsvFields, keepOtherProvider });
   });
 }
 
-function writeTicket({ tx, snap, ticket, at, unmappedCsvFields }) {
+function writeTicket({ tx, snap, ticket, at, unmappedCsvFields, keepOtherProvider = false }) {
   if (!snap.exists) {
     tx.set(snap.ref, {
       ...ticket,
@@ -170,7 +180,9 @@ function writeTicket({ tx, snap, ticket, at, unmappedCsvFields }) {
     });
     return { action: 'created', ticket };
   }
-  const updated = ticketForUpdate(snap.data(), ticket, unmappedCsvFields);
+  const current = snap.data();
+  if (keepOtherProvider && ownedByOtherProvider(current, ticket)) return { action: 'conflict', current };
+  const updated = ticketForUpdate(current, ticket, unmappedCsvFields);
   tx.set(snap.ref, { ...updated, updatedAt: at }, { merge: true });
   return { action: 'updated', ticket: updated };
 }
@@ -605,6 +617,7 @@ module.exports = {
   writeTicket,
   upsertTickets,
   ticketForUpdate,
+  ownedByOtherProvider,
   get handlers() {
     return buildHandlers();
   },
