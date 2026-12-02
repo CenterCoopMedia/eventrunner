@@ -811,7 +811,7 @@ it('previews readable background and accent controls and publishes the existing 
 
 describe('publishing the theme', () => {
   // Typing in the brand field commits on leaving it: the brand shades clear
-  // once, against the colour the field held when it took focus.
+  // once, against the last committed valid colour.
   const commitBrand = (value) => {
     const field = screen.getByLabelText('Main brand colour');
     fireEvent.focus(field);
@@ -879,6 +879,19 @@ describe('publishing the theme', () => {
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
     fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
+  it('keeps the shade overrides when an unfinished colour is later completed as the original', async () => {
+    const tokens = { light: { primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(hex('1a'));
+    commitBrand(PRESET_THEME.brandColor);
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 

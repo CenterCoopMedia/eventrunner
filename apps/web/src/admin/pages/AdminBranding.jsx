@@ -499,13 +499,14 @@ export default function AdminBranding() {
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
   const siteStylePicker = useRef(null);
-  // The brand colour when its field or picker took focus, for
-  // brandColourCommitted; null while neither holds an uncommitted edit.
-  const brandAtFocus = useRef(null);
+  // The last committed valid brand colour: the saved one at load and at
+  // reseed, then each valid colour committed. brandColourCommitted compares
+  // with it, so an unfinished value or a revert never counts as a change.
+  const committedBrand = useRef(form.brandColor);
   const brandPicker = useRef(null);
   const commitBrandColour = useCallback((after) => {
-    const before = brandAtFocus.current;
-    brandAtFocus.current = after;
+    const before = committedBrand.current;
+    if (toPickerHex(after)) committedBrand.current = after;
     setForm((current) => brandColourCommitted(current, before, after));
   }, []);
   // A colour input's native change event fires when the picker closes with a
@@ -526,8 +527,9 @@ export default function AdminBranding() {
   // effect in ThemeProof re-applies from the fresh form on the next render.
   const reseedFromTheme = useCallback((themeDoc) => {
     clearThemePreview();
-    brandAtFocus.current = null;
-    setForm(toForm(themeDoc));
+    const next = toForm(themeDoc);
+    committedBrand.current = next.brandColor;
+    setForm(next);
     setError(null);
   }, []);
 
@@ -639,13 +641,11 @@ export default function AdminBranding() {
     // Enter in the brand field submits without a blur, so a pending brand
     // colour is committed here before the theme is sent.
     let theme = candidate;
-    if (brandAtFocus.current !== null) {
-      const committed = brandColourCommitted(form, brandAtFocus.current, form.brandColor);
-      brandAtFocus.current = form.brandColor;
-      if (committed !== form) {
-        setForm(committed);
-        theme = toThemeDoc(committed);
-      }
+    const committed = brandColourCommitted(form, committedBrand.current, form.brandColor);
+    if (toPickerHex(form.brandColor)) committedBrand.current = form.brandColor;
+    if (committed !== form) {
+      setForm(committed);
+      theme = toThemeDoc(committed);
     }
     try {
       await call('updateTheme', { theme });
@@ -912,8 +912,6 @@ export default function AdminBranding() {
                       type="color"
                       ref={brandPicker}
                       aria-label="Main brand colour picker"
-                      onFocus={() => { brandAtFocus.current = form.brandColor; }}
-                      onBlur={() => { brandAtFocus.current = null; }}
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
                         setForm((c) => ({ ...c, brandColor: event.target.value }))
@@ -926,8 +924,7 @@ export default function AdminBranding() {
                       label="Main brand colour"
                       value={form.brandColor}
                       onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
-                      onFocus={() => { brandAtFocus.current = form.brandColor; }}
-                      onBlur={(event) => { commitBrandColour(event.target.value); brandAtFocus.current = null; }}
+                      onBlur={(event) => commitBrandColour(event.target.value)}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />
