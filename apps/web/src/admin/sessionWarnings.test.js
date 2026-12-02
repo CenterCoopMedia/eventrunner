@@ -26,7 +26,9 @@ describe('roomClashes', () => {
     expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
     const movingIn = { id: 'ai', live: rev('ai', { placeId: 'room-6' }), draft: rev('ai') };
     expect(roomClashes(form, [movingIn])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'draft' }]);
-    expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])[0].version).toBeNull();
+    expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null }]);
+    const retimed = { id: 'ai', live: rev('ai', { startTime: '14:00', endTime: '14:30' }), draft: rev('ai', { startTime: '15:00', endTime: '15:30' }) };
+    expect(roomClashes(form, [retimed]).map(({ version, startTime }) => [version, startTime])).toEqual([['published', '14:00'], ['draft', '15:00']]);
   });
 
   it('says nothing until the room, day and a valid time span are set', () => {
@@ -40,6 +42,9 @@ describe('roomWarning', () => {
     expect(roomWarning(form, [], { ready: false, error: null })).toMatch(/^Checking this room/);
     expect(roomWarning(form, [], { ready: false, error: new Error('x') })).toMatch(/could not be loaded, so a room clash cannot be checked/);
     expect(roomWarning({ ...form, placeId: '' }, [], { ready: false, error: null })).toBe('');
+    expect(roomWarning(form, [row('ai')], { ready: true, error: new Error('x') }))
+      .toMatch(/^“ai” is in this room from 14:15 to 15:15\. .* could not be refreshed, so this check may miss a recent change/);
+    expect(roomWarning(form, [], { ready: true, error: new Error('x') })).toMatch(/^Other sessions could not be refreshed/);
   });
   it('names each clash and its version once loaded, and is empty without one', () => {
     const moved = { id: 'ai', live: rev('ai', { title: 'AI' }), draft: rev('ai', { placeId: 'room-6' }) };

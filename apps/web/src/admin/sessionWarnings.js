@@ -14,8 +14,8 @@ function nested(a, b) {
 /**
  * Other sessions in the same room at an overlapping time on the same day.
  * Publishing this session publishes no other session, so each other
- * session's published and draft versions are both checked; `version` says
- * which one clashes when only one does.
+ * session's published and draft versions are both checked. `version` names
+ * the version when the two differ; each clashing version is listed.
  *
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, parentId: string }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
@@ -30,10 +30,15 @@ export function roomClashes(form, rows) {
     if (row.id === form.id) continue;
     const live = clashesWith(row.live, row.id);
     const draft = clashesWith(row.draft, row.id);
-    if (!live && !draft) continue;
-    const revision = draft ? row.draft : row.live;
-    const version = live && draft ? null : live ? (row.draft ? 'published' : null) : (row.live ? 'draft' : null);
-    found.push({ id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version });
+    const add = (revision, version) => found.push({
+      id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
+    });
+    if (live && draft && row.live.startTime === row.draft.startTime && row.live.endTime === row.draft.endTime) {
+      add(row.draft, null);
+      continue;
+    }
+    if (live) add(row.live, row.draft ? 'published' : null);
+    if (draft) add(row.draft, row.live ? 'draft' : null);
   }
   return found;
 }
@@ -44,18 +49,20 @@ export function roomClashes(form, rows) {
  */
 export function roomWarning(form, rows, { ready, error }) {
   if (!form.placeId) return '';
+  // The listeners keep their last rows after a failure, so an error after
+  // the first load still means the check can miss a recent change.
   if (!ready) {
     return error
       ? 'Other sessions could not be loaded, so a room clash cannot be checked. Reconnecting.'
       : 'Checking this room against other sessions…';
   }
-  const clashes = roomClashes(form, rows);
-  if (clashes.length === 0) return '';
-  const named = clashes.map((other) => {
+  const named = roomClashes(form, rows).map((other) => {
     const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
     return `“${other.title}”${which} is in this room from ${other.startTime} to ${other.endTime}.`;
   });
-  return `${named.join(' ')} You can still save, but the sessions will list the same room at the same time.`;
+  const notes = named.length ? [...named, 'You can still save, but the sessions will list the same room at the same time.'] : [];
+  if (error) notes.push('Other sessions could not be refreshed, so this check may miss a recent change. Reconnecting.');
+  return notes.join(' ');
 }
 
 /**
