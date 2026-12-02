@@ -26,8 +26,8 @@ import {
   readOffsetInputs,
 } from '../reminderSchedules.js';
 import { describeTimeZone } from '../../lib/eventDateTime.js';
-import AdminIconControl from './AdminIconControl.jsx';
-import ReminderScheduleSwitch from './ReminderScheduleSwitch.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
+import Switch from './Switch.jsx';
 import { communicationsError } from './communicationsErrors.js';
 import {
   FieldError,
@@ -35,7 +35,6 @@ import {
   Panel,
   TextAreaField,
   TextField,
-  linkButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from './formControls.jsx';
@@ -318,7 +317,7 @@ export default function AttendeeReminderSchedule({ call }) {
       actions={<StatusBadge tone={STATE_TONES[data.state]}>{STATE_LABELS[data.state]}</StatusBadge>}
     >
       <div className="flex flex-col gap-md">
-        <ReminderScheduleSwitch help="Send attendee reminders automatically on the days chosen below." label="Scheduled attendee reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty && preview.canSend) approve(); else runPreview(); }} />
+        <Switch hint="Send attendee reminders automatically on the days chosen below." label="Scheduled attendee reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty && preview.canSend) approve(); else runPreview(); }} />
         <p className="text-admin-base font-semibold text-admin-ink" data-testid="attendee-schedule-state">
           {attendeeStateWords(data.state)}
           {data.state !== 'off' && data.approval?.at ? ` Approved ${eventTime(data.approval.at, timeZone)}.` : ''}
@@ -358,7 +357,7 @@ export default function AttendeeReminderSchedule({ call }) {
                   onChange={(next) => update({ offsets: form.offsets.map((old, i) => (i === index ? next : old)) })}
                 />
                 {form.offsets.length > 1 ? (
-                  <AdminIconControl className={linkButtonClass} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} label={`Remove attendee reminder ${index + 1}`} icon="remove" />
+                  <RemoveItemButton name={`Remove attendee reminder ${index + 1}`} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} />
                 ) : null}
               </div>
             ))}

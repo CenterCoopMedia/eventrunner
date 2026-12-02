@@ -6,7 +6,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { FEATURE_CHOICES } from '../featureChoices.js';
 import { settingsConflict } from '../settingsChanges.js';
-import { CheckboxField, Notice, SaveStatus } from './formControls.jsx';
+import { Notice, SaveStatus } from './formControls.jsx';
+import Switch from './Switch.jsx';
 
 /** Uses the same operator-only save as the Features page. */
 export default function FeatureSwitch({ featureKeys }) {
@@ -50,9 +51,8 @@ export default function FeatureSwitch({ featureKeys }) {
         const label = FEATURE_CHOICES[key].label;
         const enabled = features?.[key] === true;
         return isOperator ? (
-          <CheckboxField
+          <Switch
             key={key}
-            role="switch"
             name={key}
             label={label}
             checked={enabled}

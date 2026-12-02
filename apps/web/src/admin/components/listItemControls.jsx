@@ -45,12 +45,11 @@ export const RemoveItemButton = forwardRef(function RemoveItemButton({ name, onC
     <button
       ref={ref}
       type="button"
-      className={`${dangerButtonClass} ${unavailableButtonClass} px-sm`}
+      className={`inline-flex min-h-admin-control items-center rounded-admin px-sm text-admin-sm font-semibold text-admin-state-error hover:bg-admin-ground-alarm ${unavailableButtonClass}`}
       aria-label={name}
       aria-disabled={unavailable ? 'true' : undefined}
       onClick={press(unavailable, onClick)}
     >
-      <span aria-hidden="true">×</span>
       Remove
     </button>
   );

@@ -1,8 +1,8 @@
 import { formatMoney } from 'shared/invoice';
 import { ADJUSTMENT_WORDS, INVOICE_LIMITS } from '../invoiceDoc.js';
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import HelpTooltip from './HelpTooltip.jsx';
-import { Panel, SelectField, TextAreaField, TextField, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
+import { Panel, SelectField, TextAreaField, TextField, secondaryButtonClass } from './formControls.jsx';
 
 /** "Line 2" — the name a row's fields and its remove control carry. */
 function lineName(index) {
@@ -147,7 +147,7 @@ export default function InvoiceDetailsFields({
                       {preview?.lineAmounts[index] == null ? 'Not counted yet' : money(preview.lineAmounts[index])}
                     </span>
                   </div>
-                  <AdminIconControl label={`Remove ${lineName(index).toLowerCase()}`} icon="remove" className={linkButtonClass} onClick={() => removeLine(index)} />
+                  <RemoveItemButton name={`Remove ${lineName(index).toLowerCase()}`} onClick={() => removeLine(index)} />
                 </div>
               </fieldset>
             ))}
@@ -203,7 +203,7 @@ export default function InvoiceDetailsFields({
                     aria-label={`${adjustmentName(row, index)} amount`}
                     className="w-40 font-admin-data tabular-nums"
                   />
-                  <AdminIconControl label={`Remove ${adjustmentName(row, index).toLowerCase()}`} icon="remove" className={linkButtonClass} onClick={() => removeAdjustment(index)} />
+                  <RemoveItemButton name={`Remove ${adjustmentName(row, index).toLowerCase()}`} onClick={() => removeAdjustment(index)} />
                 </div>
               </fieldset>
             ))}

@@ -21,6 +21,7 @@ import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { communicationsError } from './communicationsErrors.js';
 import {
   Notice,
@@ -306,7 +307,7 @@ export default function AnnouncementSavedMessages({
                         Load
                       </button>
                       <AdminIconControl ref={controlRef('rename', message.id)} className={linkButtonClass} onClick={() => askRename(message)} label="Rename" icon="edit" />
-                      <AdminIconControl ref={controlRef('remove', message.id)} className={linkButtonClass} onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} label="Remove" icon="remove" />
+                      <RemoveItemButton ref={controlRef('remove', message.id)} name="Remove" onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} />
                     </div>
                     {open?.kind === 'replace' ? (
                       <RowQuestion title={`Replace your draft with "${open.name}"?`} headingRef={questionRef}>

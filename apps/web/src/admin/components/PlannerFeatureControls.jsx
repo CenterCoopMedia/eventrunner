@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { settingsConflict } from '../settingsChanges.js';
-import PlannerSwitch from './PlannerSwitch.jsx';
+import Switch from './Switch.jsx';
 import { Notice, Panel } from './formControls.jsx';
 import { UNCONFIRMED_MESSAGE, isUnconfirmedError } from '../../lib/authedWrite.js';
 
@@ -43,7 +43,7 @@ export default function PlannerFeatureControls({ choices }) {
   }
   return <Panel title="On the event site">
     <div className="flex flex-col gap-sm">
-      {choices.map(({ key, label }) => <PlannerSwitch key={key} label={label} checked={features?.[key] === true}
+      {choices.map(({ key, label }) => <Switch key={key} label={label} checked={features?.[key] === true}
         disabled={busy || Object.hasOwn(awaiting, key) || sources?.features !== 'live'} onChange={(value) => change(key, label, value)} />)}
       {sources?.features !== 'live' ? <p role="status" className="text-admin-sm text-admin-ink-secondary">Loading settings…</p> : null}
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
