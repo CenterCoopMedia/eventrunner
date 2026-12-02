@@ -30,6 +30,7 @@ const {
   DEFAULT_PRESET_ID,
   recommendedConfiguration,
   deriveBrandSteps,
+  BRAND_STEP_KEYS,
   resolveAdminAccent,
   resolveThemePalettes,
   findThemeContrastFailures,
@@ -808,4 +809,8 @@ test('a resolver asked for a style before the remaps load throws, naming the mod
   } finally {
     keys.forEach((key, index) => { require.cache[key] = cached[index]; });
   }
+});
+
+test('BRAND_STEP_KEYS names every key a brand colour derives', () => {
+  assert.deepEqual(Object.keys(deriveBrandSteps([122, 31, 92], [255, 255, 255])).sort(), [...BRAND_STEP_KEYS].sort());
 });
