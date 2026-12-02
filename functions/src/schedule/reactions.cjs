@@ -2,7 +2,7 @@
 
 /**
  * reactToSession — set (or clear) a caller's single emoji reaction on a
- * session (spec §9 "Session reactions": split out of the shared
+ * session (split out of the shared
  * reactions/bookmarks backend block the reference implementation occupied,
  * same as bookmarks.cjs; access gated via `hasAttendeeAccess`).
  *
@@ -17,7 +17,7 @@
  * anything outside this set is a 400, same enforcement point as `bookmarked`
  * being required to be a boolean in bookmarks.cjs.
  *
- * Two collections, spec §4.1:
+ * Two collections:
  *   sessionReactions/{sessionId}/users/{uid}  { emoji, reactedAt } — the
  *     per-user membership record: AT MOST ONE reaction per user per session
  *     (setting a new emoji replaces the old one; this is the "dedup"
@@ -175,7 +175,7 @@ function createReactToSessionHandler({ db, auth, getConfig, now = Date.now, log 
 
 /**
  * Deployable export: reactToSession. firebase-functions and firebase-admin
- * are required lazily HERE ONLY (house rule, spec §1.3).
+ * are required lazily HERE ONLY (house rule).
  */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');

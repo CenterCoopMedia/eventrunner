@@ -1,4 +1,4 @@
-// Sign-in page (issue #11, spec §9 porting map: "Google + OTP only" — the
+// Sign-in page (issue #11: Google and emailed code only; the
 // magic-link branch and its inbox screen are gone).
 //
 // The form itself lives in components/SignInPanel.jsx, which the speaker

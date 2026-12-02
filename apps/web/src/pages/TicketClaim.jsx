@@ -1,4 +1,4 @@
-// Self-service ticket claim (issue #33, spec §3.3, §3.5).
+// Self-service ticket claim (ADR 0001, decision 6; issue #33).
 //
 // The page every `ticket.claim_prompt` CTA links to (manual.cjs,
 // eventbrite.cjs `getRegistrationPrompt`): a signed-in attendee types the

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Registration state machine and access predicates (spec §3.4).
+ * Registration state machine and access predicates.
  *
  * One provider-neutral vocabulary shared by the frontend gate and the
  * server gate so they cannot diverge (the reference implementation carried
@@ -10,7 +10,7 @@
  *
  * NOTE: `hasAttendeeAccess` is NOT the authorization boundary — it is
  * JavaScript running in the browser and in Cloud Functions and cannot gate
- * a direct Firestore read. The Firestore rules (spec §3.4) are the
+ * a direct Firestore read. The Firestore rules are the
  * boundary; this predicate exists so UI gating and server handlers agree
  * with them.
  */
@@ -23,7 +23,7 @@ const DEFAULT_TICKET_BUTTON_LABEL = 'Get tickets';
 const MAX_TICKET_BUTTON_LABEL_LENGTH = 30;
 const TICKET_BUTTON_STYLES = Object.freeze(['primary', 'outline']);
 
-// Transition table (spec §3.4), keyed "from->to" with the triggers that
+// Transition table, keyed "from->to" with the triggers that
 // permit each edge. `null` from-state is account creation.
 const TRANSITIONS = [
   { from: null, to: 'pending', triggers: ['account_created'] },
@@ -58,7 +58,7 @@ function isValidTransition(from, to, trigger) {
 
 /**
  * Recompute whether a user is entitled to attendee access from the two
- * grant sources (spec §3.4). An explicit admin approval survives every
+ * grant sources. An explicit admin approval survives every
  * ticket refund — a scholarship/volunteer/press grant is a decision the
  * ticketing provider knows nothing about. Only `false` here may move a
  * ticketed/approved user to 'revoked'.

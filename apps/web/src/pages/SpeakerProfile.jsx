@@ -1,5 +1,5 @@
-// Speaker self-service profile wizard (spec §4.3, §9 "Speaker profile
-// wizard", issue #22) — /speaker/profile.
+// Speaker self-service profile wizard (ADR 0001, decision 8;
+// issue #22) — /speaker/profile.
 //
 // Five steps (ADR 0008 §3): About you → Bio and photo → Links → Logistics
 // → Review, at /speaker/profile/:stepSlug. Each Next saves that step, so a
@@ -107,7 +107,7 @@ const STATUS_COPY = {
   },
 };
 
-// Staged edits (spec §4.3, issue #22 review finding P1-1): once a speaker
+// Staged edits (ADR 0001, decision 8; issue #22 review finding P1-1): once a speaker
 // is `approved`, a self-service save is queued in `pendingEdits` rather
 // than written onto the live fields, so speakers_public is untouched until
 // an organizer applies it (functions/src/speakers/profile.cjs). This is a

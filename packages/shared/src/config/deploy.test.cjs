@@ -202,7 +202,7 @@ test('EVENT_OTP_SEND_CEILING_PER_HOUR must be a positive integer', () => {
   }
 });
 
-// --- site publisher (spec §8.4 phase 5, issue #36) -----------------------------
+// --- site publisher (ADR 0001, decision 4; issue #36) -----------------------------
 
 test('the site publisher defaults off and is never reported missing', () => {
   const result = validateDeployEnv(VALID_ENV);

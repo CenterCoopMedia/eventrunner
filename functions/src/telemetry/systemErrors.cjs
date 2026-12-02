@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Durable error telemetry core (spec §9, issue #10).
+ * Durable error telemetry core (issue #10).
  *
  * `system_errors/{id}` — server-only (`firestore.rules`: allow read, write:
  * if false). Rows: { kind, message, stack, url, userAgent, context,
@@ -15,7 +15,7 @@
  *  - `logError` persists one row. If the write itself fails, a Firestore
  *    trigger can never fire for a doc that never committed — so this is
  *    the one path that notifies the operator directly, inline, as a
- *    fallback (spec §9: "persist-fail inline fallback retained").
+ *    fallback.
  *  - `onSystemErrorCreated` (the normal path) reacts to a successfully
  *    committed doc and posts one `OperatorEvent`, gated by the `alertedAt`
  *    field so a retried trigger delivery (Cloud Functions v2 triggers are
@@ -74,7 +74,7 @@ async function logError({
   } catch (err) {
     log.error('system_errors write failed', err);
     if (notifyOperator) {
-      // Best-effort, and the notifier itself never throws (spec §3.2) — this
+      // Best-effort, and the notifier itself never throws (ADR 0001, decision 6) — this
       // is a fallback, not a second point of failure.
       await notifyOperator({
         kind: 'error',
@@ -194,7 +194,7 @@ function buildNotifyDeps() {
   return { db, getConfig, notifyOperator: notifier.notify };
 }
 
-/** Deployable exports (spec §1.3): onSystemErrorCreated. */
+/** Deployable exports: onSystemErrorCreated. */
 function buildHandlers() {
   const { onDocumentCreated } = require('firebase-functions/v2/firestore');
   const { defineSecret } = require('firebase-functions/params');

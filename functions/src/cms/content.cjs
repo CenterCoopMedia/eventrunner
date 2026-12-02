@@ -4,7 +4,7 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
 
 /**
  * Content-block endpoints under the two-revision publish model
- * (spec §8.4 step 1, §4.1, issue #12).
+ * (ADR 0001, decision 4; issue #12).
  *
  *   cmsCreateContent  admin POST — new draft; 409 if the doc exists
  *   cmsUpdateContent  admin POST — merge onto the draft (forking one from
@@ -14,7 +14,7 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
  *   cmsMoveContentAsDraft admin POST — recovers a block as a dirty draft
  *   getSiteContent    PUBLIC GET — published cmsContent where visible==true
  *
- * cmsContent docs are keyed section+field (spec §4.1): the doc id is
+ * cmsContent docs are keyed section+field: the doc id is
  * `<section>__<field>` and both keys are stored as content fields, so a
  * (section, field) pair can never map to two docs. The other GENERIC
  * collections address docs by explicit docId; cmsPages/cmsUpdates are out
@@ -188,7 +188,7 @@ function validateFields(fields) {
 }
 
 /**
- * Referential integrity at the session-save seam (spec §4.3 rule 1).
+ * Referential integrity at the session-save seam (ADR 0001, decision 8).
  *
  * `cmsSchedule.speakerIds[]` is a foreign key into the canonical
  * `speakers` store, and Firestore enforces nothing: a typo'd or stale id
@@ -934,7 +934,7 @@ function createCmsDeleteContentHandler({ db, auth, getConfig, now = Date.now, lo
 
 /**
  * PUBLIC GET: the published, visible content blocks. No auth — Firestore
- * rules make these docs anonymously readable anyway (spec §8.4). Live docs
+ * rules make these docs anonymously readable anyway (ADR 0001, decision 4). Live docs
  * carry publishedBy as an actor UID (never an email — store.publishDocs
  * keeps the address on the admin-only cmsVersionHistory row); the response
  * omits it, and states `seeded` by the one public rule (shared/seed): a
@@ -958,7 +958,7 @@ function createGetSiteContentHandler({ db, log = console }) {
   };
 }
 
-/** Deployable exports (spec §1.3 cms/). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

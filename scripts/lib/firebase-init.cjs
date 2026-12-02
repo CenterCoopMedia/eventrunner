@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Credentials for the operator scripts (spec §2.1, §2.3: no hardcoded
+ * Credentials for the operator scripts (ADR 0001, decision 2: no hardcoded
  * project ids).
  *
  * Four ways in, resolved in this order, none of them interactive:

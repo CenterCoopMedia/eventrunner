@@ -1,4 +1,4 @@
-// Firebase client init from Tier A deploy-time env (spec §2.1, §8.1).
+// Firebase client init from Tier A deploy-time env (ADR 0001, decision 2).
 // VITE_FIREBASE_* values are non-secret client config; CI supplies dummy
 // values so the credential-free build succeeds. Emulator connection is
 // dev-only and opt-in via VITE_USE_EMULATORS=true.
@@ -41,7 +41,7 @@ export const db = getFirestore(app);
 // each of them is answered from the (empty) local cache instead of the
 // network. Listeners then simply never report a document, which is exactly
 // the "no runtime doc yet" state every provider already renders from the
-// committed snapshot (spec §2.4 fail-soft first paint) — no error path, no
+// committed snapshot (fail-soft first paint) — no error path, no
 // retry loop, no request. Writes reject locally, which the read-only demo
 // never attempts. Auth stays signed out: with no persisted user the SDK
 // issues no request either, and sign-in is disabled in the UI

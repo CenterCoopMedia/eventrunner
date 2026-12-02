@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Pure logic for `deploy.yml`'s `resolve` job (spec §8.1, issue #19).
+ * Pure logic for `deploy.yml`'s `resolve` job (issue #19).
  *
  * `inputs.client` alone cannot bind a GitHub Environment for a push-triggered
  * run: it only exists on `workflow_dispatch`, so a push run would evaluate it

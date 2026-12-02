@@ -1,14 +1,14 @@
 /*
- * GENERATED FILE — committed public demo copy (spec §2.4, §7.2, §8.6).
+ * GENERATED FILE — committed public demo copy (ADR 0001, decisions 4 and 10).
  *
  * Regenerate with:  node scripts/generate-content.cjs --demo
  *
  * At deploy time the same script reads config/theme and writes out-of-tree
  * (GENERATED_DIR); this committed copy is the approved public demo fixture that keeps
  * CI builds credential-free. It is the ONLY file in apps/web allowed to carry
- * raw color values (spec §7.6 allowlist), and values are space-separated RGB
+ * raw color values (ADR 0001, decision 10), and values are space-separated RGB
  * triples so Tailwind rgb(var(--…-rgb) / <alpha-value>) utilities keep opacity
- * modifiers working (spec §7.2).
+ * modifiers working (ADR 0001, decision 10).
  *
  * The tokens come from design/tokens/*.json through scripts/lib/tokens.cjs
  * (design brief §3.5). Edit the JSON, never this file.
@@ -119,7 +119,7 @@
   --focus-ring-width: var(--er-width-focus-ring);
   --focus-ring-offset: var(--er-width-focus-offset);
 
-  /* Tier 2 — font roles (brief §3.2). The active preset's type map, then its picked heading-face option, then any role config/theme.fonts names outright — all resolved to a bundled set id (spec §7.4). Preset: newsroom. */
+  /* Tier 2 — font roles (brief §3.2). The active preset's type map, then its picked heading-face option, then any role config/theme.fonts names outright — all resolved to a bundled set id (ADR 0001, decision 10). Preset: newsroom. */
   --font-heading: 'Merriweather', 'merriweather fallback', Georgia, 'Times New Roman', serif;
   --font-body: 'Merriweather', 'merriweather fallback', Georgia, 'Times New Roman', serif;
   --font-data: 'Cabin', 'cabin fallback', Arial, sans-serif;
@@ -1987,7 +1987,7 @@
   --motif-wait-swing: 24deg;
 }
 
-/* Self-hosted font faces (spec §7.4): woff2 only, no font CDN at runtime.
+/* Self-hosted font faces (ADR 0001, decision 10): woff2 only, no font CDN at runtime.
    Files live in apps/web/public/fonts/. Every bundled face is DECLARED,
    because config/theme arrives live and buildRuntimeThemeCss can resolve
    a role to any bundled set — a preset published from the admin, a picked

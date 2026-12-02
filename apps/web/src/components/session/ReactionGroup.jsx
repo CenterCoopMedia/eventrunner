@@ -1,4 +1,4 @@
-// ReactionGroup — the emoji reactions on a session (spec §9).
+// ReactionGroup — the emoji reactions on a session.
 //
 // Was ReactionsPill, and it was on every schedule row: five targets per
 // session, times thirty sessions, on a page whose job is to tell a reader

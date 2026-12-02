@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Invite-token primitives for the speaker invite pipeline (spec §4.1
- * `speaker_invites/{token}`, §4.3 pipeline state, issue #21).
+ * Invite-token primitives for the speaker invite pipeline (ADR 0001, decision 8;
+ * `speaker_invites/{token}`, issue #21).
  *
  * Kept separate from ./invites.cjs so the two collections that also
  * INVALIDATE a live invite — the admin CRUD in ./profile.cjs and the delete
@@ -57,7 +57,7 @@ const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
  *               way (an admin status edit, a soft or hard delete)
  */
 
-/** Speaker statuses an invite may be sent from (spec §4.3: draft → invited). */
+/** Speaker statuses an invite may be sent from (draft → invited). */
 const INVITABLE_SPEAKER_STATUSES = Object.freeze(['draft']);
 
 const TOKEN_RE = /^[0-9a-f]{64}$/;

@@ -7,7 +7,7 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // The list reads the canonical store, not the public projection: an admin
 // needs to see the speakers who are NOT published yet (drafts, outstanding
 // invites, soft-deleted records), and `speakers_public` holds only the
-// approved ones by design (spec §4.3).
+// approved ones by design (ADR 0001, decision 8).
 //
 // Pipeline actions map one-to-one onto the endpoints, and together they are
 // the whole path from a new record to the public site:
@@ -16,7 +16,7 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 //               Cancel      (cancelSpeakerInvite; reverts to draft)
 //   accepted  → Approve     (updateSpeaker { status: 'approved' }, which is
 //               what publishes `speakers_public` through the onSpeakerWritten
-//               projection, spec §4.3)
+//               projection; ADR 0001, decision 8)
 //   otherwise → no action, because the server refuses those transitions and
 //               offering a button the server will reject is worse than
 //               offering none.
@@ -31,7 +31,7 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 //
 // Delivery state comes from listSpeakerInvites rather than from the speaker
 // record: `speakers.status` says a speaker was invited, but only the invite
-// row knows whether the mail actually went out (spec §4.1) — and an
+// row knows whether the mail actually went out — and an
 // invitation that was recorded and never delivered is the one case an
 // organizer must be able to see, because the speaker is waiting for mail
 // that will never arrive.

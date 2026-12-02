@@ -1,4 +1,4 @@
-// Contract test for the admin block palette (spec §5.2): the browser mirror
+// Contract test for the admin block palette: the browser mirror
 // in blockTypes.js must match the backend BLOCK_TYPES registry exactly —
 // imported from the functions source, the same way the renderer registry's
 // parity test does it — so the CMS editor can never offer a block type the

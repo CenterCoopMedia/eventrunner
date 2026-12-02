@@ -1,10 +1,10 @@
-// EventConfigProvider — outermost provider (spec §2.4).
+// EventConfigProvider — outermost provider (ADR 0001, decision 4).
 //
 // First paint serves the committed snapshot (via the @generated alias);
 // onSnapshot subscriptions to config/{event,features,theme} overlay it
 // at runtime, so feature toggles, lifecycle dates, and theme changes take
 // effect without a rebuild. The provider owns <style id="event-theme-runtime">
-// (spec §7.2): when config/theme arrives, its hex colors — data, never
+// (ADR 0001, decision 10): when config/theme arrives, its hex colors — data, never
 // literals in this source — are converted to RGB-triple custom-property
 // overrides of the same :root properties generated/theme.css defined.
 // config/badges attaches on its first consuming route and stays for the
@@ -59,7 +59,7 @@ function ensureRuntimeStyleElement() {
 
 export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, search = '' }) {
   // One overlay slot per config doc; null = no runtime doc received yet, so
-  // the committed snapshot value stands (spec §2.4 fail-soft first paint).
+  // the committed snapshot value stands (fail-soft first paint).
   const [overlay, setOverlay] = useState({
     event: null,
     features: null,
@@ -242,7 +242,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   const [themeLoadRetry, setThemeLoadRetry] = useState(0);
   const themeLoadAttempts = useRef(0);
 
-  // Runtime theme override (spec §7.2). The element exists from mount so the
+  // Runtime theme override (ADR 0001, decision 10). The element exists from mount so the
   // ownership contract holds even before config/theme arrives; its content is
   // only the properties the runtime doc validly overrides — everything else
   // keeps the build-time value from generated/theme.css.
@@ -304,7 +304,7 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
 
   // Mirror the RESOLVED texture onto the document element so the
   // .page-surface rule in index.css can gate on it — CSS custom properties
-  // can't be tested for equality in a selector (spec §7.2).
+  // can't be tested for equality in a selector (ADR 0001, decision 10).
   //
   // Resolved, not raw: a preset states its own texture (brief §4), and
   // config/theme.texture only overrides it. A document that names a preset

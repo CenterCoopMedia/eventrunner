@@ -2,7 +2,7 @@
 
 /**
  * `syncSessionMaterialPublic` — session_materials → session_materials_public
- * projection (spec §4.4).
+ * projection.
  *
  * The projection carries exactly `{ sessionId, type, filename, reviewStatus }`
  * for **approved** materials only. That last part is a judgment call the ADR
@@ -18,12 +18,12 @@
  *
  * **The URL-shaped-filename scrub is re-applied here, in the projection**
  * (`scrubLinkLabel`), not merely trusted from the write path. This is
- * deliberate defense in depth (spec §4.4): the trigger fires on *every*
+ * deliberate defense in depth: the trigger fires on *every*
  * write to `session_materials`, including Admin SDK writes from recovery
  * scripts, console edits, or data seeded before a scrubbed write path
  * existed — none of which go through materials/store.cjs. File materials
  * are never scrubbed: their filename is a display label, not a secret,
- * because the bytes are always signed-URL gated (spec §4.4's asymmetry).
+ * because the bytes are always signed-URL gated.
  *
  * Same "re-read inside the transaction" discipline as users/projection.cjs:
  * the event payload is a wake-up, not data, so out-of-order or duplicate
@@ -148,7 +148,7 @@ function createHandleSessionMaterialWritten({ db, bucket, log = console }) {
   };
 }
 
-/** Deployable export (spec §1.3 materials/): the projection trigger. */
+/** Deployable export: the projection trigger. */
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The users/{uid} → users_public/{uid} projection (spec §4.1, §4.5). Used
+ * The users/{uid} → users_public/{uid} projection. Used
  * by the server projection and export only. Kept apart from profile.cjs so
  * the browser's profile helpers do not load the badge validators.
  */

@@ -1,4 +1,4 @@
-// Live theme preview for the Branding tab (spec §7.3, design brief §5.2:
+// Live theme preview for the Branding tab (design brief §5.2:
 // "Keep the existing preview mechanism. applyThemePreview and
 // buildRuntimeThemeCss stay the one path from a candidate document to
 // rendered CSS.").

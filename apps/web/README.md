@@ -8,7 +8,7 @@ spec: [docs/adr/0001-event-platform-v1.md](../../docs/adr/0001-event-platform-v1
 
 - **No hardcoded event string or hex color.** Event identity comes from the
   generated snapshot / `config/event`; colors come from `config/theme`
-  custom properties — the ESLint hex sweep (spec §7.6) enforces this with a
+  custom properties — the ESLint hex sweep (ADR 0001, decision 10) enforces this with a
   five-path allowlist, one of which is the generated theme file itself.
 - Every UI surface follows
   [docs/interface-guidelines.md](../../docs/interface-guidelines.md) — the
@@ -25,7 +25,7 @@ the route or component. Tailwind puts utilities found only in admin modules
 in the admin workspace stylesheet. The design specimen has its own
 stylesheet for utilities used only in specimen modules.
 
-## How the app reads its config (spec §2.4)
+## How the app reads its config (ADR 0001, decision 4)
 
 First paint never waits on a network round trip. It renders straight from
 the committed **synthetic snapshot** in `src/generated/`:
@@ -61,7 +61,7 @@ EventConfigProvider          — config/{event,features,theme}; badges on first 
 
 `EventConfigProvider` also writes a runtime `<style id="event-theme-runtime">`
 that overrides the same custom properties `theme.css` defines, so a live
-`config/theme` edit repaints without a rebuild (spec §7.2–7.5).
+`config/theme` edit repaints without a rebuild (ADR 0001, decision 10).
 
 `ContentProvider` takes a `readSource` of `'published'` or `'draft'`.
 `App.jsx` derives it from the `?preview=1` query param — convenience only;
@@ -105,7 +105,7 @@ than blanking the page.
 directory asks for `attendees_only` profiles or public ones only. That is a
 query choice, not a permission: `firestore.rules` grant `attendees_only`
 profiles solely to a requester whose own `users` doc shows approved,
-speaker, or admin (spec §3.4), so a wrong guess costs a failed query, never
+speaker, or admin, so a wrong guess costs a failed query, never
 a leaked profile.
 
 `AuthProvider` exposes `adminStatus` and `adminTier` (issue #186). Both come
@@ -164,7 +164,7 @@ log to drive the sign-in flow end to end without any real inbox; see below.
 | `VITE_FIREBASE_REGION` | Functions region for the OTP endpoint URLs (default `us-central1`) |
 | `VITE_FUNCTIONS_ORIGIN` | Overrides the whole functions origin — point it at the Functions emulator in dev |
 | `VITE_USE_EMULATORS` | `'true'` connects Auth/Firestore/Storage to local emulators (dev only) |
-| `GENERATED_DIR` | Points the `@generated` alias at an out-of-tree deploy-time snapshot instead of the committed `src/generated` (spec §8.6) |
+| `GENERATED_DIR` | Points the `@generated` alias at an out-of-tree deploy-time snapshot instead of the committed `src/generated` (ADR 0001, decision 4) |
 | `VITE_DEMO_MODE` | `'1'` builds the static, read-only GitHub Pages demo (see "Demo mode" below). Never set by a client build. |
 | `VITE_FIREBASE_APP_CHECK_SITE_KEY` | reCAPTCHA Enterprise site key for App Check. App Check stays off when this is empty. |
 | `VITE_APP_CHECK_DEBUG_TOKEN` | App Check debug token, used only in dev |
@@ -173,14 +173,14 @@ log to drive the sign-in flow end to end without any real inbox; see below.
 | `VITE_BUILD_ID` | The version that a problem report carries |
 
 CI supplies dummy `VITE_FIREBASE_*` values so `npm run build -w apps/web`
-stays credential-free (spec §8.1) — see the root `README`/CI workflow.
+stays credential-free — see the root `README`/CI workflow.
 
 ## Where `src/generated/` comes from
 
 The files in `src/generated/` are a **committed public demo snapshot** — an
 explicitly approved historical NC Local mock-up (`demo-run-of-show`) — checked in so the app builds
 and renders with zero external calls. At deploy time,
-`scripts/generate-content.cjs` (functions-side, spec §8.6) regenerates the
+`scripts/generate-content.cjs` (ADR 0001, decision 4; functions-side) regenerates the
 same file shapes from the real client's Firestore data into `GENERATED_DIR`;
 Vite reads from there instead when that env var is set. Never hand-edit the
 committed snapshot from a client deployment. The public historical demo is
@@ -278,7 +278,7 @@ opening six pages.
   order, and each section takes its number from its place in that array, so
   inserting a section renumbers the book on its own.
 
-## Fonts (spec §7.4)
+## Fonts (ADR 0001, decision 10)
 
 Open-license font sets are self-hosted under `public/fonts/`. The families
 and their licences are listed in `public/fonts/README.md`. No

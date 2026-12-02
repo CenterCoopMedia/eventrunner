@@ -1,4 +1,4 @@
-// Playwright config for the e2e suite (issue #38, spec §8.1).
+// Playwright config for the e2e suite (issue #38).
 //
 // Dev server vs. preview (judgment call): `apps/web/src/firebase.js` only
 // connects to the Auth/Firestore/Storage emulators when

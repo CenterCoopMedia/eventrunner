@@ -3,7 +3,7 @@
 const { parseEventPublicBase } = require('./publicBase.cjs');
 
 /**
- * Tier A deploy-time environment validation (spec §2.1, .env.example).
+ * Tier A deploy-time environment validation (ADR 0001, decision 2; .env.example).
  *
  * Run at build/deploy time so a missing key fails the build loudly rather
  * than surfacing as a runtime misconfiguration. Total: never throws;
@@ -52,7 +52,7 @@ const DEFAULTS = {
   // .env.example. Mirrored by challenges.cjs SEND_CEILING_MAX.
   EVENT_APP_CHECK_ENFORCED: 'false',
   EVENT_OTP_SEND_CEILING_PER_HOUR: '500',
-  // Site publisher (spec §8.4 phase 5, issue #36). Off by default: the job
+  // Site publisher (ADR 0001, decision 4; issue #36). Off by default: the job
   // needs an Artifact Registry repository, a Cloud Run job, and a dedicated
   // runtime service account that no existing client project has, and a
   // deployment without them must keep deploying exactly as before.
@@ -60,7 +60,7 @@ const DEFAULTS = {
 };
 
 /**
- * Cloud Run job name for the site publisher (spec §8.4). Fixed rather than
+ * Cloud Run job name for the site publisher (ADR 0001, decision 4). Fixed rather than
  * configurable: one job per client project, named the same everywhere, so
  * the workflow, the runbook, and the job executor grant cannot drift apart
  * — and so the functions runtime learns "a publisher exists here" from the
@@ -155,7 +155,7 @@ function validateDeployEnv(env = process.env) {
     missing.push('VITE_FIREBASE_APP_CHECK_SITE_KEY');
   }
 
-  // Site publisher (spec §8.4 phase 5). Same reasoning as the App Check
+  // Site publisher (ADR 0001, decision 4). Same reasoning as the App Check
   // flag above: a deployment that believes it enabled the publisher and did
   // not is the worst outcome, so an unparseable flag fails the build rather
   // than reverting to 'false'.
@@ -179,7 +179,7 @@ function validateDeployEnv(env = process.env) {
   }
 
   // Conditionally required: the external event id only exists for a
-  // provider that filters against one (spec §2.1, §3.3).
+  // provider that filters against one (ADR 0001, decisions 2 and 6).
   if (present(source.EVENT_TICKETING_PROVIDER) &&
       ['eventbrite', 'stripe'].includes(source.EVENT_TICKETING_PROVIDER.trim()) &&
       !present(source.EVENT_TICKETING_EVENT_ID)) {

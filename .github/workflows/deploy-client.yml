@@ -1,6 +1,6 @@
 name: Deploy client
 
-# Reusable, workflow_call-only (spec §8.1): every job below declares
+# Reusable, workflow_call-only: every job below declares
 # `environment: ${{ inputs.client }}`, which resolves correctly for both the
 # push-fanout and the workflow_dispatch caller because the value arrives as
 # a workflow input, not as `inputs.client` read off the outer event.
@@ -10,7 +10,7 @@ name: Deploy client
 # environment: `vars.WIF_PROVIDER`, `vars.WIF_SERVICE_ACCOUNT` (see
 # docs/DEPLOY_RUNBOOK.md for the one-time GCP/GitHub setup).
 #
-# No `continue-on-error` anywhere in this file, on purpose (spec §8.1): the
+# No `continue-on-error` anywhere in this file, on purpose: the
 # workflow this replaces carried it on the functions deploy step, which is
 # how a Cloud Billing API 403 went unnoticed for weeks.
 
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Validate Tier A environment (spec §2.1) before touching GCP
+      - name: Validate Tier A environment (ADR 0001, decision 2) before touching GCP
         id: validate
         # An unset GitHub Environment variable renders as an empty string
         # in this env: block, not as absent — validateDeployEnv is what
@@ -184,7 +184,7 @@ jobs:
           # enforcement without a site key.
           EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
-          # Site publisher (spec §8.4 phase 5). Both are deploy-time only.
+          # Site publisher (ADR 0001, decision 4). Both are deploy-time only.
           # validateDeployEnv rejects a non-boolean flag, and rejects
           # enabling the publisher without the service account it must run
           # as — an unset account would otherwise reach `gcloud run jobs
@@ -277,8 +277,7 @@ jobs:
     needs: [guard, shared, validate-env, changes]
     # Dispatch always deploys functions — provisioning a fresh project needs
     # them and there is nothing yet to diff against. Push runs stay gated on
-    # the paths filter so an unrelated change does not burn the deploy quota
-    # (spec §8.1).
+    # the paths filter so an unrelated change does not burn the deploy quota.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       needs.changes.outputs.functions == 'true'
@@ -307,7 +306,7 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
       - name: Write the functions runtime env for this project
         # Cloud Functions v2 bakes in `functions/.env.<project-id>` at
-        # deploy time (spec §2.1 Tier A). Secrets (EMAIL_PROVIDER_API_KEY
+        # deploy time (ADR 0001, decision 2). Secrets (EMAIL_PROVIDER_API_KEY
         # etc.) are never written here — they reach the function through
         # `defineSecret`/Secret Manager, provisioned once per environment
         # (docs/DEPLOY_RUNBOOK.md), not through this file.
@@ -351,7 +350,7 @@ jobs:
             # than a blank line the runtime has to reinterpret.
             echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
             echo "EVENT_OTP_SEND_CEILING_PER_HOUR=${EVENT_OTP_SEND_CEILING_PER_HOUR:-500}"
-            # Presence-of-config gate for the site publisher (spec §8.4):
+            # Presence-of-config gate for the site publisher (ADR 0001, decision 4):
             # cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as
             # "this deployment has no publisher" and skips cleanly. The key
             # is written only for a client with the publisher enabled. The
@@ -631,7 +630,7 @@ jobs:
         run: node scripts/migrate-web-vitals-default.cjs
       - name: Generate the content snapshot out of tree
         # --out writes to $RUNNER_TEMP, never into apps/web/src/generated
-        # (spec §8.6) — the committed synthetic snapshot is untouched by
+        # (ADR 0001, decision 4) — the committed synthetic snapshot is untouched by
         # every deploy.
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
@@ -808,7 +807,7 @@ jobs:
     name: Refresh the SSR meta functions after hosting (template ordering)
     # updatesMeta and routeMeta (functions/src/public/og.cjs) self-fetch the
     # deployed hosting index.html as their SSR template and cache it per
-    # container (spec §9 "Updates + SSR OG", issue #27; M7 issue 4). A
+    # container (issue #27, M7 issue 4). A
     # container that cold-started — and so cached its template — BEFORE this
     # run's hosting deploy went out would keep serving the PREVIOUS build's
     # asset references for the rest of its cache TTL. routeMeta is the
@@ -845,7 +844,7 @@ jobs:
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v2
       - name: Write the functions runtime env for this project
-        # Same shape as the `functions` job's env file (spec §2.1 Tier A) —
+        # Same shape as the `functions` job's env file (ADR 0001, decision 2) —
         # a `firebase deploy --only functions:<name>` still bakes
         # `functions/.env.<project-id>` at deploy time even for a
         # partial deploy.
@@ -886,7 +885,7 @@ jobs:
             echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
             echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
             echo "EVENT_OTP_SEND_CEILING_PER_HOUR=${EVENT_OTP_SEND_CEILING_PER_HOUR:-500}"
-            # Presence-of-config gate for the site publisher (spec §8.4):
+            # Presence-of-config gate for the site publisher (ADR 0001, decision 4):
             # cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as
             # "this deployment has no publisher" and skips cleanly. The key
             # is written ONLY for a client whose publisher job this workflow

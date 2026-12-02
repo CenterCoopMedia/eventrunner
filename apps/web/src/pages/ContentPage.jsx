@@ -1,4 +1,4 @@
-// Generic content page for the catch-all route (spec §5.2, issue #52):
+// Generic content page for the catch-all route (issue #52):
 // renders any visible non-system cmsPages document at its own root-level
 // `path` (e.g. /scholarships), so a client adding a page is a CMS action,
 // not a PR. This route matches whatever none of the system routes in

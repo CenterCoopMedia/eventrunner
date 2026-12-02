@@ -20,6 +20,6 @@ export default function SessionFormat({ format }) {
   if (typeof format !== 'string' || !format) return null;
   // Session formats are CMS vocabulary — presented, never interpreted,
   // except the platform-level keynote emphasis token from config/theme
-  // (spec §7.2).
+  // (ADR 0001, decision 10).
   return <Tag tone={format === 'keynote' ? 'keynote' : 'default'}>{format}</Tag>;
 }

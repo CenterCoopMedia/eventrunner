@@ -5,7 +5,7 @@
 // admin-readable) so the grid updates the moment an upload lands, without
 // polling an endpoint. Writes never do: every mutation is a POST to an
 // admin-gated function, because storage.rules deny client writes to
-// cms-images/ and branding/ entirely (spec §8.5).
+// cms-images/ and branding/ entirely (ADR 0001, decision 5).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { subscribeAdminCollection } from '../../admin/adminSource.js';
 import { useAdminApi } from '../../admin/adminApi.js';

@@ -85,7 +85,7 @@ import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '..
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
 import { BRANDING_SPLIT } from './AdminBranding.jsx';
 
-// Hex values are DATA here, never literals in source (spec §7.6 forbids hex
+// Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
 const hex = (digits) => `#${digits}`;
 const TEAL = hex('2a9d8f');
@@ -95,7 +95,7 @@ const RUST = hex('c84b31');
  * A deployment made before presets existed: its stored palette IS the theme.
  *
  * `preset: null` is load-bearing. EventConfigProvider overlays config/theme
- * onto the committed snapshot shallowly (spec §2.4), and the snapshot runs a
+ * onto the committed snapshot shallowly (ADR 0001, decision 4), and the snapshot runs a
  * preset, so a document that simply omits the field would inherit that one.
  * Saying null is how a stored document says "no preset".
  */

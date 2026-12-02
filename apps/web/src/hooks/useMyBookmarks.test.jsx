@@ -1,5 +1,5 @@
 // useMyBookmarks — a listener error must not leave `loading` stuck true
-// forever (issue #16 follow-up). No Firebase, no network (spec §8.1);
+// forever (issue #16 follow-up). No Firebase, no network;
 // mocks lib/bookmarksSource.js directly and drives its callbacks.
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';

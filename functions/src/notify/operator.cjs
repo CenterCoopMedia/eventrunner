@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * OperatorNotifier core (spec §3.2). Replaces every direct alert/telegram
+ * OperatorNotifier core (ADR 0001, decision 6). Replaces every direct alert/telegram
  * call site: product code never learns which sink is configured.
  *
  * Core responsibilities live here, not in sinks:
@@ -72,7 +72,7 @@ function createOperatorNotifier({
   }
 
   /**
-   * @param {object} event OperatorEvent (spec §3.2): { kind, title, summary,
+   * @param {object} event OperatorEvent (ADR 0001, decision 6): { kind, title, summary,
    *   fields?, url?, dedupeKey?, errorId? }
    * @returns {Promise<{ delivered: boolean, sink: string, error?: string }>}
    */
@@ -117,7 +117,7 @@ function createOperatorNotifier({
       return { delivered: outcomes.every((result) => result.delivered), sink: name,
         ...(outcomes.some((result) => !result.delivered) ? { error: 'email send failed' } : {}) };
     } catch (err) {
-      // A notifier failure is logged and swallowed (spec §3.2).
+      // A notifier failure is logged and swallowed (ADR 0001, decision 6).
       log.warn('operator notify failed', err);
       return { delivered: false, sink: name, error: String(err?.message || err) };
     }

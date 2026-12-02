@@ -2,8 +2,8 @@
 
 /**
  * Shared slug generation for sessions and speakers. Ported verbatim in
- * behavior from the reference implementation's frontend slug utilities
- * (spec §9 porting map); the trivial find-by-slug helper is inlined at its
+ * behavior from the reference implementation's frontend slug utilities;
+ * the trivial find-by-slug helper is inlined at its
  * call sites instead of ported.
  */
 

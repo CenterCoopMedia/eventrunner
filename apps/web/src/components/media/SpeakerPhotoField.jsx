@@ -1,5 +1,5 @@
 // A speaker's own headshot — the wizard's counterpart to ProfilePhotoField
-// (spec §9 "Speaker profile wizard", issue #22).
+// (issue #22).
 //
 // Unlike an attendee photo, `speaker-photos/{speakerId}/**` is
 // server-authorized (storage.rules `write: if false`), so the file cannot go

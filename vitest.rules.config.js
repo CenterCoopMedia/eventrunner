@@ -1,4 +1,4 @@
-// Security-rules test runner config (spec §8.1). Invoked inside
+// Security-rules test runner config. Invoked inside
 // `firebase emulators:exec`, which exports FIREBASE_EMULATOR_HUB so
 // @firebase/rules-unit-testing can discover the running emulators.
 import { defineConfig } from "vitest/config";

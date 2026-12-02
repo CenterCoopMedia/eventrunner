@@ -309,7 +309,7 @@ test('the theme colors are the palette grounds, on every page', () => {
   assert.deepEqual(themeColorProblems('<html></html>'), [
     'docs/index.html declares no theme-color meta tag',
   ]);
-  // Composed, so no hex color literal appears in source (spec §7.6).
+  // Composed, so no hex color literal appears in source (ADR 0001, decision 10).
   const stale = landing.replace(/content="#[0-9a-f]{6}"/i, `content="#${'0'.repeat(6)}"`);
   assert.ok(themeColorProblems(stale).some((problem) => /stale ground/.test(problem)));
 });

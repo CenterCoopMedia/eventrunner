@@ -79,7 +79,7 @@ Every commit needs a `Signed-off-by` trailer:
 git commit -s -m "Fix schedule timezone rollover"
 ```
 
-That adds a line to the commit message — `Signed-off-by: Your Name <you@example.org>` — using the name and email from your git config. It is not a CLA and nobody countersigns it; by adding it you are personally certifying the [Developer Certificate of Origin](https://developercertificate.org/) (spec §1.5): that you wrote the change or otherwise have the right to submit it under this project's license, and that you understand it is public and permanently recorded with your contribution.
+That adds a line to the commit message — `Signed-off-by: Your Name <you@example.org>` — using the name and email from your git config. It is not a CLA and nobody countersigns it; by adding it you are personally certifying the [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change or otherwise have the right to submit it under this project's license, and that you understand it is public and permanently recorded with your contribution.
 
 Forgot on a commit that is not pushed yet: `git commit --amend -s`. Forgot on several: `git rebase --signoff <base-branch>` rewrites every commit on your branch to add the trailer, then force-push your branch (never `main`).
 
@@ -107,7 +107,7 @@ The full interface bar — accessibility, typography, color tokens, motion, and 
 
 | Command | What it covers |
 |---|---|
-| `npm run lint` | ESLint over every workspace, including the hex-literal ban (spec §7.6) and `react-hooks/rules-of-hooks` |
+| `npm run lint` | ESLint over every workspace, including the hex-literal ban (ADR 0001, decision 10) and `react-hooks/rules-of-hooks` |
 | `npm test` | `packages/shared`, `functions`, `console/functions` and `scripts` unit tests (Node `--test`, fakes — no emulator) |
 | `npm run test:rules` | Firestore and Storage security rules on the Firebase emulators |
 | `npm run test -w apps/web` | `apps/web` component/context/lib unit tests (vitest + Testing Library, jsdom — no emulator) |

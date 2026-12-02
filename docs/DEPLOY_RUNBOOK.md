@@ -133,13 +133,13 @@ needs end to end (Cloud Functions v2 builds through Cloud Build and Artifact Reg
 deploying principal must be allowed to act as the runtime service account).
 `secretmanager.viewer` lets the deploy read a bound secret's metadata and access policy.
 `secretmanager.secretAccessor` is required only once the environment actually uses a secret
-(`EMAIL_PROVIDER_API_KEY` etc., spec §2.1) — grant it up front so onboarding a provider later is a
+(ADR 0001, decision 2; `EMAIL_PROVIDER_API_KEY` etc.) — grant it up front so onboarding a provider later is a
 config change, not an IAM change. **This binding is only what the *deploying* identity needs to
 reference a secret while wiring up `defineSecret` at deploy time — it does NOT cover the deployed
 function actually reading the secret's value at runtime. That is a separate binding, on the
 project's default compute service account, done per secret in §2's Secret Manager step below; skip
 it and every `defineSecret`-backed function fails at cold start or at read, not at deploy.**
-`datastore.user` is what `generate-content.cjs` needs to read Firestore at deploy time (spec §8.6);
+`datastore.user` is what `generate-content.cjs` needs to read Firestore at deploy time (ADR 0001, decision 4);
 `datastore.indexAdmin` is separate and is what deploys `firestore.indexes.json`.
 `cloudscheduler.admin` is what `firebase deploy --only functions` needs to create/update the Cloud
 Scheduler job behind `cleanupExpiredAuthChallenges` (an `onSchedule` v2 function,
@@ -366,7 +366,7 @@ else, because both readers must match a path the same way.
 ## 5. First deploy (provisioning a fresh project)
 
 A brand-new project has no `config/event` Firestore document yet — `generate-content.cjs` (the
-`content` job) throws "run scripts/init-event.cjs first" against one, on purpose (spec §8.6). The
+`content` job) throws "run scripts/init-event.cjs first" against one, on purpose (ADR 0001, decision 4). The
 `content` job runs before any operator has ever had the chance to run `init-event.cjs`, so the first
 dispatch against a fresh project has to skip it. Two dispatches, in order:
 
@@ -381,11 +381,11 @@ Actions tab → Deploy → Run workflow
 ```
 
 `deploy-client.yml`'s `provision` job deploys `firestore:rules`, `firestore:indexes`, and `storage`
-on **every** run regardless of the `provision` input (spec §8.1) — that input exists for operator
+on **every** run regardless of the `provision` input — that input exists for operator
 intent and log clarity, not as a gate. The same job sets the Storage bucket's CORS rule to GET and HEAD from the site's own origins and `EVENT_ALLOWED_ORIGINS`, replacing any earlier rule, so pages can read image display-size manifests (#1128). The Storage rules role in §2 is required before this dispatch. `bootstrap: true` is the actual gate: it is what skips
 `content` (and, transitively, `build`/`hosting`/`post`/`smoke`) on this run. A dispatch run always deploys
 functions regardless of `bootstrap`, because a fresh project has none yet and gating that on a paths
-filter would provision an empty, broken deployment (spec §8.1).
+filter would provision an empty, broken deployment.
 
 The first Functions deploy contains event handlers with retry enabled. Firebase CLI requires an
 explicit acceptance for a new retry policy, even in non-interactive mode. `--force` gives that
@@ -953,14 +953,14 @@ The console's provisioner (ADR 0007, P8) will run this deploy for the client.
 ## 9. Site publisher (optional, per client)
 
 **What it does.** The frontend reads CMS content from Firestore at runtime, so a publish is already
-live for human visitors the moment `cmsPublish` commits (spec §2.4, §8.4). What lags is the static
+live for human visitors the moment `cmsPublish` commits (ADR 0001, decision 4). What lags is the static
 snapshot in the deployed bundle — the first paint, and the only thing a crawler that does not run
 JavaScript ever sees. The `site-publisher` Cloud Run job closes that gap on demand: after a
 successful publish, `cmsPublish` starts one execution, which runs `generate-content.cjs` against
 this project's **published** collections, rebuilds the bundle with this client's `VITE_*` values,
 and runs `firebase deploy --only hosting`. Entirely inside the client's own project, under the
 job's own service account — no GitHub token, no `repository_dispatch`, no cross-project credential
-(spec §8.4 phase 5; the container is `publisher/Dockerfile`, the logic is
+(ADR 0001, decision 4; the container is `publisher/Dockerfile`, the logic is
 `scripts/publish-site.cjs`).
 
 **Sitemap, robots, and manifest do not wait for this job.** `scripts/publish-site.cjs` writes
@@ -1200,7 +1200,7 @@ gcloud artifacts docker images list \
 ```
 
 The alternative — putting the snapshot refresh on a nightly schedule — is what phases 2–4 specified
-and costs a build a day whether or not anything changed (spec §8.4, §10 Q7). Nothing in this repo
+and costs a build a day whether or not anything changed. Nothing in this repo
 implements it: the refresh went straight from "next deploy" to this on-demand job.
 
 ## 10. Project site on GitHub Pages

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The manual checklist init prints (spec §5.6) — the steps a deploy cannot
+ * The manual checklist init prints — the steps a deploy cannot
  * automate, plus the first-admin bootstrap steps that make the printed
  * list actionable rather than a reminder that something is missing.
  *

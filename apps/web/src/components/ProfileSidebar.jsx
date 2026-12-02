@@ -4,7 +4,7 @@
 // It is the one place the account owner sees what other attendees see: the
 // name on their card, who their profile is visible to, and where their
 // registration stands. Registration status is deliberately shown ONLY here,
-// to its owner — it is not part of the public projection (spec §4.1).
+// to its owner — it is not part of the public projection.
 //
 // It is bounded by a hairline rule rather than an ink-derived border, its
 // ink reads the tier 2 role names, its type sits on the named scale, and its

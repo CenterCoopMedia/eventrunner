@@ -126,7 +126,7 @@ const WORKFLOW_LOGO_SLOTS = ['primary', 'mark'];
 /** The rest, behind "More image slots". */
 const EXTRA_LOGO_SLOTS = LOGO_SLOTS.filter((slot) => !WORKFLOW_LOGO_SLOTS.includes(slot));
 
-/** What each slot is FOR — a path field alone never says (spec §7.2). */
+/** What each slot is FOR — a path field alone never says (ADR 0001, decision 10). */
 const LOGO_SLOT_LABELS = {
   primary: 'Primary logo',
   mark: 'Square icon',

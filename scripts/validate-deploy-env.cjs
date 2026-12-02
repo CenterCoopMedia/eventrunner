@@ -4,7 +4,7 @@
 /**
  * CLI wrapper for `validateDeployEnv` (packages/shared/src/config/deploy.cjs)
  * — run by deploy-client.yml's `validate-env` job before anything else in
- * the deploy touches GCP (spec §2.1). Without this, an unset GitHub
+ * the deploy touches GCP (ADR 0001, decision 2). Without this, an unset GitHub
  * Environment variable becomes an empty string in the workflow's `env:`
  * block and silently reaches `firebase deploy` / `vite build` as a blank
  * value instead of failing the run with a clear name.

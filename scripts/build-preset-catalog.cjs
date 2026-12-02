@@ -56,7 +56,7 @@
  * one, which is where prose belongs.
  *
  * No hex color literal appears in any output: the palettes are channel
- * numbers in the source and channel numbers in the mirrors (spec §7.6).
+ * numbers in the source and channel numbers in the mirrors (ADR 0001, decision 10).
  *
  * Usage: node scripts/build-preset-catalog.cjs [--check]
  */

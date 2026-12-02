@@ -1,5 +1,5 @@
 // Calendar export tests (issue #16). Fixture config/sessions only — no
-// Firebase, no network (spec §8.1 credential-free CI).
+// Firebase, no network (credential-free CI).
 import { describe, expect, it } from 'vitest';
 import {
   buildGoogleCalendarUrl,

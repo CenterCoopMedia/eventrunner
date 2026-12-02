@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Configured badge selection against config/badges (spec §4.5). Kept apart
+ * Configured badge selection against config/badges. Kept apart
  * from the custom badge matcher in badges.cjs, which re-exports these, so a
  * page that only filters configured badges does not load the matcher.
  */

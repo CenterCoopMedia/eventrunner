@@ -47,7 +47,7 @@ test('workflow lookups tolerate a CRLF checkout', () => {
   const normalized = crlfWorkflow.replace(/\r\n/g, '\n');
   assert.equal(normalized, workflow);
 
-  const marker = '      - name: Validate Tier A environment (spec §2.1) before touching GCP\n';
+  const marker = '      - name: Validate Tier A environment (ADR 0001, decision 2) before touching GCP\n';
   assert.notEqual(normalized.indexOf(marker), -1);
   // Proof the bug is real: the same lookup against the un-normalized CRLF
   // text does not find the marker.
@@ -55,13 +55,13 @@ test('workflow lookups tolerate a CRLF checkout', () => {
 });
 
 test('deploy validation receives the selected client, not a project id', () => {
-  const validation = step('Validate Tier A environment (spec §2.1) before touching GCP');
+  const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validation, /EVENT_DEPLOY_CLIENT: \$\{\{ inputs\.client \}\}/);
   assert.equal(validation.includes('vars.EVENT_DEPLOY_CLIENT'), false);
 });
 
 test('deploy validation receives the OTP abuse-control variables', () => {
-  const validation = step('Validate Tier A environment (spec §2.1) before touching GCP');
+  const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(
     validation,
     /EVENT_APP_CHECK_ENFORCED: \$\{\{ vars\.EVENT_APP_CHECK_ENFORCED \}\}/,
@@ -78,7 +78,7 @@ test('deploy validation receives the OTP abuse-control variables', () => {
 
 test('Stripe account and mode reach validation, both runtime env writers, and the publisher', () => {
   const names = ['EVENT_STRIPE_ACCOUNT_ID', 'EVENT_STRIPE_MODE'];
-  const validation = step('Validate Tier A environment (spec §2.1) before touching GCP');
+  const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   const publisher = step('Write the Cloud Run job environment');
   const writers = workflow.split('- name: Write the functions runtime env for this project').slice(1)
     .map((block) => block.split(/\n {6}- (?:name:|uses:|run:)/)[0]);
@@ -220,10 +220,10 @@ test('the build job writes sitemap.xml, robots.txt, and the manifest right after
   assert.match(write, /--storage-bucket "\$\{\{ vars\.EVENT_STORAGE_BUCKET \}\}"/);
 });
 
-// --- site publisher (spec §8.4 phase 5, issue #36) -----------------------------
+// --- site publisher (ADR 0001, decision 4; issue #36) -----------------------------
 
 test('deploy validation receives the site-publisher variables before GCP is touched', () => {
-  const validation = step('Validate Tier A environment (spec §2.1) before touching GCP');
+  const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   for (const name of [
     'EVENT_SITE_PUBLISHER_ENABLED',
     'EVENT_PUBLISHER_SERVICE_ACCOUNT',
@@ -237,7 +237,7 @@ test('the publisher job is opt-in per client and skipped on a bootstrap run', ()
   const validation = job('validate-env');
   assert.match(validation, /environment: \$\{\{ inputs\.client \}\}/);
   assert.match(validation, /publisher-enabled: \$\{\{ steps\.validate\.outputs\.publisher-enabled \}\}/);
-  const validationStep = step('Validate Tier A environment (spec §2.1) before touching GCP');
+  const validationStep = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validationStep, /id: validate\n/);
   assert.match(validationStep, /if \[ "\$EVENT_SITE_PUBLISHER_ENABLED" = "true" \]; then/);
   assert.match(validationStep, /echo "publisher-enabled=\$enabled" >> "\$GITHUB_OUTPUT"/);
@@ -310,7 +310,7 @@ test('the job name in the workflow matches the one the shared config pins', () =
   assert.match(workflow, new RegExp(`gcloud run jobs update ${SITE_PUBLISHER_JOB_NAME}`));
 });
 
-test('no continue-on-error key anywhere, publisher included (spec §8.1)', () => {
+test('no continue-on-error key anywhere, publisher included', () => {
   // The prose at the top of the workflow explains why; what must not exist
   // is the key itself.
   assert.doesNotMatch(workflow, /^\s*continue-on-error:/m);

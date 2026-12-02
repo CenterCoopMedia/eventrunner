@@ -1,4 +1,4 @@
-// Client-error capture (spec §9, issue #10) — the browser side of
+// Client-error capture (issue #10) — the browser side of
 // logClientError. Registers window 'error' and 'unhandledrejection'
 // handlers that forward to the Cloud Function; everything here exists to
 // make that forwarding safe to run unattended in every visitor's tab:

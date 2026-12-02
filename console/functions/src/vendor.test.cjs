@@ -3,7 +3,7 @@
 // ADR 0007: the console checks answers with the same rules as
 // init-event.cjs, so it requires the shared package. Firebase uploads only
 // console/functions, so the package reaches it as vendor/shared.tgz, which
-// scripts/prepare-functions.cjs writes, as for functions/ (spec §1.1).
+// scripts/prepare-functions.cjs writes, as for functions/ (ADR 0001, decision 3).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

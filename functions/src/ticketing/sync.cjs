@@ -7,7 +7,7 @@ const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoW
 const { millis } = require('./stripeCommerce.cjs');
 
 /**
- * The sync queue and the ticket upsert (spec §3.3 steps 3–4, §4.2).
+ * The sync queue and the ticket upsert (ADR 0001, decision 7).
  *
  * `ticket_sync_queue` is the ONLY queue in the system (§10 question 9, and
  * CONTRIBUTING.md says so). It exists for one reason: the ticketing
@@ -34,7 +34,7 @@ const {
   internals: { TICKETS, SYNC_QUEUE, QUEUE_PENDING, QUEUE_EXHAUSTED, TICKET_STATUSES, safeDocId },
 } = require('./index.cjs');
 
-/** Attempt cap before an operator is paged (spec §3.3 step 3). */
+/** Attempt cap before an operator is paged. */
 const MAX_ATTEMPTS = 6;
 
 /** Exponential backoff, anchored on the 2-minute drain interval (§3.3). */
@@ -386,7 +386,7 @@ async function drainTicketSyncQueue({
 }
 
 /**
- * Manual/admin-triggered full sync (spec §1.3 `ticketingSync`). Walks
+ * Manual/admin-triggered full sync. Walks
  * `listTickets()` and upserts every page. Deliberately NOT a queue write:
  * the queue is for orders a webhook announced before the provider could
  * serve them; a full sync reads what the provider already has.
@@ -540,7 +540,7 @@ function createTicketingSyncHandler({ db, provider, auth, getConfig, now, log = 
 }
 
 /**
- * Deployable exports (spec §1.3): ticketingSync, processTicketSyncQueue.
+ * Deployable exports: ticketingSync, processTicketSyncQueue.
  *
  * The scheduled drain follows cleanupExpiredAuthChallenges's conventions
  * (auth/otp.cjs): onSchedule, region from EVENT_FIREBASE_REGION, and every

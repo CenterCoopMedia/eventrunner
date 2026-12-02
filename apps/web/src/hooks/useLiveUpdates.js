@@ -1,4 +1,4 @@
-// The public live-updates feed (issue #28, spec §9 "Live updates card").
+// The public live-updates feed (issue #28).
 // One listener per mount, account and audience list; `loading` covers only
 // the brief window before the first snapshot arrives — a listener error
 // leaves `updates` at its last-known value rather than blanking the card

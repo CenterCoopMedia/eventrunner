@@ -12,7 +12,7 @@ import { presetRemapsLoaded, registerPresetRemaps } from 'shared/theme';
 // test asks for it.
 if (!presetRemapsLoaded()) registerPresetRemaps(PRESET_REMAPS);
 
-// Tests run credential-free (spec §8.1): no VITE_FIREBASE_* env, no network.
+// Tests run credential-free: no VITE_FIREBASE_* env, no network.
 // The firebase entry module and the SDK functions the providers call are
 // mocked here for every test file; individual tests steer behavior through
 // vi.mocked(...) on the 'firebase/auth' / 'firebase/firestore' imports.

@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Admin approval and revocation of attendee registration (spec §3.4,
- * issue #32).
+ * Admin approval and revocation of attendee registration
+ * (issue #32).
  *
  *   approveUser  POST { uid } — admin-gated. Moves the account to
  *                `approved` and records `approvalSource: 'admin'`.
@@ -59,7 +59,7 @@ function readUid(value) {
 }
 
 /**
- * Apply an admin approval (spec §3.4).
+ * Apply an admin approval.
  *
  * `pending → approved` and `ticketed → approved` are `admin_approval`;
  * `revoked → approved` is `admin_reapproval` — one table, two trigger names,
@@ -126,7 +126,7 @@ async function applyApproveUser({ db, uid, now = () => new Date() }) {
 }
 
 /**
- * Apply an admin revocation (spec §3.4).
+ * Apply an admin revocation.
  *
  * `approved → revoked` and `ticketed → revoked` under `admin_revocation`.
  * `pending → revoked` is NOT an edge of the table — an account that never
@@ -305,7 +305,7 @@ function createRevokeUserHandler(deps) {
   return createApprovalHandler({ action: 'revokeUser', apply: applyRevokeUser }, deps);
 }
 
-/** Deployable exports (spec §1.3 users/): approveUser, revokeUser. */
+/** Deployable exports: approveUser, revokeUser. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

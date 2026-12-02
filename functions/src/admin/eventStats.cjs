@@ -177,7 +177,7 @@ function createGetEventStatsHandler({ db, auth, getConfig, now = Date.now, log =
   };
 }
 
-/** Deployable export (spec §1.3): getEventStats. */
+/** Deployable export: getEventStats. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

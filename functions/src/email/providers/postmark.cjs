@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * Postmark adapter (spec §3.1): the reference client-facing provider.
+ * Postmark adapter (ADR 0001, decision 6): the reference client-facing provider.
  * One REST call per send or per batch, synchronous MessageID, real
  * verifySenderDomain.
  *
  * Postmark delivers delivery webhooks UNSIGNED, so verifyDeliveryWebhook is
  * HTTP Basic credentials set on the registered webhook,
- * constant-time-compared against EMAIL_WEBHOOK_BASIC_AUTH (spec §3.1).
+ * constant-time-compared against EMAIL_WEBHOOK_BASIC_AUTH (ADR 0001, decision 6).
  *
  * No retries here — the core owns retry policy.
  */
@@ -88,7 +88,7 @@ function formatAddress(addr) {
   return `${name} <${addr.email}>`;
 }
 
-/** EmailMessage → Postmark /email payload (spec §3.1). @param {object} message */
+/** EmailMessage → Postmark /email payload (ADR 0001, decision 6). @param {object} message */
 function toPostmarkPayload(message) {
   const payload = {
     From: formatAddress(message.from),
@@ -298,7 +298,7 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
 
   /**
    * Decode Authorization: Basic and constant-time-compare user:pass against
-   * EMAIL_WEBHOOK_BASIC_AUTH; false when either side is absent (spec §3.1).
+   * EMAIL_WEBHOOK_BASIC_AUTH; false when either side is absent (ADR 0001, decision 6).
    * @param {Buffer|string} rawBody @param {Record<string,string>} headers
    */
   function verifyDeliveryWebhook(rawBody, headers) {
@@ -390,7 +390,7 @@ function createPostmarkProvider({ env = process.env, fetchImpl = globalThis.fetc
   }
 
   /**
-   * Postmark's domains API needs the ACCOUNT token, which the spec §2.1 env
+   * Postmark's domains API needs the ACCOUNT token, which the deploy-time env
    * set does not include — without EMAIL_ACCOUNT_API_KEY this reports
    * unknown rather than guessing.
    * @param {string} domain @returns {Promise<object>} SenderDomainStatus

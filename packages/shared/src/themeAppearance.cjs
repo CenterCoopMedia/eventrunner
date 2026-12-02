@@ -16,7 +16,7 @@ const THEME_MODE_POLICIES = Object.freeze(['light', 'dark', 'system']);
 const DEFAULT_MODE_POLICY = 'light';
 
 /**
- * What `config/theme.texture` may say (spec §7.2). `flat` is first because
+ * What `config/theme.texture` may say (ADR 0001, decision 10). `flat` is first because
  * it is the base default: a texture is a theme opt-in, never a base
  * treatment (design brief §2.5).
  */
@@ -50,7 +50,7 @@ function resolveHeader(themeHeader, pageHeader) {
 }
 
 /**
- * What `config/theme.radius` may say (spec §7.2). `small` is the 2px-to-4px
+ * What `config/theme.radius` may say (ADR 0001, decision 10). `small` is the 2px-to-4px
  * step Newsroom modern and Civic ask for (brief §4.2, §4.4).
  */
 const THEME_RADIUS_IDS = Object.freeze(['sharp', 'small', 'editorial', 'soft', 'round']);

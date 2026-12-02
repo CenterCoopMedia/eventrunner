@@ -1,4 +1,4 @@
-// EventConfigProvider runtime behavior (spec §2.4 path 2 + §7.2):
+// EventConfigProvider runtime behavior (ADR 0001, decisions 2 and 10):
 // snapshot-first rendering, config doc overlays via fake onSnapshot
 // callbacks, the runtime theme style element, and feature-driven nav.
 import { beforeEach, describe, expect, it, vi } from 'vitest';

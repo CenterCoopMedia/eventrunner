@@ -1,5 +1,5 @@
-// The approved-materials list (and count) for one session (issue #23,
-// spec §4.4). One listener per mount over `session_materials_public`,
+// The approved-materials list (and count) for one session (issue #23).
+// One listener per mount over `session_materials_public`,
 // shared by session/MaterialsLink.jsx (count only) and SessionDetail's
 // materials list (the full rows) — same "shared subscription hook" shape
 // as useMyBookmarks.js.

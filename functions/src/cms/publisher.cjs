@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Site-publisher invoke hook (spec §8.4 phase 5, issue #36).
+ * Site-publisher invoke hook (ADR 0001, decision 4; issue #36).
  *
  * §8.4's phase 2-4 degraded mode was a nightly snapshot refresh; phase 5
  * replaces it with an on-demand one. After `cmsPublish` has committed the

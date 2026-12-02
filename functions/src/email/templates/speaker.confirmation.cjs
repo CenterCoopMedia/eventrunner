@@ -3,7 +3,7 @@
 /**
  * speaker.confirmation — a session-specific confirmation naming what an
  * organizer has locked in for a speaker: the session title, time, and room
- * (spec §6.2/§6.3, phase 3, issue #22).
+ * (ADR 0001, decision 9; phase 3, issue #22).
  *
  * Unlike speaker.invite (a bearer credential) and speaker.accepted (a
  * one-time "the account is linked" event), this template's send point is

@@ -4,7 +4,7 @@ const { requireConfirmation, ConfirmationConflict } = require('../core/confirmat
 
 /**
  * Speaker delete / unlink and the users.speakerId ↔ speakers.uid pair
- * (spec §4.3 seams #2 and #3, §9 "Speaker delete / unlink", issue #20).
+ * (ADR 0001, decision 8; issue #20).
  *
  * Replaces `cmsDeleteSpeaker` + `cleanupRevokedInviteSessionIds` + eight
  * reconciliation scripts with ONE transaction.
@@ -384,7 +384,7 @@ function createDeleteSpeakerHandler({ db, auth, getConfig, now = Date.now, log =
   };
 }
 
-/** Deployable exports (spec §1.3 speakers/): deleteSpeaker. */
+/** Deployable exports: deleteSpeaker. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

@@ -2,7 +2,7 @@
 //
 // The set is different on the two surfaces, and that difference is the
 // point of the component, so it is tested first and by name. No Firebase,
-// no network (spec §8.1): every source module is mocked.
+// no network: every source module is mocked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';

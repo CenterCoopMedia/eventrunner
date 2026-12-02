@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * TicketingProvider registry (spec §3.3). Dispatch on
+ * TicketingProvider registry (ADR 0001, decision 6). Dispatch on
  * EVENT_TICKETING_PROVIDER — the same shape as the email registry
  * (`email/providers/index.cjs`), with two deliberate differences:
  *
@@ -74,7 +74,7 @@ function loadAdapterFactory(name) {
 
 /**
  * Built-in factories. `none` is the only one: it must work with no adapter
- * file present (the safe default, spec §3.3). `manual` and `eventbrite` are
+ * file present (ADR 0001, decision 6; the safe default). `manual` and `eventbrite` are
  * both resolved lazily by loadAdapterFactory below — providers/manual.cjs
  * and providers/eventbrite.cjs existing and exporting `createManualProvider`
  * / `createEventbriteProvider` was the whole registration for issues #31
@@ -132,7 +132,7 @@ function assertProviderContract(provider, expectedName) {
  *   `none` and `eventbrite` ignore what they do not need. Nothing in this
  *   module imports firebase-admin itself (core/firestore.cjs's job) — `db`
  *   only ever arrives here already constructed by the caller.
- * @returns {object} TicketingProvider (spec §3.3)
+ * @returns {object} TicketingProvider (ADR 0001, decision 6)
  */
 function getTicketingProvider({ env = process.env, fetchImpl, factories, db, getConfig } = {}) {
   const raw = typeof env.EVENT_TICKETING_PROVIDER === 'string'
@@ -142,7 +142,7 @@ function getTicketingProvider({ env = process.env, fetchImpl, factories, db, get
   if (raw === undefined || raw === null || raw === '') {
     throw new Error(
       'EVENT_TICKETING_PROVIDER is not set. Set it to one of: ' +
-      `${PROVIDER_NAMES.join(', ')} (none is a working configuration — see spec §3.3).`
+      `${PROVIDER_NAMES.join(', ')} (none is a working configuration).`
     );
   }
   if (!PROVIDER_NAMES.includes(raw)) {
@@ -160,7 +160,7 @@ function getTicketingProvider({ env = process.env, fetchImpl, factories, db, get
 }
 
 /**
- * Secret names a ticketing function must bind (spec §8.2), decided from
+ * Secret names a ticketing function must bind (ADR 0001, decision 1), decided from
  * configuration alone — binding a secret the deployment never created
  * fails the deploy, so each function binds only what its own runtime path
  * can read.

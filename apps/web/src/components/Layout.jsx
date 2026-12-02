@@ -354,7 +354,7 @@ export default function Layout() {
     setMenuOpen(false);
   };
   const accountViews = useAccountViews();
-  // Branding slots come from config/theme (spec §7.2 logos). A slot holds
+  // Branding slots come from config/theme (ADR 0001, decision 10). A slot holds
   // either a flat seeded path (`branding/mark.svg`, which also ships in the
   // bundle) or an uploaded asset (`branding/{assetId}/{name}`, which exists
   // only in the bucket) — brandingSrc resolves each to the origin that

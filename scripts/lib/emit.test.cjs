@@ -146,7 +146,7 @@ test('every demo page is valid and historical public names match the approved se
   }
   const names = [
     // Canonical speakers hold firstName/lastName, never a joined `name`
-    // string (spec §4.3) — the display name is derived, here as everywhere.
+    // string (ADR 0001, decision 8) — the display name is derived, here as everywhere.
     ...demo.speakers.map((s) => speakerDisplayName(s)),
     ...demo.organizations.map((o) => o.name),
     demo.config.event.name,
@@ -233,7 +233,7 @@ test('the historical partners page preserves roles without offering sponsorship 
 
 test('demo speakers are canonical documents, and the bundle ships only their projection', () => {
   // The seeder writes demo.speakers into `speakers/{id}`, so they must be
-  // valid canonical records (spec §4.3) — and demoSnapshot must run them
+  // valid canonical records (ADR 0001, decision 8) — and demoSnapshot must run them
   // through the same projection the onSpeakerWritten trigger runs, or the
   // committed bundle would carry fields `speakers_public` never holds.
   const demo = demoEvent();

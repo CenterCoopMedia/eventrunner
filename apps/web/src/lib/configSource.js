@@ -1,4 +1,4 @@
-// Runtime config subscriptions (spec §2.4 path 2).
+// Runtime config subscriptions (ADR 0001, decision 2).
 //
 // The config/{event,features,theme,badges} docs are anonymously readable
 // (firestore.rules), so this attaches plain onSnapshot listeners — no auth

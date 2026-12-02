@@ -1,4 +1,4 @@
-// Public feedback/bug modal (issue #28, spec §9 "Feedback inbox").
+// Public feedback/bug modal (issue #28).
 // Anti-spam pairing with functions/src/admin/feedback.cjs's server checks:
 //   - `website` is a honeypot field, visually hidden and out of the tab
 //     order — a real visitor never sees or fills it, so any value there

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * `scanMediaUsage` (spec §1.3 media/, §9) — which documents reference a
+ * `scanMediaUsage` — which documents reference a
  * Storage object, so deleting one can warn instead of silently blanking a
  * page.
  *

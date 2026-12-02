@@ -2,7 +2,7 @@
 
 /**
  * ticket.get_ticket — the registration prompt a brand-new signup gets when
- * no ticket exists yet (spec §6.2, §3.5; issue #33).
+ * no ticket exists yet (ADR 0001, decisions 6 and 9; issue #33).
  *
  * Provider-parameterized, not merely tokenized (§3.5): `{{cta_label}}`,
  * `{{cta_url}}`, and `{{provider_note}}` are supplied by

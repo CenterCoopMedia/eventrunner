@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Shared HTML wrapper for every transactional template (spec §6.1).
+ * Shared HTML wrapper for every transactional template (ADR 0001, decision 9).
  *
  * wrap() returns a full email-safe document — table-based layout, inline
  * styles — with the tokens left UNRENDERED: render.cjs substitutes them

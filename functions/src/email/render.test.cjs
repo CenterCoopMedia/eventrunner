@@ -202,7 +202,7 @@ test('validateTemplateBody rejects malformed placeholders the token grammar skip
   assert.ok(bad.errors.some((e) => e.includes('malformed placeholder {{profile.url}}')));
 });
 
-// --- {{#if token}}...{{/if}} conditionals (spec §6.2: the ticket.* CTA
+// --- {{#if token}}...{{/if}} conditionals (the ticket.* CTA
 // button block must be omitted entirely, not rendered with an empty href) --
 
 const CONDITIONAL_TEMPLATE = {

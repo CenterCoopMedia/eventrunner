@@ -1,5 +1,5 @@
-// Session materials: the client's two seams to the backend (issue #23,
-// spec §4.4). `session_materials_public` is anonymously readable, so
+// Session materials: the client's two seams to the backend (issue #23).
+// `session_materials_public` is anonymously readable, so
 // discovery (the pill's count, the detail page's list of approved
 // materials) subscribes straight to Firestore — same "server writes,
 // client reads the public projection" split bookmarksSource.js and
@@ -59,7 +59,7 @@ function attachSharedListener() {
 
 /**
  * Subscribe to a session's approved materials (the `session_materials_public`
- * projection — spec §4.4: `{sessionId, type, filename, reviewStatus}`,
+ * projection: `{sessionId, type, filename, reviewStatus}`,
  * reviewStatus always `'approved'` by construction since the projection
  * trigger never writes a non-approved row). Calls onNext(materials[])
  * immediately with the current (possibly stale-until-ready) grouping, then

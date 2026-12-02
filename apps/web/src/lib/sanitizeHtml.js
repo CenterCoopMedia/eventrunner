@@ -1,4 +1,4 @@
-// Rich-text sanitizer for CMS-authored HTML (spec §5.2 richtext fields).
+// Rich-text sanitizer for CMS-authored HTML (richtext fields).
 //
 // Editors are trusted-ish, but the published collection is world-readable
 // data and rich text reaches the DOM via dangerouslySetInnerHTML, so every

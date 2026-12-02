@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Version-history reads (spec §8.4, issue #12).
+ * Version-history reads (ADR 0001, decision 4; issue #12).
  *
  * cmsGetVersionHistory — admin POST { docPath, limit?, cursor? }.
  * Entries are the append-only rows publishDocs writes to
@@ -316,7 +316,7 @@ function createGetVersionHistoryHandler({ db, auth, getConfig, log = console }) 
   };
 }
 
-/** Deployable exports (spec §1.3 cms/). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

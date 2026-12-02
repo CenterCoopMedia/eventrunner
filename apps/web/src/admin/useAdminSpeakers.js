@@ -1,7 +1,7 @@
 // Live `speakers` for the admin area.
 //
 // One subscription, not two: unlike cmsPages, speakers are NOT under the
-// two-revision publish model (spec §4.3). There is one canonical record per
+// two-revision publish model (ADR 0001, decision 8). There is one canonical record per
 // speaker with a pipeline `status`; the public surface is the
 // `speakers_public` projection the onSpeakerWritten trigger maintains, and
 // nothing in the admin UI reads or writes that projection.

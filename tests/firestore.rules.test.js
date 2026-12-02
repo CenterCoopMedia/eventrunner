@@ -617,7 +617,7 @@ describe("publish bookkeeping collections", () => {
   });
 });
 
-// The media library's index (spec §4.1, §8.5). Rows are written only by
+// The media library's index (ADR 0001, decision 5). Rows are written only by
 // mediaUpload / mediaUpdateMetadata / mediaDelete through the Admin SDK; the
 // admin UI reads them directly so the browser can list and filter without a
 // callable per keystroke.
@@ -693,7 +693,7 @@ describe("server-only collections stay deny-all", () => {
     "reminder_schedules",
     "reminder_schedule_runs",
     "reminder_ledger",
-    // Ticketing (spec §3.3, §4.2). `tickets` names every purchaser's
+    // Ticketing (ADR 0001, decision 6). `tickets` names every purchaser's
     // address and who claimed it; `ticket_webhook_deliveries` is the dedup
     // claim store a forged pre-claim could use to make a real delivery
     // acknowledge work it never did; `ticket_sync_queue` is the one
@@ -807,7 +807,7 @@ describe("server-only collections stay deny-all", () => {
   });
 });
 
-describe("ticketing stays server-only (spec §3.3, §4.2, issue #29)", () => {
+describe("ticketing stays server-only (ADR 0001, decision 6; issue #29)", () => {
   beforeAll(async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -1047,7 +1047,7 @@ describe("the private session notes under users/{uid}/sessionNotes", () => {
 // list-query shapes §3.4 calls out. The gap being closed: `attendees_only`
 // used to be readable by ANY authenticated user, so a brand-new pending
 // account could enumerate the whole directory.
-describe("users_public directory visibility (spec §3.4)", () => {
+describe("users_public directory visibility", () => {
   it("denies a pending account an attendees_only profile", async () => {
     await assertFails(
       getDoc(doc(attendee("pending-1"), "users_public/attendees-profile")),
@@ -1247,7 +1247,7 @@ describe("schedule_shares visibility", () => {
   });
 });
 
-describe("users account documents (spec §3.4)", () => {
+describe("users account documents", () => {
   it("allows an account owner and an admin to read the account, and nobody else", async () => {
     await assertSucceeds(getDoc(doc(attendee("pending-1"), "users/pending-1")));
     await assertSucceeds(getDoc(doc(admin(), "users/pending-1")));
@@ -1546,7 +1546,7 @@ describe("users account documents (spec §3.4)", () => {
   });
 });
 
-// Registration state is server-owned (spec §3.4, issue #32). The state
+// Registration state is server-owned (issue #32). The state
 // machine lives in Cloud Functions — the claim path, the entitlement
 // recomputation trigger, and the admin approve/revoke endpoints — and these
 // are the pins that say a client cannot short-circuit any of it by writing
@@ -1554,7 +1554,7 @@ describe("users account documents (spec §3.4)", () => {
 // (firestore.rules editsOnlySelfProfileFields), which is exactly the kind of
 // rule a later edit could widen without noticing, so every value in the
 // vocabulary is pinned rather than one representative.
-describe("registration state stays server-owned (spec §3.4, issue #32)", () => {
+describe("registration state stays server-owned (issue #32)", () => {
   it("denies a self-update to EVERY registrationStatus value", async () => {
     // Each value is written to an account NOT already holding it: a write
     // that changes nothing affects no keys and is a permitted no-op, so
@@ -1636,12 +1636,12 @@ describe("registration state stays server-owned (spec §3.4, issue #32)", () => 
     );
   });
 });
-// The canonical speaker store and its one-way projection (spec §4.3,
+// The canonical speaker store and its one-way projection (ADR 0001, decision 8;
 // issue #20). The property under test: everything that would let a client
 // break a reference outside the transaction that owns it is denied — and
 // the canonical document's pipeline fields (email, inviteToken, uid) never
 // reach a non-admin at all.
-describe("speakers canonical store and speakers_public projection (spec §4.3)", () => {
+describe("speakers canonical store and speakers_public projection (ADR 0001, decision 8)", () => {
   beforeAll(async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -1739,11 +1739,11 @@ describe("speakers canonical store and speakers_public projection (spec §4.3)",
   });
 });
 
-// Invitations (spec §4.1 `speaker_invites`, issue #21). The deny-all loop
+// Invitations (issue #21). The deny-all loop
 // above already covers the generic case; these pin the two properties that
 // make the collection safe to key by token digest — nobody can enumerate
 // outstanding invitations, and nobody can mint one from a client.
-describe("speaker invitations stay server-only (spec §4.1, issue #21)", () => {
+describe("speaker invitations stay server-only (issue #21)", () => {
   const tokenHash = "a".repeat(64);
 
   beforeAll(async () => {
@@ -1774,7 +1774,7 @@ describe("speaker invitations stay server-only (spec §4.1, issue #21)", () => {
   });
 });
 
-describe("session materials (spec §4.4, issue #23)", () => {
+describe("session materials (issue #23)", () => {
   beforeAll(async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();

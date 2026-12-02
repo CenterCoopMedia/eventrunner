@@ -1,4 +1,4 @@
-// Speaker invite acceptance (issue #21, spec §4.3 / §9).
+// Speaker invite acceptance (ADR 0001, decision 8; issue #21).
 //
 // The page a speaker lands on from their invitation email. Three phases,
 // and the middle one is why this is not just a button:

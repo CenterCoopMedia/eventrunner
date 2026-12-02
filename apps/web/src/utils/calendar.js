@@ -1,12 +1,12 @@
-// Calendar export helpers (issue #16, spec §9 "ICS export + calendar
-// links"). Direct Google Calendar OAuth sync is REMOVED by design — a
+// Calendar export helpers (issue #16).
+// Direct Google Calendar OAuth sync is REMOVED by design — a
 // per-client OAuth consent-screen verification does not scale under
-// deploy-per-client (spec §9 "Google Calendar sync" row). This module is
+// deploy-per-client. This module is
 // the replacement: an .ics file the attendee downloads, plus Google/Outlook
 // "add to calendar" URL builders that need no OAuth at all.
 //
 // Event-neutral: everything here reads from `eventConfig`/`session`
-// arguments, never a literal event name, city, or date (spec §2.4).
+// arguments, never a literal event name, city, or date (ADR 0001, decision 4).
 // Timezone resolution reuses lib/eventTime.js's `resolveSessionInstants`,
 // so the DST/midnight-rollover handling pinned there (fail-soft on an
 // unresolvable wall clock) is not re-implemented here.
@@ -168,7 +168,7 @@ export function downloadIcs(filename, icsText) {
 /**
  * A filesystem-safe .ics filename from free text, e.g. a session title or
  * the event's short name. Falls back to "schedule" when nothing usable
- * remains (spec §2.4 event-neutral — never a hardcoded literal).
+ * remains (event-neutral: never a hardcoded literal).
  *
  * @param {string} text
  * @returns {string}
@@ -184,7 +184,7 @@ export function icsFileName(text) {
 
 /**
  * Google Calendar "add to calendar" deep link — no OAuth, no calendar.events
- * scope, just a prefilled compose URL (spec §9's replacement for direct
+ * scope, just a prefilled compose URL (the replacement for direct
  * sync). Null when the session's time cannot be resolved.
  *
  * @param {object} eventConfig

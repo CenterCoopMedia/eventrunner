@@ -496,7 +496,7 @@ test('cmsPublish: two resumes of one failed row at once publish it only once', a
   assert.equal(db.read('cmsPublishQueue', 'q1').plannedChunks, 1);
 });
 
-// --- site-publisher hook (spec §8.4 phase 5, issue #36) -------------------------
+// --- site-publisher hook (ADR 0001, decision 4; issue #36) -------------------------
 
 const PUBLISHER_ENV = {
   EVENT_SITE_PUBLISHER_JOB: 'site-publisher',

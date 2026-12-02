@@ -1,5 +1,5 @@
 /* Base styles for every surface. Colors resolve only through theme tokens
-   (interface guidelines: Colors; spec §7.2/§7.6 — no hex outside
+   (interface guidelines: Colors; ADR 0001, decision 10 — no hex outside
    src/generated/theme.css). theme.css itself is imported through the
    @generated alias in main.jsx so GENERATED_DIR overrides apply. */
 

@@ -1,5 +1,5 @@
 // Names the current route in the tab, for every route that has no record
-// of its own to name (spec §5.2; M7 issue 4).
+// of its own to name (M7 issue 4).
 //
 // Renders nothing. It exists because the two halves of the title live in
 // two providers: EventConfigProvider knows the event name and owns the

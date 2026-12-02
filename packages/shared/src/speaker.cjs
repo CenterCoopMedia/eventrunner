@@ -2,7 +2,7 @@
 
 /**
  * Canonical speaker vocabulary and the speakers → speakers_public
- * projection (spec §4.3).
+ * projection (ADR 0001, decision 8).
  *
  * `speakers/{speakerId}` is the single source of truth. There is no
  * `cmsSpeakers`, no `sessionInfo` map, no `_deletedSessions` archive, and
@@ -95,8 +95,8 @@ const EDITABLE_SPEAKER_FIELDS = Object.freeze([
 
 /**
  * The subset of EDITABLE_SPEAKER_FIELDS a speaker may write about
- * THEMSELVES through updateOwnSpeakerProfile (spec §4.3, §9 "Speaker
- * profile wizard", issue #22). `slug` stays admin-only: it addresses the
+ * THEMSELVES through updateOwnSpeakerProfile (ADR 0001, decision 8;
+ * issue #22). `slug` stays admin-only: it addresses the
  * public page, and a self-service name edit re-deriving it would move a URL
  * already shared (a programme page, a social post) out from under the
  * speaker without an admin's say-so. `email` and `status` stay admin-only

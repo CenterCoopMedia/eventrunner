@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Event-timezone wall-clock helpers (spec §9, "Session time helpers" row).
+ * Event-timezone wall-clock helpers ("Session time helpers" row).
  *
  * Replaces the intentional ESM/CJS duplicate pair from the reference
  * implementation (frontend calendar utils + backend helpers) with one

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * account.welcome — first-sign-in welcome (spec §6.2, phase 2).
+ * account.welcome — first-sign-in welcome (ADR 0001, decision 9; phase 2).
  *
  * requiredTokens: ['login_url'] — the mail's whole job is getting the
  * reader back into the site. {{next_steps_html}} resolves only through

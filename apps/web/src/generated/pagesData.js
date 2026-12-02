@@ -1,4 +1,4 @@
-// GENERATED FILE — committed public demo copy (spec §2.4, §5.2–5.4, §8.6).
+// GENERATED FILE — committed public demo copy (ADR 0001, decision 4).
 //
 // Regenerate with:  node scripts/generate-content.cjs --demo
 //
@@ -8,7 +8,7 @@
 // /faq) through the generic catch-all route (issue #52). A system page may
 // carry no sections at all — the route IS the page, and the sections are
 // what an operator adds around it. Section ids are generic vocabulary
-// (spec §5.3) and tie to cmsContent docs via each block `section` field;
+// and tie to cmsContent docs via each block `section` field;
 // ids are unique across pages because cmsContent is keyed
 // `<section>__<field>` globally, not per page.
 

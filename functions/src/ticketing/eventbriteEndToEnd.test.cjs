@@ -126,7 +126,7 @@ test('synthetic Eventbrite webhook run: order.placed → queued → fetched → 
     getConfig,
   });
   // Bypass the queue's backoff for the test — readyAt was pushed into the
-  // future by drain1's lease-first write (spec §3.3's crash-safety design).
+  // future by drain1's lease-first write (the crash-safety design).
   await db.collection('ticket_sync_queue').doc('ord-2001').set({ readyAt: new Date(0) }, { merge: true });
   const drain2 = await drainTicketSyncQueue({ db, provider: providerReady, now: () => new Date(), log: QUIET });
   assert.equal(drain2.completed, 1);

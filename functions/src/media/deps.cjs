@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Runtime wiring shared by the media endpoints (spec §1.3 media/).
+ * Runtime wiring shared by the media endpoints.
  *
  * The same buildDeps + CORS wrapper admin/config.cjs uses, factored out
  * because four modules (upload, metadata, usage, profilePhoto) need it

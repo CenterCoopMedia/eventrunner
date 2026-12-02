@@ -181,7 +181,7 @@ async function importGenerated(dir, file) {
 /**
  * Read the generated files `buildSiteArtifacts` needs, in its shape.
  *
- * eventConfig.js exports `eventConfig`/`features`/`theme` (spec §2.4);
+ * eventConfig.js exports `eventConfig`/`features`/`theme` (ADR 0001, decision 4);
  * `theme` there is a PROJECTION that deliberately drops `colors` (they go
  * to theme.css as RGB triples instead — scripts/lib/emit.cjs), so a
  * manifest built from a generated snapshot never carries `theme_color`/

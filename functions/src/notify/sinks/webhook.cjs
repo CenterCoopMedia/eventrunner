@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Operator-notification webhook sink (spec §3.2): signed JSON POST with the
+ * Operator-notification webhook sink (ADR 0001, decision 6): signed JSON POST with the
  * same auth shape as the email webhook adapter — Bearer secret plus
  * `X-Signature: sha256=<hmac-sha256>` over the exact raw body, keyed by
  * OPERATOR_WEBHOOK_SECRET. No retries here, and no throw escapes deliver():

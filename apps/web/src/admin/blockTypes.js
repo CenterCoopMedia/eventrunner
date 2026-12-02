@@ -1,5 +1,5 @@
 // Admin-side mirror of the backend block-type registry
-// (functions/src/cms/blockTypes.cjs, spec §5.2). It drives the CMS editor's
+// (functions/src/cms/blockTypes.cjs). It drives the CMS editor's
 // block palette: which block types a section may allow, and which fields a
 // block of each type carries.
 //

@@ -2,11 +2,11 @@
 
 /**
  * `downloadSessionMaterial` — serving a **file**-type material's bytes
- * (issue #23 follow-up, spec §4.4/§8.5).
+ * (ADR 0001, decision 5; issue #23 follow-up).
  *
  * `getSessionMaterialUrl` (materials/access.cjs) cannot hand back a usable
  * URL for a file material: `storage.rules` denies every direct read of
- * `session-materials/{sessionId}/...` (spec §8.5), so the raw
+ * `session-materials/{sessionId}/...` (ADR 0001, decision 5), so the raw
  * `storagePath` is a dead relative path in the browser — not a working
  * link, and not even a broken-but-honest one, since it LOOKS like a URL.
  *
@@ -14,13 +14,13 @@
  * `client_email` + a private key OR the
  * `roles/iam.serviceAccountTokenCreator` role on the runtime service
  * account so the SDK can call `signBlob` on its own identity — and on a
- * FRESH client project (spec §5, no manual IAM grants beyond what
+ * FRESH client project (no manual IAM grants beyond what
  * `init-event.cjs` sets up) the default compute/App-Engine-default runtime
  * service account has neither. The media-library work (issue #24)
  * independently hit the same wall trying to mint upload URLs. Requiring an
  * operator to hand-grant `iam.serviceAccountTokenCreator` just to make
  * embargoed materials downloadable is exactly the kind of extra-IAM-step
- * spec §5.1's bootstrap flow is designed to avoid.
+ * the bootstrap flow is designed to avoid.
  *
  * So instead of signing anything: this endpoint reads the object with the
  * Admin SDK (`bucket.file(path).createReadStream()`, which only needs
@@ -28,7 +28,7 @@
  * every fresh project, since it holds `roles/editor` by default) and
  * streams the bytes back as the HTTP response, with the real
  * `Content-Type` and a `Content-Disposition` naming the material's
- * (scrub-exempt, spec §4.4) filename. The embargo gate
+ * (scrub-exempt) filename. The embargo gate
  * (`resolveMaterialAccess`, materials/access.cjs) runs on THIS request,
  * not on some earlier request that minted a token — a signed URL's whole
  * point is deferring the access check to mint time so the browser can
@@ -57,7 +57,7 @@ const {
 
 /** Strip characters that would break a Content-Disposition header value
  * (quotes and controls) rather than reject the whole filename — this is a
- * display label (spec §4.4: file filenames are never scrubbed for
+ * display label (filenames are never scrubbed for
  * URL-shape), so the goal is a SAFE header, not a rejected upload. */
 function sanitizeForHeader(filename) {
   const cleaned = [...String(filename ?? 'download').toWellFormed()]

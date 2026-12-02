@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Generic webhook adapter (spec §3.1): signed JSON POST to an
+ * Generic webhook adapter (ADR 0001, decision 6): signed JSON POST to an
  * operator-configured URL. This is the only expression of the operator's
  * private relay anywhere in the repo — no hostname, no service name, no
  * identifying comment.
@@ -59,7 +59,7 @@ function retryAfterMsFrom(value, now = Date.now) {
 
 const EVENT_TYPES = new Set(['delivered', 'bounced', 'complained', 'suppressed']);
 
-/** DeliveryEvent shape check (spec §3.1). @param {any} entry */
+/** DeliveryEvent shape check (ADR 0001, decision 6). @param {any} entry */
 function isDeliveryEvent(entry) {
   return Boolean(
     entry && typeof entry === 'object' &&
@@ -145,7 +145,7 @@ function createWebhookProvider({ env = process.env, fetchImpl = globalThis.fetch
   /**
    * Inbound requests must carry the same Bearer-plus-HMAC pair this adapter
    * sends outbound: constant-time-compare Authorization: Bearer <secret>
-   * AND the X-Signature hmac over the raw body (spec §3.1). Both checks
+   * AND the X-Signature hmac over the raw body (ADR 0001, decision 6). Both checks
    * must pass; there is no signature-only acceptance.
    * @param {Buffer|string} rawBody @param {Record<string,string>} headers
    */

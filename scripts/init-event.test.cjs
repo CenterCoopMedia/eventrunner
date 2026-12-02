@@ -411,7 +411,7 @@ test('a section id already owned by a different page is skipped, not exposed on 
 
 test('a section id orphaned by a deleted page also blocks the seed', async () => {
   // cmsDeletePage removes the page document, not the cmsContent filed
-  // under its sections (spec §5.2), so a doc can be sitting there,
+  // under its sections, so a doc can be sitting there,
   // ownerless, under a section id a newly-added seeded page also wants —
   // seedCollection's own existing-doc check never sees this, because it
   // only ever looks at cmsPages.

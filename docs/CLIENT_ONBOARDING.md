@@ -102,7 +102,7 @@ seven-row launch-readiness table as **warnings** — init itself never fails on 
 ## 3. The §5.6 items
 
 These are the steps a deploy cannot automate — the same list `init-event.cjs` prints after seeding
-(`scripts/lib/checklist.cjs`, spec §5.6), reproduced here with the command for each so this document
+(`scripts/lib/checklist.cjs`), reproduced here with the command for each so this document
 stands on its own as a checklist you can work top to bottom.
 
 ### 1–2. Firebase Auth (manual console steps)

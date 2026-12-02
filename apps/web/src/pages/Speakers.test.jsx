@@ -1,5 +1,5 @@
 // The public speaker directory renders the `speakers_public` projection
-// (spec §4.3, issue #20): the snapshot the bundle ships holds only the
+// (ADR 0001, decision 8; issue #20): the snapshot the bundle ships holds only the
 // public-safe fields, and a speaker who is not `approved` has no document
 // there at all — so there is no visibility filter for this page to apply,
 // and no private field for it to accidentally render.

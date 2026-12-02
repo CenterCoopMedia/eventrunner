@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Validated writers for `config/{event,features,theme,badges}` (spec §1.3,
- * issue #14). Four handlers: updateEventConfig, updateFeatures,
+ * Validated writers for `config/{event,features,theme,badges}`
+ * (issue #14). Four handlers: updateEventConfig, updateFeatures,
  * updateTheme, updateBadges. Every write:
  *
  *   1. Requires admin (core/auth requireAdmin — token + verified email +
@@ -93,7 +93,7 @@ const WRITABLE_CONFIG_DOCS = Object.freeze({
 });
 
 /**
- * Top-level keys mirrored from Tier A deploy env (spec §2.1/§2.2). They
+ * Top-level keys mirrored from Tier A deploy env (ADR 0001, decision 2). They
  * are read-only everywhere: the deploy pipeline is their source of truth,
  * and a Firestore copy that disagreed with it would only mislead.
  *
@@ -105,7 +105,7 @@ const WRITABLE_CONFIG_DOCS = Object.freeze({
 const TIER_A_FIELDS = Object.freeze([...new Set([...Object.keys(getTierA({})), 'externalEventId'])]);
 
 /**
- * Top-level keys an admin may write on config/event (spec §2.2 shape minus
+ * Top-level keys an admin may write on config/event (ADR 0001, decision 2; the event shape minus
  * Tier A mirrors and stamps). Anything else is rejected by name here,
  * because the shared validator deliberately ignores keys it does not know.
  */
@@ -133,7 +133,7 @@ const EVENT_EDITABLE_KEYS = Object.freeze([
 ]);
 
 /**
- * Only verify-sender-domain.cjs may set these (spec §1.3 item 3): the whole
+ * Only verify-sender-domain.cjs may set these (ADR 0001, decision 2): the whole
  * verification record it writes, not just the pair the readiness check
  * reads. Read-only for both tiers.
  */
@@ -783,7 +783,7 @@ const createUpdateBadgesHandler = (deps) =>
   createConfigWriteHandler({ docId: 'badges', action: 'updateBadges' }, deps);
 
 /**
- * Deployable exports (spec §1.3 admin/): updateEventConfig,
+ * Deployable exports: updateEventConfig,
  * updateFeatures, updateTheme, updateBadges. firebase-functions and
  * firebase-admin are required lazily HERE ONLY (house rule).
  */

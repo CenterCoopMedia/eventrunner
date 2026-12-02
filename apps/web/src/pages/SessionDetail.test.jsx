@@ -1,5 +1,5 @@
 // SessionDetail — one published session at /schedule/:sessionId (issue #16).
-// No Firebase, no network (spec §8.1); context providers only, same pattern
+// No Firebase, no network; context providers only, same pattern
 // as Schedule.test.jsx.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react';
@@ -13,7 +13,7 @@ import { ToastProvider } from '../contexts/ToastContext.jsx';
 import SessionDetail from './SessionDetail.jsx';
 
 // session_materials_public (issue #23) — mocked the same way bookmarksSource
-// would be, keeping this file Firebase-free (spec §8.1). Default: no rows.
+// would be, keeping this file Firebase-free. Default: no rows.
 const subscribeSessionMaterialsMock = vi.fn((sessionId, onNext) => {
   onNext([]);
   return () => {};

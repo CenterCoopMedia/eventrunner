@@ -1,6 +1,6 @@
 import { plannerMessage } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
-// Feedback review tab (issue #28, spec §9 "Feedback inbox") — every
+// Feedback review tab (issue #28) — every
 // submission from the public feedback modal, newest first, with a
 // mark-reviewed/archived action. Reads `feedback` directly (firestore.rules:
 // isAdmin() read) the same way AdminPagesList reads cmsPages; only the

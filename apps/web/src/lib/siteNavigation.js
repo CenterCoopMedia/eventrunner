@@ -1,4 +1,4 @@
-// The site navigation, built from published page and link documents (spec §5.2).
+// The site navigation, built from published page and link documents.
 //
 // The navigation used to be a fixed list in the shell, so the six seeded
 // content pages — travel, FAQ, conduct, contact, privacy, terms — existed,

@@ -1,5 +1,5 @@
 // AuthProvider — Firebase auth state plus the two sign-in paths (issue #11,
-// spec §9 "Google + OTP only"):
+// Google and emailed code only):
 //
 //   • signInWithGoogle() — Google popup via the Firebase client SDK.
 //   • sendOtpCode(email) / verifyOtpCode({ challengeId, email, code }) — the
@@ -12,7 +12,7 @@
 //     credential also updates the context because Firebase suppresses that
 //     auth-state event.
 //
-// Function URL convention (spec §2.4 / §8.1 — no hardcoded probe URLs):
+// Function URL convention (no hardcoded probe URLs):
 //   https://<region>-<project>.cloudfunctions.net/<name>
 // derived from VITE_FIREBASE_PROJECT_ID and VITE_FIREBASE_REGION (default
 // us-central1). VITE_FUNCTIONS_ORIGIN overrides the whole origin — point it

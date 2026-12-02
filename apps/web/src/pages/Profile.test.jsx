@@ -1,6 +1,6 @@
 // Profile setup/edit: what the form may write (never a server-owned field),
 // the visibility choices the event config allows, and the waiting state
-// before the account document exists (issue #17, spec §3.4, §4.5).
+// before the account document exists (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';

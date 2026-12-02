@@ -1,5 +1,5 @@
 // MySchedule — personal schedule view at /schedule/mine (issue #16). No
-// Firebase, no network (spec §8.1); useMyBookmarks is mocked directly so
+// Firebase, no network; useMyBookmarks is mocked directly so
 // tests drive the bookmarked-id set without a Firestore listener.
 import { lazy } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

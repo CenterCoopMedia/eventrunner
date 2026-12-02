@@ -3,7 +3,7 @@
 const { ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
- * News/announcement post admin endpoints (spec §4.1 cmsUpdates, §8.4,
+ * News/announcement post admin endpoints (ADR 0001, decision 4;
  * issue #13).
  *
  *   cmsSaveUpdate   POST { id?, update, visible?, restore? } — validate and
@@ -261,7 +261,7 @@ function createDeleteUpdateHandler({ db, auth, getConfig, store, now = Date.now,
   };
 }
 
-/** Deployable exports (spec §1.3 cms/): cmsSaveUpdate, cmsDeleteUpdate. */
+/** Deployable exports: cmsSaveUpdate, cmsDeleteUpdate. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

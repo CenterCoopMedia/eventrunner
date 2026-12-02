@@ -1,4 +1,4 @@
-// Shared retry wrapper for Firestore onSnapshot listeners (spec §2.4).
+// Shared retry wrapper for Firestore onSnapshot listeners (ADR 0001, decision 4).
 //
 // Per the Firestore SDK contract, once a listener's error callback fires the
 // listener is terminated for good — it will not recover on its own. A public

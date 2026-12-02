@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The `cmsSchedule.speakerIds[]` foreign key (spec §4.3, issue #20).
+ * The `cmsSchedule.speakerIds[]` foreign key (ADR 0001, decision 8; issue #20).
  *
  * Firestore enforces no referential integrity, so "no drift" is a claim
  * about the write seams, not about the database. This module is seam #1:

@@ -536,7 +536,7 @@ test('a code-free render 500s at the handler and spends no rate slot, challenge,
     sendEmail: async (m) => { sent.push(m); return { status: 'sent', providerMessageId: 'id', retries: 0 }; },
     log: { error() {}, warn() {} },
     // Injected render seam: a "valid" render whose bodies lack the code —
-    // the gate must catch it BEFORE the rate slot (spec §6.1).
+    // the gate must catch it BEFORE the rate slot (ADR 0001, decision 9).
     renderFn: () => ({
       subject: 's', html: '<p>welcome</p>', text: 'welcome',
       usedFallback: false, overrideErrors: [], warnings: [],

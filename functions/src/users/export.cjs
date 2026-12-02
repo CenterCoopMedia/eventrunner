@@ -404,7 +404,7 @@ function createExportAttendeesHandler({
   };
 }
 
-/** Deployable export (spec §1.3 users/): exportAttendees. */
+/** Deployable export: exportAttendees. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

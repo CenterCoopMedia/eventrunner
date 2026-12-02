@@ -1,4 +1,4 @@
-// ESLint flat config for the workspace (spec §7.6, §8.1).
+// ESLint flat config for the workspace (ADR 0001, decision 10).
 //
 // Two repo-specific enforcement points, both from the CJS2026 postmortem:
 //   1. The hex sweep — no hex color literals outside the allowlisted
@@ -21,12 +21,12 @@ const noHexLiterals = {
     {
       selector: `Literal[value=/${HEX_LITERAL}/]`,
       message:
-        "Hex color literals are banned outside the spec §7.6 allowlist. Use theme tokens (custom properties) instead.",
+        "Hex color literals are banned outside the allowlist. Use theme tokens (custom properties) instead.",
     },
     {
       selector: `TemplateElement[value.raw=/${HEX_LITERAL}/]`,
       message:
-        "Hex color literals are banned outside the spec §7.6 allowlist. Use theme tokens (custom properties) instead.",
+        "Hex color literals are banned outside the allowlist. Use theme tokens (custom properties) instead.",
     },
   ],
 };
@@ -47,7 +47,7 @@ export default [
       "coverage/",
       "docs/",
       "functions/vendor/",
-      // Third allowlist path of spec §7.6. ESLint does not lint CSS, but the
+      // Third allowlist path. ESLint does not lint CSS, but the
       // path is recorded here so the allowlist reads complete.
       "apps/web/src/generated/theme.css",
     ],

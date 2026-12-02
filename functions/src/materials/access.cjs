@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * `getSessionMaterialUrl` — the embargo gate (spec §4.4).
+ * `getSessionMaterialUrl` — the embargo gate.
  *
  * Access is granted to: the session's own speaker, an admin, or anyone with
  * `reviewStatus === 'approved' && isSessionPast(config, session, now)`.
@@ -111,7 +111,7 @@ async function resolveMaterialAccess({ db, materialId, actor, getConfig, now = (
  * A **file** material returns NO url at all. Handing back the raw
  * `storagePath` (the earlier version of this function) is a dead end for
  * the browser (storage.rules denies direct reads of
- * `session-materials/...`, spec §8.5) and, worse, looks like a usable link
+ * `session-materials/...`; ADR 0001, decision 5) and, worse, looks like a usable link
  * while actually being an unopenable relative path. Minting a real Cloud
  * Storage v4 signed URL is the normal fix, but the runtime service account
  * on a fresh project has no `roles/iam.serviceAccountTokenCreator` (no

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * `ticketingImportCsv` and `ticketingListTickets` (spec §3.3, §4.2; issue
+ * `ticketingImportCsv` and `ticketingListTickets` (ADR 0001, decision 6; issue
  * #31) — the admin surface the `manual` provider's ticket set is built and
  * read through.
  *
@@ -431,7 +431,7 @@ function rowOf(data = {}) {
   };
 }
 
-/** Deployable exports (spec §1.3): ticketingImportCsv, ticketingListTickets. */
+/** Deployable exports: ticketingImportCsv, ticketingListTickets. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

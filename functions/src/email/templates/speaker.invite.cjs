@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * speaker.invite — the invitation an organizer sends a speaker (spec §6.2,
- * phase 3; issue #21).
+ * speaker.invite — the invitation an organizer sends a speaker (ADR 0001, decision 9;
+ * issue #21).
  *
  * requiredTokens: ['invite_url'] — the same reasoning §6.1 gives for
  * auth.otp's {{code}}. This mail carries a bearer credential and nothing
@@ -12,7 +12,7 @@
  * check runs at save time (saveEmailTemplate) and again at render time.
  *
  * storeRendered: false — the rendered body contains the invite token, and
- * `sent_emails` is admin-readable (spec §3.1: "never persist rendered
+ * `sent_emails` is admin-readable ("never persist rendered
  * content for auth mail"). An invite link is exactly that: possession of it
  * is what acceptSpeakerInvite trusts, so it must not be readable from an
  * audit row long after the mail was delivered.

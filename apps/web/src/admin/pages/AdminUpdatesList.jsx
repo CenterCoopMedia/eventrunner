@@ -2,7 +2,7 @@
 // state, its date and its place in the feed, and the entry points to write,
 // edit and publish one.
 //
-// The two-revision model (spec §8.4) is said in the admin's three words
+// The two-revision model (ADR 0001, decision 4) is said in the admin's three words
 // (admin/recordState.js): Draft, Live, Live with unpublished changes. A
 // row that is not Live sits on the proof ground, and the word is always
 // beside it (moment 1). Publishing is cmsPublish over the dirty drafts, the

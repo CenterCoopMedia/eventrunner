@@ -2,7 +2,7 @@
 
 /**
  * ticket.claim_prompt — sent when a ticket exists for the account's address
- * but nobody has claimed it yet (spec §6.2, §3.5; issue #33).
+ * but nobody has claimed it yet (ADR 0001, decisions 6 and 9; issue #33).
  *
  * Same provider-parameterization rule as ticket.get_ticket.cjs:
  * `{{cta_label}}`, `{{cta_url}}`, and `{{provider_note}}` come from

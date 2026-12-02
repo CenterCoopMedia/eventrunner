@@ -9,7 +9,7 @@ import {
 import { recommendedConfiguration } from 'shared/theme';
 
 // Hex strings under test are composed at runtime so no hex color literal
-// appears in source (spec §7.6 — the ESLint sweep applies to tests too).
+// appears in source (the ESLint hex ban applies to tests too).
 const hex = (digits) => `#${digits}`;
 
 describe('hexToRgbTriple', () => {

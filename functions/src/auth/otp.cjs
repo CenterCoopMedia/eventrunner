@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Emailed-code sign-in (spec §3.1 auth notes, §6.1, issue #11).
+ * Emailed-code sign-in (ADR 0001, decisions 6 and 9; issue #11).
  *
  * Two HTTP endpoints and one scheduled sweep:
  *   sendOtpCode    { email } → { challengeId, expiresInMinutes }
@@ -42,7 +42,7 @@ function generateOtpCode() {
 }
 
 /**
- * The send-boundary gate (spec §6.1): refuse to send a rendered OTP mail
+ * The send-boundary gate (ADR 0001, decision 9): refuse to send a rendered OTP mail
  * whose html and text do not BOTH contain the code as a nonempty
  * substring. A user must never spend a rate-limit slot on a mail that
  * cannot sign them in — so this runs before the slot is taken.
@@ -93,7 +93,7 @@ async function reopenSystemError({ db, errorId, seenAt }) {
 }
 
 /**
- * Read the deploy-time OTP send ceiling (spec §2.1). Absent, unparseable,
+ * Read the deploy-time OTP send ceiling (ADR 0001, decision 2). Absent, unparseable,
  * or non-positive falls back to the module default rather than to "no
  * ceiling" — a typo in a deploy variable must not silently remove a
  * safety control. `0` is not a way to disable it; lower it instead.
@@ -163,7 +163,7 @@ function createSendOtpHandler({
     });
     if (rendered.usedFallback) {
       // The client's sign-in keeps working on the shipped copy; the
-      // operator learns the override is broken (spec §6.1 step 4) — via a
+      // operator learns the override is broken (ADR 0001, decision 9) — via a
       // DURABLE system_errors row first (the notifier is best-effort and
       // may be configured to none), then the notifier.
       // Deterministic id: one durable row per distinct broken override,
@@ -287,7 +287,7 @@ function createSendOtpHandler({
       throw err;
     }
 
-    // No onceKey — every request must send a new code (spec §3.1).
+    // No onceKey — every request must send a new code (ADR 0001, decision 7).
     // An ambiguous sender exception also keeps its reserved ceiling slot.
     const result = await sendEmail({
       to: email,
@@ -458,7 +458,7 @@ function withAppCheckGate(handler, { enforced, getAppCheck, log = console }) {
   };
 }
 
-/** Deployable exports (spec §1.3): sendOtpCode, verifyOtpCode, cleanup. */
+/** Deployable exports: sendOtpCode, verifyOtpCode, cleanup. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { onSchedule } = require('firebase-functions/v2/scheduler');

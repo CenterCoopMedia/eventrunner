@@ -109,7 +109,7 @@
     "ring-offset": "var(--er-width-focus-offset)"
   },
 
-  "$font-note": "Roles, never family names (brief §3.2). Four roles — heading, body, data, mono — resolve from the active preset's type map, then its picked heading-face option, then any role config/theme.fonts names outright, all through the bundled-set allowlist (spec §7.4). A role nothing names falls through to the alias list below: --font-data follows the body face, --font-mono follows the data face. PR2 removed --font-accent, the retired role (brief §7): Zine's handwritten callout runs on the component token --callout-font instead.",
+  "$font-note": "Roles, never family names (brief §3.2). Four roles — heading, body, data, mono — resolve from the active preset's type map, then its picked heading-face option, then any role config/theme.fonts names outright, all through the bundled-set allowlist (ADR 0001, decision 10). A role nothing names falls through to the alias list below: --font-data follows the body face, --font-mono follows the data face. PR2 removed --font-accent, the retired role (brief §7): Zine's handwritten callout runs on the component token --callout-font instead.",
   "font": {
     "--font-data": "var(--font-body)",
     "--font-mono": "var(--font-data)"

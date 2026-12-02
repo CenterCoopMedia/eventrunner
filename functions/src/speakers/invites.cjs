@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Speaker invite pipeline (spec §4.3, §9 "Speaker invite pipeline", issue
+ * Speaker invite pipeline (ADR 0001, decision 8; issue
  * #21).
  *
  *   sendSpeakerInvite      admin POST — draft → invited, mints one
@@ -86,7 +86,7 @@ const {
 const SPEAKERS = 'speakers';
 
 /**
- * What an invitation is FOR. Rendered into `{{invite_type}}` (spec §6.2),
+ * What an invitation is FOR. Rendered into `{{invite_type}}` (ADR 0001, decision 9),
  * so it is an allowlist rather than free text: the value reaches an email
  * body, and an admin-supplied string there is user content in a template
  * slot the shipped copy reads as a noun.
@@ -665,7 +665,7 @@ async function applyAcceptInvite({ db, token, uid, email, emailVerified = false,
 }
 
 /**
- * The acceptance confirmation (spec §3.1 send-once table:
+ * The acceptance confirmation (ADR 0001, decision 7; send-once key
  * `speaker.accepted` → `speaker-accepted:{speakerId}`).
  *
  * Best-effort by design: the acceptance is already durable when this runs,
@@ -1023,7 +1023,7 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
   };
 }
 
-/** Deployable exports (spec §1.3 speakers/invites.cjs). */
+/** Deployable exports. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');

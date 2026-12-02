@@ -2,7 +2,7 @@
 // (AdminContentBlockEditor.jsx) renders one control per registry field
 // (blockTypes.js), keyed off `field.type` — every `url` field used to fall
 // through to a plain TextField. Only the image block's `url` actually names
-// a Storage object path (spec §5.2); it now routes through ImagePicker,
+// a Storage object path; it now routes through ImagePicker,
 // exactly as AdminBranding's logo slots do (AdminBranding.jsx). cta.url and
 // link_group.url are real external destinations and must stay plain text —
 // pinned here so a future edit to the `url` branch cannot widen the picker

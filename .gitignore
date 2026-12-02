@@ -15,7 +15,7 @@ coverage/
 .DS_Store
 _upstream/
 
-# Playwright e2e suite (e2e/, spec §8.1, issue #38)
+# Playwright e2e suite (e2e/, issue #38)
 playwright-report/
 test-results/
 e2e/.tmp/

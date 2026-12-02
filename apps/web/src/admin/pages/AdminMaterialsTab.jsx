@@ -2,7 +2,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError, plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
-// Session materials (issue #23, spec §4.4; bulk download and coverage,
+// Session materials (issue #23; bulk download and coverage,
 // issue #189). `session_materials` is fully server-only, even for an admin's
 // direct read, so every operation here goes through Cloud Functions
 // (functions/src/materials/*).

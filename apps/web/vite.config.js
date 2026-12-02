@@ -1,4 +1,4 @@
-// Vite config for the attendee/admin frontend (spec §1.2).
+// Vite config for the attendee/admin frontend.
 //
 // GENERATED_DIR: deploy-time generation (scripts/generate-content.cjs, §8.6)
 // writes snapshot files to an out-of-tree directory instead of overwriting

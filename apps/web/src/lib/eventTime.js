@@ -6,7 +6,7 @@
 // that grammar rejects by design — so display formatting lives here instead:
 // resolve day date + wall clock to a real instant in the configured IANA
 // zone, then let Intl render it back in that same zone. Nothing in this
-// module knows any event's dates or timezone (spec §2.4 event-neutrality);
+// module knows any event's dates or timezone (event-neutrality);
 // `getDay` is reused from the shared workspace package.
 import { getDay } from 'shared/time';
 

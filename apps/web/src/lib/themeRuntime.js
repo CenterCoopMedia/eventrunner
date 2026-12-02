@@ -36,7 +36,7 @@ const HEX_DIGITS = '0123456789abcdef';
 export const THEME_COLOR_KEYS = Object.freeze(Object.keys(COLOR_PROPS));
 /** config/theme.colors key → the custom property it overrides. */
 export const THEME_COLOR_PROPERTIES = Object.freeze({ ...COLOR_PROPS });
-/** Bundled font-set ids (spec §7.4 allowlist). */
+/** Bundled font-set ids (ADR 0001, decision 10). */
 export const FONT_SET_IDS = Object.freeze(Object.keys(FONT_SETS));
 /** Set id → the stack a role resolves to. Must match the generator's. */
 export const FONT_SET_STACKS = Object.freeze({ ...FONT_SETS });

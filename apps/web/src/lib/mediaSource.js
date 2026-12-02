@@ -9,7 +9,7 @@
 // lib/photoUpload.js, which only the lazy /profile route imports
 // (docs/performance/public-bundle-budget.md).
 //
-// All uploads are server-authorized (spec §8.5):
+// All uploads are server-authorized (ADR 0001, decision 5):
 //
 //   • PROFILE PHOTOS are posted to `profilePhotoUpload`, which verifies the
 //     attendee's live account, upload rate, and retained object quota, decodes
@@ -316,7 +316,7 @@ export function imageBlockSources(url) {
 }
 
 /**
- * The `src` for a `config/theme.logos` slot (spec §7.2).
+ * The `src` for a `config/theme.logos` slot (ADR 0001, decision 10).
  *
  * Two shapes live in those slots and they resolve differently:
  *

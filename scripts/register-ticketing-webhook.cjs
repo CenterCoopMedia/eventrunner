@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Ticketing webhook registration (spec §3.3, §5.6 item 5; issue #30).
+ * Ticketing webhook registration (ADR 0001, decision 6; issue #30).
  *
  * Wraps the configured TicketingProvider's `registerWebhook()` as an
  * operator command, the same shape `verify-sender-domain.cjs` (§5.6 item 4)
@@ -26,12 +26,12 @@
  * `.webhookId` are stamped, the ticketing analog of `verify-sender-domain.cjs`
  * stamping `config/event.sender.domainVerified`. Console provisioning writes
  * the Connect webhook stamp. `admin/config.cjs` never accepts `providers.*`
- * from the panel (spec §1.3 item 3). `readTicketingStatus` and
+ * from the panel (ADR 0001, decision 2). `readTicketingStatus` and
  * `scripts/lib/readiness.cjs` read the ticketing stamp.
  *
  * The callback URL defaults to the deployed `ticketingWebhook` function's
  * URL, built from `EVENT_FIREBASE_PROJECT_ID` / `EVENT_FIREBASE_REGION`
- * (Tier A, spec §2.1) — the same "region-project.cloudfunctions.net/name"
+ * (ADR 0001, decision 2; Tier A) — the same "region-project.cloudfunctions.net/name"
  * shape the ADR's own email-webhook example (§3.1) uses. `--callback-url`
  * overrides it, for a project whose functions live behind a different
  * front door (a custom domain rewrite, a non-default Hosting mapping).
@@ -63,7 +63,7 @@ function webhookEventsFor(provider) {
 
 /**
  * The deployed `ticketingWebhook` function's default URL, same shape as
- * the ADR's `emailDeliveryWebhook` example (spec §3.1).
+ * the ADR's `emailDeliveryWebhook` example (ADR 0001, decision 6).
  * @param {{ projectId: string, region: string }} args
  */
 function defaultCallbackUrl({ projectId, region }) {
@@ -131,7 +131,7 @@ async function run({ args, env = process.env, deps = {} }) {
     // not block launch readiness.
     console.log(
       `Provider "${provider.name}" does not support webhook registration — nothing to register ` +
-      '(spec §3.3: registerWebhook is a capability, not every provider implements it).',
+      '(registerWebhook is a capability, not every provider implements it).',
     );
     return 0;
   }
@@ -148,7 +148,7 @@ async function run({ args, env = process.env, deps = {} }) {
     return 2;
   }
 
-  console.log(`\nRegistering the ${provider.name} webhook (spec §3.3)\n`);
+  console.log(`\nRegistering the ${provider.name} webhook (ADR 0001, decision 6)\n`);
   console.log(`  Callback URL: ${callbackUrl}`);
   const webhookEvents = webhookEventsFor(provider);
   console.log(`  Events:       ${webhookEvents.length > 0 ? webhookEvents.join(', ') : '(provider default)'}`);

@@ -25,7 +25,7 @@ const {
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 
 // This test file exercises hex-color parsing directly, but pdf.test.cjs is
-// NOT on the spec §7.6 hex-literal allowlist (pdf.cjs and ../pdf/kit.cjs
+// NOT on the hex-literal allowlist (pdf.cjs and ../pdf/kit.cjs
 // are; test files never are, by design). Building fixture colors
 // through this helper keeps every hex value config-shaped test DATA rather
 // than a source-level hex literal, so the lint rule (rightly) does not

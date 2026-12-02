@@ -2,7 +2,7 @@
 // (adminApi posts to the deployed onRequest endpoints), so these assert the
 // exact request bodies the backend contract expects:
 //
-//   • Save draft   → cmsSavePage only. Never a live write (spec §8.4).
+//   • Save draft   → cmsSavePage only. Never a live write (ADR 0001, decision 4).
 //   • Publish      → cmsSavePage then cmsPublish { collection: 'cmsPages' }.
 //   • Server 400   → shows how to fix each field in plain words.
 //   • System page  → delete refused in the UI, matching cmsDeletePage.

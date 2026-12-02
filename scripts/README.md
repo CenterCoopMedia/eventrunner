@@ -71,14 +71,14 @@ node scripts/client-host-worker-version.cjs restore <worker> <recorded version i
 
 ### `prepare-functions.cjs`
 
-Packs `packages/shared` into `functions/vendor/shared.tgz` (spec §1.1) and copies the same
+Packs `packages/shared` into `functions/vendor/shared.tgz` (ADR 0001, decision 3) and copies the same
 tarball to `console/functions/vendor/shared.tgz` (ADR 0007). It refreshes both
 functions lockfiles and the root lockfile. CI and the functions predeploy hook of both
 `firebase.json` files run it.
 
 ### `init-event.cjs`
 
-Bootstraps a fresh deployment (spec §5.1, issue #18). Writes the five `config/*` documents plus
+Bootstraps a fresh deployment (issue #18). Writes the five `config/*` documents plus
 `config/bootstrap` (`adminEmails` for operators, `staffEmails` for staff; issue #186), seeds the
 fifteen default pages (§5.3) and their placeholder content
 (§5.4), seeds the provider-aware privacy and terms templates (§5.5), uploads the neutral branding

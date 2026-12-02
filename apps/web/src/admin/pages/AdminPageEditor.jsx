@@ -1,6 +1,6 @@
 // Page editor (issue #13 — "creating a Scholarships page via the admin CMS").
 //
-// Maps onto the cmsPages contract exactly (spec §5.2, functions/src/cms/
+// Maps onto the cmsPages contract exactly (functions/src/cms/
 // pages.cjs):
 //   • Save draft      → cmsSavePage. NEVER writes the live doc — the draft
 //                       revision goes to cmsPages_drafts with status 'dirty'.
@@ -681,7 +681,7 @@ function PageEditor({ mode }) {
         return;
       }
       // Separate call by design: cmsSavePage only ever writes the draft
-      // revision; the live doc is cmsPublish's to write (spec §8.4).
+      // revision; the live doc is cmsPublish's to write (ADR 0001, decision 4).
       stage = 'publish';
       const response = await call('cmsPublish', {
         collection: 'cmsPages',

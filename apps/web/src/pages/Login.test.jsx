@@ -48,7 +48,7 @@ async function requestCode(email = 'attendee@example.org') {
 beforeEach(() => {
   vi.clearAllMocks();
   globalThis.fetch = vi.fn();
-  // Test env runs credential-free (no VITE_FIREBASE_PROJECT_ID, spec §8.1),
+  // Test env runs credential-free (no VITE_FIREBASE_PROJECT_ID),
   // which is the one case functionsOrigin() now logs about (see the
   // "functions origin convention" describe block below) — expected here,
   // so keep it out of the rest of the suite's output.
@@ -56,8 +56,8 @@ beforeEach(() => {
 });
 
 describe('functions origin convention', () => {
-  it('builds https://<region>-<project>.cloudfunctions.net (spec §2.4)', () => {
-    // Test env deliberately runs credential-free (spec §8.1): no
+  it('builds https://<region>-<project>.cloudfunctions.net (ADR 0001, decision 4)', () => {
+    // Test env deliberately runs credential-free: no
     // VITE_FIREBASE_PROJECT_ID is set, so this pins the default-region
     // shape only, not a real project id.
     expect(functionsOrigin()).toMatch(

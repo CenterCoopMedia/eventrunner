@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * speakers → speakers_public projection (spec §4.3, issue #20).
+ * speakers → speakers_public projection (ADR 0001, decision 8; issue #20).
  *
  * `onSpeakerWritten` is a Firestore onWrite trigger over `speakers/{id}`.
  * It maintains `speakers_public/{id}` — a projection carrying only
@@ -106,7 +106,7 @@ function createSyncSpeakerPublic({ db, now = () => new Date(), log = console }) 
   };
 }
 
-/** Deployable exports (spec §1.3 speakers/): onSpeakerWritten. */
+/** Deployable exports: onSpeakerWritten. */
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

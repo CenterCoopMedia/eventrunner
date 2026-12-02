@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Uniform HTTP error responses for onRequest handlers (spec §1.3 core/).
+ * Uniform HTTP error responses for onRequest handlers.
  *
  * Every error body has the same shape: `{ error: { code, message } }`.
  * `message` must be safe for the caller's eyes — no stack traces, no

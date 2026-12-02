@@ -23,9 +23,9 @@
  *
  *   1. Colors stay space-separated RGB triples, so Tailwind's
  *      `rgb(var(--…-rgb) / <alpha-value>)` utilities keep their opacity
- *      modifiers working (spec §7.2).
+ *      modifiers working (ADR 0001, decision 10).
  *   2. No hex literal appears in this source. `scripts/**` is not on the
- *      spec §7.6 allowlist, so every channel arrives as a number — from
+ *      hex allowlist, so every channel arrives as a number — from
  *      the token JSON (data, not linted source) or from `config/theme`.
  *   3. Every resolution of `config/theme` down to a palette, a type map, or
  *      an option pick runs through `packages/shared/src/theme.cjs`. That is
@@ -507,7 +507,7 @@ function rootBlock(theme, tokens) {
   group(
     'Tier 2 — font roles (brief §3.2). The active preset\'s type map, then its ' +
     'picked heading-face option, then any role config/theme.fonts names ' +
-    'outright — all resolved to a bundled set id (spec §7.4).' +
+    'outright — all resolved to a bundled set id (ADR 0001, decision 10).' +
     (preset ? ` Preset: ${preset.id}.` : ' No preset: config/theme.fonts only.'),
   );
   for (const role of THEME_FONT_ROLES) {
@@ -984,7 +984,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
   }
   if (declared.length > 0) {
     lines.push('');
-    lines.push('/* Self-hosted font faces (spec §7.4): woff2 only, no font CDN at runtime.');
+    lines.push('/* Self-hosted font faces (ADR 0001, decision 10): woff2 only, no font CDN at runtime.');
     lines.push('   Files live in apps/web/public/fonts/. Every bundled face is DECLARED,');
     lines.push('   because config/theme arrives live and buildRuntimeThemeCss can resolve');
     lines.push('   a role to any bundled set — a preset published from the admin, a picked');

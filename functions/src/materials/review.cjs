@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * `setMaterialReviewStatus` — admin-only moderation of a session material
- * (spec §4.4). Review is deliberately admin-only, unlike create/update/
+ * `setMaterialReviewStatus` — admin-only moderation of a session material.
+ * Review is deliberately admin-only, unlike create/update/
  * delete: a speaker who could self-approve their own material would defeat
  * the review gate entirely, since `getSessionMaterialUrl`'s embargo
  * predicate (materials/access.cjs) treats `reviewStatus === 'approved'` as

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The `manual`/CSV ticketing provider (spec §3.3, §3.5; issue #31).
+ * The `manual`/CSV ticketing provider (ADR 0001, decision 6; issue #31).
  *
  * There is no external ticketing platform behind this adapter. Its ticket
  * data lives entirely in `tickets/{externalId}` (§4.2, `provider: 'manual'`
@@ -55,7 +55,7 @@ const LIST_PAGE_SIZE = 200;
 /**
  * The self-service claim page (issue #33): `/ticket/claim`, reserved in
  * `shared/routing` alongside `/speaker/accept`. `config.tierA.publicUrl` is
- * the deploy-time public base (spec §2.1); a deployment with none configured has
+ * the deploy-time public base (ADR 0001, decision 2); a deployment with none configured has
  * bigger problems than a missing CTA link, so this degrades to null rather
  * than emitting a bare path.
  * @param {object|null} config @returns {string|null}
@@ -86,7 +86,7 @@ function ticketRecordFromDoc(doc) {
 /**
  * @param {{ env?: Record<string, string|undefined>, db?: object,
  *           getConfig?: () => Promise<object> }} [deps]
- * @returns {object} TicketingProvider (spec §3.3)
+ * @returns {object} TicketingProvider (ADR 0001, decision 6)
  */
 function createManualProvider({ env = process.env, db = null, getConfig = null } = {}) {
   const externalEventId = typeof env.EVENT_TICKETING_EVENT_ID === 'string' &&

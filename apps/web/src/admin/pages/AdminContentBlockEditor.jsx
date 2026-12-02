@@ -1,6 +1,6 @@
 // Content editor, step 4 (issue #61): create or edit one cmsContent block's
 // VALUE. Maps onto the same two-revision contract AdminPageEditor uses
-// (functions/src/cms/content.cjs, spec §8.4):
+// (ADR 0001, decision 4; functions/src/cms/content.cjs):
 //   • Save draft      → cmsCreateContent (new field) or cmsUpdateContent
 //                       (existing field). Never writes the live doc.
 //   • Save & publish   → the same call, then cmsPublish
@@ -304,7 +304,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
             );
           }
           // Only the image block's `url` and a banner's `image` name a
-          // Storage object path (spec §5.2) — route them through the media
+          // Storage object path — route them through the media
           // library picker, exactly as AdminBranding's logo slots do. cta and
           // link_group's `url` are real external links and stay plain text
           // inputs.

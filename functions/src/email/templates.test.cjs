@@ -29,7 +29,7 @@ const CONFIG = {
     social: { handles: [] },
   },
   // Non-hex sentinels: the renderer copies any string through the token,
-  // and hex literals stay banned outside email/templates/ (spec §7.6).
+  // and hex literals stay banned outside email/templates/ (ADR 0001, decision 10).
   theme: { colors: { primary: 'BRAND_PRIMARY_SENTINEL', ink: 'BRAND_INK_SENTINEL' } },
   tierA: { publicUrl: 'https://summit.example.org' },
 };

@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * buildSchedulePdf — config-driven schedule PDF (spec §9 "Schedule PDF",
- * issue #27).
+ * buildSchedulePdf — config-driven schedule PDF (issue #27).
  *
  * The reference implementation (`buildSchedulePdf` /
  * `generateSchedulePDF`, `functions/index.js:13521`) hardcoded the event
@@ -11,7 +10,7 @@
  *
  *   - header/branding text from `config/event` (name, tagline, venue)
  *   - colors from `config/theme.colors` (the fallback palette and the hex
- *     parsing live in `../pdf/kit.cjs`, which is on the spec §7.6 hex
+ *     parsing live in `../pdf/kit.cjs`, which is on the hex
  *     allowlist; a configured theme always wins)
  *   - day grouping from `config/event.days[]`, arbitrary length (not the
  *     fixed two-bucket structure) — an event with 1 day or 7 days groups
@@ -60,7 +59,7 @@ const ROW_GAP = 6;
 
 /**
  * Group sessions by `config/event.days[]`, in configured day order,
- * arbitrary length (spec §9: replaces the reference implementation's fixed
+ * arbitrary length (this replaces the reference implementation's fixed
  * two-bucket structure). Sessions naming a `dayId` not present in `days`
  * are dropped — an orphaned session is a data problem the PDF cannot
  * resolve, not something to misfile under a guessed day. Within a day,
@@ -109,7 +108,7 @@ function resolveSpeakerLine(speakerIds, namesById) {
 
 /**
  * Derive a speaker's public display name from the canonical `speakers/{id}`
- * record (spec §4.3).
+ * record (ADR 0001, decision 8).
  *
  * Both halves come from `shared/speaker`, which the speaker tranche (#20)
  * made the single definition of this vocabulary — the local copies this
@@ -227,7 +226,7 @@ async function buildSchedulePdf({
 
   // Every piece of free-text config/session/speaker content is sanitized
   // through its actual drawing font before `drawText`/`fitText` ever see it
-  // (spec §9, non-WinAnsi text otherwise 500s the whole endpoint — see
+  // (non-WinAnsi text otherwise 500s the whole endpoint — see
   // sanitizeForFont's doc comment in ../pdf/kit.cjs for the tradeoff).
   const safeBody = (text) => sanitizeForFont(bodyFont, text);
   const safeBold = (text) => sanitizeForFont(boldFont, text);
@@ -490,7 +489,7 @@ function createBuildSchedulePdfHandler({ db, getConfig, now = Date.now, log = co
   };
 }
 
-/** Deployable export: buildMySchedulePdf (owner POST, spec §9). */
+/** Deployable export: buildMySchedulePdf (owner POST). */
 function createBuildMySchedulePdfHandler({ db, auth, getConfig, log = console }) {
   return async function handler(req, res) {
     res.set('Cache-Control', 'no-store');

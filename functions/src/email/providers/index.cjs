@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * EmailProvider registry (spec §3.1). Dispatch on EVENT_EMAIL_PROVIDER;
+ * EmailProvider registry (ADR 0001, decision 6). Dispatch on EVENT_EMAIL_PROVIDER;
  * when unset, default to console ONLY under the emulator — a production
  * deployment with no provider selected must fail loudly, not log mail to
  * nowhere.

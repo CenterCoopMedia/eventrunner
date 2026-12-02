@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * OTP challenge store and auth rate bucket (spec §3.1, §4.1, §9).
+ * OTP challenge store and auth rate bucket (ADR 0001, decision 6).
  *
  * Collections:
  *   auth_challenges/{token}   { kind: 'otp', email, codeHash, attempts,
  *                               expiresAt, createdAt } — server-only.
  *     `kind` is kept for forward compatibility even though OTP is the only
- *     kind in v1 (spec §9).
+ *     kind in v1.
  *   auth_rate_limits/{emailHash}  5 requests / 15 minutes, keyed by SHA-256
  *     of the normalized address so raw addresses never index a collection.
  *   auth_send_ceiling/global  deployment-wide OTP send ceiling — the
@@ -107,7 +107,7 @@ function isVerifiable(data, nowMs) {
 /**
  * Check and record one rate-limit slot atomically. The check and the
  * record share a transaction so parallel requests cannot both pass a
- * stale read (spec §3.1: 5 per 15 minutes per address).
+ * stale read (5 per 15 minutes per address).
  *
  * @param {{ db: FirebaseFirestore.Firestore, email: string, now?: () => number }} args
  * @returns {Promise<{ limited: boolean, retryAfterMs?: number }>}
@@ -362,7 +362,7 @@ function isPreconditionFailure(err) {
 
 /**
  * Sweep expired challenges and stale rate-limit docs (the auth module's
- * own cleanup export, spec §1.3, run daily by cleanupExpiredAuthChallenges).
+ * own cleanup export, run daily by cleanupExpiredAuthChallenges).
  * It also clears the two per-IP buckets that copy this module's shape
  * (client errors and feedback): nothing else removes them.
  *

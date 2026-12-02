@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The default `config/theme` document (spec §2.2, §7.2) and the font/radius
+ * The default `config/theme` document (ADR 0001, decisions 2 and 10) and the font/radius
  * vocabularies the CSS generator resolves it against.
  *
  * A fresh deployment starts on the **Institutional** preset (owner review,
@@ -21,7 +21,7 @@
  * publish.
  *
  * No hex color literal appears here. The repo lint bans them outside the
- * spec §7.6 allowlist (eslint.config.mjs) and `scripts/**` is not on it, so
+ * hex allowlist (eslint.config.mjs) and `scripts/**` is not on it, so
  * every channel arrives as a number from `design/tokens/` and the hex form
  * `validateTheme` requires is computed.
  */
@@ -53,7 +53,7 @@ const CSS_VARIABLE_STEM = Object.freeze({
 });
 
 /**
- * Font set ids (spec §7.4) → the stack the generator writes, and the
+ * Font set ids (ADR 0001, decision 10) → the stack the generator writes, and the
  * self-hosted woff2 faces it needs.
  *
  * `faces` is the list of `@font-face` blocks the set emits: one entry per
@@ -204,7 +204,7 @@ const FONT_SETS = Object.freeze({
 });
 
 /**
- * Radius scale ids (spec §7.2) → the two emitted lengths.
+ * Radius scale ids (ADR 0001, decision 10) → the two emitted lengths.
  *
  * `small` is the 2px-to-4px step Newsroom modern and Civic ask for
  * (brief §4.2, §4.4): a corner that is present without becoming a card.
@@ -217,7 +217,7 @@ const RADIUS_SCALES = Object.freeze({
   round: Object.freeze({ base: '16px', large: '28px' }),
 });
 
-/** Storage paths for the neutral branding placeholders (spec §5.4, §7.2). */
+/** Storage paths for the neutral branding placeholders (ADR 0001, decision 10). */
 const PLACEHOLDER_LOGOS = Object.freeze({
   primary: 'branding/logo.svg',
   mark: 'branding/mark.svg',

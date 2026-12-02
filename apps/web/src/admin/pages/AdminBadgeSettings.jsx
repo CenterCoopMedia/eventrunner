@@ -4,7 +4,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 //
 // config/badges is `{ categories: [{ id, label, maxPicks, badges: [{ id,
 // label }] }] }` — attendees self-select from this set, capped per category
-// by maxPicks (spec §4.5). Whole-doc replace, so the form always sends the
+// by maxPicks. Whole-doc replace, so the form always sends the
 // complete set of categories.
 //
 // config/badges has no build-time snapshot (badges are live-only), so this

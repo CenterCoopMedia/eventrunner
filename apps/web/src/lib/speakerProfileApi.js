@@ -1,7 +1,7 @@
 // Speaker self-service profile wizard — the client seam for
 // getOwnSpeakerProfile / updateOwnSpeakerProfile / speakerPhotoUpload
 // (functions/src/speakers/profile.cjs, functions/src/media/upload.cjs;
-// spec §4.3, §9 "Speaker profile wizard", issue #22).
+// ADR 0001, decision 8; issue #22).
 //
 // These are NOT admin endpoints — a signed-in speaker calls them about
 // their own record — but the wire shape is identical to the admin API

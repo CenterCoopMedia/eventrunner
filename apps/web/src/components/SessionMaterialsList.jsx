@@ -41,7 +41,7 @@ function MaterialRow({ material }) {
         return;
       }
       const { url } = await fetchSessionMaterialUrl({ user, materialId: material.id });
-      // Belt-and-braces render-time guard (spec §4.4 follow-up): the server
+      // Belt-and-braces render-time guard: the server
       // already rejects an unsafe protocol at write time
       // (materials/store.cjs), so this should never fire in practice — but
       // a material written before that check existed, or restored from a

@@ -1,4 +1,4 @@
-// HTTP seam for the self-service ticket claim (issue #33, spec §3.3, §3.5).
+// HTTP seam for the self-service ticket claim (ADR 0001, decision 6; issue #33).
 //
 // One endpoint: ticketingVerifyOrder { orderNumber } + Bearer ID token →
 // { ok, claimed, registrationStatus }. Reached the same way the speaker

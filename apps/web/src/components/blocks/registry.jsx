@@ -1,5 +1,5 @@
 // Block renderer registry — the frontend half of the BLOCK_TYPES contract
-// (functions/src/cms/blockTypes.cjs, spec §5.2). One renderer per registry
+// (functions/src/cms/blockTypes.cjs). One renderer per registry
 // id; the parity test in registry.test.jsx imports the backend registry and
 // asserts the two sets match exactly, so adding a block type is a two-file
 // change that cannot silently ship half-done.

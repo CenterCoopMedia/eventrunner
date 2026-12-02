@@ -8,7 +8,7 @@ const {
 } = require('shared/buttonStyle');
 
 /**
- * Code-resident CMS registries (spec §5.2, §8.4).
+ * Code-resident CMS registries (ADR 0001, decision 4).
  *
  * BLOCK_TYPES stays in code — not Firestore — because each block type is a
  * contract with a React renderer: a block type with no renderer is a

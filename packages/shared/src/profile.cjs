@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * Attendee profile vocabulary and the users → users_public projection
- * (spec §3.4, §4.1, §4.5).
+ * Attendee profile vocabulary and the users → users_public projection.
  *
  * One definition of "which fields does the account owner control" and
  * "which fields are public-safe", shared by three consumers that must not
