@@ -31,9 +31,14 @@
 // face, rather than claiming a column of their own. Nothing is boxed, and
 // the letter heads are the same folio-on-a-rule standing head the schedule
 // gives a day.
-import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
+//
+// Custom badge reports (ADR 0011 section 6, issue #1534): as on a profile,
+// a signed-in viewer gets a "Report" control after each custom badge of
+// someone else's entry when a report there is stored, and the run-time
+// report address shows once above the index.
+import { memo, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { validateCustomBadges } from 'shared/badges';
+import { canStoreCustomBadgeReport, validateCustomBadges } from 'shared/badges';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { useProfile } from '../contexts/ProfileContext.jsx';
 import { subscribeDirectory } from '../lib/profileSource.js';
@@ -52,7 +57,10 @@ import SearchField from '../components/forms/SearchField.jsx';
 import FilterGroup from '../components/forms/FilterGroup.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import Tag from '../components/editorial/Tag.jsx';
-import { primaryActionClass } from '../components/controlClasses.js';
+import { primaryActionClass, textControlStateClass } from '../components/controlClasses.js';
+import AuthContext from '../contexts/AuthContext.jsx';
+import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
+import { badgeReportContact } from '../lib/badgeReportContact.js';
 
 /**
  * Render only strings. The rules type-check these fields and the projection
@@ -151,7 +159,12 @@ const homeLink = (
   </Link>
 );
 
-const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, showBadges, showCustomBadges }) {
+/**
+ * `reporter` is the signed-in viewer ({ user, uid }) who may report, or null.
+ */
+const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, showBadges, showCustomBadges, reporter }) {
+  const [selected, setSelected] = useState(null);
+  const reportTriggers = useRef(new Map());
   const badges = showBadges
     ? visibleBadgeIds(profile.badges, badgesConfig)
     : [];
@@ -160,6 +173,20 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
         blockList: badgesConfig?.customBadgeBlockList,
       }).valid
     : [];
+  const canReport = Boolean(reporter)
+    && canStoreCustomBadgeReport(profile, { targetUid: profile.id, reporterUid: reporter.uid });
+
+  // The open report, or null once its badge is gone (a live update can remove it).
+  const reporting = canReport && customBadges.includes(selected) ? selected : null;
+  if (selected !== null && reporting === null) setSelected(null);
+
+  function closeReport() {
+    const badge = reporting;
+    setSelected(null);
+    // Hand focus back to the control the report came from.
+    requestAnimationFrame(() => reportTriggers.current.get(badge)?.focus());
+  }
+
   const affiliation = [text(profile.jobTitle), text(profile.organization)]
     .filter(Boolean)
     .join(' · ');
@@ -210,17 +237,41 @@ const DirectoryEntry = memo(function DirectoryEntry({ profile, badgesConfig, sho
             </li>
           ))}
           {customBadges.map((badge) => (
-            <li key={`custom-${badge}`}>
+            <li key={`custom-${badge}`} className="inline-flex items-center gap-2xs">
               <Tag>{badge}</Tag>
+              {canReport ? (
+                <button
+                  ref={(node) => {
+                    if (node) reportTriggers.current.set(badge, node);
+                    else reportTriggers.current.delete(badge);
+                  }}
+                  type="button"
+                  className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:no-underline`}
+                  // Two attendees can share a badge, so the name says whose it is.
+                  aria-label={`Report ${profile.displayName}’s badge “${badge}”`}
+                  aria-expanded={reporting === badge}
+                  // Open only: closing or switching here would unmount a report mid-send and
+                  // lose its answer. The panel closes itself (Cancel, Escape, Done).
+                  aria-disabled={(reporting !== null && reporting !== badge) || undefined}
+                  onClick={() => setSelected(reporting ?? badge)}
+                >
+                  Report
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
+      ) : null}
+      {reporting ? (
+        <div role="group" aria-label={`Report about ${profile.displayName}`} className="basis-full">
+          <CustomBadgeReportPanel key={reporting} uid={profile.id} badge={reporting} user={reporter.user} onClose={closeReport} />
+        </div>
       ) : null}
     </li>
   );
 });
 
-const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, showBadges, showCustomBadges }) {
+const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, showBadges, showCustomBadges, reporter }) {
   return (
     <div className="attendee-index mt-lg">
       {groupByLetter(profiles).map((group) => (
@@ -250,6 +301,7 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
                 badgesConfig={badgesConfig}
                 showBadges={showBadges}
                 showCustomBadges={showCustomBadges}
+                reporter={reporter}
               />
             ))}
           </ul>
@@ -260,8 +312,14 @@ const DirectoryIndex = memo(function DirectoryIndex({ profiles, badgesConfig, sh
 });
 
 export default function Attendees() {
-  const { features, badges: badgesConfig } = useEventConfig();
+  const { features, badges: badgesConfig, eventConfig } = useEventConfig();
   const { uid, status, attendeeAccess } = useProfile();
+  // Outside an AuthProvider (isolated tests) there is no reporter.
+  const authUser = useContext(AuthContext)?.user ?? null;
+  const reporter = useMemo(
+    () => (authUser && status !== 'signed-out' && uid ? { user: authUser, uid } : null),
+    [authUser, status, uid],
+  );
   const [snapshot, setSnapshot] = useState({ key: null, profiles: null, failed: false });
   const [readAttempt, setReadAttempt] = useState(0);
 
@@ -321,6 +379,15 @@ export default function Attendees() {
   const deferredQuery = useDeferredValue(queryForScope);
   const resultQuery = (deferredQuery.scope === filterScope ? deferredQuery.query : query).trim();
   const organizationOptions = useMemo(() => collectOrganizations(sorted), [sorted]);
+  // The report address shows once, when anyone in the directory shows a custom badge.
+  const showCustomBadges = features.customBadges === true;
+  const anyCustomBadge = useMemo(
+    () => showCustomBadges && sorted.some((profile) => validateCustomBadges(profile.customBadges, {
+      blockList: badgesConfig?.customBadgeBlockList,
+    }).valid.length > 0),
+    [showCustomBadges, sorted, badgesConfig],
+  );
+  const reportContact = anyCustomBadge ? badgeReportContact(eventConfig?.legal) : null;
   // A saved selection may refer to a group that has since disappeared.
   const organizations = useMemo(
     () => filters.organizations.filter((value) => organizationOptions.some((option) => option.value === value)),
@@ -446,6 +513,12 @@ export default function Attendees() {
                 </div>
               ) : null}
             </div>
+            {reportContact ? (
+              <p className="mt-sm text-caption text-text-secondary">
+                To report a custom badge, {reporter ? 'use Report next to it where shown, or ' : ''}write to{' '}
+                <a className="underline underline-offset-2" href={`mailto:${reportContact}`}>{reportContact}</a>.
+              </p>
+            ) : null}
             {narrowed && filtered.length === 0 ? (
               // An empty result states what was searched, so an empty page
               // is never mistaken for an empty directory.
@@ -465,7 +538,8 @@ export default function Attendees() {
                 profiles={filtered}
                 badgesConfig={badgesConfig}
                 showBadges={features.badges}
-                showCustomBadges={features.customBadges === true}
+                showCustomBadges={showCustomBadges}
+                reporter={reporter}
               />
             )}
           </>

@@ -1,6 +1,6 @@
 // ADR 0011 section 6 and issue #1081 are the oracle: a signed-in attendee
 // reports another attendee's custom badge from the profile, by keyboard, at
-// phone and desktop widths; a missing or private target answers like a
+// phone and desktop widths, and the directory offers the same control; a missing or private target answers like a
 // stored report; only staff read the report, with every related feature
 // flag off; staff record "removed" through the existing removal endpoint,
 // recovering from a failed call; and an operator records "reversed". All
@@ -142,6 +142,24 @@ test.describe.serial('custom badge reports', () => {
       // The public projection carries nothing of the report.
       const projected = JSON.stringify((await db.doc(`users_public/${targetUid}`).get()).data());
       expect(projected).not.toContain(reporterUid);
+    });
+  }
+
+  for (const [width, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+    test(`the directory offers the same Report control by keyboard at ${width} width (issue 1534)`, async () => {
+      await reporter.setViewportSize(viewport);
+      await reporter.goto('/attendees');
+      await expect(reporter.getByRole('link', { name: targetName, exact: true })).toBeVisible();
+      await expect(reporter.getByRole('link', { name: 'conduct@example.test' })).toBeVisible();
+      const trigger = reporter.getByRole('button', { name: `Report ${targetName}’s badge “${label}”`, exact: true });
+      await trigger.focus();
+      await reporter.keyboard.press('Enter');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await expect(reporter.getByRole('button', { name: 'Send report', exact: true })).toBeFocused();
+      expect(await noHorizontalScroll(reporter)).toBe(true);
+      await reporter.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await expect(reporter.getByRole('button', { name: 'Send report', exact: true })).toHaveCount(0);
     });
   }
 

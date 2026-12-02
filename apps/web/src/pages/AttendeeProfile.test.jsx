@@ -342,6 +342,25 @@ describe('AttendeeProfile', () => {
       expect(await screen.findByRole('status')).toHaveTextContent('Report sent');
     });
 
+    it('keeps the open report on screen when a trigger is pressed mid-send, so a failure is still shown', async () => {
+      signedIn();
+      withCustomBadges();
+      let answer;
+      reportCustomBadgeMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      renderPage();
+      const trigger = await screen.findByRole('button', { name: 'Report badge “News nerd”' });
+      const other = screen.getByRole('button', { name: 'Report badge “Night owl”' });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+      expect(other).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(trigger);
+      fireEvent.click(other);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(other).toHaveAttribute('aria-expanded', 'false');
+      await act(async () => answer({ ok: false, error: 'Too many reports. Try again later.' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Too many reports. Try again later.');
+    });
+
     it('shows the conduct contact, else the support address, with the badges; nothing when both are empty', async () => {
       withCustomBadges();
       eventConfig = { legal: { conductEmail: ' conduct@example.test ', supportEmail: 'help@example.test' } };
