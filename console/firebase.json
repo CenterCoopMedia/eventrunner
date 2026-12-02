@@ -17,6 +17,7 @@
       { "source": "/api/deleteOrganization", "function": { "functionId": "deleteOrganization", "region": "us-central1" } },
       { "source": "/api/getTeam", "function": { "functionId": "getTeam", "region": "us-central1" } },
       { "source": "/api/inviteMember", "function": { "functionId": "inviteMember", "region": "us-central1" } },
+      { "source": "/api/getInvite", "function": { "functionId": "getInvite", "region": "us-central1" } },
       { "source": "/api/acceptInvite", "function": { "functionId": "acceptInvite", "region": "us-central1" } },
       { "source": "/api/changeMemberRole", "function": { "functionId": "changeMemberRole", "region": "us-central1" } },
       { "source": "/api/removeMember", "function": { "functionId": "removeMember", "region": "us-central1" } },

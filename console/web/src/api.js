@@ -10,7 +10,7 @@ const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 // stops waiting. Unknown actions stay untimed until their contract is known.
 const READ_ACTIONS = new Set([
   'listOrganizations', 'getTeam', 'getApplication', 'listApplications',
-  'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getAgreement',
+  'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getInvite', 'getAgreement',
   'listApplicationsForReview', 'getApplicationForReview', 'getConsoleSettings',
   'listEventbriteEvents', 'stripeDisconnectContext',
   'listDeployments', 'deploymentHistory',
