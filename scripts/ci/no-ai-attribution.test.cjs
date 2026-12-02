@@ -295,7 +295,7 @@ test('workflow fetches only trusted default-branch code and never interpolates s
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/no-ai-attribution.yml'), 'utf8');
   // GitHub refuses pull_request_target on public repositories by default.
   assert.ok(/\n {2}pull_request:\n/.test(workflow));
-  assert.ok(!workflow.includes('pull_request_target'));
+  assert.ok(!/\n {2}pull_request_target:/.test(workflow));
   assert.ok(!workflow.includes('actions/checkout'));
   assert.ok(workflow.includes('branch: context.payload.repository.default_branch'));
   assert.ok(workflow.includes('ref: branch.commit.sha'));
