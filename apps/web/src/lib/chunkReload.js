@@ -165,6 +165,13 @@ export function chunkRecoveryFailureMessage(error) {
  * together with the one that reloaded: they are recorded, and a fully broken
  * build costs one reload. Without storage there is no automatic reload.
  *
+ * Accepted limits (coordinator ruling, Dec. 2, #1583): a failure that names no
+ * file is stored as one 'unknown' chunk, so on Safari a later deploy's nameless
+ * failure on the landed page is refused and the reader reloads by hand; and a
+ * chunk that fails on a landing after another chunk has loaded counts as new,
+ * so each distinct broken chunk costs at most one reload. Both trade a missed
+ * or extra reload for no loop.
+ *
  * @param {{ storage?: Storage|null, reload?: () => void, error?: unknown }} [options]
  * @returns {boolean} true when a reload was started
  */
