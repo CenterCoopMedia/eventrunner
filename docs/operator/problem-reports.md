@@ -47,13 +47,17 @@ the Console receipt; the issue itself never holds the address.
 
 1. `.github/workflows/report-outcome.yml` runs on `issues: closed` for an
    issue that starts with that marker. It posts the issue number, close
-   reason, author association and marker to `/api/reportOutcome` with the
+   reason, the issue author's repository permission and marker to
+   `/api/reportOutcome` with the
    job's GitHub OIDC token (audience `eventrunner-report-outcome`). It reads
    `CONSOLE_PUBLIC_URL` from the `console` environment.
 2. The function `reportOutcome` accepts only a token from that workflow on
    `main` in `CONSOLE_GITHUB_REPOSITORY`, for an `issues` event. It ignores an
-   issue opened by anyone other than an owner, member or collaborator,
-   because anyone can copy a marker into a new issue.
+   issue opened by anyone without write or admin permission on the
+   repository, because anyone can copy a marker into a new issue. The
+   permission comes from the repository, not the event's author
+   association, which calls a member with private org membership an
+   outsider.
 3. Closed as completed: "We made a change for your report", with a link to
    the page. Closed as not planned or duplicate: "An update on your report",
    saying we looked at it and are not changing anything for it right now.
@@ -61,8 +65,8 @@ the Console receipt; the issue itself never holds the address.
 4. To add a reason, post a comment with a line that starts
    `Note for the reporter:` before you close. The newest such line from a
    maintainer since the issue was last reopened is used, so a note from an
-   earlier close is not repeated. Only the rest of that line reaches the
-   email. Nothing else from the issue or its comments does.
+   earlier close is not repeated. A maintainer here means write or admin
+   permission. Only the rest of that line reaches the email. Nothing else from the issue or its comments does.
 5. Each receipt sends at most one "received", one "change made" and one
    "not changing now" email. Console → Review → Problem reports shows each
    email's state (sending, sent or not sent) and, for the close emails, the
@@ -71,7 +75,9 @@ the Console receipt; the issue itself never holds the address.
    email went out; the close stands.
 
 An expired receipt (after 30 days) or a report that was never filed sends
-nothing.
+nothing. The workflow run passes only when the console answers `sent` or
+`already`; any other answer turns it red with the console's status and
+reason, so a close that emails nobody is visible in Actions.
 
 A fix PR that says `Fixes #<issue>` closes the issue at merge, before a
 deploy, so the "change made" email says the change can take a day or two to

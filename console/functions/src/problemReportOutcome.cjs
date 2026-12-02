@@ -11,7 +11,10 @@
  * decides who may call: it must come from that workflow on `main` in
  * CONSOLE_GITHUB_REPOSITORY, for an `issues` event. Anyone can open an
  * issue in a public repository and copy a marker, so only an issue opened
- * by an owner, member or collaborator counts.
+ * by someone with write or admin permission on the repository counts. The
+ * workflow reads that permission with its job token; the event's
+ * `author_association` reports a member with private org membership as an
+ * outsider (issue #1543).
  *
  * The receipt holds the reporter's verified address for 30 days. An expired
  * or missing receipt sends nothing. Each receipt sends at most one email per
@@ -35,7 +38,7 @@ const WORKFLOW = '.github/workflows/report-outcome.yml';
 const MARKER_RE = /^<!-- eventrunner-report:er_([a-f0-9]{32}) -->/;
 const NOTE_RE = /^Note for the reporter:[ \t]*(.+)$/m;
 const MAX_NOTE = 500;
-const TRUSTED_AUTHORS = Object.freeze(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const TRUSTED_PERMISSIONS = Object.freeze(['admin', 'write']);
 const OUTCOMES = Object.freeze({ completed: 'fixed', not_planned: 'closed', duplicate: 'closed' });
 const SKEW_SECONDS = 60;
 const TIMEOUT_MS = 10000;
@@ -104,14 +107,18 @@ function reporterNote(comment) {
 /**
  * Sends the outcome email for one closed issue at most once per receipt and
  * outcome. Returns `{ status }`: 'sent', 'failed', 'already', 'no-receipt'
- * or 'ignored'.
+ * or 'ignored' with a `reason`. The workflow fails on anything but 'sent'
+ * or 'already', so a close that emails nobody shows as a red run.
  */
 async function sendReportOutcome({ db, mailer, now, log }, close) {
   const outcome = OUTCOMES[close.reason];
   const id = typeof close.body === 'string' ? MARKER_RE.exec(close.body)?.[1] : null;
-  if (!outcome || !id || !TRUSTED_AUTHORS.includes(close.author) || !Number.isSafeInteger(close.issue)) {
-    return { status: 'ignored' };
-  }
+  const ignored = !Number.isSafeInteger(close.issue) ? 'no issue number'
+    : !id ? 'no receipt marker on the first line'
+      : !outcome ? `close reason ${JSON.stringify(close.reason)} has no email`
+        : !TRUSTED_PERMISSIONS.includes(close.permission) ? `issue author permission ${JSON.stringify(close.permission)} is not write or admin`
+          : null;
+  if (ignored) return { status: 'ignored', reason: ignored };
   return sendReporterUpdate({ db, now, log }, id, outcome, { issue: close.issue, reason: close.reason },
     (receipt) => mailer.sendReportOutcome({
       to: receipt.reporterEmail,
@@ -149,7 +156,7 @@ function reportOutcomeHandler(deps) {
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const result = await sendReportOutcome(deps, {
-      issue: body.issue, reason: body.reason, author: body.author, body: body.body, comment: body.comment,
+      issue: body.issue, reason: body.reason, permission: body.permission, body: body.body, comment: body.comment,
     });
     res.status(result.status === 'failed' ? 502 : 200).json(result);
   };

@@ -32,6 +32,7 @@ jobs:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.issue.user.login }}
         run: |
           set -euo pipefail
           if [ -z "$CONSOLE_PUBLIC_URL" ]; then
@@ -41,20 +42,45 @@ jobs:
           token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=eventrunner-report-outcome" | jq -r .value)
           echo "::add-mask::$token"
-          # The newest maintainer "Note for the reporter:" line since the
-          # issue was last reopened, so a note from an earlier close is not
-          # repeated. Only that line is sent.
+          # The event payload and the job token see a member with private
+          # org membership as an outsider (#1543); the repository permission
+          # does not, so trust is read from it.
+          # Only a 404 (no such user, such as a bot) means no permission; any
+          # other API error stops the run rather than skip a note.
+          permission_of() {
+            local out
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission 2>&1 </dev/null); then
+              echo "$out"
+            elif [[ "$out" == *"(HTTP 404)"* ]]; then
+              echo none
+            else
+              echo "::error::Could not read the repository permission of $1: $out" >&2
+              return 1
+            fi
+          }
+          permission=$(permission_of "$AUTHOR")
+          # The newest "Note for the reporter:" line from someone with write
+          # or admin permission since the issue was last reopened, so a note
+          # from an earlier close is not repeated. Only that line is sent.
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/events?per_page=100" --jq '.[]' > events.jsonl
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" --jq '.[]' > comments.jsonl
           since=$(jq -rs '[.[] | select(.event == "reopened") | .created_at] | max // ""' events.jsonl)
-          comment=$(jq -cs --arg since "$since" '[.[]
+          jq -cs --arg since "$since" '[.[]
               | select(.created_at > $since)
-              | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-              | .body | splits("\r?\n") | select(startswith("Note for the reporter:"))] | last // "" | .[0:1000]' comments.jsonl)
-          jq -n --slurpfile event "$GITHUB_EVENT_PATH" --argjson comment "$comment" '{
+              | {login: .user.login, note: ([.body | splits("\r?\n") | select(startswith("Note for the reporter:"))] | last)}
+              | select(.note != null)] | reverse | .[]' comments.jsonl > notes.jsonl
+          comment='""'
+          while IFS= read -r note; do
+            login=$(jq -r .login <<<"$note")
+            note_permission=$(permission_of "$login")
+            case "$note_permission" in
+              admin|write) comment=$(jq -c '.note | .[0:1000]' <<<"$note"); break ;;
+            esac
+          done < notes.jsonl
+          jq -n --slurpfile event "$GITHUB_EVENT_PATH" --argjson comment "$comment" --arg permission "$permission" '{
               issue: $event[0].issue.number,
               reason: $event[0].issue.state_reason,
-              author: $event[0].issue.author_association,
+              permission: $permission,
               body: ($event[0].issue.body | .[0:200]),
               comment: $comment
             }' > close.json
@@ -62,4 +88,10 @@ jobs:
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @close.json "${CONSOLE_PUBLIC_URL%/}/api/reportOutcome")
           jq -c . result.json || true
-          [ "$status" = 200 ]
+          # Only "sent" and "already" mean the reporter has the email. Any
+          # other answer sent nothing, so the run fails and says why.
+          result=$(jq -r '.status // ""' result.json 2>/dev/null || true)
+          if [ "$status" != 200 ] || { [ "$result" != sent ] && [ "$result" != already ]; }; then
+            echo "::error::No email went to the reporter for issue #$ISSUE (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
+            exit 1
+          fi
