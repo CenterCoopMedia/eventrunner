@@ -47,7 +47,10 @@ export function roomClashes(form, rows) {
     const add = (revision, version) => found.push({
       id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
     });
-    if (live && draft && span(row.live).join() === span(row.draft).join()) {
+    // One entry only when the two versions read the same; a renamed or
+    // retimed draft lists both, so the published name stays findable.
+    if (live && draft && span(row.live).join() === span(row.draft).join()
+      && (row.live.title || '') === (row.draft.title || '')) {
       add(row.draft, null);
       continue;
     }

@@ -27,6 +27,8 @@ describe('roomClashes', () => {
     const movingIn = { id: 'ai', live: rev('ai', { placeId: 'room-6' }), draft: rev('ai') };
     expect(roomClashes(form, [movingIn])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'draft' }]);
     expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null }]);
+    const renamed = { id: 'ai', live: rev('ai', { title: 'Keynote' }), draft: rev('ai', { title: 'Panel' }) };
+    expect(roomClashes(form, [renamed]).map(({ version, title }) => [version, title])).toEqual([['published', 'Keynote'], ['draft', 'Panel']]);
     const retimed = { id: 'ai', live: rev('ai', { startTime: '14:00', endTime: '14:30' }), draft: rev('ai', { startTime: '15:00', endTime: '15:30' }) };
     expect(roomClashes(form, [retimed]).map(({ version, startTime }) => [version, startTime])).toEqual([['published', '14:00'], ['draft', '15:00']]);
   });
