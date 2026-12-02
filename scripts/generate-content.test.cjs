@@ -259,6 +259,25 @@ test('publishes organization logo dimensions so the sponsor page can hold the lo
   assert.deepEqual(snapshot.imageDimensions, { [logo]: { width: 1200, height: 300 } });
 });
 
+test('reads logo manifests after every content image, so logos never take their budget', async () => {
+  const logo = 'cms-images/a-partners/logo.png';
+  const photo = 'cms-images/z-gallery/photo.jpg';
+  const db = readFake({ config: CONFIG, collections: {
+    cmsContent: [{ __id: 'photo', blockType: 'image', url: photo, visible: true }],
+    cmsOrganizations: [{ __id: 'partner', name: 'Partner', visible: true, logoPath: logo }],
+  } });
+  const requested = [];
+  await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url) {
+      requested.push(decodeURIComponent(new URL(url).pathname.split('/').at(-1)));
+      return { ok: false };
+    },
+  });
+  assert.deepEqual(requested, ['cms-images/z-gallery/_sizes/manifest.json', 'cms-images/a-partners/_sizes/manifest.json']);
+});
+
 test('publishes library image dimensions and gives hero copies priority', async () => {
   const hall = 'cms-images/first/hall.jpg';
   const foyer = 'cms-images/second/foyer.webp';

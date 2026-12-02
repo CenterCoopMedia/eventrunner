@@ -96,14 +96,19 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
     manifests.set(object, paths.manifest);
     if (block.section === 'hero') heroPaths.add(object);
   }
+  // Logos wait behind every content image, so they never take the budget
+  // that existing Image block reservations depend on.
+  const logoOnly = new Set();
   for (const logoPath of logoPaths) {
-    const paths = isMediaLibraryPath(logoPath) && imageSizePaths(logoPath);
-    if (paths) manifests.set(logoPath, paths.manifest);
+    const paths = !manifests.has(logoPath) && isMediaLibraryPath(logoPath) && imageSizePaths(logoPath);
+    if (!paths) continue;
+    manifests.set(logoPath, paths.manifest);
+    logoOnly.add(logoPath);
   }
 
   // Give the first-paint artwork the first chance at the shared lookup budget.
-  const entries = [...manifests].sort(([a], [b]) =>
-    Number(heroPaths.has(b)) - Number(heroPaths.has(a)) || a.localeCompare(b));
+  const rank = (object) => (heroPaths.has(object) ? 0 : logoOnly.has(object) ? 2 : 1);
+  const entries = [...manifests].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(storageBucket)}/o/`;
   // The lookup is optional. Missing copies or a slow bucket must not block publishing.
   const signal = AbortSignal.timeout(IMAGE_MANIFEST_BUDGET_MS);
