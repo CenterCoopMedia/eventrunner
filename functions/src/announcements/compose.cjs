@@ -168,16 +168,19 @@ function senderOf(config) {
   };
 }
 
+// Each message says what is wrong and where it gets fixed. Only an operator
+// can change the email provider, its streams and the site address, so those
+// messages send the organizer to support.
 const CHANNEL_MESSAGES = Object.freeze({
-  'mailing-address-missing': 'Add your mailing address before sending announcements. Contact us to set it.',
-  'unsupported-provider': 'Announcement email needs the Postmark or console email provider. The webhook relay has no batch send or unsubscribe contract yet.',
-  'stream-missing': 'Set config/providers.email.announcementStream to a Postmark broadcast stream before sending announcements.',
-  'stream-not-found': 'The announcement stream does not exist on this Postmark server.',
-  'stream-transactional': 'The announcement stream is a transactional stream. Use a Broadcasts stream so announcements stay apart from sign-in codes and receipts.',
-  'stream-archived': 'The announcement stream is archived. Use an active Broadcasts stream.',
-  'stream-unsubscribe': 'The announcement stream has no unsubscribe handling. Set it to Postmark or Custom in Postmark.',
-  'stream-unavailable': 'Postmark did not answer the stream check. Try again later.',
-  'site-url-missing': 'The site has no public URL, so the email cannot carry an unsubscribe link.',
+  'mailing-address-missing': 'Announcement email needs your organization’s mailing address in the email footer. Contact support to add it.',
+  'unsupported-provider': 'This site’s email service cannot send announcements. Contact support to switch it to one that can.',
+  'stream-missing': 'Announcement email is not set up for this site yet. Contact support to turn it on.',
+  'stream-not-found': 'The email service has no announcement channel for this site. Contact support to set it up again.',
+  'stream-transactional': 'Announcements are set to go out with sign-in codes and receipts, which the email service does not allow. Contact support to give announcements their own channel.',
+  'stream-archived': 'The announcement channel on the email service is switched off. Contact support to turn it back on.',
+  'stream-unsubscribe': 'The announcement channel has no unsubscribe link. Contact support to add it.',
+  'stream-unavailable': 'The email service did not answer the check before sending. Try again in a few minutes.',
+  'site-url-missing': 'This site has no public web address yet, so the email cannot carry an unsubscribe link. Contact support to set the address.',
 });
 
 function refused(code) {

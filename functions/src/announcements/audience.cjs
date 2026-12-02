@@ -34,16 +34,19 @@ const AUDIENCES = Object.freeze({
   registered: Object.freeze({
     label: 'Registered attendees',
     description: 'Approved attendees and people who claimed a ticket.',
+    empty: 'Nobody is approved or holds a claimed ticket yet. Approve people on the Attendees page, or choose another audience.',
     statuses: Object.freeze(['approved', 'ticketed']),
   }),
   approved: Object.freeze({
     label: 'Approved attendees',
     description: 'Accounts with approved attendee access.',
+    empty: 'Nobody is approved yet. Approve people on the Attendees page, or choose another audience.',
     statuses: Object.freeze(['approved']),
   }),
   speakers: Object.freeze({
     label: 'Speakers',
     description: 'Accounts linked to a speaker profile.',
+    empty: 'No speaker has signed in to their speaker profile yet. Invite speakers on the Speakers page, or choose another audience.',
     speakers: true,
   }),
 });

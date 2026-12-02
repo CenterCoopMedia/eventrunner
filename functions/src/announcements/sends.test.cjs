@@ -344,7 +344,7 @@ for (const backend of backends) {
       assert.equal(preview.body.canSend, true);
       await h.db.collection('config').doc('event').set({ legal: { postalAddressHtml } });
       const blockedPreview = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
-      const message = 'Add your mailing address before sending announcements. Contact us to set it.';
+      const message = 'Announcement email needs your organization’s mailing address in the email footer. Contact support to add it.';
       assert.equal(blockedPreview.body.canSend, false);
       assert.equal(blockedPreview.body.receipt, null);
       assert.equal(blockedPreview.body.blocker, message);
@@ -376,7 +376,7 @@ for (const backend of backends) {
     await h.db.collection('config').doc('event').set({ legal: { postalAddressHtml: '' } });
     const blocked = await call(h.send, { body: { sendId: preview.body.sendId } });
     assert.equal(blocked.status, 409);
-    assert.equal(blocked.body.error.message, 'Add your mailing address before sending announcements. Contact us to set it.');
+    assert.equal(blocked.body.error.message, 'Announcement email needs your organization’s mailing address in the email footer. Contact support to add it.');
     assert.equal(h.mail.length, sendsInternals.CHUNK_SIZE);
     assert.equal(h.batches(), 1);
     assert.deepEqual(await docsOf(h.db, 'email_claims'), claimsBefore);
@@ -646,6 +646,17 @@ for (const backend of backends) {
     assert.ok((await docsOf(h.db, 'admin_logs')).some((row) => row.action === 'removeEmailSuppression' && row.email === STAFF));
   });
 
+  t('a preview whose audience all opted out says so instead of asking for approvals', async () => {
+    const h = await harness({ backend });
+    await previewAndSend(h);
+    for (const to of ['ada@example.org', 'ben@example.org']) {
+      await call(h.unsubscribe, { method: 'POST', token: null, query: unsubscribeQuery(h.mail.find((m) => m.to === to)), body: { 'List-Unsubscribe': 'One-Click' } });
+    }
+    const optedOut = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(optedOut.body.recipientCount, 0);
+    assert.match(optedOut.body.blocker, /Everyone in this audience has unsubscribed/);
+  });
+
   t('the email log stores each copy with the inert link, never the recipient\'s live signed link', async () => {
     const h = await harness({ backend });
     await previewAndSend(h);
@@ -765,7 +776,7 @@ for (const backend of backends) {
     const h = await harness({ backend, providerKind: 'webhook' });
     const preview = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
     assert.equal(preview.body.canSend, false);
-    assert.match(preview.body.blocker, /webhook relay/);
+    assert.match(preview.body.blocker, /email service cannot send announcements/);
     const send = await call(h.send, { body: { sendId: 'send-5-abcdef', receipt: 'a'.repeat(64), draft: DRAFT, audience: 'registered' } });
     assert.equal(send.status, 409);
     assert.equal(send.body.error.code, 'unsupported-provider');

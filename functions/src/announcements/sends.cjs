@@ -103,6 +103,15 @@ const SEND_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const RECEIPT_RE = /^[0-9a-f]{64}$/;
 const TEST_SOURCE = 'announcement-test';
 
+// Why nobody can get an announcement, and what the organizer can do about
+// it. A retry has a fixed list, and an audience whose members all
+// unsubscribed or have unusable addresses is not empty.
+function noRecipientsReason({ audience, retryOf, suppressed = 0, unusable = 0 }) {
+  if (retryOf) return 'Nobody from the earlier send can get this email now: every address left has unsubscribed or cannot receive email.';
+  if (suppressed + unusable > 0) return 'Everyone in this audience has unsubscribed or has no usable email address, so nobody can get this email.';
+  return AUDIENCES[audience].empty;
+}
+
 /**
  * The history row a browser may see: never a recipient address, the
  * message, the bodies, or the key. The detail endpoint has the rest.
@@ -335,7 +344,7 @@ function createPreviewAnnouncementEmailHandler(deps) {
       let blocker = null;
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
-      else if (recipients.length === 0) blocker = 'Nobody in this audience can get the email.';
+      else if (recipients.length === 0) blocker = noRecipientsReason({ audience, retryOf, suppressed, unusable });
       return res.status(200).json({
         sendId: newId(),
         receipt: channel.ok
@@ -450,7 +459,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
     return { error: [409, 'preview-stale', 'The audience or the email changed after the preview. Preview the email again.'] };
   }
   if (audience.recipients.length === 0) {
-    return { error: [409, 'no-recipients', 'Nobody in this audience can get the email.'] };
+    return { error: [409, 'no-recipients', noRecipientsReason({ audience: body.audience, retryOf, suppressed: audience.suppressed, unusable: audience.unusable })] };
   }
 
   const started = await startSendRecord({

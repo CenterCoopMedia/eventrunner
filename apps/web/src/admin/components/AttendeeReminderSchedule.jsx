@@ -331,7 +331,7 @@ export default function AttendeeReminderSchedule({ call }) {
           <Notice tone="caution" message="The event start, the venue or the ticket link is not what you approved. The next run sends nothing and pauses the schedule. Preview, then approve again." />
         ) : null}
         {!data.channel.canSend ? (
-          <Notice tone="caution" message="Email is not available. Ask an event administrator to check email settings." />
+          <Notice tone="caution" message={data.channel.blocker} />
         ) : null}
         {data.eventEnded ? <Notice tone="info" message="The event has ended. Scheduled reminders do not send." /> : null}
 
@@ -440,7 +440,7 @@ export default function AttendeeReminderSchedule({ call }) {
                 </button>
               </div>
             ) : (
-              <Notice tone="caution" message="These reminders cannot be sent yet. Check the event details and ask an event administrator to check email settings." />
+              <Notice tone="caution" message={preview.blocker} />
             )}
           </section>
         ) : null}

@@ -373,10 +373,11 @@ describe('AnnouncementEmailComposer', () => {
       previewAnnouncementEmail: { ...PREVIEW, canSend: false, blocker, receipt: null },
     });
     await renderLoaded();
-    expect(screen.getByText('Email is not available. Ask an event administrator to check the email settings.')).toBeInTheDocument();
+    expect(screen.getByText(blocker)).toBeInTheDocument();
     fillDraft();
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await screen.findByRole('heading', { name: 'Preview' });
+    expect(screen.getAllByText(blocker)).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /Send to/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send test' })).not.toBeInTheDocument();
   });

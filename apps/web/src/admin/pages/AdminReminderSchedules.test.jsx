@@ -449,12 +449,12 @@ describe('AdminReminderSchedules, attendees', () => {
       ],
     });
     renderPage();
-    expect(await screen.findByText('Email is not available. Ask an event administrator to check email settings.')).toBeInTheDocument();
+    expect(await screen.findByText(blocker)).toBeInTheDocument();
     const panel = within(attendeePanel());
     fireEvent.click(panel.getByRole('button', { name: 'Preview attendee reminders' }));
     expect(await panel.findByRole('heading', { name: 'Attendee reminder preview' })).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: 'Approve and turn on attendee reminders' })).toBeNull();
-    expect(panel.getByText('These reminders cannot be sent yet. Check the event details and ask an event administrator to check email settings.')).toBeInTheDocument();
+    expect(panel.getAllByText(blocker)).toHaveLength(2);
   });
 
   it('refuses a draft with another placeholder before any request', async () => {
