@@ -38,6 +38,25 @@ Use the same term in the interface, documentation, email, and support text.
 
 Do not switch between near-synonyms to make the text sound varied.
 
+## The admin's words
+
+Admin labels use the organizer's words, not the system's. A rail item takes the name the public site's menu gives the same thing. Write the label so it needs no hint; add a hint under the field only when it cannot.
+
+| Write | Not |
+|---|---|
+| Web address | Path, slug, URL path |
+| Replies go to | Reply-to |
+| Rooms | Places |
+| Going public | Phase, Phase now |
+| Main session (for a session another session sits under) | Parent session |
+| The page's own name (Schedule, Speakers) | Built-in page, system page |
+| Sections can be moved | Is reorderable |
+| (no label: authoring limits do not reach the client) | Max blocks, Section 1 max blocks |
+| Find anything | Docket, Find work |
+| Hidden from site | Not visible, visible: false |
+
+Developer terms never reach an organizer: no field names, collection names, ids or schema words in a label, hint, badge or message. Keep the code face for codes, file names and web addresses; names, dates, times and counts are written in the interface face. Write times on the 12-hour clock (2:14 PM) and name the event's time zone once per screen.
+
 ## Keep sentences short
 
 Use one main instruction or fact in each sentence. Split a sentence when it contains several conditions, results, or exceptions.
