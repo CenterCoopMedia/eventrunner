@@ -1,0 +1,69 @@
+/* SaveBar.jsx. A floating layer in admin ink over the header; on a phone,
+   along the bottom of the screen. */
+.admin-save-bar {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: var(--admin-save-bar-start, 0px) 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  min-block-size: 3.5rem;
+  padding: var(--space-xs) var(--space-xl);
+  background: rgb(var(--admin-ink-rgb));
+  color: rgb(var(--admin-ground-raised-rgb));
+  box-shadow: var(--admin-shadow-float);
+  font-size: var(--admin-text-sm);
+}
+.admin-save-bar__count { margin: 0; }
+.admin-save-bar__where { opacity: 0.8; }
+.admin-save-bar__actions { display: flex; gap: var(--space-xs); }
+.admin-save-bar__button {
+  min-block-size: var(--admin-control-height);
+  padding-inline: var(--space-md);
+  border: 1px solid rgb(var(--admin-ground-raised-rgb) / 0.4);
+  border-radius: var(--admin-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-save-bar__button--save {
+  border-color: transparent;
+  background: rgb(var(--admin-ground-raised-rgb));
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-save-bar__button:disabled,
+.admin-save-bar__button[aria-disabled='true'] { cursor: default; opacity: 0.7; }
+.admin-save-bar :focus-visible { outline: 2px solid rgb(var(--admin-ground-raised-rgb)); outline-offset: 2px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-save-bar__button:not(.admin-save-bar__button--save, :disabled):hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+}
+
+@media (max-width: 639px) {
+  .admin-save-bar {
+    inset-block: auto 0;
+    inset-inline: 0;
+    padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + env(safe-area-inset-bottom));
+  }
+  .admin-save-bar__where { display: none; }
+  .admin-save-bar__actions { flex: 1 1 100%; }
+  .admin-save-bar__button { flex: 1 1 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-save-bar { animation: admin-save-bar-in var(--motion-base) var(--motion-ease); }
+  @media (max-width: 639px) {
+    .admin-save-bar { animation-name: admin-save-bar-up; }
+  }
+  @keyframes admin-save-bar-in { from { transform: translateY(-100%); } }
+  @keyframes admin-save-bar-up { from { transform: translateY(100%); } }
+}
+
+@media (forced-colors: active) {
+  .admin-save-bar { border-block: 2px solid CanvasText; }
+}

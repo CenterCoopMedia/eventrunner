@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as routeCode from '../lib/routePage.jsx';
-import { DeletionUndoProvider, DeletedRecordResult, useDeletedRecord } from './deletionUndo.jsx';
+import { DeletionUndoProvider, DeletedRecordResult, useDeletedRecord, useToast } from './deletionUndo.jsx';
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('./adminApi.js', () => ({ useAdminApi: () => call }));
@@ -155,5 +155,58 @@ describe('the result after a published delete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete here' }));
     expect(screen.queryByRole('link', { name: 'Open draft' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Undo' })).toHaveFocus();
+  });
+});
+
+describe('toasts', () => {
+  function Raiser() {
+    const showToast = useToast();
+    const navigate = useNavigate();
+    return (
+      <>
+        <button type="button" onClick={() => showToast('3 speakers hidden after you publish.', { label: 'Undo', run: undo })}>Hide</button>
+        <button type="button" onClick={() => navigate('/other')}>Leave</button>
+      </>
+    );
+  }
+  const undo = vi.fn();
+  const show = () => render(<MemoryRouter initialEntries={['/list']}><DeletionUndoProvider><Raiser /></DeletionUndoProvider></MemoryRouter>);
+
+  it('repeats a result without a live role, runs its action once and leaves', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).toHaveTextContent('3 speakers hidden after you publish.');
+    expect(region.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(undo).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  });
+
+  it('stays while focus is on it, then leaves on its own', () => {
+    vi.useFakeTimers();
+    try {
+      show();
+      fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+      const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+      fireEvent.focus(dismiss);
+      act(() => { vi.advanceTimersByTime(20000); });
+      expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+      fireEvent.blur(dismiss);
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes on Dismiss and when the person leaves the page', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
   });
 });

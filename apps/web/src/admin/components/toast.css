@@ -1,0 +1,65 @@
+/* Toasts (deletionUndo.jsx). A floating layer in admin ink, centred at the
+   foot of the screen and clear of an editor's phone bar. */
+.admin-toasts {
+  position: fixed;
+  inset-inline: var(--space-sm);
+  inset-block-end: calc(var(--admin-dock-height, 0px) + var(--space-lg));
+  z-index: 80;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  pointer-events: none;
+}
+.admin-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-inline-size: 100%;
+  padding: var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-md);
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ink-rgb));
+  color: rgb(var(--admin-ground-raised-rgb));
+  box-shadow: var(--admin-shadow-float);
+  font-size: var(--admin-text-sm);
+}
+.admin-toast__message { min-inline-size: 0; overflow-wrap: anywhere; }
+.admin-toast__action {
+  flex: none;
+  min-block-size: var(--admin-control-height);
+  padding-inline: var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.admin-toast .admin-toast__dismiss {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--admin-control-height);
+  block-size: var(--admin-control-height);
+  border: 0;
+  border-radius: var(--admin-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.admin-toast :focus-visible { outline: 2px solid rgb(var(--admin-ground-raised-rgb)); outline-offset: -2px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-toast .admin-toast__dismiss:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-toast { animation: admin-toast-in var(--motion-base) var(--motion-ease); }
+  @keyframes admin-toast-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
+@media (forced-colors: active) {
+  .admin-toast { border: 2px solid CanvasText; }
+}

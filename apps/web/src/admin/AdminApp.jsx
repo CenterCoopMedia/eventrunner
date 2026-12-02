@@ -21,8 +21,7 @@ import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
 import { clearReloadFlag } from '../lib/chunkReload.js';
 import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { AdminEmptyState, AdminLoadingState } from './components/adminChrome.jsx';
-import { secondaryButtonClass } from './components/formControls.jsx';
+import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
@@ -201,10 +200,12 @@ export function AdminGate({ children }) {
       <div className="admin-room min-h-screen min-h-svh bg-admin-ground font-admin-ui text-admin-ink">
         <div className="w-full px-md py-lg">
           {adminCheckFailed ? (
-            <AdminEmptyState
+            <AdminErrorState
               title="We could not check your admin access"
               description="Check your connection and try again."
-              action={<button type="button" className={secondaryButtonClass} onClick={refreshAdminStatus}>Check again</button>}
+              onRetry={refreshAdminStatus}
+              retryLabel="Check again"
+              exit={{ to: '/', label: 'Go to the event site' }}
             />
           ) : (
             <AdminEmptyState
@@ -434,9 +435,9 @@ export default function AdminApp({ routeAttempt }) {
           <Route
             path="*"
             element={
-              <StaticAdminPage><AdminEmptyState
+              <StaticAdminPage><AdminErrorState
                 title="Admin page not found"
-                description="That admin screen doesn’t exist. Pick a section from the docket."
+                description="That admin page doesn’t exist, or its address has changed."
               /></StaticAdminPage>
             }
           />
