@@ -150,29 +150,33 @@ function Withdraw({ onWithdraw }) {
  * A waiting or failed build, in plain words (#608). Never the error text:
  * the client gets the next step, and the hosting team reads the record.
  * Reconnect comes first when the ticket account is why, so a retry that
- * cannot work does not use up the Owner's daily retries.
+ * cannot work does not use up the Owner's daily retries. `reconnect` is the
+ * account panel an Owner reconnects with; it sits above Retry.
  */
-function BuildRecovery({ app, provider, retrying, onRetry, disabled }) {
+function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }) {
   const waiting = app.build?.waiting === true;
   const name = provider ? PROVIDER_COPY[provider].name : null;
   const mayRetry = app.myRole === 'owner' || app.operator;
   const waitsForAccount = Boolean(provider) && !app.connections[provider].connected;
+  const reconnected = app.build?.reconnected === true;
   let words = waiting
     ? 'Your web address needs more time. Wait, then select Check again to continue setup.'
     : 'Your site setup did not finish. Select Retry to continue.';
   if (provider) {
     if (waiting) words = `Reconnect your ${name} account below before continuing setup. Then select Check again.`;
+    else if (reconnected) words = `You reconnected your ${name} account. Retry the build to continue.`;
     else words = waitsForAccount
       ? `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below. You can then retry the build.`
-      : `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below if you have not, then retry the build.`;
+      : `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below, then retry the build.`;
   }
   return (
     <aside className="note stack" role="note">
       <p className="note-title">{waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
       <p>{words}</p>
+      {reconnect}
       {mayRetry && !waitsForAccount ? (
         <div>
-          <BusyButton className="button primary" busy={retrying} disabled={disabled && !retrying} pending="Starting…" onClick={onRetry}>
+          <BusyButton className={reconnect && !reconnected ? 'button' : 'button primary'} busy={retrying} disabled={disabled && !retrying} pending="Starting…" onClick={onRetry}>
             {waiting ? 'Check again' : 'Retry'}
           </BusyButton>
         </div>
@@ -310,6 +314,28 @@ export default function ApplicationStatus() {
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && PROVIDERS.includes(choice) && (app.build.needsReconnect || !app.connections[choice].connected) ? choice : null;
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
+  const accountPanel = (provider) => (
+    <div className="section" key={provider}>
+      <fieldset className="application-account-controls" disabled={Boolean(connectionResults[provider]?.refreshError)}>
+      <ConnectionPanel
+        provider={provider}
+        orgId={orgId}
+        appId={appId}
+        connections={app.connections}
+        errors={provider === choice ? app.errors : {}}
+        // Once the answers are frozen, only the account they chose can connect, and only to recover a failed build.
+        canConnect={(app.connections.canChange && app.canEdit && (provider === choice || app.connections[provider].connected || app.connections[provider].unfinished)) || (canReconnect && provider === reconnectProvider)}
+        connectLabel={provider === reconnectProvider && canReconnect ? 'Reconnect' : undefined}
+        needsReconnect={provider === reconnectProvider && app.build.needsReconnect === true && app.build.reconnected !== true}
+        myRole={app.myRole}
+        returnPath={statusPath(orgId, appId)}
+        onConnections={() => refreshConnection(provider)}
+        onNotice={(message) => setConnectionResults((current) => ({ ...current, [provider]: { kind: 'success', message } }))}
+      />
+      </fieldset>
+      <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />
+    </div>
+  );
   const underway = CONSOLE_REQUEST_GROUPS.building.includes(app.status) && !recoverable;
   const live = CONSOLE_REQUEST_GROUPS.built.includes(app.status);
   const webUrl = app.publicBase === undefined && app.address ? `https://${app.address}` : app.publicBase;
@@ -331,7 +357,7 @@ export default function ApplicationStatus() {
           {error ? <p className="message error" role="alert">{error}</p> : null}
 
           {state?.copyFailed ? <p className="message error">We could not email your copy of the agreement. Your acceptance is saved, and you can read it below.</p> : null}
-          {recoverable ? <BuildRecovery app={app} provider={reconnectProvider} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
+          {recoverable ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
           <ActionNotice result={retryResult} onRefresh={() => refreshResult('retry')} refreshing={refreshing === 'retry'} />
           {underway ? <BuildUnderway app={app} restarted={restarted} /> : null}
           {app.status === 'declined' && app.note ? (
@@ -368,27 +394,7 @@ export default function ApplicationStatus() {
               <p className="muted">{app.acceptance.name} accepted the agreement on {formatDate(app.acceptance.at)}. <Link to={`${statusPath(orgId, appId)}/accepted-agreement`}>Read the agreement</Link>.{underway ? '' : ' We email the Owners when the status changes.'}</p>
             </section>
           ) : null}
-          {accounts.map((provider) => (
-            <div className="section" key={provider}>
-              <fieldset className="application-account-controls" disabled={Boolean(connectionResults[provider]?.refreshError)}>
-              <ConnectionPanel
-                provider={provider}
-                orgId={orgId}
-                appId={appId}
-                connections={app.connections}
-                errors={provider === choice ? app.errors : {}}
-                // Once the answers are frozen, only the account they chose can connect, and only to recover a failed build.
-                canConnect={(app.connections.canChange && app.canEdit && (provider === choice || app.connections[provider].connected || app.connections[provider].unfinished)) || (canReconnect && provider === reconnectProvider)}
-                connectLabel={provider === reconnectProvider && canReconnect ? 'Reconnect' : undefined}
-                myRole={app.myRole}
-                returnPath={statusPath(orgId, appId)}
-                onConnections={() => refreshConnection(provider)}
-                onNotice={(message) => setConnectionResults((current) => ({ ...current, [provider]: { kind: 'success', message } }))}
-              />
-              </fieldset>
-              <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />
-            </div>
-          ))}
+          {accounts.filter((provider) => !(canReconnect && provider === reconnectProvider)).map(accountPanel)}
           {((app.canWithdraw && withdrawResult?.kind !== 'success') || withdrawResult) ? <div className="section">
             {app.canWithdraw && withdrawResult?.kind !== 'success' ? <Withdraw onWithdraw={withdraw} /> : null}
             <ActionNotice result={withdrawResult} onRefresh={() => refreshResult('withdraw')} refreshing={refreshing === 'withdraw'} focus />
