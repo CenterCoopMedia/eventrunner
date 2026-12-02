@@ -66,7 +66,8 @@ function reportCheckHandler(deps) {
       const addresses = await operatorEmails(deps.db);
       let suppressed = 0;
       try {
-        for (const address of addresses) if (await deps.mailer.isSuppressed(address)) suppressed += 1;
+        // In parallel, so the whole answer takes one lookup's time limit (10 s), inside report-check's 20 s.
+        suppressed = (await Promise.all(addresses.map((address) => deps.mailer.isSuppressed(address)))).filter(Boolean).length;
       } catch (err) {
         deps.log.error('reportCheck: the suppression lookup failed', err.message);
         res.status(503).json({ error: { code: 'unavailable', message: 'Try again later.' } });
