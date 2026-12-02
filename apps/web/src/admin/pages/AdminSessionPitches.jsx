@@ -14,6 +14,7 @@ import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import useLoadingStage from '../../lib/useLoadingStage.js';
 import { readPresenters } from 'shared/pitchForm';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { subscribeAdminCollection } from '../adminSource.js';
@@ -46,9 +47,13 @@ export default function AdminSessionPitches() {
   const [settings, setSettings] = useState(null);
   const [settingsFailed, setSettingsFailed] = useState(false);
   useEffect(() => subscribePitchCall((next) => { setSettings(next); setSettingsFailed(false); }, () => setSettingsFailed(true)), []);
-  // The call settings open above the filters and the list. Until they load,
+  // The call settings open above the filters and the list. While they load,
   // nothing below the header is drawn, so they never push the page down.
-  const waitingForCall = isOperator && settings === null && !settingsFailed;
+  // The wait is bounded: from the slow stage (ten seconds) the queue draws
+  // without them, so a stalled settings read never holds the queue.
+  const callPending = isOperator && settings === null && !settingsFailed;
+  const { stage: callStage } = useLoadingStage({ active: callPending, report: false });
+  const waitingForCall = callPending && (callStage === 'initial' || callStage === 'active');
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
   const [filter, setFilter] = useState('all');
