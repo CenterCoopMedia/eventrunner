@@ -653,6 +653,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           }
           // The hero shows one picture, so a block that becomes an image is
           // checked like a new one, under the section lock a create takes.
+          // A page draft that drops the hero section skips this check (#1571).
           if (allowed && extraFields.section === 'hero' && references.fields.blockType === 'image' && base.blockType !== 'image') {
             const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
             const lockSnap = await tx.get(lockRef);
