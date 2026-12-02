@@ -31,6 +31,7 @@ const RECEIPTS = 'problem_report_receipts';
 const ALERTS = 'email_reconcile_alerts';
 const GRACE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+const RECEIPT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // One deadline from the start of each run, for discovery and alerts together:
 // half of the function's 120 seconds, so the run always answers the workflow.
 const RUN_BUDGET_MS = 60 * 1000;
@@ -85,8 +86,10 @@ async function findMisses({ db, now }, closedIssues) {
   }
   // An outcome email attempted and not sent is a miss even when its issue has
   // since been reopened and is no longer in the workflow's closed list.
-  const live = await db.collection(RECEIPTS).where('expiresAt', '>', new Date(now())).get();
-  for (const doc of live.docs) outcomeAttempts(doc, until, misses);
+  // Every receipt still kept: they last RECEIPT_TTL_MS. expiresAt is the TTL
+  // field and has no query index (console/firestore.indexes.json).
+  const kept = await db.collection(RECEIPTS).where('createdAt', '>=', new Date(now() - RECEIPT_TTL_MS)).get();
+  for (const doc of kept.docs) outcomeAttempts(doc, until, misses);
   const closes = reportCloses(closedIssues).filter((close) => close.closedAt <= until && close.closedAt >= since);
   // One batched read for every close, however many the workflow sends.
   const receipts = closes.length ? await db.getAll(...closes.map((close) => db.collection(RECEIPTS).doc(close.id))) : [];
