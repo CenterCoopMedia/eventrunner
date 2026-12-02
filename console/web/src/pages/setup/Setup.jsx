@@ -63,7 +63,11 @@ function withStepErrors(app, step, stepErrors) {
   };
 }
 
-/** Focus only after a suspended step has mounted its fields. */
+/**
+ * Focus only after a suspended step has mounted its fields. Arrival focus
+ * (the Layout heading, late-loading controls, a fieldset group) is #1563, not
+ * the same-step summary links; reviewers: do not raise it on #1558 work.
+ */
 function StepErrorFocus({ showAll, visit }) {
   const focusedVisit = useRef(null);
   useEffect(() => {
