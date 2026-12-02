@@ -8,7 +8,8 @@
  * Core responsibilities live here, not in adapters:
  *   - resolve from/replyTo from config/event.sender
  *   - bounded retry on adapter-REPORTED retryable statuses only
- *   - send-once claims (onceKey) in email_claims
+ *   - send-once claims (onceKey) in email_claims, marked `acceptedAt` (and
+ *     the provider's message ID) once a claimed message is sent
  *   - exactly one sent_emails audit row per permitted send() call
  */
 
@@ -269,6 +270,8 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
         ...(message.cc ? { cc: typeof message.cc === 'string' ? message.cc : message.cc.email ?? null } : {}),
         ...(attachmentSummary(message.attachments) ? { attachments: attachmentSummary(message.attachments) } : {}),
         ...(typeof message.sendId === 'string' && message.sendId ? { sendId: message.sendId } : {}),
+        // A second record of a send-once message's acceptance, besides its claim.
+        ...(message.onceKey ? { onceKey: message.onceKey } : {}),
         sentAt: new Date(),
       });
       return true;
@@ -367,6 +370,16 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
       ...(ambiguous ? { ambiguous: true } : {}),
     };
 
+    // The claim records the provider's acceptance and its message ID when it
+    // gives one, so a later check can prove this send-once message went out
+    // (orderEmailCheck).
+    if (claimRef && outcome.status === 'sent') {
+      try {
+        await claimRef.update({ acceptedAt: new Date(), ...(outcome.providerMessageId ? { providerMessageId: outcome.providerMessageId } : {}) });
+      } catch (err) {
+        log.warn('email_claims acceptance record failed', { code: err?.code });
+      }
+    }
     // Ticket confirmations need to distinguish a claimed failure from a
     // successful skip when an organizer retries the same request.
     if (claimRef && reportPreviousFailure && outcome.status === 'failed') {

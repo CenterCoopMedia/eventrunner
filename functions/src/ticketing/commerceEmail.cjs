@@ -12,6 +12,7 @@ const { attendeeUrl, renderAttendeeTemplate } = require('../email/attendeeTempla
 const { loadTemplate } = require('../email/templates.cjs');
 const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
 const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
+const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 
 function receiptAmount(order, language = 'en') {
   const format = new Intl.NumberFormat(language, { style: 'currency', currency: order.currency.toUpperCase() });
@@ -143,8 +144,97 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   return { sent, failed, alreadySent: sent === 0 && failed === 0 && skipped > 0 };
 }
 
+const CHECK_GRACE_MS = 10 * 60 * 1000;
+const CHECK_AUDIENCE = 'eventrunner-order-email-check';
+const CHECK_WORKFLOW = '.github/workflows/email-reconcile.yml';
+const CHECK_STATE = ['email_checks', 'order_confirmations'];
+const CONFIRMATION_PREFIX = (orderId) => `ticket-confirmation:${orderId}:ticket.order_confirmation:`;
+
+const millis = (value) => (value instanceof Date ? value.getTime() : value?.toMillis?.());
+
+/** True when a send of this order's purchaser confirmation, first or resend, was accepted. */
+async function confirmationAccepted(db, orderId) {
+  const prefix = CONFIRMATION_PREFIX(orderId);
+  const range = (collection) => db.collection(collection).where('onceKey', '>=', prefix).where('onceKey', '<=', `${prefix}\uf8ff`).get();
+  const [claims, sent] = await Promise.all([range('email_claims'), range('sent_emails')]);
+  // The claim's acceptedAt, or the audit row when that claim update failed.
+  if (claims.docs.some((claim) => claim.data().acceptedAt)) return { accepted: true };
+  if (sent.docs.some((row) => row.data().status === 'sent')) return { accepted: true };
+  return { accepted: false, state: claims.empty ? 'never attempted' : 'claimed, not accepted' };
+}
+
+/**
+ * Paid Stripe orders in this site's scope whose purchaser confirmation was
+ * never accepted 10 minutes after payment. The scan resumes from
+ * `email_checks/order_confirmations.checkedThrough`, the payment time before
+ * which every order is confirmed, so an outage of any length is caught up.
+ * It starts at `since`, set once to the deploy that shipped this check
+ * (EVENT_DEPLOYED_AT, written by deploy-client.yml) or the first scan if
+ * that is earlier, so no order is missed after that deploy and none from
+ * before it is counted. The watermark stays at the oldest unconfirmed
+ * order until it is confirmed.
+ * A site that does not sell through Stripe, or a read-only demo, has none.
+ */
+async function findUnconfirmedOrders({ db, env = process.env, now = Date.now }) {
+  if ((env.EVENT_TICKETING_PROVIDER || '').trim() !== 'stripe') return { misses: [] };
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return { misses: [] };
+  const scope = stripeScope(env);
+  const ref = db.collection(CHECK_STATE[0]).doc(CHECK_STATE[1]);
+  const until = now() - CHECK_GRACE_MS;
+  const from = await db.runTransaction(async (tx) => {
+    const state = (await tx.get(ref)).data();
+    const start = millis(state?.checkedThrough) ?? millis(state?.since);
+    if (start !== undefined) return start;
+    const deployedAt = Date.parse(env.EVENT_DEPLOYED_AT || '');
+    const since = Number.isFinite(deployedAt) ? Math.min(deployedAt, now()) : now();
+    tx.set(ref, { since: new Date(since) });
+    return since;
+  });
+  if (from > until) return { misses: [] };
+  const paid = await db.collection('ticket_orders')
+    .where('paidAt', '>=', new Date(from)).where('paidAt', '<=', new Date(until)).get();
+  const due = paid.docs.filter((doc) => {
+    const order = doc.data();
+    return isOrderFulfilled(order) && scopeMatches(order, scope) && order.purchaserEmail;
+  });
+  const results = await Promise.all(due.map(async (doc) => ({ doc, ...await confirmationAccepted(db, doc.id) })));
+  const unconfirmed = results.filter((result) => !result.accepted);
+  const checkedThrough = unconfirmed.length ? Math.min(...unconfirmed.map(({ doc }) => millis(doc.data().paidAt))) : until;
+  await ref.set({ checkedThrough: new Date(checkedThrough) }, { merge: true });
+  return { misses: unconfirmed.map(({ doc, state }) => ({ orderId: doc.id, state })) };
+}
+
+/** `orderEmailCheck`: only the email-reconcile workflow on main may call it (GitHub OIDC). */
+function orderEmailCheckHandler({ db, env = process.env, fetch = globalThis.fetch, now = Date.now, log = console }) {
+  return async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: { code: 'method-not-allowed', message: 'POST only.' } });
+      return;
+    }
+    const token = /^Bearer\s+(\S+)$/i.exec(req.headers?.authorization || '')?.[1];
+    const repository = (env.EVENT_GITHUB_REPOSITORY || '').trim();
+    try {
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error('EVENT_GITHUB_REPOSITORY is not set');
+      await verifyActionsToken({ token, repository, fetch, now, audience: CHECK_AUDIENCE, workflow: CHECK_WORKFLOW, events: ['schedule', 'workflow_dispatch'] });
+    } catch (err) {
+      if (err instanceof ActionsTokenError) {
+        log.warn('orderEmailCheck: refused a token', err.message);
+        res.status(401).json({ error: { code: 'unauthenticated', message: 'This call needs the email-reconcile workflow token.' } });
+        return;
+      }
+      log.error('orderEmailCheck failed', err.message);
+      res.status(503).json({ error: { code: 'unavailable', message: 'Try again later.' } });
+      return;
+    }
+    res.status(200).json(await findUnconfirmedOrders({ db: db(), env, now }));
+  };
+}
+
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+  const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const selected = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
@@ -157,7 +247,13 @@ function buildHandlers() {
       const db = getDb();
       await sendOrderConfirmations({ db, getConfig: () => getEventConfig({ db }), orderId: event.params.orderId });
     }),
+    orderEmailCheck: onRequest({ region, timeoutSeconds: 120 }, (req, res) => orderEmailCheckHandler({
+      db: () => require('../core/firestore.cjs').getDb(),
+    })(req, res)),
   };
 }
 
-module.exports = { sendOrderConfirmations, get handlers() { return buildHandlers(); }, internals: { receiptAmount, addOnSummary } };
+module.exports = {
+  findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations,
+  get handlers() { return buildHandlers(); }, internals: { receiptAmount, addOnSummary },
+};

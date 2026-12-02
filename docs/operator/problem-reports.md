@@ -107,8 +107,19 @@ looks at receipts and closes from the last two days that are older than
 An outcome email that was attempted and not sent is a miss 10 minutes
 after the attempt even when its issue has since been reopened.
 
-Each miss has a stable errorId (`report-received:<receipt>` or
-`report-outcome:<receipt>:<fixed|closed>:<issue>`). The first time a miss is seen, every
+The workflow also sends a second token, which the Console passes to
+`orderEmailCheck` on every client project it knows: the projects whose
+first build finished and those in `CONSOLE_REPORT_PROJECTS` (see
+[Stripe ticketing](stripe-ticketing.md)). Each paid order without a
+confirmation is a miss, and so is a site that did not answer the check
+(errorId `order-check:<project>`), for example one deployed before the
+check existed. A site that answers again clears that alert once every
+operator has it, so a later outage alerts again. Each site is called in the functions region its build
+recorded; sites from before the console use `us-central1`.
+
+Each miss has a stable errorId (`report-received:<receipt>`,
+`report-outcome:<receipt>:<fixed|closed>:<issue>` or
+`order-confirmation:<project>:<order>`). The first time a miss is seen, every
 Console operator gets one alert that names the record and the errorId, and
 the run fails. Later runs list the miss again without another alert or
 failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert

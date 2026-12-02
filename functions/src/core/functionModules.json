@@ -87,6 +87,7 @@
   "onUserCreated": "./src/users/lifecycle.cjs",
   "onUserDeleted": "./src/users/lifecycle.cjs",
   "onUserRegistrationPromptCreated": "./src/ticketing/registrationPrompt.cjs",
+  "orderEmailCheck": "./src/ticketing/commerceEmail.cjs",
   "organizationRepresentatives": "./src/cms/organizationRepresentatives.cjs",
   "ownOrganizationProfile": "./src/cms/organizationRepresentatives.cjs",
   "previewAnnouncementEmail": "./src/announcements/sends.cjs",

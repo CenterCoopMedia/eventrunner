@@ -3,7 +3,8 @@
 /**
  * Checks a GitHub Actions OIDC token, so a Console function can accept a
  * call from one named workflow on `main` in this repository without a
- * shared secret (report-outcome.yml, email-reconcile.yml).
+ * shared secret (report-outcome.yml and email-reconcile.yml call the
+ * Console; email-reconcile.yml also calls each client site).
  */
 
 const crypto = require('node:crypto');

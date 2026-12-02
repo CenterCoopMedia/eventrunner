@@ -318,6 +318,7 @@ function buildHandlers({ startBuild } = {}) {
       log: console,
       publicUrl: publicUrl(),
       repository: (process.env.CONSOLE_GITHUB_REPOSITORY || '').trim(),
+      extraProjects: parseAllowedOrigins(process.env.CONSOLE_REPORT_PROJECTS),
     })(req, res);
   });
   handlers.onProblemReportOperatorAlert = onDocumentCreated({

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { sendOrderConfirmations } = require('./commerceEmail.cjs');
+const { findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations } = require('./commerceEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 
@@ -156,7 +156,7 @@ test('a partial run can finish later recipients and still report the first faile
     async send(message) {
       attempted.push(message.to);
       if (message.to === order.purchaserEmail) throw new Error('synthetic provider timeout');
-      return { status: 'sent' };
+      return { status: 'sent', providerMessageId: 'synthetic-attendee' };
     },
   };
   const send = createEmailCore({ db, provider, getConfig }).send;
@@ -195,4 +195,140 @@ test('an explicit resend retry keeps a failure recorded in the order audit alone
   assert.equal(original.failed, 2);
   assert.deepEqual(await run(send), { sent: 0, failed: 2, alreadySent: false });
   assert.equal(sends, 2);
+});
+
+const NOW = Date.parse('2026-12-01T12:00:00Z');
+const MIN = 60 * 1000;
+const stripeEnv = { ...env, EVENT_TICKETING_PROVIDER: 'stripe' };
+
+test('the order email check lists paid orders older than 10 minutes whose purchaser confirmation was not accepted', async () => {
+  const paid = (minutesAgo, extra = {}) => ({ ...order, paidAt: new Date(NOW - minutesAgo * MIN), ...extra });
+  const claim = (orderId, extra = {}) => ({ onceKey: `ticket-confirmation:${orderId}:ticket.order_confirmation:abc:initial`, ...extra });
+  const db = makeFakeDb({
+    'config/event': config.event,
+    'email_checks/order_confirmations': { since: new Date(NOW - 2 * 24 * 60 * MIN) },
+    'ticket_orders/sent': paid(30),
+    'email_claims/c1': claim('sent', { acceptedAt: new Date(NOW), providerMessageId: 'pm-1' }),
+    'ticket_orders/resent': paid(30),
+    'email_claims/c2': claim('resent', { failure: { uncertain: true } }),
+    'email_claims/c3': { onceKey: 'ticket-confirmation:resent:ticket.order_confirmation:abc:staff-1', acceptedAt: new Date(NOW) },
+    'ticket_orders/stuck': paid(30),
+    'email_claims/c4': claim('stuck'),
+    'email_claims/c5': { onceKey: 'ticket-confirmation:stuck:ticket.attendee_confirmation:def:initial', acceptedAt: new Date(NOW) },
+    'ticket_orders/never': paid(30),
+    'ticket_orders/recent': paid(5),
+    'ticket_orders/old': paid(3 * 24 * 60),
+    'ticket_orders/refunding': paid(30, { paymentStatus: 'refunded' }),
+    'ticket_orders/other-account': paid(30, { stripeAccountId: 'acct_other' }),
+  });
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: stripeEnv, now: () => NOW }), {
+    misses: [{ orderId: 'stuck', state: 'claimed, not accepted' }, { orderId: 'never', state: 'never attempted' }],
+  });
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: { ...stripeEnv, EVENT_TICKETING_PROVIDER: 'eventbrite' }, now: () => NOW }), { misses: [] });
+});
+
+test('the order email check starts at its first run and never counts older orders', async () => {
+  const db = makeFakeDb({
+    'config/event': config.event,
+    'ticket_orders/before': { ...order, paidAt: new Date(NOW - 60 * MIN) },
+  });
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: stripeEnv, now: () => NOW }), { misses: [] });
+  await db.collection('ticket_orders').doc('after').set({ ...order, paidAt: new Date(NOW + 5 * MIN) });
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: stripeEnv, now: () => NOW + 30 * MIN }), {
+    misses: [{ orderId: 'after', state: 'never attempted' }],
+  });
+});
+
+test('the order scan resumes from its watermark after an outage and holds it at the oldest unconfirmed order', async () => {
+  const DAY = 24 * 60 * MIN;
+  const paid = (ago) => ({ ...order, paidAt: new Date(NOW - ago) });
+  const claim = (orderId, extra = {}) => ({ onceKey: `ticket-confirmation:${orderId}:ticket.order_confirmation:abc:initial`, ...extra });
+  const db = makeFakeDb({
+    'config/event': config.event,
+    'email_checks/order_confirmations': { since: new Date(NOW - 30 * DAY), checkedThrough: new Date(NOW - 6 * DAY) },
+    'ticket_orders/long-ago': paid(10 * DAY),
+    'ticket_orders/during-outage': paid(5 * DAY),
+    'ticket_orders/ok': paid(4 * DAY),
+    'email_claims/ok': claim('ok', { acceptedAt: new Date(NOW - 4 * DAY) }),
+    'ticket_orders/audit-only': paid(3 * DAY),
+    'email_claims/audit-only': claim('audit-only'),
+    'sent_emails/r1': { onceKey: claim('audit-only').onceKey, status: 'sent', providerMessageId: 'pm-9' },
+  });
+  const run = (at = NOW) => findUnconfirmedOrders({ db, env: stripeEnv, now: () => at });
+  assert.deepEqual(await run(), { misses: [{ orderId: 'during-outage', state: 'never attempted' }] }, 'the outage is caught up; audit rows count as acceptance');
+  assert.equal(db.read('email_checks', 'order_confirmations').checkedThrough.getTime(), NOW - 5 * DAY);
+  await db.collection('email_claims').doc('late').set(claim('during-outage', { acceptedAt: new Date(NOW) }));
+  assert.deepEqual(await run(NOW + MIN), { misses: [] });
+  assert.equal(db.read('email_checks', 'order_confirmations').checkedThrough.getTime(), NOW + MIN - 10 * MIN);
+});
+
+test('the first scan covers every order paid since the deploy that shipped the check, and none before', async () => {
+  const db = makeFakeDb({
+    'config/event': config.event,
+    'ticket_orders/before-deploy': { ...order, paidAt: new Date(NOW - 40 * MIN) },
+    'ticket_orders/after-deploy': { ...order, paidAt: new Date(NOW - 20 * MIN) },
+  });
+  const deployed = { ...stripeEnv, EVENT_DEPLOYED_AT: new Date(NOW - 30 * MIN).toISOString() };
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: deployed, now: () => NOW }), {
+    misses: [{ orderId: 'after-deploy', state: 'never attempted' }],
+  });
+  assert.equal(db.read('email_checks', 'order_confirmations').since.getTime(), NOW - 30 * MIN);
+  // A later deploy does not move the start.
+  const later = { ...stripeEnv, EVENT_DEPLOYED_AT: new Date(NOW).toISOString() };
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: later, now: () => NOW + MIN }), {
+    misses: [{ orderId: 'after-deploy', state: 'never attempted' }],
+  });
+});
+
+test('a sent confirmation stores its provider message ID on its claim', async () => {
+  const db = fixture();
+  let n = 0;
+  const provider = { name: 'test', async send() { n += 1; return { status: 'sent', providerMessageId: `pm-${n}` }; } };
+  await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail: createEmailCore({ db, provider, getConfig }).send });
+  const claims = (await db.collection('email_claims').get()).docs.map((snap) => snap.data());
+  assert.deepEqual(claims.map((c) => c.providerMessageId).sort(), ['pm-1', 'pm-2']);
+  assert.ok(claims.every((c) => c.acceptedAt instanceof Date));
+
+  // A provider that accepts without an ID still marks the claim accepted.
+  const quiet = fixture();
+  const noId = { name: 'test', async send() { return { status: 'sent' }; } };
+  await sendOrderConfirmations({ db: quiet, getConfig, orderId: 'order-1', env, sendEmail: createEmailCore({ db: quiet, provider: noId, getConfig }).send });
+  const quietClaims = (await quiet.collection('email_claims').get()).docs.map((snap) => snap.data());
+  assert.ok(quietClaims.length === 2 && quietClaims.every((c) => c.acceptedAt instanceof Date && c.providerMessageId === undefined));
+});
+
+test('the order email check answers only the email-reconcile workflow token', async () => {
+  const crypto = require('node:crypto');
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] };
+  const repo = 'CenterCoopMedia/eventrunner';
+  const claims = {
+    iss: 'https://token.actions.githubusercontent.com', aud: 'eventrunner-order-email-check', repository: repo,
+    event_name: 'schedule', ref: 'refs/heads/main', workflow_ref: `${repo}/.github/workflows/email-reconcile.yml@refs/heads/main`,
+    nbf: NOW / 1000 - 10, exp: NOW / 1000 + 300,
+  };
+  const sign = (c) => {
+    const part = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const body = `${part({ alg: 'RS256', kid: 'k1' })}.${part(c)}`;
+    return `${body}.${crypto.sign('RSA-SHA256', Buffer.from(body), privateKey).toString('base64url')}`;
+  };
+  const db = makeFakeDb({
+    'config/event': config.event, 'email_checks/order_confirmations': { since: new Date(NOW - 60 * MIN) },
+    'ticket_orders/never': { ...order, paidAt: new Date(NOW - 30 * MIN) },
+  });
+  const call = async (token, { method = 'POST', repository = repo } = {}) => {
+    const res = { statusCode: 0, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+    await orderEmailCheckHandler({
+      db: () => db, env: { ...stripeEnv, EVENT_GITHUB_REPOSITORY: repository }, now: () => NOW, log: { warn() {}, error() {} },
+      fetch: async () => ({ ok: true, json: async () => jwks }),
+    })({ method, headers: { authorization: `Bearer ${token}` } }, res);
+    return res;
+  };
+  assert.equal((await call(sign(claims), { method: 'OPTIONS' })).statusCode, 405);
+  assert.equal((await call(sign({ ...claims, aud: 'eventrunner-email-reconcile' }))).statusCode, 401);
+  assert.equal((await call(sign({ ...claims, workflow_ref: `${repo}/.github/workflows/deploy.yml@refs/heads/main` }))).statusCode, 401);
+  assert.equal((await call(sign(claims), { repository: '' })).statusCode, 503);
+  const res = await call(sign(claims));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { misses: [{ orderId: 'never', state: 'never attempted' }] });
 });
