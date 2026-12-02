@@ -134,7 +134,7 @@
 .admin-record-list__actions > span { opacity: 0; }
 .admin-record-list__table tr:focus-within .admin-record-list__actions > span { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {
-  .admin-record-list__table tbody tr:hover { background: rgb(var(--admin-ground-soft-rgb)); }
+  .admin-record-list__table tbody tr:not([aria-selected='true'], [data-open]):hover { background: rgb(var(--admin-ground-soft-rgb)); }
   .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
   .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
 }
