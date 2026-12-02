@@ -64,6 +64,17 @@ async function sendReportOutcome({ db, mailer, now, log }, close) {
         : !TRUSTED_PERMISSIONS.includes(close.permission) ? `issue author permission ${JSON.stringify(close.permission)} is not write or admin`
           : null;
   if (ignored) return { status: 'ignored', reason: ignored };
+  return sendOutcomeEmail({ db, mailer, now, log }, id, close);
+}
+
+/**
+ * The outcome email for receipt `id` and a close with a known `reason`,
+ * at most once per receipt and outcome. Returns the sendReporterUpdate
+ * status. The post-deploy check (problemReportCheck.cjs) closes its
+ * synthetic receipt through this same send.
+ */
+function sendOutcomeEmail({ db, mailer, now, log }, id, close) {
+  const outcome = OUTCOMES[close.reason];
   return sendReporterUpdate({ db, now, log }, id, outcome, { issue: close.issue, reason: close.reason },
     (receipt) => mailer.sendReportOutcome({
       to: receipt.reporterEmail,
@@ -110,4 +121,4 @@ function reportOutcomeHandler(deps) {
   };
 }
 
-module.exports = { AUDIENCE, reporterNote, reportOutcomeHandler, sendReportOutcome };
+module.exports = { AUDIENCE, HTTP_STATUS, reporterNote, reportOutcomeHandler, sendOutcomeEmail, sendReportOutcome };

@@ -80,7 +80,7 @@ async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, e
   }));
 }
 
-async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now }, { id, screenshotCount, project }) {
+async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now }, { id, screenshotCount, project, synthetic = false }) {
   const alert = buildSubmissionAlert({
     kind: 'problem-report', site: project, id, screenshotCount,
     link: `${publicUrl}/review/problem-reports?id=${encodeURIComponent(id)}`,
@@ -94,7 +94,13 @@ async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now 
     log.error('The problem report alert has no Console operator to go to.');
     return false;
   }
-  const message = { ...alert, deployment: project, timestamp: new Date(now()).toISOString() };
+  const message = {
+    ...alert,
+    // The post-deploy report check's own report: the alert path is checked too, and says so.
+    ...(synthetic ? { fields: { ...alert.fields, check: 'synthetic post-deploy report, no action needed' } } : {}),
+    deployment: project,
+    timestamp: new Date(now()).toISOString(),
+  };
   return sendAll(log, recipients.map((to) => () => mailer.sendSubmissionAlert({ to, message })));
 }
 

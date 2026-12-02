@@ -143,6 +143,11 @@ test('a Console alert reaches the current operator list with a private receipt l
   assert.equal(sent[0].message.kind, 'problem-report');
   assert.deepEqual(sent[0].message.fields, { site: 'event-demo', record: id, screenshots: 2 });
   assert.equal(sent[0].message.url, 'https://console.example.test/review/problem-reports?id=receipt-1234');
+
+  await notifyProblemReport({
+    db, mailer, log: { error() {} }, publicUrl: 'https://console.example.test', now: () => 0,
+  }, { id, screenshotCount: 0, project: 'er-rehearsal', synthetic: true });
+  assert.equal(sent[1].message.fields.check, 'synthetic post-deploy report, no action needed');
 });
 
 test('one person gets ten reports an hour', async () => {
@@ -303,4 +308,22 @@ test('a new receipt fails its trigger when the received email or the operator al
   await assert.rejects(sendReportArrivalMail(again, repeat.db.doc(`problem_report_receipts/${ID}`)), /operator alert: an earlier attempt was not accepted \(failed\)/);
   await sendReportArrivalMail({ ...again, db: ok.db }, ok.db.doc(`problem_report_receipts/${ID}`));
   assert.equal(ok.db.read(`problem_report_receipts/${ID}`).operatorAlert.state, 'sent');
+});
+
+test('a synthetic reporter keeps a marked receipt and never reaches the triage service', async () => {
+  const s = setup({ extraProjects: ['er-rehearsal'], clientUser: user({ uid: 'synthetic-1' }) });
+  s.deps.syntheticReporters = ['er-rehearsal:synthetic-1'];
+  const res = makeRes();
+  await reportProblemHandler(s.deps)(makeReq({ token: jwt('er-rehearsal'), body: BODY }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(s.sent.length, 0, 'nothing goes to triage');
+  const id = res.body.id.replace(/^er_/, '');
+  assert.equal(s.deps.db.read(`problem_report_receipts/${id}`).synthetic, true);
+
+  const other = setup({ extraProjects: ['er-rehearsal'], clientUser: user({ uid: 'real-admin' }) });
+  other.deps.syntheticReporters = ['er-rehearsal:synthetic-1'];
+  const real = makeRes();
+  await reportProblemHandler(other.deps)(makeReq({ token: jwt('er-rehearsal'), body: BODY }), real);
+  assert.equal(other.sent.length, 1, 'a real reporter on the same site still reaches triage');
+  assert.equal(other.deps.db.read(`problem_report_receipts/${real.body.id.replace(/^er_/, '')}`).synthetic, undefined);
 });

@@ -130,6 +130,23 @@ every operator has the alert. A run stops 60 seconds after it starts,
 discovery included; whatever is left counts as owed, so that run fails,
 and the next run starts with the misses tried least recently.
 
+## Checking after each Console deploy
+
+The `report-check` job in `deploy-console.yml` runs after every Console
+deploy (`scripts/report-check.cjs`). It signs in as the synthetic reporter
+named in `CONSOLE_REPORT_SYNTHETIC_UIDS` on the site at
+`CONSOLE_REPORT_E2E_ORIGIN` (the rehearsal site) and sends a report through
+the public `reportProblem` endpoint with that site's Origin, preflight
+included, as the site's admin panel does. The Console keeps the receipt,
+marks it `synthetic`, and does not send it to the triage service; the
+operator alert says it is the post-deploy check. The job then reads the
+"received" email's Postmark MessageID from the receipt through
+`reportCheck` (with the job's GitHub OIDC token), closes the report through
+the same send a closed issue uses, and requires the outcome email's
+MessageID. Any failure turns the deploy red. `reportCheck` answers only a
+receipt marked `synthetic`. The synthetic reporter's address is Postmark's
+discard address, so nothing is delivered and nothing bounces.
+
 ## Settings
 
 Console project only:

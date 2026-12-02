@@ -101,9 +101,10 @@ jobs:
           CONSOLE_HELP_NAME: ${{ vars.CONSOLE_HELP_NAME }}
           CONSOLE_REPORT_INTAKE_URL: ${{ vars.CONSOLE_REPORT_INTAKE_URL }}
           CONSOLE_REPORT_PROJECTS: ${{ vars.CONSOLE_REPORT_PROJECTS }}
+          CONSOLE_REPORT_SYNTHETIC_UIDS: ${{ vars.CONSOLE_REPORT_SYNTHETIC_UIDS }}
         run: |
           : > console/functions/.env
-          for name in CONSOLE_PUBLIC_URL CONSOLE_MAIL_FROM CONSOLE_STRIPE_CLIENT_ID CONSOLE_EVENTBRITE_CLIENT_ID CONSOLE_GITHUB_APP_ID CONSOLE_GITHUB_INSTALLATION_ID CONSOLE_GITHUB_REPOSITORY CONSOLE_TEST_MODE CONSOLE_CLIENT_ROUTE_MAP_BUCKET CONSOLE_HELP_NAME CONSOLE_REPORT_INTAKE_URL CONSOLE_REPORT_PROJECTS; do
+          for name in CONSOLE_PUBLIC_URL CONSOLE_MAIL_FROM CONSOLE_STRIPE_CLIENT_ID CONSOLE_EVENTBRITE_CLIENT_ID CONSOLE_GITHUB_APP_ID CONSOLE_GITHUB_INSTALLATION_ID CONSOLE_GITHUB_REPOSITORY CONSOLE_TEST_MODE CONSOLE_CLIENT_ROUTE_MAP_BUCKET CONSOLE_HELP_NAME CONSOLE_REPORT_INTAKE_URL CONSOLE_REPORT_PROJECTS CONSOLE_REPORT_SYNTHETIC_UIDS; do
             value="${!name}"
             if [ -n "$value" ]; then printf '%s="%s"\n' "$name" "$value" >> console/functions/.env; fi
           done
@@ -131,3 +132,38 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           LEGACY_CLIENTS: ${{ inputs.legacy_clients || vars.AUTO_DEPLOY_ENVIRONMENTS }}
         run: node scripts/dispatch-security-rollout.cjs
+
+  report-check:
+    name: Check the report emails end to end
+    needs: deploy
+    environment: console
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Prepare the functions package
+        run: npm run prepare:functions
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      # Signs in as the synthetic reporter on the rehearsal site, sends a
+      # report through the public endpoint with that site's Origin, and
+      # requires the received and outcome emails' Postmark MessageIDs
+      # (scripts/report-check.cjs). Any failure turns this deploy red.
+      - name: Send a synthetic report and prove both emails
+        env:
+          CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
+          CONSOLE_REPORT_E2E_ORIGIN: ${{ vars.CONSOLE_REPORT_E2E_ORIGIN }}
+          CONSOLE_REPORT_SYNTHETIC_UIDS: ${{ vars.CONSOLE_REPORT_SYNTHETIC_UIDS }}
+        run: node scripts/report-check.cjs
