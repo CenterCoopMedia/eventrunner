@@ -63,7 +63,7 @@
 // the stone; "Take the tour" on the rail opens it again. It is its own lazy
 // chunk (components/AdminTour.jsx), and its steps are this docket.
 import './adminWorkspace.css';
-import { Suspense, createContext, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, createContext, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { adminScreenWidth } from './screenWidth.js';
 import useAccountViews from '../hooks/useAccountViews.js';
@@ -74,7 +74,7 @@ import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { reloadOnce } from '../lib/chunkReload.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
-import { AdminEmptyState } from './components/adminChrome.jsx';
+import { AdminEmptyState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
 import PendingChangesBanner from './components/PendingChangesBanner.jsx';
@@ -606,7 +606,10 @@ function AdminDesk() {
   // new run, so it starts again at step 1 with the focus on its heading.
   // Ending it stores the mark and gives the focus back to the rail button.
   const uid = user?.uid;
-  const [tour, setTour] = useState(null);
+  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
+  // Decided in the first render, so a first visit waits for the tour before
+  // it paints the page, instead of painting the page and pushing it down.
+  const [tour, setTour] = useState(() => (readTourDone(uid) || onSetup ? null : 0));
   const [tourReady, setTourReady] = useState(false);
   const onTourReady = useCallback(() => setTourReady(true), []);
   const takeTourRef = useRef(null);
@@ -637,7 +640,6 @@ function AdminDesk() {
   // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
   // next admin page. A run the reader started (run > 0) is never closed here.
-  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
   useEffect(() => {
     setTour((run) => (run !== null && run > 0 ? run : readTourDone(uid) || onSetup ? null : 0));
   }, [uid, onSetup]);
@@ -873,7 +875,9 @@ function AdminDesk() {
                   icon="help"
                   onClick={() => {
                     setMobileDocketOpen(false);
-                    setTour((run) => (run ?? 0) + 1);
+                    // A transition keeps the page on screen until the tour
+                    // chunk is in, then shows both at once.
+                    startTransition(() => setTour((run) => (run ?? 0) + 1));
                   }}
                   className={railButtonClass}
                 />
@@ -916,17 +920,20 @@ function AdminDesk() {
         <div className="admin-stone w-full" data-screen-width={adminScreenWidth(pathname)}>
           {/* The tour is the one thing in the stone before the page:
               `.admin-tour` (index.css) keeps room under it for the title
-              band's pull, so the band lands below it, never over it. */}
-          {tour === null ? null : (
-            <Suspense fallback={null}>
+              band's pull, so the band lands below it, never over it.
+              The tour and the page share one boundary: while the tour chunk
+              loads, neither paints, so the tour never arrives above a page
+              already on screen and pushes it down. */}
+          <Suspense fallback={<AdminLoadingState label={tour === null ? 'Loading…' : 'Loading the tour…'} />}>
+            {tour === null ? null : (
               <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} onReady={onTourReady} />
-            </Suspense>
-          )}
-          {refused ? <TierRefusal /> : (
-            <AdminRecoveryReadyContext.Provider value={tourReady || (tour === null && (readTourDone(uid) || onSetup))}>
-              <Outlet />
-            </AdminRecoveryReadyContext.Provider>
-          )}
+            )}
+            {refused ? <TierRefusal /> : (
+              <AdminRecoveryReadyContext.Provider value={tourReady || (tour === null && (readTourDone(uid) || onSetup))}>
+                <Outlet />
+              </AdminRecoveryReadyContext.Provider>
+            )}
+          </Suspense>
         </div>
       </main>
       {/* Outside the main region, which is inert while the mobile menu is open. */}
