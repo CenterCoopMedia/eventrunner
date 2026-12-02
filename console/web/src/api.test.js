@@ -68,6 +68,16 @@ describe('callApi', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('bounds the invite read the invite page waits on', async () => {
+    vi.useFakeTimers();
+    auth.currentUser = { getIdToken: () => new Promise(() => {}) };
+    vi.stubGlobal('fetch', vi.fn());
+    let outcome;
+    callApi('getInvite').catch((error) => { outcome = error; });
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(outcome).toMatchObject({ status: 0, code: 'timeout' });
+  });
+
   it('bounds body reading, permits a fresh read and ignores the abandoned response', async () => {
     vi.useFakeTimers();
     auth.currentUser = { getIdToken: async () => 't' };

@@ -11,7 +11,7 @@ const page = (path = '/invite/i1#token=tok123', auth = fakeAuth()) =>
   renderPage(<AcceptInvite />, { path, route: '/invite/:inviteId', auth });
 
 const refused = (code, message) => () => { throw Object.assign(new Error(message), { code }); };
-const OPEN = { organization: { name: 'Local News Lab' }, role: 'owner' };
+const OPEN = { organization: { name: 'Local News Lab' }, role: 'owner', member: false };
 
 describe('AcceptInvite', () => {
   it('names the organization and role on load, and accepts on request with the token from the link', async () => {
@@ -26,6 +26,12 @@ describe('AcceptInvite', () => {
     expect(await screen.findByText('You joined Local News Lab as an Owner.')).toBeInTheDocument();
     expect(callsTo('acceptInvite')).toEqual([{ inviteId: 'i1', token: 'tok123' }]);
     expect(screen.getByRole('link', { name: 'Go to the team' })).toHaveAttribute('href', '/organizations/o1/team');
+  });
+
+  it('tells a member they keep their role', async () => {
+    serveApi({ getInvite: { organization: { name: 'Local News Lab' }, role: 'editor', member: true } });
+    page();
+    expect(await screen.findByText('You are already on the Local News Lab team as an Editor. Joining keeps that role.')).toBeInTheDocument();
   });
 
   it.each([

@@ -107,7 +107,9 @@ export default function AcceptInvite() {
 
   return (
     <Panel>
-      <p className="lead">You are invited to join {invite.organization.name} as {withArticle(invite.role)}.</p>
+      <p className="lead">{invite.member
+        ? `You are already on the ${invite.organization.name} team as ${withArticle(invite.role)}. Joining keeps that role.`
+        : `You are invited to join ${invite.organization.name} as ${withArticle(invite.role)}.`}</p>
       <p>You are signed in as {auth.user?.email}.</p>
       {error ? <p className="message error" role="alert">{error}</p> : null}
       <BusyButton className="button primary" busy={busy} pending="Joining…" onClick={accept}>Join team</BusyButton>

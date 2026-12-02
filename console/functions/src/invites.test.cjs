@@ -194,7 +194,7 @@ test('getInvite names the organization and role, and refuses every invite that a
   const replaced = linkParts(mailer);
   await inviteMember(deps(db, mailer), { body: { orgId: 'o1', email: 'sam@example.org', role: 'editor' }, user: ana });
   const open = linkParts(mailer);
-  assert.deepEqual((await getInvite(deps(db), { body: open, user: sam })).body, { organization: { name: 'Org one' }, role: 'editor' });
+  assert.deepEqual((await getInvite(deps(db), { body: open, user: sam })).body, { organization: { name: 'Org one' }, role: 'editor', member: false });
   assert.equal(db.read(`invites/${open.inviteId}`).status, 'pending', 'reading the invite does not use it');
 
   const refusals = [
@@ -212,13 +212,15 @@ test('getInvite names the organization and role, and refuses every invite that a
   await assert.rejects(getInvite(deps(db), { body: open, user: sam }), { status: 410, code: 'invite-used' });
 });
 
-test('acceptInvite keeps the role of someone who is already a member', async () => {
+test('getInvite and acceptInvite keep the role of someone who is already a member', async () => {
   const db = seeded({
     'invites/i9': {
       orgId: 'o1', email: 'ben@example.org', role: 'owner', tokenHash: sha('t'.repeat(43)), status: 'pending',
       expiresAt: new Date(NOW + DAY), invitedBy: 'ana', invitedByEmail: 'ana@example.org', createdAt: new Date(NOW),
     },
   });
+  const preview = await getInvite(deps(db), { body: { inviteId: 'i9', token: 't'.repeat(43) }, user: ben });
+  assert.deepEqual(preview.body, { organization: { name: 'Org one' }, role: 'editor', member: true }, 'the page never promises Owner');
   const result = await acceptInvite(deps(db), { body: { inviteId: 'i9', token: 't'.repeat(43) }, user: ben });
   assert.equal(result.body.role, 'editor');
   assert.equal(db.read('organizations/o1/members/ben').role, 'editor');

@@ -147,13 +147,19 @@ function openInvite(snap, token, user, at) {
   return invite;
 }
 
-/** getInvite: what the invite link offers (organization and role), read when the page opens. */
+/**
+ * getInvite: what accepting the invite gives (organization and role), read
+ * when the page opens. Someone already on the team keeps their role, as
+ * acceptInvite does, so the page never promises another.
+ */
 async function getInvite({ db, now = Date.now }, { body, user }) {
   const inviteRef = inviteRefFor(db, body);
   const invite = openInvite(await inviteRef.get(), body.token, user, now());
-  const org = await db.collection('organizations').doc(invite.orgId).get();
+  const orgRef = db.collection('organizations').doc(invite.orgId);
+  const [org, member] = await Promise.all([orgRef.get(), orgRef.collection('members').doc(user.uid).get()]);
   if (!org.exists) throw new ConsoleError(404, 'invite-invalid', INVALID);
-  return { body: { organization: { name: org.data().name }, role: invite.role } };
+  const role = member.exists ? member.data().role : invite.role;
+  return { body: { organization: { name: org.data().name }, role, member: member.exists } };
 }
 
 async function acceptInvite({ db, now = Date.now }, { body, user }) {
