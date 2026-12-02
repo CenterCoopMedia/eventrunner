@@ -11,6 +11,7 @@
 //   404         the feed is closed, or the parent root is not active
 //   409         this submission key was used for another payload
 //   410         the post under this key was removed by staff (terminal)
+//   429         more than ten posts and replies in a minute; nothing stored
 // Anything else, and a request that never answered, is retryable with the
 // same key. This module never throws.
 import { IS_DEMO } from './demoMode.js';
@@ -25,7 +26,7 @@ const RETRY_MESSAGE =
  *           parentPostId: string|null, submissionKey: string,
  *           env?: object, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ ok: true, postId: string }
- *   | { ok: false, kind: 'invalid'|'auth'|'forbidden'|'updating'|'not-included'|'closed'|'conflict'|'removed'|'retry',
+ *   | { ok: false, kind: 'invalid'|'auth'|'forbidden'|'updating'|'not-included'|'closed'|'conflict'|'removed'|'limited'|'retry',
  *       error: string }>}
  */
 export async function createSocialPost({ user, text, parentPostId, submissionKey, env = import.meta.env, fetchImpl }) {
@@ -91,6 +92,11 @@ export async function createSocialPost({ user, text, parentPostId, submissionKey
     case 410:
       if (code === 'post-removed') {
         return { ok: false, kind: 'removed', error: 'Event staff removed the post you sent earlier, so it was not sent again. Your text is kept. Edit it, or select the button again to send it as a new post.' };
+      }
+      break;
+    case 429:
+      if (code === 'rate-limited') {
+        return { ok: false, kind: 'limited', error: `${message || 'You are posting too fast. Try again in a minute.'} Your text is kept.` };
       }
       break;
     default:

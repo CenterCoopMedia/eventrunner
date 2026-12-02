@@ -915,6 +915,19 @@ describe('the post composer', () => {
     expect(second.submissionKey).not.toBe(first.submissionKey);
   });
 
+  it('a rate-limited answer shows the server message and keeps the text', async () => {
+    renderFeed();
+    await openFeedAs(makeUser('ada'));
+    const field = await screen.findByRole('textbox', { name: 'Write a post' });
+    type(field, 'Fast');
+    vi.mocked(fetch).mockResolvedValueOnce(answer(429, {
+      error: { code: 'rate-limited', message: 'You are posting too fast. Try again in a minute.', retryAfterSeconds: 30 },
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are posting too fast. Try again in a minute. Your text is kept.');
+    expect(field).toHaveValue('Fast');
+  });
+
   it('completes a send under Strict Mode, which runs effect setup twice', async () => {
     render(
       <StrictMode>
