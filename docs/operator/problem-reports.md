@@ -138,8 +138,9 @@ named in `CONSOLE_REPORT_SYNTHETIC_UIDS` on the site at
 `CONSOLE_REPORT_E2E_ORIGIN` (the rehearsal site) and sends a report through
 the public `reportProblem` endpoint with that site's Origin, preflight
 included, as the site's admin panel does. The Console keeps the receipt,
-marks it `synthetic`, and does not send it to the triage service; the
-operator alert says it is the post-deploy check. The job then reads the
+marks it `synthetic`, and does not send it to the triage service. Its
+operator alert says it is the post-deploy check and goes to Postmark's
+discard address instead of the operators, so a deploy mails no one. The job then reads the
 "received" email's Postmark MessageID from the receipt through
 `reportCheck` (with the job's GitHub OIDC token), closes the report through
 the same send a closed issue uses, and requires the outcome email's

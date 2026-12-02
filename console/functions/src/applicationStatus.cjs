@@ -80,6 +80,8 @@ async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, e
   }));
 }
 
+const POSTMARK_DISCARD_ADDRESS = 'test@blackhole.postmarkapp.com';
+
 async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now }, { id, screenshotCount, project, synthetic = false }) {
   const alert = buildSubmissionAlert({
     kind: 'problem-report', site: project, id, screenshotCount,
@@ -89,7 +91,11 @@ async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now 
     log.error('The problem report alert is missing a valid Console address or receipt ID.');
     return false;
   }
-  const recipients = await operatorEmails(db);
+  // The post-deploy check's own alert goes to Postmark's discard address, which
+  // accepts and never delivers, so each deploy still proves the send without
+  // mailing an operator. This alert no longer proves that the provider still
+  // accepts each operator address; reportCheck's suppression check covers that.
+  const recipients = synthetic ? [POSTMARK_DISCARD_ADDRESS] : await operatorEmails(db);
   if (recipients.length === 0) {
     log.error('The problem report alert has no Console operator to go to.');
     return false;
