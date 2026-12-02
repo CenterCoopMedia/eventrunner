@@ -7,6 +7,17 @@ export function fieldId(path) {
   return `f-${path.replace(/[^a-zA-Z0-9]+/g, '-')}`;
 }
 
+/**
+ * The control an error summary link moves to: the field with that DOM id,
+ * else the group error line for that path, else the step's first problem.
+ */
+export function problemTarget(id) {
+  const groups = [...document.querySelectorAll('.step-body [data-group-error]')];
+  return document.getElementById(id)
+    || groups.find((node) => fieldId(node.dataset.groupError) === id)
+    || document.querySelector('.step-body [aria-invalid="true"], .step-body [data-group-error]');
+}
+
 function describedBy(id, hint, error) {
   const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean);
   return ids.length > 0 ? ids.join(' ') : undefined;

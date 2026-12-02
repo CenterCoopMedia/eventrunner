@@ -143,10 +143,10 @@ export function useAutosave({ save, onResult, scope, activeStep, delay = 800 }) 
   return { status, error, failure, queue, flush, keepForSignIn, signingOut: signOut?.signingOut || false };
 }
 
-/** The quiet words beside the step, for a screen reader too. */
-export function saveStatusText(status, error) {
+/** The quiet words beside the step, for a screen reader too. A bare "Saved." never sits beside a shown error. */
+export function saveStatusText(status, error, needsAttention = false) {
   if (status === 'waiting' || status === 'saving') return 'Saving.';
-  if (status === 'saved') return 'Saved.';
+  if (status === 'saved') return needsAttention ? 'Saved. Some answers still need attention.' : 'Saved.';
   if (status === 'unsaved') return 'Not saved. Check the answer.';
   if (status === 'error') return `Not saved. ${error}`;
   return '';

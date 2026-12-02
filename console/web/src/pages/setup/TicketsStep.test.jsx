@@ -137,7 +137,7 @@ describe('Tickets step', () => {
     });
     renderSetup('tickets', { query: '?check=1' });
     const button = await screen.findByRole('button', { name: 'Connect with Stripe' });
-    expect(screen.getByText('Connect your Stripe account.')).toHaveClass('field-error');
+    expect(screen.getByText('Connect your Stripe account.', { selector: '.field-error' })).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription('Connect your Stripe account.');
     await waitFor(() => expect(button).toHaveFocus());
   });

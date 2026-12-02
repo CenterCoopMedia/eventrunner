@@ -165,7 +165,7 @@ describe('Your event step', () => {
       },
     });
     renderSetup('event', { query: '?check=1' });
-    expect(await screen.findByText('Enter a real date.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a real date.', { selector: '.field-error' })).toBeInTheDocument();
     expect(screen.getByLabelText('Ends')).toHaveAccessibleDescription('The end time must be after the start time.');
   });
 

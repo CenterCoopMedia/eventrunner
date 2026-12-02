@@ -361,11 +361,13 @@ describe('Setup', () => {
     expect(callsTo('saveApplicationStep')[0].answers.website).toBe('nclocal.org');
     const problems = screen.getByRole('region', { name: 'Answers that need attention' });
     expect(problems).toHaveTextContent('Use a complete website address.');
-    fireEvent.click(within(problems).getByRole('link', { name: 'Your organization' }));
-    await screen.findByLabelText('Website (optional)');
+    expect(problems).toHaveTextContent('Your organization: Use a complete website address.');
+    fireEvent.click(within(problems).getByRole('link', { name: 'Use a complete website address.' }));
+    const website = await screen.findByLabelText('Website (optional)');
+    await waitFor(() => expect(website).toHaveFocus());
     const stepProblems = screen.getByRole('region', { name: 'Answers that need attention' });
-    expect(within(stepProblems).getByRole('link', { name: 'Your organization' }))
-      .toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1&from=review');
+    expect(within(stepProblems).getByRole('link', { name: 'Use a complete website address.' }))
+      .toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1&from=review#f-organization-website');
     expect(screen.getByRole('button', { name: 'Back to Review' })).toBeInTheDocument();
   });
 
@@ -479,10 +481,15 @@ describe('Setup', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Next:/ }));
     const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
     expect(within(problems).getByRole('listitem')).toHaveTextContent('Use at least 10 characters.');
-    expect(within(problems).getByRole('link', { name: 'Your organization' }))
-      .toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1');
+    const link = within(problems).getByRole('link', { name: 'Use at least 10 characters.' });
+    expect(link).toHaveAttribute('href', '/organizations/o1/applications/a1/organization?check=1#f-organization-address');
     await waitFor(() => expect(field).toHaveFocus());
     expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Saved. Some answers still need attention.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('Saved.')).not.toBeInTheDocument();
+    link.focus();
+    fireEvent.click(link);
+    expect(field).toHaveFocus();
     expect(field.getAttribute('aria-describedby')).toContain('f-organization-address-error');
     fireEvent.change(field, { target: { value: '1 Main Street, Raleigh' } });
     expect(field).toHaveAccessibleDescription(/Use at least 10 characters/);
@@ -519,7 +526,7 @@ describe('Setup', () => {
     renderSetup('event');
     await screen.findByRole('heading', { level: 1, name: 'Your event' });
     fireEvent.click(screen.getByRole('button', { name: /^Next:/ }));
-    await waitFor(() => expect(screen.getByText('Add 14 days or fewer.')).toHaveFocus());
+    await waitFor(() => expect(screen.getByText('Add 14 days or fewer.', { selector: '.field-error' })).toHaveFocus());
     expect(callsTo('saveApplicationStep')).toHaveLength(0);
   });
 
@@ -543,7 +550,7 @@ describe('Setup', () => {
     fireEvent.change(address, { target: { value: '1 Main' } });
     expect(address).toHaveFocus();
     await waitFor(() => expect(callsTo('saveApplicationStep')).toHaveLength(1), { timeout: 2000 });
-    await screen.findByText('Saved.');
+    await screen.findByText('Saved. Some answers still need attention.');
     expect(address).toHaveFocus();
   });
 
