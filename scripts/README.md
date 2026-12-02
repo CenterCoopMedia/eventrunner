@@ -420,7 +420,8 @@ node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out 
 ```
 
 It uses system Chrome (`CHROME=<path>`, otherwise Playwright's `chrome` channel) with the sandbox
-on, and exits 1 when any page differs.
+on, and exits 1 when any page differs. From a root shell, where Chrome refuses its sandbox, set
+`PW_TEST_CONNECT_WS_ENDPOINT` to a browser started as another user.
 
 ### `dev/check-public-site.mjs`
 

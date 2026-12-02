@@ -22,7 +22,8 @@
  * itself.
  *
  * Uses system Chrome (CHROME=<path>, otherwise Playwright's "chrome"
- * channel) with its sandbox on. Visits only the given site; no sign-in.
+ * channel) with its sandbox on, or the browser at
+ * PW_TEST_CONNECT_WS_ENDPOINT when that is set. Visits only the given site; no sign-in.
  */
 
 /* global document, Image, ImageData, OffscreenCanvas */ // Page code in capturePage and comparePngs.
@@ -107,7 +108,16 @@ function parseArgs(argv) {
 async function capturePage(browser, url, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   try {
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 });
+    // A live site keeps a data connection open, so network idle never comes.
+    // Wait for the page text to hold still for a second instead.
+    await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
+    let previous = null;
+    for (let waited = 0; waited < 15_000; waited += 1_000) {
+      const current = await page.locator('body').innerText();
+      if (current === previous) break;
+      previous = current;
+      await page.waitForTimeout(1_000);
+    }
     // Full-page captures include lazy images below the viewport; load and
     // decode them first, as dev/check-public-site.mjs does.
     await page.evaluate(async () => {
@@ -116,7 +126,6 @@ async function capturePage(browser, url, width) {
       await Promise.all(images.map((image) => image.decode().catch(() => {})));
       await document.fonts.ready;
     });
-    await page.waitForLoadState('networkidle');
     const png = await page.screenshot({ fullPage: true, animations: 'disabled' });
     const text = width === TEXT_WIDTH ? normalizeText(await page.locator('body').innerText()) : null;
     return { png, text };
@@ -199,7 +208,10 @@ async function main() {
   fs.mkdirSync(args.out, { recursive: true });
 
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch(process.env.CHROME
+  // A root shell cannot run Chrome with its sandbox; connect to one started
+  // as another user (jawn-ops browser start on the worker nodes) instead.
+  const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
+  const browser = endpoint ? await chromium.connect(endpoint) : await chromium.launch(process.env.CHROME
     ? { executablePath: process.env.CHROME, chromiumSandbox: true }
     : { channel: 'chrome', chromiumSandbox: true });
   const lines = [];
@@ -245,7 +257,7 @@ async function main() {
   if (args.baseline) {
     const captured = new Set(pages.map((page) => page.name));
     for (const file of fs.readdirSync(args.baseline)) {
-      const match = file.match(/^(.+)\.txt$/);
+      const match = file.match(new RegExp(`^(.+)-${TEXT_WIDTH}\\.png$`));
       if (match && !captured.has(match[1])) {
         differences += 1;
         lines.push(`- ${match[1]}: in the baseline, missing from sitemap.xml`);
