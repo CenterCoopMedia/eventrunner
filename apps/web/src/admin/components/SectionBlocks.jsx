@@ -5,7 +5,7 @@
 //
 // The page editor owns the leave guard: this list reports an unsaved order
 // or a running inline edit through onEditStateChange.
-import { sectionBlockTypes } from 'shared/page';
+import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
@@ -96,7 +96,8 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
   // yet) — treating that as "under the cap" would let an operator start a
   // create past maxBlocks on a slow connection. Block the action instead of
   // guessing until both listeners have actually reported.
-  const atMax = !pagesReady || !contentReady || serverBlocks.length >= maxBlocks;
+  const atMax = !pagesReady || !contentReady
+    || !sectionHasRoom(page.current, section, heldBlockTypes(serverBlocks, page.current, section));
   const blockedReason = !pagesReady || !contentReady
     ? 'Waiting for this section and its draft blocks…'
     : atMax ? `This section already has its maximum of ${maxBlocks} blocks.` : '';

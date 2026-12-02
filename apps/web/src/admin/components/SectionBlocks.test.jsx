@@ -361,14 +361,13 @@ describe('the Home hero image slot', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('shows the slot with a plain message when all four places are used', async () => {
+  it('keeps the picture slot open when all four text and button places are used', async () => {
     sources.cmsContent = [...HERO_TEXT, ...['extra', 'another'].map((field) => ({
       id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
     }))];
     const hero = await openHeroSlot();
-    expect(hero.getByLabelText('Hero image')).toBeDisabled();
-    expect(hero.getByText('The top of your home page is full (4 items). Remove one to add a picture.')).toBeInTheDocument();
-    expect(hero.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(hero.getByLabelText('Hero image')).toBeEnabled();
+    expect(hero.queryByText(/home page is full/)).not.toBeInTheDocument();
   });
 
   it('waits for draft content before it permits creation', async () => {
