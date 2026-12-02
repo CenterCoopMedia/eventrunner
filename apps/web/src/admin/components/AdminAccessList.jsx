@@ -1,6 +1,7 @@
 import { Panel, secondaryButtonClass } from './formControls.jsx';
 import { StatusBadge } from './adminChrome.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
 
 /** The tier word and its badge tone. The word is always rendered; the tone agrees with it. */
@@ -124,11 +125,9 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                       event.currentTarget,
                     )}
                   />
-                  <AdminIconControl
-                    icon="remove"
-                    label={`Remove access for ${account.email}`}
-                    className="text-admin-state-error"
-                    disabled={busy}
+                  <RemoveItemButton
+                    name={`Remove access for ${account.email}`}
+                    unavailable={busy}
                     onClick={(event) => onOpen(
                       { email: account.email, tier: 'none', previousTier: account.tier },
                       event.currentTarget,

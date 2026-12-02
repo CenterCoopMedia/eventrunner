@@ -3,7 +3,7 @@ import '../plannerFields.css';
 // One promo code's form (ADR 0004). It checks the
 // fields with the shared validator before sending; the server checks again
 // and owns the use count, which this form never sends.
-import PlannerSwitch from './PlannerSwitch.jsx';
+import Switch from './Switch.jsx';
 import { useState } from 'react';
 import { validatePromoCode } from 'shared/promoCodes';
 import { currencyDigits } from '../../lib/ticketingDetails.js';
@@ -105,7 +105,7 @@ export default function StripePromoCodeEditor({ promo, creating, catalog, timezo
           <FieldError message={errors.addOnIds} />
         </fieldset>
       ) : null}
-      <PlannerSwitch help="Allow attendees to use this code during its start and end dates." label="Code is active" checked={draft.active} onChange={(value) => change('active', value)} />
+      <Switch hint="Allow attendees to use this code during its start and end dates." label="Code is active" checked={draft.active} onChange={(value) => change('active', value)} />
       <div className="flex flex-wrap gap-sm">
         <button type="submit" className={primaryButtonClass} aria-label={busy ? 'Saving promo code…' : 'Save promo code'} aria-busy={busy} aria-disabled={busy}>{busy ? 'Saving promo code…' : 'Save'}</button>
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>Cancel</button>

@@ -27,7 +27,7 @@ import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
 import { contentError } from '../contentError.js';
 import { FEATURE_CHOICES } from '../featureChoices.js';
 import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
-import '../components/featureSwitch.css';
+import '../components/switch.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
 
@@ -89,7 +89,7 @@ function FeatureChoice({ featureKey, checked, onChange, error }) {
           name={featureKey}
           type="checkbox"
           role="switch"
-          className="admin-feature-switch mt-3xs"
+          className="admin-switch mt-3xs"
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
           aria-labelledby={titleId}

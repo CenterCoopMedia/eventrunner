@@ -1,6 +1,7 @@
 import { plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
 import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { MAX_ORDER_SEATS, normalizeAttendee } from 'shared/ticketCommerce';
 import { formatTicketMoney, newTicketingRequestId } from '../../lib/ticketingDetails.js';
@@ -141,7 +142,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
         <div className="planner-fields grid gap-sm sm:grid-cols-2">
           {['firstName', 'lastName', 'email'].map((field) => <TextField key={field} label={field === 'firstName' ? 'First name' : field === 'lastName' ? 'Last name' : 'Attendee email'} type={field === 'email' ? 'email' : 'text'} required maxLength={field === 'email' ? 254 : 100} value={attendee[field]} onChange={(value) => setAttendees((previous) => previous.map((row, current) => current === index ? { ...row, [field]: value } : row))} />)}
         </div>
-        {attendees.length > 1 ? <AdminIconControl label={`Remove comp attendee ${index + 1}`} icon="remove" className={secondaryButtonClass} onClick={() => setAttendees((previous) => previous.filter((_, current) => current !== index))} /> : null}
+        {attendees.length > 1 ? <RemoveItemButton name={`Remove comp attendee ${index + 1}`} onClick={() => setAttendees((previous) => previous.filter((_, current) => current !== index))} /> : null}
       </fieldset>)}
       <button type="button" className={secondaryButtonClass} aria-disabled={attendees.length >= maximum} onClick={() => { if (attendees.length < maximum) setAttendees((previous) => [...previous, { firstName: '', lastName: '', email: '' }]); }}>{attendees.length >= maximum ? `Maximum ${maximum} attendees` : 'Add comp attendee'}</button>
       </>}

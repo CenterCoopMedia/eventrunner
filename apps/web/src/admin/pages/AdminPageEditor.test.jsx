@@ -1249,7 +1249,8 @@ describe('page editor', () => {
       expect(input).toHaveClass('admin-field__control');
       const descriptionIds = input.getAttribute('aria-describedby').split(' ');
       for (const id of descriptionIds) expect(document.getElementById(id).textContent.trim()).not.toBe('');
-      expect(field.querySelector('.admin-help-trigger')).toHaveAccessibleName(`Help with ${label}`);
+      // Help reads as the field's description; no help button sits on the label.
+      expect(field.querySelector('.admin-help-trigger')).toBeNull();
     }
     expect(screen.getByLabelText('Section 1 is reorderable').closest('.admin-field-toggle')).toBeInTheDocument();
   });

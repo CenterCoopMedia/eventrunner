@@ -1,7 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
-import PlannerSwitch from '../components/PlannerSwitch.jsx';
+import Switch from '../components/Switch.jsx';
 // The organization editor (issue #192): create or edit one cmsOrganizations
 // record through the generic content endpoints, and publish it through
 // cmsPublish like every other editor.
@@ -448,7 +448,7 @@ export default function AdminOrganizationEditor({ mode }) {
                   ) : null}
                 </div>
                 <div className="sm:col-span-2">
-                  <PlannerSwitch help="Include this organization on the public sponsors page after publishing."
+                  <Switch hint="Include this organization on the public sponsors page after publishing."
                     label="Show on the sponsors page"
                     checked={form.visible}
                     onChange={(value) => set('visible', value)}

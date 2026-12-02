@@ -21,6 +21,7 @@ export default function AdminIcon({ name, className = '' }) {
     communications: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 6 9 7 9-7" /></>,
     operations: <><path d="m4 7 2 2 4-4M12 7h8M4 16l2 2 4-4M12 16h8" /></>,
     settings: <><path d="M3 6h5m6 0h7M3 12h11m6 0h1M3 18h5m6 0h7" /><circle cx="11" cy="6" r="3" /><circle cx="17" cy="12" r="3" /><circle cx="11" cy="18" r="3" /></>,
+    alert: <><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v4M12 17h.01" /></>,
     help: <><circle cx="12" cy="12" r="9" /><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4M12 17h.01" /></>,
     globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18" /></>,
     report: <><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>,

@@ -13,7 +13,7 @@ import { AUDIENCE_LEVELS, MAX_CO_PRESENTERS, readPitchFormOptions, readPresenter
 import {
   Notice, SelectField, TextAreaField, TextField, primaryButtonClass, secondaryButtonClass,
 } from './formControls.jsx';
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { AddItemButton } from './listItemControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -124,7 +124,7 @@ export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy,
               <TextField data-help-skip="The label names this co-presenter’s name, email or organization." label={`Co-presenter ${index + 1} email`} required type="email" maxLength={254} value={row.email} onChange={(email) => editRow(row.key, { email })} />
               <TextField data-help-skip="The label names this co-presenter’s name, email or organization." label={`Co-presenter ${index + 1} organization`} maxLength={200} value={row.organization} onChange={(organization) => editRow(row.key, { organization })} />
               <TextField help="Enter this co-presenter’s job title, such as reporter or executive director." label={`Co-presenter ${index + 1} role`} maxLength={120} value={row.role} onChange={(role) => editRow(row.key, { role })} />
-              <AdminIconControl icon="remove" className={secondaryButtonClass} label={`Remove co-presenter ${index + 1}`} onClick={() => setForm((current) => ({ ...current, presenters: current.presenters.filter((other) => other.key !== row.key) }))} />
+              <RemoveItemButton name={`Remove co-presenter ${index + 1}`} onClick={() => setForm((current) => ({ ...current, presenters: current.presenters.filter((other) => other.key !== row.key) }))} />
             </div>
           ))}
           <div>

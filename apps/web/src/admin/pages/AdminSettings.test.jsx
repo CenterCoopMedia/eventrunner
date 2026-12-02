@@ -1377,7 +1377,8 @@ describe('milestones and the registration goal', () => {
     const date = screen.getByLabelText('Milestone 1 date');
     await waitFor(() => expect(document.activeElement).toBe(date));
     expect(date).toHaveAttribute('aria-invalid', 'true');
-    expect(date).toHaveAccessibleDescription('Enter the date of this milestone. Choose the date of this event milestone for the overview countdown.');
+    // The help is the hint above the field now, so it reads before the error below it.
+    expect(date).toHaveAccessibleDescription('Choose the date of this event milestone for the overview countdown. Enter the date of this milestone.');
     expect(fetch).not.toHaveBeenCalled();
   });
 

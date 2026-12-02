@@ -2,9 +2,9 @@ import '../plannerFields.css';
 // One custom registration question in the operator's editor (ADR 0008 §4).
 // Choices are added one at a time; the shared check refuses a repeat or a
 // list shorter than two.
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { CUSTOM_KINDS, LIMITS, MAX_CHOICES } from 'shared/registrationForm';
-import { AddOneListField, CheckboxField, SelectField, TextField, ghostButtonClass } from './formControls.jsx';
+import { AddOneListField, CheckboxField, SelectField, TextField } from './formControls.jsx';
 
 export const KIND_LABELS = Object.freeze({
   short_text: 'Short answer',
@@ -34,7 +34,7 @@ export default function RegistrationQuestionEditor({ question, index, errorFor, 
       <div className="flex flex-wrap items-center justify-between gap-xs">
         <h3 className="font-admin-ui text-admin-base font-semibold text-admin-ink">{index + 1}. {name}</h3>
         <div className="flex flex-wrap gap-2xs" role="group" aria-label={`Actions for ${name}`}>
-          <AdminIconControl className={ghostButtonClass} onClick={onRemove} label={`Remove ${name}`} icon="remove" />
+          <RemoveItemButton name={`Remove ${name}`} onClick={onRemove} />
         </div>
       </div>
       <div className="planner-fields grid gap-sm sm:grid-cols-2">

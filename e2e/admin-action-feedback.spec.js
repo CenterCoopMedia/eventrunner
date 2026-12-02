@@ -174,6 +174,8 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Layout proof');
         if (enlarged) await page.locator('html').evaluate((element) => { element.style.fontSize = '200%'; });
         await page.getByLabel('Title', { exact: true }).fill(title);
+        // Filling a field below the fold scrolls the page; measure from the top, as geometry() does.
+        await page.evaluate(() => window.scrollTo(0, 0));
         const titleBox = await page.getByRole('heading', { level: 1, name: title, exact: true }).boundingBox();
         const actionsBox = await page.locator('.admin-job-line__actions').boundingBox();
         await fitsViewport(page, page.locator('.admin-job-line__actions'));

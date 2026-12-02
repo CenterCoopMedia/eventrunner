@@ -35,7 +35,7 @@ import { describeTimeZone } from '../../lib/eventDateTime.js';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import AttendeeReminderSchedule from '../components/AttendeeReminderSchedule.jsx';
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import ReminderScheduleSwitch from '../components/ReminderScheduleSwitch.jsx';
+import Switch from '../components/Switch.jsx';
 import { communicationsError } from '../components/communicationsErrors.js';
 import {
   CheckboxField,
@@ -296,7 +296,7 @@ function SpeakerSchedule({ call }) {
       actions={<StatusBadge tone={STATE_TONES[data.state]}>{STATE_LABELS[data.state]}</StatusBadge>}
     >
       <div className="flex flex-col gap-md">
-        <ReminderScheduleSwitch help="Send reminders automatically to speakers who still owe the selected items." label="Scheduled speaker reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty) approve(); else runPreview(); }} />
+        <Switch hint="Send reminders automatically to speakers who still owe the selected items." label="Scheduled speaker reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty) approve(); else runPreview(); }} />
         <p className="text-admin-base font-semibold text-admin-ink" data-testid="schedule-state">
           {stateWords(data.state)}
           {data.state !== 'off' && data.approval?.at ? ` Approved ${eventTime(data.approval.at, timeZone)}.` : ''}

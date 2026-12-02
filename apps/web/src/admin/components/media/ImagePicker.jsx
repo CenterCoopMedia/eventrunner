@@ -35,7 +35,7 @@ import { assetUrl, brandingSrc } from '../../../lib/mediaSource.js';
 import AssetSlotStatus, { ASSET_SLOT_STATUS, assetFailureKind } from './AssetSlotStatus.jsx';
 import ModalShell from './ModalShell.jsx';
 import MediaLibrary from './MediaLibrary.jsx';
-import AdminIconControl from '../AdminIconControl.jsx';
+import { RemoveItemButton } from '../listItemControls.jsx';
 
 // Branding slots and the page preview must ask the same origin. The preview
 // uses brandingSrc: a flat seeded path is a bundle file, and only a library
@@ -190,7 +190,7 @@ export default function ImagePicker({
               Choose or upload…
             </button>
             {value ? (
-              <AdminIconControl label={`Remove ${label.toLowerCase()}`} icon="remove" className={secondaryButtonClass} onClick={() => select('', '')} />
+              <RemoveItemButton name={`Remove ${label.toLowerCase()}`} onClick={() => select('', '')} />
             ) : null}
           </div>
         </div>

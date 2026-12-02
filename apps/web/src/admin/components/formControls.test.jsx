@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import {
   AddOneListField,
+  AdminForm,
   DestructiveConfirm,
   FieldError,
   Panel,
@@ -293,5 +294,54 @@ describe('shared field grid rows', () => {
     expect(css).toMatch(/\.admin-field__control \{ grid-row: 3;/);
     expect(css).toMatch(/\.admin-field__feedback \{ grid-row: 4;/);
     expect(css).toMatch(/> \.admin-field-toggle > \*,[\s\S]*?grid-row: 3; align-self: start;/);
+  });
+});
+
+describe('AdminForm', () => {
+  function NameForm({ onSubmit }) {
+    const [name, setName] = useState('');
+    const errors = name ? [] : [{ name: 'eventName', message: 'Enter the event name.' }];
+    return (
+      <AdminForm errors={errors} onSubmit={onSubmit}>
+        <TextField label="Event name" name="eventName" value={name} onChange={setName} />
+        <button type="submit">Save changes</button>
+      </AdminForm>
+    );
+  }
+
+  it('shows errors only after a save attempt, links them, and saves once they are fixed', () => {
+    const onSubmit = vi.fn();
+    render(<NameForm onSubmit={onSubmit} />);
+    const field = screen.getByRole('textbox', { name: 'Event name' });
+    expect(screen.queryByText('Enter the event name.')).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-invalid');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix 1 thing before saving.');
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter the event name.' }));
+    expect(field).toHaveFocus();
+
+    fireEvent.change(field, { target: { value: 'NC News Summit' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('still shows a new error after a first save that had none', () => {
+    const onSubmit = vi.fn();
+    render(<NameForm onSubmit={onSubmit} />);
+    const field = screen.getByRole('textbox', { name: 'Event name' });
+    fireEvent.change(field, { target: { value: 'NC News Summit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
   });
 });

@@ -6,13 +6,16 @@ import EventDateTimeField from './EventDateTimeField.jsx';
 import { Panel, TextField } from './formControls.jsx';
 
 describe('staff help tooltips', () => {
-  it('reuses an existing description without adding a duplicate text node', () => {
-    render(<Panel title="Overview" description="Review event totals." help="Review event totals."><TextField label="Address" value="" onChange={() => {}} hint="Use the public page address." help="Use the public page address." /></Panel>);
-    expect(screen.getByText('Review event totals.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Help with Overview' })).toHaveAccessibleDescription('Review event totals.');
-    expect(screen.getByText('Use the public page address.')).toBeInTheDocument();
+  it('shows a field or panel help text once, as its hint, with no help button', () => {
+    render(<Panel title="Overview" description="Review event totals." help="Review event totals."><TextField label="Address" value="" onChange={() => {}} help="Use the public page address." /></Panel>);
+    expect(screen.getAllByText('Review event totals.')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveAccessibleDescription('Use the public page address.');
-    expect(screen.getByRole('button', { name: 'Help with Address' })).toHaveAccessibleDescription('Use the public page address.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('keeps distinct help beside the hint', () => {
+    render(<TextField label="Page address" value="" onChange={() => {}} hint="Choose the link." help="It stays fixed after save." />);
+    expect(screen.getByRole('textbox', { name: 'Page address' })).toHaveAccessibleDescription('Choose the link. It stays fixed after save.');
   });
 
   it('keeps date and time names separate from their help', () => {
@@ -33,9 +36,8 @@ describe('staff help tooltips', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('describes the field and help button while closed, then opens on focus and dismisses with Escape', () => {
-    render(<TextField label="Track" value="" onChange={() => {}} help="Choose a program topic." hint="Saving…" error="Choose one." />);
-    expect(screen.getByRole('textbox', { name: 'Track' })).toHaveAccessibleDescription('Saving… Choose one. Choose a program topic.');
+  it('describes the help button while closed, then opens on focus and dismisses with Escape', () => {
+    render(<HelpTooltip label="Track">Choose a program topic.</HelpTooltip>);
     const help = screen.getByRole('button', { name: 'Help with Track' });
     expect(help).toHaveAccessibleDescription('Choose a program topic.');
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
@@ -69,10 +71,5 @@ describe('staff help tooltips', () => {
     expect(tooltip.closest('dialog')).toBe(screen.getByRole('dialog'));
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
-  });
-
-  it('adds no trigger for a self-explanatory field', () => {
-    render(<TextField label="Email" value="" onChange={() => {}} data-help-skip="The label names the email address." />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

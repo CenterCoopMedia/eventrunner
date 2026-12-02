@@ -1,7 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
-import PlannerSwitch from '../components/PlannerSwitch.jsx';
+import Switch from '../components/Switch.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -590,7 +590,7 @@ export default function AdminSessionEditor({ mode }) {
             title="Speaker materials"
             description="Most sessions need slides or other materials from their speakers."
           >
-            <PlannerSwitch help="Turn off for sessions that do not need slides or other files."
+            <Switch hint="Turn off for sessions that do not need slides or other files."
               label="Request speaker materials"
               
               checked={!form.materialsNotNeeded}
@@ -599,7 +599,7 @@ export default function AdminSessionEditor({ mode }) {
           </Panel>
 
           <Panel help="Visibility takes effect when this draft is published." title="Publishing" description="Visibility takes effect when this draft is published.">
-            <PlannerSwitch help="Include this session on the public schedule after publishing."
+            <Switch hint="Include this session on the public schedule after publishing."
               label="Show on the schedule"
               checked={form.visible}
               onChange={(value) => set({ visible: value })}

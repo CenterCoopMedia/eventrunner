@@ -2,7 +2,7 @@ import { plannerError } from '../plannerErrors.js';
 // The call for sessions: open or closed, its deadline, and where people
 // pitch. Operator-only. Moved unchanged from the pitch page so the queue
 // holds the queue alone (ADR 0008, admin review).
-import PlannerSwitch from './PlannerSwitch.jsx';
+import Switch from './Switch.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { readPitchFormUrl } from 'shared/pitch';
 import { focusFirstError } from '../../lib/focusFirstError.js';
@@ -98,7 +98,7 @@ export default function PitchCallSettings({ settings, call, timeZone }) {
       <ServerErrorSummary error={error} errorRef={errorRef} />
       {savedElsewhere ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here. Saving replaces the saved settings." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
       <fieldset disabled={busy} className="space-y-sm">
-        <PlannerSwitch label="Accept session pitches" checked={enabled} onChange={setEnabled} />
+        <Switch label="Accept session pitches" checked={enabled} onChange={setEnabled} />
         <fieldset className="flex min-w-0 flex-col gap-3xs">
           <legend className={`${fieldLabelClass} mb-3xs`}>When intake closes</legend>
           <Radio tone="admin" name={`${deadlineModeId}-mode`} value="date" checked={deadlineMode === 'date'} onChange={() => setDeadlineMode('date')} label="At a set date and time" />
