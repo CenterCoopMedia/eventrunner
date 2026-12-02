@@ -561,12 +561,14 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByText(/^Connected:/)).not.toBeInTheDocument();
     });
 
-    it('once the account is connected again, an Owner retries', async () => {
-      serveStatus({ ...FAILED, build: { failed: true, needsReconnect: false } });
+    it('once the Owner has reconnected, Retry leads and the new account is called connected', async () => {
+      serveStatus({ ...FAILED, build: { failed: true, needsReconnect: true, reconnected: true } });
       page();
-      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
-      expect(screen.getByText('Connected: NC Local')).toBeInTheDocument();
+      const note = await screen.findByRole('note');
+      expect(note).toHaveTextContent('You reconnected your Stripe account. Retry the build to continue.');
+      expect(within(note).getByRole('button', { name: 'Retry' })).toHaveClass('primary');
+      expect(within(note).getByRole('button', { name: 'Reconnect' })).not.toHaveClass('primary');
+      expect(within(note).getByText('Connected: NC Local')).toBeInTheDocument();
     });
 
     it('an Editor can do neither, and is told who can', async () => {

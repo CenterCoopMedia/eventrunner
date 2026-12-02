@@ -158,11 +158,13 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
   const name = provider ? PROVIDER_COPY[provider].name : null;
   const mayRetry = app.myRole === 'owner' || app.operator;
   const waitsForAccount = Boolean(provider) && !app.connections[provider].connected;
+  const reconnected = app.build?.reconnected === true;
   let words = waiting
     ? 'Your web address needs more time. Wait, then select Check again to continue setup.'
     : 'Your site setup did not finish. Select Retry to continue.';
   if (provider) {
     if (waiting) words = `Reconnect your ${name} account below before continuing setup. Then select Check again.`;
+    else if (reconnected) words = `You reconnected your ${name} account. Retry the build to continue.`;
     else words = waitsForAccount
       ? `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below. You can then retry the build.`
       : `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below, then retry the build.`;
@@ -174,7 +176,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
       {reconnect}
       {mayRetry && !waitsForAccount ? (
         <div>
-          <BusyButton className={reconnect ? 'button' : 'button primary'} busy={retrying} disabled={disabled && !retrying} pending="Starting…" onClick={onRetry}>
+          <BusyButton className={reconnect && !reconnected ? 'button' : 'button primary'} busy={retrying} disabled={disabled && !retrying} pending="Starting…" onClick={onRetry}>
             {waiting ? 'Check again' : 'Retry'}
           </BusyButton>
         </div>
@@ -324,7 +326,7 @@ export default function ApplicationStatus() {
         // Once the answers are frozen, only the account they chose can connect, and only to recover a failed build.
         canConnect={(app.connections.canChange && app.canEdit && (provider === choice || app.connections[provider].connected || app.connections[provider].unfinished)) || (canReconnect && provider === reconnectProvider)}
         connectLabel={provider === reconnectProvider && canReconnect ? 'Reconnect' : undefined}
-        needsReconnect={provider === reconnectProvider && app.build.needsReconnect === true}
+        needsReconnect={provider === reconnectProvider && app.build.needsReconnect === true && app.build.reconnected !== true}
         myRole={app.myRole}
         returnPath={statusPath(orgId, appId)}
         onConnections={() => refreshConnection(provider)}
