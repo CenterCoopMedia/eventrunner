@@ -174,7 +174,7 @@ describe('registration provider destination', () => {
   });
 
   it('turns a Stripe site\'s held place into the ticket link when the catalog never answers', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe' };
     ticketingRequest.mockImplementation(() => new Promise(() => {}));
     const { container } = render(surface());
@@ -200,7 +200,7 @@ describe('registration provider destination', () => {
   });
 
   it('keeps an answered Eventbrite lookup\'s external link past the wait', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     ticketingRequest.mockResolvedValue({ provider: 'eventbrite', catalogRevision: null });
     render(surface());
     await act(async () => {});
@@ -240,7 +240,7 @@ describe('registration provider destination', () => {
   });
 
   it('lets a catalog answer after the wait replace the outage state without redrawing the link', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     state.ticketing = { provider: 'stripe' };
     let resolve;
     ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
