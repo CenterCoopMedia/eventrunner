@@ -22,6 +22,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 // pauses scheduled reminders (AdminReminderSchedules.jsx) until staff
 // approve the new wording there.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import useLoadingStage from '../../lib/useLoadingStage.js';
 import { Link, useSearchParams } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -377,6 +378,7 @@ export default function AdminSpeakerReminders() {
   const topicsId = useId();
 
   const [list, setList] = useState({ status: 'loading', rows: [], error: null });
+  const { stage: listStage } = useLoadingStage({ active: list.status === 'loading', report: false });
   const [selected, setSelected] = useState(() => new Set(requestedSpeaker ? [requestedSpeaker] : []));
   const [topics, setTopics] = useState(() => new Set(READINESS_ITEMS));
   const [preview, setPreview] = useState(null); // { batchId, topics, recipients, skipped, usedFallback, wordingVersion, receipt }
@@ -631,8 +633,9 @@ export default function AdminSpeakerReminders() {
           its data at once but draws only after the list has its rows or its
           error; the list never returns to loading, so a refresh does not hide
           it again. It can appear after its own data has arrived (coordinator
-          ruling, Dec. 2). */}
-      <WordingEditor call={call} timeZone={timeZone} hold={list.status === 'loading'} />
+          ruling, Dec. 2). The list request has no client timeout, so the wait
+          is bounded: at the one-minute loading stage the wording draws anyway. */}
+      <WordingEditor call={call} timeZone={timeZone} hold={list.status === 'loading' && listStage !== 'prolonged'} />
     </div>
   );
 }

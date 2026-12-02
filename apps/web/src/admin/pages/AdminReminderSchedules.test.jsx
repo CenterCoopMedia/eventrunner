@@ -231,6 +231,20 @@ describe('AdminReminderSchedules', () => {
     expect(await screen.findByTestId('schedule-state')).toBeInTheDocument();
   });
 
+  it('draws the Attendees panel at the one-minute stage when the Speakers request stalls', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      route({ speakers: [new Promise(() => {})] });
+      renderPage();
+      await act(async () => { await vi.advanceTimersByTimeAsync(59_000); });
+      expect(screen.queryByRole('heading', { level: 2, name: 'Attendees' })).not.toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.getByRole('heading', { level: 2, name: 'Attendees' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('states the schedule in words and shows the next run with the zone, the reach and who waits', async () => {
     route({ speakers: [state()] });
     renderPage();
