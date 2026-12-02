@@ -201,9 +201,14 @@ export default function RecordList({
           </ul>
         </>
       )}
+      {bulkActions ? (
+        <p role="status" className="sr-only">
+          {chosen.length ? `${chosen.length} selected` : `No ${noun.other} selected`}
+        </p>
+      ) : null}
       {bulkActions && chosen.length ? (
         <div className="admin-record-list__bulk" role="region" aria-label="Selected records">
-          <span className="font-bold">{chosen.length} selected</span>
+          <span aria-hidden="true" className="font-bold">{chosen.length} selected</span>
           {bulkActions(chosen, clear)}
           <button type="button" onClick={clear}>Clear selection</button>
         </div>

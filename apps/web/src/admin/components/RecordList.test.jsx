@@ -68,10 +68,12 @@ describe('RecordList', () => {
     expect(within(table).getByRole('checkbox', { name: 'Select all 3 shown' })).toHaveProperty('indeterminate', true);
     const bar = screen.getByRole('region', { name: 'Selected records' });
     expect(bar).toHaveTextContent('1 selected');
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('1 selected');
     fireEvent.click(within(bar).getByRole('button', { name: 'Send reminder' }));
     expect(send).toHaveBeenCalledWith(['a']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
     expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
   });
 
   it('clears the selection when the search or filter changes, so no action reaches a hidden row', () => {

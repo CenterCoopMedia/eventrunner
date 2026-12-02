@@ -4,7 +4,7 @@ import './adminTableScroll.css';
 
 /**
  * A table's own scroll box must leave room for its wrapped sticky head, and
- * show which edge hides more columns, so a phone reader knows to scroll.
+ * mark which edge hides more columns, so a phone reader knows to scroll.
  */
 export default function AdminTableScroll({ children, className = '', ...props }) {
   const ref = useRef(null);

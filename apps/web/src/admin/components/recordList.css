@@ -11,9 +11,9 @@
 
 .admin-chipset button {
   flex: none;
-  min-height: 2rem;
+  min-height: var(--admin-control-height);
   padding: 0 var(--space-sm);
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--admin-radius-small, 4px);
   background: none;
   color: rgb(var(--admin-ink-secondary-rgb));
@@ -26,7 +26,7 @@
 .admin-chipset button[aria-pressed='true'] {
   background: rgb(var(--admin-ground-raised-rgb));
   color: rgb(var(--admin-ink-rgb));
-  box-shadow: 0 1px 2px rgb(var(--admin-ink-rgb) / 0.12);
+  border-color: rgb(var(--admin-rule-hairline-rgb));
 }
 
 .admin-chipset__count {
@@ -95,12 +95,11 @@
 
 .admin-record-list__table tbody tr:last-child td { border-bottom: 0; }
 .admin-record-list__table tbody tr { cursor: pointer; }
-.admin-record-list__table tbody tr:hover { background: rgb(var(--admin-ground-soft-rgb)); }
 .admin-record-list__table tbody tr[aria-selected='true'] { background: rgb(var(--admin-action-soft-rgb)); }
-.admin-record-list__table tbody tr[data-open] {
-  background: rgb(var(--admin-action-soft-rgb));
-  box-shadow: inset 3px 0 0 rgb(var(--admin-action-rgb));
-}
+.admin-record-list__table tbody tr[data-open] { background: rgb(var(--admin-action-soft-rgb)); }
+/* The open row's bar is a border every first cell carries, so opening one moves nothing. */
+.admin-record-list__table tbody td:first-child { border-inline-start: 3px solid transparent; }
+.admin-record-list__table tbody tr[data-open] td:first-child { border-inline-start-color: rgb(var(--admin-action-rgb)); }
 
 .admin-record-list__check { width: 3rem; padding: 0 !important; }
 /* The tick stays compact; its label gives it the 44px target. */
@@ -133,8 +132,12 @@
 
 .admin-record-list__actions { width: 1%; text-align: end; white-space: nowrap; }
 .admin-record-list__actions > span { opacity: 0; }
-.admin-record-list__table tr:hover .admin-record-list__actions > span,
 .admin-record-list__table tr:focus-within .admin-record-list__actions > span { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-record-list__table tbody tr:hover { background: rgb(var(--admin-ground-soft-rgb)); }
+  .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
+  .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+}
 @media (pointer: coarse) {
   .admin-record-list__actions > span { opacity: 1; }
 }
@@ -155,7 +158,6 @@
   border-radius: var(--admin-radius, 6px);
   background: rgb(var(--admin-ink-rgb));
   color: rgb(var(--admin-ground-raised-rgb));
-  box-shadow: var(--admin-shadow-float);
 }
 
 .admin-record-list__bulk button {
@@ -173,14 +175,9 @@
   cursor: pointer;
 }
 
-.admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .admin-chipset button,
-  .admin-record-list__table tbody tr,
-  .admin-record-list__actions > span {
-    transition: background-color var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
-  }
+  .admin-record-list__actions > span { transition: opacity var(--motion-fast) var(--motion-ease); }
 }
 
 @media (max-width: 47.5rem) {
