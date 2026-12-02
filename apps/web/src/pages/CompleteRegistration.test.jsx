@@ -473,5 +473,7 @@ describe('CompleteRegistration', () => {
     expect(await screen.findByText(/Registration has closed/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: /Next/ })).not.toBeInTheDocument());
     expect(screen.getByText('Acme')).toBeInTheDocument();
+    // Saved with no snapshot, so the words this answer was given under are unknown (issue 1519).
+    expect(screen.getByText('The wording you answered was not recorded.')).toBeInTheDocument();
   });
 });

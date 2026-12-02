@@ -214,3 +214,14 @@ test('an update keeps the saved question for answers the import did not change',
   assert.deepEqual(hold.answers, { organization: 'Herald', q_meal: 'Fish' });
   assert.equal(hold.questions.find((question) => question.id === 'q_meal').kind, 'one_choice');
 }));
+
+test('an update leaves an unchanged answer held without a question without one, so its wording stays not recorded', withProvider('manual', async () => {
+  const db = dbWithForm();
+  await previewAndCommit(db, body());
+  const held = db.read('ticket_answer_holds', 'REG-1');
+  await db.collection('ticket_answer_holds').doc('REG-1').set({ ...held, questions: held.questions.filter((question) => question.id !== 'q_meal') });
+  await previewAndCommit(db, body([{ ...ROW, Newsroom: 'Herald' }], { externalId: 'Ticket', email: 'Email', 'answer:organization': 'Newsroom' }));
+  const hold = db.read('ticket_answer_holds', 'REG-1');
+  assert.deepEqual(hold.answers, { organization: 'Herald', q_meal: 'Fish' });
+  assert.deepEqual(hold.questions.map((question) => question.id), ['organization']);
+}));

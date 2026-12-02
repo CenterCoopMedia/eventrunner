@@ -167,7 +167,8 @@ test('the counts summary tallies diet, access and photo answers for planning', (
     total: 3,
     dietary: { answered: 2, choices: { Vegan: 2, Other: 1 }, other: ['Low sodium'] },
     accessNeeds: { answered: 1 },
-    photoConsent: { yes: 1, no: 1, byWording: [{ ...askedWording(photo, null), yes: 1, no: 1 }] },
+    // Answers saved without a snapshot were given under words not recorded (#1519).
+    photoConsent: { yes: 1, no: 1, byWording: [{ ...askedWording(photo, null, true), yes: 1, no: 1 }] },
   });
   assert.deepEqual(summarizeAnswers([], emptyForm()), { total: 0 });
 });
@@ -185,8 +186,10 @@ test('photo consent answered under different wording is counted apart', () => {
     yes: 3,
     no: 1,
     byWording: [
-      { label: 'May we photograph you?', help: 'For our website.', helpRecorded: true, yes: 1, no: 1 },
-      { label: 'May we film you?', help: 'For the livestream.', helpRecorded: true, yes: 2, no: 0 },
+      { label: 'May we photograph you?', help: 'For our website.', labelRecorded: true, helpRecorded: true, yes: 1, no: 1 },
+      { label: 'May we film you?', help: 'For the livestream.', labelRecorded: true, helpRecorded: true, yes: 1, no: 0 },
+      // No snapshot: the words this attendee agreed to were not recorded (#1519).
+      { label: '', help: '', labelRecorded: false, helpRecorded: false, yes: 1, no: 0 },
     ],
   });
 });
@@ -308,12 +311,26 @@ test('a save keeps the earlier question for an answer the attendee did not chang
 test('an old snapshot without saved wording reads with the words it had, and says when help was not recorded', () => {
   const photo = activeQuestions({ standard: { photoConsent: { enabled: true } } })[0];
   assert.deepEqual(askedWording(photo, { id: 'photoConsent', name: 'Photo consent', kind: 'yes_no', choices: [] }),
-    { label: 'May the organizers photograph you and use the photos?', help: '', helpRecorded: true });
+    { label: 'May the organizers photograph you and use the photos?', help: '', labelRecorded: true, helpRecorded: true });
   const custom = { id: 'q_rules', label: 'I accept the new rules', help: 'Version 2.', standard: false };
   assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', kind: 'yes_no', choices: [] }),
-    { label: 'I accept the rules', help: '', helpRecorded: false });
+    { label: 'I accept the rules', help: '', labelRecorded: true, helpRecorded: false });
   assert.deepEqual(askedWording(custom, { id: 'q_rules', name: 'I accept the rules', label: 'I accept the rules', help: '', kind: 'yes_no', choices: [] }),
-    { label: 'I accept the rules', help: '', helpRecorded: true });
+    { label: 'I accept the rules', help: '', labelRecorded: true, helpRecorded: true });
+});
+
+test('an answer saved without a snapshot reads as not recorded, and keeps no snapshot until the attendee changes it (issue 1519)', () => {
+  const custom = { id: 'q_rules', label: 'I accept the new rules', help: 'Version 2.', standard: false };
+  assert.deepEqual(askedWording(custom, undefined, true), { label: '', help: '', labelRecorded: false, helpRecorded: false });
+  assert.deepEqual(askedWording(custom, undefined), { label: 'I accept the new rules', help: 'Version 2.', labelRecorded: true, helpRecorded: true });
+  const current = [
+    { id: 'q_rules', name: 'Rules', label: 'I accept the new rules', help: 'Version 2.', kind: 'yes_no', choices: [] },
+    { id: 'organization', name: 'Organization', label: 'Organization', help: '', kind: 'short_text', choices: [] },
+  ];
+  const previous = { answers: { q_rules: true, organization: 'Example News' } };
+  assert.deepEqual(keepAnsweredQuestions(current, previous, { q_rules: true, organization: 'Example Times' }), [current[1]]);
+  assert.deepEqual(keepAnsweredQuestions(current, previous, { q_rules: false, organization: 'Example News' }), [current[0]]);
+  assert.deepEqual(keepAnsweredQuestions(current, previous, { q_rules: true, organization: 'Example News' }, ['q_rules']), [current[0]]);
 });
 
 test('help text turns [words](https://address) into a link and leaves anything else as written, never blocking a save', () => {
