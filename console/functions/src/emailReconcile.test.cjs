@@ -257,3 +257,63 @@ test('an outcome email attempted and not sent is a miss even after its issue is 
   assert.deepEqual(second.alerted, [`report-outcome:${id('a')}:closed:20`]);
   assert.equal(alerts.length, 2);
 });
+
+test('the Console asks every known client site for unconfirmed orders and alerts each once', async () => {
+  const { deps, alerts } = setup({
+    'applications/app-1': { status: 'ready' },
+    'console_builds/app-1': { state: 'done', resources: { projectId: 'er-built-site', region: 'europe-west1' } },
+    'applications/app-2': { status: 'draft' },
+    'console_builds/app-2': { resources: { projectId: 'er-draft-site' } },
+    'applications/app-3': { status: 'building' },
+    'console_builds/app-3': { state: 'running', resources: { projectId: 'er-building-site' } },
+  });
+  const calls = [];
+  const answers = {
+    'er-built-site': { ok: true, status: 200, json: async () => ({ misses: [{ orderId: 'order_1', state: 'needs attention' }, { orderId: '../x' }] }) },
+    'er-old-site': { ok: false, status: 404, json: async () => ({}) },
+  };
+  const fetch = async (url, init) => {
+    calls.push([url, init.headers.Authorization]);
+    return answers[/^https:\/\/[a-z0-9-]+?-(er-[a-z0-9-]+)\.cloudfunctions\.net\/orderEmailCheck$/.exec(url)[1]];
+  };
+  const run = () => reconcileEmails({ ...deps, fetch, extraProjects: ['er-old-site'] }, { closedIssues: [], orderCheckToken: 'oidc-orders' });
+  const result = await run();
+  assert.deepEqual(calls.map(([url]) => url).sort(), [
+    'https://europe-west1-er-built-site.cloudfunctions.net/orderEmailCheck',
+    'https://us-central1-er-old-site.cloudfunctions.net/orderEmailCheck',
+  ]);
+  assert.ok(calls.every(([, auth]) => auth === 'Bearer oidc-orders'));
+  assert.deepEqual(result.misses.map((m) => [m.errorId, m.record, m.state]), [
+    ['order-confirmation:er-built-site:order_1', 'er-built-site/ticket_orders/order_1', 'needs attention'],
+    ['order-check:er-old-site', 'er-old-site/orderEmailCheck', 'the site did not answer (HTTP 404)'],
+  ]);
+  assert.deepEqual(result.alerted, ['order-confirmation:er-built-site:order_1', 'order-check:er-old-site']);
+  assert.equal(alerts[0].message.url, undefined);
+  assert.deepEqual((await run()).alerted, [], 'each is alerted once');
+
+  // The old site answers again, which re-arms its alert for a later outage.
+  answers['er-old-site'] = { ok: true, status: 200, json: async () => ({ misses: [] }) };
+  assert.deepEqual((await run()).misses.map((m) => m.errorId), ['order-confirmation:er-built-site:order_1']);
+  answers['er-old-site'] = { ok: false, status: 500, json: async () => ({}) };
+  assert.deepEqual((await run()).alerted, ['order-check:er-old-site']);
+
+  const noToken = await reconcileEmails({ ...deps, fetch, extraProjects: [] }, { closedIssues: [] });
+  assert.deepEqual(noToken.misses.map((m) => m.state), ['the site did not answer (the workflow sent no order check token)']);
+});
+
+test('a site that answers again keeps an outage alert still owed to an operator', async () => {
+  const errorId = 'order-check:er-old-site';
+  const { db, deps, alerts } = setup({
+    [`email_reconcile_alerts/${errorId}`]: {
+      errorId, pending: true, sentTo: {}, triedAt: null,
+      miss: { errorId, email: 'ticket order confirmation check', record: 'er-old-site/orderEmailCheck', state: 'the site did not answer (HTTP 500)' },
+    },
+  });
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ misses: [] }) });
+  const result = await reconcileEmails({ ...deps, fetch, extraProjects: ['er-old-site'] }, { closedIssues: [], orderCheckToken: 't' });
+  assert.deepEqual(result.alerted, [errorId], 'the owed alert still goes out');
+  assert.equal(alerts.length, 1);
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false);
+  await reconcileEmails({ ...deps, fetch, extraProjects: ['er-old-site'] }, { closedIssues: [], orderCheckToken: 't' });
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`), undefined, 'a delivered outage alert is cleared on the next answer');
+});

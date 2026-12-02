@@ -31,8 +31,9 @@ const FLAGS = ['region', 'project-id', 'public-url', 'endpoints-file', 'help'];
 const ROOT = path.resolve(__dirname, '..');
 
 // These method guards return 405 before authentication or writes:
-// functions/src/email/send.cjs and functions/src/ticketing/webhook.cjs.
-const POST_ONLY_WEBHOOKS = new Set(['emailDeliveryWebhook', 'ticketingWebhook']);
+// functions/src/email/send.cjs, functions/src/ticketing/webhook.cjs and
+// functions/src/ticketing/commerceEmail.cjs.
+const POST_ONLY_WEBHOOKS = new Set(['emailDeliveryWebhook', 'ticketingWebhook', 'orderEmailCheck']);
 const REQUEST_TIMEOUT_MS = 10_000;
 const READINESS_TIMEOUT_MS = 90_000;
 const READINESS_INTERVAL_MS = 2_000;

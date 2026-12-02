@@ -132,6 +132,7 @@
     "listAllSessionMaterials",
     "downloadSessionMaterialsArchive",
     "ticketingWebhook",
+    "orderEmailCheck",
     "ticketingSync",
     "ticketingVerifyOrder",
     "createUserFromTicket",

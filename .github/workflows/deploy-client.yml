@@ -345,6 +345,10 @@ jobs:
             echo "EVENT_STRIPE_ACCOUNT_ID=$EVENT_STRIPE_ACCOUNT_ID"
             echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
             echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
+            # The repository whose email-reconcile workflow may call orderEmailCheck.
+            echo "EVENT_GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            # When this deploy ran; orderEmailCheck starts from the first one it sees.
+            echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             # Read by auth/otp.cjs at deploy time (§3.1). Defaulted here so
             # an unset variable lands as the documented safe value rather
             # than a blank line the runtime has to reinterpret.
@@ -883,6 +887,10 @@ jobs:
             echo "EVENT_STRIPE_ACCOUNT_ID=$EVENT_STRIPE_ACCOUNT_ID"
             echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
             echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
+            # The repository whose email-reconcile workflow may call orderEmailCheck.
+            echo "EVENT_GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            # When this deploy ran; orderEmailCheck starts from the first one it sees.
+            echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
             echo "EVENT_OTP_SEND_CEILING_PER_HOUR=${EVENT_OTP_SEND_CEILING_PER_HOUR:-500}"
             # Presence-of-config gate for the site publisher (ADR 0001, decision 4):

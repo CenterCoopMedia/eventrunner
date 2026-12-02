@@ -4,10 +4,14 @@ name: Email reconcile
 # out (console/functions/src/emailReconcile.cjs): a "received" email for
 # every receipt, and an outcome email for every report issue closed by a
 # maintainer. A record older than 10 minutes without an accepted email is a
-# miss. The console sends one operator alert per new miss, and this run
-# fails, so a missing email is red here even when the mail provider is down.
-# The call carries this job's GitHub OIDC token; the console accepts only
-# this file on main in its own repository.
+# miss. The console also asks every client site it knows for paid orders
+# without a sent confirmation (orderEmailCheck in
+# functions/src/ticketing/commerceEmail.cjs), passing on a second token
+# from this job. The console sends one operator alert per new miss, and
+# this run fails, so a missing email is red here even when the mail
+# provider is down. Both tokens are this job's GitHub OIDC tokens; the
+# console and the client sites accept only this file on main in their own
+# repository.
 
 on:
   schedule:
@@ -22,7 +26,7 @@ permissions: {}
 
 jobs:
   reconcile:
-    name: Check report emails
+    name: Check client emails
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # For CONSOLE_PUBLIC_URL only; this job reads no environment secret.
@@ -65,10 +69,15 @@ jobs:
               admin|write) jq -c 'del(.author)' <<<"$close" >> checked.jsonl ;;
             esac
           done < closes.jsonl
-          jq -s '{closedIssues: .}' checked.jsonl > reconcile.json
-          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=eventrunner-email-reconcile" | jq -r .value)
+          oidc() {
+            curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$1" | jq -r .value
+          }
+          token=$(oidc eventrunner-email-reconcile)
           echo "::add-mask::$token"
+          order_token=$(oidc eventrunner-order-email-check)
+          echo "::add-mask::$order_token"
+          jq -s --arg orderCheckToken "$order_token" '{closedIssues: ., orderCheckToken: $orderCheckToken}' checked.jsonl > reconcile.json
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")

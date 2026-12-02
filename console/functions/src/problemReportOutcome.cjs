@@ -28,7 +28,7 @@
  * email.
  */
 
-const { ActionsTokenError, verifyActionsToken } = require('./githubActionsToken.cjs');
+const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 const { sendReporterUpdate } = require('./problemReportReceipts.cjs');
 
 const AUDIENCE = 'eventrunner-report-outcome';

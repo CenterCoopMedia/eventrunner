@@ -130,14 +130,30 @@ function tokenProject(token) {
 const PROJECTS_TTL_MS = 5 * 60 * 1000;
 let builtProjects = { at: -Infinity, ids: new Set(), db: null };
 
-async function readBuiltProjects(db) {
+const REGION_RE = /^[a-z]+-[a-z]+\d+$/;
+
+/**
+ * Each client site this console started building: its project, functions
+ * region, and whether its build finished (`deployed`), so its functions exist.
+ */
+async function readBuiltSites(db) {
   const snap = await db.collection('applications').where('status', 'in', BUILD_BEGAN_STATUSES).get();
-  const projects = await Promise.all(snap.docs.map(async (doc) => {
-    const app = doc.data();
-    const build = await db.collection(BUILD_COLLECTION).doc(doc.id).get();
-    return build.data()?.resources?.projectId || app.review?.settings?.projectId;
+  const sites = await Promise.all(snap.docs.map(async (doc) => {
+    const settings = doc.data().review?.settings || {};
+    const record = (await db.collection(BUILD_COLLECTION).doc(doc.id).get()).data() || {};
+    const resources = record.resources || {};
+    const region = resources.region || settings.region;
+    return {
+      projectId: resources.projectId || settings.projectId,
+      region: REGION_RE.test(region || '') ? region : 'us-central1',
+      deployed: record.state === 'done',
+    };
   }));
-  return new Set(projects.filter((id) => typeof id === 'string' && PROJECT_ID_RE.test(id)));
+  return sites.filter(({ projectId }) => typeof projectId === 'string' && PROJECT_ID_RE.test(projectId));
+}
+
+async function readBuiltProjects(db) {
+  return new Set((await readBuiltSites(db)).map(({ projectId }) => projectId));
 }
 
 /** True when this console built a site in that project, or the operator listed it. */
@@ -349,4 +365,6 @@ async function sendReportArrivalMail(deps, ref) {
   if (problems.length) throw new Error(`problem report ${ref.id}: ${problems.join('; ')}`);
 }
 
-module.exports = { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived };
+module.exports = {
+  cleanPageUrl, readBuiltSites, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived,
+};

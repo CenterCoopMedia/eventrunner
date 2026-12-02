@@ -12,6 +12,12 @@
  *   - a closed report issue whose receipt has no sent outcome email for
  *     that close. A receipt that expired or never existed cannot be
  *     emailed, so it is listed under `skipped`, not as a miss.
+ * The workflow also sends `orderCheckToken`, an OIDC token for the
+ * client sites. With it the Console asks `orderEmailCheck` on every client
+ * project it knows (the projects it built and CONSOLE_REPORT_PROJECTS, the
+ * same set whose reports it accepts) for paid orders without a sent
+ * confirmation. Each such order is a miss, and so is a site that could not
+ * be checked, so every alert takes the same route.
  * Each miss has a stable `errorId`. Every Console operator gets one alert
  * that names the record and the errorId. `email_reconcile_alerts/<errorId>`
  * keeps the miss and each operator's alert MessageID. Until every operator
@@ -21,9 +27,10 @@
  * the workflow fails on either of the last two.
  */
 
-const { ActionsTokenError, verifyActionsToken } = require('./githubActionsToken.cjs');
+const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 const { operatorEmails } = require('./applicationStatus.cjs');
 const { toMillis } = require('./access.cjs');
+const { readBuiltSites } = require('./problemReports.cjs');
 
 const AUDIENCE = 'eventrunner-email-reconcile';
 const WORKFLOW = '.github/workflows/email-reconcile.yml';
@@ -65,6 +72,48 @@ function outcomeAttempts(doc, until, misses) {
       record: `${RECEIPTS}/${doc.id}`, issue: update.issue, state: update.state,
     });
   }
+}
+
+const ORDER_RE = /^[A-Za-z0-9_-]{1,128}$/;
+// Sites from before the console (CONSOLE_REPORT_PROJECTS) all run in the default region.
+const LEGACY_REGION = 'us-central1';
+const SITE_TIMEOUT_MS = 20000;
+
+/**
+ * Paid orders without a sent confirmation on every known client site, and a
+ * miss for each site that did not answer the check. A site that answers
+ * again clears its earlier unanswered-check alert once every operator has
+ * it, so a later outage alerts again.
+ */
+async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken) {
+  const regions = new Map(extraProjects.map((project) => [project, LEGACY_REGION]));
+  // A site whose first build has not finished has no orderEmailCheck yet.
+  for (const { projectId, region, deployed } of await readBuiltSites(db)) if (deployed) regions.set(projectId, region);
+  const answers = await Promise.all([...regions].sort().map(async ([project, region]) => {
+    try {
+      if (typeof orderCheckToken !== 'string' || !orderCheckToken) throw new Error('the workflow sent no order check token');
+      const response = await fetch(`https://${region}-${project}.cloudfunctions.net/orderEmailCheck`, {
+        method: 'POST', headers: { Authorization: `Bearer ${orderCheckToken}` }, signal: AbortSignal.timeout(SITE_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { misses } = await response.json();
+      if (!Array.isArray(misses)) throw new Error('the answer has no misses list');
+      // An alert still owed to an operator stays until it is delivered.
+      const outage = db.collection(ALERTS).doc(`order-check:${project}`);
+      const stored = (await outage.get()).data();
+      if (stored && !stored.pending) await outage.delete();
+      return misses.filter((miss) => ORDER_RE.test(miss?.orderId || '')).map((miss) => ({
+        errorId: `order-confirmation:${project}:${miss.orderId}`, email: 'ticket order confirmation',
+        record: `${project}/ticket_orders/${miss.orderId}`, state: typeof miss.state === 'string' ? miss.state.slice(0, 100) : 'not sent',
+      }));
+    } catch (err) {
+      return [{
+        errorId: `order-check:${project}`, email: 'ticket order confirmation check', record: `${project}/orderEmailCheck`,
+        state: `the site did not answer (${String(err?.message).slice(0, 100)})`,
+      }];
+    }
+  }));
+  return answers.flat();
 }
 
 /** The misses and skips for the receipts and closes in the window. */
@@ -156,7 +205,8 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found, started) 
       title: `A ${miss.email} email did not go out`,
       summary: `No accepted ${miss.email} email ${GRACE_MS / 60000} minutes after the record. State: ${miss.state}.`,
       fields: { record: miss.record, ...(miss.issue ? { issue: miss.issue } : {}) },
-      url: publicUrl ? `${publicUrl}/review/problem-reports?id=${encodeURIComponent(miss.record.split('/')[1])}` : undefined,
+      url: publicUrl && miss.record.startsWith(`${RECEIPTS}/`)
+        ? `${publicUrl}/review/problem-reports?id=${encodeURIComponent(miss.record.split('/')[1])}` : undefined,
       errorId: miss.errorId,
       deployment: 'console',
       timestamp: new Date(now()).toISOString(),
@@ -184,10 +234,10 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found, started) 
   return { misses: [...misses.values()], alerted, unsent };
 }
 
-async function reconcileEmails(deps, { closedIssues }) {
+async function reconcileEmails(deps, { closedIssues, orderCheckToken }) {
   const started = deps.now();
   const found = await findMisses(deps, closedIssues);
-  const { misses, alerted, unsent } = await alertMisses(deps, found.misses, started);
+  const { misses, alerted, unsent } = await alertMisses(deps, [...found.misses, ...await orderMisses(deps, orderCheckToken)], started);
   return { misses, skipped: found.skipped, alerted, unsent };
 }
 
@@ -218,7 +268,7 @@ function emailReconcileHandler(deps) {
       return;
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    res.status(200).json(await reconcileEmails(deps, { closedIssues: body.closedIssues }));
+    res.status(200).json(await reconcileEmails(deps, { closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken }));
   };
 }
 
