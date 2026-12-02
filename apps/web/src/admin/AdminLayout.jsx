@@ -520,6 +520,14 @@ function TourLoading({ onSkip }) {
 
 export const AdminRecoveryReadyContext = createContext(false);
 
+// False once a reader skips a pending tour. The reader is then working on
+// the page, so a later failure of that download must not reload it.
+let tourWanted = true;
+const skipPendingTour = (endTour) => {
+  tourWanted = false;
+  endTour();
+};
+
 const AdminTour = lazy(() => import('./components/AdminTour.jsx').then((module) => {
   if (module?.default == null) throw new Error('The tour module did not load.');
   const Tour = module.default;
@@ -529,7 +537,7 @@ const AdminTour = lazy(() => import('./components/AdminTour.jsx').then((module) 
   }
   return { default: LoadedAdminTour };
 }).catch(() => {
-  reloadOnce();
+  if (tourWanted) reloadOnce();
   return { default: TourLoadFailed };
 }));
 
@@ -938,7 +946,7 @@ function AdminDesk() {
               The tour and the page share one boundary: while the tour chunk
               loads, neither paints, so the tour never arrives above a page
               already on screen and pushes it down. */}
-          <Suspense fallback={tour === null ? <AdminLoadingState label="Loading…" /> : <TourLoading onSkip={endTour} />}>
+          <Suspense fallback={tour === null ? <AdminLoadingState label="Loading…" /> : <TourLoading onSkip={() => skipPendingTour(endTour)} />}>
             {tour === null ? null : (
               <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} onReady={onTourReady} />
             )}
