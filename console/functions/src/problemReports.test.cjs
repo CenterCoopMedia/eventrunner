@@ -147,6 +147,8 @@ test('a Console alert reaches the current operator list with a private receipt l
   await notifyProblemReport({
     db, mailer, log: { error() {} }, publicUrl: 'https://console.example.test', now: () => 0,
   }, { id, screenshotCount: 0, project: 'er-rehearsal', synthetic: true });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].to, 'test@blackhole.postmarkapp.com');
   assert.equal(sent[1].message.fields.check, 'synthetic post-deploy report, no action needed');
 });
 
