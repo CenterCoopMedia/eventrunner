@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { makeFakeDb, makeReq, makeRes } = require('./fakes.cjs');
-const { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportReceived } = require('./problemReports.cjs');
+const { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived } = require('./problemReports.cjs');
 const { reportReceivedMessage } = require('./mailer.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { notifyProblemReport } = require('./applicationStatus.cjs');
@@ -234,16 +234,17 @@ test('the reporter gets one received email with what they wrote, and a failed se
   const errors = [];
   const mailDeps = {
     db: deps.db, now: () => 0, log: { error: (...args) => errors.push(args) },
-    mailer: { async sendReportReceived(mail) { if (fail) throw new Error('provider down'); mails.push(mail); } },
+    mailer: { async sendReportReceived(mail) { if (fail) throw new Error('provider down'); mails.push(mail); return { messageId: `pm-${mails.length}` }; } },
   };
 
-  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'sent' });
-  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'already' });
+  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'sent', messageId: 'pm-1' });
+  assert.deepEqual(await sendReportReceived(mailDeps, id), { status: 'already', messageId: 'pm-1' });
   assert.equal(mails.length, 1);
   assert.deepEqual(mails[0], {
     to: 'pat@example.org', category: 'bug', url: 'https://nclocal.eventrunner.org/admin/pitches', description: BODY.description, reference: `er_${id}`,
   });
   assert.equal(deps.db.read(`problem_report_receipts/${id}`).reporterUpdates.received.state, 'sent');
+  assert.equal(deps.db.read(`problem_report_receipts/${id}`).reporterUpdates.received.messageId, 'pm-1');
 
   const message = reportReceivedMessage(mails[0]);
   assert.equal(message.subject, 'We received your report');
@@ -256,10 +257,39 @@ test('the reporter gets one received email with what they wrote, and a failed se
   await reportProblemHandler(deps)(makeReq({ token: jwt('er-console'), body: { ...BODY, description: 'Another problem on the page.' } }), other);
   const second = sent[1].body.request_id;
   fail = true;
-  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'failed' });
+  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'failed', reason: 'provider down' });
   assert.equal(deps.db.read(`problem_report_receipts/${second}`).reporterUpdates.received.state, 'failed');
+  assert.equal(deps.db.read(`problem_report_receipts/${second}`).reporterUpdates.received.error, 'provider down');
   assert.equal(errors.length, 1);
   fail = false;
-  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'already' }, 'a recorded attempt is not repeated');
+  assert.deepEqual(await sendReportReceived(mailDeps, second), { status: 'failed', reason: 'an earlier attempt was not accepted (failed)' },
+    'a recorded attempt is not repeated, and it still is not a success');
+  assert.equal(mails.length, 1);
   assert.deepEqual(await sendReportReceived(mailDeps, 'f'.repeat(32)), { status: 'no-receipt' });
+});
+
+test('a new receipt fails its trigger when the received email or the operator alert does not go out', async () => {
+  const ID = 'c'.repeat(32);
+  const receipt = {
+    category: 'bug', description: 'Broken.', url: 'https://x.example/p', project: 'event-demo', reporterEmail: 'pat@example.org',
+    createdAt: new Date(0), expiresAt: new Date(86400000), screenshotCount: 0,
+  };
+  const run = async ({ received, alert, operators = ['ops@example.org'], seed = {} }) => {
+    const db = makeFakeDb({ [`problem_report_receipts/${ID}`]: { ...receipt, ...seed }, 'console_config/operators': { emails: operators } });
+    const mailer = {
+      async sendReportReceived() { if (received) throw new Error(received); return { messageId: 'pm-r' }; },
+      async sendSubmissionAlert() { if (alert) throw new Error(alert); return { messageId: 'pm-a' }; },
+    };
+    const deps = { db, mailer, now: () => 1000, log: { error() {} }, publicUrl: 'https://console.example.test' };
+    return { db, result: sendReportArrivalMail(deps, db.doc(`problem_report_receipts/${ID}`)) };
+  };
+
+  const ok = await run({});
+  await ok.result;
+  assert.equal(ok.db.read(`problem_report_receipts/${ID}`).reporterUpdates.received.messageId, 'pm-r');
+
+  await assert.rejects((await run({ received: 'HTTP 422' })).result, new RegExp(`problem report ${ID}: received email: failed \\(HTTP 422\\)`));
+  await assert.rejects((await run({ alert: 'HTTP 500' })).result, /operator alert: not sent/);
+  await assert.rejects((await run({ seed: { expiresAt: new Date(0) } })).result, /received email: no-receipt/);
+  await assert.rejects((await run({ received: 'down', alert: 'down' })).result, /operator alert: not sent; received email: failed/);
 });

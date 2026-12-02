@@ -245,7 +245,7 @@ test('a transient copy failure retries the accepted version without another acce
         });
         return { ok: false, status: 503, json: async () => ({ ErrorCode: 100 }) };
       }
-      return { ok: true, status: 200 };
+      return { ok: true, status: 200, json: async () => ({ MessageID: 'pm-1' }) };
     },
   });
   mailer.sendAgreementCopy = transport.sendAgreementCopy;

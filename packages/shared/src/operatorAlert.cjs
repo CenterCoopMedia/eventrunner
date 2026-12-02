@@ -41,7 +41,11 @@ function buildSubmissionAlert({ kind, site, id, link, page, screenshotCount = 0,
   };
 }
 
-/** Claim the first delivery attempt on the saved record, including across trigger instances. */
+/**
+ * Claim the first delivery attempt on the saved record, including across
+ * trigger instances. Resolves to what `notify` returned, or null when an
+ * earlier attempt holds the claim.
+ */
 async function notifySubmissionOnce({ db, ref, notify, now = Date.now }) {
   const data = await db.runTransaction(async (tx) => {
     const record = (await tx.get(ref)).data();
@@ -49,7 +53,7 @@ async function notifySubmissionOnce({ db, ref, notify, now = Date.now }) {
     tx.update(ref, { operatorAlertAttemptedAt: new Date(now()) });
     return record;
   });
-  if (data) await notify(data);
+  return data ? notify(data) : null;
 }
 
 function escapeHtml(value) {
