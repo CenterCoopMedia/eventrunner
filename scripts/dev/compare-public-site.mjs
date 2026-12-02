@@ -6,10 +6,11 @@
  * node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out <dir>
  * node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out <dir> --baseline <dir>
  *
- * Reads <url>/sitemap.xml and captures every listed page at 1440 and 390 px:
- * a full-page PNG per width (<name>-1440.png, <name>-390.png) and the page's
- * visible text at 1440 px (<name>.txt). "/" is named home; other paths swap
- * "/" for "_". Without --baseline, the output directory is a baseline for a
+ * Reads sitemap.xml under <url> (a mounted site's base path included) and
+ * captures every listed page at 1440 and 390 px: a full-page PNG per width
+ * (<name>-1440.png, <name>-390.png) and the page's visible text at 1440 px
+ * (<name>.txt). The site root is named home; other paths swap "/" for "_",
+ * and a query such as ?lang=es adds _lang-es. Without --baseline, the output directory is a baseline for a
  * later run. With --baseline, the script lists each page whose text or pixels
  * differ, writes <name>-<width>-compare.png (baseline | current | changed
  * pixels in red) and <name>.txt.diff, writes report.md, and exits 1 when
@@ -32,17 +33,32 @@ import { fileURLToPath } from 'node:url';
 
 export const WIDTHS = [1440, 390];
 const TEXT_WIDTH = 1440;
-// A channel difference at or below this is antialiasing noise, not a change.
-const CHANNEL_TOLERANCE = 24;
+// Same browser, same page: rendering is close to exact, so only rounding
+// noise is ignored. A larger tolerance hides a page-wide colour change.
+const CHANNEL_TOLERANCE = 2;
 
-export function pageName(pathname) {
-  const trimmed = pathname.replace(/^\/+|\/+$/g, '');
-  return trimmed === '' ? 'home' : trimmed.replace(/\//g, '_');
+export function pageName(relativePath, search = '') {
+  const trimmed = relativePath.replace(/^\/+|\/+$/g, '');
+  const name = trimmed === '' ? 'home' : trimmed.replace(/\//g, '_');
+  return search ? `${name}_${search.slice(1).replace(/[^A-Za-z0-9-]+/g, '-')}` : name;
 }
 
-export function sitemapPaths(xml) {
-  const paths = [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => new URL(m[1]).pathname);
-  return [...new Set(paths)];
+// Pages to capture, in sitemap order, on the target site. Two pages with one
+// name would overwrite each other's capture, so that is refused.
+export function sitemapPages(xml, baseUrl) {
+  const base = new URL(baseUrl);
+  const basePath = base.pathname.replace(/\/*$/, '/');
+  const pages = new Map();
+  for (const [, loc] of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)) {
+    const { pathname, search } = new URL(loc);
+    const url = `${base.origin}${pathname}${search}`;
+    const relative = `${pathname}/`.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
+    const name = pageName(relative, search);
+    const existing = pages.get(name);
+    if (existing && existing.url !== url) throw new Error(`${existing.url} and ${url} share the capture name ${name}`);
+    pages.set(name, { name, url });
+  }
+  return [...pages.values()];
 }
 
 export function normalizeText(text) {
@@ -80,7 +96,15 @@ async function capturePage(browser, url, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   try {
     await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 });
-    await page.evaluate(() => document.fonts.ready);
+    // Full-page captures include lazy images below the viewport; load and
+    // decode them first, as dev/check-public-site.mjs does.
+    await page.evaluate(async () => {
+      const images = [...document.images];
+      for (const image of images) image.loading = 'eager';
+      await Promise.all(images.map((image) => image.decode().catch(() => {})));
+      await document.fonts.ready;
+    });
+    await page.waitForLoadState('networkidle');
     const png = await page.screenshot({ fullPage: true, animations: 'disabled' });
     const text = width === TEXT_WIDTH ? normalizeText(await page.locator('body').innerText()) : null;
     return { png, text };
@@ -154,11 +178,12 @@ async function comparePngs(browser, before, after) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const origin = new URL(args.url).origin;
-  const response = await fetch(`${origin}/sitemap.xml`);
+  const site = new URL(args.url);
+  site.pathname = site.pathname.replace(/\/*$/, '/');
+  const response = await fetch(new URL('sitemap.xml', site));
   if (!response.ok) throw new Error(`sitemap.xml returned HTTP ${response.status}`);
-  const paths = sitemapPaths(await response.text());
-  if (paths.length === 0) throw new Error('sitemap.xml lists no pages');
+  const pages = sitemapPages(await response.text(), site.href);
+  if (pages.length === 0) throw new Error('sitemap.xml lists no pages');
   fs.mkdirSync(args.out, { recursive: true });
 
   const { chromium } = await import('@playwright/test');
@@ -168,10 +193,9 @@ async function main() {
   const lines = [];
   let differences = 0;
   try {
-    for (const pathname of paths) {
-      const name = pageName(pathname);
+    for (const { name, url } of pages) {
       for (const width of WIDTHS) {
-        const { png, text } = await capturePage(browser, `${origin}${pathname}`, width);
+        const { png, text } = await capturePage(browser, url, width);
         fs.writeFileSync(path.join(args.out, `${name}-${width}.png`), png);
         if (text !== null) fs.writeFileSync(path.join(args.out, `${name}.txt`), text);
         if (!args.baseline) continue;
@@ -179,16 +203,16 @@ async function main() {
         const basePng = path.join(args.baseline, `${name}-${width}.png`);
         if (!fs.existsSync(basePng)) {
           differences += 1;
-          lines.push(`- ${pathname} @${width}: new page, no baseline image`);
+          lines.push(`- ${url} @${width}: new page, no baseline image`);
           continue;
         }
         const result = await comparePngs(browser, fs.readFileSync(basePng), png);
-        if (result.changed > 0) {
+        if (result.changed > 0 || result.sizeChanged) {
           differences += 1;
           const file = `${name}-${width}-compare.png`;
           fs.writeFileSync(path.join(args.out, file), Buffer.from(result.image, 'base64'));
           const share = ((result.changed / result.total) * 100).toFixed(2);
-          lines.push(`- ${pathname} @${width}: ${result.changed} pixels differ (${share}%)${result.sizeChanged ? ', page size changed' : ''}; ${file}`);
+          lines.push(`- ${url} @${width}: ${result.changed} pixels differ (${share}%)${result.sizeChanged ? ', page size changed' : ''}; ${file}`);
         }
         if (text !== null) {
           const baseTxt = path.join(args.baseline, `${name}.txt`);
@@ -197,7 +221,7 @@ async function main() {
           if (diff.length > 0) {
             differences += 1;
             fs.writeFileSync(path.join(args.out, `${name}.txt.diff`), `${diff.join('\n')}\n`);
-            lines.push(`- ${pathname}: text differs in ${diff.length} lines; ${name}.txt.diff`);
+            lines.push(`- ${url}: text differs in ${diff.length} lines; ${name}.txt.diff`);
           }
         }
       }
@@ -207,7 +231,7 @@ async function main() {
   }
 
   if (args.baseline) {
-    const captured = new Set(paths.map(pageName));
+    const captured = new Set(pages.map((page) => page.name));
     for (const file of fs.readdirSync(args.baseline)) {
       const match = file.match(/^(.+)\.txt$/);
       if (match && !captured.has(match[1])) {
@@ -215,12 +239,12 @@ async function main() {
         lines.push(`- ${match[1]}: in the baseline, missing from sitemap.xml`);
       }
     }
-    const report = [`# Public page comparison: ${origin}`, '', `Baseline: ${path.resolve(args.baseline)}`, `Pages: ${paths.length}`, '',
+    const report = [`# Public page comparison: ${site.href}`, '', `Baseline: ${path.resolve(args.baseline)}`, `Pages: ${pages.length}`, '',
       ...(lines.length ? lines : ['No differences.']), ''].join('\n');
     fs.writeFileSync(path.join(args.out, 'report.md'), report);
     process.stdout.write(report);
   } else {
-    process.stdout.write(`Captured ${paths.length} pages into ${path.resolve(args.out)}\n`);
+    process.stdout.write(`Captured ${pages.length} pages into ${path.resolve(args.out)}\n`);
   }
   if (differences > 0) process.exitCode = 1;
 }
