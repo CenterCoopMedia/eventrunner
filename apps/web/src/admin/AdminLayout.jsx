@@ -504,6 +504,20 @@ function TourLoadFailed({ onEnd }) {
   );
 }
 
+/**
+ * The tour's place while its chunk loads. The page waits behind it, so a
+ * stalled download must never hold the page: Skip the tour ends the run and
+ * the page draws at once.
+ */
+function TourLoading({ onSkip }) {
+  return (
+    <div>
+      <AdminLoadingState label="Loading the tour…" />
+      <button type="button" className={linkButtonClass} onClick={onSkip}>Skip the tour</button>
+    </div>
+  );
+}
+
 export const AdminRecoveryReadyContext = createContext(false);
 
 const AdminTour = lazy(() => import('./components/AdminTour.jsx').then((module) => {
@@ -924,7 +938,7 @@ function AdminDesk() {
               The tour and the page share one boundary: while the tour chunk
               loads, neither paints, so the tour never arrives above a page
               already on screen and pushes it down. */}
-          <Suspense fallback={<AdminLoadingState label={tour === null ? 'Loading…' : 'Loading the tour…'} />}>
+          <Suspense fallback={tour === null ? <AdminLoadingState label="Loading…" /> : <TourLoading onSkip={endTour} />}>
             {tour === null ? null : (
               <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} onReady={onTourReady} />
             )}
