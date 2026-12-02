@@ -144,8 +144,11 @@ discard address instead of the operators, so a deploy mails no one. The job then
 "received" email's Postmark MessageID from the receipt through
 `reportCheck` (with the job's GitHub OIDC token), closes the report through
 the same send a closed issue uses, and requires the outcome email's
-MessageID. The operator alert must also be sent. Any failure turns the
-deploy red. `reportCheck` answers only a receipt marked `synthetic`.
+MessageID. The operator alert must also be sent. Last, `reportCheck`
+counts the operator addresses and asks Postmark which are on the outbound
+stream's suppression list; the check fails when there is no operator
+address or any is suppressed, since a real alert to it would fail. Any
+failure turns the deploy red. `reportCheck` answers only a receipt marked `synthetic`.
 
 The check runs when the `console` environment sets
 `CONSOLE_REPORT_E2E_ORIGIN` and `CONSOLE_REPORT_SYNTHETIC_UIDS`. With

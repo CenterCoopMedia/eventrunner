@@ -93,8 +93,8 @@ async function notifyProblemReport({ db, mailer, log, publicUrl, now = Date.now 
   }
   // The post-deploy check's own alert goes to Postmark's discard address, which
   // accepts and never delivers, so each deploy still proves the send without
-  // mailing an operator. This alert does not prove that the provider still
-  // accepts each operator address (coordinator ruling on #1551).
+  // mailing an operator. reportCheck's `operators` action checks that the
+  // provider still accepts each operator address.
   const recipients = synthetic ? [POSTMARK_DISCARD_ADDRESS] : await operatorEmails(db);
   if (recipients.length === 0) {
     log.error('The problem report alert has no Console operator to go to.');

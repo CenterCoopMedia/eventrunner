@@ -142,7 +142,7 @@ const EMAIL_RECONCILE_FUNCTION = 'emailReconcile';
 // Called by deploy-console.yml's post-deploy report check with a GitHub OIDC token (problemReportCheck.cjs).
 const REPORT_CHECK_FUNCTION = 'reportCheck';
 
-const MAIL_METHODS = Object.freeze(['sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportReceived', 'sendReportOutcome']);
+const MAIL_METHODS = Object.freeze(['isSuppressed', 'sendInvite', 'sendStatusChange', 'sendOperatorNotice', 'sendAgreementCopy', 'sendSubmissionAlert', 'sendReportReceived', 'sendReportOutcome']);
 
 let services = null;
 function adminServices() {
