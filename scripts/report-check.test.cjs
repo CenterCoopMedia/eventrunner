@@ -32,7 +32,9 @@ function fakeWeb(overrides = {}) {
     report: () => answer(200, { id: `er_${ID}` }, cors),
     status: () => {
       statusCalls += 1;
-      return answer(200, statusCalls < 2 ? { received: { state: 'sending' }, fixed: null } : { received: { state: 'sent', messageId: 'pm-r' }, fixed: null });
+      return answer(200, statusCalls < 2
+        ? { received: { state: 'sending' }, fixed: null, operatorAlert: null }
+        : { received: { state: 'sent', messageId: 'pm-r' }, fixed: null, operatorAlert: { state: 'sent' } });
     },
     close: () => answer(200, { status: 'sent', messageId: 'pm-o' }),
     ...overrides,
@@ -80,7 +82,8 @@ test('each broken step fails the check with its reason', async () => {
     [{ report: () => answer(200, { id: `er_${ID}` }, {}) }, /without its CORS header/],
     [{ report: () => answer(503, { error: { code: 'unavailable' } }, { 'access-control-allow-origin': ORIGIN }) }, /reportProblem answered HTTP 503/],
     [{ status: () => answer(200, { received: { state: 'failed' } }) }, /received email .* failed/],
-    [{ status: () => answer(200, { received: null }) }, /not accepted in 3 minutes \(state never attempted\)/],
+    [{ status: () => answer(200, { received: { state: 'sent', messageId: 'pm-r' }, operatorAlert: { state: 'failed' } }) }, /operator alert .* was not sent/],
+    [{ status: () => answer(200, { received: null }) }, /not accepted in 3 minutes \(received never attempted, operator alert never attempted\)/],
     [{ close: () => answer(502, { status: 'failed' }) }, /reportCheck close answered HTTP 502/],
   ];
   for (const [override, message] of cases) {

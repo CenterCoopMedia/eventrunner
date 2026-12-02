@@ -29,7 +29,10 @@ const receipt = (extra) => ({
 
 function setup() {
   const db = makeFakeDb({
-    [`problem_report_receipts/${SYNTHETIC}`]: receipt({ synthetic: true, reporterUpdates: { received: { state: 'sent', messageId: 'pm-r', at: new Date(NOW) } } }),
+    [`problem_report_receipts/${SYNTHETIC}`]: receipt({
+      synthetic: true, operatorAlert: { state: 'sent', at: new Date(NOW) },
+      reporterUpdates: { received: { state: 'sent', messageId: 'pm-r', at: new Date(NOW) } },
+    }),
     [`problem_report_receipts/${REAL}`]: receipt({ reporterUpdates: { received: { state: 'sent', messageId: 'pm-x', at: new Date(NOW) } } }),
   });
   const outcomes = [];
@@ -48,7 +51,7 @@ test('the check reads and closes only a synthetic receipt, through the real outc
   const { call, outcomes } = setup();
   let res = await call({ action: 'status', id: SYNTHETIC });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { received: { state: 'sent', messageId: 'pm-r' }, fixed: null });
+  assert.deepEqual(res.body, { received: { state: 'sent', messageId: 'pm-r' }, fixed: null, operatorAlert: { state: 'sent' } });
 
   res = await call({ action: 'close', id: SYNTHETIC });
   assert.equal(res.statusCode, 200);

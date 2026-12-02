@@ -340,9 +340,12 @@ async function requirePolicyGrants(ctx, label, resource, wanted, options = {}) {
 /**
  * Service accounts that may also sign tokens with one site's compute signer,
  * from EVENT_SUPPORT_SIGNERS (`<project>=serviceAccount:<email>`, comma
- * separated): for example the Console deploy account on the rehearsal site,
- * which the post-deploy report check signs in to. They get Token Creator on
- * that project's compute signer only: no project role, no operator access.
+ * separated): the Console deploy account on the rehearsal test site, which
+ * the post-deploy report check signs in to. The only binding is Token
+ * Creator on that project's compute account, but that account is the site's
+ * runtime identity: the grant lets the listed account sign in as any site
+ * user and act with the runtime's access to the site's data. List only a
+ * test site.
  */
 function supportSigners(ctx) {
   const members = [];

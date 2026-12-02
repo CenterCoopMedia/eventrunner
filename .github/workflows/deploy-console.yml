@@ -136,6 +136,9 @@ jobs:
   report-check:
     name: Check the report emails end to end
     needs: deploy
+    # An installation turns the check on by setting these variables
+    # (docs/operator/problem-reports.md); once set, any failure is red.
+    if: vars.CONSOLE_REPORT_E2E_ORIGIN != '' && vars.CONSOLE_REPORT_SYNTHETIC_UIDS != ''
     environment: console
     runs-on: ubuntu-latest
     timeout-minutes: 10

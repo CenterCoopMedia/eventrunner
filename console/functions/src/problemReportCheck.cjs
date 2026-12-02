@@ -10,8 +10,8 @@
  * trigger sends the real "received" email. The job then calls this
  * `reportCheck` function with its GitHub OIDC token, which must come from
  * deploy-console.yml on main:
- *   - `{ action: 'status', id }` answers each email's state and Postmark
- *     MessageID on the receipt;
+ *   - `{ action: 'status', id }` answers each reporter email's state and
+ *     Postmark MessageID on the receipt, and the operator alert's state;
  *   - `{ action: 'close', id }` sends the "change made" outcome email
  *     through the same send a closed issue uses (sendOutcomeEmail).
  * Only a receipt marked `synthetic` is answered, so the job can never read
@@ -64,7 +64,11 @@ function reportCheckHandler(deps) {
     }
     if (action === 'status') {
       const updates = receipt.reporterUpdates || {};
-      res.status(200).json({ received: emailState(updates.received), fixed: emailState(updates.fixed) });
+      res.status(200).json({
+        received: emailState(updates.received),
+        fixed: emailState(updates.fixed),
+        operatorAlert: receipt.operatorAlert ? { state: receipt.operatorAlert.state } : null,
+      });
       return;
     }
     if (action === 'close') {

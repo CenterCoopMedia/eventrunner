@@ -143,9 +143,28 @@ operator alert says it is the post-deploy check. The job then reads the
 "received" email's Postmark MessageID from the receipt through
 `reportCheck` (with the job's GitHub OIDC token), closes the report through
 the same send a closed issue uses, and requires the outcome email's
-MessageID. Any failure turns the deploy red. `reportCheck` answers only a
-receipt marked `synthetic`. The synthetic reporter's address is Postmark's
-discard address, so nothing is delivered and nothing bounces.
+MessageID. The operator alert must also be sent. Any failure turns the
+deploy red. `reportCheck` answers only a receipt marked `synthetic`.
+
+The job runs only when the `console` environment sets both
+`CONSOLE_REPORT_E2E_ORIGIN` and `CONSOLE_REPORT_SYNTHETIC_UIDS`. To turn it
+on for an installation:
+
+1. Pick a test client site the Console built or lists in
+   `CONSOLE_REPORT_PROJECTS`. Never use a client's live site.
+2. In that site's Firebase Auth, create a user with Postmark's discard
+   address `test@blackhole.postmarkapp.com` as its email, marked verified,
+   with no password. Postmark accepts mail to that address and never
+   delivers or bounces it, so later sends are not refused.
+3. On the `console` environment, set `CONSOLE_REPORT_SYNTHETIC_UIDS` to
+   `<project>:<uid>` for that user and `CONSOLE_REPORT_E2E_ORIGIN` to the
+   site's https origin. Deploy the Console so it reads the first one.
+4. On the `provisioning` environment, set `EVENT_SUPPORT_SIGNERS` to
+   `<project>=serviceAccount:<Console deploy account>` and run **Provision
+   client** with **Sync access** for that site. The deploy account can then
+   sign the synthetic user's sign-in token. That binding also lets it act
+   as the site's runtime account, which is why it is for a test site only
+   (see the deploy runbook).
 
 ## Settings
 

@@ -13,8 +13,9 @@
  *   2. Preflight and send a report to the public reportProblem endpoint
  *      with the site's Origin (CONSOLE_REPORT_E2E_ORIGIN), and require the
  *      CORS answer a browser needs.
- *   3. Wait for the "received" email's Postmark MessageID on the receipt
- *      (reportCheck, with this job's GitHub OIDC token).
+ *   3. Wait for the "received" email's Postmark MessageID and the operator
+ *      alert's sent state on the receipt (reportCheck, with this job's
+ *      GitHub OIDC token).
  *   4. Close the report and require the outcome email's MessageID.
  *
  * Any failure exits 1, so the deploy run is red.
@@ -115,14 +116,19 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
   };
   const deadline = now() + RECEIVED_WAIT_MS;
   let received = null;
+  let alert = null;
   for (;;) {
-    received = (await check({ action: 'status', id })).received;
-    if (received?.state === 'sent' && received.messageId) break;
+    ({ received, operatorAlert: alert } = await check({ action: 'status', id }));
     if (received?.state === 'failed') fail(`the received email for er_${id} failed`);
-    if (now() >= deadline) fail(`the received email for er_${id} was not accepted in ${RECEIVED_WAIT_MS / 60000} minutes (state ${received?.state || 'never attempted'})`);
+    if (alert?.state === 'failed') fail(`the operator alert for er_${id} was not sent`);
+    if (received?.state === 'sent' && received.messageId && alert?.state === 'sent') break;
+    if (now() >= deadline) {
+      fail(`the emails for er_${id} were not accepted in ${RECEIVED_WAIT_MS / 60000} minutes `
+        + `(received ${received?.state || 'never attempted'}, operator alert ${alert?.state || 'never attempted'})`);
+    }
     await sleep(POLL_MS);
   }
-  log(`received email accepted: ${received.messageId}`);
+  log(`received email accepted: ${received.messageId}; operator alert sent`);
   const closed = await check({ action: 'close', id });
   if (closed?.status !== 'sent' || !closed.messageId) fail(`the outcome email for er_${id} was not sent (${JSON.stringify(closed)})`);
   log(`outcome email accepted: ${closed.messageId}`);
