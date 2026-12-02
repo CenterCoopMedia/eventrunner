@@ -12,7 +12,8 @@
  * (<name>.txt). Names follow pageName below: /about is about and
  * /sponsors/x is sponsors_x. Without --baseline, the output directory is a baseline for a
  * later run. With --baseline, the script lists each page whose text or pixels
- * differ, writes <name>-<width>-compare.png (baseline | current | changed
+ * differ, flags a page that renders differently in two captures as
+ * uncertain, writes <name>-<width>-compare.png (baseline | current | changed
  * pixels in red) and <name>.txt.diff, writes report.md, and exits 1 when
  * anything differs.
  *
@@ -243,6 +244,13 @@ async function main() {
     for (const { name, url } of pages) {
       for (const width of WIDTHS) {
         const { png, text } = await capturePage(browser, url, width);
+        // Live data can still arrive after the settle wait (ruling, Dec. 2,
+        // 2026). A page that renders differently twice in a row is flagged.
+        const again = await capturePage(browser, url, width);
+        if (!png.equals(again.png) || text !== again.text) {
+          differences += 1;
+          lines.push(`- ${url} @${width}: uncertain, look by hand (two captures differ)`);
+        }
         fs.writeFileSync(path.join(args.out, `${name}-${width}.png`), png);
         if (text !== null) fs.writeFileSync(path.join(args.out, `${name}.txt`), text);
         if (!args.baseline) continue;
@@ -291,7 +299,7 @@ async function main() {
     fs.writeFileSync(path.join(args.out, 'report.md'), report);
     process.stdout.write(report);
   } else {
-    process.stdout.write(`Captured ${pages.length} pages into ${path.resolve(args.out)}\n`);
+    process.stdout.write([`Captured ${pages.length} pages into ${path.resolve(args.out)}`, ...lines, ''].join('\n'));
   }
   if (differences > 0) process.exitCode = 1;
 }

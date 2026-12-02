@@ -707,7 +707,10 @@ node scripts/dev/compare-public-site.mjs --url "${EVENT_PUBLIC_URL}" --out after
 The script reads the site's `sitemap.xml` and captures each page at 1440 and 390 px. It exits 1
 and writes `after/report.md` when a page's text or pixels differ. Each listed page has a
 `<page>-<width>-compare.png` (before, after, changed pixels in red) and, for text, a
-`<page>.txt.diff`. Show every listed change to the operator before you report the deploy done. The
+`<page>.txt.diff`. The script captures each page twice; a page listed as "uncertain, look by hand"
+rendered differently each time, often because live content arrived late. Look at it, and run the
+capture again before you use it as a baseline. The script captures only the pages in
+`sitemap.xml`: a page published since the last deploy has no before capture and is listed as new. Show every listed change to the operator before you report the deploy done. The
 comparison runs after the deploy, so an unexpected change is already live: roll back (§8) unless the
 operator accepts it. An expected change (the content of this release) still needs that look. The script uses system Chrome with its sandbox on and needs no sign-in.
 
