@@ -181,3 +181,23 @@ test('the endpoint takes only the email-reconcile workflow token on main, from a
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.alerted, [`report-received:${id('b')}`]);
 });
+
+test('every miss is stored before alerts go out, and a slow run leaves the rest pending for the next', async () => {
+  const seed = {};
+  for (const c of ['a', 'b', 'c']) seed[`problem_report_receipts/${id(c)}`] = receipt(30);
+  const { db, deps } = setup(seed);
+  let clock = NOW;
+  const slow = {
+    ...deps,
+    now: () => clock,
+    mailer: { async sendSubmissionAlert() { clock += 61 * 1000; return { messageId: 'pm-slow' }; } },
+  };
+  const first = await reconcileEmails(slow, { closedIssues: [] });
+  assert.equal(first.alerted.length, 1, 'the budget stops sending after the first slow alert');
+  assert.equal(first.unsent.length, 2);
+  for (const c of ['a', 'b', 'c']) assert.ok(db.read(`email_reconcile_alerts/report-received:${id(c)}`), `${c} is stored`);
+
+  const second = await reconcileEmails(slow, { closedIssues: [] });
+  assert.equal(second.alerted.length, 1);
+  assert.ok(!first.alerted.includes(second.alerted[0]), 'the next run starts with a miss not tried yet');
+});

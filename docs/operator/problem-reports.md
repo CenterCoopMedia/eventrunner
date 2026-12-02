@@ -109,9 +109,11 @@ Each miss has a stable errorId (`report-received:<receipt>` or
 Console operator gets one alert that names the record and the errorId, and
 the run fails. Later runs list the miss again without another alert or
 failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert
-MessageID. An operator whose alert did not go out is tried again on every
-run, even after the record leaves the two-day window, and each of those
-runs fails until every operator has the alert.
+MessageID. Every new miss is stored there before any alert is sent. An
+operator whose alert did not go out is tried again on every run, even after
+the record leaves the two-day window, and each of those runs fails until
+every operator has the alert. A run stops sending after 60 seconds and
+starts the next time with the misses tried least recently.
 
 ## Settings
 

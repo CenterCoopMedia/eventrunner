@@ -31,6 +31,8 @@ const RECEIPTS = 'problem_report_receipts';
 const ALERTS = 'email_reconcile_alerts';
 const GRACE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+// Half of the function's 120 seconds, so the run always answers the workflow.
+const ALERT_BUDGET_MS = 60 * 1000;
 const MARKER_RE = /^<!-- eventrunner-report:er_([a-f0-9]{32}) -->/;
 const OUTCOMES = Object.freeze({ completed: 'fixed', not_planned: 'closed', duplicate: 'closed' });
 
@@ -84,22 +86,38 @@ async function findMisses({ db, now }, closedIssues) {
 
 /**
  * Alerts every operator still owed an alert for each miss, and for each
- * pending miss from an earlier run. Returns every miss, the errorIds
- * alerted now and the errorIds still owed an alert.
+ * pending miss from an earlier run. Every new miss is stored as pending
+ * before any alert is sent, so a run that runs out of time loses nothing.
+ * Misses are tried least recently tried first, and sending stops after
+ * ALERT_BUDGET_MS; the rest stay pending for the next run. Returns every
+ * miss, the errorIds alerted now and the errorIds still owed an alert.
  */
 async function alertMisses({ db, mailer, now, log, publicUrl }, found) {
-  const misses = new Map(found.map((miss) => [miss.errorId, miss]));
-  for (const doc of (await db.collection(ALERTS).where('pending', '==', true).get()).docs) {
-    if (!misses.has(doc.id)) misses.set(doc.id, doc.data().miss);
+  const started = now();
+  const records = new Map();
+  for (const doc of (await db.collection(ALERTS).where('pending', '==', true).get()).docs) records.set(doc.id, doc.data());
+  const misses = new Map([...records].map(([id, record]) => [id, record.miss]));
+  for (const miss of found) {
+    misses.set(miss.errorId, miss);
+    if (records.has(miss.errorId)) continue;
+    const ref = db.collection(ALERTS).doc(miss.errorId);
+    const stored = (await ref.get()).data();
+    if (stored && !stored.pending) continue;
+    const record = { errorId: miss.errorId, miss, sentTo: {}, pending: true, triedAt: null, at: new Date(now()) };
+    if (!stored) await ref.set(record);
+    records.set(miss.errorId, stored || record);
   }
   const operators = await operatorEmails(db);
   const alerted = [];
   const unsent = [];
-  for (const miss of misses.values()) {
-    const ref = db.collection(ALERTS).doc(miss.errorId);
-    const stored = (await ref.get()).data();
-    if (stored && !stored.pending) continue;
-    const sentTo = { ...stored?.sentTo };
+  const order = [...records.values()].sort((a, b) => (toMillis(a.triedAt) || 0) - (toMillis(b.triedAt) || 0));
+  for (const record of order) {
+    const { miss } = record;
+    if (now() - started > ALERT_BUDGET_MS) {
+      unsent.push(miss.errorId);
+      continue;
+    }
+    const sentTo = { ...record.sentTo };
     const message = {
       kind: 'email-miss',
       title: `A ${miss.email} email did not go out`,
@@ -124,7 +142,7 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found) {
     }
     // No operator at all is an alert that did not go out.
     const pending = operators.length === 0 || operators.some((operator) => !sentTo[operator]);
-    await ref.set({ errorId: miss.errorId, miss, sentTo, pending, at: new Date(now()) });
+    await db.collection(ALERTS).doc(miss.errorId).set({ ...record, sentTo, pending, triedAt: new Date(now()) });
     if (sentNow) alerted.push(miss.errorId);
     if (pending) unsent.push(miss.errorId);
   }
