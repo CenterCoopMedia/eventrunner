@@ -66,6 +66,12 @@ test('flags a moz-extension source url as benign', () => {
 
 // --- negative cases: real bugs must NOT be filtered -------------------------------
 
+test('flags only the exact link-scanner rejection text', () => {
+  assert.equal(isBenignClientError({ message: 'Object Not Found Matching Id:2, MethodName:update, ParamCount:4' }), true);
+  assert.equal(isBenignClientError({ message: 'Error: Object Not Found Matching Id:2, MethodName:update, ParamCount:4' }), false);
+  assert.equal(isBenignClientError({ message: 'Object Not Found Matching Id:2' }), false);
+});
+
 test('does not flag an ordinary application error', () => {
   assert.equal(
     isBenignClientError({

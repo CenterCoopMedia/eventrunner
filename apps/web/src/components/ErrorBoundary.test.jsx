@@ -108,7 +108,7 @@ describe('reloadOnce', () => {
 });
 
 describe('installChunkReload', () => {
-  it('swallows a preload error only when a reload is actually starting', () => {
+  it('starts one reload per build and leaves every preload error to reject its import', () => {
     const target = new EventTarget();
     const reload = vi.fn();
     const remove = installChunkReload(target, { reload });
@@ -116,7 +116,7 @@ describe('installChunkReload', () => {
     const first = new Event('vite:preloadError', { cancelable: true });
     first.payload = new TypeError('Importing a module script failed.');
     target.dispatchEvent(first);
-    expect(first.defaultPrevented).toBe(true);
+    expect(first.defaultPrevented).toBe(false);
 
     const second = new Event('vite:preloadError', { cancelable: true });
     second.payload = first.payload;

@@ -49,8 +49,14 @@ const BROWSER_EXTENSION_RE = new RegExp(
   'i',
 );
 
+// Microsoft's link scanners reject with exactly this text from their own
+// injected script (issue #1581). Only the whole message matches, so our own
+// non-Error rejections still report.
+const LINK_SCANNER_REJECTION_RE = /^Object Not Found Matching Id:\d+, MethodName:\w+, ParamCount:\d+$/;
+
 /** @param {{message?: string, stack?: string, url?: string, userAgent?: string}} report */
 export function isBenignClientError(report = {}) {
+  if (typeof report.message === 'string' && LINK_SCANNER_REJECTION_RE.test(report.message)) return true;
   const haystacks = [report.message, report.stack, report.url, report.userAgent]
     .filter((value) => typeof value === 'string' && value.length > 0);
   return haystacks.some(
