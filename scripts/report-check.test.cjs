@@ -41,7 +41,7 @@ function fakeWeb(overrides = {}) {
   };
   const fetch = async (url, init = {}) => {
     calls.push({ url, init });
-    if (url === `${ORIGIN}/__/firebase/init.json`) return routes.config();
+    if (url === 'https://er-rehearsal.web.app/__/firebase/init.json') return routes.config();
     if (url.startsWith('https://iamcredentials.googleapis.com/')) return routes.sign(url, init);
     if (url.startsWith('https://identitytoolkit.googleapis.com/')) return routes.signIn(url, init);
     if (url === `${CONSOLE}/api/reportProblem`) return init.method === 'OPTIONS' ? routes.preflight() : routes.report(init);
