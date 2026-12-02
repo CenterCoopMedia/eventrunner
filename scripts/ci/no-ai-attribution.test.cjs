@@ -142,7 +142,7 @@ function harness(eventName, current, authorType = 'User') {
   return { state, github, context, core };
 }
 
-for (const event of ['pull_request_target', 'issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review']) {
+for (const event of ['pull_request', 'issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review']) {
   for (const author of ['User', 'Bot']) {
     test(`${event}: cleans current text for ${author}, then makes no second edit`, async () => {
       const h = harness(event, { title: 'Support Claude and Codex', body: `Keep this.\n${credit}\nKeep that.` }, author);
@@ -153,7 +153,7 @@ for (const event of ['pull_request_target', 'issues', 'issue_comment', 'pull_req
       assert.equal(h.state.notices.length, 1);
       assert.deepEqual(h.state.failures, []);
       const write = h.state.writes[0];
-      if (event === 'pull_request_target') assert.equal(write.pull_number, 123);
+      if (event === 'pull_request') assert.equal(write.pull_number, 123);
       else if (event === 'issues') assert.equal(write.issue_number, 456);
       else if (event === 'pull_request_review') {
         assert.equal(write.pull_number, 123);
@@ -167,7 +167,7 @@ for (const event of ['pull_request_target', 'issues', 'issue_comment', 'pull_req
 }
 
 test('title consisting of attribution fails while body cleanup still runs', async () => {
-  const h = harness('pull_request_target', { title: 'Generated with Codex', body: `${credit}\nUseful.` });
+  const h = harness('pull_request', { title: 'Generated with Codex', body: `${credit}\nUseful.` });
   await run(h);
   assert.equal(h.state.current.title, 'Generated with Codex');
   assert.equal(h.state.current.body, 'Useful.');
@@ -177,7 +177,7 @@ test('title consisting of attribution fails while body cleanup still runs', asyn
 
 test('named review credits in current titles and bodies fail without silently editing them', async () => {
   for (const field of ['title', 'body']) {
-    const h = harness('pull_request_target', { title: 'Useful title', body: 'Useful body',
+    const h = harness('pull_request', { title: 'Useful title', body: 'Useful body',
       [field]: 'Independent full-diff review: Claude Opus 5.5 (high)' });
     await run(h);
     assert.deepEqual(h.state.failures, ['A named model/tool review credit remains; remove the credit line from the affected GitHub text.']);
@@ -187,7 +187,7 @@ test('named review credits in current titles and bodies fail without silently ed
 });
 
 test('checks every page of only the current PR commit range and does not print commit text', async () => {
-  const h = harness('pull_request_target', { title: 'Useful title', body: 'Useful body' });
+  const h = harness('pull_request', { title: 'Useful title', body: 'Useful body' });
   h.context.payload.pull_request.base = { sha: 'c'.repeat(40) };
   h.context.payload.pull_request.head = { sha: 'd'.repeat(40) };
   const clean = { commit: { message: 'A normal signed change\n\nSigned-off-by: Human <human@example.test>' } };
@@ -204,12 +204,12 @@ test('checks every page of only the current PR commit range and does not print c
 
 test('commit checks keep trailer/footer detection and surface an unreadable comparison', async () => {
   for (const message of [credit, 'Generated with Codex']) {
-    const h = harness('pull_request_target', { title: 'Useful title', body: 'Useful body' });
+    const h = harness('pull_request', { title: 'Useful title', body: 'Useful body' });
     h.state.commitPages = [[{ commit: { message } }]];
     await run(h);
     assert.ok(h.state.failures.some((failure) => failure.includes('PR commit message')));
   }
-  const h = harness('pull_request_target', { title: 'Useful title', body: 'Useful body' });
+  const h = harness('pull_request', { title: 'Useful title', body: 'Useful body' });
   h.github.paginate = async () => { throw Object.assign(new Error('untrusted response text'), { status: 403 }); };
   await run(h);
   assert.deepEqual(h.state.failures, ['Attribution cleanup could not complete (HTTP 403).']);
@@ -225,7 +225,7 @@ test('comment and review events do not read repository commit history', async ()
 
 test('editing a closed or merged PR does not recheck its historical commits', async () => {
   for (const merged of [false, true]) {
-    const h = harness('pull_request_target', { state: 'closed', merged, title: 'Useful title', body: 'Useful body' });
+    const h = harness('pull_request', { state: 'closed', merged, title: 'Useful title', body: 'Useful body' });
     h.state.commitPages = [[{ commit: { message: 'Independent full-diff review: Claude Opus 5.5 (high)' } }]];
     await run(h);
     assert.deepEqual(h.state.comparisons, []);
@@ -234,10 +234,10 @@ test('editing a closed or merged PR does not recheck its historical commits', as
 });
 
 test('empty PR/issue body is allowed; attribution-only comments/reviews receive an invisible marker', async () => {
-  for (const event of ['pull_request_target', 'issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review']) {
+  for (const event of ['pull_request', 'issues', 'issue_comment', 'pull_request_review_comment', 'pull_request_review']) {
     const h = harness(event, { title: 'Meaningful title', body: credit });
     await run(h);
-    assert.equal(h.state.current.body, ['issues', 'pull_request_target'].includes(event) ? '' : '<!-- attribution removed -->');
+    assert.equal(h.state.current.body, ['issues', 'pull_request'].includes(event) ? '' : '<!-- attribution removed -->');
     assert.deepEqual(h.state.failures, []);
   }
 });
@@ -252,14 +252,23 @@ test('post-edit readback fails if attribution remains', async () => {
   assert.equal(failures.length, 1);
 });
 
-test('read-only fork token failure is visible without echoing server/user text', async () => {
-  const h = harness('pull_request_review', { body: credit });
-  h.github.rest.pulls.updateReview = async () => {
-    throw Object.assign(new Error('untrusted response text'), { status: 403 });
+test('a read-only token passes clean text and names the refused edit without echoing server/user text', async () => {
+  const readOnly = (h) => {
+    h.github.rest.pulls.update = h.github.rest.pulls.updateReview = h.github.rest.pulls.updateReviewComment = async () => {
+      throw Object.assign(new Error('untrusted response text'), { status: 403 });
+    };
   };
-  await run(h);
-  assert.deepEqual(h.state.failures, ['Attribution cleanup could not complete (HTTP 403).']);
-  assert.deepEqual(h.state.notices, []);
+  for (const event of ['pull_request', 'pull_request_review', 'pull_request_review_comment']) {
+    const clean = harness(event, { title: 'Useful title', body: 'Useful body' });
+    readOnly(clean);
+    await run(clean);
+    assert.deepEqual(clean.state.failures, []);
+    const h = harness(event, { title: 'Useful title', body: credit });
+    readOnly(h);
+    await run(h);
+    assert.deepEqual(h.state.failures, ['GitHub refused the cleanup edit (HTTP 403); fork and Dependabot PRs get a read-only token. Remove the attribution lines by hand.']);
+    assert.deepEqual(h.state.notices, []);
+  }
 });
 
 test('broad server-pattern matches are disclosed by count without logging submitted prose', async () => {
@@ -284,8 +293,9 @@ test('clean and null bodies cause no write', async () => {
 
 test('workflow fetches only trusted default-branch code and never interpolates submitted text', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/no-ai-attribution.yml'), 'utf8');
-  assert.ok(workflow.includes('pull_request_target:'));
-  assert.ok(!/\n {2}pull_request:/.test(workflow));
+  // GitHub refuses pull_request_target on public repositories by default.
+  assert.ok(/\n {2}pull_request:\n/.test(workflow));
+  assert.ok(!/\n {2}pull_request_target:/.test(workflow));
   assert.ok(!workflow.includes('actions/checkout'));
   assert.ok(workflow.includes('branch: context.payload.repository.default_branch'));
   assert.ok(workflow.includes('ref: branch.commit.sha'));

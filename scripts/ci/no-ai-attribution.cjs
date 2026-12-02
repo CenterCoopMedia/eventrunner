@@ -70,7 +70,7 @@ async function run({ github, context, core }) {
   const options = { core, fields: ['body'], needsBody: true };
   const issues = github.rest.issues;
   const pulls = github.rest.pulls;
-  if (eventName === 'pull_request_target') {
+  if (eventName === 'pull_request') {
     const params = { ...repo, pull_number: payload.pull_request.number };
     options.get = () => pulls.get(params);
     options.update = (patch) => pulls.update({ ...params, ...patch });
@@ -97,9 +97,11 @@ async function run({ github, context, core }) {
   } else {
     throw new Error('Unsupported attribution cleanup event.');
   }
+  const edit = options.update;
+  options.update = (patch) => edit(patch).catch((error) => { throw Object.assign(error, { editRefused: true }); });
   try {
     const verified = await cleanText(options);
-    if (eventName === 'pull_request_target' && verified.state === 'open') {
+    if (eventName === 'pull_request' && verified.state === 'open') {
       // Compare immutable SHAs, not a mutable branch name or all repository
       // history. Explicit pagination also covers PRs with more than 250 commits.
       const commits = await github.paginate(github.rest.repos.compareCommitsWithBasehead, {
@@ -111,7 +113,12 @@ async function run({ github, context, core }) {
     }
   } catch (error) {
     // Never echo submitted text, response bodies or credentials into logs.
-    core.setFailed(`Attribution cleanup could not complete (HTTP ${Number(error.status) || 'unknown'}).`);
+    const status = Number(error.status) || 'unknown';
+    // Fork and Dependabot PRs run with a read-only token: the check still reads
+    // and passes clean text, but GitHub refuses the edit.
+    core.setFailed(error.editRefused
+      ? `GitHub refused the cleanup edit (HTTP ${status}); fork and Dependabot PRs get a read-only token. Remove the attribution lines by hand.`
+      : `Attribution cleanup could not complete (HTTP ${status}).`);
   }
 }
 
