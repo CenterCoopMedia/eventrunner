@@ -201,7 +201,7 @@ export default function AttendeeProfile() {
                         else reportTriggers.current.delete(badge);
                       }}
                       type="button"
-                      className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4`}
+                      className={`${textControlStateClass} touch-target inline-flex items-center font-data text-caption text-text-secondary underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:no-underline`}
                       aria-label={`Report badge “${badge}”`}
                       aria-expanded={reporting === badge}
                       // Open only: closing or switching here would unmount a report mid-send and
