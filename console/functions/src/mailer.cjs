@@ -261,6 +261,11 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
       }
       if (response?.ok) {
         // Postmark's MessageID is the only proof it accepted the message.
+        // Callers that keep state for an email store it there (a report
+        // receipt, a reconcile alert); emails without caller state are not
+        // logged separately. A general send log was rejected (coordinator,
+        // Dec. 1, 2026): an unawaited write can be lost when the function
+        // returns, and an awaited one spends the caller's time budget.
         const messageId = await response.json().then((answer) => answer?.MessageID, () => undefined);
         if (typeof messageId !== 'string' || !messageId) {
           throw new Error(`Postmark answered the ${what} email with HTTP ${response.status} and no MessageID`);
