@@ -367,6 +367,12 @@ test('one order mixes standard and custom questions, and the default order store
   assert.ok(bad.errors.includes('order: q_gone is not a question on this form'));
   assert.ok(bad.errors.includes('order: jobTitle is listed twice'));
 
+  // An incomplete question in the order gets its own error only (issue 1526).
+  const incomplete = validateRegistrationForm({ standard, custom: [{ ...conduct, label: '' }], order: ['q_conduct', 'jobTitle'] });
+  assert.equal(incomplete.ok, false);
+  assert.deepEqual(incomplete.errors.filter((error) => error.startsWith('order:')), []);
+  assert.ok(incomplete.errors.some((error) => error.startsWith('custom.0.label')));
+
   // A stored order naming a removed question still reads; a new question follows the rest.
   const read = readRegistrationForm({ standard, custom: [conduct], order: ['q_gone', 'jobTitle', 7] });
   assert.deepEqual(activeQuestions(read).map((question) => question.id), ['jobTitle', 'organization', 'q_conduct']);
