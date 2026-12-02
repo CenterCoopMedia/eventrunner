@@ -211,7 +211,7 @@ function SpeakerRow({ row, checked, onToggle, timeZone }) {
   );
 }
 
-function WordingEditor({ call, timeZone }) {
+function WordingEditor({ call, timeZone, hold = false }) {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -276,6 +276,7 @@ function WordingEditor({ call, timeZone }) {
     }
   }
 
+  if (hold) return null;
   let body;
   if (state.status === 'loading') body = <AdminLoadingState label="Loading the wording…" />;
   else if (state.status === 'error') body = <div className="flex flex-col gap-xs"><Notice tone="error" message={state.error} /><button type="button" className={secondaryButtonClass} onClick={load}>Try again</button></div>;
@@ -625,7 +626,13 @@ export default function AdminSpeakerReminders() {
         </TicketingConfirmation>
       ) : null}
 
-      <WordingEditor call={call} timeZone={timeZone} />
+      {/* "Choose speakers" loads as one line and grows into the speaker list,
+          so nothing drawn below it can keep its place. The wording requests
+          its data at once but draws only after the list has its rows or its
+          error; the list never returns to loading, so a refresh does not hide
+          it again. It can appear after its own data has arrived (coordinator
+          ruling, Dec. 2). */}
+      <WordingEditor call={call} timeZone={timeZone} hold={list.status === 'loading'} />
     </div>
   );
 }
