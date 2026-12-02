@@ -45,9 +45,10 @@ import { useImageSizeSrcSet } from '../../lib/useImageSizeSrcSet.js';
  *   className?: string,
  *   decorative?: boolean,  // the image carries no information; a miss is silent
  *   sizes?: string,        // the slot's width, for the display sizes
+ *   style?: object,        // inline size the caller computes, e.g. a box held before load
  * }} props
  */
-export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes }) {
+export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style }) {
   const url = assetUrl(path);
   const display = useImageSizeSrcSet(path, Boolean(sizes) && Boolean(url));
   const [failed, setFailed] = useState(false);
@@ -82,7 +83,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
       className={className}
       // Hidden only while the manifest is read, so the alt text does not
       // flash in the slot before the picture.
-      style={display.pending ? { visibility: 'hidden' } : undefined}
+      style={display.pending ? { ...style, visibility: 'hidden' } : style}
       onError={() => {
         if (!display.onError()) setFailed(true);
       }}

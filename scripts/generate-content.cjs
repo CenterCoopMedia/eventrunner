@@ -77,8 +77,12 @@ function usage() {
   ].join('\n');
 }
 
-/** Read dimensions for published Image blocks and responsive copies for hero artwork. */
-async function readPublishedImages(content, storageBucket, fetchImpl) {
+/**
+ * Read dimensions for published Image blocks and organization logos, and
+ * responsive copies for hero artwork. A logo's dimensions let its page hold
+ * the logo's final box before the image arrives (pages/SponsorDetail.jsx).
+ */
+async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths = []) {
   const imageDimensions = {};
   const heroImageSizes = {};
   if (!storageBucket) return { imageDimensions, heroImageSizes };
@@ -91,6 +95,10 @@ async function readPublishedImages(content, storageBucket, fetchImpl) {
     if (!paths) continue;
     manifests.set(object, paths.manifest);
     if (block.section === 'hero') heroPaths.add(object);
+  }
+  for (const logoPath of logoPaths) {
+    const paths = isMediaLibraryPath(logoPath) && imageSizePaths(logoPath);
+    if (paths) manifests.set(logoPath, paths.manifest);
   }
 
   // Give the first-paint artwork the first chance at the shared lookup budget.
@@ -198,7 +206,8 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
-  const images = await readPublishedImages(content, storageBucket, fetchImpl);
+  const logoPaths = organizations.map((organization) => organization.logoPath).filter((path) => typeof path === 'string');
+  const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths);
 
   return {
     event: config.event,

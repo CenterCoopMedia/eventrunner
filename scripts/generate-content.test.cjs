@@ -236,6 +236,29 @@ test('an unpublished (visible: false) live doc never reaches the snapshot', asyn
   assert.deepEqual(snapshot.content, []);
 });
 
+test('publishes organization logo dimensions so the sponsor page can hold the logo box', async () => {
+  const logo = 'cms-images/partners/wide-logo.png';
+  const db = readFake({ config: CONFIG, collections: {
+    cmsOrganizations: [
+      { __id: 'wide', name: 'Wide', visible: true, logoPath: logo },
+      { __id: 'none', name: 'No logo', visible: true, logoPath: null },
+      { __id: 'remote', name: 'Remote', visible: true, logoPath: 'https://example.org/logo.png' },
+    ],
+  } });
+  const requested = [];
+  const snapshot = await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url) {
+      const object = decodeURIComponent(new URL(url).pathname.split('/').at(-1));
+      requested.push(object);
+      return { ok: true, json: async () => ({ status: 'ready', sourceGeneration: '3', width: 1200, height: 300, source: logo, sizes: [] }) };
+    },
+  });
+  assert.deepEqual(requested, ['cms-images/partners/_sizes/manifest.json']);
+  assert.deepEqual(snapshot.imageDimensions, { [logo]: { width: 1200, height: 300 } });
+});
+
 test('publishes library image dimensions and gives hero copies priority', async () => {
   const hall = 'cms-images/first/hall.jpg';
   const foyer = 'cms-images/second/foyer.webp';

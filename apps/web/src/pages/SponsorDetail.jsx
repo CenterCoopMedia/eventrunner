@@ -13,6 +13,7 @@ import { usePublicContent as useContent } from '../contexts/PublicLanguageProvid
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { visibleOrganizations } from '../components/SponsorWall.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
+import { imageDimensions } from '@generated/siteContent.js';
 import EmptyState from '../components/EmptyState.jsx';
 import ExternalLink from '../components/ExternalLink.jsx';
 import Standfirst from '../components/editorial/Standfirst.jsx';
@@ -25,6 +26,18 @@ import { pageHeading } from 'shared/page';
 
 function paragraphs(value) {
   return typeof value === 'string' ? value.split(/\n\s*\n/).filter(Boolean) : [];
+}
+
+// The logo box main draws once the image loads: its own size, scaled down to
+// fit the column and the 10rem height cap (max-h-40), never up. Stating it
+// before load holds that box, so the name below does not move when the logo
+// arrives. Without stored dimensions the image sizes itself as before.
+export function logoBoxStyle(size) {
+  if (!(size?.width > 0 && size?.height > 0)) return undefined;
+  return {
+    width: `min(${size.width}px, 100%, calc(10rem * ${size.width} / ${size.height}))`,
+    aspectRatio: `${size.width} / ${size.height}`,
+  };
 }
 
 export default function SponsorDetail() {
@@ -53,7 +66,7 @@ export default function SponsorDetail() {
     <article>
       <Link to={{ pathname: "/sponsors", search }} className="font-data text-caption text-text-secondary hover:underline">← {backLabel}</Link>
       <header className="mt-lg">
-        {org.logoPath ? <div className="mb-lg max-w-sm"><AssetImage path={org.logoPath} alt="" decorative className={`sponsor-logo max-h-40 w-auto object-contain${IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? ' demo-brand-artwork' : ''}`} /></div> : null}
+        {org.logoPath ? <div className="mb-lg max-w-sm"><AssetImage path={org.logoPath} alt="" decorative style={logoBoxStyle(imageDimensions[org.logoPath])} className={`sponsor-logo max-h-40 w-auto object-contain${IS_DEMO && org.logoPath === 'branding/nclocal-logo.png' ? ' demo-brand-artwork' : ''}`} /></div> : null}
         <h1 className="font-heading text-h1 font-semibold text-text-primary">{org.name}</h1>
         {org.description ? <Standfirst className="mt-md">{org.description}</Standfirst> : null}
         {tier ? <dl className="definition-list mt-md"><DefinitionPair term={roleLabel}>{tier}</DefinitionPair></dl> : null}
