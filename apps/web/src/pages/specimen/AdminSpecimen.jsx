@@ -7,6 +7,7 @@ import { applyMode } from '../../lib/modeRuntime.js';
 import { buildRuntimeThemeCss } from '../../lib/themeRuntime.js';
 import useNoIndex from './useNoIndex.js';
 import AdminExamples from './AdminExamples.jsx';
+import AdminKitExamples from './AdminKitExamples.jsx';
 
 const SHORT_DESCRIPTION = 'Real Admin devices with synthetic data and local example actions.';
 const LONG_DESCRIPTION = 'Review the same tables, queues, previews and editing controls that staff use. Every account, address, message and invoice in this document is synthetic. Example actions stay here; they never load or save records, publish changes or send a message.';
@@ -57,6 +58,7 @@ export default function AdminSpecimen() {
         </div>
         {navigation ? <Notice message={navigation} /> : null}
         <AdminExamples />
+        <AdminKitExamples />
       </div>
     </main>
   );

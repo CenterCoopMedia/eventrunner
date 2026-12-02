@@ -1,0 +1,118 @@
+import { useRef, useState } from 'react';
+import RecordList from '../../admin/components/RecordList.jsx';
+import SaveBar from '../../admin/components/SaveBar.jsx';
+import SaveStatus from '../../admin/components/SaveStatus.jsx';
+import SidePanel from '../../admin/components/SidePanel.jsx';
+import Switch from '../../admin/components/Switch.jsx';
+import { AdminErrorState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
+import { AdminForm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import { AddItemButton, RemoveItemButton } from '../../admin/components/listItemControls.jsx';
+import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
+import { EXAMPLE_TIME } from './adminExampleData.js';
+import { Example } from './AdminExamples.jsx';
+
+const PEOPLE = [
+  { id: 'p1', name: 'Example Speaker One', role: 'Editor, Example Gazette', session: 'Opening session', needs: '', status: '' },
+  { id: 'p2', name: 'Example Speaker Two', role: 'Reporter, Example Daily', session: 'Reporting workshop', needs: 'No headshot', status: '' },
+  { id: 'p3', name: 'Example Speaker Three', role: 'Founder, Example Radio', session: 'Reporting workshop', needs: 'No bio, no headshot', status: 'Invited, no reply' },
+  { id: 'p4', name: 'Example Speaker Four', role: 'Independent journalist', session: 'Opening session', needs: '', status: 'Hidden from site' },
+];
+
+function FormKitExample() {
+  const [name, setName] = useState('');
+  const [sales, setSales] = useState(true);
+  const [days, setDays] = useState(['Day one', 'Day two']);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
+      <AdminForm errors={name ? [] : [{ name: 'exampleEventName', message: 'Enter the event name.' }]} onSubmit={() => setSaved(true)} className="flex flex-col gap-md">
+        <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }} />
+        <TextField label="Short name" optional width="md" value="" onChange={() => {}} hint="Used where space is tight, like phone menus." />
+        <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
+        <ul className="flex flex-col gap-xs">
+          {days.map((day) => (
+            <li key={day} className="flex items-center gap-sm">
+              <span className="text-admin-base">{day}</span>
+              <RemoveItemButton name={`Remove ${day.toLowerCase()}`} onClick={() => setDays((list) => list.filter((item) => item !== day))} />
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-sm">
+          <AddItemButton onClick={() => setDays((list) => [...list, `Day ${list.length + 1}`])}>Add day</AddItemButton>
+          <button type="submit" className={primaryButtonClass}>Save changes</button>
+          {saved ? <p role="status" className="text-admin-sm">Example saved. Nothing was stored.</p> : null}
+        </div>
+      </AdminForm>
+    </Example>
+  );
+}
+
+function RecordListExample() {
+  const [open, setOpen] = useState(null);
+  const opener = useRef(null);
+  const person = PEOPLE.find((item) => item.id === open);
+  return (
+    <Example id="record-list" title="Record list and side panel" files={['admin/components/RecordList.jsx', 'admin/components/SidePanel.jsx']}>
+      <RecordList
+        noun={{ one: 'speaker', other: 'speakers' }}
+        items={PEOPLE}
+        getKey={(item) => item.id}
+        itemName={(item) => item.name}
+        columns={[
+          { id: 'name', header: 'Name', sort: (a, b) => a.name.localeCompare(b.name), cell: (item) => <span><b className="block text-admin-base">{item.name}</b><span className="text-admin-ink-secondary">{item.role}</span></span> },
+          { id: 'session', header: 'Sessions', cell: (item) => item.session },
+          { id: 'needs', header: 'Still needed', cell: (item) => <span className="font-semibold text-admin-state-caution">{item.needs}</span> },
+          { id: 'status', header: 'Status', cell: (item) => item.status },
+        ]}
+        search={{ placeholder: 'Search by name, organization or session', text: (item) => `${item.name} ${item.role} ${item.session}` }}
+        filters={[
+          { id: 'needs', label: 'Needs something', match: (item) => Boolean(item.needs) },
+          { id: 'hidden', label: 'Hidden', match: (item) => item.status === 'Hidden from site' },
+        ]}
+        onOpen={(item) => { opener.current = document.activeElement; setOpen(item.id); }}
+        openKey={open}
+        bulkActions={(selected, clear) => <button type="button" onClick={clear}>Send {selected.length === 1 ? 'a reminder' : `${selected.length} reminders`}</button>}
+        card={(item) => <span><b className="block">{item.name}</b><span className="text-admin-sm text-admin-ink-secondary">{item.role}</span> <span className="text-admin-sm font-semibold text-admin-state-caution">{item.needs}</span></span>}
+        empty={<p>No speakers yet.</p>}
+      />
+      {person ? (
+        <SidePanel title={person.name} status={person.status || 'Live on the site'} onClose={() => setOpen(null)} returnFocusRef={opener}
+          footer={<><span className="text-admin-sm text-admin-ink-secondary">An example. Nothing is stored.</span><button type="button" className={primaryButtonClass} onClick={() => setOpen(null)}>Done</button></>}>
+          <div className="flex flex-col gap-md">
+            <p className="text-admin-base">{person.role}</p>
+            <p className="text-admin-sm text-admin-ink-secondary">{person.session}.{person.needs ? ` Still needed: ${person.needs.toLowerCase()}.` : ''}</p>
+          </div>
+        </SidePanel>
+      ) : null}
+    </Example>
+  );
+}
+
+function ToastButton() {
+  const showToast = useToast();
+  return <button type="button" className={secondaryButtonClass} onClick={() => showToast('Example speaker hidden.', { label: 'Undo', run: () => {} })}>Show a toast</button>;
+}
+
+function FeedbackExample() {
+  const [changes, setChanges] = useState(0);
+  return (
+    <Example id="feedback" title="Save status, save bar, toasts and failures" files={['admin/components/SaveStatus.jsx', 'admin/components/SaveBar.jsx', 'admin/deletionUndo.jsx', 'admin/components/adminChrome.jsx']}>
+      <div className="flex flex-wrap gap-md">
+        <SaveStatus state="saving" />
+        <SaveStatus state="saved" savedAt={new Date(EXAMPLE_TIME)} />
+        <SaveStatus state="error" onRetry={() => {}} />
+      </div>
+      <div className="flex flex-wrap gap-sm">
+        <button type="button" className={secondaryButtonClass} onClick={() => setChanges((count) => count + 1)}>Make a change</button>
+        <DeletionUndoProvider><ToastButton /></DeletionUndoProvider>
+      </div>
+      <SaveBar count={changes} where="in the example" onDiscard={() => setChanges(0)} onSave={() => setChanges(0)} />
+      <AdminErrorState title="We could not load the speakers" description="Check your connection and try again." onRetry={() => {}} exit={{ to: '/specimen/admin', label: 'Go to the overview' }} />
+      <AdminLoadingState label="Loading speakers" rows={3} />
+    </Example>
+  );
+}
+
+export default function AdminKitExamples() {
+  return <><FormKitExample /><RecordListExample /><FeedbackExample /></>;
+}

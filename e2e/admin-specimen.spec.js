@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 const ROOT = process.cwd();
 const COMPONENTS = path.join(ROOT, 'apps/web/src/admin/components');
 const EVIDENCE = path.join(ROOT, 'test-results/admin-visual-evidence');
-const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text'];
+const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text', 'form-kit', 'record-list', 'feedback'];
 const BASE_OWNERS = ['adminChrome.jsx', 'AdminTableScroll.jsx', 'AdminAccessList.jsx', 'EmailLogTable.jsx', 'VersionEntry.jsx'];
 const loadedBaseOwners = new Set();
 let server;
@@ -303,6 +303,51 @@ test('invoice fields use real arithmetic, errors, row controls and busy disablin
   await invoice.getByLabel('Invoices example state').selectOption('error');
   await invoice.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(invoice.getByRole('table', { name: 'Invoices, newest first' })).toBeVisible();
+});
+
+test('form kit, record list, side panel and feedback examples keep their real controls', async ({ page }) => {
+  await openSpecimen(page, '/specimen/admin');
+  const form = page.locator('[data-admin-specimen="form-kit"]');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  const summary = form.getByRole('alert');
+  await expect(summary).toBeFocused();
+  await summary.getByRole('button', { name: 'Enter the event name.' }).click();
+  await expect(form.getByLabel('Event name', { exact: true })).toBeFocused();
+  await form.getByLabel('Event name', { exact: true }).fill('Example summit');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(form.getByRole('status')).toHaveText('Example saved. Nothing was stored.');
+  const sales = form.getByRole('switch', { name: 'Ticket sales' });
+  await sales.uncheck();
+  await expect(sales).not.toBeChecked();
+  await form.getByRole('button', { name: 'Remove day two' }).click();
+  await expect(form.getByText('Day two', { exact: true })).toHaveCount(0);
+
+  const list = page.locator('[data-admin-specimen="record-list"]');
+  await list.getByRole('searchbox').fill('Radio');
+  await expect(list.getByRole('button', { name: /^Example Speaker Three/ })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^Example Speaker One/ })).toHaveCount(0);
+  await list.getByRole('searchbox').fill('');
+  const opener = list.getByRole('button', { name: /^Example Speaker Two/ });
+  await opener.click();
+  const panel = page.getByRole('dialog', { name: 'Example Speaker Two' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  const feedback = page.locator('[data-admin-specimen="feedback"]');
+  await expect(feedback.getByText('Not saved.')).toBeVisible();
+  await feedback.getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toContainText('1 unsaved change');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(bar).toHaveCount(0);
+  await feedback.getByRole('button', { name: 'Show a toast' }).click();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts.getByText('Example speaker hidden.')).toBeVisible();
+  await toasts.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(toasts.getByText('Example speaker hidden.')).toHaveCount(0);
+  await expect(feedback.getByRole('link', { name: 'Go to the overview' })).toBeVisible();
 });
 
 test('the public book contains an interactive separate document and keeps its own style', async ({ page }) => {
