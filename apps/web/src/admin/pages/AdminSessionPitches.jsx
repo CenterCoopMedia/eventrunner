@@ -47,12 +47,14 @@ export default function AdminSessionPitches() {
   const [settingsFailed, setSettingsFailed] = useState(false);
   useEffect(() => subscribePitchCall((next) => { setSettings(next); setSettingsFailed(false); }, () => setSettingsFailed(true)), []);
   const [rows, setRows] = useState(null);
+  const [listError, setListError] = useState(null);
   // The call settings open above the filters and the list. While both they and
   // the rows load, one loading state stands in for the page, so settings that
-  // arrive first never push the page down. The rows release it: a stalled
-  // settings read never holds a loaded queue.
-  const waitingForCall = isOperator && settings === null && !settingsFailed && rows === null;
-  const [listError, setListError] = useState(null);
+  // arrive first never push the page down. The rows or a list error release
+  // it: a stalled settings read never holds the queue. Settings that arrive
+  // after the rows still open above the queue: accepted until the CMS redesign
+  // moves the form to its own page (issue #1582).
+  const waitingForCall = isOperator && settings === null && !settingsFailed && rows === null && !listError;
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   useEffect(() => subscribeAdminCollection('session_pitches', (docs) => { setRows(docs.map(pitchRow)); setListError(null); }, setListError), []);
