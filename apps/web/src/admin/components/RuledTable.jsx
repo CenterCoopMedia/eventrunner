@@ -9,6 +9,8 @@
 //
 // A REAL <table>: a caption, column heads scoped to their columns, hairline
 // row rules, and figures end-aligned with tabular digits in the interface face.
+// Counts and money read as prose numbers, not codes: the approved redesign
+// (audit item G) keeps the mono face for codes, file names and addresses only.
 // The head is the galley head the ticketing tables draw, sticky at the top of
 // the table's own box, so it stays in view while the rows scroll under it.
 //

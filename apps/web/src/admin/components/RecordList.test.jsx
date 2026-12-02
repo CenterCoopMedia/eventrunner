@@ -49,8 +49,9 @@ describe('RecordList', () => {
     render(list());
     const table = screen.getByRole('table');
     fireEvent.click(within(table).getByRole('button', { name: 'Name' }));
-    fireEvent.click(within(table).getByRole('button', { name: 'Name' }));
-    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
+    expect(within(table).getByRole('button', { name: 'Name A to Z' })).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('button', { name: 'Name A to Z' }));
+    expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
     expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
   });
 
@@ -73,6 +74,17 @@ describe('RecordList', () => {
     expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
   });
 
+  it('clears the selection when the search or filter changes, so no action reaches a hidden row', () => {
+    render(list({ bulkActions: () => null }));
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alicia Bell' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'beth' } });
+    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+  });
+
   it('gives phone cards the selection and sort the hidden table head carries', () => {
     render(list({ bulkActions: () => null }));
     const cards = screen.getByRole('list');
@@ -81,7 +93,7 @@ describe('RecordList', () => {
     expect(screen.getAllByRole('checkbox', { name: 'Select all 3 shown' })[1]).toHaveProperty('indeterminate', true);
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'name descending' } });
     expect(within(cards).getAllByRole('listitem').map((card) => card.textContent)).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
-    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
   });
 
   it('shows the empty state when there are no records', () => {
