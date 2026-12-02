@@ -275,7 +275,10 @@ function toForm(theme) {
 }
 
 /** Drop the blank entries: an empty field means "not set", never "". */
-const sameColour = (a, b) => toPickerHex(a)?.toLowerCase() === toPickerHex(b)?.toLowerCase();
+function sameColour(a, b) {
+  const hexA = toPickerHex(a)?.toLowerCase();
+  return Boolean(hexA) && hexA === toPickerHex(b)?.toLowerCase();
+}
 
 /**
  * The form after the main brand colour is set to `value`. The brand colour
@@ -283,17 +286,26 @@ const sameColour = (a, b) => toPickerHex(a)?.toLowerCase() === toPickerHex(b)?.t
  * override of the same key wins over it (shared/theme resolveThemePalettes).
  * So a different valid colour clears those overrides in the form, and the
  * preview and the published theme show it. Overrides entered afterwards
- * stay. Going back to the saved colour brings the saved overrides back.
+ * stay. A blank colour derives nothing, so a blank or the saved colour
+ * brings the saved overrides back, but only while those fields are still
+ * blank: an entry the organizer typed is never replaced.
  */
 export function withBrandColor(form, value, savedForm) {
-  if (!toPickerHex(value) || sameColour(value, form.brandColor)) return { ...form, brandColor: value };
-  const restore = sameColour(value, savedForm.brandColor);
+  const next = { ...form, brandColor: value };
+  const modes = ['light', 'dark'];
+  const restore = !value.trim() || sameColour(value, savedForm.brandColor);
+  if (restore) {
+    const untouched = modes.every((mode) => BRAND_STEP_KEYS.every((key) => !form.tokens[mode]?.[key]?.trim()));
+    if (!untouched) return next;
+  } else if (!toPickerHex(value) || sameColour(value, form.brandColor)) {
+    return next;
+  }
   const tokens = { ...form.tokens };
-  for (const mode of ['light', 'dark']) {
+  for (const mode of modes) {
     tokens[mode] = { ...form.tokens[mode] };
     for (const key of BRAND_STEP_KEYS) tokens[mode][key] = restore ? savedForm.tokens[mode]?.[key] ?? '' : '';
   }
-  return { ...form, brandColor: value, tokens };
+  return { ...next, tokens };
 }
 
 function filled(map) {

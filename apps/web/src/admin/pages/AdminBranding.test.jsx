@@ -1212,31 +1212,39 @@ describe('room for the preview, issue 477', () => {
 describe('withBrandColor', () => {
   const blank = { primary: '', primaryDark: '', primaryLight: '', surface: '' };
   const saved = {
-    brandColor: '#093a46',
-    tokens: { light: { ...blank, primary: '#093a46', surface: '#f7f4ee' }, dark: { ...blank, primaryLight: '#093a46' } },
+    brandColor: hex('093a46'),
+    tokens: { light: { ...blank, primary: hex('093a46'), surface: hex('f7f4ee') }, dark: { ...blank, primaryLight: hex('093a46') } },
   };
 
   it('clears the shade overrides in the form when a different colour is chosen, and keeps the rest', () => {
-    const next = withBrandColor(saved, '#7a1f5c', saved);
-    expect(next.brandColor).toBe('#7a1f5c');
-    expect(next.tokens.light).toEqual({ ...blank, surface: '#f7f4ee' });
+    const next = withBrandColor(saved, hex('7a1f5c'), saved);
+    expect(next.brandColor).toBe(hex('7a1f5c'));
+    expect(next.tokens.light).toEqual({ ...blank, surface: hex('f7f4ee') });
     expect(next.tokens.dark).toEqual(blank);
   });
 
   it('keeps an override entered after the colour change', () => {
-    const changed = withBrandColor(saved, '#7a1f5c', saved);
-    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: '#101010' } } };
-    expect(withBrandColor(typed, '#7A1F5C', saved).tokens.light.primary).toBe('#101010');
+    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
+    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: hex('101010') } } };
+    expect(withBrandColor(typed, hex('7A1F5C'), saved).tokens.light.primary).toBe(hex('101010'));
   });
 
   it('treats another spelling of the same colour, or an unfinished value, as no change', () => {
-    const short = { ...saved, brandColor: '#abc' };
-    expect(withBrandColor(short, '#AABBCC', short).tokens).toBe(short.tokens);
-    expect(withBrandColor(saved, '#7a', saved).tokens).toBe(saved.tokens);
+    const short = { ...saved, brandColor: hex('abc') };
+    expect(withBrandColor(short, hex('AABBCC'), short).tokens).toBe(short.tokens);
+    expect(withBrandColor(saved, hex('7a'), saved).tokens).toBe(saved.tokens);
   });
 
-  it('brings the saved overrides back when the saved colour is chosen again', () => {
-    const changed = withBrandColor(saved, '#7a1f5c', saved);
-    expect(withBrandColor(changed, '#093A46', saved).tokens).toEqual(saved.tokens);
+  it('brings the saved overrides back for the saved colour or a blank, while the shade fields are blank', () => {
+    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
+    expect(withBrandColor(changed, hex('093A46'), saved).tokens).toEqual(saved.tokens);
+    const unset = { ...saved, brandColor: '' };
+    expect(withBrandColor(withBrandColor(unset, hex('7a1f5c'), unset), '', unset).tokens).toEqual(saved.tokens);
+  });
+
+  it('never replaces a shade override the organizer typed', () => {
+    const changed = withBrandColor(saved, hex('7a1f5c'), saved);
+    const typed = { ...changed, tokens: { ...changed.tokens, light: { ...changed.tokens.light, primary: hex('101010') } } };
+    expect(withBrandColor(typed, hex('093a46'), saved).tokens).toBe(typed.tokens);
   });
 });
