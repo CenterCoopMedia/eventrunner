@@ -131,7 +131,7 @@ async function readPublishedImages(content, storageBucket, fetchImpl) {
  * @param {{ db: object, storageBucket?: string, fetchImpl?: typeof fetch }} deps
  * @returns {Promise<object>}
  */
-async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
+async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl = fetch }) {
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
   // the coming-soon page has no such document, and is open.
@@ -205,6 +205,7 @@ async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
     features: { coreWebVitals: true, ...config.features },
     theme: config.theme,
     launch,
+    ticketingProvider: ticketingProvider?.trim() || null,
     pages,
     content,
     ...images,
@@ -252,7 +253,11 @@ async function main(argv) {
     const { initFirebase } = require('./lib/firebase-init.cjs');
     const { db, projectId, mode } = initFirebase({ env: process.env });
     console.log(`generate-content: reading ${projectId} (${mode})`);
-    snapshot = await readDeployment({ db, storageBucket: process.env.EVENT_STORAGE_BUCKET?.trim() });
+    snapshot = await readDeployment({
+      db,
+      storageBucket: process.env.EVENT_STORAGE_BUCKET?.trim(),
+      ticketingProvider: process.env.EVENT_TICKETING_PROVIDER,
+    });
   }
 
   const files = emitAll(snapshot);

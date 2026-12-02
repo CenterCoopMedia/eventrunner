@@ -41,6 +41,7 @@ vi.mock('@generated/eventConfig.js', () => ({
   eventConfig: MINIMAL_EVENT,
   features: FEATURES,
   theme: { preset: 'newsroom', mode: 'light' },
+  ticketing: { provider: null },
   default: MINIMAL_EVENT,
 }));
 

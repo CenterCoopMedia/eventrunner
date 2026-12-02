@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router';
 
-const state = vi.hoisted(() => ({ eventConfig: {} }));
+const state = vi.hoisted(() => ({ eventConfig: {}, ticketing: { provider: null } }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.eventConfig }) }));
+vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  get ticketing() { return state.ticketing; },
+}));
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
@@ -27,6 +31,7 @@ describe('registration provider destination', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_FUNCTIONS_ORIGIN', `https://functions-${++endpoint}.example.test`);
     state.eventConfig = { registration: { externalUrl: 'https://register.example.test/event', actionLabel: 'Register externally' } };
+    state.ticketing = { provider: null };
     ticketingRequest.mockReset();
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
@@ -139,6 +144,39 @@ describe('registration provider destination', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     await act(async () => resolve({ provider: 'stripe', catalogRevision: 1 }));
     expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+  });
+
+  it('holds a Stripe site\'s ticket button place on the first paint, with no link until the catalog answers', async () => {
+    state.ticketing = { provider: 'stripe' };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const { container } = render(surface());
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    const places = container.querySelectorAll('[aria-hidden="true"]');
+    expect(places).toHaveLength(2);
+    for (const place of places) {
+      expect(place).toHaveTextContent('Get tickets');
+      expect(place).toHaveClass('invisible', 'bg-accent');
+    }
+    await act(async () => resolve(PUBLISHED));
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
+  });
+
+  it('gives up a Stripe site\'s held place when no catalog is published yet', async () => {
+    state.ticketing = { provider: 'stripe' };
+    ticketingRequest.mockResolvedValue(UNPUBLISHED);
+    const { container } = render(surface());
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
+    await waitFor(() => expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0));
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {
+    state.ticketing = { provider };
+    render(surface());
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    expect(ticketingRequest).not.toHaveBeenCalled();
   });
 
   it('does not probe live ticketing from a historical demo', () => {

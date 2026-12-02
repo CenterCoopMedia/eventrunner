@@ -177,6 +177,8 @@ test('generation writes out of tree and reads this project only', () => {
   assert.match(generate.args[0], /scripts[\\/]generate-content\.cjs$/);
   assert.deepEqual(generate.args.slice(1), ['--out', '/scratch/generated']);
   assert.equal(generate.env.EVENT_FIREBASE_PROJECT_ID, 'demo-project');
+  // The snapshot names the provider so the header's ticket action draws on first paint.
+  assert.equal(generate.env.EVENT_TICKETING_PROVIDER, ENV.EVENT_TICKETING_PROVIDER);
   // --demo would publish the synthetic fixture over a client's real site.
   assert.ok(!generate.args.includes('--demo'));
 });

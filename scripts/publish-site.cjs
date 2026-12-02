@@ -160,6 +160,7 @@ function buildPlan({ env, generatedDir }) {
       env: {
         EVENT_FIREBASE_PROJECT_ID: projectId,
         EVENT_STORAGE_BUCKET: env.EVENT_STORAGE_BUCKET,
+        EVENT_TICKETING_PROVIDER: env.EVENT_TICKETING_PROVIDER,
       },
     },
     {

@@ -98,6 +98,16 @@ test('deployment emits visible public Updates with their display date and genera
   }
 });
 
+test('the snapshot names the deployed ticketing provider, or null when unset', async () => {
+  const { emitAll } = require('./lib/emit.cjs');
+  for (const [input, provider] of [[' stripe ', 'stripe'], ['', null], [undefined, null]]) {
+    const snapshot = await readDeployment({ db: readFake({ config: CONFIG, collections: {} }), ticketingProvider: input });
+    const source = emitAll(snapshot)['eventConfig.js'];
+    const { ticketing } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+    assert.deepEqual(ticketing, { provider });
+  }
+});
+
 test('deployment reads include approved paired text and never private draft translations', async () => {
   const translations = { es: { label: 'Texto publicado' } };
   const unpublished = { es: { label: 'PRIVATE_UNPUBLISHED_TRANSLATION' } };

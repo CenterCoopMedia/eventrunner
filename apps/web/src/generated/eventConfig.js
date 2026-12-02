@@ -190,4 +190,8 @@ export const launch = {
   comingSoon: false,
 };
 
+export const ticketing = {
+  provider: null,
+};
+
 export default eventConfig;
