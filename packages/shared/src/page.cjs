@@ -79,6 +79,8 @@ function heldBlockTypes(blocks) {
  * join a section that holds `blockTypes`. The server and every admin control
  * that offers an addition ask this one rule. The home hero shows one picture
  * (Home.jsx draws the first image only), so it refuses a second image.
+ * Other blocks the hero accepts but Home never draws, such as a third text
+ * block, are #1571; the picture place does not change that rule here.
  */
 function sectionHasRoom(page, section, blockTypes, newType) {
   if (newType === 'image' && blockTypes.includes('image') && hasLeadImageSlot(page, section)) return false;
