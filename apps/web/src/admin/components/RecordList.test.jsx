@@ -47,8 +47,9 @@ describe('RecordList', () => {
 
   it('sorts by a column and says the order', () => {
     render(list());
-    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('button', { name: 'Name' }));
+    fireEvent.click(within(table).getByRole('button', { name: 'Name' }));
     expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
     expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
   });
@@ -60,15 +61,27 @@ describe('RecordList', () => {
     const [, first] = within(screen.getByRole('table')).getAllByRole('row');
     fireEvent.click(within(first).getAllByRole('cell')[2]);
     expect(onOpen).toHaveBeenCalledWith(speakers[0]);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alicia Bell' }));
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alicia Bell' }));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('checkbox', { name: 'Select all 3 shown' })).toHaveProperty('indeterminate', true);
+    expect(within(table).getByRole('checkbox', { name: 'Select all 3 shown' })).toHaveProperty('indeterminate', true);
     const bar = screen.getByRole('region', { name: 'Selected records' });
     expect(bar).toHaveTextContent('1 selected');
     fireEvent.click(within(bar).getByRole('button', { name: 'Send reminder' }));
     expect(send).toHaveBeenCalledWith(['a']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
     expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+  });
+
+  it('gives phone cards the selection and sort the hidden table head carries', () => {
+    render(list({ bulkActions: () => null }));
+    const cards = screen.getByRole('list');
+    fireEvent.click(within(cards).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    expect(screen.getByRole('region', { name: 'Selected records' })).toHaveTextContent('1 selected');
+    expect(screen.getAllByRole('checkbox', { name: 'Select all 3 shown' })[1]).toHaveProperty('indeterminate', true);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'name descending' } });
+    expect(within(cards).getAllByRole('listitem').map((card) => card.textContent)).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
   });
 
   it('shows the empty state when there are no records', () => {

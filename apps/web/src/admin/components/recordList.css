@@ -130,7 +130,8 @@
   .admin-record-list__actions > span { opacity: 1; }
 }
 
-.admin-record-list__cards { display: none; }
+.admin-record-list__cards,
+.admin-record-list__phone-bar { display: none; }
 
 .admin-record-list__bulk {
   position: sticky;
@@ -185,9 +186,19 @@
     border-radius: var(--admin-radius-panel, 10px);
     background: rgb(var(--admin-ground-raised-rgb));
   }
+  .admin-record-list__phone-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    font-size: var(--admin-text-sm);
+    font-weight: 600;
+  }
+  .admin-record-list__phone-bar select { width: auto; }
   .admin-record-list__cards li {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto 1fr auto;
     gap: var(--space-sm);
     align-items: center;
     padding: var(--space-sm);
@@ -195,4 +206,6 @@
   }
   .admin-record-list__cards li:first-child { border-top: 0; }
   .admin-record-list__cards li[data-open] { background: rgb(var(--admin-action-soft-rgb)); }
+  .admin-record-list__cards li > :first-child:not(input) { grid-column: 1 / 3; }
+  .admin-record-list__cards li[data-selected] { background: rgb(var(--admin-action-soft-rgb)); }
 }
