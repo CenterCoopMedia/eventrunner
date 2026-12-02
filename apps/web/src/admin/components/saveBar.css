@@ -38,7 +38,7 @@
 }
 .admin-save-bar__button:disabled,
 .admin-save-bar__button[aria-disabled='true'] { cursor: default; opacity: 0.7; }
-.admin-save-bar :focus-visible { outline: 2px solid rgb(var(--admin-ground-raised-rgb)); outline-offset: 2px; }
+.admin-room .admin-save-bar :focus-visible { outline: var(--admin-focus-width) solid rgb(var(--admin-ground-raised-rgb)); outline-offset: 2px; }
 
 @media (hover: hover) and (pointer: fine) {
   .admin-save-bar__button:not(.admin-save-bar__button--save, :disabled):hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
