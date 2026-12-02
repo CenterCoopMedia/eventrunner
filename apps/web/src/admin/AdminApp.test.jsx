@@ -675,7 +675,9 @@ describe('admin route gating', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'New update' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('aria-current', 'page');
+    // The breadcrumb also links to Updates; the rail marks the current page.
+    const rail = screen.getByRole('navigation', { name: 'Admin sections' });
+    expect(within(rail).getByRole('link', { name: 'Updates' })).toHaveAttribute('aria-current', 'page');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Staff post' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Written by staff.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));

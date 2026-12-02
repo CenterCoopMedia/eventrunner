@@ -466,7 +466,6 @@ describe('the admin overview', () => {
       const stops = [...main.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
         .filter((el) => el.getAttribute('tabindex') !== '-1');
       expect(stops.map((el) => el.getAttribute('aria-label') ?? el.textContent.replace('→', '').trim())).toEqual([
-        'Help with Overview',
         'Refresh figures',
         'Review changes',
         'Help with Event figures',
