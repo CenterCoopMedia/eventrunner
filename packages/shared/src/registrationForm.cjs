@@ -269,7 +269,10 @@ function validateRegistrationForm(payload) {
   if (!Array.isArray(sourceOrder) || sourceOrder.some((id) => typeof id !== 'string')) {
     errors.push('order: must be a list of question ids');
   } else {
-    const known = [...STANDARD_IDS, ...custom.map((question) => question.id)];
+    // Every submitted id counts, valid or not: a question with another error
+    // already has its own message, so the order check does not add a second.
+    const submitted = Array.isArray(sourceCustom) ? sourceCustom.map((entry) => entry?.id).filter((id) => typeof id === 'string') : [];
+    const known = [...STANDARD_IDS, ...submitted];
     const seen = new Set();
     for (const id of sourceOrder) {
       if (!known.includes(id)) errors.push(`order: ${id} is not a question on this form`);
