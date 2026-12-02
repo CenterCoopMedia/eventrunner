@@ -112,7 +112,7 @@ function header(lines) {
  * @param {{ event: object, features: object, theme: object, launch?: object|null }} config
  * @returns {string}
  */
-function emitEventConfig({ event, features, theme, launch = null }) {
+function emitEventConfig({ event, features, theme, launch = null, ticketingProvider = null }) {
   const themeProjection = {
     // The base look (design brief §4). EventConfigProvider writes it to
     // data-theme on <html>, and the theme editor seeds its preset picker
@@ -170,6 +170,11 @@ function emitEventConfig({ event, features, theme, launch = null }) {
     // config/launch: whether the site still shows its coming-soon page.
     // Only the one flag ships; who opened the site and when stay private.
     `export const launch = ${jsValue({ comingSoon: launch?.comingSoon === true })};`,
+    '',
+    // The functions' EVENT_TICKETING_PROVIDER, so the header's ticket action
+    // is drawn on the first paint (lib/useRegistrationLink.js). Null when
+    // unknown (the committed demo copy); the page then asks the catalog.
+    `export const ticketing = ${jsValue({ provider: ticketingProvider })};`,
     '',
     'export default eventConfig;',
     '',

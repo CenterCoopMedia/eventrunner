@@ -640,6 +640,7 @@ jobs:
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
+          EVENT_TICKETING_PROVIDER: ${{ vars.EVENT_TICKETING_PROVIDER }}
         run: node scripts/generate-content.cjs --out "$RUNNER_TEMP/generated"
       - uses: actions/upload-artifact@v4
         with:
