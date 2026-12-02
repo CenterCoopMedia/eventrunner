@@ -10,8 +10,12 @@ import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const require = createRequire(import.meta.url);
-const { createCreateSocialPostHandler, createMarkSocialNotificationReadHandler,
-  createRemoveSocialPostHandler } = require('../functions/src/social/feed.cjs');
+const {
+  createCreateSocialPostHandler,
+  createMarkSocialNotificationReadHandler,
+  createRemoveSocialPostHandler,
+  internals: { replyNotificationIdFor },
+} = require('../functions/src/social/feed.cjs');
 const { createDeleteAttendeeHandler } = require('../functions/src/users/records.cjs');
 const PROJECT_ID = 'demo-run-of-show';
 const AT = new Date('2026-11-12T18:00:00Z');
@@ -21,6 +25,7 @@ const OPERATOR = 'notice-operator@example.test';
 const QUIET = { error() {}, warn() {}, info() {} };
 const uid = (name) => `notice-${name}`;
 const idFor = (name, key = 'notice_intent_1') => createHash('sha256').update(`${uid(name)}\0${key}`).digest('hex');
+const noticeIdFor = (author = 'reply', owner = 'owner') => replyNotificationIdFor(uid(owner), uid(author));
 const auth = {
   async verifyIdToken(token, revoked) {
     expect(revoked).toBe(true);
@@ -104,7 +109,7 @@ describe('private reply notification creation', () => {
     expect(res.statusCode).toBe(201);
     const rows = await notices();
     expect(rows).toHaveLength(1);
-    expect(rows[0].ref.path).toBe(`users/${uid('owner')}/notifications/${res.body.postId}`);
+    expect(rows[0].ref.path).toBe(`users/${uid('owner')}/notifications/${noticeIdFor()}`);
     const data = rows[0].data();
     expect(Object.keys(data).sort()).toEqual(['createdAt', 'kind', 'readAt', 'replyPostId', 'rootPostId']);
     expect(data).toMatchObject({ kind: 'post_reply', rootPostId: 'root', replyPostId: idFor('reply'), readAt: null });
@@ -116,12 +121,12 @@ describe('private reply notification creation', () => {
     const responses = await Promise.all([reply(), reply()]);
     expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 201]);
     expect(await notices()).toHaveLength(1);
-    expect((await mark('owner', idFor('reply'))).statusCode).toBe(200);
-    const before = (await noticeRef(idFor('reply')).get()).data();
+    expect((await mark('owner', noticeIdFor())).statusCode).toBe(200);
+    const before = (await noticeRef(noticeIdFor()).get()).data();
     expect((await reply('reply', {}, { now: () => LATER })).statusCode).toBe(200);
-    expect((await noticeRef(idFor('reply')).get()).data()).toEqual(before);
+    expect((await noticeRef(noticeIdFor()).get()).data()).toEqual(before);
     expect((await reply('reply', { text: 'Changed intent.' })).statusCode).toBe(409);
-    expect((await noticeRef(idFor('reply')).get()).data()).toEqual(before);
+    expect((await noticeRef(noticeIdFor()).get()).data()).toEqual(before);
   });
 
   it('does not notify a self-reply, root post, or a refused caller', async () => {
@@ -138,12 +143,22 @@ describe('private reply notification creation', () => {
     expect(await notices()).toHaveLength(0);
   });
 
-  it('keeps both stores unchanged when the notification write cannot commit', async () => {
-    await noticeRef(idFor('reply')).set({ kind: 'post_reply', rootPostId: 'old', replyPostId: idFor('reply'), createdAt: AT, readAt: null });
-    const before = (await noticeRef(idFor('reply')).get()).data();
-    expect((await reply()).statusCode).toBe(500);
-    expect((await postRef(idFor('reply')).get()).exists).toBe(false);
-    expect((await noticeRef(idFor('reply')).get()).data()).toEqual(before);
+  it('coalesces fresh replies by one author and preserves a separate item for another author', async () => {
+    expect((await reply()).statusCode).toBe(201);
+    expect((await mark('owner', noticeIdFor())).statusCode).toBe(200);
+    const secondKey = 'notice_intent_2';
+    expect((await reply('reply', { text: 'A newer reply.', submissionKey: secondKey }, { now: () => LATER })).statusCode).toBe(201);
+    expect(await notices()).toHaveLength(1);
+    expect((await noticeRef(noticeIdFor()).get()).data()).toMatchObject({
+      rootPostId: 'root', replyPostId: idFor('reply', secondKey), readAt: null,
+    });
+    expect((await noticeRef(noticeIdFor()).get()).data().createdAt.toMillis()).toBe(LATER.getTime());
+    expect((await postRef(idFor('reply')).get()).exists).toBe(true);
+    expect((await postRef(idFor('reply', secondKey)).get()).exists).toBe(true);
+
+    expect((await reply('other', { submissionKey: 'notice_intent_3' })).statusCode).toBe(201);
+    expect(await notices()).toHaveLength(2);
+    expect((await noticeRef(noticeIdFor('other')).get()).data().replyPostId).toBe(idFor('other', 'notice_intent_3'));
   });
 
   it('orders root removal before a reply and preserves only text-free history when removal follows', async () => {
@@ -182,7 +197,7 @@ describe('private reply notification creation', () => {
 describe('owner notification read action', () => {
   it('changes only readAt once and returns the same server time on retry', async () => {
     await reply();
-    const id = idFor('reply');
+    const id = noticeIdFor();
     const before = (await noticeRef(id).get()).data();
     expect((await mark('owner', id)).body).toEqual({ notificationId: id, readAt: AT.toISOString() });
     const after = (await noticeRef(id).get()).data();
@@ -195,12 +210,12 @@ describe('owner notification read action', () => {
   it('permits the current speaker owner without using a staff grant', async () => {
     await reply();
     await db.collection('users').doc(uid('owner')).update({ registrationStatus: 'pending', speakerId: 'speaker-1' });
-    expect((await mark('owner', idFor('reply'))).statusCode).toBe(200);
+    expect((await mark('owner', noticeIdFor())).statusCode).toBe(200);
   });
 
   it('rejects forged recipients, times, unread actions and arbitrary fields', async () => {
     await reply();
-    const id = idFor('reply');
+    const id = noticeIdFor();
     for (const extra of [{ uid: uid('owner') }, { recipientUid: uid('owner') }, { readAt: AT.toISOString() }, { action: 'unread' }, { arbitrary: true }]) {
       expect((await mark('owner', id, extra)).statusCode).toBe(400);
     }
@@ -211,7 +226,7 @@ describe('owner notification read action', () => {
 
   it('refuses another owner, missing item, stale account, expired grant and disabled flags', async () => {
     await reply();
-    const id = idFor('reply');
+    const id = noticeIdFor();
     expect((await mark('other', id)).statusCode).toBe(404);
     expect((await mark('owner', 'missing')).statusCode).toBe(404);
     expect((await mark('operator', id)).statusCode).toBe(403);

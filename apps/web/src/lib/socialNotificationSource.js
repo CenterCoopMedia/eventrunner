@@ -24,11 +24,15 @@ function isPostId(value) {
     && !value.includes('/') && value !== '.' && value !== '..';
 }
 
-/** A renderable server notification, or null for a malformed row. */
+/**
+ * A renderable server notification, or null for a malformed row. The row ID
+ * identifies the coalesced recipient/author notice; replyPostId identifies
+ * the newest reply represented by that notice.
+ */
 function toNotification(entry) {
   const data = entry.data();
   if (!data || data.kind !== 'post_reply' || !isPostId(data.rootPostId)
-      || !isPostId(data.replyPostId) || data.replyPostId !== entry.id) return null;
+      || !isPostId(data.replyPostId)) return null;
   return {
     id: entry.id,
     rootPostId: data.rootPostId,

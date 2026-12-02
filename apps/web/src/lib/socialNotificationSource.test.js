@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe('social notification reads', () => {
   it('uses the owner path and total order, omits malformed rows, and keeps the raw cursor', async () => {
-    const docs = [row('reply-z'), row('reply-a')];
+    const docs = [row('notice-z', { rootPostId: 'root-z', replyPostId: 'reply-z' }), row('reply-a')];
     for (let index = 0; index < 17; index += 1) docs.push(row(`reply-${index}`));
     const malformedLast = row('reply-last', { kind: 'other' });
     docs.push(malformedLast);
@@ -60,10 +60,10 @@ describe('social notification reads', () => {
       { orderBy: ['__name__', 'desc'] },
       { limit: 20 },
     ]);
-    expect(page.items.slice(0, 2).map((item) => item.id)).toEqual(['reply-z', 'reply-a']);
+    expect(page.items.slice(0, 2).map((item) => item.id)).toEqual(['notice-z', 'reply-a']);
     expect(page.items).toHaveLength(19);
     expect(page.items[0]).toEqual({
-      id: 'reply-z', rootPostId: 'root-reply-z', replyId: 'reply-z', createdAt: at, readAt: null,
+      id: 'notice-z', rootPostId: 'root-z', replyId: 'reply-z', createdAt: at, readAt: null,
     });
     expect(page.cursor).toBe(malformedLast);
     expect(page.hasMore).toBe(true);

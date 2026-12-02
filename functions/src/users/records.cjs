@@ -37,7 +37,8 @@
  *      session's count), the private notes, the profile photo files, the
  *      change requests the account sent with their rate-limit window, the
  *      session pitches it sent with theirs, and its active attendee feed
- *      posts and the feed reports it sent. The pitch rate-limit row is
+ *      posts, post-allocation ledger and feed reports it sent. The pitch
+ *      rate-limit row is
  *      replaced by a fence first, which the pitch transaction refuses on.
  *      These can outgrow one transaction's 500-write ceiling, which would
  *      strand an account that could never be deleted, so they run after
@@ -66,6 +67,9 @@ const {
 const {
   internals: { rateLimitIdFor: pitchRateLimitIdFor, ACCOUNT_FENCE_FIELD: pitchFenceField },
 } = require('../sessions/pitches.cjs');
+const {
+  internals: { postLimitIdFor: socialPostLimitIdFor },
+} = require('../social/feed.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -178,11 +182,18 @@ const PER_ACCOUNT_STORES = Object.freeze([
   // The attendee feed (issue #506, social/feed.cjs). The account's active
   // posts and replies go; a removed post is a tombstone with no author and
   // no text, so it is not account data and stays, and other authors'
-  // replies stay. A staff removal can tombstone a row after this sweep read
-  // its page, so each row is checked again in the transaction that deletes
-  // it. The reports the account sent go too. A report reads users/{uid} in
-  // its transaction, and the directory phase deletes that document first,
-  // so no report lands after this sweep through the account grant.
+  // replies stay. The allocation ledger goes before those rows; creation
+  // reads the already-deleted account document, so none can land after the
+  // directory phase. A staff removal can tombstone a row after this sweep
+  // read its page, so each row is checked again in the transaction that
+  // deletes it. The reports the account sent go too. A report reads
+  // users/{uid} in its transaction, and the directory phase deletes that
+  // document first, so no report lands after this sweep through the account
+  // grant.
+  {
+    phase: 'sweep', kind: 'doc', collection: 'social_post_rate_limits', idOf: socialPostLimitIdFor,
+    key: 'socialPostLimits',
+  },
   {
     phase: 'sweep', kind: 'activeOwned', collection: 'social_posts', field: 'authorUid',
     stateField: 'state', activeState: 'active', key: 'socialPosts',

@@ -13,6 +13,7 @@ const {
   internals: { MAX_RELEASED_CLAIMS, DELETE_INCOMPLETE_MESSAGE },
 } = require('./records.cjs');
 const { internals: { rateLimitIdFor } } = require('../sessions/pitches.cjs');
+const { internals: { postLimitIdFor } } = require('../social/feed.cjs');
 
 // requireAdmin reads config/bootstrap LIVE and fails closed on an absent
 // document, so every fake carries it. The delete's admin guard reads the
@@ -300,6 +301,8 @@ async function fullySeeded(overrides = {}) {
     'session_pitches/p-bo-1': { title: 'Keep me', uid: 'uid-bo', email: 'bo@example.com', status: 'new' },
     [`session_pitch_rate_limits/${rateLimitIdFor('uid-ada')}`]: { requests: [T0.getTime()], updatedAt: T0 },
     [`session_pitch_rate_limits/${rateLimitIdFor('uid-bo')}`]: { requests: [T0.getTime()], updatedAt: T0 },
+    [`social_post_rate_limits/${postLimitIdFor('uid-ada')}`]: { activePosts: 2, overBudget: false, requests: [T0.getTime()], updatedAt: T0 },
+    [`social_post_rate_limits/${postLimitIdFor('uid-bo')}`]: { activePosts: 2, overBudget: false, requests: [T0.getTime()], updatedAt: T0 },
     // The attendee feed (issue #506). Ada's root and her reply to Bo go with
     // her. Bo's root, Bo's reply under Ada's root, and a tombstone with no
     // author stay. Each sent one report; Bo's report of Ada's post stays.
@@ -396,6 +399,7 @@ function assertNeighbourKept({ db, auth, bucket }) {
   assert.ok(db.read('session_pitch_rate_limits', rateLimitIdFor('uid-bo')));
   assert.ok(db.read('social_posts', 'sp-bo-root'));
   assert.ok(db.read('social_posts', 'sp-bo-reply'));
+  assert.ok(db.read('social_post_rate_limits', postLimitIdFor('uid-bo')));
   assert.ok(db.read('social_reports', 'sr-bo-1'));
 }
 
@@ -406,7 +410,7 @@ test('the per-account store list is one named constant the delete reads', () => 
       'users_public', 'schedule_shares', 'organization_representatives', 'tickets', 'bookmarks',
       'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'change_requests', 'request_screenshots', 'change_request_rate_limits',
       'organization_edit_requests', 'ticket_answers', 'session_pitch_rate_limits', 'session_pitches',
-      'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions',
+      'social_post_rate_limits', 'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions',
       'custom_badge_reports', 'custom_badge_reports', 'custom_badge_report_rate_limits',
     ],
   );
@@ -430,7 +434,7 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
       requestScreenshots: 1,
       ticketResourceGrants: 1,
       changeRequestLimits: 1, organizationEdits: 1, registrationAnswers: 1, sessionPitches: 2, sessionPitchLimits: 1,
-      socialPosts: 2, socialReports: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
+      socialPostLimits: 1, socialPosts: 2, socialReports: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
       customBadgeReportsSent: 1, customBadgeReportsReceived: 1, customBadgeReportLimits: 1,
     },
   });
@@ -444,6 +448,8 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
   assert.ok(db.read('custom_badge_report_rate_limits', 'uid-bo'));
   // Feed: Ada's active rows and her report go. Bo's rows, Bo's reply under
   // Ada's removed root, the authorless tombstone, and Bo's report stay.
+  assert.equal(db.read('social_post_rate_limits', postLimitIdFor('uid-ada')), undefined);
+  assert.ok(db.read('social_post_rate_limits', postLimitIdFor('uid-bo')));
   assert.deepEqual(db.ids('social_posts').sort(), ['sp-bo-reply', 'sp-bo-root', 'sp-gone']);
   assert.deepEqual(db.ids('social_reports'), ['sr-bo-1']);
   assert.equal(db.read('ticket_answers', 't-ada'), undefined);
@@ -731,7 +737,7 @@ test('a confirmed account delete rejects replacement content and can resume clea
   assert.ok(!d.auth.users.has(uid));
 });
 
-test('404 only when no account, sign-in, saved session, note, notification, or photo remains', async () => {
+test('404 only when no account, sign-in, saved content, notification, photo, or allocation ledger remains', async () => {
   const d = deps(makeFakeDb(), { auth: makeAuth({}), bucket: makeBucket([]) });
   const nothing = await remove(d, 'uid-nobody');
   assert.equal(nothing.statusCode, 404);
@@ -769,6 +775,16 @@ test('404 only when no account, sign-in, saved session, note, notification, or p
   assert.equal(limitRes.statusCode, 200);
   assert.equal(limitRes.body.removed.sessionPitchLimits, 1);
   assert.deepEqual(limit.db.read('session_pitch_rate_limits', rateLimitIdFor('uid-left')), { accountDeletedAt: T0 });
+
+  const socialLimit = deps(makeFakeDb({
+    [`social_post_rate_limits/${postLimitIdFor('uid-left')}`]: {
+      activePosts: 0, overBudget: false, requests: [T0.getTime()], updatedAt: T0,
+    },
+  }), { auth: makeAuth({}), bucket: makeBucket([]) });
+  const socialLimitRes = await remove(socialLimit, 'uid-left');
+  assert.equal(socialLimitRes.statusCode, 200);
+  assert.equal(socialLimitRes.body.removed.socialPostLimits, 1);
+  assert.equal(socialLimit.db.read('social_post_rate_limits', postLimitIdFor('uid-left')), undefined);
 });
 
 test('a resumed delete re-checks the admin guard against the remaining sign-in', async () => {
@@ -819,7 +835,7 @@ test('the sweep clears more than one page of every store, a page at a time', asy
     requestScreenshots: 0,
     ticketResourceGrants: 0,
     changeRequestLimits: 0, organizationEdits: 0, registrationAnswers: 0, sessionPitches: 0, sessionPitchLimits: 0,
-    socialPosts: 0, socialReports: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
+    socialPostLimits: 0, socialPosts: 0, socialReports: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
     customBadgeReportsSent: 0, customBadgeReportsReceived: 0, customBadgeReportLimits: 0,
   });
   assert.deepEqual(db.ids('change_requests'), []);

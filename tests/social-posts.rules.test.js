@@ -11,7 +11,18 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { collection, doc, documentId, getDoc, getDocs, limit, orderBy, query, startAfter, where } from 'firebase/firestore';
 
 const require = createRequire(import.meta.url);
-const { createCreateSocialPostHandler, createRemoveSocialPostHandler, createReportSocialPostHandler } = require('../functions/src/social/feed.cjs');
+const {
+  createCreateSocialPostHandler,
+  createRemoveSocialPostHandler,
+  createReportSocialPostHandler,
+  internals: {
+    POST_RATE_LIMIT_MAX,
+    POST_RATE_LIMIT_WINDOW_MS,
+    MAX_ACTIVE_POSTS_PER_AUTHOR,
+    postLimitIdFor,
+    replyNotificationIdFor,
+  },
+} = require('../functions/src/social/feed.cjs');
 const { createDeleteAttendeeHandler } = require('../functions/src/users/records.cjs');
 const { MAX_SOCIAL_THREAD_PAGE_SIZE } = require('../packages/shared/src/socialPost.cjs');
 const PROJECT_ID = 'demo-run-of-show';
@@ -39,8 +50,8 @@ let db;
 
 function response() {
   return {
-    statusCode: null, body: null,
-    set() { return this; },
+    statusCode: null, body: null, headers: {},
+    set(name, value) { this.headers[name] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
@@ -62,6 +73,7 @@ const report = (postId, token = 'speaker', deps) => call(createReportSocialPostH
 const deleteAccount = (deps) => call(createDeleteAttendeeHandler, 'operator', { uid: TOKENS.approved.uid }, deps);
 const data = async (postId) => (await db.collection('social_posts').doc(postId).get()).data();
 const idFor = (token, key = 'intent_1') => createHash('sha256').update(`${TOKENS[token].uid}\0${key}`).digest('hex');
+const postLimit = async (token) => (await db.collection('social_post_rate_limits').doc(postLimitIdFor(TOKENS[token].uid)).get()).data();
 const client = (name) => testEnv.authenticatedContext(TOKENS[name].uid, {
   email: TOKENS[name].email, email_verified: true,
 }).firestore();
@@ -239,6 +251,77 @@ describe('submission identity and terminal removal', () => {
     await db.collection('users').doc(TOKENS.approved.uid).delete();
     expect((await create()).statusCode).toBe(403);
     expect(await data(idFor('approved'))).toEqual(before);
+  });
+});
+
+describe('post allocation budgets', () => {
+  it('charges only fresh posts to a per-author sliding window and leaves a refused reply unwritten', async () => {
+    for (let index = 0; index < POST_RATE_LIMIT_MAX; index += 1) {
+      const result = await create('approved', payload({
+        parentPostId: 'root', submissionKey: `rate_${String(index).padStart(4, '0')}`,
+      }), { now: () => AT.getTime() + index * 1000 });
+      expect(result.statusCode).toBe(201);
+    }
+
+    const notificationRef = db.collection('users').doc(ROOT.authorUid).collection('notifications')
+      .doc(replyNotificationIdFor(ROOT.authorUid, TOKENS.approved.uid));
+    const noticeBeforeRefusal = (await notificationRef.get()).data();
+    const ledgerBeforeReplay = await postLimit('approved');
+    const replay = await create('approved', payload({ parentPostId: 'root', submissionKey: 'rate_0000' }), {
+      now: () => AT.getTime() + 10_000,
+    });
+    expect(replay.statusCode).toBe(200);
+    expect(await postLimit('approved')).toEqual(ledgerBeforeReplay);
+
+    const blockedKey = 'rate_blocked';
+    const blocked = await create('approved', payload({ parentPostId: 'root', submissionKey: blockedKey }), {
+      now: () => AT.getTime() + 10_000,
+    });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.body.error).toMatchObject({ code: 'rate-limited', retryAfterSeconds: 50 });
+    expect(blocked.headers['Retry-After']).toBe('50');
+    expect(await data(idFor('approved', blockedKey))).toBeUndefined();
+    expect((await notificationRef.get()).data()).toEqual(noticeBeforeRefusal);
+    expect((await postLimit('approved')).requests).toHaveLength(POST_RATE_LIMIT_MAX);
+
+    expect((await create('speaker', payload({ submissionKey: 'other_rate_1' }), { now: () => AT })).statusCode).toBe(201);
+    expect((await create('approved', payload({ submissionKey: 'after_window_1' }), {
+      now: () => AT.getTime() + POST_RATE_LIMIT_WINDOW_MS + 10_000,
+    })).statusCode).toBe(201);
+    expect((await postLimit('approved')).requests).toHaveLength(1);
+  });
+
+  it('counts existing active rows, refuses the cap, and restores one moderated slot', async () => {
+    const batch = db.batch();
+    for (let index = 0; index < MAX_ACTIVE_POSTS_PER_AUTHOR; index += 1) {
+      batch.set(db.collection('social_posts').doc(`legacy-${index}`), {
+        state: 'active', authorUid: TOKENS.approved.uid, text: `Legacy ${index}`,
+        parentPostId: null, createdAt: AT,
+      });
+    }
+    await batch.commit();
+
+    const blockedKey = 'active_limit_1';
+    const blocked = await create('approved', payload({ submissionKey: blockedKey }), { now: () => AT });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.body.error.code).toBe('post-limit-reached');
+    expect(await data(idFor('approved', blockedKey))).toBeUndefined();
+    expect(await postLimit('approved')).toMatchObject({
+      activePosts: MAX_ACTIVE_POSTS_PER_AUTHOR, overBudget: false, requests: [],
+    });
+
+    expect((await remove('legacy-0', { now: () => AT.getTime() })).statusCode).toBe(200);
+    expect((await postLimit('approved')).activePosts).toBe(MAX_ACTIVE_POSTS_PER_AUTHOR - 1);
+    expect((await create('approved', payload({ submissionKey: blockedKey }), { now: () => AT })).statusCode).toBe(201);
+    expect((await postLimit('approved')).activePosts).toBe(MAX_ACTIVE_POSTS_PER_AUTHOR);
+  });
+
+  it('fails closed when the server-only allocation ledger is malformed', async () => {
+    await db.collection('social_post_rate_limits').doc(postLimitIdFor(TOKENS.approved.uid)).set({
+      activePosts: '0', overBudget: false, requests: [], updatedAt: AT,
+    });
+    expect((await create('approved', payload({ submissionKey: 'bad_ledger_1' }), { now: () => AT })).statusCode).toBe(500);
+    expect(await data(idFor('approved', 'bad_ledger_1'))).toBeUndefined();
   });
 });
 

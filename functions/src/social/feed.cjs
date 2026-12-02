@@ -34,6 +34,15 @@
  * by the same account lands on one document. Only staff and operators read
  * reports (firestore.rules); no client writes either store.
  *
+ * `social_post_rate_limits/{sha256(uid)}` serializes fresh allocations by one
+ * author. It holds a sliding request window and the active-post count. An
+ * absent row is initialized from a bounded query of existing active rows,
+ * so posts created before this ledger existed still consume the durable
+ * budget. Exact submission-key replays return before either budget changes.
+ * Reply notifications reuse one document per (recipient, reply author), so
+ * a new reply refreshes that unread item instead of growing one recipient's
+ * inbox without bound. The reply itself always remains in `social_posts`.
+ *
  * THE FLAGS. Attendee reads (firestore.rules) and every report, a staff
  * member's included, need BOTH `config/features.socialFeed` and
  * `config/features.attendeeDirectory` set to true. Missing, false, or
@@ -77,9 +86,9 @@
  * was. A second removal of the same post writes nothing.
  *
  * ACCOUNT DELETE. users/records.cjs PER_ACCOUNT_STORES sweeps the account's
- * active posts by authorUid (rechecking each row in a transaction, so a
- * tombstone written by a concurrent removal stays) and its reports by
- * reporterUid. Other authors' replies and tombstones stay.
+ * allocation ledger, active posts by authorUid (rechecking each row in a
+ * transaction, so a tombstone written by a concurrent removal stays) and
+ * its reports by reporterUid. Other authors' replies and tombstones stay.
  */
 
 const crypto = require('node:crypto');
@@ -97,9 +106,14 @@ const {
 
 const POSTS = 'social_posts';
 const REPORTS = 'social_reports';
+const POST_LIMITS = 'social_post_rate_limits';
 const ADMIN_LOGS = 'admin_logs';
 const ACTIVE = 'active';
 const REMOVED = 'removed';
+
+const POST_RATE_LIMIT_MAX = 10;
+const POST_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const MAX_ACTIVE_POSTS_PER_AUTHOR = 100;
 
 /** A report body is one id. Anything much larger is not a report. */
 const MAX_BODY_BYTES = 1024;
@@ -196,6 +210,40 @@ function postIdFor(uid, submissionKey) {
   return crypto.createHash('sha256').update(`${uid}\0${submissionKey}`, 'utf8').digest('hex');
 }
 
+/** Firebase UIDs are identities, not Firestore document IDs. */
+function postLimitIdFor(uid) {
+  return crypto.createHash('sha256').update(uid, 'utf8').digest('hex');
+}
+
+/** One durable inbox item for each recipient/reply-author pair. */
+function replyNotificationIdFor(recipientUid, replyAuthorUid) {
+  return crypto.createHash('sha256').update(JSON.stringify([recipientUid, replyAuthorUid]), 'utf8').digest('hex');
+}
+
+/**
+ * Validate the server-only allocation ledger and retain only live request
+ * timestamps. Invalid state fails closed instead of resetting a budget.
+ */
+function readPostLimit(data, nowMs) {
+  if (!data || typeof data !== 'object'
+      || !Number.isSafeInteger(data.activePosts) || data.activePosts < 0
+      || typeof data.overBudget !== 'boolean' || !Array.isArray(data.requests)
+      || data.requests.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+    throw new Error('Invalid social post allocation ledger.');
+  }
+  const requests = data.requests.filter((timestamp) => nowMs - timestamp < POST_RATE_LIMIT_WINDOW_MS);
+  if (requests.length < POST_RATE_LIMIT_MAX) {
+    return { activePosts: data.activePosts, overBudget: data.overBudget, requests, limited: false };
+  }
+  return {
+    activePosts: data.activePosts,
+    overBudget: data.overBudget,
+    requests,
+    limited: true,
+    retryAfterMs: Math.max(0, Math.min(...requests) + POST_RATE_LIMIT_WINDOW_MS - nowMs),
+  };
+}
+
 /**
  * Authorization precedes every replay. Reading the account and flags in the
  * write transaction orders creation against account removal and flag-off.
@@ -206,10 +254,11 @@ async function storePost({ db, uid, email, submission, now }) {
   const { text, parentPostId, submissionKey } = submission;
   const postId = postIdFor(uid, submissionKey);
   const postRef = db.collection(POSTS).doc(postId);
+  const limitRef = db.collection(POST_LIMITS).doc(postLimitIdFor(uid));
   const parentRef = parentPostId === null ? null : db.collection(POSTS).doc(parentPostId);
   const outcome = await db.runTransaction(async (tx) => {
-    const [features, account, target, parent] = await tx.getAll(
-      db.collection('config').doc('features'), db.collection('users').doc(uid), postRef,
+    const [features, account, target, limit, parent] = await tx.getAll(
+      db.collection('config').doc('features'), db.collection('users').doc(uid), postRef, limitRef,
       ...(parentRef ? [parentRef] : []),
     );
     if (!feedOpen(features.exists ? features.data() : null)) return 'closed';
@@ -226,18 +275,69 @@ async function storePost({ db, uid, email, submission, now }) {
     if (parentRef && (!parent.exists || parent.data().state !== ACTIVE
         || parent.data().parentPostId !== null)) return 'no-root';
     const rootAuthorUid = parentRef ? parent.data().authorUid : null;
+    if (parentRef && !isValidDocId(rootAuthorUid)) return 'no-root';
+    const nowMs = clockMs(now);
+    if (!Number.isFinite(nowMs)) throw new Error('Invalid social post clock.');
+    let allocation;
+    if (limit.exists) {
+      allocation = readPostLimit(limit.data(), nowMs);
+    } else {
+      // `authorUid` exists only on active rows; tombstones therefore do not
+      // consume the active budget. Read one beyond the cap to mark an older
+      // over-budget account without loading an unbounded collection.
+      const existing = await tx.get(db.collection(POSTS)
+        .where('authorUid', '==', uid)
+        .limit(MAX_ACTIVE_POSTS_PER_AUTHOR + 1));
+      allocation = {
+        activePosts: existing.size,
+        overBudget: existing.size > MAX_ACTIVE_POSTS_PER_AUTHOR,
+        requests: [],
+        limited: false,
+      };
+    }
+    const createdAt = new Date(nowMs);
+    if (allocation.overBudget || allocation.activePosts >= MAX_ACTIVE_POSTS_PER_AUTHOR) {
+      // Persist the bounded baseline once so repeated refused requests do
+      // not repeat the legacy-count query. Moderation rechecks over-budget
+      // ledgers after each removal.
+      if (!limit.exists) {
+        tx.create(limitRef, {
+          activePosts: allocation.activePosts,
+          overBudget: allocation.overBudget,
+          requests: allocation.requests,
+          updatedAt: createdAt,
+        });
+      }
+      return 'post-limit';
+    }
+    if (allocation.limited) {
+      return { kind: 'rate-limited', retryAfterMs: allocation.retryAfterMs };
+    }
+
+    let notificationRef = null;
     if (parentRef) {
-      if (!isValidDocId(rootAuthorUid)) return 'no-root';
       // Account deletion removes this document before sweeping its stores.
       // Reading it here orders both the reply and notification before that
       // sweep, or refuses both after deletion, even while the root remains.
       const recipient = await tx.get(db.collection('users').doc(rootAuthorUid));
       if (!recipient.exists) return 'no-root';
+      if (rootAuthorUid !== uid) {
+        notificationRef = db.collection('users').doc(rootAuthorUid).collection('notifications')
+          .doc(replyNotificationIdFor(rootAuthorUid, uid));
+        // Serialize a refresh against the owner's mark-read transaction.
+        await tx.get(notificationRef);
+      }
     }
-    const createdAt = new Date(clockMs(now));
+
     tx.create(postRef, { state: ACTIVE, authorUid: uid, text, parentPostId, createdAt });
-    if (rootAuthorUid !== null && rootAuthorUid !== uid) {
-      tx.create(db.collection('users').doc(rootAuthorUid).collection('notifications').doc(postId), {
+    tx.set(limitRef, {
+      activePosts: allocation.activePosts + 1,
+      overBudget: false,
+      requests: [...allocation.requests, nowMs],
+      updatedAt: createdAt,
+    });
+    if (notificationRef) {
+      tx.set(notificationRef, {
         kind: 'post_reply', rootPostId: parentPostId, replyPostId: postId, createdAt, readAt: null,
       });
     }
@@ -271,6 +371,21 @@ function createCreateSocialPostHandler({ db, auth, now = Date.now, log = console
     if (outcome === 'no-root') return notFound(res, 'The original post is not available for replies.');
     if (outcome === 'conflict') return sendError(res, 409, 'submission-conflict', 'This submission key was already used for another post.');
     if (outcome === 'removed') return sendError(res, 410, 'post-removed', 'This post was removed and cannot be submitted again.');
+    if (outcome === 'post-limit') {
+      return sendError(res, 429, 'post-limit-reached', 'You have reached the active post limit. Contact event staff if older posts should be removed.');
+    }
+    if (outcome?.kind === 'rate-limited') {
+      const retryAfterSeconds = Math.max(1, Math.ceil(outcome.retryAfterMs / 1000));
+      res.set('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({
+        error: {
+          code: 'rate-limited',
+          message: 'You have posted several times in a short period. Wait a minute, then try again.',
+          retryAfterSeconds,
+        },
+      });
+      return;
+    }
     res.status(outcome === 'stored' ? 201 : 200).json({ postId, state: ACTIVE });
   };
 }
@@ -376,8 +491,29 @@ async function removePost({ db, postId, actor, now }) {
     const data = postSnap.data() || {};
     if (data.state === REMOVED) return 'already-removed';
     const at = new Date(nowMs);
+    let limitRef = null;
+    let limitSnap = null;
+    if (data.state === ACTIVE && typeof data.authorUid === 'string' && data.authorUid) {
+      limitRef = db.collection(POST_LIMITS).doc(postLimitIdFor(data.authorUid));
+      limitSnap = await tx.get(limitRef);
+    }
     // set without merge: the stored document becomes exactly the tombstone.
     tx.set(postRef, tombstoneOf(data, at));
+    if (limitSnap?.exists) {
+      try {
+        const allocation = readPostLimit(limitSnap.data(), nowMs);
+        if (allocation.overBudget || allocation.activePosts <= 0) {
+          // Force the next create to recount the remaining active rows.
+          tx.delete(limitRef);
+        } else {
+          tx.update(limitRef, { activePosts: allocation.activePosts - 1, updatedAt: at });
+        }
+      } catch {
+        // Moderation still removes unsafe content. Dropping corrupt
+        // bookkeeping makes the next create rebuild an exact bounded count.
+        tx.delete(limitRef);
+      }
+    }
     tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
       action: 'removeSocialPost',
       docPath: `${POSTS}/${postId}`,
@@ -489,11 +625,18 @@ module.exports = {
   internals: {
     POSTS,
     REPORTS,
+    POST_LIMITS,
     MAX_BODY_BYTES,
+    POST_RATE_LIMIT_MAX,
+    POST_RATE_LIMIT_WINDOW_MS,
+    MAX_ACTIVE_POSTS_PER_AUTHOR,
     feedOpen,
     accountGrant,
     reportIdFor,
     postIdFor,
+    postLimitIdFor,
+    replyNotificationIdFor,
+    readPostLimit,
     tombstoneOf,
   },
 };

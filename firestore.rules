@@ -896,6 +896,7 @@ service cloud.firestore {
     match /custom_badge_report_rate_limits/{docId} { allow read, write: if false; }
     match /change_request_rate_limits/{docId} { allow read, write: if false; }
     match /session_pitch_rate_limits/{docId} { allow read, write: if false; }
+    match /social_post_rate_limits/{docId} { allow read, write: if false; }
     // Per-section transaction locks serialize content creates so maxBlocks
     // cannot be exceeded by two requests that arrive together.
     match /cmsContentSectionLocks/{lockId} { allow read, write: if false; }
