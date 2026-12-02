@@ -62,7 +62,7 @@ dialog.admin-side-panel:focus-visible { outline: none; }
 }
 
 @media (max-width: 47.5rem) {
-  .admin-side-panel { border-inline-start: 0; }
+  .admin-side-panel { width: 100vw; border-inline-start: 0; }
   .admin-side-panel__head { padding-inline-start: var(--space-md); }
   .admin-side-panel__body { padding: var(--space-md); }
   .admin-side-panel__foot { padding-inline: var(--space-md); }

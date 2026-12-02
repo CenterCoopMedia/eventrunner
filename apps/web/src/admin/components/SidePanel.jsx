@@ -29,6 +29,9 @@ export default function SidePanel({ title, status, menu, footer, onClose, busy =
   const panelRef = useRef(null);
   useModalDialog(panelRef, { initialFocusRef, returnFocusRef });
   const close = () => { if (!busy) onClose(); };
+  // Where the press began: a drag from inside the record that ends on the
+  // dimmed page clicks the dialog too, and must not close it.
+  const pressedOutside = useRef(false);
 
   return createPortal(
     <div className="admin-room">
@@ -40,9 +43,13 @@ export default function SidePanel({ title, status, menu, footer, onClose, busy =
         onKeyDown={wrapModalTab}
         onSubmit={(event) => event.stopPropagation()}
         onCancel={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}
-        // The dialog box fills the panel, so a click on the dialog itself is
-        // a click on the dimmed page beside it.
-        onClick={(event) => { if (event.target === panelRef.current) close(); }}
+        // The dialog box fills the panel, so a press on the dialog itself is
+        // a press on the dimmed page beside it.
+        onPointerDown={(event) => { pressedOutside.current = event.target === panelRef.current; }}
+        onClick={(event) => {
+          if (event.target === panelRef.current && pressedOutside.current) close();
+          pressedOutside.current = false;
+        }}
       >
         <div className="admin-side-panel__box">
           <header className="admin-side-panel__head">

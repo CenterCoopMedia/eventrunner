@@ -30,8 +30,17 @@ describe('SidePanel', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent(dialog, createEvent('cancel', dialog, { cancelable: true }));
+    fireEvent.pointerDown(dialog);
     fireEvent.click(dialog);
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('stays open when a press inside the record ends on the dimmed page', () => {
+    const onClose = vi.fn();
+    render(panel({ onClose }));
+    fireEvent.pointerDown(screen.getByText('Speaker details'));
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('stays open while busy', () => {
@@ -39,6 +48,7 @@ describe('SidePanel', () => {
     render(panel({ onClose, busy: true }));
     const dialog = screen.getByRole('dialog');
     fireEvent(dialog, createEvent('cancel', dialog, { cancelable: true }));
+    fireEvent.pointerDown(dialog);
     fireEvent.click(dialog);
     expect(onClose).not.toHaveBeenCalled();
   });
