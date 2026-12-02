@@ -9,8 +9,8 @@
  * Reads sitemap.xml under <url> (a mounted site's base path included) and
  * captures every listed page at 1440 and 390 px: a full-page PNG per width
  * (<name>-1440.png, <name>-390.png) and the page's visible text at 1440 px
- * (<name>.txt). The site root is named home; other paths swap "/" for "_",
- * and a query such as ?lang=es adds _lang-es. Without --baseline, the output directory is a baseline for a
+ * (<name>.txt). Names follow pageName below: /about is about and
+ * /sponsors/x is sponsors_x. Without --baseline, the output directory is a baseline for a
  * later run. With --baseline, the script lists each page whose text or pixels
  * differ, writes <name>-<width>-compare.png (baseline | current | changed
  * pixels in red) and <name>.txt.diff, writes report.md, and exits 1 when
@@ -37,10 +37,17 @@ const TEXT_WIDTH = 1440;
 // noise is ignored. A larger tolerance hides a page-wide colour change.
 const CHANNEL_TOLERANCE = 2;
 
+// One name per page, so no capture overwrites another: the site root is
+// home, path segments join with "_", and any other character, "_" and "%"
+// included, is %-escaped. A path that would read "home" is spelled %68ome.
+// A query follows "~". Ordinary paths keep the names of earlier captures.
+const escapeName = (text) => text.replace(/[^A-Za-z0-9.-]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+
 export function pageName(relativePath, search = '') {
-  const trimmed = relativePath.replace(/^\/+|\/+$/g, '');
-  const name = trimmed === '' ? 'home' : trimmed.replace(/\//g, '_');
-  return search ? `${name}_${search.slice(1).replace(/[^A-Za-z0-9-]+/g, '-')}` : name;
+  const trimmed = relativePath.replace(/^\//, '');
+  const segments = trimmed.split('/').map(escapeName).join('_');
+  const name = trimmed === '' ? 'home' : segments === 'home' ? '%68ome' : segments;
+  return search ? `${name}~${escapeName(search.slice(1))}` : name;
 }
 
 // Pages to capture, in sitemap order, on the target site. Two pages with one
