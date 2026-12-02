@@ -1,5 +1,7 @@
 'use strict';
 
+const { contrastRatio, resolveThemePalettes } = require('./theme.cjs');
+
 /**
  * How an organizer may style a Button (cta) block (issue #1450).
  *
@@ -76,12 +78,89 @@ function buttonStyleErrors(fields) {
   return [`textColor: on this button color, choose ${allowed.join(', ')}.`];
 }
 
+/**
+ * The site's ticket button (issue #1619) takes the same sizes, corners and
+ * color roles. Its stored style keeps the names it shipped with: `primary`
+ * is the accent fill and `outline` the surface ground. Each style carries
+ * its color's default text, so a style is one choice, not a pair.
+ */
+const TICKET_BUTTON_STYLE_COLORS = Object.freeze({
+  primary: 'accent',
+  'accent-strong': 'accent-strong',
+  ink: 'ink',
+  outline: 'surface',
+  'surface-alt': 'surface-alt',
+});
+const TICKET_BUTTON_STYLES = Object.freeze(Object.keys(TICKET_BUTTON_STYLE_COLORS));
+
+/** Where the button row sits on the home page lead and the coming-soon page. */
+const TICKET_BUTTON_ALIGNS = Object.freeze(['start', 'center', 'end']);
+
+/**
+ * The stored ticket button choices, each null when unset or unknown. A null
+ * field draws what the site drew before the field existed.
+ *
+ * @param {object} [registration] config/event.registration
+ * @returns {{ style: string|null, size: string|null, corners: string|null, align: string|null }}
+ */
+function resolveTicketButtonStyle(registration) {
+  const known = (value, list) => (list.includes(value) ? value : null);
+  return {
+    style: known(registration?.ticketButtonStyle, TICKET_BUTTON_STYLES),
+    size: known(registration?.ticketButtonSize, BUTTON_SIZES),
+    corners: known(registration?.ticketButtonCorners, BUTTON_CORNERS),
+    align: known(registration?.ticketButtonAlign, TICKET_BUTTON_ALIGNS),
+  };
+}
+
+/** Button role names (brief §3.1) to config/theme color keys. */
+const THEME_KEY_FOR_ROLE = Object.freeze({
+  accent: 'primary',
+  'accent-strong': 'primaryDark',
+  ink: 'ink',
+  surface: 'surface',
+  'surface-alt': 'surfaceAlt',
+});
+
+/**
+ * Each ticket button style's label contrast on a theme, measured in both
+ * modes. The theme publish gate holds every pair at 4.5:1 for a palette
+ * published since the gate, so a failure here names an older palette; the
+ * editor offers that style disabled, with the ratio, instead of saving it.
+ *
+ * @param {object} theme config/theme
+ * @returns {Record<string, { ratio: number, mode: string, ok: boolean } | null>}
+ *   null when the palette cannot say
+ */
+function ticketButtonContrast(theme) {
+  const palettes = resolveThemePalettes(theme);
+  const result = {};
+  for (const style of TICKET_BUTTON_STYLES) {
+    const color = TICKET_BUTTON_STYLE_COLORS[style];
+    const ground = THEME_KEY_FOR_ROLE[color];
+    const text = THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]];
+    let worst = null;
+    for (const [mode, palette] of Object.entries(palettes)) {
+      if (!palette?.[ground] || !palette?.[text]) continue;
+      const ratio = contrastRatio(palette[text], palette[ground]);
+      if (!worst || ratio < worst.ratio) worst = { ratio, mode };
+    }
+    result[style] = worst ? { ...worst, ok: worst.ratio >= 4.5 } : null;
+  }
+  return result;
+}
+
 module.exports = {
   BUTTON_SIZES,
   BUTTON_CORNERS,
   BUTTON_COLORS,
   BUTTON_TEXT_COLORS,
   BUTTON_TEXT_COLORS_FOR,
+  TICKET_BUTTON_STYLES,
+  TICKET_BUTTON_STYLE_COLORS,
+  TICKET_BUTTON_ALIGNS,
   resolveButtonStyle,
   buttonStyleErrors,
+  resolveTicketButtonStyle,
+  ticketButtonContrast,
 };

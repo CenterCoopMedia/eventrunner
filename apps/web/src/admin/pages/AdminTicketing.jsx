@@ -734,8 +734,8 @@ export default function AdminTicketing() {
 
       <p className="admin-prose text-admin-sm text-admin-ink-secondary">For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
       <StatusCard status={status} error={statusError} onRefresh={refreshStatus} busy={statusBusy} call={call} />
+      {confirmedProvider ? <TicketButtonSettings call={call} provider={confirmedProvider} /> : null}
       {confirmedProvider === 'stripe' ? <>
-        <TicketButtonSettings call={call} />
         <Suspense fallback={<AdminLoadingState recover label="Loading Stripe ticketing…" />}>
           <StripeTicketingWorkspace call={call} chargesEnabled={status.chargesEnabled} />
         </Suspense>

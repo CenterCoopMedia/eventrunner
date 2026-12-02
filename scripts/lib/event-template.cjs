@@ -53,6 +53,12 @@ const EVENT_TEMPLATE_FIELDS = Object.freeze([
   'seo.organizerUrl',
   'seo.defaultOgImagePath',
   'registration.actionLabel',
+  // The ticket button's look (issue #1619) belongs to the organization, not
+  // the edition; its label stays with the event.
+  'registration.ticketButtonStyle',
+  'registration.ticketButtonSize',
+  'registration.ticketButtonCorners',
+  'registration.ticketButtonAlign',
 ]);
 
 /**

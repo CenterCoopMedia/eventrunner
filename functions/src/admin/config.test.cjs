@@ -1467,7 +1467,10 @@ test('staff update ticket button fields without replacing other registration set
   const event = validEvent();
   const deps = tieredDeps({ 'config/event': event });
   const save = createUpdateEventConfigHandler(deps);
-  const settings = { ticketButtonLabel: 'Reserve a seat', ticketButtonStyle: 'outline' };
+  const settings = {
+    ticketButtonLabel: 'Reserve a seat', ticketButtonStyle: 'outline',
+    ticketButtonSize: 'large', ticketButtonCorners: 'rounded', ticketButtonAlign: 'center',
+  };
   const response = makeRes();
   await save(makeReq({ event: { registration: settings } }, { token: 'staff-token' }), response);
   assert.equal(response.statusCode, 200);
@@ -1479,6 +1482,11 @@ test('staff update ticket button fields without replacing other registration set
   assert.deepEqual(deps.db.docs.get('config/event').registration, {
     ...event.registration, ...settings, ticketButtonLabel: null,
   });
+
+  const refused = makeRes();
+  await save(makeReq({ event: { registration: { ticketButtonCorners: 'pill' } } }, { token: 'staff-token' }), refused);
+  assert.equal(refused.statusCode, 400);
+  assert.equal(deps.db.docs.get('config/event').registration.ticketButtonCorners, 'rounded');
 });
 
 test('a staff caller saves milestones and the goal: alone, and in the whole form without the sender', async () => {

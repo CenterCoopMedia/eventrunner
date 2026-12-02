@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
+import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -53,7 +54,7 @@ function nativeAction(eventConfig) {
   const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
   return {
     label: label || DEFAULT_TICKET_BUTTON_LABEL,
-    style: registration?.ticketButtonStyle,
+    button: resolveTicketButtonStyle(registration),
     url: '/tickets',
     native: true,
   };
@@ -114,5 +115,6 @@ export function useRegistrationLink() {
     if (resolved?.published === false) return null;
     return nativeAction(eventConfig);
   }
-  return resolveRegistrationLink(eventConfig);
+  const external = resolveRegistrationLink(eventConfig);
+  return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
 }
