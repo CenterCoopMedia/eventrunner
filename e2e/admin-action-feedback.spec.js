@@ -157,15 +157,17 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         return [box.x, box.y, box.width, box.height].map((value) => Math.round(value * 100) / 100);
       };
       return {
-        buttons: [...document.querySelectorAll('.admin-job-line__actions button')].map(rect),
+        buttons: [...document.querySelectorAll('.admin-side-panel__foot button')].map(rect),
       };
     });
   }
   try {
     await live.set({ year: 2023, title: 'Layout proof', description: 'Synthetic layout content.', visible: false, revision: 1 });
     await signIn(page, ADMIN_EMAIL);
-    await page.goto(`/admin/timeline/${id}`);
-    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Layout proof');
+    // No slide-in, so each measurement is of the panel at rest.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/admin/timeline');
+    await expect(page.getByRole('heading', { level: 1, name: 'Timeline' })).toBeVisible();
     const endTour = page.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
     await page.locator('html').evaluate(() => document.fonts.ready);
@@ -177,21 +179,20 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Layout proof');
         if (enlarged) await page.locator('html').evaluate((element) => { element.style.fontSize = '200%'; });
         await page.getByLabel('Title', { exact: true }).fill(title);
-        // Filling a field below the fold scrolls the page; measure from the top, as geometry() does.
-        await page.evaluate(() => window.scrollTo(0, 0));
-        const titleBox = await page.getByRole('heading', { level: 1, name: title, exact: true }).boundingBox();
-        const actionsBox = await page.locator('.admin-job-line__actions').boundingBox();
-        await fitsViewport(page, page.locator('.admin-job-line__actions'));
-        if (width >= 640) expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actionsBox.x);
+        const panel = page.getByRole('dialog', { name: title, exact: true });
+        const titleBox = await panel.getByRole('heading', { level: 2, name: title, exact: true }).boundingBox();
+        const closeBox = await panel.getByRole('button', { name: 'Close', exact: true }).boundingBox();
+        await fitsViewport(page, page.locator('.admin-side-panel__foot'));
+        expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(closeBox.x);
         const baseline = await geometry();
         const saved = gate(ok);
         nextSave = saved;
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await saved.received.promise;
-        await expect(page.getByRole('button', { name: 'Saving the timeline…', exact: true })).toHaveAttribute('aria-busy', 'true');
+        await expect(page.getByRole('button', { name: 'Saving draft…', exact: true })).toHaveAttribute('aria-busy', 'true');
         expect(await geometry()).toEqual(baseline);
         saved.release.resolve();
-        const feedback = page.getByRole('region', { name: 'Editor action status' });
+        const feedback = page.locator('.admin-side-panel__foot');
         await expect(feedback.getByRole('status')).toHaveText('Draft saved. It is not live until you publish it.');
         expect(await geometry()).toEqual(baseline);
         await page.getByLabel('Description', { exact: true }).fill(`Newer unsaved description at ${width}: ${title}`);
@@ -204,7 +205,7 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         nextPublish = publish;
         await page.getByRole('button', { name: 'Publish', exact: true }).click();
         await saveForPublish.received.promise;
-        await expect(page.getByRole('button', { name: 'Publishing the timeline…', exact: true })).toHaveAttribute('aria-busy', 'true');
+        await expect(page.getByRole('button', { name: 'Publishing draft…', exact: true })).toHaveAttribute('aria-busy', 'true');
         expect(await geometry()).toEqual(baseline);
         saveForPublish.release.resolve();
         await publish.received.promise;
@@ -224,7 +225,7 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         expect(await geometry()).toEqual(baseline);
         // The detailed error is the single alert; the toolbar repeat stays quiet.
         await expect(page.getByRole('alert')).toHaveCount(1);
-        await fitsViewport(page, page.locator('.admin-job-line__actions'));
+        await fitsViewport(page, page.locator('.admin-side-panel__foot'));
       }
     }
   } finally {

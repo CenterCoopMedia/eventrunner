@@ -633,7 +633,7 @@ describe('admin route gating', () => {
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getAllByRole('link', { name: 'Add an entry' })[0]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'New entry' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New entry' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
 
     // The editor's calls go through the shell's admin call mock.
@@ -673,7 +673,7 @@ describe('admin route gating', () => {
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
     await renderAt('/admin/updates/new/update');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'New update' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New update' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     // The breadcrumb also links to Updates; the rail marks the current page.
     const rail = screen.getByRole('navigation', { name: 'Admin sections' });

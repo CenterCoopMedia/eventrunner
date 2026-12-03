@@ -22,7 +22,6 @@ import Switch from '../components/Switch.jsx';
 // publish that fails after a create is retried as an update rather than
 // meeting the "address in use" refusal about its own record.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -30,6 +29,7 @@ import { useAdminApi } from '../adminApi.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { summarizePublish } from '../publishResult.js';
+import { nowhereNote } from '../siteVisibility.js';
 import {
   nextOrganizationOrder,
   organizationFields,
@@ -41,27 +41,21 @@ import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
 import { focusFirstError } from '../../lib/focusFirstError.js';
-import { NewTabNote } from '../../components/ExternalLink.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import SidePanel from '../components/SidePanel.jsx';
-import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
+import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import {
   DestructiveConfirm,
   Notice,
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  linkButtonClass,
-  primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
 import {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
 } from '../components/adminChrome.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
 
 const COLLECTION = 'cmsOrganizations';
 const ORGANIZATIONS_LIST = '/admin/organizations';
@@ -93,18 +87,14 @@ function toForm(row) {
   };
 }
 
-const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink';
-
 /** The public places this organization appears (direction: "Where this shows"). */
 function WhereThisShows({ docId, live }) {
   const { features } = useEventConfig();
-  let nowhere = null;
-  if (features && !features.sponsors) nowhere = 'Nowhere now: the sponsor list is off. An operator can turn it on from the organizations list.';
-  else if (!live) nowhere = 'Nowhere yet. Once published, it appears in the places below.';
-  else if (live.visible === false) nowhere = 'Nowhere now: it is hidden from the site. Once shown, it appears in the places below.';
+  const nowhere = nowhereNote(live, features && !features.sponsors
+    ? 'the sponsor list is off. An operator can turn it on from the organizations list.' : null);
   return (
     <section aria-labelledby="organization-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
-      <h3 id="organization-where" className={sectionTitleClass}>Where this organization shows</h3>
+      <h3 id="organization-where" className={panelSectionTitleClass}>Where this organization shows</h3>
       {nowhere ? <p className="text-admin-sm text-admin-ink-secondary">{nowhere}</p> : null}
       <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
         <li>The sponsors page, with its tier</li>
@@ -368,38 +358,20 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   };
 
   return (
-    <SidePanel
+    <DraftRecordPanel
       title={creating ? 'New organization' : form.name || 'Unnamed organization'}
-      busy={action !== null}
+      state={!creating && row ? row.state : null}
+      previewTo={creating ? null : `/sponsors/${encodeURIComponent(docId)}?preview=1`}
+      formId={formId}
+      unsaved={unsaved}
+      action={action}
+      saving={saving}
+      status={status}
+      error={error}
+      errorTitle={errorTitle}
+      leaveGuard={leaveGuard}
+      onPublish={() => save({ publish: true })}
       onClose={close}
-      status={(
-        <span className="flex flex-wrap items-center gap-xs">
-          {!creating && row ? <RecordState state={row.state} /> : null}
-          {unsaved ? <UnsavedEditBadge /> : null}
-          {!creating ? (
-            <Link to={`/sponsors/${encodeURIComponent(docId)}?preview=1`} target="_blank" rel="noreferrer" className={linkButtonClass}>
-              Preview draft
-              <NewTabNote />
-            </Link>
-          ) : null}
-        </span>
-      )}
-      footer={(
-        <>
-          {status || error
-            ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
-            : <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish shows it on the site.</span>}
-          <span className="ms-auto flex gap-xs self-end">
-            <button type="submit" form={formId} className={secondaryButtonClass} disabled={saving} aria-busy={action === 'draft' || undefined}>
-              <BusyLabel busy={action === 'draft'} pending="Saving draft…">Save</BusyLabel>
-            </button>
-            <button type="button" className={primaryButtonClass} disabled={saving} aria-busy={action === 'publish' || undefined}
-              onClick={() => save({ publish: true })}>
-              <BusyLabel busy={action === 'publish'} pending="Publishing draft…">Publish</BusyLabel>
-            </button>
-          </span>
-        </>
-      )}
     >
       <form
         id={formId}
@@ -410,14 +382,6 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-        {leaveGuard.pending ? createPortal(
-          <UnsavedChangesDialog
-            onStay={leaveGuard.stay}
-            onDiscard={leaveGuard.discard}
-            canDiscard={leaveGuard.canDiscard}
-          />,
-          document.body,
-        ) : null}
 
         <TextField
           label="Name"
@@ -509,7 +473,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           ) : null}
           <WhereThisShows docId={docId} live={row?.live ?? null} />
           <section aria-labelledby="organization-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
-            <h3 id="organization-remove" className={sectionTitleClass}>Delete</h3>
+            <h3 id="organization-remove" className={panelSectionTitleClass}>Delete</h3>
             <DestructiveConfirm
               trigger="Delete this organization"
               triggerIcon="delete"
@@ -525,6 +489,6 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           </section>
         </div>
       ) : null}
-    </SidePanel>
+    </DraftRecordPanel>
   );
 }

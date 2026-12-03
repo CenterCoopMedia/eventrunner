@@ -406,7 +406,7 @@ describe('a section’s block list', () => {
     const blocks = await openSection('home', 'history');
 
     fireEvent.click(blocks.getByRole('link', { name: 'Add a timeline entry' }));
-    expect(await screen.findByRole('heading', { name: 'New entry' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'New entry' }, { timeout: 5000 })).toBeVisible();
   });
 
   it('lists the section’s blocks, each linked to its block editor, and offers a new one', async () => {

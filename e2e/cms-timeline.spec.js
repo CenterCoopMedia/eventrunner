@@ -107,13 +107,13 @@ test.describe.serial('timeline: admin editor -> publish -> the home page History
       // The operator adds the entry and saves a draft.
       await signIn(page, ADMIN_EMAIL);
       await page.goto('/admin/timeline/new/entry');
-      await expect(page.getByRole('heading', { level: 1, name: 'New entry' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'New entry' })).toBeVisible();
       await page.getByLabel('Year', { exact: true }).fill('2023');
       await page.getByLabel('Title', { exact: true }).fill(title);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.waitForURL((url) => /^\/admin\/timeline\/[0-9a-f-]{36}$/.test(url.pathname));
       entryId = new URL(page.url()).pathname.split('/').at(-1);
-      await expect(page.locator('header [data-record-state]')).toHaveText('Draft');
+      await expect(page.locator('.admin-side-panel__head [data-record-state]')).toHaveText('Draft');
 
       // A draft is not on the site: a fresh load still has no editions.
       await home.reload();
@@ -123,7 +123,7 @@ test.describe.serial('timeline: admin editor -> publish -> the home page History
       // Published from the editor.
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
       await expect(page.getByText('Published.', { exact: true }).first()).toBeVisible();
-      await expect(page.locator('header [data-record-state]')).toHaveText('Live');
+      await expect(page.locator('.admin-side-panel__head [data-record-state]')).toHaveText('Live');
 
       // The open page picks it up with no reload: 2023 is the oldest, so it
       // leads the list. The list draws no counter.
