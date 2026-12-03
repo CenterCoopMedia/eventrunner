@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const store = createRequire(import.meta.url)('../functions/src/cms/store.cjs');
 const actor = { uid: 'undo-fixture', email: 'undo-fixture@example.test' };
@@ -64,11 +64,7 @@ async function fixture(kind) {
 
 async function openEditor(page, record) {
   await signIn(page, ADMIN_EMAIL);
-  // The tour ends on the list: an editor that is a side panel covers it.
-  await page.goto(record.list);
-  await expect(page.locator('#admin-content').getByRole('heading', { level: 1 })).toBeVisible();
-  const tour = page.getByRole('button', { name: 'End tour', exact: true });
-  if (await tour.isVisible()) await tour.click();
+  await endTourAt(page, record.list);
   await page.goto(record.route);
   await expect(page.getByLabel(record.field, { exact: true })).toHaveValue(record.dirtyTitle);
 }

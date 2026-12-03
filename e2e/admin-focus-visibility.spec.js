@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, APP_BASE_URL, adminDb, ensureUser, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, APP_BASE_URL, adminDb, endTourAt, ensureUser, signIn } from './helpers.mjs';
 
 const VIEWPORTS = [
   { width: 640, height: 900 }, { width: 768, height: 900 },
@@ -73,10 +73,7 @@ for (const kind of ['page', 'invoice', 'session']) {
       } else {
         const sessions = await db.collection('cmsSchedule').limit(1).get();
         expect(sessions.empty).toBe(false);
-        // The side panel covers the tour, so the tour is ended on the list.
-        await page.goto('/admin/sessions');
-        const listTour = page.getByRole('button', { name: 'End tour', exact: true });
-        if (await listTour.isVisible()) await listTour.click();
+        await endTourAt(page, '/admin/sessions');
         await page.goto(`/admin/sessions/${encodeURIComponent(sessions.docs[0].id)}`);
         await page.getByLabel('Public title', { exact: true }).fill('Local reporting partnerships that reach every community: Lessons from shared investigations and sustained public service across North Carolina'.padEnd(160, '.'));
       }

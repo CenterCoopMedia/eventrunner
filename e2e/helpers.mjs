@@ -270,6 +270,19 @@ export async function openAttendeeRecord(page, name) {
     .getByRole('button').first().click();
 }
 
+/**
+ * Opens an admin page and ends the first-visit tour there. A record that
+ * opens in a side panel covers the tour, so a test ends it on a page with
+ * no panel first. The tour renders with the admin shell, so the check
+ * waits for the page title before it looks.
+ */
+export async function endTourAt(page, path) {
+  await page.goto(path);
+  await expect(page.locator('#admin-content h1').first()).toBeVisible();
+  const tour = page.getByRole('button', { name: 'End tour', exact: true });
+  if (await tour.isVisible()) await tour.click();
+}
+
 // The admin rail folds its groups (issue #477): only the group that holds
 // the current page opens by itself. A spec that reaches a link in another
 // group opens every group head first, the way a reader would.
