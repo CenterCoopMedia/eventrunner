@@ -31,10 +31,14 @@
   color: rgb(var(--admin-ink-secondary-rgb));
 }
 
+/* Its own line when the row is narrow; its controls wrap rather than leave
+   the page at a phone width with large text. */
 .admin-block-row__actions {
   display: flex;
-  flex: none;
-  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2xs);

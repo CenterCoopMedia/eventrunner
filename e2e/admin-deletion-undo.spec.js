@@ -180,7 +180,8 @@ test('inline block deletion keeps its row and focuses Undo, then keeps the resto
   // brings its controls back; the same result and focus must survive both.
   const restored = page.locator('li').filter({ has: page.getByRole('link', { name: record.fields.value, exact: true }) });
   await expect(restored.getByRole('link', { name: 'Open draft', exact: true })).toBeFocused();
-  await expect(restored.getByRole('link', { name: `Edit ${record.fields.value}`, exact: true })).toBeVisible();
+  // The block row's controls: its title opens it, and one menu holds Edit and Duplicate.
+  await expect(restored.getByRole('button', { name: `More actions for ${record.fields.value}`, exact: true })).toBeVisible();
   await expect(restored.getByRole('status')).toHaveCount(1);
   await expect(page).toHaveURL(record.list);
 });
