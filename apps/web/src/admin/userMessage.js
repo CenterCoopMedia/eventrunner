@@ -8,7 +8,7 @@
 // say "We could not tell" and how to check. "We are letting the team know" appears only
 // on the path that calls reportClientError.
 import { UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
-import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+import { isClientErrorReportingEnabled, queueClientError } from '../lib/errorReporting.js';
 
 /** A read that got no answer. A read changes nothing. */
 export const UNREACHABLE_MESSAGE =
@@ -58,20 +58,23 @@ function isRefusal(error) {
 }
 
 /**
- * Report a system error once per distinct text per session; true when the
- * report is sent. A text is held while its report is in flight or delivered,
- * and released if it was not delivered, so a later occurrence reports again.
+ * Report a system error once per distinct text per session. True when a
+ * report for this text is going out now or is already in flight or
+ * delivered, so the words may say the team is being told; false when none
+ * was sent (reporting off, or the sender dropped it). A text whose report
+ * did not arrive is released, so a later occurrence reports again.
  */
 function reportSystemError(text, code) {
   if (!isClientErrorReportingEnabled()) return false;
-  if (!reportedTexts.has(text)) {
-    reportedTexts.add(text);
-    void reportClientError({
-      message: 'An admin action failed with a system error.',
-      url: globalThis.location?.pathname ?? null,
-      context: { source: 'planner-system-error', code: code || null, detail: text.slice(0, 300) },
-    }).then((delivered) => { if (!delivered) reportedTexts.delete(text); });
-  }
+  if (reportedTexts.has(text)) return true;
+  const queued = queueClientError({
+    message: 'An admin action failed with a system error.',
+    url: globalThis.location?.pathname ?? null,
+    context: { source: 'planner-system-error', code: code || null, detail: text.slice(0, 300) },
+  });
+  if (!queued) return false;
+  reportedTexts.add(text);
+  void queued.then((delivered) => { if (!delivered) reportedTexts.delete(text); });
   return true;
 }
 

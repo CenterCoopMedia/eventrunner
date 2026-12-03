@@ -9,6 +9,8 @@ vi.mock('../lib/errorReporting.js', () => ({
 const { reportClientError } = await import('../lib/errorReporting.js');
 const {
   LISTENER_REPORT_DELAY_MS,
+  isServerDelivery,
+  readStamp,
   resetListenerFailureReportsForTest,
   useCatchUp,
   useListenerFailureReport,
@@ -81,20 +83,29 @@ describe('useListenerFailureReport', () => {
     expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 
-  it('asks for a notice when a failure leaves the rows behind a change the organizer made, until the next delivery', () => {
-    const first = [{ id: 'a' }];
-    const { result, rerender } = renderHook(({ rows, error }) => {
-      const [behind, noteWrite] = useCatchUp(rows);
-      return { noteWrite, shown: useListenerFailureReport('announcements-listener', { error, hasRows: true, behind }) };
-    }, { initialProps: { rows: first, error: null } });
+  it('keeps the rows behind until a server read that started after the write', () => {
+    const { result, rerender } = renderHook(({ error }) => {
+      const catchUp = useCatchUp();
+      return { ...catchUp, shown: useListenerFailureReport('access-list-refresh', { error, hasRows: true, behind: catchUp.behind }) };
+    }, { initialProps: { error: null } });
+    const before = readStamp();
     act(() => { result.current.noteWrite(); });
-    // A healthy listener shows nothing while it catches up.
+    // A healthy read shows nothing while it catches up.
     expect(result.current.shown).toBe(false);
-    rerender({ rows: first, error: new Error('down') });
+    rerender({ error: new Error('down') });
     expect(result.current.shown).toBe('behind');
-    // The next delivery carries the change.
-    rerender({ rows: [...first, { id: 'b' }], error: null });
-    rerender({ rows: [...first, { id: 'b' }], error: new Error('down again') });
+    // A read already in flight before the write does not carry it.
+    act(() => { result.current.serverRead(before); });
+    expect(result.current.shown).toBe('behind');
+    const after = readStamp();
+    act(() => { result.current.serverRead(after); });
     expect(result.current.shown).toBe(false);
+  });
+
+  it('counts only a server delivery with nothing pending as a server read', () => {
+    expect(isServerDelivery({ fromCache: false, hasPendingWrites: false })).toBe(true);
+    expect(isServerDelivery({ fromCache: true, hasPendingWrites: false })).toBe(false);
+    expect(isServerDelivery({ fromCache: false, hasPendingWrites: true })).toBe(false);
+    expect(isServerDelivery(undefined)).toBe(false);
   });
 });

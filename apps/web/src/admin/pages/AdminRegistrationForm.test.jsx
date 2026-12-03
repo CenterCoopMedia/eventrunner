@@ -205,6 +205,10 @@ describe('AdminRegistrationForm', () => {
     expect(screen.queryByRole('button', { name: 'Load the current version' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
     expect(saveBar()).toBeNull();
+    // A cached snapshot older than the save does not bring the conflict back.
+    await act(async () => { pushForm(SAVED); });
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
     // A second change saves against the saved revision.
     callMock.mockResolvedValue({ revision: 4 });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));

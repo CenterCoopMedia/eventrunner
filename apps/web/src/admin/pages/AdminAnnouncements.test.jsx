@@ -56,17 +56,24 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByText('Ended')).toBeInTheDocument();
   });
 
-  it('says the list has not caught up when it fails after a new announcement, until a delivery carries it', async () => {
+  it('says the list has not caught up when it fails after a new announcement, until a server delivery carries it', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
     call.mockResolvedValueOnce({ id: 'a1' });
     renderPage();
-    act(() => report([]));
+    act(() => report([], SERVER));
     // A failure with the rows on screen and no change of ours shows nothing.
     act(() => fail(new Error('unavailable')));
     expect(screen.queryByText(/has not caught up/)).toBeNull();
     enterBanner();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
-    act(() => report([{ id: 'a1', message: 'Use the east entrance.', level: 'info', startsAt: new Date('2026-10-02T09:00'), endsAt: new Date('2026-10-02T11:00'), link: null }]));
+    // A cached delivery without the change does not count, so a failure after it still says so.
+    act(() => report([], { fromCache: true, hasPendingWrites: false }));
+    act(() => fail(new Error('unavailable')));
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    const created = { id: 'a1', message: 'Use the east entrance.', level: 'info', startsAt: new Date('2026-10-02T09:00'), endsAt: new Date('2026-10-02T11:00'), link: null };
+    act(() => report([created], SERVER));
+    act(() => fail(new Error('unavailable')));
     expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 

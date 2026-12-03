@@ -116,48 +116,59 @@ export function isClientErrorReportingEnabled(env = import.meta.env) {
 }
 
 /**
- * Send one report to logClientError, applying the benign filter and the
- * session throttle. Never throws — every failure path (network, non-2xx
- * response, an unresolvable origin) is swallowed. Resolves true only when
- * logClientError accepted the report, so a caller can try again later.
+ * Queue one report to logClientError, applying the benign filter and the
+ * session throttle. Returns null when the report is not sent (the demo, a
+ * benign or empty report, no endpoint, or the throttle), and otherwise the
+ * request's outcome: a promise that resolves true only when logClientError
+ * accepted the report. Never throws, and the promise never rejects.
  * @param {{message: string, stack?: string|null, url?: string|null,
  *           userAgent?: string|null, context?: object|null}} report
  * @param {{ env?: object, fetchImpl?: typeof fetch, now?: () => number }} [deps]
- * @returns {Promise<boolean>}
+ * @returns {Promise<boolean> | null}
  */
-export async function reportClientError(report, deps = {}) {
+export function queueClientError(report, deps = {}) {
   const { env, fetchImpl = typeof fetch === 'function' ? fetch : null, now = Date.now } = deps;
   try {
     // Backstop for any direct caller: initErrorReporting already declines to
     // install its listeners in the demo, but the sender itself must never be
     // the thing that reaches the network there.
-    if (IS_DEMO) return false;
-    if (!report || typeof report.message !== 'string' || report.message.length === 0) return false;
-    if (isBenignClientError(report)) return false;
-    if (!fetchImpl) return false;
+    if (IS_DEMO) return null;
+    if (!report || typeof report.message !== 'string' || report.message.length === 0) return null;
+    if (isBenignClientError(report)) return null;
+    if (!fetchImpl) return null;
 
     const origin = resolveFunctionsOrigin(env);
-    if (!origin) return false;
+    if (!origin) return null;
 
     const nowMs = now();
     const key = `${report.message}|${report.url || ''}`;
-    if (shouldThrottle(key, nowMs)) return false;
+    if (shouldThrottle(key, nowMs)) return null;
     recentReports.set(key, nowMs);
     sentCount += 1;
 
-    const response = await fetchImpl(`${origin}/logClientError`, {
+    return Promise.resolve(fetchImpl(`${origin}/logClientError`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // keepalive lets the request survive a page unload triggered by the
       // same error (e.g. a crash during navigation).
       keepalive: true,
       body: JSON.stringify(report),
-    });
-    return Boolean(response?.ok);
+    })).then((response) => Boolean(response?.ok), () => false);
   } catch {
     // Reporting must never become a second uncaught error.
-    return false;
+    return null;
   }
+}
+
+/**
+ * Send one report (queueClientError). Resolves true only when logClientError
+ * accepted the report, so a caller can try again later. Never throws.
+ * @param {Parameters<typeof queueClientError>[0]} report
+ * @param {Parameters<typeof queueClientError>[1]} [deps]
+ * @returns {Promise<boolean>}
+ */
+export async function reportClientError(report, deps = {}) {
+  return (await queueClientError(report, deps)) ?? false;
 }
 
 /**

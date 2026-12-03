@@ -115,6 +115,11 @@ function clientError(errors) {
   return { message: fieldErrors.map((entry) => entry.message).join(' '), fieldErrors };
 }
 
+/** The stored revision of a registration form snapshot. */
+function revisionOf(stored) {
+  return readRegistrationForm(stored).revision;
+}
+
 export default function AdminRegistrationForm() {
   const call = useAdminApi();
   const [live, setLive] = useState(undefined);
@@ -129,7 +134,12 @@ export default function AdminRegistrationForm() {
   const conflictRef = useRef(null);
   const pendingRef = useRef(null);
   const { showToast } = useToast();
-  useEffect(() => subscribeRegistrationForm((data) => { setLive(data); setListError(null); }, setListError), []);
+  // The stored form never moves back to an older revision: a cached snapshot
+  // after a listener failure may be older than a save this page just made.
+  useEffect(() => subscribeRegistrationForm((data) => {
+    setLive((previous) => (previous !== undefined && revisionOf(data) < revisionOf(previous) ? previous : data));
+    setListError(null);
+  }, setListError), []);
   // A failure while the form is on screen is reported, not shown; one before it loads shows below.
   useListenerFailureReport('registration-form-listener', { error: listError, hasRows: live !== undefined });
   // The first snapshot seeds the editor; later ones only raise the notice.
@@ -222,7 +232,10 @@ export default function AdminRegistrationForm() {
       // has delivered it: a listener that is failing must not leave the page
       // comparing against the old revision and offering to load it over the
       // saved edits.
-      setLive((previous) => ({ ...(previous ?? {}), ...checked.form, revision: response.revision }));
+      // A newer snapshot that already arrived (someone else's save) stays.
+      setLive((previous) => (previous !== undefined && revisionOf(previous) > response.revision
+        ? previous
+        : { ...(previous ?? {}), ...checked.form, revision: response.revision }));
       setResult('Registration form saved.');
     } catch (err) {
       if (!captureUnconfirmed(err)) setError(plannerError(err));

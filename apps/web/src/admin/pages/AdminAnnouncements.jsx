@@ -1,6 +1,6 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATCH_UP_MESSAGE, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, isServerDelivery, readStamp, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -65,7 +65,7 @@ export default function AdminAnnouncements() {
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
-  const [behind, noteWrite] = useCatchUp(rows);
+  const { behind, noteWrite, serverRead } = useCatchUp();
   const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, behind });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -94,9 +94,13 @@ export default function AdminAnnouncements() {
 
   useEffect(() => subscribeAdminCollection(
     'announcements',
-    (docs) => { setRows(docs); setListError(null); },
+    (docs, metadata) => {
+      setRows(docs);
+      setListError(null);
+      if (isServerDelivery(metadata)) serverRead(readStamp());
+    },
     setListError,
-  ), []);
+  ), [serverRead]);
 
   useEffect(() => {
     const nextBoundary = (rows ?? [])
