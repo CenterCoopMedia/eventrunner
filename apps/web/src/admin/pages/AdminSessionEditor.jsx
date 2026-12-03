@@ -153,12 +153,17 @@ function ClashLinks({ clashes }) {
  */
 function WhereThisShows({ row, form, speakers }) {
   const live = Boolean(row?.live);
+  // What the site shows now can differ from the draft until it is published.
+  const shownNow = live && row.live.visible !== false;
   const listed = speakers.filter((speaker) => speaker?.status === 'approved' && speaker.slug);
   return (
     <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
       <h3 id="session-where" className={sectionTitleClass}>Where this session shows</h3>
       {!live ? (
         <p className="text-admin-sm text-admin-ink-secondary">Nowhere yet. Once published, the session shows in the places below.</p>
+      ) : null}
+      {form.visible && live && !shownNow ? (
+        <p className="text-admin-sm text-admin-ink-secondary">Hidden from the site now. It shows in these places once you publish.</p>
       ) : null}
       {form.visible ? (
         <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
@@ -169,7 +174,11 @@ function WhereThisShows({ row, form, speakers }) {
           ))}
         </ul>
       ) : (
-        <p className="text-admin-base">Hidden from the site. Turn on Show on the schedule and publish to list it.</p>
+        <p className="text-admin-base">
+          {shownNow
+            ? 'On the site until you publish; then hidden from it.'
+            : 'Hidden from the site. Turn on Show on the schedule and publish to list it.'}
+        </p>
       )}
       <p className="text-admin-sm text-admin-ink-secondary">A change shows in each of these places once you publish it.</p>
     </section>
@@ -296,7 +305,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const clashForm = { ...form, id: currentId ?? form.id };
   const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, span: spanText });
   const placeClashes = ready ? roomClashes(clashForm, rows) : [];
-  const peopleClashes = ready ? speakerClashes(clashForm, rows) : [];
+  // A speaker picked but not yet added is saved with the session, so the
+  // clash check counts them too.
+  const peopleClashes = ready
+    ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows)
+    : [];
   const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
     { value: '', label: 'No room' },

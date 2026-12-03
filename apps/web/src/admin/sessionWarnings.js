@@ -85,8 +85,12 @@ function clashes(form, rows, matches, extra = () => ({})) {
     });
     // One entry only when the two versions read the same; a renamed or
     // retimed draft lists both, so the published name stays findable.
+    // An entry's extra facts (the shared speakers) must match too, so a
+    // published clash through one speaker is not hidden by a draft clash
+    // through another.
     if (live && draft && span(row.live).join() === span(row.draft).join()
-      && (row.live.title || '') === (row.draft.title || '')) {
+      && (row.live.title || '') === (row.draft.title || '')
+      && JSON.stringify(extra(row.live)) === JSON.stringify(extra(row.draft))) {
       add(row.draft, null);
       continue;
     }

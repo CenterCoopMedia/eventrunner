@@ -61,6 +61,10 @@ describe('speakerClashes', () => {
     expect(speakerClashes({ ...withPat, parentId: 'block' }, [row('block', { startTime: '14:00', endTime: '16:00', speakerIds: ['pat'] })])).toEqual([]);
     expect(speakerClashes({ ...form, speakerIds: [] }, [row('ai', { speakerIds: ['pat'] })])).toEqual([]);
   });
+  it('keeps both versions when they clash through different speakers', () => {
+    const split = { id: 'ai', live: rev('ai', { speakerIds: ['pat'] }), draft: rev('ai', { speakerIds: ['rae'] }) };
+    expect(speakerClashes(withPat, [split]).map((clash) => [clash.version, clash.speakerIds])).toEqual([['published', ['pat']], ['draft', ['rae']]]);
+  });
   it('checks the published version too, and rowClashes reads a row by its stored version', () => {
     const moved = { id: 'ai', live: rev('ai', { speakerIds: ['pat'] }), draft: rev('ai', { speakerIds: [] }) };
     expect(speakerClashes(withPat, [moved]).map((clash) => clash.version)).toEqual(['published']);

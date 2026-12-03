@@ -688,6 +688,10 @@ describe('admin Sessions workspace', () => {
     const panel = await screen.findByRole('dialog', { name: 'Panel' });
     expect(within(panel).getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room/);
     expect(within(panel).getByLabelText('Speaker to add')).toHaveAccessibleDescription(/Pat Lee is also in “Workshop” from 10:15 to 10:45 AM\. You can still save\./);
+    // A speaker picked but not yet added counts, since Save adds them.
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Speaker to add' }), { target: { value: 'rae' } });
+    expect(within(panel).getByLabelText('Speaker to add')).toHaveAccessibleDescription(/Pat Lee and Rae Okonkwo are also in “Workshop”/);
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Speaker to add' }), { target: { value: '' } });
     // Each clash links to the other session, and the panel moves to it.
     fireEvent.click(within(panel).getByRole('link', { name: 'Open “Workshop”' }));
     const workshop = await screen.findByRole('dialog', { name: 'Workshop' });
@@ -722,6 +726,26 @@ describe('admin Sessions workspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).collection).toBe('cmsSchedule');
     expect([...bodyOf(0).docIds].sort()).toEqual(['child', 'parent']);
+  });
+
+  it('says what the site shows now apart from what a publish will change', async () => {
+    await renderAt('/admin/sessions/talk');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    const talk = { id: 'talk', dayId: 'day-1', title: 'Talk', description: 'About it.', startTime: '09:00', endTime: '10:00' };
+    await pushSessions([{ ...talk, visible: true }], []);
+    const panel = await screen.findByRole('dialog', { name: 'Talk' });
+    fireEvent.click(within(panel).getByRole('switch', { name: 'Show on the schedule' }));
+    expect(within(panel).getByText('On the site until you publish; then hidden from it.')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('switch', { name: 'Show on the schedule' }));
+    expect(within(panel).getByText('The schedule')).toBeInTheDocument();
+    await pushSessions([{ ...talk, visible: false }], []);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Talk' }));
+    const hidden = await screen.findByRole('dialog', { name: 'Talk' });
+    expect(within(hidden).getByText('Hidden from the site. Turn on Show on the schedule and publish to list it.')).toBeInTheDocument();
+    fireEvent.click(within(hidden).getByRole('switch', { name: 'Show on the schedule' }));
+    expect(within(hidden).getByText('Hidden from the site now. It shows in these places once you publish.')).toBeInTheDocument();
   });
 
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
