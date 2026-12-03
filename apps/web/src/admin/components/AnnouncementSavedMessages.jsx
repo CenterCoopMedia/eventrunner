@@ -66,7 +66,7 @@ function RowQuestion({ title, children, headingRef }) {
  *   dirty: boolean,
  *   loaded: { id: string, name: string } | null,
  *   onLoad: (message: { id: string, name: string, draft: object }) => void,
- *   onSaved: (message: { id: string, name: string }) => void,
+ *   onSaved: (message: { id: string, name: string }, stored?: object | null) => void,
  *   onRenamed: (message: { id: string, name: string }) => void,
  *   onRemoved: (id: string) => void,
  *   formatTime: (ms: number) => string | null,
@@ -157,7 +157,7 @@ export default function AnnouncementSavedMessages({
       // An update keeps someone else's change to a field this editor left
       // alone. When the stored message differs from what was sent, or cannot
       // be read back, the composer keeps the person's text (they may still be
-      // typing) and is not marked saved; Load shows the stored version. What
+      // typing) and stays marked unsaved; Load shows the stored version. What
       // was sent becomes the opened version, so the next save keeps their
       // change to a field this editor still has not touched.
       const stored = id ? await call('announcementMessages', { action: 'load', id: saved.id })
@@ -166,7 +166,9 @@ export default function AnnouncementSavedMessages({
       edit.adopt(sent);
       // A name typed while the save and its readback ran stays as typed.
       setName((current) => (current === sentName ? saved.name : current));
-      if (same) onSaved({ id: saved.id, name: saved.name });
+      // An update passes the content read back (null when the read failed),
+      // so the composer compares the draft with what is stored.
+      onSaved({ id: saved.id, name: saved.name }, id ? (stored ? flat(stored.name, stored.draft) : null) : undefined);
       showToast(same ? `Saved "${saved.name}".`
         : stored ? `Saved "${saved.name}". Someone else's change to another part of it was kept. Load it again to see the whole message.`
           : `Saved "${saved.name}". Load it again to see the saved version.`);

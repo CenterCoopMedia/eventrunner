@@ -91,16 +91,19 @@ describe('PitchFormOptions', () => {
 
   it('sends the lists as opened and keeps the typing when someone else saved first', async () => {
     const call = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
-      status: 409, code: 'edit-conflict', conflict: { fields: ['tracks'], updatedBy: null, updatedAt: null },
+      status: 409, code: 'edit-conflict', conflict: { fields: ['tracks'], updatedBy: null, updatedAt: '2026-12-02T19:14:00.000Z' },
     }));
-    const { rerender } = render(<OnPage settings={SETTINGS} call={call} />);
+    const opened = { ...SETTINGS, formOptionsUpdatedAt: new Date('2026-12-02T19:00:00Z') };
+    const { rerender } = render(<OnPage settings={opened} call={call} />);
     addItem('Tracks', 'Mine');
-    const theirs = { ...SETTINGS, formOptions: { ...SETTINGS.formOptions, tracks: ['Theirs'] } };
-    rerender(<OnPage settings={theirs} call={call} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
     expect(call.mock.calls[0][1].expected).toEqual({ formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 });
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Mine')).toBeInTheDocument();
+    // The listener still has the lists from before the refusing save.
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    const theirs = { ...SETTINGS, formOptions: { ...SETTINGS.formOptions, tracks: ['Theirs'] }, formOptionsUpdatedAt: new Date('2026-12-02T19:14:00Z') };
+    rerender(<OnPage settings={theirs} call={call} />);
     fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Theirs')).toBeInTheDocument();
   });

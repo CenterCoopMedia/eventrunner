@@ -147,7 +147,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   return <Panel title="Call settings" description="Choose when and where people can submit proposals.">
     <form ref={formRef} tabIndex={-1} aria-label="Call settings" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       <ServerErrorSummary error={error} errorRef={errorRef} />
-      <EditConflictNotice conflict={opened.conflict} latest={settings} labels={CALL_LABELS} format={(field, value) => shownField(field, value, timeZone)} timeZone={timeZone} busy={busy}
+      <EditConflictNotice conflict={opened.conflict} latest={settings && { ...settings, updatedAt: settings.callUpdatedAt }} labels={CALL_LABELS} format={(field, value) => shownField(field, value, timeZone)} timeZone={timeZone} busy={busy}
         onSaveMine={() => { opened.overrule(settings); save(); }} onDiscardMine={() => load(settings)} />
       {savedElsewhere && !opened.conflict ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
       <fieldset disabled={busy} className="space-y-sm">

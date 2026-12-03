@@ -161,7 +161,7 @@ export default function PitchFormOptions({ settings, call, control }) {
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
         <EditConflictNotice
           conflict={opened.conflict}
-          latest={saved}
+          latest={{ ...saved, updatedAt: settings?.formOptionsUpdatedAt }}
           labels={OPTION_LABELS}
           busy={busy}
           onSaveMine={() => { opened.overrule(saved); save(); }}

@@ -776,6 +776,9 @@ describe('AnnouncementEmailComposer saved messages', () => {
     // The composer is not replaced under someone who may still be typing.
     expect(screen.getByLabelText('Subject')).not.toHaveValue('Their subject');
     expect(showToast).toHaveBeenCalledWith('Saved "Weekly note, renamed". Someone else\'s change to another part of it was kept. Load it again to see the whole message.');
+    // The draft differs from the stored message, so it stays unsaved.
+    fireEvent.click(within(savedRow('Last week')).getByRole('button', { name: 'Load' }));
+    expect(await screen.findByRole('heading', { name: /^Replace your draft with/ })).toBeInTheDocument();
   });
 
   it('removes a saved message after a confirmation, and the loaded copy stays in the form', async () => {

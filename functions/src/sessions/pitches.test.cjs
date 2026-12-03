@@ -107,6 +107,8 @@ test('two operators who edit the pitch form options: different lists both saved,
   const refused = await save({ formOptions: { ...opened, formats: ['Talk'] }, expected: opened });
   assert.equal(refused.statusCode, 409);
   assert.deepEqual(refused.body.error.fields, ['formats']);
+  // The refusal dates the lists' last save, which the editor's listener also reads.
+  assert.equal(refused.body.error.updatedAt, db.read('config', 'pitch_call').formOptionsUpdatedAt.toISOString());
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
 
   assert.equal((await save({ formOptions: { ...opened, formats: ['Talk'] } })).statusCode, 200);
