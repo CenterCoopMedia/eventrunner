@@ -1,5 +1,4 @@
 import HelpDisclosure from './HelpDisclosure.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 // The attendee panel of the Scheduled reminders page (issue #518, ADR
 // 0006): "the event is in N days", with the time, the place and the ticket
 // link, to registered attendees before the event starts.
@@ -90,7 +89,7 @@ function SampleMessage({ sample, timeZone }) {
   const name = `Attendee reminder, ${dayCount(sample.offsetDays)} before`;
   return (
     <section aria-label={name} className="flex flex-col gap-xs border-admin-rule-hairline border-t-admin-hairline pt-sm">
-      <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">{name}</h4><HelpTooltip label={name}>Review this reminder’s date and message before enabling the schedule.</HelpTooltip></div>
+      <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">{name}</h4></div>
       <p className="text-admin-sm text-admin-ink">
         Sends from {eventTime(sample.opensAt, timeZone)}.
         {sample.state === 'closed' ? ' This reminder date has passed, so it will not send.' : ''}
@@ -110,7 +109,7 @@ function NextRun({ data, headingId }) {
   const { nextRun, timeZone, state } = data;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-xs">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Next run</h3><HelpTooltip label="Next run">Check when the schedule will next look for people who need a reminder.</HelpTooltip></div>
+      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Next run</h3></div>
       {state !== 'on' ? (
         <p className="text-admin-sm text-admin-ink">Nothing sends while the schedule is {state === 'paused' ? 'paused' : 'off'}. This is what it would do when on.</p>
       ) : null}
@@ -311,7 +310,7 @@ export default function AttendeeReminderSchedule({ call }) {
   const zone = timeZone ? describeTimeZone(timeZone) : 'the event’s time zone';
 
   return (
-    <Panel help="Remind attendees before the event, with the date, venue and their ticket link."
+    <Panel
       title="Attendees"
       description="Remind attendees before the event, with the date, venue and their ticket link."
       actions={<StatusBadge tone={STATE_TONES[data.state]}>{STATE_LABELS[data.state]}</StatusBadge>}
@@ -341,13 +340,13 @@ export default function AttendeeReminderSchedule({ call }) {
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Attendee reminder settings </legend>
           <fieldset aria-label={["Days before the event "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
-            <legend className="text-admin-base font-semibold text-admin-ink">Days before the event <HelpTooltip label="Days before the event">Choose how many days before the event each reminder is due.</HelpTooltip></legend>
+            <legend className="text-admin-base font-semibold text-admin-ink">Days before the event</legend>
             <p id={`${offsetsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Choose how many days before the event to send each reminder.
             </p>
             {form.offsets.map((value, index) => (
               <div key={index} className="flex flex-wrap items-end gap-xs">
-                <TextField help="Enter a whole number of days before the event for this reminder."
+                <TextField
                   label={`Attendee reminder ${index + 1}, days before`}
                   type="number"
                   inputMode="numeric"
@@ -371,7 +370,7 @@ export default function AttendeeReminderSchedule({ call }) {
             <FieldError message={offsetsProblem} />
           </fieldset>
 
-          <TextField help="Choose a send time on the event’s local clock. Reminders due overnight wait until 8:00 AM."
+          <TextField width="sm"
             label="Attendee send time"
             type="time"
             value={form.sendTime}
@@ -411,14 +410,14 @@ export default function AttendeeReminderSchedule({ call }) {
         {result ? (
           <section aria-labelledby={resultId} className="flex flex-col gap-2xs">
             <div className="flex items-center gap-2xs"><h3 id={resultId} ref={resultRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink">
-              Result</h3><HelpTooltip label="Result">Review the outcome of the last action and any items that need attention.</HelpTooltip></div>
+              Result</h3></div>
             <Notice tone={result.tone} message={result.message} />
           </section>
         ) : null}
 
         {preview ? (
           <section aria-labelledby={previewId} className="flex flex-col gap-sm">
-            <div className="flex items-center gap-2xs"><h3 id={previewId} className="text-admin-base font-bold text-admin-ink">Attendee reminder preview</h3><HelpTooltip label="Attendee reminder preview">Review the message registered attendees will receive.</HelpTooltip></div>
+            <div className="flex items-center gap-2xs"><h3 id={previewId} className="text-admin-base font-bold text-admin-ink">Attendee reminder preview</h3></div>
             <p className="text-admin-sm text-admin-ink">
               {preview.recipientCount === null
                 ? ''
