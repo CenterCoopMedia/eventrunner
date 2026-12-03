@@ -3,6 +3,7 @@
 // endpoint is the only data source, and every message is rendered on the
 // server. The page loads two panels, so each answer is routed by the
 // request's `schedule`.
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -218,6 +219,17 @@ describe('AdminReminderSchedules', () => {
     expect(await screen.findByTestId('schedule-state')).toHaveTextContent('Scheduled speaker reminders are off.');
     expect(callsFor('speakers')).toHaveLength(2);
   });
+  it('keeps an edit when the second development load answers after it', async () => {
+    let finish;
+    route({ speakers: [state(), new Promise((resolve) => { finish = resolve; })], attendees: [attendeeState(), attendeeState()] });
+    render(<StrictMode><MemoryRouter><AdminReminderSchedules /></MemoryRouter></StrictMode>);
+    await screen.findByTestId('schedule-state');
+    fireEvent.change(screen.getByLabelText('Send time'), { target: { value: '11:00' } });
+    await act(async () => finish(state()));
+    expect(callsFor('speakers')).toHaveLength(2);
+    expect(screen.getByLabelText('Send time')).toHaveValue('11:00');
+  });
+
   it('states the schedule in words and shows the next run with the zone, the reach and who waits', async () => {
     route({ speakers: [state()] });
     renderPage();
