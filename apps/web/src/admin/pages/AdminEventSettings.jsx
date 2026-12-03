@@ -365,11 +365,16 @@ export default function AdminEventSettings() {
   // the operator is editing, so the transaction checks against this baseline.
   const adoptedRef = useRef(sources.event === 'live');
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
+  const adoptOnDiscard = useRef(false);
 
   useEffect(() => {
     if (adoptedRef.current || sources.event !== 'live') return;
     adoptedRef.current = true;
-    if (JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(baseline.current.form))) return;
+    if (JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(baseline.current.form))) {
+      // Edited before the live document came: Discard adopts it then.
+      adoptOnDiscard.current = true;
+      return;
+    }
     const adopted = toForm(eventConfig);
     baseline.current = { form: adopted, stored: liveEventConfig ?? eventConfig };
     setForm(adopted);
@@ -622,6 +627,10 @@ export default function AdminEventSettings() {
   // Put back the settings this form last loaded or saved. The fields mount
   // again, so a date typed without its time goes too.
   function discard() {
+    if (adoptOnDiscard.current) {
+      adoptOnDiscard.current = false;
+      baseline.current = { form: toForm(eventConfig), stored: liveEventConfig ?? eventConfig };
+    }
     sentInstants.current = {};
     setForm(baseline.current.form);
     setStampProblems({});

@@ -339,4 +339,19 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     await waitFor(() => expect(saveBar()).toBeNull());
     await refuse();
   });
+
+  it('adopts the live settings on Discard when the edit came before them', () => {
+    source = 'snapshot';
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'Typed early' } });
+    eventConfig = storedEvent({ name: 'Live name', shortName: 'LIVE' });
+    source = 'live';
+    view.rerender(page());
+    // The edit stays while the live document arrives.
+    expect(screen.getByLabelText(/^Short name/).value).toBe('Typed early');
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Event name').value).toBe('Live name');
+    expect(screen.getByLabelText(/^Short name/).value).toBe('LIVE');
+    expect(saveBar()).toBeNull();
+  });
 });
