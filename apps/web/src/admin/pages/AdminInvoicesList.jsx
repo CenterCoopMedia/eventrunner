@@ -32,8 +32,14 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
+// "Needs review" is not a status: it asks the server for invoices with a
+// card payment still waiting for review, the rows the list badges "Needs
+// review" (the Overview links here with it).
+export const NEEDS_REVIEW = 'review';
+
 export const STATUS_FILTERS = Object.freeze([
   { value: '', label: 'All' },
+  { value: NEEDS_REVIEW, label: 'Needs review' },
   ...Object.entries(INVOICE_STATUS_WORDS).map(([value, label]) => ({ value, label })),
 ]);
 
@@ -53,7 +59,8 @@ export function invoiceCountLine(count, more) {
 
 /** "the Paid invoices that match “press”" for the empty state. */
 function filterWords(status, search) {
-  const what = status ? `${INVOICE_STATUS_WORDS[status]} invoices` : 'invoices';
+  const what = status === NEEDS_REVIEW ? 'invoices that need review'
+    : status ? `${INVOICE_STATUS_WORDS[status]} invoices` : 'invoices';
   return search ? `${what} that match “${search}”` : what;
 }
 
@@ -75,7 +82,8 @@ export default function AdminInvoicesList() {
   const generationRef = useRef(0);
 
   const load = useCallback(async ({ cursor = null } = {}) => {
-    const body = { action: 'list', limit: 25, ...(status ? { status } : {}), ...(search ? { search } : {}) };
+    const filter = status === NEEDS_REVIEW ? { needsReview: true } : status ? { status } : {};
+    const body = { action: 'list', limit: 25, ...filter, ...(search ? { search } : {}) };
     return call('invoiceAdmin', cursor ? { ...body, cursor } : body);
   }, [call, status, search]);
 

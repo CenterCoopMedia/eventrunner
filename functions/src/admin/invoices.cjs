@@ -61,7 +61,7 @@ const MAX_PAGE = 50;
 const MAX_SCAN = 250;
 const OPERATOR_ACTIONS = new Set(['saveSettings', 'void', 'reopen', 'resolvePaymentReview']);
 // previewSend writes nothing, so a read-only demo shows it; send is a write.
-const READ_ACTIONS = new Set(['list', 'get', 'settings', 'previewSend']);
+const READ_ACTIONS = new Set(['list', 'get', 'settings', 'previewSend', 'reviewCount']);
 const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'saveDraft', 'deleteDraft', 'issue', 'markPaid', 'duplicate', 'send', 'createPayLink']);
 const CURSOR_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|inv_[a-z0-9]{16,40}$/;
 
@@ -271,6 +271,11 @@ function publicPaymentReviews(reviews) {
   }));
 }
 
+/** A card payment on the invoice waits for an operator's review (#519). */
+function hasOpenReview(stored) {
+  return (Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).some((entry) => entry?.resolved !== true);
+}
+
 /** A list row: what the list shows, no lines. */
 function invoiceSummary(stored, id) {
   return {
@@ -283,8 +288,7 @@ function invoiceSummary(stored, id) {
     reference: sanitizeInvoiceText(stored.reference),
     dueDate: typeof stored.dueDate === 'string' ? stored.dueDate : null,
     totals: publicTotals(stored.totals),
-    // A card payment waits for an operator's review (#519).
-    needsReview: (Array.isArray(stored.paymentReviews) ? stored.paymentReviews : []).some((entry) => entry?.resolved !== true),
+    needsReview: hasOpenReview(stored),
     revision: amountOr0(stored.revision),
     createdAt: iso(stored.createdAt),
     updatedAt: iso(stored.updatedAt),
@@ -344,6 +348,8 @@ async function listInvoices({ db, body }) {
   const status = body.status || null;
   if (status !== null && !INVOICE_STATUSES.includes(status)) fail(400, 'bad-request', 'Choose a status from the filter.');
   const search = sanitizeInvoiceText(typeof body.search === 'string' ? body.search : '').slice(0, 150).toLowerCase();
+  // The list's "Needs review": invoices with a card payment still to review.
+  const needsReview = body.needsReview === true;
   let query = db.collection(INVOICES).orderBy('listKey', 'desc');
   if (body.cursor !== undefined && body.cursor !== null) {
     if (typeof body.cursor !== 'string' || !CURSOR_RE.test(body.cursor)) fail(400, 'bad-request', 'The page reference is invalid. Reload the list.');
@@ -359,12 +365,22 @@ async function listInvoices({ db, body }) {
     last = stored.listKey;
     const row = invoiceSummary(stored, doc.id);
     if (status && row.status !== status) continue;
+    if (needsReview && !row.needsReview) continue;
     if (search && ![row.id, row.number, row.billTo.name, row.billTo.contactName, row.billTo.email, row.reference]
       .some((value) => typeof value === 'string' && value.toLowerCase().includes(search))) continue;
     invoices.push(row);
     if (invoices.length >= limit) break;
   }
   return { invoices, nextCursor: snap.docs.length > examined ? last : null };
+}
+
+// The Overview's "invoices have a payment to review" line. It counts
+// invoices, as the Needs review list it links to shows them. An invoice of
+// any age can be flagged, so this reads every invoice, with only its reviews
+// field, rather than a list page.
+async function countReviews({ db }) {
+  const snap = await db.collection(INVOICES).select('paymentReviews').get();
+  return { count: snap.docs.filter((doc) => hasOpenReview(doc.data())).length };
 }
 
 async function saveDraft({ db, actor, body, now }) {
@@ -822,6 +838,7 @@ function createInvoiceAdminHandler({
       let result;
       if (action === 'list') result = await listInvoices(deps);
       else if (action === 'get') result = await readInvoice(deps);
+      else if (action === 'reviewCount') result = await countReviews(deps);
       else if (action === 'settings') result = await readSettings(deps);
       else if (action === 'saveDraft') result = await saveDraft(deps);
       else if (action === 'deleteDraft') result = await deleteDraft(deps);

@@ -266,6 +266,9 @@ function makeFakeDb(seed = {}) {
         limit(n) {
           return query(name, [], null, undefined, undefined).limit(n);
         },
+        select(...fieldNames) {
+          return query(name, [], null, undefined, undefined).select(...fieldNames);
+        },
         // Unfiltered read of the whole collection — real Firestore's
         // CollectionReference supports `.get()` directly (it IS an
         // unfiltered Query), so the fake must too. Used by the speaker

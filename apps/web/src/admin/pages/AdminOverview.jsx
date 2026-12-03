@@ -26,8 +26,17 @@
 // config/event (issue #180), and the registration funnel. Site errors are the
 // Event Runner team's work and do not appear here. All server figures come
 // from the same response.
+//
+// INVOICES WITH A PAYMENT TO REVIEW: a card payment that came late or with
+// the wrong amount waits on its invoice (functions/src/admin/invoicePayLink.cjs).
+// The status line adds "N invoices have a payment to review", linked to the
+// Invoices list's Needs review filter, only when N is above 0. The count is its own
+// read (invoiceAdmin reviewCount) beside the figures, so neither holds back
+// the other. A failed count read keeps the last count shown, says nothing on
+// the page, and is reported to the team.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { reportClientError } from '../../lib/errorReporting.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
@@ -87,10 +96,16 @@ function ReadingLine() {
   );
 }
 
+/** "1 invoice has a payment to review", "3 invoices have a payment to review". */
+export function invoiceReviewWords(count) {
+  return count === 1 ? '1 invoice has a payment to review' : `${count} invoices have a payment to review`;
+}
+
 export default function AdminOverview() {
   const call = useAdminApi();
   const { eventConfig } = useEventConfig();
   const [stats, setStats] = useState(null);
+  const [reviewCount, setReviewCount] = useState(0);
   const [error, setError] = useState(null);
   // Busy from the first frame: the mount effect starts the first read, and
   // the status line must say so before that effect runs.
@@ -109,10 +124,23 @@ export default function AdminOverview() {
     const id = ++request.current;
     busyRef.current = true;
     setBusy(true);
+    // The count runs beside the figures and lands on its own, so a slow or
+    // failed read of either never holds back or hides the other.
+    const figures = call('getEventStats', {});
+    call('invoiceAdmin', { action: 'reviewCount' }).then((result) => {
+      if (request.current === id && Number.isInteger(result?.count)) setReviewCount(result.count);
+    }, (err) => {
+      // No answer (offline) and no access are not ours to fix.
+      if ([0, 401, 403].includes(err?.status)) return;
+      void reportClientError({
+        message: `The overview could not count the invoice payments that need review (${err?.code ?? 'unknown'}).`,
+        context: { source: 'overview-invoice-review' },
+      });
+    });
     // The error stays until an answer replaces it, so a retry pressed in the
     // error keeps its control, and the focus on it, while the request runs.
     try {
-      const next = await call('getEventStats', {});
+      const next = await figures;
       if (request.current !== id) return;
       setStats(next);
       setError(null);
@@ -152,7 +180,14 @@ export default function AdminOverview() {
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
       <AdminPageHeader
         title="Overview"
-        identifiers={status}
+        identifiers={reviewCount > 0 ? (
+          <>
+            {status}{' '}
+            <Link to="/admin/invoices?status=review" className="font-semibold text-admin-ink-link underline underline-offset-2">
+              {invoiceReviewWords(reviewCount)}
+            </Link>
+          </>
+        ) : status}
         actions={
           <>
             <button

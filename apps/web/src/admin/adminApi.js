@@ -95,7 +95,7 @@ const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connectio
 const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
 const READ_ACTIONS = new Set([
   'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
+  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
 ]);
 
 // A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
