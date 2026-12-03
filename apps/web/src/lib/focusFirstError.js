@@ -18,6 +18,8 @@
 // the document, which is the first error the reader would reach going down
 // the page. No component has to keep a list of its fields in order.
 
+import { useLayoutEffect } from 'react';
+
 // A field the FORM has marked, then a field the BROWSER has marked. The
 // stated one comes first because a component that set it knows why; the
 // native one is the safety net for a constraint nothing in React checked.
@@ -46,3 +48,26 @@ export function focusFirstError(form) {
   field.focus();
   return true;
 }
+
+/**
+ * Moves the focus to the first refused field in `ref`'s element after each
+ * render in which `request` changed to a truthy value. It runs as a layout
+ * effect, in the same task as the render that marks the fields, so nothing
+ * (a reader, an assistive technology or a test) sees the refusal before the
+ * focus has moved. A passive effect can run a task later.
+ *
+ * @param {{ current: HTMLElement | null }} ref the form or section that holds the fields
+ * @param {unknown} request a counter, an error or a flag; each new truthy value asks once
+ * @param {{ fallback?: { current: HTMLElement | null }, toField?: boolean }} [options]
+ *   `fallback` takes the focus when no field is refused, or when `toField` is false.
+ */
+export function useFocusFirstError(ref, request, { fallback, toField = true } = {}) {
+  useLayoutEffect(() => {
+    if (!request) return;
+    if (toField && focusFirstError(ref.current)) return;
+    fallback?.current?.focus();
+    // Only a new request moves the focus; the refs and options are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+}
+

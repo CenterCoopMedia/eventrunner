@@ -22,7 +22,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SignInPanel from '../components/SignInPanel.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
-import { focusFirstError } from '../components/forms/publicForm.jsx';
+import { useFocusFirstError } from '../components/forms/publicForm.jsx';
 import RegistrationQuestionFields from '../components/registration/RegistrationQuestionFields.jsx';
 import QuestionHelp from '../components/registration/QuestionHelp.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
@@ -165,9 +165,7 @@ export default function CompleteRegistration() {
     }
   }, [formStale, data.form, pinnedForm]);
 
-  useEffect(() => {
-    if (errorTick) focusFirstError(formRef.current);
-  }, [errorTick]);
+  useFocusFirstError(formRef, errorTick);
 
   if (loading) return <div className="mt-lg"><LoadingState label="Checking your sign-in…" /></div>;
 
