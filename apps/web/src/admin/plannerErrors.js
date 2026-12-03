@@ -1,10 +1,10 @@
 // Error codes and stored field names stay available to the form, but the
-// visible message uses the same language as the controls.
-export function plannerMessage(message) {
-  const text = String(message || 'This action did not finish. Try again.');
-  if (/firebase|firestore|(?:cmsSchedule|cmsOrganizations|session_materials|speaker_logistics)\/|\b(?:schemaVersion|permission-denied|failed-precondition)\b/i.test(text)) {
-    return 'This action could not finish. Try again or contact support.';
-  }
+// visible message uses the same language as the controls. The words come
+// from the shared mapping (admin/userMessage.js); this file only renames
+// the server's field keys.
+import { describeError } from './userMessage.js';
+
+function fieldWords(text) {
   return text
     .replace(/must be a non-empty string/gi, 'Enter a value.')
     .replace(/must be (?:a )?string/gi, 'Enter text.')
@@ -15,10 +15,17 @@ export function plannerMessage(message) {
       (key) => key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
 }
 
+/** The organizer's words for a planner error or its message text. */
+export function plannerMessage(errorOrMessage) {
+  return fieldWords(describeError(errorOrMessage).message);
+}
+
 export function plannerError(error) {
+  const { message, report } = describeError(error);
   return {
     ...error,
-    message: plannerMessage(error?.message),
+    message: fieldWords(message),
+    ...(report ? { report } : {}),
     ...(error?.fieldErrors ? { fieldErrors: error.fieldErrors.map((entry) => ({ ...entry, message: plannerMessage(entry.message) })) } : {}),
   };
 }

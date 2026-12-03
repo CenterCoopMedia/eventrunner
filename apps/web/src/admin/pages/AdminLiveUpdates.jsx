@@ -10,6 +10,7 @@
 // saved before the audience field existed has none, and the rules show it
 // to admins only: the list names it, and saving it again gives it one.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
@@ -58,6 +59,7 @@ export default function AdminLiveUpdates() {
 
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
+  const listFailed = useListenerFailureReport('live-updates-listener', { error: listError, hasRows: rows !== null });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -246,7 +248,7 @@ export default function AdminLiveUpdates() {
 
       {removed ? <div ref={removedRef} tabIndex={-1} className="admin-operation-result"><Notice tone="ok" message={removed} /></div> : null}
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="We lost the connection to the live updates list; showing the last values we received and retrying."

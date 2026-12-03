@@ -58,6 +58,7 @@ import { Link } from 'react-router';
 import AdminIcon from '../components/AdminIcon.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -149,6 +150,7 @@ export default function AdminAttendees() {
   // The rows on screen in screen order, and the tab and search behind them,
   // as the list reports them: the export sends exactly these.
   const [view, setView] = useState({ shown: [], filter: 'all', searched: false });
+  const listFailed = useListenerFailureReport('attendees-listener', { error: listError, hasRows: rows !== null });
   const [busyUid, setBusyUid] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState(null);
@@ -427,7 +429,7 @@ export default function AdminAttendees() {
         </div>
       ) : null}
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The list did not refresh. Trying again…"

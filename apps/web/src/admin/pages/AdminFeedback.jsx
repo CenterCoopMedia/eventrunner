@@ -17,6 +17,7 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // signal (§8.1). An archived row is dead matter: it takes the dead tone and
 // keeps its word.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useSearchParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -90,6 +91,7 @@ export default function AdminFeedback() {
   const [rows, setRows] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [listError, setListError] = useState(null);
+  const listFailed = useListenerFailureReport('feedback-listener', { error: listError, hasRows: rows !== null });
   const [filter, setFilter] = useState(() => requestId ? 'all' : 'open');
   // Counts filter choices, read by a write that settles later: a person who
   // chose a filter meanwhile (even back to the same one) keeps the focus
@@ -195,7 +197,7 @@ export default function AdminFeedback() {
       <PlannerFeatureControls choices={[{ key: 'feedbackInbox', label: 'Collect feedback' }]} />
       {sharing && features.feedbackInbox ? <FeedbackModal onClose={() => setSharing(false)} /> : null}
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The feedback list did not refresh. Reconnecting…"

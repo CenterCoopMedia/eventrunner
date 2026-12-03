@@ -55,6 +55,7 @@
 // end time does not make the account read-only: until it comes, staff
 // edit and publish like any staff account, and the confirmation says so.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, readStamp, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -299,11 +300,16 @@ export default function AdminAccess() {
   const { user, refreshAdminStatus } = useAuth();
 
   // null until the first load answers; then the list, even when a LATER
-  // reload fails (those keep the last values and say so).
+  // reload fails (those keep the last values).
   const [accounts, setAccounts] = useState(null);
   const [callerEmail, setCallerEmail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  // A failed refresh while the list shows is reported, not shown; a first load
+  // that fails shows below. One after the organizer's own change is shown,
+  // with a way to read again: this read does not retry by itself.
+  const { behind, noteWrite, serverRead } = useCatchUp();
+  const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, behind });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
@@ -333,6 +339,8 @@ export default function AdminAccess() {
   const load = useCallback(async ({ focusList = false } = {}) => {
     const reads = loadRef.current;
     const attempt = ++reads.started;
+    // Only a read that started after the organizer's own change shows it.
+    const stamp = readStamp();
     setLoading(true);
     try {
       const response = await call('listAdminAccess', {});
@@ -342,6 +350,7 @@ export default function AdminAccess() {
       setAccounts(Array.isArray(response?.accounts) ? response.accounts : []);
       setCallerEmail(typeof response?.callerEmail === 'string' ? response.callerEmail : null);
       setLoadError(null);
+      serverRead(stamp);
     } catch (err) {
       if (attempt < reads.landed) return;
       reads.landed = attempt;
@@ -349,7 +358,7 @@ export default function AdminAccess() {
     } finally {
       if (attempt === reads.started) setLoading(false);
     }
-  }, [call]);
+  }, [call, serverRead]);
   const loadLate = useBusyLate(accounts === null && loading && Boolean(loadError));
 
   useEffect(() => {
@@ -534,6 +543,7 @@ export default function AdminAccess() {
       // gone before it answers; both are the right outcome.
       const ownAddress = (user?.email ?? '').trim().toLowerCase();
       const isSelf = email === callerEmail || (ownAddress !== '' && email === ownAddress);
+      noteWrite();
       await Promise.all([load(), isSelf && nextTier !== standing ? refreshAdminStatus() : undefined]);
       close();
     } catch (err) {
@@ -674,11 +684,19 @@ export default function AdminAccess() {
         </div>
       ) : (
         <>
-          {loadError ? (
-            <Notice
-              tone="caution"
-              message="We could not refresh the access list; showing the last values we received."
-            />
+          {listFailed === 'behind' ? (
+            <div className="flex flex-col gap-xs">
+              <Notice tone="caution" message={CATCH_UP_MESSAGE} />
+              <div>
+                {/* A read is safe to repeat and an older answer is ignored, so a
+                    read that hangs never stops another; the list takes the
+                    keyboard when one lands. */}
+                <button type="button" className={secondaryButtonClass} aria-busy={loading || undefined}
+                  onClick={() => load({ focusList: true })}>
+                  <BusyLabel busy={loading} pending="Loading the access list…">Check again</BusyLabel>
+                </button>
+              </div>
+            </div>
           ) : null}
           {accounts.length === 0 ? (
             <AdminEmptyState

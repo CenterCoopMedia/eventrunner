@@ -1016,11 +1016,10 @@ describe('admin Sessions workspace', () => {
       act(() => bookmarkCounts.onNext(new Map([['audience', 2]])));
       expect(within(panel).queryByText('Loading saves…', { selector: '.loading-status__label' })).toBeNull();
       act(() => bookmarkCounts.onError(new Error('unavailable')));
-      expect(within(panel).getByText(/We lost the connection to the saves/)).toBeInTheDocument();
+      expect(within(panel).queryByText(/lost the connection/)).toBeNull();
       expect(within(panel).getByRole('link', { name: 'Audience research' })).toBeInTheDocument();
 
       act(() => bookmarkCounts.onNext(new Map([['audience', 3]])));
-      expect(within(panel).queryByText(/We lost the connection to the saves/)).toBeNull();
       expect(within(panel).getAllByRole('cell').map((cell) => cell.textContent)).toContain('3');
     });
 

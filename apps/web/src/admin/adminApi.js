@@ -19,6 +19,7 @@ import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
+import { REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
 
 /** Leading context the server prepends before the joined field errors. */
 const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
@@ -84,8 +85,6 @@ export function fieldErrorsOf(message) {
     });
 }
 
-const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
-
 // Calls that only read. Their lost answer is a load failure, not an
 // unconfirmed change (#1525). The actions match the servers' own read sets:
 // ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
@@ -148,7 +147,7 @@ export async function callAdminEndpoint(name, body, getIdToken) {
       message:
         typeof error.message === 'string' && error.message
           ? error.message
-          : 'The request could not be completed. Try again.',
+          : REFUSED_MESSAGE,
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
       usage: Array.isArray(payload?.usage) ? payload.usage : null,
     });

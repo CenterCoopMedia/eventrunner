@@ -14,8 +14,9 @@ vi.mock('../adminApi.js', async (importOriginal) => ({
   useAdminApi: () => callMock,
 }));
 let pushForm;
+let failForm;
 vi.mock('../../lib/registrationFormSource.js', () => ({
-  subscribeRegistrationForm: (onNext) => { pushForm = onNext; return () => {}; },
+  subscribeRegistrationForm: (onNext, onError) => { pushForm = onNext; failForm = onError; return () => {}; },
 }));
 
 import AdminRegistrationForm from './AdminRegistrationForm.jsx';
@@ -191,6 +192,29 @@ describe('AdminRegistrationForm', () => {
     save();
     await screen.findByText('Registration form saved.');
     expect(callMock).toHaveBeenCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
+  });
+
+  it('keeps a saved change when the listener is failing, with no conflict to load over it', async () => {
+    await renderPage();
+    await act(async () => { failForm(new Error('unavailable')); });
+    callMock.mockResolvedValue({ revision: 3 });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    save();
+    await screen.findByText('Registration form saved.');
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load the current version' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
+    expect(saveBar()).toBeNull();
+    // A cached snapshot older than the save does not bring the conflict back.
+    await act(async () => { pushForm(SAVED); });
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
+    // A second change saves against the saved revision.
+    callMock.mockResolvedValue({ revision: 4 });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    save();
+    await screen.findByText('Registration form saved.');
+    expect(callMock).toHaveBeenLastCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
   });
 
   it('never saves the form when Enter is pressed in a preview answer', async () => {

@@ -402,18 +402,28 @@ describe('page list', () => {
     expect(more).toHaveFocus();
   });
 
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
+  it('fails soft when a listener errors: rows stay, and the blocks panel shows no notice', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
     listenerError = new Error('permission denied');
     await renderAt('/admin/pages');
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
-      // The page list and its unplaced-blocks panel (issue #1153) each say so.
+      // The unplaced-blocks panel (issue #1153) reports it instead of a notice.
       const notices = screen.getAllByRole('status').map((status) => status.textContent);
       expect(notices).toContain('The page list could not refresh. Check your connection.');
-      expect(notices).toContain('Blocks could not refresh. Check your connection.');
+      expect(screen.queryByText('Blocks could not refresh. Check your connection.')).not.toBeInTheDocument();
     });
+  });
+
+  it('says the blocks not on any page did not load when their first read fails', async () => {
+    liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
+    // The content listeners fail before any rows arrive.
+    silentCollections = ['cmsContent', 'cmsContent_drafts'];
+    listenerError = new Error('permission denied');
+    await renderAt('/admin/pages');
+    expect(await screen.findByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
+    expect(await screen.findByText('The blocks not on any page did not load. Trying again…')).toBeInTheDocument();
   });
 
   it('marks a live page with a dirty draft as having unpublished changes', async () => {

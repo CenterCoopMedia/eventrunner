@@ -214,11 +214,11 @@ describe('AdminChangeRequests: the list', () => {
     expect(items()).toHaveLength(1);
   });
 
-  it('keeps the last rows when the listener fails, and says so', () => {
+  it('keeps the last rows with no notice when the listener fails', () => {
     renderPage();
     pushRows([request('kept')]);
     act(() => errorCallback(new Error('offline')));
-    expect(screen.getByText(/lost the connection to the change requests/)).toBeInTheDocument();
+    expect(screen.queryByText(/lost the connection to the change requests/)).not.toBeInTheDocument();
     expect(rowFor('kept')).toBeTruthy();
   });
 });
