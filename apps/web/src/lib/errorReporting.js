@@ -118,10 +118,12 @@ export function isClientErrorReportingEnabled(env = import.meta.env) {
 /**
  * Send one report to logClientError, applying the benign filter and the
  * session throttle. Never throws — every failure path (network, non-2xx
- * response, an unresolvable origin) is swallowed.
+ * response, an unresolvable origin) is swallowed. Resolves true only when
+ * logClientError accepted the report, so a caller can try again later.
  * @param {{message: string, stack?: string|null, url?: string|null,
  *           userAgent?: string|null, context?: object|null}} report
  * @param {{ env?: object, fetchImpl?: typeof fetch, now?: () => number }} [deps]
+ * @returns {Promise<boolean>}
  */
 export async function reportClientError(report, deps = {}) {
   const { env, fetchImpl = typeof fetch === 'function' ? fetch : null, now = Date.now } = deps;
@@ -129,21 +131,21 @@ export async function reportClientError(report, deps = {}) {
     // Backstop for any direct caller: initErrorReporting already declines to
     // install its listeners in the demo, but the sender itself must never be
     // the thing that reaches the network there.
-    if (IS_DEMO) return;
-    if (!report || typeof report.message !== 'string' || report.message.length === 0) return;
-    if (isBenignClientError(report)) return;
-    if (!fetchImpl) return;
+    if (IS_DEMO) return false;
+    if (!report || typeof report.message !== 'string' || report.message.length === 0) return false;
+    if (isBenignClientError(report)) return false;
+    if (!fetchImpl) return false;
 
     const origin = resolveFunctionsOrigin(env);
-    if (!origin) return;
+    if (!origin) return false;
 
     const nowMs = now();
     const key = `${report.message}|${report.url || ''}`;
-    if (shouldThrottle(key, nowMs)) return;
+    if (shouldThrottle(key, nowMs)) return false;
     recentReports.set(key, nowMs);
     sentCount += 1;
 
-    await fetchImpl(`${origin}/logClientError`, {
+    const response = await fetchImpl(`${origin}/logClientError`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // keepalive lets the request survive a page unload triggered by the
@@ -151,8 +153,10 @@ export async function reportClientError(report, deps = {}) {
       keepalive: true,
       body: JSON.stringify(report),
     });
+    return Boolean(response?.ok);
   } catch {
     // Reporting must never become a second uncaught error.
+    return false;
   }
 }
 

@@ -6,7 +6,7 @@ Open **Session pitches** to review private proposals. Share `/pitch` for public 
 
 **Draft and live are separate almost everywhere below.** Saving writes a draft; publishing copies it to what attendees see. If a change is not showing up on the public site, check that you published, not only saved.
 
-**The banner above each admin page counts what is saved and not published.** It names the count by kind, such as "2 unpublished changes: 1 content block, 1 page.", and links to **Unpublished changes**, where you publish them. It shows on every admin page except that one, and only while the count is above zero. When the count cannot be read, the banner says so and tries again.
+**The yellow mark at the top of the menu counts what is saved and not published.** It sits beside the event name, and on a phone beside **Menu**, and shows a small pencil and the number, such as 3. Point at it or move the keyboard to it to read "3 unpublished changes". Select it to open **Unpublished changes**, which lists each change by kind and where you publish them. The mark shows only while the count is above zero, and not on that page itself.
 
 **The rail groups the sections by the work.** Under **Overview** are six groups: **Content** (what the site says and shows), **Program** (sessions, pitches, speakers and organizations), **Registration and tickets**, **Communications** (announcements, scheduled reminders, live updates and the email log), **Operations** (import, feedback, change requests and data export) and **Settings** (the event, features, branding, web address and access). Select a group's name to open or close it. The group that holds the page you are on opens by itself. If you close it, its name still shows the current page under it. The browser remembers which groups you opened or closed. Your tier decides which sections a group shows.
 
@@ -335,7 +335,7 @@ An entry describes one past edition of the event. Saving writes a draft. Publish
 
 Everything that is saved and not yet on the site, in one place, under Content on the rail. Staff and operators both open it. The page lists pages, content blocks, sessions, organizations, updates, and timeline entries. Speaker edits are not listed here: You review them on each speaker's page.
 
-**One count, two places.** The sentence under the title, such as "5 unpublished changes: 2 content blocks, 1 page, 2 sessions.", is the same sentence the banner shows on every other admin page. Both count the same saved drafts. If the banner ever counts differently, opening this page corrects it within a few seconds. A save in any editor raises the count at once, and a publish lowers it at once.
+**One count, two places.** The sentence under the title, such as "5 unpublished changes: 2 content blocks, 1 page, 2 sessions.", counts the same saved drafts as the yellow mark at the top of the menu on every other admin page. If the mark ever counts differently, opening this page corrects it within a few seconds. A save in any editor raises the count at once, and a publish lowers it at once.
 
 **One table per kind of record.** Each row names the record, with its id under the name, and gives its state (**Draft** for a record that was never published, **Live with unpublished changes** for one that was), when it was saved on the event's clock, and which account saved it. A record set to hidden also reads **Hidden**. The newest save comes first. The name links to the record's editor, where the admin has an editor for that kind of record.
 

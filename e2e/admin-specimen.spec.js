@@ -22,6 +22,10 @@ test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
   if (base) {
+    // The before server gets the app server's client config (VITE_*), which
+    // playwright.config.js gives only to that server's process. Without it, a
+    // specimen example whose imports start Firebase fails on an empty API key.
+    Object.assign(process.env, test.info().config.webServer?.env);
     const baseline = new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
       execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })]));
     const { createServer } = await import('vite');
@@ -277,12 +281,11 @@ test('publish, access and pending examples cover held, failed, empty and complet
 
   const pending = page.locator('[data-admin-specimen="pending"]');
   await pending.getByLabel('Pending count example state').selectOption('single');
-  const banner = pending.getByRole('complementary', { name: 'Unpublished changes' });
-  await expect(banner).toHaveAttribute('data-pending-total', '1');
-  await expect(banner).not.toHaveAttribute('aria-live');
-  await pending.getByLabel('Pending count example state').selectOption('error');
-  await expect(banner).not.toHaveAttribute('data-pending-total');
-  await expect(banner.getByText('We could not count the unpublished changes. We will try again.')).toBeVisible();
+  const count = pending.getByRole('link', { name: '1 unpublished change' });
+  await expect(count).toHaveAttribute('data-pending-total', '1');
+  await expect(count).toHaveAttribute('href', '/admin/unpublished');
+  await pending.getByLabel('Pending count example state').selectOption('none');
+  await expect(pending.getByRole('link', { name: /unpublished/ })).toHaveCount(0);
 });
 
 test('invoice fields use real arithmetic, errors, row controls and busy disabling', async ({ page }) => {
