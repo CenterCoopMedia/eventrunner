@@ -84,6 +84,7 @@ afterEach(() => {
 });
 
 import App from '../../App.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const LIVE_EVENT = {
   name: 'Community Media Summit',
@@ -429,7 +430,9 @@ describe('event settings', () => {
   it('states what removing a day does to the sessions on it before it goes', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([{ id: 's1', title: 'Opening plenary', dayId: 'day-1' }]));
+    await waitForListener(adminSubscriptions, 'cmsSchedule_drafts');
     act(() => adminSubscriptions.get('cmsSchedule_drafts')([{ id: 's2', title: 'Draft workshop', dayId: 'day-1' }]));
 
     const day = screen.getByRole('listitem', { name: /Day 1/ });
@@ -458,14 +461,17 @@ describe('event settings', () => {
     expect(screen.queryByLabelText('Day 2 label')).toBeNull();
 
     // The live list alone is not enough: a draft may still name day-2.
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([]));
     expect(addDay()).toHaveAttribute('aria-disabled', 'true');
+    await waitForListener(adminSubscriptions, 'cmsSchedule_drafts');
     act(() => adminSubscriptions.get('cmsSchedule_drafts')([{ id: 'd1', title: 'Draft talk', dayId: 'day-2' }]));
     expect(addDay()).not.toHaveAttribute('aria-disabled');
 
     // A failing listener is retrying, so its last list may be stale.
     act(() => adminSubscriptionErrors.get('cmsSchedule_drafts')(new Error('unavailable')));
     expect(addDay()).toHaveAttribute('aria-disabled', 'true');
+    await waitForListener(adminSubscriptions, 'cmsSchedule_drafts');
     act(() => adminSubscriptions.get('cmsSchedule_drafts')([{ id: 'd1', title: 'Draft talk', dayId: 'day-2' }]));
     fireEvent.click(addDay());
     // day-2 is still named by the draft, so the new day skips it.
@@ -481,6 +487,7 @@ describe('event settings', () => {
   it('keeps the saved letter as the one sent when the letter changes during the save', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', { ...LIVE_EVENT, tracks: [{ letter: 'A', name: 'Practice' }] });
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([{ id: 's1', title: 'Data desk', track: 'A' }]));
 
     let finish;
@@ -743,6 +750,7 @@ describe('event settings', () => {
         movements: [],
       },
     });
+    await waitForListener(adminSubscriptions, 'cmsSchedule', 'cmsSchedule_drafts');
     act(() => {
       adminSubscriptions.get('cmsSchedule')([
         { id: 'keynote', title: 'Opening keynote', placeId: 'main-hall' },

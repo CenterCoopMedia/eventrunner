@@ -57,6 +57,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { NEW_TAB_NOTE } from '../../components/ExternalLink.jsx';
+import { waitForListener } from '../testListeners.js';
 
 function response(body) {
   return { ok: true, status: 200, json: async () => body };
@@ -81,6 +82,7 @@ async function pushSessions(live, drafts) {
     expect(adminSubscriptions.get('cmsSchedule')).toBeTypeOf('function');
     expect(adminSubscriptions.get('cmsSchedule_drafts')).toBeTypeOf('function');
   });
+  await waitForListener(adminSubscriptions, 'cmsSchedule', 'cmsSchedule_drafts');
   act(() => {
     adminSubscriptions.get('cmsSchedule')(live);
     adminSubscriptions.get('cmsSchedule_drafts')(drafts);
@@ -112,7 +114,9 @@ describe('admin Sessions workspace', () => {
       title: 'Published title', description: 'Published description.', visible: true,
     };
     const draft = { ...live, title: 'Saved draft title', description: 'Saved draft description.', status: 'dirty' };
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     const nextLive = adminSubscriptions.get('cmsSchedule');
+    await waitForListener(adminSubscriptions, 'cmsSchedule_drafts');
     const nextDrafts = adminSubscriptions.get('cmsSchedule_drafts');
     act(() => {
       nextLive([live], { fromCache: true });
@@ -263,6 +267,7 @@ describe('admin Sessions workspace', () => {
     await pushSessions([{ ...panel, speakerIds: ['pat'] }], [
       { ...panel, speakerIds: ['rae'], status: 'dirty' },
     ]);
+    await waitForListener(adminSubscriptions, 'speakers');
     act(() => adminSubscriptions.get('speakers')([
       { id: 'pat', firstName: 'Pat', lastName: 'Lee', status: 'draft' },
       { id: 'rae', firstName: 'Rae', lastName: 'Okonkwo', status: 'approved' },
@@ -305,10 +310,12 @@ describe('admin Sessions workspace', () => {
       ...live, title: 'Unpublished title', description: 'Unpublished description.', status: 'dirty',
     };
 
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([live]));
     expect(screen.getByText('Loading session…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Public title')).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsSchedule_drafts');
     act(() => adminSubscriptions.get('cmsSchedule_drafts')([draft]));
     expect(await screen.findByLabelText('Public title')).toHaveValue('Unpublished title');
 
@@ -325,6 +332,7 @@ describe('admin Sessions workspace', () => {
     reportAdminCollectionsAtOnce = false;
     await renderAt('/admin/sessions/keynote');
     await waitFor(() => expect(adminErrors.has('cmsSchedule_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([{
       id: 'keynote', dayId: 'day-1', title: 'Live title', description: 'Live description.',
     }]));
@@ -344,6 +352,7 @@ describe('admin Sessions workspace', () => {
     }], []);
     expect(await screen.findByLabelText('Public title')).toHaveValue('Keynote');
 
+    await waitForListener(adminSubscriptions, 'cmsSchedule');
     act(() => adminSubscriptions.get('cmsSchedule')([]));
 
     expect(await screen.findByRole('heading', { name: 'No such session' })).toBeInTheDocument();
@@ -738,6 +747,7 @@ describe('admin Sessions workspace', () => {
       { ...base, id: 'workshop', title: 'Workshop', startTime: '10:15', endTime: '10:45', placeId: 'loft', speakerIds: ['pat', 'rae'] },
       { ...base, id: 'lunch', title: 'Lunch', startTime: '12:00', endTime: '13:00', placeId: 'hall', speakerIds: ['pat'] },
     ], []);
+    await waitForListener(adminSubscriptions, 'speakers');
     act(() => adminSubscriptions.get('speakers')([
       { id: 'pat', firstName: 'Pat', lastName: 'Lee', status: 'approved' },
       { id: 'rae', firstName: 'Rae', lastName: 'Okonkwo', status: 'approved' },

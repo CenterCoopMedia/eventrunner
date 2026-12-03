@@ -84,6 +84,7 @@ import { markTourDone } from '../tourState.js';
 import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '../themePreview.js';
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
 import { BRANDING_SPLIT, brandColourCommitted } from './AdminBranding.jsx';
+import { waitForListener } from '../testListeners.js';
 
 // Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
@@ -324,6 +325,7 @@ describe('the Homepage hero image field', () => {
 
   it('reads an image added in Content after Branding loads', async () => {
     await renderBranding();
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([photo]));
     expect(screen.getByLabelText('Homepage hero image')).toHaveValue(photo.url);
     expect(screen.getByLabelText('Alt text')).toHaveValue(photo.alt);

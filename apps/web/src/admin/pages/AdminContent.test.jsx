@@ -60,6 +60,7 @@ vi.mock('firebase/firestore', () => ({
 import App from '../../App.jsx';
 import { BLOCK_TYPE_IDS } from '../blockTypes.js';
 import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
+import { waitForListener } from '../testListeners.js';
 
 const SCHOLARSHIPS_PAGE = {
   id: 'scholarships',
@@ -227,6 +228,7 @@ describe('blocks not on any page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Pages' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Not on any page' })).not.toBeInTheDocument();
 
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([SCHOLARSHIPS_PAGE]));
     const recovery = await screen.findByRole('region', { name: 'Not on any page' });
     expect(within(recovery).getByText('Bring a notebook.')).toBeInTheDocument();
@@ -252,6 +254,7 @@ describe('blocks not on any page', () => {
     expect(await screen.findByRole('link', { name: 'Open Scholarships · Intro' })).toHaveAttribute('href', target);
     expect(urlOf(1)).toMatch(/\/cmsMoveContent$/);
     expect(bodyOf(1)).toEqual({ docId: orphan.id, pageId: 'scholarships', section: 'intro' });
+    await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([owned, hero, { ...orphan, id: 'intro__body', section: 'intro' }]);
       adminSubscriptions.get('cmsContent_drafts')([{ ...orphanDraft, id: 'intro__body', section: 'intro' }]);
@@ -299,6 +302,7 @@ describe('blocks not on any page', () => {
 
       sources.cmsContent = [];
       sources.cmsContent_drafts = [moved];
+      await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
       act(() => {
         adminSubscriptions.get('cmsContent')([]);
         adminSubscriptions.get('cmsContent_drafts')([moved]);
@@ -415,6 +419,7 @@ describe('the block editor at its page address', () => {
     expect(await screen.findByText('Loading block…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')(sources.cmsContent_drafts));
     expect((await findRichText()).innerHTML).toBe('<p>Scholarships open in spring.</p>');
 

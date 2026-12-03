@@ -94,6 +94,7 @@ import App from '../../App.jsx';
 import { subscribePendingCounts } from '../pendingCountsSource.js';
 import { unavailableButtonClass } from '../components/formControls.jsx';
 import { markTourDone } from '../tourState.js';
+import { waitForListener } from '../testListeners.js';
 
 const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline'];
 let sendCounts;
@@ -140,7 +141,8 @@ function pushRuns(recent = [], failed = []) {
   });
 }
 
-function pushPages() {
+async function pushPages() {
+  await waitForListener(adminSubscriptions, 'cmsPages', 'cmsPages_drafts');
   act(() => {
     adminSubscriptions.get('cmsPages')([
       { id: 'home', label: 'Home', path: '/', visible: true, revision: 1, sections: [{ id: 'hero', label: 'Hero' }] },
@@ -240,7 +242,7 @@ describe('the Unpublished changes page', () => {
 
   it('(a) raises the figure and adds the row when a block is saved', async () => {
     await renderAt('/admin/unpublished');
-    pushPages();
+    await pushPages();
     pushDrafts();
     expectPageAgrees();
     act(() => drafts.get('cmsContent').onNext([block('subtitle')]));
@@ -507,7 +509,7 @@ describe('the Unpublished changes page', () => {
 
   it('(d) derives the page count from its rows and closes their listeners on other pages', async () => {
     await renderAt('/admin/unpublished');
-    pushPages();
+    await pushPages();
     const snapshots = [
       {},
       { cmsContent: [block('subtitle')] },
