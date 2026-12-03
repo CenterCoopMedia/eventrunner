@@ -438,6 +438,7 @@ export default function AdminAttendees() {
         <AdminLoadingState label="Loading attendees…" rows={6} />
       ) : (
         <RecordList
+          name="Attendees"
           noun={{ one: 'attendee', other: 'attendees' }}
           items={sorted}
           getKey={(row) => row.id}
