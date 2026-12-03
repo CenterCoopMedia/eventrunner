@@ -21,6 +21,7 @@ const STYLE_LABELS = {
   ink: 'Text color',
   outline: 'Outline',
   'surface-alt': 'Soft fill',
+  secondary: 'Secondary color',
 };
 const SIZE_OPTIONS = [AS_NOW,
   { value: 'small', label: 'Small' }, { value: 'standard', label: 'Medium' }, { value: 'large', label: 'Large' }];
@@ -83,7 +84,8 @@ export default function TicketButtonSettings({ call, provider }) {
   const value = (field) => draft[field] ?? registration?.[field] ?? '';
   const label = value('ticketButtonLabel');
   const contrast = useMemo(() => ticketButtonContrast(publicTheme ?? theme), [publicTheme, theme]);
-  const choices = resolveTicketButtonStyle(Object.fromEntries(FIELDS.map((field) => [field, value(field)])));
+  const choices = resolveTicketButtonStyle(Object.fromEntries(FIELDS.map((field) => [field, value(field)])),
+    contrast.secondary.textColor);
   const previewLabel = native
     ? label.trim() || DEFAULT_TICKET_BUTTON_LABEL
     : registration?.actionLabel?.trim() || 'Register';

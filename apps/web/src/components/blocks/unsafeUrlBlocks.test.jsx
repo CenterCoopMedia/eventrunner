@@ -13,6 +13,9 @@ import CtaBlock from './CtaBlock.jsx';
 import LinkGroupBlock from './LinkGroupBlock.jsx';
 import ImageBlock from './ImageBlock.jsx';
 
+// The Button block reads the site theme for its secondary color (issue #1668).
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({}) }));
+
 const UNSAFE_URLS = ['javascript:alert(1)', ' JAVASCRIPT:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:msgbox(1)'];
 
 vi.mock('@generated/siteContent.js', async (importOriginal) => ({

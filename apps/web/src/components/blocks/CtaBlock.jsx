@@ -21,11 +21,13 @@ import { isSafeHref } from '../../lib/sanitizeHtml.js';
 import { internalRoutePath } from 'shared/languageUrls';
 import { resolveButtonStyle } from 'shared/buttonStyle';
 import { ctaActionClass } from '../controlClasses.js';
+import { useSecondaryButtonText } from '../../lib/useSecondaryButtonText.js';
 import ExternalLink from '../ExternalLink.jsx';
 
 export default function CtaBlock({ block }) {
+  const secondary = useSecondaryButtonText();
   if (!block?.url || !block?.label || !isSafeHref(block.url)) return null;
-  const className = ctaActionClass(resolveButtonStyle(block));
+  const className = ctaActionClass(resolveButtonStyle(block, secondary.textColor));
   if (internalRoutePath(block.url)) {
     return (
       <Link to={block.url} className={className} lang={block.publicLanguage}>

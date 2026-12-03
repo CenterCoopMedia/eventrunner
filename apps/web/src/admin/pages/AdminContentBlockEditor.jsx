@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { Link, useHref, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { useSecondaryButtonText } from '../../lib/useSecondaryButtonText.js';
 import MapBlock from '../../components/blocks/MapBlock.jsx';
 import CtaBlock from '../../components/blocks/CtaBlock.jsx';
 import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
@@ -98,6 +99,7 @@ const BUTTON_COLOR_NAMES = {
   'ink-muted': 'Muted text color',
   surface: 'Background color',
   'surface-alt': 'Tinted background color',
+  'accent-secondary': 'Secondary color',
 };
 
 /** A banner's fields that only the picture background uses. */
@@ -124,13 +126,29 @@ const CHOICE_LABELS = {
 
 /**
  * A Button block's choices for one field. Text color offers only the colors
- * that stay readable on the chosen button color (shared/buttonStyle).
+ * that stay readable on the chosen button color (shared/buttonStyle), and
+ * none on the secondary color, whose text the theme measures.
  */
-function choicesFor(blockTypeId, field, values) {
+function choicesFor(blockTypeId, field, values, secondaryText) {
   if (blockTypeId === 'cta' && field.id === 'textColor') {
-    return BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color];
+    return BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values, secondaryText).color];
   }
   return field.choices;
+}
+
+/**
+ * The secondary color stays in the Button color list, disabled with the
+ * reason, when this theme has no readable text for it (issue #1668).
+ */
+function choiceOption(blockTypeId, fieldId, choice, secondary) {
+  const label = CHOICE_LABELS[blockTypeId]?.[fieldId]?.[choice] ?? choice;
+  if (blockTypeId !== 'cta' || fieldId !== 'color' || choice !== 'accent-secondary' || secondary.textColor) {
+    return { value: choice, label };
+  }
+  const reason = secondary.missing
+    ? `this theme does not set the color for ${secondary.mode} mode`
+    : `text hard to read in ${secondary.mode} mode`;
+  return { value: choice, label: `${label} (${reason})`, disabled: true };
 }
 
 /**
@@ -197,6 +215,7 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
 
 /** One control per registry field, chosen by the field's declared type. */
 function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImageUrl = '' }) {
+  const secondary = useSecondaryButtonText();
   const fields = valueFieldsOf(blockTypeId);
   if (!blockTypeFor(blockTypeId)) {
     return (
@@ -231,11 +250,12 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         if (field.choices) {
           // The home hero sizes its own picture.
           if (fixedHero && blockTypeId === 'image') return null;
-          const choices = choicesFor(blockTypeId, field, values);
+          const choices = choicesFor(blockTypeId, field, values, secondary.textColor);
+          if (choices.length === 0) return null;
           return (
             <SelectField key={field.id} label={name} help={hint} error={error}
               value={choices.includes(value) ? value : choices[0]}
-              options={choices.map((choice) => ({ value: choice, label: CHOICE_LABELS[blockTypeId]?.[field.id]?.[choice] ?? choice }))}
+              options={choices.map((choice) => choiceOption(blockTypeId, field.id, choice, secondary))}
               onChange={(next) => onChange(field.id, next)} />
           );
         }
@@ -627,7 +647,8 @@ export default function AdminContentBlockEditor({ mode }) {
       // A text color the new button color cannot carry goes back to that
       // color's default, so the editor never holds a pair the server refuses.
       if (current.blockType === 'cta' && name === 'color'
-        && values.textColor && !BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color].includes(values.textColor)) {
+        && values.textColor
+        && !(BUTTON_TEXT_COLORS_FOR[values.color] ?? BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color]).includes(values.textColor)) {
         values.textColor = '';
       }
       if (name === 'useEventVenue' && value && !values.label.trim()) {

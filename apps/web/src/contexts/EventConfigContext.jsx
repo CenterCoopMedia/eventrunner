@@ -357,11 +357,15 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // it changes. A document with no `mode` renders light. The mode reads the
   // document last written whole, like the root attributes above, so a new
   // mode never lands on the old style while the overlay waits.
+  // The theme the page draws right now, for a reader that must match the
+  // rendered palette (the secondary button label, useSecondaryButtonText).
+  const provided = useMemo(() => ({ ...value, appliedTheme: appliedThemeDoc }), [value, appliedThemeDoc]);
+
   const mode = appliedThemeDoc.mode;
   useEffect(() => startModeSync(mode), [mode]);
 
   return (
-    <EventConfigContext.Provider value={value}>
+    <EventConfigContext.Provider value={provided}>
       {children}
     </EventConfigContext.Provider>
   );

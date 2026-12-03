@@ -27,7 +27,9 @@ const {
   resolveMotifSet,
 } = require('./themeAppearance.cjs');
 const { registerPresetRemaps, presetRemapsLoaded, loadedRemaps } = require('./presetRemapState.cjs');
-const { BUTTON_TEXT_COLORS_FOR, TICKET_BUTTON_STYLES, TICKET_BUTTON_STYLE_COLORS } = require('./buttonStyle.cjs');
+const {
+  BUTTON_TEXT_COLORS_FOR, SECONDARY_LABEL_ROLES, TICKET_BUTTON_STYLES, TICKET_BUTTON_STYLE_COLORS,
+} = require('./buttonStyle.cjs');
 
 /**
  * Theme vocabulary and color math (design brief §3.2, §3.3, §3.7).
@@ -1188,7 +1190,55 @@ const THEME_KEY_FOR_ROLE = Object.freeze({
   ink: 'ink',
   surface: 'surface',
   'surface-alt': 'surfaceAlt',
+  'accent-secondary': 'accent',
 });
+
+/**
+ * The worst ratio of one label on one ground across both modes, or the
+ * first mode where the palette leaves either role unset.
+ */
+function worstContrast(palettes, ground, text) {
+  let worst = null;
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode];
+    if (!palette?.[ground] || !palette?.[text]) return { ratio: null, mode, ok: false, missing: true };
+    const ratio = contrastRatio(palette[text], palette[ground]);
+    if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
+  }
+  return worst;
+}
+
+/**
+ * The label for a button on the secondary color (issue #1668). The publish
+ * gate does not hold the theme's `accent` key against any text, so the
+ * label is measured here, in each mode: the candidate role with the higher
+ * ratio on that mode's secondary color. `textColor` is the pair as
+ * `<light>/<dark>` (shared/buttonStyle SECONDARY_LABELS) when both reach
+ * 4.5:1, and null otherwise; the button then draws the default color.
+ * `ratio` and `mode` name the weaker mode, for the editors' reason.
+ *
+ * @param {object} theme config/theme
+ * @returns {{ textColor: string|null, ratio: number|null, mode: string, ok: boolean, missing?: true }}
+ */
+function secondaryButtonText(theme) {
+  const palettes = resolveThemePalettes(theme);
+  const ground = THEME_KEY_FOR_ROLE['accent-secondary'];
+  const picked = [];
+  let worst = null;
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode];
+    let best = null;
+    for (const role of SECONDARY_LABEL_ROLES) {
+      const text = palette?.[THEME_KEY_FOR_ROLE[role]];
+      if (!palette?.[ground] || !text) return { textColor: null, ratio: null, mode, ok: false, missing: true };
+      const ratio = contrastRatio(text, palette[ground]);
+      if (!best || ratio > best.ratio) best = { role, ratio };
+    }
+    picked.push(best.role);
+    if (!worst || best.ratio < worst.ratio) worst = { ratio: best.ratio, mode, ok: best.ratio >= 4.5 };
+  }
+  return { ...worst, textColor: worst.ok ? picked.join('/') : null };
+}
 
 /**
  * Each ticket button style's label contrast on a theme, measured in both
@@ -1210,25 +1260,14 @@ function ticketButtonContrast(theme) {
   const result = {};
   for (const style of TICKET_BUTTON_STYLES) {
     const color = TICKET_BUTTON_STYLE_COLORS[style];
-    const ground = THEME_KEY_FOR_ROLE[color];
-    const text = THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]];
-    let worst = null;
-    for (const mode of ['light', 'dark']) {
-      const palette = palettes[mode];
-      if (!palette?.[ground] || !palette?.[text]) {
-        worst = { ratio: null, mode, ok: false, missing: true };
-        break;
-      }
-      const ratio = contrastRatio(palette[text], palette[ground]);
-      if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
-    }
-    result[style] = worst;
+    result[style] = color === 'accent-secondary' ? secondaryButtonText(theme) : worstContrast(palettes, THEME_KEY_FOR_ROLE[color], THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]]);
   }
   return result;
 }
 
 module.exports = {
   ticketButtonContrast,
+  secondaryButtonText,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,

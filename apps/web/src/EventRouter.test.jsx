@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import EventRouter, { canonicalizeEventHome } from './EventRouter.jsx';
 import CtaBlock from './components/blocks/CtaBlock.jsx';
 
+// The Button block reads the site theme for its secondary color (issue #1668).
+vi.mock('./contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({}) }));
+
 const sessionLink = Object.freeze({ url: '/schedule/one', label: 'Session' });
 
 afterEach(() => {

@@ -97,6 +97,7 @@ const CTA_COLOR_CLASSES = {
   ink: 'bg-text-primary border-transparent',
   surface: 'bg-surface border-control',
   'surface-alt': 'bg-surface-alt border-control',
+  'accent-secondary': 'bg-accent-secondary border-transparent',
 };
 const CTA_TEXT_CLASSES = {
   surface: 'text-surface',
@@ -105,6 +106,13 @@ const CTA_TEXT_CLASSES = {
   'ink-muted': 'text-text-secondary',
   accent: 'text-accent',
   'accent-strong': 'text-accent-strong',
+  // The secondary color's measured label, light mode role then dark
+  // (shared/buttonStyle SECONDARY_LABELS). data-mode on <html> picks the
+  // mode on screen; print always draws the light palette, so its label too.
+  'ink/ink': 'text-text-primary',
+  'surface/surface': 'text-surface',
+  'ink/surface': 'text-text-primary [@media_screen]:[[data-mode=dark]_&]:text-surface',
+  'surface/ink': 'text-surface [@media_screen]:[[data-mode=dark]_&]:text-text-primary',
 };
 
 /**
@@ -138,14 +146,15 @@ const HEADER_LARGE_CLASSES = 'px-md py-xs text-caption lg:px-lg lg:py-sm lg:text
  * before the choices existed, so a site that never opens the panel draws
  * the same button: the native button its primary or outline action, an
  * external link the quiet header action or the primary action elsewhere.
- * A chosen style uses a Button block's color and its default text, which
- * the theme publish gate holds at 4.5:1 (shared/buttonStyle).
+ * A chosen style uses a Button block's color and its text, which the theme
+ * publish gate holds at 4.5:1, or the measured label on the secondary color
+ * (shared/buttonStyle).
  *
- * @param {{ style?: string|null, size?: string|null, corners?: string|null }} choices
+ * @param {{ style?: string|null, size?: string|null, corners?: string|null, textColor?: string|null }} choices
  *   resolved choices (shared/buttonStyle resolveTicketButtonStyle)
  * @param {{ native?: boolean, header?: boolean }} [spot]
  */
-export function ticketButtonClass({ style = null, size = null, corners = null } = {}, { native = true, header = false } = {}) {
+export function ticketButtonClass({ style = null, size = null, corners = null, textColor = null } = {}, { native = true, header = false } = {}) {
   const quiet = !native && header && !style;
   if (!size && !corners) {
     if (native && (!style || style === 'primary' || style === 'outline')) {
@@ -156,7 +165,7 @@ export function ticketButtonClass({ style = null, size = null, corners = null } 
   const color = TICKET_BUTTON_STYLE_COLORS[style] ?? 'accent';
   const colorClass = quiet
     ? 'border-control font-medium text-text-primary'
-    : `${CTA_COLOR_CLASSES[color]} ${CTA_TEXT_CLASSES[BUTTON_TEXT_COLORS_FOR[color][0]]} font-semibold`;
+    : `${CTA_COLOR_CLASSES[color]} ${CTA_TEXT_CLASSES[textColor ?? BUTTON_TEXT_COLORS_FOR[color][0]]} font-semibold`;
   // The header shares its row with the logo and the navigation: a large
   // button below 1024px halves the logo on a phone and wraps to a tall
   // column on a tablet, so the header grows it only from lg.
