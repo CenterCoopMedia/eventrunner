@@ -31,11 +31,17 @@ export function usePitchSettingsForms() {
     },
   }), []);
   const changed = (key) => (statesRef.current[key]?.count ?? 0) > 0;
+  // The bar closes once nothing is left to save, taking its focused button
+  // with it, so the focus moves to the first saved form, where its result
+  // shows.
   const saveAll = useCallback(async () => {
+    let first = null;
     for (const [key, api] of [...forms.current]) {
       if (!changed(key)) continue;
       if (!(await api.save())) return false;
+      first ??= api;
     }
+    first?.focus?.();
     return true;
   }, []);
   const discardAll = useCallback(() => {
@@ -52,13 +58,14 @@ export function usePitchSettingsForms() {
  *
  * @param {ReturnType<typeof usePitchSettingsForms>['control']} control
  * @param {string} key
- * @param {{ count: number, busy: boolean, save: () => Promise<boolean>, discard: () => void }} form
+ * @param {{ count: number, busy: boolean, save: () => Promise<boolean>, discard: () => void, focus?: () => void }} form
+ *   `focus` moves the focus to the form after the bar saved it.
  */
-export function usePitchSettingsForm(control, key, { count, busy, save, discard }) {
-  const latest = useRef({ save, discard });
-  latest.current = { save, discard };
+export function usePitchSettingsForm(control, key, { count, busy, save, discard, focus }) {
+  const latest = useRef({ save, discard, focus });
+  latest.current = { save, discard, focus };
   useEffect(() => {
-    control.register(key, { save: () => latest.current.save(), discard: () => latest.current.discard() });
+    control.register(key, { save: () => latest.current.save(), discard: () => latest.current.discard(), focus: () => latest.current.focus?.() });
     return () => control.unregister(key);
   }, [control, key]);
   useEffect(() => { control.report(key, { count, busy }); }, [control, key, count, busy]);

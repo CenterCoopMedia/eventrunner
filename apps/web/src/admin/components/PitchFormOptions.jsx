@@ -49,6 +49,15 @@ export default function PitchFormOptions({ settings, call, control }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [serverError, setServerError] = useState(null);
+  // Text typed into a list but not yet added (Enter or leaving the box adds
+  // it) is unsaved too. The lists keep that text themselves, so it is read
+  // from their boxes; Discard remounts them to clear it.
+  const listsRef = useRef(null);
+  const formRef = useRef(null);
+  const [pending, setPending] = useState(0);
+  const [listsKey, setListsKey] = useState(0);
+  const measurePending = () => setPending([...(listsRef.current?.querySelectorAll('input') ?? [])].filter((input) => input.value.trim()).length);
+  useEffect(measurePending, [form, listsKey]);
 
   // A save from another tab replaces the form only while this one is
   // unchanged. Only a new snapshot acts: this form's own save moves the
@@ -97,7 +106,11 @@ export default function PitchFormOptions({ settings, call, control }) {
     try {
       await call('updatePitchFormOptions', { formOptions: checked.options });
       // What was sent is now the saved state, read as the snapshot will be.
-      setBaseline(JSON.stringify(readPitchFormOptions({ formOptions: checked.options })));
+      // What was sent is now the saved state, read as the snapshot will be;
+      // the form shows it too, in its stored order and spelling.
+      const stored = readPitchFormOptions({ formOptions: checked.options });
+      setBaseline(JSON.stringify(stored));
+      setForm(formOf(stored));
       setResult('Pitch form options saved.');
       return true;
     } catch (err) {
@@ -110,16 +123,17 @@ export default function PitchFormOptions({ settings, call, control }) {
   const savedForm = formOf(JSON.parse(baseline));
   const changed = Object.keys(savedForm).filter((field) => JSON.stringify(form[field]) !== JSON.stringify(savedForm[field])).length;
   usePitchSettingsForm(control, 'options', {
-    count: changed, busy, save,
-    discard: () => { setForm(savedForm); setErrors([]); setServerError(null); setResult(''); },
+    count: changed + pending, busy, save,
+    discard: () => { setForm(savedForm); setListsKey((key) => key + 1); setErrors([]); setServerError(null); setResult(''); },
+    focus: () => formRef.current?.focus(),
   });
 
   return (
     <Panel title="Pitch form options" description={`The choices people pick from on the pitch form. Add each choice, up to ${MAX_OPTIONS} per list. A list with no choices hides its question.`}>
-      <form onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
+      <form ref={formRef} tabIndex={-1} aria-label="Pitch form options" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
         {errors.length ? <Notice tone="error" message={errors.join(' ')} /> : null}
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
-        <fieldset disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
+        <fieldset key={listsKey} ref={listsRef} onInput={measurePending} disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
           <AddOneListField label="Formats" itemName="format" items={form.formats} onChange={edit('formats')} hint="For example: Panel, Workshop, Lightning talk." />
           <AddOneListField label="Lengths in minutes" itemName="length" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
           <AddOneListField label="Tracks" itemName="track" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />

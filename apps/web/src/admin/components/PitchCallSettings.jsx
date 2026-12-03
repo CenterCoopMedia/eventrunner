@@ -32,6 +32,9 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const [showDeadlineError, setShowDeadlineError] = useState(false);
   const [refused, setRefused] = useState(0);
   const [savedElsewhere, setSavedElsewhere] = useState(false);
+  // Whether the deadline was edited since the last load or save, so a date
+  // typed without its time (no stored value yet) still counts as a change.
+  const [deadlineEdited, setDeadlineEdited] = useState(false);
   // The same reader as the server and /pitch, so the choice shown is the one in effect.
   const savedFormUrl = readPitchFormUrl(settings.externalFormUrl);
   const [intake, setIntake] = useState(savedFormUrl ? 'external' : 'native');
@@ -47,7 +50,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   function load(next, replaceDraft = true) {
     const nextFormUrl = readPitchFormUrl(next.externalFormUrl);
     setBaseline(next); setEnabled(next.enabled === true); setClosesAt(next.closesAt || ''); setDeadlineMode(deadlineModeOf(next));
-    setIntake(nextFormUrl ? 'external' : 'native'); setFormUrl(nextFormUrl || ''); setFormUrlError(''); setSavedElsewhere(false);
+    setIntake(nextFormUrl ? 'external' : 'native'); setFormUrl(nextFormUrl || ''); setFormUrlError(''); setSavedElsewhere(false); setDeadlineEdited(false);
     if (!replaceDraft) return;
     setDeadlineProblem(null);
     setShowDeadlineError(false);
@@ -94,6 +97,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
       // What was sent is now the saved state, so the save bar clears at once;
       // the snapshot that follows matches it and changes nothing.
       setBaseline((current) => ({ ...current, enabled, closesAt: effectiveClosesAt, externalFormUrl }));
+      setDeadlineEdited(false);
       setSavedElsewhere(false);
       setResult('Call settings saved.');
       return true;
@@ -108,12 +112,12 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const savedIntake = readPitchFormUrl(baseline.externalFormUrl) ? 'external' : 'native';
   const changedCount = Number((enabled === true) !== (baseline.enabled === true))
     + Number(deadlineMode !== deadlineModeOf(baseline)
-      || (deadlineMode === 'date' && changedCallSettings({ closesAt }, { closesAt: baseline.closesAt }) > 0))
+      || (deadlineMode === 'date' && (changedCallSettings({ closesAt }, { closesAt: baseline.closesAt }) > 0 || (deadlineEdited && !closesAt))))
     + Number(intake !== savedIntake
       || (intake === 'external' && changedCallSettings({ externalFormUrl: formUrl.trim() }, { externalFormUrl: baseline.externalFormUrl }) > 0));
-  usePitchSettingsForm(control, 'call', { count: changedCount, busy, save, discard: () => load(baseline) });
+  usePitchSettingsForm(control, 'call', { count: changedCount, busy, save, discard: () => load(baseline), focus: () => formRef.current?.focus() });
   return <Panel title="Call settings" description="Choose when and where people can submit proposals.">
-    <form ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
+    <form ref={formRef} tabIndex={-1} aria-label="Call settings" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       <ServerErrorSummary error={error} errorRef={errorRef} />
       {savedElsewhere ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here. Saving replaces the saved settings." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
       <fieldset disabled={busy} className="space-y-sm">
@@ -124,7 +128,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
           <Radio tone="admin" name={`${deadlineModeId}-mode`} value="open" checked={deadlineMode === 'open'} onChange={() => setDeadlineMode('open')} label="Open until I close it" aria-describedby={deadlineMode === 'open' ? `${deadlineModeId}-open-hint` : undefined} />
           {deadlineMode === 'open' ? <p id={`${deadlineModeId}-open-hint`} className={`${fieldHintClass} text-pretty`}>Turn off “Accept session pitches” to close the call.</p> : null}
         </fieldset>
-        {deadlineMode === 'date' ? <EventDateTimeField key={deadlineKey} label="Deadline" value={closesAt} timeZone={timeZone} onChange={(value) => setClosesAt(value || '')} onProblemChange={setDeadlineProblem} required showError={showDeadlineError} summaryPrefix="Intake closes" emptySummary="No deadline is set. Enter one, or choose “Open until I close it”." hint="Intake closes at this date and time." /> : null}
+        {deadlineMode === 'date' ? <EventDateTimeField key={deadlineKey} label="Deadline" value={closesAt} timeZone={timeZone} onChange={(value) => { setClosesAt(value || ''); setDeadlineEdited(true); }} onProblemChange={setDeadlineProblem} required showError={showDeadlineError} summaryPrefix="Intake closes" emptySummary="No deadline is set. Enter one, or choose “Open until I close it”." hint="Intake closes at this date and time." /> : null}
         <SelectField label="Where people pitch" value={intake} onChange={setIntake} options={intakeOptions} hint="With an external form, the site links to it. Use Import pitches to bring the form responses into the queue as CSV." />
         {intake === 'external' ? <TextField name="externalFormUrl" label="External form address" type="url" value={formUrl} onChange={(v) => { setFormUrl(v); setFormUrlError(''); }} required maxLength={2048} error={formUrlError} hint="Use the form’s public https:// share link." /> : null}
       </fieldset>

@@ -72,6 +72,7 @@ export function PitchEmailSettings({ settings, call, control }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const errorRef = useRef(null);
+  const formRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const edit = (id, field) => (value) => {
     setEntries((previous) => ({ ...previous, [id]: { ...previous[id], [field]: value } }));
@@ -106,11 +107,20 @@ export function PitchEmailSettings({ settings, call, control }) {
       + Number(entries[id].subject !== saved.entries[id].subject) + Number(entries[id].wording !== saved.entries[id].wording), 0);
   usePitchSettingsForm(control, 'emails', {
     count: changed, busy, save,
-    // Discard goes back to the saved settings, the current ones after a conflict.
-    discard: () => loadCurrent(''),
+    // Discard goes back to what this form last loaded or saved. Only a newer
+    // revision from another operator replaces that; a snapshot that has not
+    // yet caught up with this form's own save never does.
+    discard: () => {
+      if (settings.revision > baseRevision) {
+        loadCurrent('');
+        return;
+      }
+      setReceiptMode(saved.receiptMode); setEntries(saved.entries); setError(null); setResult('');
+    },
+    focus: () => formRef.current?.focus(),
   });
   return <Panel title="Pitch emails" description="Only operators can change these settings. Imported pitches never get an automatic email.">
-    <form onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
+    <form ref={formRef} tabIndex={-1} aria-label="Pitch emails" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       {conflict ? <><Notice tone="caution" message="Another operator saved the email settings. Your unsaved edits remain below. Copy them before you load the current settings." /><button type="button" className={secondaryButtonClass} onClick={() => loadCurrent()} disabled={busy}>Load current settings</button></> : null}
       <ServerErrorSummary error={error} errorRef={errorRef} />
       <fieldset disabled={busy} className="space-y-md">
