@@ -4,11 +4,12 @@ import { plannerError } from '../plannerErrors.js';
 // invoice collections deny every client read (firestore.rules), because an
 // invoice names a third party's billing contact.
 //
-// The status is a word in a badge, never colour alone. The search runs on
+// The status is a word in a badge, never colour alone. The status tabs and
+// the search look like the shared record list's, but both run on
 // the server over the invoice number, the bill-to name, contact and email,
 // and the reference. One page examines a bounded window of invoices, so
 // "Show more" continues the same filter from where the last page stopped.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAdminApi } from '../adminApi.js';
 import {
@@ -17,11 +18,11 @@ import {
   INVOICE_STATUS_WORDS,
 } from '../invoiceDoc.js';
 import AdminInvoiceTable from '../components/AdminInvoiceTable.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
 import {
   Notice,
   ServerErrorSummary,
   inputClass,
-  fieldLabelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
@@ -32,7 +33,7 @@ import AdminPageHeader, {
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 export const STATUS_FILTERS = Object.freeze([
-  { value: '', label: 'All statuses' },
+  { value: '', label: 'All' },
   ...Object.entries(INVOICE_STATUS_WORDS).map(([value, label]) => ({ value, label })),
 ]);
 
@@ -72,8 +73,6 @@ export default function AdminInvoicesList() {
   // such as a Show more still in flight when the filter changed, is
   // dropped, so its rows and its cursor never join the new list.
   const generationRef = useRef(0);
-  const statusId = useId();
-  const searchId = useId();
 
   const load = useCallback(async ({ cursor = null } = {}) => {
     const body = { action: 'list', limit: 25, ...(status ? { status } : {}), ...(search ? { search } : {}) };
@@ -153,63 +152,54 @@ export default function AdminInvoicesList() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Create and send invoices to sponsors and partners, then track payments."
+      <AdminPageHeader
         title="Invoices"
         description="Create and send invoices to sponsors and partners, then track payments."
-        actions={
-          <>
-            <Link to={INVOICE_SETTINGS_PATH} className={secondaryButtonClass}>
-              Invoice settings
-            </Link>
-            <Link to={`${INVOICES_ROOT}/new/invoice`} className={primaryButtonClass}>
-              New invoice
-            </Link>
-          </>
-        }
+        actions={(
+          <Link to={`${INVOICES_ROOT}/new/invoice`} className={primaryButtonClass}>
+            New invoice
+          </Link>
+        )}
+        more={[{ label: 'Invoice settings', to: INVOICE_SETTINGS_PATH }]}
       />
-
-      <form
-        role="search"
-        aria-label="Find invoices"
-        className="flex flex-wrap items-end gap-sm"
-        onSubmit={(event) => {
-          event.preventDefault();
-          applyFilters({ q: searchText.trim() });
-        }}
-      >
-        <div className="flex min-w-0 flex-col gap-3xs">
-          <label htmlFor={statusId} className={fieldLabelClass}>
-            Status
-          </label>
-          <select data-help-skip="Invoice status filter; its label and listed states describe the filter."
-            id={statusId}
-            className={inputClass}
-            value={status}
-            onChange={(event) => applyFilters({ status: event.target.value })}
-          >
-            {STATUS_FILTERS.map((filter) => (
-              <option key={filter.value || 'all'} value={filter.value}>
-                {filter.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-3xs">
-          <label htmlFor={searchId} className={fieldLabelClass}>
+      <div className="flex flex-wrap items-center gap-xs">
+        <form
+          role="search"
+          aria-label="Find invoices"
+          className="flex min-w-0 grow basis-80 items-center gap-xs sm:max-w-xl"
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilters({ q: searchText.trim() });
+          }}
+        >
+          <div className="admin-record-list__search grow">
+            <AdminIcon name="search" className="admin-record-list__search-icon" />
+            <input data-help-skip="Search field; its label identifies the invoice search."
+              type="search"
+              aria-label="Search invoices"
+              placeholder="Number, name, email or reference"
+              className={inputClass}
+              value={searchText}
+              maxLength={150}
+              onChange={(event) => setSearchText(event.target.value)}
+            />
+          </div>
+          <button type="submit" className={`${secondaryButtonClass} shrink-0`}>
             Search
-          </label>
-          <input data-help-skip="Search field; its label identifies the invoice search."
-            id={searchId}
-            type="search"
-            className={inputClass}
-            value={searchText}
-            maxLength={150}
-            onChange={(event) => setSearchText(event.target.value)}
-          />
+          </button>
+        </form>
+        <div role="group" aria-label="Show invoices" className="admin-chipset">
+          {STATUS_FILTERS.map((filter) => (
+            <button
+              key={filter.value || 'all'}
+              type="button"
+              aria-pressed={status === filter.value}
+              onClick={() => applyFilters({ status: filter.value })}
+            >
+              {filter.label}
+            </button>
+          ))}
         </div>
-        <button type="submit" className={secondaryButtonClass}>
-          Search
-        </button>
         {filtered ? (
           <button
             type="button"
@@ -222,12 +212,11 @@ export default function AdminInvoicesList() {
             Clear filters
           </button>
         ) : null}
-      </form>
-
+      </div>
       <ServerErrorSummary error={error} title="The invoices could not be loaded" />
 
       {rows === null ? (
-        <AdminLoadingState label="Loading invoices…" />
+        <AdminLoadingState label="Loading invoices…" rows={5} />
       ) : rows.length === 0 ? (
         filtered && nextCursor ? (
           // One read found no match, and older invoices are still unread.
@@ -267,10 +256,7 @@ export default function AdminInvoicesList() {
         )
       ) : (
         <>
-          <p role="status" className="text-admin-sm text-admin-ink-secondary">
-            {invoiceCountLine(rows.length, Boolean(nextCursor))}
-          </p>
-          <AdminInvoiceTable rows={rows} />
+          <AdminInvoiceTable rows={rows} sentence={invoiceCountLine(rows.length, Boolean(nextCursor))} />
           {nextCursor ? <div>{showMoreButton('Show more invoices')}</div> : null}
         </>
       )}

@@ -489,6 +489,39 @@ describe('AdminTicketing', () => {
     expect(screen.getByText(/1 left unchanged\./)).toBeInTheDocument();
   });
 
+  it('keeps a status tab still loading when an import finishes', async () => {
+    render(<AdminTicketing />);
+    await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText(/1 row/)).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: true, total: 1,
+      summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
+      rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    await flush();
+
+    // The tab's request is still out when the import finishes.
+    callMock.mockImplementationOnce(() => new Promise(() => {}));
+    const tabs = screen.getByRole('group', { name: 'Show tickets' });
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: false, total: 1, created: 1, updated: 0,
+      summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
+      rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets/ }));
+    await flush();
+    await flush();
+
+    expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { status: 'refunded' });
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'true'));
+  });
+
   it('lists every row the import left unchanged, by email and reason, past the first 50', async () => {
     render(<AdminTicketing />);
     await screen.findByText('Manual list');
@@ -579,10 +612,53 @@ describe('AdminTicketing', () => {
 
     expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { email: 'a@example.com', cursor: 'cursor-1' });
   });
+
+  it('asks the server for one status with the submitted email, not one being typed', async () => {
+    render(<AdminTicketing />);
+    await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({ tickets: [], nextCursor: null }));
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await flush();
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'b@' } });
+    callMock.mockImplementationOnce(() => Promise.resolve({ tickets: [], nextCursor: null }));
+    const tabs = screen.getByRole('group', { name: 'Show tickets' });
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
+    await flush();
+
+    expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { email: 'a@example.com', status: 'refunded' });
+    expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the shown tab and its next page when a status request fails', async () => {
+    render(<AdminTicketing />);
+    await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      tickets: [{ id: 'tkt-1', email: 'a@example.com', status: 'valid', claimedByUid: null }],
+      nextCursor: 'cursor-1',
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('button', { name: 'Load more' });
+
+    callMock.mockImplementationOnce(() => Promise.reject(new Error('The ticket list could not be loaded.')));
+    const tabs = screen.getByRole('group', { name: 'Show tickets' });
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
+    await flush();
+
+    expect(within(tabs).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+  });
 });
 
 function apiError(code, status, message = 'Server words.') {
   return Object.assign(new Error(message), { code, status });
+}
+
+// The record list draws a table and phone cards; queries read the table.
+async function ticketTable() {
+  return within(await screen.findByRole('table'));
 }
 
 function deferred() {
@@ -781,8 +857,9 @@ describe('AdminTicketing create account from ticket', () => {
   it('offers the action only for an unclaimed valid ticket with an email', async () => {
     mockWith(() => Promise.reject(new Error('not called')));
     render(<AdminTicketing />);
-    await screen.findByText('ada@example.com');
-    const actions = screen.getAllByRole('button', { name: /^Create account for / });
+    const table = await ticketTable();
+    await table.findByText('ada@example.com');
+    const actions = table.getAllByRole('button', { name: /^Create account for / });
     expect(actions).toHaveLength(1);
     expect(actions[0]).toHaveAccessibleName('Create account for ada@example.com');
   });
@@ -791,7 +868,7 @@ describe('AdminTicketing create account from ticket', () => {
     const create = deferred();
     mockWith(() => create.promise);
     render(<AdminTicketing />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
+    fireEvent.click(await (await ticketTable()).findByRole('button', { name: 'Create account for ada@example.com' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Create an account from this ticket?' });
     expect(dialog).toHaveTextContent('Event Runner creates a sign-in account for ada@example.com and claims this ticket for it.');
@@ -806,14 +883,14 @@ describe('AdminTicketing create account from ticket', () => {
     expect(result.parentElement).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Create account for / })).not.toBeInTheDocument();
-    const row = screen.getByText('ada@example.com').closest('tr');
+    const row = (await ticketTable()).getByText('ada@example.com').closest('tr');
     expect(within(row).getByRole('cell', { name: 'Yes' })).toBeInTheDocument();
   });
 
   it('says when the address already had an account', async () => {
     mockWith(() => Promise.resolve({ ok: true, uid: 'uid-ada', created: false, registrationStatus: 'ticketed' }));
     render(<AdminTicketing />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
+    fireEvent.click(await (await ticketTable()).findByRole('button', { name: 'Create account for ada@example.com' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create account and claim ticket' }));
     expect(await screen.findByText('ada@example.com already had an account. The ticket is now claimed for it.')).toBeInTheDocument();
   });
@@ -827,10 +904,10 @@ describe('AdminTicketing create account from ticket', () => {
   ])('shows words the staff member can act on for %s', async (err, words) => {
     mockWith(() => Promise.reject(err));
     render(<AdminTicketing />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
+    fireEvent.click(await (await ticketTable()).findByRole('button', { name: 'Create account for ada@example.com' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create account and claim ticket' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(words);
-    expect(screen.getByRole('button', { name: 'Create account for ada@example.com' })).toBeInTheDocument();
+    expect((await ticketTable()).getByRole('button', { name: 'Create account for ada@example.com' })).toBeInTheDocument();
   });
 });

@@ -754,11 +754,11 @@ An issued invoice cannot change. To correct one, an operator voids it, then you 
 
 ### Find an invoice
 
-The list shows the newest invoices first, with the status as a word: **Draft**, **Issued**, **Paid** or **Void**. **Needs review** next to the status marks a card payment an operator must check. Use **Status** to show one status, and **Search** to find an invoice by its number, the name or email it is billed to, or its reference. **Show more invoices** continues the same search. One search reads 250 invoices at a time. When those hold no match and older invoices remain, the page says so; select **Show older invoices** to search on.
+The list shows the newest invoices first, with the status as a word: **Draft**, **Issued**, **Paid** or **Void**. **Needs review** next to the status marks a card payment an operator must check. Select a status tab (**All**, **Draft**, **Issued**, **Paid** or **Void**) to show one status, and use **Search** to find an invoice by its number, the name or email it is billed to, or its reference. **Show more invoices** continues the same search. One search reads 250 invoices at a time. When those hold no match and older invoices remain, the page says so; select **Show older invoices** to search on.
 
 ### Invoice settings
 
-Open **Invoice settings** from the Invoices page. The settings hold what every issued invoice copies: The issuer name, address and email, the tax ID, the payment instructions, the number prefix and the fallback currency. Staff can read them. Only an operator can change them, because they hold the bank details. The settings are not part of the public event settings.
+On the Invoices page, open **More actions** (⋯) and select **Invoice settings**. The settings hold what every issued invoice copies: The issuer name, address and email, the tax ID, the payment instructions, the number prefix and the fallback currency. Staff can read them. Only an operator can change them, because they hold the bank details. The settings are not part of the public event settings.
 
 The number prefix is 1 to 10 capital letters, digits or hyphens, and starts with a letter. The page shows the next number.
 
