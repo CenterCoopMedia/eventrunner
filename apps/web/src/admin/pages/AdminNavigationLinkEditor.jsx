@@ -1,7 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 // A navigation link in the side panel over the Pages list. Saving keeps a
 // draft; the list sets its place and publishes it.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { isNavigationLink, navigationLinkUrl } from 'shared/page';
@@ -9,6 +9,7 @@ import { SYSTEM_PAGE_ROUTES, isCanonicalPagePath } from 'shared/routing';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { assignPageIds, toPagePayload } from '../pageDoc.js';
 import { nextStoredOrder } from '../reorder.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
@@ -23,15 +24,23 @@ import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedCha
 const PAGES_PATH = '/admin/pages';
 // The list under the panel keeps its place.
 const KEEP_SCROLL = { state: { keepScroll: true } };
+const CONFLICT_LABELS = { label: 'Menu label', url: 'Link destination', visible: 'Show in the navigation' };
+const kindOf = (url) => (navigationLinkUrl(url).startsWith('https://') ? 'external' : 'internal');
+// The server compares a missing visible flag as false.
+const openedLink = (link) => ({ ...link, visible: link?.visible === true });
 
 function NavigationLinkForm({ initial, rows, creating, state }) {
   const call = useAdminApi();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const reportDeleted = useDeletedRecord();
-  const [baseline] = useState(initial);
+  const [baseline, setBaseline] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const [kind, setKind] = useState(navigationLinkUrl(initial.url).startsWith('https://') ? 'external' : 'internal');
+  const [kind, setKind] = useState(kindOf(initial.url));
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  useEffect(() => adopt(openedLink(baseline)), [adopt, baseline]);
+  const latest = rows.find((row) => row.id === initial.id)?.current ?? null;
   const { action: busy, set: setBusy, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
   const [error, setError] = useState('');
   const saved = useRef(false);
@@ -48,7 +57,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
   if (kind === 'internal' && draft.url && !paths.has(draft.url)) paths.set(draft.url, `${draft.url} (unavailable)`);
 
   async function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (busy !== null || unconfirmedSave) return;
     const url = navigationLinkUrl(draft.url);
     if (!draft.label.trim() || !url || (kind === 'external' ? !url.startsWith('https://') : !paths.has(url))) {
@@ -69,13 +78,15 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
         const changes = Object.fromEntries(['label', 'url', 'visible']
           .filter((field) => payload[field] !== previous[field])
           .map((field) => [field, payload[field]]));
-        await call('cmsSavePage', { navigationLink: { id: payload.id, ...changes } });
+        const expected = Object.keys(changes).length > 0 ? editConflict.expected(Object.keys(changes)) : undefined;
+        await call('cmsSavePage', { navigationLink: { id: payload.id, ...changes }, ...(expected ? { expected } : {}) });
       }
       saved.current = true;
       showToast('Navigation link saved as a draft.');
       navigate(PAGES_PATH, KEEP_SCROLL);
     } catch (failure) {
       if (captureUnconfirmed(failure)) return;
+      if (editConflict.capture(failure)) return;
       if (creating && failure?.status === 409) {
         rejectedIds.current.add(page.id);
         setError('That link ID was already taken. Save again to use a new one.');
@@ -130,6 +141,21 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
       <form id={formId} className="flex flex-col gap-md" onSubmit={save}>
         <AdminPendingSave busy={busy === 'save'} to={PAGES_PATH} unconfirmed={unconfirmedSave} offline={offline} />
         {error ? <Notice tone="error" message={error} /> : null}
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={latest}
+          labels={CONFLICT_LABELS}
+          busy={busy !== null || unconfirmedSave}
+          onSaveMine={() => {
+            adopt(openedLink(latest));
+            save();
+          }}
+          onDiscardMine={() => {
+            setBaseline(latest);
+            setDraft(latest);
+            setKind(kindOf(latest.url));
+          }}
+        />
         <TextField label="Menu label" hint="The name visitors see in the site menu."
           value={draft.label} maxLength={80} required disabled={busy !== null}
           onChange={(label) => setDraft((current) => ({ ...current, label }))} />

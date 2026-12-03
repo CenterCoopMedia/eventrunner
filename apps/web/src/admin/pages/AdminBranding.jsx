@@ -64,6 +64,7 @@ import {
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useAdminPages } from '../useAdminPages.js';
 import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
@@ -473,6 +474,24 @@ const BRANDING_TASKS = [
 const STORED_PALETTE_LABEL = 'Stored palette';
 
 /** Route a rejected field back to its task, including nested overrides. */
+// A conflict on a grouped field (colors, fonts, logos, overrides, style
+// options) falls back to the notice's plain message.
+const CONFLICT_LABELS = {
+  preset: 'Site style',
+  brandColor: 'Main brand color',
+  headerLogo: 'Header shows',
+  heroLogo: 'Homepage hero shows',
+  logoAlt: 'Logo description',
+  footerLogo: 'Show the logo in the footer',
+  navPlacement: 'Where the navigation sits',
+  mode: 'Light or dark',
+  adminScheme: 'Admin colors',
+  motifSet: 'Illustration set',
+  texture: 'Surface',
+  radius: 'Corners',
+  density: 'Spacing',
+};
+
 function brandingTaskForField(field) {
   if (field?.startsWith('theme.logos')
     || ['theme.headerLogo', 'theme.footerLogo', 'theme.logoAlt', 'theme.heroLogo'].includes(field)) return 'identity';
@@ -484,7 +503,18 @@ function brandingTaskForField(field) {
 }
 
 export default function AdminBranding() {
-  const { theme, sources, eventConfig } = useEventConfig();
+  const { theme, publicTheme, sources, eventConfig } = useEventConfig();
+  // The stored config/theme alone, not merged with the build snapshot: what
+  // the server compares an opened theme with.
+  const storedTheme = sources.theme === 'live' ? publicTheme : null;
+  const edit = useEditConflict();
+  const adoptTheme = edit.adopt;
+  const themeOpened = useRef(false);
+  useEffect(() => {
+    if (themeOpened.current || !storedTheme) return;
+    themeOpened.current = true;
+    adoptTheme(storedTheme);
+  }, [storedTheme, adoptTheme]);
   const call = useAdminApi();
   const { rows: pageRows, ready: pagesReady } = useAdminPages();
   const { rows: contentRows, ready: contentReady } = useAdminContent();
@@ -635,8 +665,12 @@ export default function AdminBranding() {
     (group) => group !== 'headingFace' && !WORKFLOW_OPTION_GROUPS.includes(group),
   );
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    publish();
+  }
+
+  async function publish() {
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
@@ -650,12 +684,16 @@ export default function AdminBranding() {
       theme = toThemeDoc(committed);
     }
     try {
-      await call('updateTheme', { theme });
+      // The whole doc is replaced, so every key opened or sent is checked.
+      const expected = edit.expectedWhole(theme);
+      await call('updateTheme', { theme, ...(expected ? { expected } : {}) });
+      adoptTheme(theme);
       setStatus('Published. The public site shows the new style now.');
       showToast('Theme published.');
     } catch (err) {
       // A wait message from Discard no longer holds once the publish stops.
       setStatus('');
+      if (edit.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -673,6 +711,7 @@ export default function AdminBranding() {
       return;
     }
     reseedFromTheme(theme);
+    adoptTheme(storedTheme);
     setStatus('Theme changes discarded. The form shows the published theme.');
   }
 
@@ -704,6 +743,15 @@ export default function AdminBranding() {
       />
 
       <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+      <EditConflictNotice
+        conflict={edit.conflict}
+        latest={storedTheme}
+        labels={CONFLICT_LABELS}
+        timeZone={eventConfig?.timezone}
+        busy={saving}
+        onSaveMine={() => { adoptTheme(storedTheme); publish(); }}
+        onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
+      />
       <ServerErrorSummary error={error} errorRef={errorRef} title="The theme was not published" />
       {status ? <SaveStatus message={status} /> : null}
       {contrastFailures.length > 0 ? (

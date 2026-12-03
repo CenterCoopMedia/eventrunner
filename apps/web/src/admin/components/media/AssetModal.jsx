@@ -43,6 +43,9 @@ import SidePanel from '../SidePanel.jsx';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../UnsavedChanges.jsx';
 import BusyLabel from '../../../components/BusyLabel.jsx';
 import AssetReplacement from './AssetReplacement.jsx';
+import { EditConflictNotice, useEditConflict } from '../../editConflict.jsx';
+
+const TEXT_LABELS = { alt: 'Image description', title: 'Title', caption: 'Caption (optional)', credit: 'Credit (optional)' };
 
 function usageLocation(reference) {
   const [stored, id] = (reference.docPath ?? '').split('/');
@@ -100,6 +103,7 @@ function UsageList({ references, error, onRetry }) {
 
 export default function AssetModal({
   asset,
+  latest = asset,
   onClose,
   onChanged,
   scanUsage,
@@ -115,6 +119,10 @@ export default function AssetModal({
   const [caption, setCaption] = useState(asset.caption ?? '');
   const [credit, setCredit] = useState(asset.credit ?? '');
   const savedText = useRef({ alt, title, caption, credit });
+  // The words as this panel opened them; the library row may move on meanwhile.
+  const opened = useEditConflict();
+  const adoptOpened = opened.adopt;
+  useEffect(() => { adoptOpened(asset); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the asset as opened
   const [references, setReferences] = useState(null);
   const [usageError, setUsageError] = useState(false);
   const [scanAttempt, setScanAttempt] = useState(0);
@@ -157,8 +165,12 @@ export default function AssetModal({
     };
   }, [asset.path, scanUsage, scanAttempt]);
 
-  async function save(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (pending.current || locked) return;
     const text = { alt: alt.trim(), title: title.trim(), caption: caption.trim(), credit: credit.trim() };
     const patch = Object.fromEntries(
@@ -174,16 +186,26 @@ export default function AssetModal({
     pending.current = true;
     setStatus('');
     try {
-      await updateMetadata({ assetId: asset.id, ...patch });
+      await updateMetadata({ assetId: asset.id, ...patch, expected: opened.expected(Object.keys(patch)) });
       savedText.current = text;
+      adoptOpened(text);
       setStatus('Description saved.');
     } catch (err) {
+      if (opened.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setSaveError(mediaErrorMessage(err, 'The description could not be saved. Try again.'));
     } finally {
       pending.current = false;
       setAction('');
     }
+  }
+
+  function loadLatest() {
+    const words = { alt: latest.alt ?? '', title: latest.title ?? '', caption: latest.caption ?? '', credit: latest.credit ?? '' };
+    setAlt(words.alt); setTitle(words.title); setCaption(words.caption); setCredit(words.credit);
+    savedText.current = words;
+    setStatus('');
+    adoptOpened(latest);
   }
 
   async function destroy(force) {
@@ -243,13 +265,21 @@ export default function AssetModal({
       </div>
 
       {originalDeleted ? null : locked ? <p className="mt-md text-admin-sm text-admin-ink-secondary">{BRANDING_NOTE}</p> : (
-        <form id={formId} className="mt-md flex flex-col gap-md" onSubmit={save}>
+        <form id={formId} className="mt-md flex flex-col gap-md" onSubmit={submit}>
           <TextAreaField hint="Describe what the image shows for people who cannot see it." label="Image description"  value={alt} onChange={(value) => { setAlt(value); setStatus(''); }} rows={2} disabled={busy} />
           <TextField hint="Give this file a name staff can recognize in the media library." label="Title" value={title} onChange={(value) => { setTitle(value); setStatus(''); }} disabled={busy} />
           <TextAreaField hint="Write a caption for places on the event site that use this image." label="Caption (optional)" value={caption} onChange={(value) => { setCaption(value); setStatus(''); }} rows={2} maxLength={MAX_CAPTION_LENGTH} disabled={busy} />
           <TextField hint="Name the photographer or source. The event site shows this as a credit under the image." label="Credit (optional)" value={credit} onChange={(value) => { setCredit(value); setStatus(''); }} maxLength={MAX_CREDIT_LENGTH} disabled={busy} />
           <AdminPendingSave busy={action === 'save'} unconfirmed={unconfirmed} to="/admin/media" offline={offline} />
           {saveError ? <Notice tone="error" message={saveError} /> : null}
+          <EditConflictNotice
+            conflict={opened.conflict}
+            latest={latest}
+            labels={TEXT_LABELS}
+            busy={busy}
+            onSaveMine={() => { adoptOpened(latest); save(); }}
+            onDiscardMine={loadLatest}
+          />
         </form>
       )}
 

@@ -26,6 +26,7 @@ import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { summarizePublish } from '../publishResult.js';
@@ -69,6 +70,10 @@ const EMPTY = Object.freeze({
   url: '',
   description: '',
   visible: true,
+});
+
+const CONFLICT_LABELS = Object.freeze({
+  name: 'Name', logoPath: 'Logo', description: 'Description', url: 'Website', tier: 'Tier',
 });
 
 const textOf = (value) => (typeof value === 'string' ? value : '');
@@ -135,6 +140,11 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   const observedRef = useRef(null);
   const orderDefaultedRef = useRef(false);
   const tierListId = useId();
+  const editConflict = useEditConflict();
+  const { adopt, merge } = editConflict;
+  const lastPublishRef = useRef(false);
+  const editorRef = useRef(null);
+  editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? organizationId : createdId;
@@ -157,6 +167,13 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       // Only values that changed on the listener can replace our baseline.
       const changed = Object.keys(incoming).filter((field) => incoming[field] !== observed[field]);
       if (changed.length === 0) return;
+      // A field the person has not touched shows the newer value, so this
+      // form has now opened that value.
+      const shown = editorRef.current;
+      const taken = changed.filter((field) => shown.form[field] === shown.savedForm[field]);
+      if (taken.length > 0 && !shown.conflict) {
+        merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
+      }
       setEditor((current) => {
         const next = { ...current.form };
         const baseline = { ...current.savedForm };
@@ -169,13 +186,14 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       return;
     }
     adoptedRef.current = docId;
+    adopt(row.current);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving]);
+  }, [mode, docId, ready, row, saving, adopt, merge]);
 
   // A new organization joins the end of the wall unless the operator says
   // otherwise.
@@ -243,6 +261,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -258,6 +277,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       if (creating) {
         id = form.slug;
         await call('cmsCreateContent', { ...body, docId: id });
+        if (isCurrentRecord()) adopt(fields);
         // Created: this form never creates again, and the page moves to the
         // record's own address before the publish runs.
         if (isCurrentRecord()) {
@@ -268,7 +288,12 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           navigate(`${ORGANIZATIONS_LIST}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
         }
       } else {
-        await call('cmsUpdateContent', { ...body, docId: id });
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
+        if (isCurrentRecord()) {
+          merge(fields);
+          editConflict.clear();
+        }
         const savedChanges = Object.fromEntries(Object.keys(fields).map((field) => [field, form[field]]));
         if ('visible' in body) savedChanges.visible = body.visible;
         if (isCurrentRecord()) setEditor((current) => ({ ...current, savedForm: { ...current.savedForm, ...savedChanges } }));
@@ -287,6 +312,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {
@@ -380,6 +406,22 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={CONFLICT_LABELS}
+          busy={saving}
+          onSaveMine={() => {
+            adopt(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={() => {
+            const latest = toForm(row);
+            observedRef.current = latest;
+            setEditor({ form: latest, savedForm: latest });
+            adopt(row?.current);
+          }}
+        />
 
         <TextField
           label="Name"

@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useSavedMessage } from '../useSavedMessage.js';
 import { Panel, ServerErrorSummary, TextField } from '../components/formControls.jsx';
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
@@ -53,6 +54,13 @@ function toPayload(categories) {
   };
 }
 
+const CONFLICT_LABELS = { categories: 'Categories' };
+
+function shownField(field, value) {
+  if (field !== 'categories' || !Array.isArray(value) || value.length === 0) return 'Empty';
+  return value.map((category) => category?.label || 'Unnamed category').join(', ');
+}
+
 export default function AdminBadgeSettings() {
   const { badges, sources } = useEventConfig();
   const call = useAdminApi();
@@ -73,6 +81,13 @@ export default function AdminBadgeSettings() {
   // The set this page last loaded or saved: the save bar's count and
   // Discard's target. State, so the count follows a save.
   const [saved, setSaved] = useState(categories);
+  const edit = useEditConflict();
+  const badgesOpened = useRef(false);
+  useEffect(() => {
+    if (badgesOpened.current || sources.badges !== 'live') return;
+    badgesOpened.current = true;
+    edit.adopt(badges);
+  }, [sources.badges, badges, edit]);
 
   useEffect(() => {
     if (adoptedRef.current || sources.badges !== 'live') return;
@@ -165,26 +180,35 @@ export default function AdminBadgeSettings() {
     showToast('Changes discarded.');
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (saving) return;
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
     const sent = categories;
+    const doc = {
+      ...toPayload(sent),
+      ...(Array.isArray(badges?.customBadgeBlockList)
+        ? { customBadgeBlockList: badges.customBadgeBlockList } : {}),
+      // The policy version travels with the list it describes (ADR 0011).
+      ...(typeof badges?.customBadgePolicyVersion === 'string'
+        ? { customBadgePolicyVersion: badges.customBadgePolicyVersion } : {}),
+    };
     try {
-      await call('updateBadges', { badges: {
-        ...toPayload(sent),
-        ...(Array.isArray(badges?.customBadgeBlockList)
-          ? { customBadgeBlockList: badges.customBadgeBlockList } : {}),
-        // The policy version travels with the list it describes (ADR 0011).
-        ...(typeof badges?.customBadgePolicyVersion === 'string'
-          ? { customBadgePolicyVersion: badges.customBadgePolicyVersion } : {}),
-      } });
+      // The whole doc is replaced, so every key opened or sent is checked.
+      const expected = edit.expectedWhole(doc);
+      await call('updateBadges', { badges: doc, ...(expected ? { expected } : {}) });
+      edit.adopt(doc);
       setSaved(sent);
       setStatus('Saved. Attendees see the new set immediately.');
       showToast('Badges saved.', { announce: false });
     } catch (err) {
+      if (edit.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -209,6 +233,20 @@ export default function AdminBadgeSettings() {
       <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
         <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
       </div>
+      <EditConflictNotice
+        conflict={edit.conflict}
+        latest={badges}
+        labels={CONFLICT_LABELS}
+        format={shownField}
+        busy={saving}
+        onSaveMine={() => { edit.adopt(badges); save(); }}
+        onDiscardMine={() => {
+          const latest = toForm(badges);
+          setSaved(latest);
+          setCategories(latest);
+          edit.adopt(badges);
+        }}
+      />
       <ServerErrorSummary error={error} errorRef={errorRef} />
 
       <Panel

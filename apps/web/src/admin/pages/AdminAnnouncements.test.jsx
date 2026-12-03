@@ -114,6 +114,26 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('sends the announcement as opened and keeps the typing when someone else changed it', async () => {
+    call.mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
+      status: 409, code: 'edit-conflict', conflict: { fields: ['message'], updatedBy: null, updatedAt: null },
+    }));
+    renderPage();
+    const row = { id: 'a1', message: 'Opened', level: 'info', startsAt: new Date('2026-10-02T13:00:00Z'), endsAt: new Date('2026-10-02T15:00:00Z'), link: null };
+    act(() => report([row]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    act(() => report([{ ...row, message: 'Theirs' }]));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(call.mock.calls[0][1].expected).toEqual({
+      message: 'Opened', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z', link: null,
+    });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('Mine');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Message')).toHaveValue('Theirs');
+  });
+
   it('keeps the draft and sends only one save while waiting for a late result', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let reply;

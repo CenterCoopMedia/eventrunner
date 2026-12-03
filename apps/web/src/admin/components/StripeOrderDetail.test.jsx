@@ -382,3 +382,27 @@ describe('ticket add-ons', () => {
     })));
   });
 });
+
+describe('attendee correction', () => {
+  it('sends the attendee as opened and keeps the typing when someone else changed it', async () => {
+    let ticket = UNUSED_TICKET;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'order') return { ...DETAIL, tickets: [ticket] };
+      throw Object.assign(new Error('Someone else changed this.'), { status: 409, code: 'edit-conflict', conflict: { fields: ['firstName'] } });
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Correct attendee' }));
+    ticket = { ...UNUSED_TICKET, firstName: 'Theirs' };
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Corrected first name'), { target: { value: 'Mine' } });
+    fireEvent.change(within(dialog).getByLabelText('Reason for this action'), { target: { value: 'Typo.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save attendee correction' }));
+    expect(await within(dialog).findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(call.mock.calls.find(([, body]) => body.action === 'updateAttendee')[1].expected)
+      .toEqual({ email: 'unused@example.test', firstName: 'Unused', lastName: 'Attendee' });
+    expect(within(dialog).getByLabelText('Corrected first name')).toHaveValue('Mine');
+    await screen.findByText('Theirs Attendee');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(within(dialog).getByLabelText('Corrected first name')).toHaveValue('Theirs');
+  });
+});

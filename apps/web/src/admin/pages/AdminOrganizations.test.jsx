@@ -286,12 +286,14 @@ describe('organization order', () => {
       docId: 'tide-media',
       visible: true,
       fields: { order: 0 },
+      expected: { order: 1 },
     });
     expect(bodyOf(1)).toEqual({
       collection: 'cmsOrganizations',
       docId: 'beacon-fund',
       visible: true,
       fields: { order: 1 },
+      expected: { order: 0 },
     });
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('cmsPublish'))).toBe(false);
   });
@@ -619,7 +621,7 @@ describe('the organization editor', () => {
 
     await screen.findByText('Draft saved. It is not live until you publish it.');
     expect(endpointOf(0)).toBe('cmsUpdateContent');
-    expect(bodyOf(0)).toEqual({ collection: 'cmsOrganizations', docId: 'tide-media', fields: { tier: 'supporting' } });
+    expect(bodyOf(0)).toEqual({ collection: 'cmsOrganizations', docId: 'tide-media', fields: { tier: 'supporting' }, expected: { tier: 'partner' } });
 
     // The unrelated description update arrives before the echo of our tier save.
     await pushOrganizations(LIVE, [{ ...teammate, description: 'Another description.' }]);
@@ -630,7 +632,29 @@ describe('the organization editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(bodyOf(1)).toEqual({ collection: 'cmsOrganizations', docId: 'tide-media', fields: { description: null } });
+    // The description the form showed, not the one it first opened.
+    expect(bodyOf(1)).toEqual({
+      collection: 'cmsOrganizations', docId: 'tide-media', fields: { description: null }, expected: { description: 'Another description.' },
+    });
+  });
+
+  it('keeps the typed name on an edit conflict and loads theirs on request', async () => {
+    await renderAt('/admin/organizations/tide-media');
+    await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
+    await pushOrganizations(LIVE, DRAFTS);
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Typed name' } });
+    await pushOrganizations(LIVE, [{ ...DRAFTS[0], name: 'Their name' }]);
+    expect(screen.getByLabelText('Name')).toHaveValue('Typed name');
+
+    fetch.mockResolvedValueOnce(refusal(409, 'name: changed.', 'edit-conflict'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0).expected).toEqual({ name: 'Tide Media Collective' });
+    expect(screen.getByLabelText('Name')).toHaveValue('Typed name');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Their name');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   // Codex review on #281: the two listeners report in no fixed order. A

@@ -25,6 +25,7 @@ import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { itemLabels } from '../speakerReminders.js';
 import {
+  dayCount,
   eventTime,
   lastRunWords,
   nextRunWords,
@@ -50,9 +51,17 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
+const SETTING_KEYS = ['offsetsDays', 'sendTime', 'dueAt', 'topics'];
+const SETTING_LABELS = { offsetsDays: 'Days before the due date', sendTime: 'Send time', dueAt: 'Due date', topics: 'Items to remind about' };
+
+/** A schedule's settings, with who saved them last, as the conflict notice reads them. */
+function settingsOf(data) {
+  return data ? { ...data.settings, updatedBy: data.updatedBy } : null;
+}
 
 function formFrom(data) {
   return {
@@ -155,6 +164,10 @@ function SpeakerSchedule({ call, onSettled }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
+  // The schedule as read again after another editor's save refused this one.
+  const [latest, setLatest] = useState(null);
+  const edit = useEditConflict();
+  const adoptOpened = edit.adopt;
 
   const show = useCallback((tone, message) => {
     setResult((current) => ({ tone, message, seq: (current?.seq ?? 0) + 1 }));
@@ -162,13 +175,15 @@ function SpeakerSchedule({ call, onSettled }) {
 
   const apply = useCallback((next) => {
     formRevision.current += 1;
+    adoptOpened(next.settings);
+    setLatest(null);
     setData(next);
     setForm({ ...formFrom(next), loadedVersion: formRevision.current });
     setDueProblem(null);
     setOffsetsProblem(null);
     setPreview(null);
     previewRevision.current = null;
-  }, []);
+  }, [adoptOpened]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -232,6 +247,12 @@ function SpeakerSchedule({ call, onSettled }) {
       onDone(next);
     } catch (err) {
       if (kind === 'preview' && revision !== formRevision.current) return;
+      if (edit.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        setResult(null);
+        call('reminderSchedules', { action: 'get', schedule: 'speakers' }).then(setLatest, () => {});
+        return;
+      }
       show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
     } finally {
       busyRef.current = false;
@@ -240,7 +261,7 @@ function SpeakerSchedule({ call, onSettled }) {
   }
 
   function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (busyRef.current) return;
     const offsets = readOffsetInputs(form.offsets, data.limits);
     setOffsetsProblem(offsets.problem);
@@ -254,6 +275,7 @@ function SpeakerSchedule({ call, onSettled }) {
       sendTime: form.sendTime,
       dueAt: form.dueAt || null,
       topics: READINESS_ITEMS.filter((item) => form.topics.has(item)),
+      expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
       show(next.state === 'paused' && data.state === 'on' ? 'caution' : 'ok', next.state === 'paused' && data.state === 'on'
@@ -297,6 +319,12 @@ function SpeakerSchedule({ call, onSettled }) {
   }
 
   const zone = timeZone ? describeTimeZone(timeZone) : 'the event’s time zone';
+  function shownSetting(field, value) {
+    if (field === 'offsetsDays') return (value ?? []).map(dayCount).join(', ') || 'Empty';
+    if (field === 'dueAt') return value ? eventTime(value, timeZone) : 'Empty';
+    if (field === 'topics') return (value ?? []).map((item) => READINESS_ITEM_LABELS[item] ?? item).join(', ') || 'Empty';
+    return value || 'Empty';
+  }
 
   return (
     <Panel
@@ -394,6 +422,16 @@ function SpeakerSchedule({ call, onSettled }) {
           </fieldset>
 
           </fieldset>
+          <EditConflictNotice
+            conflict={edit.conflict}
+            latest={settingsOf(latest)}
+            labels={SETTING_LABELS}
+            format={shownSetting}
+            timeZone={timeZone}
+            busy={Boolean(busy)}
+            onSaveMine={() => { if (latest) adoptOpened(latest.settings); save(); }}
+            onDiscardMine={() => { if (latest) apply(latest); }}
+          />
           <div className="flex flex-wrap items-center gap-xs">
             <button type="submit" className={primaryButtonClass} aria-disabled={Boolean(busy) || undefined} aria-busy={busy === 'save'}>
               <BusyLabel busy={busy === 'save'} pending="Saving the schedule…">Save</BusyLabel>

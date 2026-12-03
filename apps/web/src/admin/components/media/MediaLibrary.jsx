@@ -210,6 +210,7 @@ export default function MediaLibrary({
       {detail ? (
         <AssetModal
           asset={detail}
+          latest={assets.find((asset) => asset.id === detail.id) ?? detail}
           scanUsage={scanUsage}
           updateMetadata={updateMetadata}
           remove={remove}

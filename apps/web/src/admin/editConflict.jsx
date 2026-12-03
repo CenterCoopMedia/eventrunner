@@ -38,8 +38,20 @@ export function useEditConflict() {
     opened.current = record ?? null;
     setConflict(null);
   }, []);
+  // A confirmed save, or a listener value shown in a field the person has
+  // not touched, moves only those fields of the opened record.
+  const merge = useCallback((fields) => {
+    opened.current = { ...opened.current, ...fields };
+  }, []);
   const expected = useCallback(
     (keys) => (opened.current ? openedValues(opened.current, keys) : undefined),
+    [],
+  );
+  // A save that replaces the whole record checks every key it opened or sends.
+  const expectedWhole = useCallback(
+    (sent) => (opened.current
+      ? openedValues(opened.current, [...new Set([...Object.keys(opened.current), ...Object.keys(sent ?? {})])])
+      : undefined),
     [],
   );
   const capture = useCallback((error) => {
@@ -48,7 +60,7 @@ export function useEditConflict() {
     return true;
   }, []);
   const clear = useCallback(() => setConflict(null), []);
-  return { conflict, adopt, expected, capture, clear };
+  return { conflict, adopt, merge, expected, expectedWhole, capture, clear };
 }
 
 function shownValue(value) {

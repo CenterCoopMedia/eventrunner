@@ -177,6 +177,31 @@ describe('SpeakerSessionMaterials', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/already been reviewed/i);
   });
 
+  it('sends the values it opened, keeps the typing after a refused save, and saves on purpose the second time', async () => {
+    listMaterials.mockResolvedValue([{
+      id: 'pending-own', type: 'link', filename: 'Draft deck', url: 'https://example.org/draft',
+      reviewStatus: 'pending', submittedBySpeakerId: 'speaker-one',
+    }]);
+    updateMaterial
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 409, code: 'edit-conflict' }))
+      .mockResolvedValueOnce({});
+    render(<SpeakerSessionMaterials sessionId="session-one" speakerId="speaker-one" />);
+    await screen.findByText('Draft deck');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const editor = screen.getByRole('button', { name: 'Save changes' }).closest('form');
+    const name = within(editor).getByRole('textbox', { name: 'Display name' });
+    fireEvent.change(name, { target: { value: 'Updated deck' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this item');
+    expect(updateMaterial.mock.calls[0][0].expected).toEqual({ filename: 'Draft deck', url: 'https://example.org/draft' });
+    expect(name).toHaveValue('Updated deck');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(updateMaterial).toHaveBeenCalledTimes(2));
+    expect(updateMaterial.mock.calls[1][0]).toMatchObject({ filename: 'Updated deck', expected: undefined });
+  });
+
   it('discards a stale material list when the account and session change', async () => {
     const first = deferred();
     const second = deferred();

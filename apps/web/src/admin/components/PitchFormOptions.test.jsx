@@ -70,6 +70,7 @@ describe('PitchFormOptions', () => {
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
       formOptions: { formats: ['Panel', 'Workshop'], lengths: [30, 60], tracks: [], maxCoPresenters: 2 },
+      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 },
     });
   });
 
@@ -82,9 +83,26 @@ describe('PitchFormOptions', () => {
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
       formOptions: { formats: ['Panel'], lengths: [60], tracks: ['Keynote'], maxCoPresenters: 4 },
+      expected: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 },
     });
     expect(screen.getByLabelText('Tracks')).toHaveValue('');
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
+  });
+
+  it('sends the lists as opened and keeps the typing when someone else saved first', async () => {
+    const call = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
+      status: 409, code: 'edit-conflict', conflict: { fields: ['tracks'], updatedBy: null, updatedAt: null },
+    }));
+    const { rerender } = render(<OnPage settings={SETTINGS} call={call} />);
+    addItem('Tracks', 'Mine');
+    const theirs = { ...SETTINGS, formOptions: { ...SETTINGS.formOptions, tracks: ['Theirs'] } };
+    rerender(<OnPage settings={theirs} call={call} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(call.mock.calls[0][1].expected).toEqual({ formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 });
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Mine')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Theirs')).toBeInTheDocument();
   });
 
   it('names a wrong list before the save and sends nothing', async () => {

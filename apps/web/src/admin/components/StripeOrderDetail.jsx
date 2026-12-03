@@ -9,6 +9,14 @@ import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 import { TicketingTable, TicketingHead, cellClass, dataCellClass } from './StripeTicketList.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+
+const ATTENDEE_KEYS = ['email', 'firstName', 'lastName'];
+const ATTENDEE_LABELS = { firstName: 'Corrected first name', lastName: 'Corrected last name', email: 'Corrected attendee email' };
+
+function attendeeOf(ticket) {
+  return { firstName: ticket?.firstName || '', lastName: ticket?.lastName || '', email: ticket?.email || '' };
+}
 
 function confirmationOutcome(result, unconfirmed) {
   const review = 'Retrying keeps this request. Review the email log before another send.';
@@ -72,6 +80,8 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
   const [confirm, setConfirm] = useState(null);
   const [reason, setReason] = useState('');
   const [edit, setEdit] = useState(null);
+  // The attendee as the correction form opened it.
+  const opened = useEditConflict();
   const [refundId, setRefundId] = useState('');
   const [preserveAdmission, setPreserveAdmission] = useState(false);
   const busyRef = useRef(false);
@@ -101,6 +111,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
   }).filter((pick) => pick.addOn && !removedTicketIds.includes(pick.ticketId));
   const addOnRequest = addOnPicks.length ? { addOns: addOnPicks.map(({ ticketId, addOnId }) => ({ ticketId, addOnId })) } : {};
   const clearSelection = () => { setSelected([]); setSelectedAddOns([]); };
+  const latestTicket = edit ? tickets.find((ticket) => (ticket.externalId || ticket.id) === edit.ticketId) ?? null : null;
 
   async function run(body, message) {
     if (busyRef.current) return;
@@ -125,6 +136,8 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       clearSelection();
       onChanged();
     } catch (err) {
+      // The order is read again so the notice can show their version.
+      if (body.action === 'updateAttendee' && opened.capture(err)) { setRefresh((value) => value + 1); return; }
       if (resend) {
         resend.unconfirmed = true;
         setNotice({ tone: 'caution', message: 'Delivery is unconfirmed. Retrying keeps this request. Review the email log before another send.' });
@@ -134,7 +147,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
     finally { busyRef.current = false; setBusy(false); }
   }
 
-  function closeConfirmation() { setConfirm(null); setEdit(null); setReason(''); setError(''); }
+  function closeConfirmation() { setConfirm(null); setEdit(null); setReason(''); setError(''); opened.adopt(null); }
   async function reviewCancellation() {
     if (busyRef.current) return;
     if (!selected.length && !addOnPicks.length) { setError('Select the tickets or add-ons you want to cancel.'); return; }
@@ -176,7 +189,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       run({ action: 'releaseHold', orderId, reason: reason.trim(), confirmed: true }, 'Seats released. They are on sale again, and the buyer can place a new order.');
     } else if (confirm === 'edit') {
       if (!edit.firstName.trim() || !edit.lastName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(edit.email.trim())) { setError('Enter the attendee’s name and a valid email.'); return; }
-      run({ action: 'updateAttendee', ticketId: edit.ticketId, firstName: edit.firstName.trim(), lastName: edit.lastName.trim(), email: edit.email.trim(), reason: reason.trim() }, 'Attendee details corrected. Payment ownership is unchanged.');
+      run({ action: 'updateAttendee', ticketId: edit.ticketId, firstName: edit.firstName.trim(), lastName: edit.lastName.trim(), email: edit.email.trim(), reason: reason.trim(), expected: opened.expected(ATTENDEE_KEYS) }, 'Attendee details corrected. Payment ownership is unchanged.');
     }
   }
 
@@ -244,7 +257,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
               })}</ul> : 'None'}</td>
               <td className={cellClass}>{ticket.claimedByUid ? 'Claimed' : 'Unclaimed'}</td>
               <td className={cellClass}>{ticket.checkedInAt ? 'Checked in' : 'Not checked in'}</td>
-              <td className={cellClass}><AdminIconControl label="Correct attendee" icon="edit" className={linkButtonClass} onClick={() => { setEdit({ ticketId: id, firstName: ticket.firstName || '', lastName: ticket.lastName || '', email: ticket.email || '', claimed: Boolean(ticket.claimedByUid), checkedIn: Boolean(ticket.checkedInAt) }); setReason(''); setError(''); setConfirm('edit'); }} /></td>
+              <td className={cellClass}><AdminIconControl label="Correct attendee" icon="edit" className={linkButtonClass} onClick={() => { setEdit({ ticketId: id, ...attendeeOf(ticket), claimed: Boolean(ticket.claimedByUid), checkedIn: Boolean(ticket.checkedInAt) }); opened.adopt(ticket); setReason(''); setError(''); setConfirm('edit'); }} /></td>
             </tr>;
           })}</tbody></TicketingTable> : <p className="text-admin-sm text-admin-ink-secondary">No admission tickets have been issued for this order.</p>}
       </section>
@@ -272,7 +285,14 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
         <p>Check in Stripe that this buyer has not paid. The seats go back on sale, the promo code gets its uses back, and the buyer can place a new order.</p>
         <p>If a payment arrives later, the order is marked for review so you can refund it.</p>
       </> : confirm === 'edit' ? <>
-
+        <EditConflictNotice
+          conflict={opened.conflict}
+          latest={latestTicket}
+          labels={ATTENDEE_LABELS}
+          busy={busy}
+          onSaveMine={() => { opened.adopt(latestTicket); performConfirmed(); }}
+          onDiscardMine={() => { setEdit((previous) => ({ ...previous, ...attendeeOf(latestTicket) })); opened.adopt(latestTicket); }}
+        />
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected first name" value={edit.firstName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, firstName: value }))} />
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected last name" value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />
         {edit.claimed || edit.checkedIn ? <p className="text-admin-sm">Email: {edit.email}</p> : <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected attendee email" type="email" value={edit.email} maxLength={254} onChange={(value) => setEdit((previous) => ({ ...previous, email: value }))} />}

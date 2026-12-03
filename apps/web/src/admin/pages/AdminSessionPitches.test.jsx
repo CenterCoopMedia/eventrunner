@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 let pitchCall;
+// The call as the form opened it, sent as `expected` (#1645).
+const opened = () => ({ enabled: pitchCall.enabled, closesAt: pitchCall.closesAt, externalFormUrl: pitchCall.externalFormUrl });
 let pitchCallFailed;
 const collectionFailed = {};
 const call = vi.fn();
@@ -83,7 +85,7 @@ describe('AdminSessionPitches call settings', () => {
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'native' } });
     expect(screen.queryByLabelText('External form address')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null, expected: opened() }));
   });
 
   it('saves an external form address', async () => {
@@ -92,7 +94,7 @@ describe('AdminSessionPitches call settings', () => {
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
     fireEvent.change(screen.getByLabelText('External form address'), { target: { value: ` ${FORM} ` } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM, expected: opened() }));
   });
 
   it('refuses a blank external address in place and keeps focus on it', () => {
@@ -243,7 +245,7 @@ describe('AdminPitchSettings save bar: what counts and where the focus goes', ()
     call.mockResolvedValueOnce({});
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Pitch form options saved.')).toBeInTheDocument();
-    expect(call).toHaveBeenCalledWith('updatePitchFormOptions', { formOptions: expect.objectContaining({ lengths: [30, 60] }) });
+    expect(call).toHaveBeenCalledWith('updatePitchFormOptions', { formOptions: expect.objectContaining({ lengths: [30, 60] }), expected: expect.objectContaining({ lengths: [60] }) });
     expect(bar()).toBeNull();
     // The focus moves to the form the bar saved, since the bar has closed.
     expect(screen.getByRole('form', { name: 'Pitch form options' })).toHaveFocus();

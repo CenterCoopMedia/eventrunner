@@ -10,6 +10,13 @@ import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { DestructiveConfirm, Notice, Panel, secondaryButtonClass } from './formControls.jsx';
 import StripePromoCodeEditor, { EMPTY_PROMO } from './StripePromoCodeEditor.jsx';
 import StripePromoRedemptions from './StripePromoRedemptions.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+
+const PROMO_KEYS = ['code', 'kind', 'value', 'ticketTypeIds', 'addOnIds', 'maxUses', 'maxPerOrder', 'startsAt', 'endsAt', 'active'];
+const PROMO_LABELS = {
+  kind: 'Discount', value: 'Discount amount', ticketTypeIds: 'Tickets it applies to', addOnIds: 'Add-ons it applies to',
+  maxUses: 'Use limit (tickets)', maxPerOrder: 'Limit per order', startsAt: 'Code starts', endsAt: 'Code ends', active: 'Code is active',
+};
 
 function discountText(code, currency) {
   return code.kind === 'percent'
@@ -63,6 +70,9 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  // The promo last sent, so "Save mine anyway" can send it again.
+  const sentRef = useRef(null);
+  const edit = useEditConflict();
   const currency = catalog?.currency || 'usd';
 
   const load = useCallback(() => {
@@ -83,6 +93,8 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
       setCodes(result.codes);
       done?.();
     } catch (err) {
+      // The list has no live source, so it is read again to show their version.
+      if (edit.capture(err)) { load(); return; }
       setNotice({ tone: 'error', message: plannerMessage(err.message) });
     } finally {
       busyRef.current = false;
@@ -90,10 +102,36 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
     }
   }
 
-  const save = (promo) => run({ action: 'savePromoCode', create: editing.creating, promo }, () => {
-    setEditing(null);
-    setNotice({ tone: 'ok', message: 'Promo code saved.' });
-  });
+  const save = (promo) => {
+    sentRef.current = promo;
+    return run({
+      action: 'savePromoCode', create: editing.creating, promo,
+      ...(editing.creating ? {} : { expected: edit.expected(PROMO_KEYS) }),
+    }, () => {
+      setEditing(null);
+      edit.adopt(null);
+      setNotice({ tone: 'ok', message: 'Promo code saved.' });
+    });
+  };
+  const latest = editing && !editing.creating ? codes?.find((code) => code.code === editing.promo.code) ?? null : null;
+  function openEditor(next) {
+    setNotice(null);
+    setEditing(next);
+    edit.adopt(next.creating ? null : next.promo);
+  }
+  function shownPromo(field, value) {
+    if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+      return field === 'ticketTypeIds' ? 'All paid tickets' : 'None';
+    }
+    if (field === 'kind') return value === 'percent' ? 'Percent off' : 'Amount off';
+    if (field === 'value') return discountText({ kind: latest?.kind, value }, currency);
+    if (field === 'ticketTypeIds' || field === 'addOnIds') {
+      return ticketsText({ ticketTypeIds: field === 'ticketTypeIds' ? value : [], addOnIds: field === 'addOnIds' ? value : [] }, catalog);
+    }
+    if (field === 'startsAt' || field === 'endsAt') return formatTicketTime(value, timezone);
+    if (field === 'active') return value ? 'Yes' : 'No';
+    return String(value);
+  }
 
   return (
     <Panel help="Offer a discount on selected ticket types." title="Promo codes" description="Offer a discount on selected ticket types.">
@@ -117,7 +155,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
                   {windowText(code, timezone) ? <p className="text-admin-xs text-admin-ink-secondary">{windowText(code, timezone)}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-xs">
-                  <AdminIconControl className={secondaryButtonClass} label={`Edit ${code.code}`} icon="edit" onClick={() => { setNotice(null); setEditing({ creating: false, promo: editable(code) }); }} />
+                  <AdminIconControl className={secondaryButtonClass} label={`Edit ${code.code}`} icon="edit" onClick={() => openEditor({ creating: false, promo: editable(code), round: 0 })} />
                   {code.used === 0 ? (
                     <DestructiveConfirm
                       trigger={`Delete ${code.code}`} triggerIcon="delete"
@@ -132,14 +170,24 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
             ))}
           </ul>
         ) : null}
+        <EditConflictNotice
+          conflict={edit.conflict}
+          latest={latest}
+          labels={PROMO_LABELS}
+          format={shownPromo}
+          timeZone={timezone}
+          busy={busy}
+          onSaveMine={() => { edit.adopt(latest && editable(latest)); save(sentRef.current); }}
+          onDiscardMine={() => { if (latest) openEditor({ creating: false, promo: editable(latest), round: editing.round + 1 }); }}
+        />
         {editing ? (
           <StripePromoCodeEditor
-            key={editing.creating ? 'new' : editing.promo.code}
+            key={editing.creating ? 'new' : `${editing.promo.code}-${editing.round}`}
             promo={editing.promo} creating={editing.creating} catalog={catalog} timezone={timezone} busy={busy}
-            onSave={save} onCancel={() => setEditing(null)}
+            onSave={save} onCancel={() => { setEditing(null); edit.adopt(null); }}
           />
         ) : codes !== null ? (
-          <button type="button" className={secondaryButtonClass} onClick={() => { setNotice(null); setEditing({ creating: true, promo: EMPTY_PROMO }); }}>New promo code</button>
+          <button type="button" className={secondaryButtonClass} onClick={() => openEditor({ creating: true, promo: EMPTY_PROMO })}>New promo code</button>
         ) : null}
       </div>
     </Panel>

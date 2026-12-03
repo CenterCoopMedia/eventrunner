@@ -541,6 +541,15 @@ describe('the update editor', () => {
         content: seeded.content,
       },
       visible: true,
+      // The opened values of the update keys, and none of the bookkeeping.
+      expected: {
+        title: 'Seeded post',
+        body: 'Body.',
+        publishAt: '2026-09-12T13:00:00.000Z',
+        pinned: true,
+        featuredImage: seeded.featuredImage,
+        content: seeded.content,
+      },
     });
   });
 
@@ -686,6 +695,27 @@ describe('the update editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(currentPath).toBe('/admin/updates'));
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the update as opened, and keeps the typing on an edit conflict until theirs is loaded', async () => {
+    await renderAt('/admin/updates/published');
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed title' } });
+    const theirs = { ...PUBLISHED_CLEAN, title: 'Their title', status: 'dirty' };
+    await pushUpdates([PUBLISHED], [theirs]);
+
+    fetch.mockResolvedValueOnce(response({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }, 409));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(callsTo('cmsSaveUpdate')[0]).expected).toEqual({
+      title: PUBLISHED.title, body: PUBLISHED.body, publishAt: PUBLISHED.publishAt, pinned: false,
+    });
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Their title');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('says an unknown update does not exist', async () => {

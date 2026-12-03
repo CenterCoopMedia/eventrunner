@@ -158,19 +158,18 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     const writes = ordersToWrite(blocks);
     setSavingOrder(true);
     setNotice(null);
-    const failed = await saveOrderWrites(
+    const verdict = orderSaveMessage(await saveOrderWrites(
       writes,
-      async ({ row, order }) => {
-        await call('cmsUpdateContent', {
-          section: sectionId,
-          field: row.current.field,
-          visible: row.current.visible !== false,
-          fields: { order },
-        });
-      },
+      ({ row, order, expected }) => call('cmsUpdateContent', {
+        section: sectionId,
+        field: row.current.field,
+        visible: row.current.visible !== false,
+        fields: { order },
+        expected,
+      }),
       (row) => contentBlockTitle(row.current),
-    );
-    const verdict = orderSaveMessage(failed);
+      draft.opened,
+    ));
     setNotice(verdict);
     showToast(verdict.message, verdict.tone === 'ok' ? { announce: false } : { tone: 'error', announce: false });
     setSavingOrder(false);

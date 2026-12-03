@@ -129,7 +129,27 @@ describe('speaker email wording', () => {
       action: 'saveTemplate',
       templateId: 'speaker.invite',
       fields: { ...INVITE.editor.fields, invitation: 'Join us at {{event_name}} {{nope}}' },
+      expected: INVITE.shipped,
     });
+  });
+
+  it('sends the wording as opened and keeps the typing when someone else changed it', async () => {
+    const theirs = saved(INVITE, { greeting: 'Hello {{speaker_name}},' });
+    let reads = 0;
+    serve({
+      saveTemplate: new AdminApiError({ code: 'edit-conflict', status: 409, message: 'Someone else changed this.', conflict: { fields: ['greeting'] } }),
+      templates: () => { reads += 1; return { templates: [reads === 1 ? INVITE : theirs, ACCEPTED] }; },
+    });
+    renderPage();
+    const invite = await invitationForm();
+    fireEvent.change(invite.getByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
+    fireEvent.click(invite.getByRole('button', { name: 'Save wording' }));
+    expect(await invite.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(callMock.mock.calls.find(([, body]) => body.action === 'saveTemplate')[1].expected).toEqual(INVITE.shipped);
+    expect(invite.getByLabelText('Greeting')).toHaveValue('Dear {{speaker_name}},');
+    await waitFor(() => expect(reads).toBe(2));
+    fireEvent.click(invite.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(invite.getByLabelText('Greeting')).toHaveValue('Hello {{speaker_name}},');
   });
 
   it('saves the wording, says the next email uses it, and offers the shipped wording back', async () => {

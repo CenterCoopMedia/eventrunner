@@ -10,6 +10,7 @@ import EventDateTimeField from './EventDateTimeField.jsx';
 import { Radio } from '../../components/forms/Choice.jsx';
 import { changedCallSettings, sameCallSettings } from '../pitchCallSettings.js';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { Panel, Notice, SaveStatus, TextField, SelectField,
   ServerErrorSummary, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
 
@@ -20,6 +21,21 @@ const intakeOptions = [
   { value: 'native', label: 'This site’s pitch form' },
   { value: 'external', label: 'An external form, such as Airtable' },
 ];
+
+const CALL_KEYS = ['enabled', 'closesAt', 'externalFormUrl'];
+function shownField(field, value, timeZone) {
+  if (field === 'enabled') return value === true ? 'Yes' : 'No';
+  if (field === 'closesAt') {
+    if (value === null) return 'Open until I close it';
+    const at = value ? new Date(value) : null;
+    return at && !Number.isNaN(at.getTime())
+      ? at.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) })
+      : 'Empty';
+  }
+  return readPitchFormUrl(value) || 'This site’s pitch form';
+}
+
+const CALL_LABELS = { enabled: 'Accept session pitches', closesAt: 'Deadline', externalFormUrl: 'External form address' };
 
 export default function PitchCallSettings({ settings, call, timeZone, control }) {
   const [baseline, setBaseline] = useState(settings);
@@ -48,12 +64,17 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const [result, setResult] = useState('');
   const errorRef = useRef(null);
   const formRef = useRef(null);
+  // The call as this form last loaded it, kept when a save elsewhere moves the baseline.
+  const opened = useEditConflict();
+  const adoptOpened = opened.adopt;
+  useEffect(() => { adoptOpened(settings); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useFocusFirstError(formRef, refused);
   function load(next, replaceDraft = true) {
     const nextFormUrl = readPitchFormUrl(next.externalFormUrl);
     setBaseline(next); setEnabled(next.enabled === true); setClosesAt(next.closesAt || ''); setDeadlineMode(deadlineModeOf(next));
     setIntake(nextFormUrl ? 'external' : 'native'); setFormUrl(nextFormUrl || ''); setFormUrlError(''); setSavedElsewhere(false); setDeadlineEdited(false);
+    adoptOpened(next);
     if (!replaceDraft) return;
     setDeadlineProblem(null);
     setShowDeadlineError(false);
@@ -96,7 +117,8 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
     }
     setFormUrlError(''); setError(null); setResult(''); setBusy(true);
     try {
-      await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl });
+      await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl, expected: opened.expected(CALL_KEYS) });
+      adoptOpened({ enabled, closesAt: effectiveClosesAt, externalFormUrl });
       // What was sent is now the saved state, so the save bar clears at once;
       // the snapshot that follows matches it and changes nothing.
       setBaseline((current) => ({ ...current, enabled, closesAt: effectiveClosesAt, externalFormUrl }));
@@ -105,6 +127,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
       setResult('Call settings saved.');
       return true;
     } catch (err) {
+      if (opened.capture(err)) return false;
       setError(plannerError(err));
       return false;
     } finally { setBusy(false); }
@@ -124,7 +147,9 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   return <Panel title="Call settings" description="Choose when and where people can submit proposals.">
     <form ref={formRef} tabIndex={-1} aria-label="Call settings" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       <ServerErrorSummary error={error} errorRef={errorRef} />
-      {savedElsewhere ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here. Saving replaces the saved settings." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
+      <EditConflictNotice conflict={opened.conflict} latest={settings} labels={CALL_LABELS} format={(field, value) => shownField(field, value, timeZone)} timeZone={timeZone} busy={busy}
+        onSaveMine={() => { adoptOpened(settings); save(); }} onDiscardMine={() => load(settings)} />
+      {savedElsewhere && !opened.conflict ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
       <fieldset disabled={busy} className="space-y-sm">
         <Switch label="Accept session pitches" checked={enabled} onChange={setEnabled} />
         <fieldset className="flex min-w-0 flex-col gap-3xs">

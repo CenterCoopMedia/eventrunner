@@ -35,6 +35,11 @@ describe('useEditConflict', () => {
     expect(result.current.conflict).toMatchObject({ fields: ['title'], updatedBy: 'catherine@example.org' });
     act(() => result.current.adopt({ title: 'Latest' }));
     expect(result.current.conflict).toBeNull();
+    // A save of one field moves only that field and leaves a shown conflict alone.
+    act(() => { result.current.capture(conflictError); });
+    act(() => result.current.merge({ title: 'Saved' }));
+    expect(result.current.expected(['title'])).toEqual({ title: 'Saved' });
+    expect(result.current.conflict).not.toBeNull();
   });
 });
 

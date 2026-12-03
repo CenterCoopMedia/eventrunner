@@ -33,8 +33,16 @@ import {
 } from './formControls.jsx';
 import { AdminLoadingState } from './adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const MAX_NAME_LENGTH = 80;
+const FIELD_LABELS = {
+  name: 'Name for this message',
+  subject: 'Subject',
+  message: 'Email message',
+  linkUrl: 'Button link (optional)',
+  linkLabel: 'Button label (optional)',
+};
 
 /** One open question in a row: replace the draft, rename, or remove. */
 function RowQuestion({ title, children, headingRef }) {
@@ -85,6 +93,10 @@ export default function AnnouncementSavedMessages({
   const renameRef = useRef(null);
   const controls = useRef(new Map());
   const listRead = useRef(0);
+  // The saved message as this editor opened it, in the save body's shape.
+  const edit = useEditConflict();
+  // The stored message, read again when a save meets someone else's change.
+  const [latest, setLatest] = useState(null);
 
   const loadList = useCallback(async () => {
     const id = ++listRead.current;
@@ -137,18 +149,45 @@ export default function AnnouncementSavedMessages({
         ...(id ? { id } : {}),
         name,
         draft: draftBody(draft),
+        ...(id ? { expected: edit.expected(['name', 'draft']) } : {}),
       });
       const saved = response.message;
+      edit.adopt({ name: saved.name, draft: draftBody(draft) });
       setName(saved.name);
       onSaved({ id: saved.id, name: saved.name });
       showToast(`Saved "${saved.name}".`);
       loadList();
     } catch (err) {
+      if (edit.capture(err)) {
+        readLatest(id);
+        return;
+      }
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
       setBusy(null);
     }
+  }
+
+  async function readLatest(id) {
+    setLatest(null);
+    try {
+      const response = await call('announcementMessages', { action: 'load', id });
+      setLatest(response.message);
+    } catch {
+      // The notice still offers both choices; their version is shown once read.
+    }
+  }
+
+  function adoptMessage(message) {
+    edit.adopt(message ? { name: message.name, draft: draftBody(message.draft) } : null);
+  }
+
+  function discardMine() {
+    if (!latest) return;
+    setName(latest.name);
+    onLoad(latest);
+    adoptMessage(latest);
   }
 
   async function load(message) {
@@ -159,6 +198,7 @@ export default function AnnouncementSavedMessages({
       const response = await call('announcementMessages', { action: 'load', id: message.id });
       setName(response.message.name);
       onLoad(response.message);
+      adoptMessage(response.message);
     } catch (err) {
       setError(err);
     } finally {
@@ -197,7 +237,9 @@ export default function AnnouncementSavedMessages({
         ...current,
         messages: current.messages.map((m) => (m.id === id ? { ...m, ...renamed } : m)),
       }));
+      const opened = edit.expected(['name', 'draft']);
       if (loaded?.id === id) setName(renamed.name);
+      if (loaded?.id === id && opened) edit.adopt({ ...opened, name: renamed.name });
       onRenamed({ id, name: renamed.name });
       setQuestion(null);
       setFocus({ id, control: 'rename' });
@@ -240,6 +282,14 @@ export default function AnnouncementSavedMessages({
       >
         <div className="flex flex-col gap-sm">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
+          <EditConflictNotice
+            conflict={edit.conflict}
+            latest={latest ? { name: latest.name, ...latest.draft } : null}
+            labels={FIELD_LABELS}
+            busy={Boolean(busy) || !latest}
+            onSaveMine={() => { adoptMessage(latest); save(loaded?.id ?? latest.id); }}
+            onDiscardMine={discardMine}
+          />
           <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} title="This message was not saved" />
           {loaded ? (
             <p className="text-admin-sm text-admin-ink">

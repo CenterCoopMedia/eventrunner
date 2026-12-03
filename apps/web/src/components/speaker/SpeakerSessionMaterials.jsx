@@ -14,6 +14,7 @@ import {
 } from '../controlClasses.js';
 import { TextField } from '../forms/publicForm.jsx';
 import BusyLabel from '../BusyLabel.jsx';
+import { isEditConflict } from '../../admin/editConflict.jsx';
 
 const REVIEW_LABELS = Object.freeze({
   pending: 'Awaiting review',
@@ -38,6 +39,10 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
   const [url, setUrl] = useState(material.url ?? '');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The values this editor opened, sent as `expected` (#1645). After an
+  // organizer's change is refused, a second save is a deliberate one.
+  const opened = useRef({ filename: material.filename, ...(material.type === 'link' ? { url: material.url } : {}) });
+  const [conflicted, setConflicted] = useState(false);
 
   async function save(event) {
     event.preventDefault();
@@ -50,9 +55,16 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
         materialId: material.id,
         filename: filename.trim(),
         url: material.type === 'link' ? url.trim() : null,
+        expected: opened.current ?? undefined,
       });
       onSaved();
     } catch (nextError) {
+      if (isEditConflict(nextError)) {
+        opened.current = null;
+        setConflicted(true);
+        setError('Someone else changed this item after you opened it. Your edits are still here. Save again to replace their version with yours, or cancel to see theirs.');
+        return;
+      }
       setError(errorMessage(nextError, 'The material could not be updated.'));
     } finally {
       setSaving(false);
@@ -75,7 +87,7 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
         >
           <BusyLabel busy={saving} pending="Saving your materials…">Save changes</BusyLabel>
         </button>
-        <button type="button" className={secondaryActionClass} onClick={onCancel}>
+        <button type="button" className={secondaryActionClass} onClick={() => onCancel(conflicted)}>
           Cancel
         </button>
       </div>
@@ -83,7 +95,7 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
   );
 }
 
-function MaterialRow({ material, speakerId, user, onSaved }) {
+function MaterialRow({ material, speakerId, user, onSaved, onReload }) {
   const [editing, setEditing] = useState(false);
   const ownMaterial = material.submittedBySpeakerId === speakerId;
   const editable = ownMaterial && material.reviewStatus === 'pending';
@@ -121,7 +133,7 @@ function MaterialRow({ material, speakerId, user, onSaved }) {
           material={material}
           user={user}
           onSaved={onSaved}
-          onCancel={() => setEditing(false)}
+          onCancel={(stale) => { setEditing(false); if (stale) onReload(); }}
         />
       ) : null}
     </li>
@@ -268,6 +280,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
                   speakerId={speakerId}
                   user={user}
                   onSaved={() => refresh('Material updated.', scopeKey)}
+                  onReload={() => refresh('', scopeKey)}
                 />
               ))}
             </ul>

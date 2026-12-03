@@ -187,7 +187,7 @@ describe('admin Sessions workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toEqual({
-      collection: 'cmsSchedule', docId: 'panel', fields: saved, visible: false,
+      collection: 'cmsSchedule', docId: 'panel', fields: saved, visible: false, expected: saved,
     });
   });
 
@@ -326,6 +326,24 @@ describe('admin Sessions workspace', () => {
       title: 'Unpublished title',
       description: 'Unpublished description.',
     });
+  });
+
+  it('sends the session as opened, and keeps the typing on an edit conflict until theirs is loaded', async () => {
+    await renderAt('/admin/sessions/keynote');
+    const opened = { id: 'keynote', dayId: 'day-1', startTime: '09:00', endTime: '10:00', title: 'Opened title', description: 'About.', visible: true };
+    await pushSessions([opened], []);
+    fireEvent.change(await screen.findByLabelText('Public title'), { target: { value: 'Typed title' } });
+    await pushSessions([{ ...opened, title: 'Their title' }], []);
+
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0).expected).toMatchObject({ title: 'Opened title', dayId: 'day-1', startTime: '09:00' });
+    expect(screen.getByLabelText('Public title')).toHaveValue('Typed title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Public title')).toHaveValue('Their title');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('keeps the form closed when the drafts listener fails before it reports', async () => {

@@ -413,8 +413,27 @@ describe('reminder wording', () => {
     expect(callsFor('saveTemplate').at(-1)).toEqual({
       action: 'saveTemplate',
       fields: { ...TEMPLATE.editor.fields, materialsItem: 'Send {{materials_sessions}}.' },
+      expected: TEMPLATE.shipped,
     });
     expect(screen.getByRole('button', { name: 'Use the shipped wording' })).toBeInTheDocument();
+  });
+
+  it('sends the wording as opened and keeps the typing when someone else changed it', async () => {
+    const theirs = { ...TEMPLATE, saved: { ...TEMPLATE.shipped, updatedBy: 'staff@example.test' }, editor: { kind: 'plain', fields: { ...TEMPLATE.editor.fields, greeting: 'Hello {{speaker_name}},' } } };
+    let reads = 0;
+    serve({
+      saveTemplate: new AdminApiError({ code: 'edit-conflict', status: 409, message: 'Someone else changed this.', conflict: { fields: ['greeting'] } }),
+      template: () => { reads += 1; return reads === 1 ? TEMPLATE : theirs; },
+    });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(callsFor('saveTemplate')[0].expected).toEqual(TEMPLATE.shipped);
+    expect(screen.getByLabelText('Greeting')).toHaveValue('Dear {{speaker_name}},');
+    await waitFor(() => expect(reads).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Greeting')).toHaveValue('Hello {{speaker_name}},');
   });
 
   it('keeps a structurally custom template read-only until staff reset it', async () => {

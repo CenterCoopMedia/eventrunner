@@ -22,6 +22,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { contentError } from '../contentError.js';
@@ -33,6 +34,7 @@ import {
   UPDATES_ROOT,
   blankUpdateForm,
   categoriesIn,
+  dayInZone,
   toUpdateForm,
   toUpdatePayload,
 } from '../updatesDoc.js';
@@ -54,6 +56,17 @@ import {
 
 /** A server field name → the form field it marks. */
 const SERVER_FIELD = Object.freeze({ title: 'title', body: 'body', publishAt: 'date', category: 'category' });
+
+// The server checks every update key against the opened update (functions/src/cms/updates.cjs).
+const UPDATE_KEYS = Object.freeze(['title', 'body', 'publishAt', 'pinned', 'category', 'featured', 'featuredImage', 'content']);
+const CONFLICT_LABELS = Object.freeze({
+  title: 'Title',
+  body: 'Text',
+  publishAt: 'Date',
+  category: 'Category',
+  pinned: 'Pin this update to the top of the list',
+  featured: 'Feature this update at the head of the list',
+});
 
 /**
  * A new update's id: one per form, resent unchanged on every attempt. The
@@ -140,6 +153,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const awaitingCreatedRow = adoptedId === null && createdId === updateId;
   const errorRef = useRef(null);
   const formRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
 
   useEffect(() => {
     if (mode !== 'edit' || !ready || !row) return;
@@ -149,6 +164,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     // listener would replace it. Adoption still happens, so a later delete
     // closes this form the same way it closes any other loaded update.
     if (awaitingCreatedRow) return;
+    adopt(row.current);
     const filled = toUpdateForm(row, timeZone);
     setForm(filled);
     setSavedForm(filled);
@@ -158,7 +174,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone]);
+  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone, adopt]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -208,14 +224,20 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     setStatus('');
     let stage = 'save';
     try {
+      const update = toUpdatePayload(form, row, timeZone);
+      const expected = mode === 'edit' ? editConflict.expected(UPDATE_KEYS) : undefined;
       await call('cmsSaveUpdate', {
         id,
-        update: toUpdatePayload(form, row, timeZone),
+        update,
         visible: form.visible,
+        ...(expected ? { expected } : {}),
       });
       if (mode === 'create' && isCurrentRecord()) setCreatedId(id);
       let message = 'Draft saved. It is not live until you publish it.';
-      if (isCurrentRecord()) setSavedForm(form);
+      if (isCurrentRecord()) {
+        setSavedForm(form);
+        adopt(update);
+      }
       if (publish) {
         stage = 'publish';
         const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id] });
@@ -232,6 +254,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') {
         setErrorTitle('The draft is saved, and it is not published');
         if (mode === 'create') {
@@ -280,6 +303,16 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     );
   }
 
+  const latest = row?.current ?? null;
+  function discardMine() {
+    const filled = toUpdateForm(row, timeZone);
+    setForm(filled);
+    setSavedForm(filled);
+    setDateIncomplete(false);
+    setAttempted(false);
+    adopt(latest);
+  }
+
   const nowhere = nowhereNote(row?.live ?? null, features && !features.updates ? 'written updates are off.' : null);
 
   return (
@@ -310,6 +343,19 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          // The date as the form shows it, not a stored timestamp.
+          latest={latest && { ...latest, publishAt: dayInZone(latest.publishAt, timeZone) }}
+          labels={CONFLICT_LABELS}
+          timeZone={timeZone}
+          busy={saving}
+          onSaveMine={() => {
+            adopt(latest);
+            save();
+          }}
+          onDiscardMine={discardMine}
+        />
         {!features || features.updates ? null : (
           <Notice tone="caution" message="Written updates are off, so the site shows no updates page. An operator turns them on from the updates list." />
         )}
