@@ -139,6 +139,41 @@ export function blankContent(blockTypeId = '') {
  * @param {{ blockType: string, order: number|string, values: object }} content
  * @returns {object}
  */
+// A stored block's identity and the store's own bookkeeping
+// (functions/src/cms/store.cjs RESERVED_FIELDS, content.cjs SEED_FIELDS).
+// A copy takes every other stored field, so content kept outside the block
+// type's own fields, such as an image's descriptionOverride, goes with it.
+const NOT_COPIED = new Set([
+  'id', 'section', 'field', 'order', 'visible', 'status', 'revision', 'basedOnRevision', 'draftRevision',
+  'updatedAt', 'updatedBy', 'publishedAt', 'publishedBy', 'materialCount', 'blockVisible', 'seeded', 'seededAt',
+]);
+
+/** The fields a duplicate of a stored block is created with, at `order`. */
+export function copiedContentFields(doc, order) {
+  const fields = Object.fromEntries(Object.entries(doc ?? {}).filter(([key]) => !NOT_COPIED.has(key)));
+  return { ...fields, order };
+}
+
+/**
+ * A block form as the stored document a preview draws: its fields without
+ * the deletion markers a save sends, plus the stored fields the form does
+ * not edit (an image's descriptionOverride).
+ */
+export function previewContentDoc(content, { section, field, stored = null }) {
+  const fields = Object.fromEntries(Object.entries(toContentFields(content))
+    .filter(([, value]) => value !== DELETE_FIELD_SENTINEL));
+  const kept = stored?.blockType === content.blockType && stored.descriptionOverride
+    ? { descriptionOverride: stored.descriptionOverride } : {};
+  return {
+    ...kept,
+    ...fields,
+    section,
+    field,
+    visible: content.visible !== false,
+    order: typeof fields.order === 'number' ? fields.order : Number.MAX_SAFE_INTEGER,
+  };
+}
+
 export function toContentFields(content) {
   const fields = { blockType: content.blockType };
   if (Object.hasOwn(content, 'translations')) {

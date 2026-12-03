@@ -46,6 +46,7 @@ import {
   contentBlockTitle,
   contentIdSource,
   editorialFieldLabel,
+  previewContentDoc,
   staleFieldDeletions,
   toContentFields,
   toEditableContent,
@@ -382,7 +383,8 @@ function textDraftKey(form) {
 
 /**
  * @param {{ mode: 'create'|'edit', workspace?: { paneSwitch: import('react').ReactNode,
- *   preview: import('react').ReactNode, pane: 'edit'|'preview' } | null }} props
+ *   preview: import('react').ReactNode, pane: 'edit'|'preview',
+ *   onDraftChange?: (doc: object|null) => void } | null }} props
  *   `workspace` comes from the page editor (redesign slice A2): the block's
  *   panels then sit in the outline pane beside the page preview.
  */
@@ -532,6 +534,21 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       setSettingsOpen(true);
     }
   }, [fieldErrors]);
+
+  // In the page editor, the preview beside this block draws the form as it
+  // stands, before any save (redesign slice A2).
+  const previewFieldId = (mode === 'edit' || savedDocId !== null) ? fieldParam ?? fieldId : fieldId;
+  const previewDoc = workspace && content.blockType
+    ? previewContentDoc(content, { section: sectionId, field: previewFieldId || '_new', stored: existingRow?.current })
+    : null;
+  const previewKey = previewDoc ? JSON.stringify(previewDoc) : null;
+  const reportPreview = workspace?.onDraftChange;
+  const reportPreviewRef = useRef(reportPreview);
+  reportPreviewRef.current = reportPreview;
+  useEffect(() => {
+    reportPreviewRef.current?.(previewKey ? JSON.parse(previewKey) : null);
+  }, [previewKey]);
+  useEffect(() => () => reportPreviewRef.current?.(null), []);
 
   // Show the loading state until BOTH revisions have reported AND this
   // doc's adoption effect has actually run — not just until `existingRow`

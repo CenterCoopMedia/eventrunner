@@ -323,11 +323,21 @@ function PageEditor({ mode, block }) {
   const hasPreview = !isNavigationLink(page);
   const canPreviewPage = Boolean(previewContent) && contentReady && hasPreview
     && !addressError(address, page.systemPage);
+  // The open block's form as it stands, drawn in the preview before a save.
+  const [openBlockDraft, setOpenBlockDraft] = useState(null);
+  const previewRows = useMemo(() => {
+    if (!block || !openBlockDraft) return contentRows;
+    const id = `${openBlockDraft.section}__${openBlockDraft.field}`;
+    const found = contentRows.some((entry) => entry.id === id);
+    return found
+      ? contentRows.map((entry) => (entry.id === id ? { ...entry, current: openBlockDraft } : entry))
+      : [...contentRows, { id, current: openBlockDraft }];
+  }, [block, openBlockDraft, contentRows]);
   const pagePreview = useMemo(
     () => (canPreviewPage
-      ? pagePreviewContent(previewContent, { page, path: address, contentRows })
+      ? pagePreviewContent(previewContent, { page, path: address, contentRows: previewRows })
       : null),
-    [canPreviewPage, previewContent, page, address, contentRows],
+    [canPreviewPage, previewContent, page, address, previewRows],
   );
   // What the preview cannot show as visitors will, said above the frame.
   const pagePreviewNotes = [];
@@ -553,6 +563,13 @@ function PageEditor({ mode, block }) {
   const [pageSettingsOpen, setPageSettingsOpen] = useState(mode === 'create');
   // Phones show one pane at a time: the outline or the preview.
   const [pane, setPane] = useState('edit');
+  // Leaving a block for the outline (a section picked in the preview) shows
+  // the outline, where that section opens.
+  const [shownBlock, setShownBlock] = useState(block);
+  if (shownBlock !== block) {
+    setShownBlock(block);
+    if (!block) setPane('edit');
+  }
   // A link to one section (?section=) opens and selects it in the render
   // that first has it, so anything inside it (a deleted block's Undo) can
   // take focus as it mounts.
@@ -975,7 +992,7 @@ function PageEditor({ mode, block }) {
           <AdminContentBlockEditor
             key={pathname}
             mode={block}
-            workspace={{ paneSwitch, preview: previewPane, pane }}
+            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft }}
           />
         </Suspense>
       </>

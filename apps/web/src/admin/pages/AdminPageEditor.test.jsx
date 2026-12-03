@@ -622,6 +622,24 @@ describe('page editor', () => {
     expect(pane.closest('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
   });
 
+  it('draws the open block as typed in the preview, and shows the outline after leaving the block', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    const text = await screen.findByRole('textbox', { name: 'Text' });
+    await waitFor(() => expect(text).toHaveValue('Apply by May 1'));
+    const frame = screen.getByTitle('Scholarships page preview');
+    fireEvent.change(text, { target: { value: 'Apply by June 1' } });
+    await waitFor(() => expect(frame.contentDocument.body).toHaveTextContent('Apply by June 1'));
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    await screen.findByRole('heading', { name: 'Sections' });
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+  });
+
   it('puts the stored page back when unsaved page edits are discarded to open a block', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
     await renderAt('/admin/pages/scholarships');

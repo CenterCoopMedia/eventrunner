@@ -15,7 +15,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult, useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from './RecordRecovery.jsx';
 import { BLOCK_TYPE_IDS, blockTypeLabel } from '../blockTypes.js';
-import { contentBlockTitle, toContentFields, toEditableContent } from '../contentDoc.js';
+import { contentBlockTitle, copiedContentFields } from '../contentDoc.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { byStoredOrder, nextStoredOrder, orderSaveMessage, ordersToWrite, saveOrderWrites, useDraftOrder } from '../reorder.js';
 import { summarizePublish } from '../publishResult.js';
@@ -233,14 +233,13 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
       .filter((revision) => revision?.section === sectionId)
       .map((revision) => revision.field));
     const field = uniqueEditorialId(`${row.current.field}-copy`, taken, 'block');
-    const content = { ...toEditableContent(row.current), order: nextStoredOrder(serverBlocks) };
     try {
       await call('cmsCreateContent', {
         section: sectionId,
         field,
         pageId,
         visible: row.current.visible !== false,
-        fields: toContentFields(content),
+        fields: copiedContentFields(row.current, nextStoredOrder(serverBlocks)),
       });
       setRowResult(row.id, { tone: 'ok', message: `A copy of ${label} is saved as a draft at the end of this section.` });
     } catch (err) {

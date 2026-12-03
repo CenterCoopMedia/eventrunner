@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import * as contentCjs from '../../../../functions/src/cms/content.cjs';
 import * as firestoreFakeCjs from '../../../../functions/src/cms/firestoreFake.cjs';
 import * as contentBlockTypesCjs from '../../../../functions/src/cms/blockTypes.cjs';
+import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
   GALLERY_MAX_ALT_LENGTH,
@@ -16,6 +17,8 @@ import {
   blankContent,
   contentBlockTitle,
   contentIdSource,
+  copiedContentFields,
+  previewContentDoc,
   staleFieldDeletions,
   toContentFields,
   toEditableContent,
@@ -458,5 +461,37 @@ describe('banner picture size and side', () => {
     expect(toContentFields(set)).toMatchObject({ imageSize: 'small', imageSide: 'start' });
     const brand = toEditableContent({ ...banner, background: 'brand', imageSize: 'small', imageSide: 'start' });
     expect(toContentFields(brand)).toMatchObject({ imageSize: DELETE_FIELD_SENTINEL, imageSide: DELETE_FIELD_SENTINEL });
+  });
+});
+
+describe('copiedContentFields', () => {
+  it('copies every stored content field, an image description override included, at a new order', () => {
+    const stored = {
+      id: 'intro__photo', section: 'intro', field: 'photo', order: 2, visible: true, status: 'dirty', revision: 3,
+      blockType: 'image', url: 'cms-images/a.jpg', alt: 'A hall', caption: '',
+      descriptionOverride: { caption: 'Kept caption', credit: 'Kept credit' }, seeded: false,
+    };
+    expect(copiedContentFields(stored, 9)).toEqual({
+      blockType: 'image', url: 'cms-images/a.jpg', alt: 'A hall', caption: '',
+      descriptionOverride: { caption: 'Kept caption', credit: 'Kept credit' }, order: 9,
+    });
+  });
+
+  it('never sends a key the store reserves, so the create call accepts the copy', () => {
+    const reserved = (storeCjs.internals ?? storeCjs.default?.internals).RESERVED_FIELDS;
+    const stored = Object.fromEntries([...reserved, 'seeded', 'seededAt'].map((key) => [key, 'x']));
+    expect(Object.keys(copiedContentFields({ ...stored, blockType: 'text', value: 'Hi' }, 1)).sort()).toEqual(['blockType', 'order', 'value']);
+  });
+});
+
+describe('previewContentDoc', () => {
+  it('draws the form without deletion markers and keeps the stored image description', () => {
+    const content = { ...toEditableContent({ blockType: 'image', url: 'cms-images/b.jpg', alt: 'New' }), order: '' };
+    const doc = previewContentDoc(content, {
+      section: 'intro', field: 'photo', stored: { blockType: 'image', descriptionOverride: { caption: 'Kept' } },
+    });
+    expect(Object.values(doc)).not.toContain(DELETE_FIELD_SENTINEL);
+    expect(doc).toMatchObject({ section: 'intro', field: 'photo', url: 'cms-images/b.jpg', alt: 'New', descriptionOverride: { caption: 'Kept' }, visible: true });
+    expect(doc.order).toBe(Number.MAX_SAFE_INTEGER);
   });
 });
