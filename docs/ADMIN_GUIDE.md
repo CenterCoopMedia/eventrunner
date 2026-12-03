@@ -223,7 +223,7 @@ The schedule itself: Create, edit, publish, and delete a session. Saving writes 
 
 The organizations the Sponsors page draws: Add, edit, publish, and delete them here, without a script. Saving writes a draft, and publishing sends it to the Sponsors page and to the home page's logo wall.
 
-**The list** shows the organizations in the order the Sponsors page draws them. Each row gives the name, the tier, the place on the page, what the profile still needs (logo, description, website), and the status. A live organization with nothing waiting shows no status. An organization that is kept off the site says **Hidden from site**. Search by name, tier or website, or use the filters above the list. Select a row to open the organization in a panel over the list. **Publish all** publishes every organization with a saved draft.
+**The list** shows every organization in order. The Sponsors page groups that order by tier. Each row gives the name, the tier, the order, what the profile still needs (logo, description, website), and the status. A live organization with nothing waiting shows no status. An organization that is kept off the site says **Hidden from site**. Search by name, tier or website, or use the filters above the list. Select a row to open the organization in a panel over the list. **Publish all** publishes every organization with a saved draft.
 
 **Change the order** from the ⋯ menu beside **Add an organization**. Select **Change order**, move the rows with the grip or the arrows, then select **Save draft**. The new order is public after you publish.
 

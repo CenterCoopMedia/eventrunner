@@ -1,7 +1,7 @@
-// The order of the sponsors page (issue #448), in its own panel: the list
+// The organizations' own order (issue #448), in its own panel: the list
 // behind it can be searched, filtered and sorted, so a move there would not
-// say what it moves past. Here every organization shows, in the order the
-// sponsors page draws them. Save draft stores the order; publishing is a
+// say what it moves past. Here every organization shows, hidden and draft ones
+// too. The sponsors page groups this order by tier. Save draft stores the order; publishing is a
 // separate action.
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -64,9 +64,9 @@ export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose 
       <AdminPendingSave busy={saving} />
       <OrderAnnouncement message={spoken} />
       <p className="mb-sm text-admin-sm text-admin-ink-secondary">
-        The sponsors page shows organizations in this order. A tier takes the place of its first organization, and the first tiers show the largest logos.
+        The sponsors page groups organizations by tier. Inside a tier they follow this order. The tiers follow their first organization, and the first tiers show the largest logos.
       </p>
-      <ol aria-label="Organizations in the order the sponsors page shows them">
+      <ol aria-label="Organizations in order">
         {draft.rows.map((row, index) => {
           const tier = row.current?.tier;
           return (

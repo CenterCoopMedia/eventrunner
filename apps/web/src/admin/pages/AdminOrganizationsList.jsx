@@ -1,5 +1,6 @@
 // The organizations list (issue #192): every organization the sponsors page
-// can draw, live and draft, in the order it draws them.
+// can draw, live and draft, in their own order. The page groups that order by
+// tier.
 //
 // The list is the shared RecordList, and an organization opens in a side
 // panel over it, so the list keeps its search, filter and place. Changing
@@ -82,6 +83,11 @@ export default function AdminOrganizationsList({ creating = false }) {
 
   async function publishAll() {
     if (publishing) return;
+    // Before both revisions arrive an empty list says nothing about drafts.
+    if (!ready) {
+      setResult({ tone: 'error', message: 'The organizations have not loaded yet, so nothing was published. Wait for the list, then try again.' });
+      return;
+    }
     const ids = dirtyIds;
     if (ids.length === 0) {
       setResult({ tone: 'ok', message: 'Nothing is waiting to be published.' });
@@ -205,7 +211,7 @@ export default function AdminOrganizationsList({ creating = false }) {
               cell: (row) => tierOf(row) ?? <span className="text-admin-ink-secondary">No tier</span>,
             },
             {
-              id: 'position', header: 'Place on page', sort: (a, b) => a.position - b.position, sortWords: ['First to last', 'Last to first'],
+              id: 'position', header: 'Order', sort: (a, b) => a.position - b.position, sortWords: ['First to last', 'Last to first'],
               cell: (row) => <span className="tabular-nums">{row.position}</span>,
             },
             { id: 'needs', header: 'Still needed', cell: needsCell },

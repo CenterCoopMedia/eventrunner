@@ -151,6 +151,8 @@ describe('the organizations list', () => {
     // The first test in the file pays for the list chunk's first transform,
     // which can pass the default second when other files run beside it.
     expect(await screen.findByText('Loading organizations…', { selector: '.loading-status__label' }, { timeout: 5000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish all (0)' }));
+    expect(screen.getByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
     pushOrganizations(LIVE, DRAFTS);
     expect(screen.queryByText('Loading organizations…', { selector: '.loading-status__label' })).toBeNull();
@@ -168,7 +170,7 @@ describe('the organizations list', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('lists organizations in page order and names only the exceptions', async () => {
+  it('lists organizations in their order and names only the exceptions', async () => {
     await renderOrganizationList();
     pushOrganizations(LIVE, DRAFTS);
 
