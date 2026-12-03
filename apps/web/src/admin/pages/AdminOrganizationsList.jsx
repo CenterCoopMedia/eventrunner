@@ -31,6 +31,7 @@ import AdminPageHeader, {
   RecordState,
   StatusBadge,
 } from '../components/adminChrome.jsx';
+import '../components/draftRows.css';
 import AdminOrganizationEditor from './AdminOrganizationEditor.jsx';
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -124,6 +125,7 @@ export default function AdminOrganizationsList({ creating = false }) {
   function openOrder() {
     if (publishing) setResult({ tone: 'ok', message: 'Wait until publishing finishes, then change the order.' });
     else if (ready) setOrdering(true);
+    else setResult({ tone: 'error', message: 'The organizations have not loaded yet. Wait for the list, then change the order.' });
   }
 
   const addLink = (
@@ -195,7 +197,9 @@ export default function AdminOrganizationsList({ creating = false }) {
         />
       ) : null}
 
-      {!ready ? (
+      {/* One listener can fail while the other has rows: those stay readable
+          under the notice. Nothing publishes until both have arrived. */}
+      {!ready && !(error && rows.length) ? (
         error ? null : <AdminLoadingState recover label="Loading organizations…" rows={4} />
       ) : (
         <RecordList

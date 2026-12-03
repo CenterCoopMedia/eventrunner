@@ -159,7 +159,7 @@ describe('the organizations list', () => {
     // The route's own loading line reads the same, so wait for the page.
     fireEvent.click(await screen.findByRole('button', { name: 'Publish all (0)' }, { timeout: 5000 }));
     expect(screen.getByText('Loading organizations…', { selector: '.loading-status__label' })).toBeInTheDocument();
-    expect(screen.getByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
+    expect(await screen.findByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
     pushOrganizations(LIVE, DRAFTS);
     expect(screen.queryByText('Loading organizations…', { selector: '.loading-status__label' })).toBeNull();
@@ -193,6 +193,19 @@ describe('the organizations list', () => {
     expect(within(rows[3]).getByText('Draft')).toBeInTheDocument();
     expect(within(rows[3]).getByText('No tier')).toBeInTheDocument();
     expect(within(rows[0]).getByText('No logo, no description, no website')).toBeInTheDocument();
+  });
+
+  it('keeps the rows that arrived readable when the other listener fails first', async () => {
+    holdAdminCollections = true;
+    await renderOrganizationList();
+    act(() => {
+      adminSubscriptions.get('cmsOrganizations')(LIVE);
+      adminErrors.get('cmsOrganizations_drafts')(new Error('unavailable'));
+    });
+    expect(screen.getByText('The organization list did not refresh. Reconnecting…')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Beacon Fund' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish all (0)' }));
+    expect(await screen.findByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
   });
 
   it('calls a record hidden by what visitors get now, not by its draft', async () => {
