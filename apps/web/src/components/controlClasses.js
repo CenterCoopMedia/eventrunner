@@ -97,7 +97,7 @@ const CTA_COLOR_CLASSES = {
   ink: 'bg-text-primary border-transparent',
   surface: 'bg-surface border-control',
   'surface-alt': 'bg-surface-alt border-control',
-  'accent-secondary': 'bg-accent-secondary border-transparent',
+  'accent-secondary': 'bg-button-secondary border-transparent',
 };
 const CTA_TEXT_CLASSES = {
   surface: 'text-surface',
@@ -106,13 +106,9 @@ const CTA_TEXT_CLASSES = {
   'ink-muted': 'text-text-secondary',
   accent: 'text-accent',
   'accent-strong': 'text-accent-strong',
-  // The secondary color's measured label, light mode role then dark
-  // (shared/buttonStyle SECONDARY_LABELS). data-mode on <html> picks the
-  // mode on screen; print always draws the light palette, so its label too.
-  'ink/ink': 'text-text-primary',
-  'surface/surface': 'text-surface',
-  'ink/surface': 'text-text-primary [@media_screen]:[[data-mode=dark]_&]:text-surface',
-  'surface/ink': 'text-surface [@media_screen]:[[data-mode=dark]_&]:text-text-primary',
+  // The label the theme stylesheet measured on the secondary color, per
+  // mode and on paper (shared/buttonStyle SECONDARY_LABEL).
+  'on-accent-secondary': 'text-on-button-secondary',
 };
 
 /**

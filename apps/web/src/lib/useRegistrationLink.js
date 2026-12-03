@@ -4,7 +4,6 @@ import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
-import { useSecondaryButtonText } from './useSecondaryButtonText.js';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
 import { ticketingRequest } from './ticketingCommerce.js';
 
@@ -56,12 +55,12 @@ const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
 /** How long the ticket action waits for the catalog lookup before showing. */
 export const CATALOG_WAIT_MS = 10_000;
 
-function nativeAction(eventConfig, secondaryText) {
+function nativeAction(eventConfig) {
   const registration = eventConfig?.registration;
   const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
   return {
     label: label || DEFAULT_TICKET_BUTTON_LABEL,
-    button: resolveTicketButtonStyle(registration, secondaryText),
+    button: resolveTicketButtonStyle(registration),
     url: '/tickets',
     native: true,
   };
@@ -69,7 +68,6 @@ function nativeAction(eventConfig, secondaryText) {
 
 export function useRegistrationLink() {
   const { eventConfig } = useEventConfig();
-  const secondaryText = useSecondaryButtonText().textColor;
   const endpoint = import.meta.env.VITE_FUNCTIONS_ORIGIN || import.meta.env.VITE_FIREBASE_PROJECT_ID;
   // The deploy and the site publisher write the functions' ticketing provider
   // into the snapshot, so the action is drawn on the first paint instead of
@@ -131,7 +129,7 @@ export function useRegistrationLink() {
   // finds none, which happens before staff publish one. A catalog save does
   // not publish the site, so the snapshot cannot say whether one is published.
   if (enabled && resolved?.key !== key) {
-    return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig, secondaryText), pending: true } : null;
+    return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig), pending: true } : null;
   }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
@@ -143,8 +141,8 @@ export function useRegistrationLink() {
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
     if (resolved?.published === false) return null;
-    return nativeAction(eventConfig, secondaryText);
+    return nativeAction(eventConfig);
   }
   const external = resolveRegistrationLink(eventConfig);
-  return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration, secondaryText) };
+  return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
 }

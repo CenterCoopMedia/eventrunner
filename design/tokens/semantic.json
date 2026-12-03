@@ -1,6 +1,6 @@
 {
   "$schema-note": "Tier 2 of the design brief (2026-08-27) §3.1. Theme meaning. Tier 3, Tailwind, and components read these.",
-  "$color-note": "Every color token is mode-scoped (brief §3.3) and every name ends in -rgb, because the value is a space-separated RGB triple. Four ops resolve a color: themeKey takes the light value from config/theme.colors and derives the dark value with deriveDarkColors (packages/shared/src/theme.cjs); alias points at another token and emits var(); rule computes a rule weight from the mode's ink and surface; primitive takes fixed channels from primitives.json.",
+  "$color-note": "Every color token is mode-scoped (brief §3.3) and every name ends in -rgb, because the value is a space-separated RGB triple. Four ops resolve a color: themeKey takes the light value from config/theme.colors and derives the dark value with deriveDarkColors (packages/shared/src/theme.cjs); alias points at another token and emits var(); rule computes a rule weight from the mode's ink and surface; secondaryButton takes the secondary color button's ground or label, measured for contrast on the mode's palette (secondaryButtonColors, packages/shared/src/theme.cjs); primitive takes fixed channels from primitives.json.",
   "color": {
     "--brand-primary-rgb": { "themeKey": "primary" },
     "--brand-primary-dark-rgb": { "themeKey": "primaryDark" },
@@ -24,6 +24,8 @@
     "--color-accent-strong-rgb": { "alias": "--brand-primary-dark-rgb" },
     "--color-accent-soft-rgb": { "alias": "--brand-primary-light-rgb" },
     "--color-accent-secondary-rgb": { "alias": "--brand-accent-rgb" },
+    "--color-button-secondary-rgb": { "secondaryButton": "ground" },
+    "--color-on-button-secondary-rgb": { "secondaryButton": "label" },
     "--color-ink-motif-rgb": { "alias": "--color-text-secondary-rgb" },
 
     "--rule-hairline-rgb": { "rule": "hairline" },

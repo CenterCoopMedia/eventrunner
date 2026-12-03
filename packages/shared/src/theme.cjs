@@ -27,9 +27,7 @@ const {
   resolveMotifSet,
 } = require('./themeAppearance.cjs');
 const { registerPresetRemaps, presetRemapsLoaded, loadedRemaps } = require('./presetRemapState.cjs');
-const {
-  BUTTON_TEXT_COLORS_FOR, SECONDARY_LABEL_ROLES, TICKET_BUTTON_STYLES, TICKET_BUTTON_STYLE_COLORS,
-} = require('./buttonStyle.cjs');
+const { BUTTON_TEXT_COLORS_FOR, TICKET_BUTTON_STYLES, TICKET_BUTTON_STYLE_COLORS } = require('./buttonStyle.cjs');
 
 /**
  * Theme vocabulary and color math (design brief §3.2, §3.3, §3.7).
@@ -1208,36 +1206,69 @@ function worstContrast(palettes, ground, text) {
   return worst;
 }
 
+/** The label candidates on the secondary color, as config/theme color keys. */
+const SECONDARY_LABEL_KEYS = Object.freeze(['ink', 'surface']);
+
 /**
- * The label for a button on the secondary color (issue #1668). The publish
- * gate does not hold the theme's `accent` key against any text, so the
- * label is measured here, in each mode: the candidate role with the higher
- * ratio on that mode's secondary color. `textColor` is the pair as
- * `<light>/<dark>` (shared/buttonStyle SECONDARY_LABELS) when both reach
- * 4.5:1, and null otherwise; the button then draws the default color.
- * `ratio` and `mode` name the weaker mode, for the editors' reason.
+ * The label for a button on the secondary color (issue #1668), measured on
+ * resolved palettes. The publish gate does not hold the theme's `accent`
+ * key against any text, so in each mode the candidate with the higher ratio
+ * on that mode's secondary color is the label: a bright secondary takes
+ * dark ink in light mode and the dark surface in dark mode. `labels` holds
+ * the key per mode when both reach 4.5:1, and is null otherwise. `ratio`
+ * and `mode` name the weaker mode, for the editors' reason.
  *
- * @param {object} theme config/theme
- * @returns {{ textColor: string|null, ratio: number|null, mode: string, ok: boolean, missing?: true }}
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {{ labels: { light: string, dark: string }|null, ratio: number|null, mode: string, ok: boolean, missing?: true }}
  */
-function secondaryButtonText(theme) {
-  const palettes = resolveThemePalettes(theme);
-  const ground = THEME_KEY_FOR_ROLE['accent-secondary'];
-  const picked = [];
+function measureSecondaryLabel(palettes) {
+  const labels = {};
   let worst = null;
   for (const mode of ['light', 'dark']) {
     const palette = palettes[mode];
     let best = null;
-    for (const role of SECONDARY_LABEL_ROLES) {
-      const text = palette?.[THEME_KEY_FOR_ROLE[role]];
-      if (!palette?.[ground] || !text) return { textColor: null, ratio: null, mode, ok: false, missing: true };
-      const ratio = contrastRatio(text, palette[ground]);
-      if (!best || ratio > best.ratio) best = { role, ratio };
+    for (const key of SECONDARY_LABEL_KEYS) {
+      if (!isRgb(palette?.accent) || !isRgb(palette?.[key])) return { labels: null, ratio: null, mode, ok: false, missing: true };
+      const ratio = contrastRatio(palette[key], palette.accent);
+      if (!best || ratio > best.ratio) best = { key, ratio };
     }
-    picked.push(best.role);
+    labels[mode] = best.key;
     if (!worst || best.ratio < worst.ratio) worst = { ratio: best.ratio, mode, ok: best.ratio >= 4.5 };
   }
-  return { ...worst, textColor: worst.ok ? picked.join('/') : null };
+  return { ...worst, labels: worst.ok ? labels : null };
+}
+
+/**
+ * The secondary label measured on a `config/theme` document, for the
+ * editors: whether the choice reads, and if not, the mode that fails.
+ *
+ * @param {object} theme config/theme
+ */
+function secondaryButtonText(theme) {
+  return measureSecondaryLabel(resolveThemePalettes(theme));
+}
+
+/**
+ * What a secondary color button draws in each mode, as the theme
+ * stylesheet writes it (`--color-button-secondary-rgb` and
+ * `--color-on-button-secondary-rgb`): the secondary color under its measured
+ * label, or, when no label reads, the site's primary action (primary under
+ * surface), so the button is never unreadable. A mode whose palette lacks
+ * a color is null, and the stylesheet's default (the primary action) stands.
+ *
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {Record<'light'|'dark', { ground: number[], label: number[] }|null>}
+ */
+function secondaryButtonColors(palettes) {
+  const { labels } = measureSecondaryLabel(palettes);
+  const result = {};
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode] ?? {};
+    const ground = labels ? palette.accent : palette.primary;
+    const label = labels ? palette[labels[mode]] : palette.surface;
+    result[mode] = isRgb(ground) && isRgb(label) ? { ground, label } : null;
+  }
+  return result;
 }
 
 /**
@@ -1260,7 +1291,7 @@ function ticketButtonContrast(theme) {
   const result = {};
   for (const style of TICKET_BUTTON_STYLES) {
     const color = TICKET_BUTTON_STYLE_COLORS[style];
-    result[style] = color === 'accent-secondary' ? secondaryButtonText(theme) : worstContrast(palettes, THEME_KEY_FOR_ROLE[color], THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]]);
+    result[style] = color === 'accent-secondary' ? measureSecondaryLabel(palettes) : worstContrast(palettes, THEME_KEY_FOR_ROLE[color], THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]]);
   }
   return result;
 }
@@ -1268,6 +1299,7 @@ function ticketButtonContrast(theme) {
 module.exports = {
   ticketButtonContrast,
   secondaryButtonText,
+  secondaryButtonColors,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,

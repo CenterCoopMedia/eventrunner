@@ -56,6 +56,7 @@ import {
   resolvePresetTokens,
   resolveShape,
   resolveThemePalettes,
+  secondaryButtonColors,
   themePresetId,
 } from 'shared/theme';
 
@@ -222,6 +223,7 @@ export function buildRuntimeThemeCss(themeDoc) {
   }
 
   const palettes = resolveThemePalettes(themeDoc);
+  const secondaryButton = secondaryButtonColors(palettes);
   const modeLines = { light: [], dark: [] };
   // The light palette again, without the admin token: what paper gets.
   const printLines = [];
@@ -238,6 +240,16 @@ export function buildRuntimeThemeCss(themeDoc) {
       const rules = deriveRuleColors({ ink: palette.ink, surface: palette.surface });
       for (const [weight, prop] of Object.entries(RULE_PROPS)) {
         const line = `  ${prop}: ${rules[weight].join(' ')};`;
+        modeLines[mode].push(line);
+        if (forPrint) printLines.push(line);
+      }
+    }
+    // The secondary color button, measured on this palette (issue #1668):
+    // the build-time values are the deployment's, so a restyled site must
+    // move them with its palette, on paper too.
+    if (secondaryButton.light && secondaryButton.dark) {
+      for (const [part, prop] of [['ground', '--color-button-secondary-rgb'], ['label', '--color-on-button-secondary-rgb']]) {
+        const line = `  ${prop}: ${secondaryButton[mode][part].join(' ')};`;
         modeLines[mode].push(line);
         if (forPrint) printLines.push(line);
       }

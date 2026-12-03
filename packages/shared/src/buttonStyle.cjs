@@ -13,9 +13,9 @@
  *
  * The secondary color (issue #1668) is the one exception: the publish gate
  * does not measure the theme's `accent` key against any text, so the
- * organizer picks no text color for it. Its label is measured on the site's
- * own palette at render, per mode (shared/theme secondaryButtonText), and
- * the caller passes the result in.
+ * organizer picks no text color for it. The theme stylesheet measures it
+ * instead, per mode, and writes the button's ground and label
+ * (shared/theme secondaryButtonColors); `SECONDARY_LABEL` names that label.
  *
  * The first entry of each list is the default: a block that names none of
  * these fields renders as the site's filled primary action, as before.
@@ -44,19 +44,12 @@ const BUTTON_TEXT_COLORS_FOR = Object.freeze({
   ink: Object.freeze(['surface', 'surface-alt']),
   surface: Object.freeze(['ink', 'accent', 'accent-strong', 'ink-muted']),
   'surface-alt': Object.freeze(['ink', 'ink-muted']),
-  // No choice: the label is measured (SECONDARY_LABELS).
+  // No choice: the theme stylesheet measures the label (SECONDARY_LABEL).
   'accent-secondary': Object.freeze([]),
 });
 
-/**
- * The label on the secondary color, as `<light mode role>/<dark mode role>`.
- * A bright secondary color takes dark ink in light mode and the dark
- * surface in dark mode, so one role cannot serve both.
- */
-const SECONDARY_LABEL_ROLES = Object.freeze(['ink', 'surface']);
-const SECONDARY_LABELS = Object.freeze(SECONDARY_LABEL_ROLES.flatMap(
-  (light) => SECONDARY_LABEL_ROLES.map((dark) => `${light}/${dark}`),
-));
+/** The resolved text color of a secondary button: the label the theme measured. */
+const SECONDARY_LABEL = 'on-accent-secondary';
 
 const BUTTON_TEXT_COLORS = Object.freeze(['surface', 'surface-alt', 'ink', 'ink-muted', 'accent', 'accent-strong']);
 
@@ -69,23 +62,18 @@ function pick(value, list) {
  * The style a renderer draws. Unknown or missing values fall back to the
  * default, and a text color the button color cannot carry falls back to
  * that color's default text, so stored data can never draw unreadable text.
- * The secondary color takes the measured label, and falls back to the
- * default color when the theme has none that reads.
+ * The secondary color always takes the measured label.
  *
  * @param {{ size?: unknown, corners?: unknown, color?: unknown, textColor?: unknown }} [block]
- * @param {string|null} [secondaryText] the label the theme measures on its
- *   secondary color (SECONDARY_LABELS, shared/theme secondaryButtonText),
- *   null when none reads
  * @returns {{ size: string, corners: string, color: string, textColor: string }}
  */
-function resolveButtonStyle(block, secondaryText = null) {
-  let color = pick(block?.color, BUTTON_COLORS);
-  if (color === 'accent-secondary' && !SECONDARY_LABELS.includes(secondaryText)) color = BUTTON_COLORS[0];
+function resolveButtonStyle(block) {
+  const color = pick(block?.color, BUTTON_COLORS);
   return {
     size: pick(block?.size, BUTTON_SIZES),
     corners: pick(block?.corners, BUTTON_CORNERS),
     color,
-    textColor: color === 'accent-secondary' ? secondaryText : pick(block?.textColor, BUTTON_TEXT_COLORS_FOR[color]),
+    textColor: color === 'accent-secondary' ? SECONDARY_LABEL : pick(block?.textColor, BUTTON_TEXT_COLORS_FOR[color]),
   };
 }
 
@@ -128,24 +116,20 @@ const TICKET_BUTTON_ALIGNS = Object.freeze(['start', 'center', 'end']);
 /**
  * The stored ticket button choices, each null when unset or unknown. A null
  * field draws what the site drew before the field existed. `textColor` is
- * the chosen style's label; the secondary style with no readable label on
- * this theme is null, as if unset.
+ * the chosen style's label, null when no style is chosen.
  *
  * @param {object} [registration] config/event.registration
- * @param {string|null} [secondaryText] as for resolveButtonStyle
  * @returns {{ style: string|null, size: string|null, corners: string|null, align: string|null, textColor: string|null }}
  */
-function resolveTicketButtonStyle(registration, secondaryText = null) {
+function resolveTicketButtonStyle(registration) {
   const known = (value, list) => (list.includes(value) ? value : null);
   const style = known(registration?.ticketButtonStyle, TICKET_BUTTON_STYLES);
-  const color = style && resolveButtonStyle({ color: TICKET_BUTTON_STYLE_COLORS[style] }, secondaryText);
-  const kept = color && color.color === TICKET_BUTTON_STYLE_COLORS[style];
   return {
-    style: kept ? style : null,
+    style,
     size: known(registration?.ticketButtonSize, BUTTON_SIZES),
     corners: known(registration?.ticketButtonCorners, BUTTON_CORNERS),
     align: known(registration?.ticketButtonAlign, TICKET_BUTTON_ALIGNS),
-    textColor: kept ? color.textColor : null,
+    textColor: style && resolveButtonStyle({ color: TICKET_BUTTON_STYLE_COLORS[style] }).textColor,
   };
 }
 
@@ -155,8 +139,7 @@ module.exports = {
   BUTTON_COLORS,
   BUTTON_TEXT_COLORS,
   BUTTON_TEXT_COLORS_FOR,
-  SECONDARY_LABEL_ROLES,
-  SECONDARY_LABELS,
+  SECONDARY_LABEL,
   TICKET_BUTTON_STYLES,
   TICKET_BUTTON_STYLE_COLORS,
   TICKET_BUTTON_ALIGNS,

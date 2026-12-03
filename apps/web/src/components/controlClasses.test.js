@@ -21,7 +21,7 @@ import {
   ticketButtonClass,
 } from './controlClasses.js';
 import { chipActionClass, rowActionClass } from './session/sessionActionClass.js';
-import { SECONDARY_LABELS } from 'shared/buttonStyle';
+import { SECONDARY_LABEL } from 'shared/buttonStyle';
 
 const stylesheet = path.join(path.dirname(fileURLToPath(import.meta.url)), 'publicControls.css');
 const css = postcss.parse(readFileSync(stylesheet, 'utf8'), { from: stylesheet });
@@ -212,14 +212,9 @@ describe('the ticket button', () => {
     expect(ticketButtonClass(unset, { native: false })).toBe(primaryActionClass);
   });
 
-  it('draws every measured secondary label, switching roles with the mode (issue 1668)', () => {
-    for (const textColor of SECONDARY_LABELS) {
-      const classes = ticketButtonClass({ style: 'secondary', size: null, corners: null, textColor }).split(' ');
-      expect(classes).toContain('bg-accent-secondary');
-      expect(classes).not.toContain('undefined');
-    }
-    expect(ticketButtonClass({ style: 'secondary', textColor: 'ink/surface' }).split(' '))
-      .toEqual(expect.arrayContaining(['text-text-primary', '[@media_screen]:[[data-mode=dark]_&]:text-surface']));
+  it('draws the secondary color from the theme stylesheet\'s measured pair (issue 1668)', () => {
+    const classes = ticketButtonClass({ style: 'secondary', textColor: SECONDARY_LABEL }).split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['bg-button-secondary', 'text-on-button-secondary']));
   });
 
   it('keeps the touch target and the state string at every size', () => {

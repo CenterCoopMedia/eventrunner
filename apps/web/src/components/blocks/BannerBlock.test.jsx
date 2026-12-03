@@ -1,11 +1,8 @@
 // BannerBlock draws the home hero's look inside any page section (#1453).
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import BannerBlock from './BannerBlock.jsx';
-
-// The Button block reads the site theme for its secondary color (issue #1668).
-vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({}) }));
 
 const BANNER = {
   blockType: 'banner',

@@ -22,7 +22,8 @@ import { createPortal } from 'react-dom';
 import { Link, useHref, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { useSecondaryButtonText } from '../../lib/useSecondaryButtonText.js';
+import { secondaryButtonText } from 'shared/theme';
+import { secondaryColorReason, secondaryFallbackWarning } from '../secondaryButtonColor.js';
 import MapBlock from '../../components/blocks/MapBlock.jsx';
 import CtaBlock from '../../components/blocks/CtaBlock.jsx';
 import { BUTTON_TEXT_COLORS_FOR, resolveButtonStyle } from 'shared/buttonStyle';
@@ -129,9 +130,9 @@ const CHOICE_LABELS = {
  * that stay readable on the chosen button color (shared/buttonStyle), and
  * none on the secondary color, whose text the theme measures.
  */
-function choicesFor(blockTypeId, field, values, secondaryText) {
+function choicesFor(blockTypeId, field, values) {
   if (blockTypeId === 'cta' && field.id === 'textColor') {
-    return BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values, secondaryText).color];
+    return BUTTON_TEXT_COLORS_FOR[resolveButtonStyle(values).color];
   }
   return field.choices;
 }
@@ -142,13 +143,9 @@ function choicesFor(blockTypeId, field, values, secondaryText) {
  */
 function choiceOption(blockTypeId, fieldId, choice, secondary) {
   const label = CHOICE_LABELS[blockTypeId]?.[fieldId]?.[choice] ?? choice;
-  if (blockTypeId !== 'cta' || fieldId !== 'color' || choice !== 'accent-secondary' || secondary.textColor) {
-    return { value: choice, label };
-  }
-  const reason = secondary.missing
-    ? `this theme does not set the color for ${secondary.mode} mode`
-    : `text hard to read in ${secondary.mode} mode`;
-  return { value: choice, label: `${label} (${reason})`, disabled: true };
+  const reason = blockTypeId === 'cta' && fieldId === 'color' && choice === 'accent-secondary'
+    ? secondaryColorReason(secondary) : '';
+  return reason ? { value: choice, label: `${label} (${reason})`, disabled: true } : { value: choice, label };
 }
 
 /**
@@ -215,7 +212,9 @@ function linkTargetWarning(blockTypeId, fieldId, value, features, pageRows) {
 
 /** One control per registry field, chosen by the field's declared type. */
 function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor, features, pageRows, fixedHero, newMapBlockHref, storedImageUrl = '' }) {
-  const secondary = useSecondaryButtonText();
+  const { publicTheme, theme } = useEventConfig();
+  const secondaryTheme = publicTheme ?? theme;
+  const secondary = useMemo(() => secondaryButtonText(secondaryTheme), [secondaryTheme]);
   const fields = valueFieldsOf(blockTypeId);
   if (!blockTypeFor(blockTypeId)) {
     return (
@@ -250,12 +249,14 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
         if (field.choices) {
           // The home hero sizes its own picture.
           if (fixedHero && blockTypeId === 'image') return null;
-          const choices = choicesFor(blockTypeId, field, values, secondary.textColor);
+          const choices = choicesFor(blockTypeId, field, values);
           if (choices.length === 0) return null;
           return (
             <SelectField key={field.id} label={name} help={hint} error={error}
               value={choices.includes(value) ? value : choices[0]}
               options={choices.map((choice) => choiceOption(blockTypeId, field.id, choice, secondary))}
+              warning={blockTypeId === 'cta' && field.id === 'color'
+                ? secondaryFallbackWarning(secondary, value === 'accent-secondary') : undefined}
               onChange={(next) => onChange(field.id, next)} />
           );
         }

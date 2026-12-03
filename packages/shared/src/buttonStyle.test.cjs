@@ -16,11 +16,14 @@ const {
   BUTTON_TEXT_COLORS_FOR,
   TICKET_BUTTON_STYLES,
   TICKET_BUTTON_STYLE_COLORS,
+  SECONDARY_LABEL,
   resolveButtonStyle,
   resolveTicketButtonStyle,
   buttonStyleErrors,
 } = require('./buttonStyle.cjs');
-const { THEME_CONTRAST_PAIRS, ticketButtonContrast, secondaryButtonText } = require('./theme.cjs');
+const {
+  THEME_CONTRAST_PAIRS, ticketButtonContrast, secondaryButtonText, secondaryButtonColors, resolveThemePalettes,
+} = require('./theme.cjs');
 
 // Tier 2 role → the config/theme.colors role the gate measures
 // (generated/theme.css maps them one to one).
@@ -121,31 +124,33 @@ function paletteWithSecondary(accent) {
   };
 }
 
-test('the secondary color takes the label that reads in each mode, or falls back to the default color', () => {
+test('the secondary color takes the label that reads in each mode, or draws the primary action', () => {
   const bright = secondaryButtonText(paletteWithSecondary([255, 200, 0]));
-  assert.equal(bright.textColor, 'ink/ink');
+  assert.deepEqual(bright.labels, { light: 'ink', dark: 'ink' });
   assert.ok(bright.ratio >= 4.5);
-  assert.equal(secondaryButtonText(paletteWithSecondary([90, 0, 120])).textColor, 'surface/surface');
-  const middle = secondaryButtonText(paletteWithSecondary([120, 120, 120]));
-  assert.equal(middle.textColor, null);
-  assert.equal(middle.ok, false);
+  assert.deepEqual(secondaryButtonText(paletteWithSecondary([90, 0, 120])).labels, { light: 'surface', dark: 'surface' });
   // A bright secondary on a dark-mode palette: the dark surface reads there.
   const flipped = paletteWithSecondary([255, 200, 0]);
   flipped.tokens.dark = { ...flipped.tokens.dark, surface: rgbToHex([0, 28, 40]), ink: rgbToHex([249, 247, 245]) };
-  assert.equal(secondaryButtonText(flipped).textColor, 'ink/surface');
+  assert.deepEqual(secondaryButtonText(flipped).labels, { light: 'ink', dark: 'surface' });
+  const flippedColors = secondaryButtonColors(resolveThemePalettes(flipped));
+  assert.deepEqual(flippedColors.light, { ground: [255, 200, 0], label: [17, 17, 17] });
+  assert.deepEqual(flippedColors.dark, { ground: [255, 200, 0], label: [0, 28, 40] });
 
-  assert.deepEqual(resolveButtonStyle({ color: 'accent-secondary', textColor: 'surface' }, 'ink/surface'),
-    { size: 'standard', corners: 'theme', color: 'accent-secondary', textColor: 'ink/surface' });
-  assert.deepEqual(resolveButtonStyle({ color: 'accent-secondary', size: 'large' }, null),
-    { size: 'large', corners: 'theme', color: 'accent', textColor: 'surface' });
+  // A middle grey: neither label reaches 4.5:1, so the button is the primary action.
+  const grey = paletteWithSecondary([120, 120, 120]);
+  const middle = secondaryButtonText(grey);
+  assert.equal(middle.labels, null);
+  assert.equal(middle.ok, false);
+  const fallback = secondaryButtonColors(resolveThemePalettes(grey));
+  assert.deepEqual(fallback.light, { ground: [0, 82, 147], label: [255, 255, 255] });
+
+  assert.deepEqual(resolveButtonStyle({ color: 'accent-secondary', textColor: 'surface' }),
+    { size: 'standard', corners: 'theme', color: 'accent-secondary', textColor: SECONDARY_LABEL });
   assert.deepEqual(buttonStyleErrors({ blockType: 'cta', color: 'accent-secondary' }), []);
   assert.match(buttonStyleErrors({ blockType: 'cta', color: 'accent-secondary', textColor: 'ink' })[0], /^textColor:/);
-
-  const stored = { ticketButtonStyle: 'secondary', ticketButtonSize: 'large' };
-  assert.deepEqual(resolveTicketButtonStyle(stored, 'ink/surface'),
-    { style: 'secondary', size: 'large', corners: null, align: null, textColor: 'ink/surface' });
-  assert.deepEqual(resolveTicketButtonStyle(stored, null),
-    { style: null, size: 'large', corners: null, align: null, textColor: null });
-  assert.equal(ticketButtonContrast(paletteWithSecondary([120, 120, 120])).secondary.ok, false);
+  assert.deepEqual(resolveTicketButtonStyle({ ticketButtonStyle: 'secondary', ticketButtonSize: 'large' }),
+    { style: 'secondary', size: 'large', corners: null, align: null, textColor: SECONDARY_LABEL });
+  assert.equal(ticketButtonContrast(grey).secondary.ok, false);
   assert.equal(ticketButtonContrast(paletteWithSecondary([255, 200, 0])).secondary.ok, true);
 });

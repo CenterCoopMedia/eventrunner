@@ -84,4 +84,5 @@ export {
   resolveMode,
   ticketButtonContrast,
   secondaryButtonText,
+  secondaryButtonColors,
 } from './theme.cjs';

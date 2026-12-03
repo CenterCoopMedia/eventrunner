@@ -63,6 +63,7 @@ const {
   resolvePresetTokens,
   resolveShape,
   resolveThemePalettes,
+  secondaryButtonColors,
   isRgb,
 } = require('./shared-theme.cjs');
 const { FONT_SETS, RADIUS_SCALES } = require('./theme.cjs');
@@ -148,6 +149,7 @@ function colorTokensFromPalettes(palettes, tokens) {
     rules[mode] = isRgb(ink) && isRgb(surface) ? deriveRuleColors({ ink, surface }) : {};
   }
 
+  const secondaryButton = secondaryButtonColors(palettes);
   const names = [];
   const values = { light: {}, dark: {} };
   const emitted = new Set();
@@ -168,6 +170,12 @@ function colorTokensFromPalettes(palettes, tokens) {
     } else if (spec.rule) {
       if (!isRgb(rules.light[spec.rule]) || !isRgb(rules.dark[spec.rule])) continue;
       record(name, { light: triple(rules.light[spec.rule]), dark: triple(rules.dark[spec.rule]) });
+    } else if (spec.secondaryButton) {
+      if (!secondaryButton.light || !secondaryButton.dark) continue;
+      record(name, {
+        light: triple(secondaryButton.light[spec.secondaryButton]),
+        dark: triple(secondaryButton.dark[spec.secondaryButton]),
+      });
     } else if (spec.alias) {
       if (!emitted.has(spec.alias)) continue;
       record(name, { light: `var(${spec.alias})`, dark: `var(${spec.alias})` });
