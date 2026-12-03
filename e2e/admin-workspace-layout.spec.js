@@ -27,7 +27,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
     { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-editor-layout--session', cards: '.admin-editor-layout--session .admin-panel', count: 5 },
     { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-editor-layout--speaker', cards: '.admin-editor-layout--speaker .admin-panel', count: 5 }, // Name, Contact and status, Logistics (ADR 0008 §3), Profile, Sessions (confirmations)
     { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-editor-layout--organization', cards: '.admin-editor-layout--organization .admin-panel', count: 3 },
-    { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-groups' },
+    { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
     { name: 'feature-settings', route: '/admin/features', ready: '.admin-feature-groups' },
     { name: 'branding', route: '/admin/branding', ready: '.admin-branding-workspace' },
   ];

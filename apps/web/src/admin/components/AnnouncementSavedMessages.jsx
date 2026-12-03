@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 // Saved announcement messages (issue #496), listed beside the email
 // composer on the Announcements page.
 //
@@ -44,8 +43,9 @@ function RowQuestion({ title, children, headingRef }) {
       aria-label={title}
       className="mt-xs flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm"
     >
-      <div className="flex items-center gap-2xs"><h3 ref={headingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
-        {title}</h3><HelpTooltip label={title}>Review this saved message before reusing, renaming or removing it.</HelpTooltip></div>
+      <h3 ref={headingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -234,7 +234,7 @@ export default function AnnouncementSavedMessages({
 
   return (
     <div ref={wrapRef}>
-      <Panel help="Save messages you send often and reuse them in a new email."
+      <Panel
         title="Saved messages"
         description="Save messages you send often and reuse them in a new email."
       >
@@ -246,7 +246,7 @@ export default function AnnouncementSavedMessages({
               {`Using “${loaded.name}”. Save changes to update the saved message.`}
             </p>
           ) : null}
-          <TextField help="Give this saved message a name staff can recognize when reusing it."
+          <TextField
             label="Name for this message"
             value={name}
             maxLength={MAX_NAME_LENGTH}
@@ -295,7 +295,7 @@ export default function AnnouncementSavedMessages({
                   <li key={message.id} className="flex flex-col gap-3xs border-b-admin-hairline border-admin-rule-hairline py-sm last:border-b-0">
                     <span className="font-semibold text-admin-ink">{message.name}</span>
                     <span className="text-admin-sm text-admin-ink">{message.subject}</span>
-                    {when ? <span className="font-admin-data text-admin-xs text-admin-ink-data">{`Changed ${when}`}</span> : null}
+                    {when ? <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{`Changed ${when}`}</span> : null}
                     <div className="flex flex-wrap gap-xs">
                       <button
                         type="button"
