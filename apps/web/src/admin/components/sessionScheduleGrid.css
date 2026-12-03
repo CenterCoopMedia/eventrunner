@@ -12,7 +12,7 @@
 .admin-schedule__grid {
   --admin-schedule-slot: 2rem;
   display: grid;
-  grid-template-columns: 5.5rem repeat(var(--admin-schedule-columns), minmax(11rem, 1fr));
+  /* Columns are set inline, one per room, widened by its lanes. */
   grid-template-rows: auto repeat(var(--admin-schedule-slots), var(--admin-schedule-slot));
   min-width: min-content;
   /* An hour rule every four rows, under the room heads. */
@@ -44,6 +44,11 @@
 
 .admin-schedule__hour {
   grid-column: 1;
+  /* Times stay in view while many rooms scroll sideways inside the grid. */
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: rgb(var(--admin-ground-raised-rgb));
   padding: 0.125rem var(--space-xs) 0;
   font-size: var(--admin-text-sm);
   color: rgb(var(--admin-ink-secondary-rgb));

@@ -35,7 +35,7 @@ describe('layoutDay', () => {
   });
 
   it('splits a room only while its sessions overlap, so others keep the whole column', () => {
-    const { blocks } = layoutDay([
+    const { blocks, columns } = layoutDay([
       row('morning', { startTime: '09:00', endTime: '10:00', placeId: 'hall' }),
       row('one', { startTime: '13:00', endTime: '14:00', placeId: 'hall' }),
       row('two', { startTime: '13:30', endTime: '14:30', placeId: 'hall' }),
@@ -43,6 +43,7 @@ describe('layoutDay', () => {
     ], places);
     const byId = Object.fromEntries(blocks.map((block) => [block.row.id, [block.lane, block.lanes]]));
     expect(byId).toEqual({ morning: [0, 1], one: [0, 2], two: [1, 2], three: [0, 2] });
+    expect(columns.map((column) => column.lanes)).toEqual([2]);
   });
 
   it('gives a session with no end half an hour and lists one with no start under the grid', () => {

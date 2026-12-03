@@ -85,6 +85,11 @@ export function layoutDay(dayRows, places) {
     block.lanes = block.cluster.ends.length;
     delete block.cluster;
   }
+  // A column is as wide as its most crowded moment, so side-by-side blocks
+  // keep a readable width.
+  for (const [index, column] of columns.entries()) {
+    columns[index] = { ...column, lanes: Math.max(1, ...blocks.filter((block) => block.column === index).map((block) => block.lanes)) };
+  }
   blocks.sort((a, b) => a.span.start - b.span.start || a.column - b.column || a.lane - b.lane);
   return { columns, blocks, untimed, from, slots: (to - from) / SLOT };
 }
@@ -152,7 +157,10 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
           <ul
             className="admin-schedule__grid"
             aria-label={`${group.label}, by room`}
-            style={{ '--admin-schedule-columns': columns.length, '--admin-schedule-slots': slots }}
+            style={{
+              '--admin-schedule-slots': slots,
+              gridTemplateColumns: `5.5rem ${columns.map((column) => `minmax(${10 * column.lanes}rem, ${column.lanes}fr)`).join(' ')}`,
+            }}
           >
             {columns.map((column, index) => (
               <li key={column.id} aria-hidden="true" className="admin-schedule__room" style={{ gridColumn: index + 2 }}>{column.name}</li>
