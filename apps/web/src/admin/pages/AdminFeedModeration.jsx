@@ -1,11 +1,17 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
+// Feed moderation: private attendee reports, grouped by post, newest first.
+// Each reported post shows its text first, since that is what staff judge,
+// then how often and when it was reported, and Remove. The post id is a
+// storage key, not something staff read, so it stays out of the page text
+// (rows carry it as data-post-id).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { REPORT_LIMIT, loadModerationPost, loadSocialReports } from '../socialModerationSource.js';
 import { toDate } from '../versionHistory.js';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
-import { DestructiveConfirm, Notice, Panel, SaveStatus, rowMetaClass, secondaryButtonClass } from '../components/formControls.jsx';
+import { DestructiveConfirm, Notice, Panel, SaveStatus, secondaryButtonClass } from '../components/formControls.jsx';
+
+const metaClass = 'text-admin-sm text-admin-ink-secondary';
 
 function ReportedPost({ postId, reports, call, onAccessDenied }) {
   const [post, setPost] = useState(undefined);
@@ -57,7 +63,7 @@ function ReportedPost({ postId, reports, call, onAccessDenied }) {
         setPost(null);
         heading.current?.focus();
       } else {
-        setError(`The removal did not complete. ${err.message} You can try again.`);
+        setError('The post was not removed, because the server did not finish the request. It is still in the feed. Try again in a minute.');
       }
     } finally {
       if (mounted.current) setBusy(false);
@@ -66,16 +72,16 @@ function ReportedPost({ postId, reports, call, onAccessDenied }) {
 
   const received = toDate(reports[0].createdAt);
   return (
-    <li className="border-b-admin-hairline border-admin-rule-hairline px-md py-md last:border-b-0">
+    <li data-post-id={postId} className="border-b-admin-hairline border-admin-rule-hairline px-md py-md last:border-b-0">
       <div className="flex flex-col gap-sm">
-        <div className="flex flex-wrap items-center gap-sm">
-          <div className="flex items-center gap-2xs"><h2 ref={heading} tabIndex={-1} className="break-all font-admin-data text-admin-sm text-admin-ink">
-            Post {postId}</h2><HelpTooltip label={`Post ${postId}`}>Review this attendee post and decide whether it can appear in the event feed.</HelpTooltip></div>
+        <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
+          {/* The focus target after a removal, so it names the row, not its state. */}
+          <h2 ref={heading} tabIndex={-1} className="text-admin-base font-bold text-admin-ink">Reported post</h2>
           {post?.state === 'removed' ? <StatusBadge tone="dead">Removed</StatusBadge> : null}
-          <span className={rowMetaClass}>{reports.length} {reports.length === 1 ? 'report' : 'reports'} in this list</span>
-          {received ? <time dateTime={received.toISOString()} className={rowMetaClass}>{received.toLocaleString()}</time> : null}
+          <span className={`${metaClass} tabular-nums`}>{reports.length} {reports.length === 1 ? 'report' : 'reports'} in this list</span>
+          {received ? <time dateTime={received.toISOString()} className={`${metaClass} tabular-nums`}>Last reported {received.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time> : null}
         </div>
-        {readError ? <Notice tone="error" message="We could not read this post. Refresh reports to try again." /> : post === undefined ? (
+        {readError ? <Notice tone="error" message="This post did not load. Press Refresh reports to try again." /> : post === undefined ? (
           <AdminLoadingState label="Loading reported post…" />
         ) : post === null ? (
           <p className="text-admin-sm text-admin-ink-secondary">This post is no longer available.</p>
@@ -114,7 +120,7 @@ function ModerationReports({ cursor, onOlder, onNewest }) {
     // A denial invalidates every private row and any outstanding reads.
     denied.current = true;
     setReports(null);
-    setError('Your staff access could not be confirmed. Reload the page or sign in again.');
+    setError('Your staff access could not be confirmed, so the reports are hidden. Reload the page or sign in again.');
   }, []);
   useEffect(() => {
     let live = true;
@@ -130,7 +136,7 @@ function ModerationReports({ cursor, onOlder, onNewest }) {
       }
       // A revoked live grant must not leave a private docket on screen.
       setReports(null);
-      if (!denied.current) setError('We could not read the reports. Refresh reports to try again.');
+      if (!denied.current) setError('The reports did not load. Press Refresh reports to try again.');
     });
     return () => { live = false; };
   }, [cursor, denyAccess]);
@@ -142,8 +148,12 @@ function ModerationReports({ cursor, onOlder, onNewest }) {
   }
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Review private attendee reports and remove reported posts. Cleanup stays available when the attendee feed or directory is off." title="Feed moderation" description="Review private attendee reports and remove reported posts. Cleanup stays available when the attendee feed or directory is off." />
-      <p className="text-admin-sm text-admin-ink-secondary">Showing up to {REPORT_LIMIT} {cursor ? 'older' : 'most recent'} reports, grouped by post. Reporter identities are not shown.</p>
+      <AdminPageHeader
+        title="Feed moderation"
+        description="Review private attendee reports and remove reported posts. This works even when the attendee feed or directory is off."
+        actions={<button type="button" className={secondaryButtonClass} onClick={onNewest}>{cursor ? 'Newest reports' : 'Refresh reports'}</button>}
+      />
+      <p className={metaClass}>Showing up to {REPORT_LIMIT} {cursor ? 'older' : 'most recent'} reports, grouped by post. Who reported a post is never shown.</p>
       {error ? <Notice tone="error" message={error} /> : reports === null ? (
         <AdminLoadingState label="Loading private reports…" />
       ) : reports.length === 0 ? (
@@ -155,10 +165,9 @@ function ModerationReports({ cursor, onOlder, onNewest }) {
           </ul>
         </Panel>
       )}
-      <div className="flex flex-wrap gap-sm">
-        <button type="button" className={secondaryButtonClass} onClick={onNewest}>{cursor ? 'Newest reports' : 'Refresh reports'}</button>
-        {reports?.length === REPORT_LIMIT ? <button type="button" className={secondaryButtonClass} onClick={() => onOlder(reports.at(-1))}>Older reports</button> : null}
-      </div>
+      {reports?.length === REPORT_LIMIT ? (
+        <div><button type="button" className={secondaryButtonClass} onClick={() => onOlder(reports.at(-1))}>Older reports</button></div>
+      ) : null}
     </div>
   );
 }

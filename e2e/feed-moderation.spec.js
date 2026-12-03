@@ -106,7 +106,7 @@ test.describe.serial('private feed moderation', () => {
     const endTour = staff.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
     await expect(staff.getByRole('navigation', { name: 'Admin sections' }).getByRole('link', { name: 'Feed moderation', exact: true })).toHaveCount(0);
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${postId}` });
+    const row = staff.locator(`li[data-post-id="${postId}"]`);
     await expect(row.getByText(text, { exact: true })).toBeVisible();
     await expect(row).not.toContainText(attendeeUid);
     const trigger = row.getByRole('button', { name: 'Remove post', exact: true });
@@ -126,13 +126,13 @@ test.describe.serial('private feed moderation', () => {
   });
 
   test('retry removes the content and leaves exactly one metadata-only audit, on desktop and phone', async () => {
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${postId}` });
+    const row = staff.locator(`li[data-post-id="${postId}"]`);
     await fs.mkdir('test-results/admin-visual-evidence', { recursive: true });
     await staff.screenshot({ path: 'test-results/admin-visual-evidence/feed-moderation-desktop.png', animations: 'disabled' });
     await row.getByRole('button', { name: 'Remove this post', exact: true }).click();
     await expect(row.getByText('Post removed.', { exact: true })).toBeVisible();
     await expect(row.getByText(text, { exact: true })).toHaveCount(0);
-    await expect(row.getByRole('heading', { name: `Post ${postId}`, exact: true })).toBeFocused();
+    await expect(row.getByRole('heading', { name: 'Reported post', exact: true })).toBeFocused();
     const stored = (await db.doc(`social_posts/${postId}`).get()).data();
     expect(Object.keys(stored).sort()).toEqual(['createdAt', 'parentPostId', 'removedAt', 'state']);
     expect(stored.state).toBe('removed');
@@ -173,7 +173,7 @@ test.describe.serial('private feed moderation', () => {
     });
     await db.doc(`social_reports/${reportId}`).set({ postId: missingId, reporterUid: attendeeUid, createdAt: new Date() });
     await staff.goto('/admin/feed-moderation');
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${missingId}` });
+    const row = staff.locator(`li[data-post-id="${missingId}"]`);
     await expect(row.getByText('Fictional post before account cleanup.', { exact: true })).toBeVisible();
     await db.doc(`social_posts/${missingId}`).delete();
     const response = staff.waitForResponse((entry) => entry.url().endsWith('/removeSocialPost') && entry.request().method() === 'POST');
@@ -183,14 +183,14 @@ test.describe.serial('private feed moderation', () => {
     await expect(row.getByText('This post is no longer available.', { exact: true })).toBeVisible();
     await expect(row.getByText('Fictional post before account cleanup.', { exact: true })).toHaveCount(0);
     await expect(row.getByRole('button', { name: /remove/i })).toHaveCount(0);
-    await expect(row.getByRole('heading', { name: `Post ${missingId}`, exact: true })).toBeFocused();
+    await expect(row.getByRole('heading', { name: 'Reported post', exact: true })).toBeFocused();
     expect((await db.collection('admin_logs').where('docPath', '==', `social_posts/${missingId}`).get()).size).toBe(0);
   });
 
   test('an operator can clean up with flags off; a concurrent already-removed response keeps no text', async ({ page }) => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/feed-moderation');
-    const row = page.getByRole('listitem').filter({ hasText: `Post ${repeatedId}` });
+    const row = page.locator(`li[data-post-id="${repeatedId}"]`);
     await expect(row.getByText(`Fictional ${repeatedId}`, { exact: true })).toBeVisible();
     const token = await adminIdToken();
     // Hold only the HTTP boundary. The real operator transaction wins,
@@ -221,7 +221,7 @@ test.describe.serial('private feed moderation', () => {
       await db.doc('config/bootstrap').set(bootstrap);
       await route.continue();
     });
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${revokedId}` });
+    const row = staff.locator(`li[data-post-id="${revokedId}"]`);
     const response = staff.waitForResponse((entry) => entry.url().endsWith('/removeSocialPost') && entry.request().method() === 'POST');
     await row.getByRole('button', { name: 'Remove post', exact: true }).click();
     await row.getByRole('button', { name: 'Remove this post', exact: true }).click();
@@ -231,7 +231,7 @@ test.describe.serial('private feed moderation', () => {
     expect((await db.collection('admin_logs').where('docPath', '==', `social_posts/${revokedId}`).get()).size).toBe(0);
     await expect(staff.getByRole('list', { name: 'Reported posts' })).toHaveCount(0);
     await staff.getByRole('button', { name: 'Refresh reports', exact: true }).click();
-    await expect(staff.getByRole('alert')).toContainText('Your staff access could not be confirmed.');
+    await expect(staff.getByRole('alert')).toContainText('Your staff access could not be confirmed');
     await expect(staff.getByRole('list', { name: 'Reported posts' })).toHaveCount(0);
   });
 });
