@@ -107,6 +107,31 @@ function bodyOf(callIndex) {
   return JSON.parse(fetch.mock.calls[callIndex][1].body);
 }
 
+/**
+ * A save refused for a marked field puts the focus on the linked summary at
+ * the top; its first link (document order) puts the keyboard on the field.
+ */
+async function expectRefusalLeadsTo(control) {
+  await waitFor(() => expect(document.activeElement).toHaveClass('admin-settings-errors'));
+  fireEvent.click(within(document.activeElement).getAllByRole('button')[0]);
+  expect(document.activeElement).toBe(control);
+}
+
+/** Let an add control's focus move (after React draws the new row) land. */
+async function settleFocus() {
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+}
+
+/** An edit, so the save bar shows and a stored value can go to the server. */
+function editEventName() {
+  fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Edited name' } });
+}
+
+/** Save changes, in the bar an edit raises on event settings. */
+function saveEventSettings() {
+  fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save changes' }));
+}
+
 async function renderAt(path) {
   const result = render(
     <MemoryRouter
@@ -185,7 +210,7 @@ describe('event settings', () => {
     let finish;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Submitted name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'New unsaved name' } });
     await act(async () => finish(okResponse({ docPath: 'config/event' })));
@@ -197,20 +222,27 @@ describe('event settings', () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
 
-    const essentials = screen.getByRole('group', { name: 'Event essentials' });
-    expect(within(essentials).getByLabelText('Event name')).toHaveValue(LIVE_EVENT.name);
-    expect(within(essentials).getByLabelText('Day 1 date')).toHaveValue('2026-10-15');
-    expect(within(essentials).getByRole('button', { name: 'Add track' })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Venue and wayfinding' })).getByLabelText('Venue name')).toHaveValue('Riverside Hall');
-    expect(within(screen.getByRole('group', { name: 'Registration and deadlines' })).getByLabelText('Registration goal')).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Email and organizer' })).getByLabelText('Support email')).toBeInTheDocument();
-    const resources = screen.getByRole('group', { name: 'Public links and resources' });
-    for (const label of ['Search description', 'Slide template URL', 'Social hashtag']) {
-      expect(within(resources).getByLabelText(label)).toBeInTheDocument();
+    const section = (name) => screen.getByRole('region', { name });
+    expect(within(section('Basics')).getByLabelText('Event name')).toHaveValue(LIVE_EVENT.name);
+    expect(within(section('Days and tracks')).getByLabelText('Day 1 date')).toHaveValue('2026-10-15');
+    expect(within(section('Days and tracks')).getByRole('button', { name: 'Add track' })).toBeInTheDocument();
+    expect(within(section('Venue and rooms')).getByLabelText('Venue name')).toHaveValue('Riverside Hall');
+    expect(within(section('Registration')).getByLabelText('Registration goal')).toBeInTheDocument();
+    expect(within(section('Going public')).getByRole('button', { name: 'Add milestone' })).toBeInTheDocument();
+    expect(within(section('Email and contacts')).getByLabelText('Help email')).toBeInTheDocument();
+    for (const label of ['Search description', 'Social hashtag']) {
+      expect(within(section('Search and sharing')).getByLabelText(label)).toBeInTheDocument();
     }
-    const form = screen.getByRole('button', { name: 'Save event settings' }).form;
-    for (const input of document.querySelectorAll('input')) {
-      if (input.closest('.admin-settings-groups')) expect(input.form).toBe(form);
+    expect(within(section('Speaker resources')).getByLabelText('Slide template link')).toBeInTheDocument();
+    // The index names every section, in page order.
+    const index = screen.getByRole('navigation', { name: 'Event settings sections' });
+    expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Basics', 'Days and tracks', 'Venue and rooms', 'Registration', 'Going public',
+      'Email and contacts', 'Search and sharing', 'Speaker resources',
+    ]);
+    const form = screen.getByLabelText('Event name').form;
+    for (const input of document.querySelectorAll('input, select, textarea')) {
+      if (input.closest('.admin-settings-work')) expect(input.form).toBe(form);
     }
   });
 
@@ -227,7 +259,7 @@ describe('event settings', () => {
     fireEvent.change(screen.getByLabelText('Event name'), {
       target: { value: 'Community Media Summit 2027' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/updateEventConfig$/);
@@ -255,14 +287,14 @@ describe('event settings', () => {
       },
     });
 
-    expect(screen.getByLabelText('Slide template label')).toHaveValue('Presentation template');
-    expect(screen.getByLabelText('Slide template URL')).toHaveValue('https://slides.example.org/old');
+    expect(screen.getByLabelText('Link text')).toHaveValue('Presentation template');
+    expect(screen.getByLabelText('Slide template link')).toHaveValue('https://slides.example.org/old');
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.change(screen.getByLabelText('Slide template URL'), {
+    fireEvent.change(screen.getByLabelText('Slide template link'), {
       target: { value: 'https://slides.example.org/current' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.speakerResources).toEqual({
       slideTemplate: {
@@ -271,9 +303,9 @@ describe('event settings', () => {
     });
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.change(screen.getByLabelText('Slide template label'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Slide template URL'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    fireEvent.change(screen.getByLabelText('Link text'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Slide template link'), { target: { value: '' } });
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes.speakerResources).toEqual({ slideTemplate: null });
   }, 20000);
@@ -284,18 +316,18 @@ describe('event settings', () => {
     await pushConfig('event', LIVE_EVENT);
 
     // Staff can read the sender details. The from address is text for every role.
-    for (const label of ['Sender name', 'Reply-to']) {
+    for (const label of ['Sender name', 'Replies go to']) {
       expect(screen.getByLabelText(label)).toHaveAttribute('readonly');
     }
     expect(screen.getByText('summit@example.org')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Sender email' })).toBeNull();
-    expect(screen.getByText('To send from a different address, contact us.')).toBeInTheDocument();
+    expect(screen.getByText(/To send from a different address, contact us\./)).toBeInTheDocument();
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
     fireEvent.change(screen.getByLabelText('Event name'), {
       target: { value: 'Community Media Summit 2027' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const payload = bodyOf(0).event.changes;
@@ -309,12 +341,12 @@ describe('event settings', () => {
     await pushConfig('event', LIVE_EVENT);
     expect(screen.getByText('summit@example.org')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Sender email' })).toBeNull();
-    expect(screen.getByText('To send from a different address, contact us.')).toBeInTheDocument();
+    expect(screen.getByText(/To send from a different address, contact us\./)).toBeInTheDocument();
     expect(screen.getByLabelText('Sender name')).not.toHaveAttribute('readonly');
-    expect(screen.getByLabelText('Reply-to')).not.toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Replies go to')).not.toHaveAttribute('readonly');
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
     fireEvent.change(screen.getByLabelText('Sender name'), { target: { value: 'The Summit desk' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.sender).toEqual({ name: 'The Summit desk' });
   }, 20000);
@@ -335,7 +367,7 @@ describe('event settings', () => {
     fireEvent.change(screen.getByLabelText('Track 2 name'), {
       target: { value: 'Sustainability' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.tracks).toEqual([
@@ -361,7 +393,7 @@ describe('event settings', () => {
     expect(zone.value).toMatch(/^Los Angeles \(Pacific Time, UTC−0[78]:00\)$/);
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.timezone).toBe('America/Los_Angeles');
   });
@@ -380,10 +412,10 @@ describe('event settings', () => {
     fireEvent.change(screen.getByLabelText('Day 2 end'), { target: { value: '16:00' } });
 
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'name: must be a nonempty string'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await screen.findByRole('alert');
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 
     const expected = [
@@ -407,11 +439,8 @@ describe('event settings', () => {
     expect(warning).toHaveTextContent('2 sessions use this day.');
     fireEvent.click(within(warning).getByRole('button', { name: 'Keep day 1' }));
     expect(screen.getByLabelText('Day 1 date')).toHaveValue('2026-10-15');
-
-    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0).event.changes).toEqual({});
+    // Kept, so nothing is waiting to be saved.
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
   // Codex review on #527: a new day id and a removal are judged against the
@@ -442,7 +471,7 @@ describe('event settings', () => {
     // day-2 is still named by the draft, so the new day skips it.
     fireEvent.change(screen.getByLabelText('Day 2 date'), { target: { value: '2026-10-16' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.days.map((day) => day.id)).toEqual(['day-1', 'day-3']);
   });
@@ -456,11 +485,12 @@ describe('event settings', () => {
 
     let finish;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    fireEvent.change(screen.getByLabelText('Track 1 name'), { target: { value: 'Practice room' } });
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('Track 1 letter'), { target: { value: 'Z' } });
     await act(async () => { finish(okResponse({ docPath: 'config/event' })); });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save event settings' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).not.toHaveAttribute('aria-disabled'));
     expect(screen.queryByText(/picks the change up live/i)).not.toBeInTheDocument();
 
     // The save stored A, and the session still uses A, so the field still
@@ -490,7 +520,7 @@ describe('event settings', () => {
     fireEvent.change(screen.getByLabelText('Place 2 name'), {
       target: { value: 'Editing studio' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const venue = bodyOf(0).event.changes.venue;
     expect(venue.places[1]).toEqual({ id: 'studio', name: 'Editing studio', floor: '2' });
@@ -517,7 +547,7 @@ describe('event settings', () => {
     });
     fireEvent.change(screen.getByLabelText('Marker 1 across (%)'), { target: { value: '25' } });
     fireEvent.change(screen.getByLabelText('Marker 1 down (%)'), { target: { value: '75' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Percentages go over the wire as numbers, which is what the shared
     // validator and the public renderer both expect.
@@ -543,15 +573,15 @@ describe('event settings', () => {
     });
 
     fireEvent.change(screen.getByLabelText('Map alt text'), { target: { value: '  ' } });
-    const save = screen.getByRole('button', { name: 'Save event settings' });
+    const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     save.focus();
     fireEvent.click(save);
 
     const alt = screen.getByLabelText('Map alt text');
-    await waitFor(() => expect(document.activeElement).toBe(alt));
+    await expectRefusalLeadsTo(alt);
     expect(alt).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(/alt text saying what the map shows/i)).toBeInTheDocument();
+    expect(alt).toHaveAccessibleDescription(/alt text saying what the map shows/i);
     // Nothing was sent.
     expect(fetch).not.toHaveBeenCalled();
 
@@ -562,7 +592,7 @@ describe('event settings', () => {
       target: { value: 'main-hall' },
     });
     fireEvent.change(screen.getByLabelText('Marker 1 across (%)'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     const across = screen.getByLabelText('Marker 1 across (%)');
     await waitFor(() => expect(across).toHaveAttribute('aria-invalid', 'true'));
     expect(fetch).not.toHaveBeenCalled();
@@ -570,7 +600,7 @@ describe('event settings', () => {
     // Fixed, and the same button now saves.
     fireEvent.change(across, { target: { value: '40' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.venue.map.markers[0]).toEqual({
       placeId: 'main-hall',
@@ -598,21 +628,21 @@ describe('event settings', () => {
     });
 
     fireEvent.change(screen.getByLabelText('Place 1 name'), { target: { value: '  ' } });
-    const save = screen.getByRole('button', { name: 'Save event settings' });
+    const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     save.focus();
     fireEvent.click(save);
 
     const name = screen.getByLabelText('Place 1 name');
-    await waitFor(() => expect(document.activeElement).toBe(name));
+    await expectRefusalLeadsTo(name);
     expect(name).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter a place name.')).toBeInTheDocument();
+    expect(name).toHaveAccessibleDescription(expect.stringContaining('Enter a place name.'));
     expect(fetch).not.toHaveBeenCalled();
 
     // Fixed, and the same control saves.
     fireEvent.change(name, { target: { value: 'Main hall stage' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.venue.places[0].name).toBe('Main hall stage');
   });
@@ -634,20 +664,21 @@ describe('event settings', () => {
       },
     });
 
-    const save = screen.getByRole('button', { name: 'Save event settings' });
+    editEventName();
+    const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     save.focus();
     fireEvent.click(save);
 
     const from = screen.getByLabelText('Movement 1 from');
-    await waitFor(() => expect(document.activeElement).toBe(from));
+    await expectRefusalLeadsTo(from);
     expect(from).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Select a defined place.')).toBeInTheDocument();
+    expect(from).toHaveAccessibleDescription(expect.stringContaining('Select a defined place.'));
     expect(fetch).not.toHaveBeenCalled();
 
     fireEvent.change(from, { target: { value: 'main-hall' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.venue.movements[0].from).toBe('main-hall');
   });
@@ -672,18 +703,20 @@ describe('event settings', () => {
 
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'name: must be a nonempty string'));
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Event name')).toHaveAttribute('aria-invalid', 'true');
 
     // Fix the name the server named, then break the map instead.
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Renamed summit' } });
     fireEvent.change(screen.getByLabelText('Map alt text'), { target: { value: '  ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     const alt = screen.getByLabelText('Map alt text');
-    await waitFor(() => expect(document.activeElement).toBe(alt));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await expectRefusalLeadsTo(alt);
+    // The only alert left is the summary of the map's own refusal.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText('This was not saved')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Event name')).not.toHaveAttribute('aria-invalid');
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -753,7 +786,8 @@ describe('event settings', () => {
         'tracks[0].letter: must be a single capital letter A-Z, got "AA"',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    editEventName();
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Track 1 letter')).toHaveAttribute('aria-invalid', 'true');
@@ -771,26 +805,26 @@ describe('event settings', () => {
   it('shows the sender-domain verification state without offering to edit it', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
-    expect(screen.getByText('verified')).toBeInTheDocument();
+    expect(screen.getByText('Sender domain verified')).toBeInTheDocument();
     expect(screen.queryByLabelText(/domain verified/i)).toBeNull();
   });
 
   it('shows not verified when the recorded domain is missing or different', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
-    expect(screen.getByText('verified')).toBeInTheDocument();
+    expect(screen.getByText('Sender domain verified')).toBeInTheDocument();
     await pushConfig('event', {
       ...LIVE_EVENT,
       sender: { email: 'summit@example.org', name: 'Summit', domainVerified: true },
     });
-    expect(screen.getByText('not verified')).toBeInTheDocument();
+    expect(screen.getByText('Sender domain not verified')).toBeInTheDocument();
     await pushConfig('event', LIVE_EVENT);
-    expect(screen.getByText('verified')).toBeInTheDocument();
+    expect(screen.getByText('Sender domain verified')).toBeInTheDocument();
     await pushConfig('event', {
       ...LIVE_EVENT,
       sender: { ...LIVE_EVENT.sender, domainVerifiedDomain: 'other.example' },
     });
-    expect(screen.getByText('not verified')).toBeInTheDocument();
+    expect(screen.getByText('Sender domain not verified')).toBeInTheDocument();
   });
 
   it('surfaces per-field server validation errors verbatim', async () => {
@@ -804,13 +838,14 @@ describe('event settings', () => {
         'timezone: must be a valid IANA timezone (got "Mars/Olympus"); sender.replyTo: must be null or an email address',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    editEventName();
+    saveEventSettings();
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Timezone: must be a valid IANA timezone (got "Mars/Olympus")');
     expect(alert).toHaveTextContent('Reply to: must be null or an email address');
     expect(screen.getByRole('combobox', { name: 'Time zone' })).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText('Reply-to')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Replies go to')).toHaveAttribute('aria-invalid', 'true');
   });
 
   // THE REGISTRATION ACTION (M7 issue 8). Two fields drive one control the
@@ -829,14 +864,14 @@ describe('event settings', () => {
       },
     });
 
-    expect(screen.getByLabelText('External registration URL')).toHaveValue(
+    expect(screen.getByLabelText(/^Register button link/)).toHaveValue(
       'https://register.example.org/summit',
     );
-    expect(screen.getByLabelText('Register button label')).toHaveValue('Get a ticket');
+    expect(screen.getByLabelText(/^Register button says/)).toHaveValue('Get a ticket');
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.change(screen.getByLabelText('Register button label'), { target: { value: '  ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    fireEvent.change(screen.getByLabelText(/^Register button says/), { target: { value: '  ' } });
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const registration = bodyOf(0).event.changes.registration;
@@ -858,21 +893,21 @@ describe('event settings', () => {
           'registration.actionLabel: must be null or a nonempty string',
       ),
     );
-    fireEvent.change(screen.getByLabelText('External registration URL'), {
+    fireEvent.change(screen.getByLabelText(/^Register button link/), {
       target: { value: 'http://register.example.org' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('External url: must be null or an https:// URL');
-    expect(screen.getByLabelText('External registration URL')).toHaveAttribute(
+    expect(screen.getByLabelText(/^Register button link/)).toHaveAttribute(
       'aria-invalid',
       'true',
     );
-    expect(screen.getByLabelText('Register button label')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^Register button says/)).toHaveAttribute('aria-invalid', 'true');
     // A rejected save keeps what the operator typed, so they can correct it
     // rather than retype it.
-    expect(screen.getByLabelText('External registration URL')).toHaveValue(
+    expect(screen.getByLabelText(/^Register button link/)).toHaveValue(
       'http://register.example.org',
     );
   });
@@ -883,7 +918,7 @@ describe('event settings', () => {
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'name: must be a nonempty string'));
 
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Event name')).toHaveValue('   ');
@@ -907,12 +942,13 @@ describe('event settings', () => {
 
     fireEvent.change(screen.getByLabelText('Account 1 handle'), { target: { value: '@eventname' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    await settleFocus();
     fireEvent.change(screen.getByLabelText('Account 2 service'), { target: { value: 'Video' } });
     fireEvent.change(screen.getByLabelText('Account 2 link'), {
       target: { value: 'https://example.org/channel' },
     });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.social).toEqual({
       handles: [
@@ -923,7 +959,7 @@ describe('event settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove account 1' }));
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes.social.handles).toEqual([
       { platform: 'Video', url: 'https://example.org/channel' },
@@ -935,19 +971,20 @@ describe('event settings', () => {
     await pushConfig('event', LIVE_EVENT);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    await settleFocus();
     // A just-added row says nothing until a save is attempted.
     expect(screen.getByLabelText('Account 1 service')).not.toHaveAttribute('aria-invalid');
     fireEvent.change(screen.getByLabelText('Account 1 link'), {
       target: { value: 'javascript:alert(1)' },
     });
-    const save = screen.getByRole('button', { name: 'Save event settings' });
+    const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     save.focus();
     fireEvent.click(save);
 
     // Document order: the service field comes first, so it takes the focus.
     const service = screen.getByLabelText('Account 1 service');
-    await waitFor(() => expect(document.activeElement).toBe(service));
+    await expectRefusalLeadsTo(service);
     expect(service).toHaveAttribute('aria-invalid', 'true');
     const link = screen.getByLabelText('Account 1 link');
     expect(link).toHaveAttribute('aria-invalid', 'true');
@@ -957,14 +994,14 @@ describe('event settings', () => {
     // The service is fixed; the link still refuses, and now takes the focus.
     fireEvent.change(service, { target: { value: 'Mastodon' } });
     expect(service).not.toHaveAttribute('aria-invalid');
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
-    await waitFor(() => expect(document.activeElement).toBe(link));
+    saveEventSettings();
+    await expectRefusalLeadsTo(link);
     expect(fetch).not.toHaveBeenCalled();
 
     // Fixed, and the same control saves.
     fireEvent.change(link, { target: { value: 'https://example.org/@eventname' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.social.handles).toEqual([
       { platform: 'Mastodon', url: 'https://example.org/@eventname' },
@@ -978,18 +1015,19 @@ describe('event settings', () => {
   it('marks a link with no scheme itself, because the browser does not answer first', async () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
-    const form = screen.getByRole('button', { name: 'Save event settings' }).closest('form');
+    const form = screen.getByLabelText('Event name').closest('form');
     expect(form).toHaveAttribute('novalidate');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+    await settleFocus();
     fireEvent.change(screen.getByLabelText('Account 1 service'), { target: { value: 'Mastodon' } });
     const link = screen.getByLabelText('Account 1 link');
     fireEvent.change(link, { target: { value: 'example.org/@eventname' } });
     // The field keeps its url type for the keyboard it brings up.
     expect(link).toHaveAttribute('type', 'url');
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
-    await waitFor(() => expect(document.activeElement).toBe(link));
+    await expectRefusalLeadsTo(link);
     expect(link).toHaveAttribute('aria-invalid', 'true');
     expect(link).toHaveAccessibleDescription(/Enter the full link/);
     expect(fetch).not.toHaveBeenCalled();
@@ -1000,7 +1038,7 @@ describe('event settings', () => {
     // browser's check off, the server's refusal is the one that names them.
     await renderAt('/admin/settings');
     await pushConfig('event', { ...LIVE_EVENT, legal: { supportEmail: 'help@example.org' } });
-    fireEvent.change(screen.getByLabelText('Support email'), { target: { value: 'not an address' } });
+    fireEvent.change(screen.getByLabelText('Help email'), { target: { value: 'not an address' } });
     fetch.mockResolvedValueOnce(
       errorResponse(
         400,
@@ -1008,12 +1046,12 @@ describe('event settings', () => {
         'legal.supportEmail: must be null or an email address, got "not an address"',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(bodyOf(0).event.changes.legal.supportEmail).toBe('not an address');
-    expect(screen.getByLabelText('Support email')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Help email')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('marks the social and legal fields the server refused, each against its own control', async () => {
@@ -1032,12 +1070,13 @@ describe('event settings', () => {
           + 'legal.supportEmail: must be null or an email address, got "x"',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    editEventName();
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Account 1 link')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Social hashtag')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText('Support email')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Help email')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Account 1 service')).not.toHaveAttribute('aria-invalid');
   });
 });
@@ -1293,6 +1332,7 @@ describe('milestones and the registration goal', () => {
 
     // Add moves focus into the new row's name field.
     fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
+    await settleFocus();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Milestone 3 name')));
     fireEvent.change(screen.getByLabelText('Milestone 3 name'), { target: { value: '  Doors open ' } });
     fireEvent.change(screen.getByLabelText('Milestone 3 date'), { target: { value: '2026-10-15' } });
@@ -1307,7 +1347,7 @@ describe('milestones and the registration goal', () => {
     expect(screen.queryByLabelText('Milestone 2 name')).toBeNull();
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.milestones).toEqual([{ label: 'Programme announced', date: '2026-09-01' }]);
 
@@ -1317,7 +1357,7 @@ describe('milestones and the registration goal', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add milestone' })));
     expect(screen.getByText('No milestones yet.')).toBeInTheDocument();
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes.milestones).toEqual([]);
   }, 20000);
@@ -1327,10 +1367,11 @@ describe('milestones and the registration goal', () => {
     await pushConfig('event', LIVE_EVENT);
     expect(screen.getByText('No milestones yet.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
+    await settleFocus();
     fireEvent.change(screen.getByLabelText('Milestone 1 name'), { target: { value: '  Doors open ' } });
     fireEvent.change(screen.getByLabelText('Milestone 1 date'), { target: { value: '2026-10-15' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const payload = bodyOf(0).event.changes;
     expect(payload).toEqual({ milestones: [{ label: 'Doors open', date: '2026-10-15' }] });
@@ -1367,15 +1408,16 @@ describe('milestones and the registration goal', () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
     fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
+    await settleFocus();
     // A just-added row says nothing until a save is attempted.
     expect(screen.getByLabelText('Milestone 1 date')).not.toHaveAttribute('aria-invalid');
     fireEvent.change(screen.getByLabelText('Milestone 1 name'), { target: { value: 'Doors open' } });
-    const save = screen.getByRole('button', { name: 'Save event settings' });
+    const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeEnabled();
     fireEvent.click(save);
 
     const date = screen.getByLabelText('Milestone 1 date');
-    await waitFor(() => expect(document.activeElement).toBe(date));
+    await expectRefusalLeadsTo(date);
     expect(date).toHaveAttribute('aria-invalid', 'true');
     // The help is the hint above the field now, so it reads before the error below it.
     expect(date).toHaveAccessibleDescription('Choose the date of this event milestone for the overview countdown. Enter the date of this milestone.');
@@ -1393,7 +1435,8 @@ describe('milestones and the registration goal', () => {
           + 'milestones[1].label: must be at most 80 characters',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    editEventName();
+    saveEventSettings();
 
     // The rejection takes focus, as every server rejection on this page does,
     // and names the field; the field itself is marked.
@@ -1415,13 +1458,13 @@ describe('milestones and the registration goal', () => {
 
     fireEvent.change(goal, { target: { value: ' 750 ' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).event.changes.registration.goal).toBe(750);
 
     fireEvent.change(goal, { target: { value: '' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).event.changes.registration.goal).toBeNull();
 
@@ -1431,7 +1474,7 @@ describe('milestones and the registration goal', () => {
     fetch.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'registration.goal: must be null or a whole number from 1 to 1000000, got "many"'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch.mock.calls[2][1].body).toContain('"goal":"many"');
     await screen.findByRole('alert');
@@ -1444,11 +1487,12 @@ describe('milestones and the registration goal', () => {
     await renderAt('/admin/settings');
     await pushConfig('event', LIVE_EVENT);
     fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
+    await settleFocus();
     fireEvent.change(screen.getByLabelText('Milestone 1 name'), { target: { value: 'Doors open' } });
     fireEvent.change(screen.getByLabelText('Milestone 1 date'), { target: { value: '2026-10-15' } });
     fireEvent.change(screen.getByLabelText('Registration goal'), { target: { value: '300' } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/event' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const payload = bodyOf(0).event.changes;

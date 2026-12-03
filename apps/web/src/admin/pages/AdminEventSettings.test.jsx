@@ -5,6 +5,7 @@
 // each role has its own cases.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { AdminApiError } from '../adminApi.js';
 
 const callMock = vi.fn();
@@ -58,8 +59,14 @@ function dateTimeInputs(legend) {
   };
 }
 
+const page = () => <MemoryRouter><AdminEventSettings /></MemoryRouter>;
+
+function saveBar() {
+  return screen.queryByRole('region', { name: 'Unsaved changes' });
+}
+
 function save() {
-  fireEvent.click(screen.getByRole('button', { name: 'Save event settings' }));
+  fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
 }
 
 function sentEvent() {
@@ -88,7 +95,7 @@ afterEach(() => {
 
 describe('AdminEventSettings: announce and archive', () => {
   it('shows an operator two clearable date fields and the phase the site is in now', () => {
-    render(<AdminEventSettings />);
+    render(page());
     expect(within(panel()).getByText(/Phase now:/).closest('p').textContent).toBe('Phase now: Draft. The site is not announced yet.');
     const announced = dateTimeInputs('Announced');
     expect(within(announced.group).getByText(/Before this date the site is in draft/)).toBeTruthy();
@@ -98,7 +105,7 @@ describe('AdminEventSettings: announce and archive', () => {
   });
 
   it('sends an entered announce date as an event-local stamp, and leaves the untouched archive date out', async () => {
-    render(<AdminEventSettings />);
+    render(page());
     const announced = dateTimeInputs('Announced');
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     fireEvent.change(announced.time, { target: { value: '09:30' } });
@@ -111,7 +118,7 @@ describe('AdminEventSettings: announce and archive', () => {
 
   it('shows the stored dates on the event clock, and Clear sends null', async () => {
     eventConfig = storedEvent({ announcedAt: '2026-10-01T09:00:00', archivedAt: '2026-11-01T00:00' });
-    render(<AdminEventSettings />);
+    render(page());
     expect(within(panel()).getByText(/Phase now:/).closest('p').textContent).toBe('Phase now: Archived.');
     const archived = dateTimeInputs('Archived');
     expect(archived.date.value).toBe('2026-11-01');
@@ -127,7 +134,7 @@ describe('AdminEventSettings: announce and archive', () => {
 
   it('leaves both dates out of an operator save that did not touch them, so a change made elsewhere stays', async () => {
     eventConfig = storedEvent({ announcedAt: '2026-10-01T09:00' });
-    render(<AdminEventSettings />);
+    render(page());
     // Another operator archives the event while this page is open. The
     // form adopted the live config once and does not show the change.
     eventConfig = storedEvent({ announcedAt: '2026-10-01T09:00', archivedAt: '2026-11-05T00:00' });
@@ -140,12 +147,15 @@ describe('AdminEventSettings: announce and archive', () => {
   });
 
   it('measures the next save against the dates the last save sent', async () => {
-    render(<AdminEventSettings />);
+    render(page());
     const announced = dateTimeInputs('Announced');
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     fireEvent.change(announced.time, { target: { value: '09:30' } });
     save();
     expect(await screen.findByText('Saved. The site picks the change up live.')).toBeTruthy();
+    // Nothing differs from what the save sent, so the bar is gone.
+    expect(saveBar()).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX28' } });
     save();
     await waitFor(() => expect(sentEvents()).toHaveLength(2));
     expect('announcedAt' in sentEvents()[1]).toBe(false);
@@ -157,7 +167,7 @@ describe('AdminEventSettings: announce and archive', () => {
   });
 
   it('keeps the chosen one of a time the clocks pass twice, and sends the wall clock', async () => {
-    render(<AdminEventSettings />);
+    render(page());
     const announced = dateTimeInputs('Announced');
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     fireEvent.change(announced.time, { target: { value: '01:30' } });
@@ -170,20 +180,27 @@ describe('AdminEventSettings: announce and archive', () => {
     expect(later.checked).toBe(true);
   });
 
-  it('refuses to save a date with no time, and moves focus to that field', async () => {
-    render(<AdminEventSettings />);
+  it('refuses to save a date with no time, and links the field from a summary that takes the focus', async () => {
+    render(page());
     const announced = dateTimeInputs('Announced');
     fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
     save();
     await vi.advanceTimersByTimeAsync(1);
     expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything());
     expect(within(announced.group).getByText('Enter a time.')).toBeTruthy();
+    const summary = screen.getByRole('alert');
+    expect(summary.textContent).toMatch(/Fix 1 thing before saving\./);
+    expect(document.activeElement).toBe(summary);
+    fireEvent.click(within(summary).getByRole('button', { name: 'Enter a time.' }));
     expect(document.activeElement).toBe(announced.time);
+    // Fixing the field takes it off the summary.
+    fireEvent.change(announced.time, { target: { value: '09:30' } });
+    await waitFor(() => expect(screen.queryByText(/Fix 1 thing/)).toBeNull());
   });
 
   it('shows a server refusal under the field it names', async () => {
     callMock.mockRejectedValue(new AdminApiError({ code: 'bad-request', status: 400, message: 'Invalid event: archivedAt: needs an announce date' }));
-    render(<AdminEventSettings />);
+    render(page());
     const archived = dateTimeInputs('Archived');
     fireEvent.change(archived.date, { target: { value: '2026-12-01' } });
     fireEvent.change(archived.time, { target: { value: '00:00' } });
@@ -194,12 +211,12 @@ describe('AdminEventSettings: announce and archive', () => {
 
   it('keeps the edited value and explains how to recover from a conflict', async () => {
     source = 'snapshot';
-    const view = render(<AdminEventSettings />);
+    const view = render(page());
     const name = screen.getByLabelText('Event name');
     fireEvent.change(name, { target: { value: 'My new name' } });
     eventConfig = storedEvent({ name: 'Name from another operator' });
     source = 'live';
-    view.rerender(<AdminEventSettings />);
+    view.rerender(page());
     callMock.mockRejectedValueOnce(new AdminApiError({
       code: 'settings-conflict',
       status: 409,
@@ -218,16 +235,62 @@ describe('AdminEventSettings: announce and archive', () => {
   it('shows staff the dates as text and leaves them out of the save', async () => {
     tier = 'staff';
     eventConfig = storedEvent({ announcedAt: '2026-10-01T09:00' });
-    render(<AdminEventSettings />);
+    render(page());
     expect(within(panel()).queryByRole('group', { name: 'Announced' })).toBeNull();
     expect(within(panel()).getByText(/Thursday, October 1, 2026/)).toBeTruthy();
     expect(within(panel()).getByText('Not set.')).toBeTruthy();
     expect(within(panel()).getByText('Our team sets these dates. To change them, contact us.')).toBeTruthy();
     expect(within(panel()).getByText(/Phase now:/).closest('p').textContent).toBe('Phase now: Registration is open.');
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX28' } });
     save();
     await waitFor(() => expect(sentEvent()).toBeTruthy());
     expect('announcedAt' in sentEvent()).toBe(false);
     expect('archivedAt' in sentEvent()).toBe(false);
     expect('sender' in sentEvent()).toBe(false);
+  });
+});
+
+describe('AdminEventSettings: the save bar and the section index', () => {
+  it('shows no save bar until an edit, and counts each edited field', () => {
+    render(page());
+    expect(saveBar()).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX28' } });
+    expect(within(saveBar()).getByText('1 unsaved change')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^City/), { target: { value: 'Raleigh' } });
+    expect(within(saveBar()).getByText('2 unsaved changes')).toBeTruthy();
+    // Typing the old value back is no change.
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX27' } });
+    expect(within(saveBar()).getByText('1 unsaved change')).toBeTruthy();
+  });
+
+  it('marks the sections with unsaved edits in words', () => {
+    render(page());
+    const index = screen.getByRole('navigation', { name: 'Event settings sections' });
+    expect(within(index).queryByText('Unsaved')).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^City/), { target: { value: 'Raleigh' } });
+    const venue = within(index).getByRole('link', { name: /Venue and rooms/ });
+    expect(within(venue).getByText('Unsaved')).toBeTruthy();
+    expect(within(within(index).getByRole('link', { name: /Basics/ })).queryByText('Unsaved')).toBeNull();
+  });
+
+  it('puts the saved settings back on Discard and sends nothing', () => {
+    render(page());
+    const name = screen.getByLabelText('Event name');
+    fireEvent.change(name, { target: { value: 'Typed by mistake' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(name.value).toBe('Example Summit');
+    expect(saveBar()).toBeNull();
+    expect(callMock).not.toHaveBeenCalled();
+    expect(showToastMock).toHaveBeenCalledWith('Changes discarded.');
+  });
+
+  it('keeps the bar and the edit after a refused save', async () => {
+    callMock.mockRejectedValue(new AdminApiError({ code: 'bad-request', status: 400, message: 'Invalid event: name: too long' }));
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
+    save();
+    await screen.findByRole('alert');
+    expect(screen.getByLabelText('Event name').value).toBe('A new name');
+    expect(within(saveBar()).getByText('1 unsaved change')).toBeTruthy();
   });
 });
