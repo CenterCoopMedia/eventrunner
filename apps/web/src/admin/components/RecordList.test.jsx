@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import RecordList from './RecordList.jsx';
+
+const speakers = [
+  { id: 'a', name: 'Alicia Bell', org: 'Borealis', hidden: false },
+  { id: 'b', name: 'Beth Soja', org: 'Reporters Committee', hidden: true },
+  { id: 'c', name: 'Chris Rudisill', org: 'Charlotte Journalism Collaborative', hidden: false },
+];
+
+function list(props = {}) {
+  return (
+    <RecordList
+      noun={{ one: 'speaker', other: 'speakers' }}
+      items={speakers}
+      getKey={(item) => item.id}
+      itemName={(item) => item.name}
+      columns={[
+        { id: 'name', header: 'Name', cell: (item) => item.name, sort: (a, b) => a.name.localeCompare(b.name) },
+        { id: 'org', header: 'Organization', cell: (item) => item.org },
+      ]}
+      search={{ placeholder: 'Search by name or organization', text: (item) => `${item.name} ${item.org}` }}
+      filters={[{ id: 'hidden', label: 'Hidden', match: (item) => item.hidden }]}
+      card={(item) => item.name}
+      empty={<p>No speakers yet.</p>}
+      {...props}
+    />
+  );
+}
+
+const rowNames = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+describe('RecordList', () => {
+  it('searches, filters with counts and states the result', () => {
+    render(list());
+    expect(screen.getByRole('status')).toHaveTextContent('3 speakers');
+    expect(screen.getByRole('button', { name: 'Hidden 1' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 3 speakers');
+    fireEvent.click(screen.getByRole('button', { name: 'All 3' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'charlotte' } });
+    expect(rowNames()).toEqual(['Chris Rudisill']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(screen.getByRole('status')).toHaveTextContent('3 speakers');
+  });
+
+  it('sorts by a column and says the order', () => {
+    render(list());
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('button', { name: 'Name' }));
+    expect(within(table).getByRole('button', { name: 'Name A to Z' })).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('button', { name: 'Name A to Z' }));
+    expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
+    expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+  });
+
+  function expectNoSelection() {
+    const bar = screen.getByRole('region', { name: 'Selected records' });
+    expect(bar).toHaveTextContent('No speakers selected');
+    expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeEnabled();
+  }
+
+  it('opens a row on click but not from its checkbox, and wakes the bulk row above the table for the selection', () => {
+    const onOpen = vi.fn();
+    const send = vi.fn();
+    render(list({ onOpen, bulkActions: (selected) => <button type="button" onClick={() => send(selected.map((item) => item.id))}>Send reminder</button> }));
+    const idle = screen.getByRole('region', { name: 'Selected records' });
+    expect(idle.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(idle).getByRole('button', { name: 'Send reminder' })).toBeEnabled();
+    expectNoSelection();
+    const [, first] = within(screen.getByRole('table')).getAllByRole('row');
+    fireEvent.click(within(first).getAllByRole('cell')[2]);
+    expect(onOpen).toHaveBeenCalledWith(speakers[0]);
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alicia Bell' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(within(table).getByRole('checkbox', { name: 'Select all 3 shown' })).toHaveProperty('indeterminate', true);
+    const bar = screen.getByRole('region', { name: 'Selected records' });
+    expect(bar).toHaveTextContent('1 selected');
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('1 selected');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Send reminder' }));
+    expect(send).toHaveBeenCalledWith(['a']);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
+    expectNoSelection();
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
+  });
+
+  it('clears the selection when the search or filter changes, so no action reaches a hidden row', () => {
+    render(list({ bulkActions: () => null }));
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alicia Bell' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expectNoSelection();
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'beth' } });
+    expectNoSelection();
+  });
+
+  it('drops a selected row that an update hides from the bulk action', () => {
+    const { rerender } = render(list({ bulkActions: () => null }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    expect(screen.getByRole('region', { name: 'Selected records' })).toHaveTextContent('1 selected');
+    rerender(list({ bulkActions: () => null, items: speakers.map((item) => ({ ...item, hidden: item.id === 'c' })) }));
+    expectNoSelection();
+    expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
+  });
+
+  it('gives phone cards the selection and sort the hidden table head carries', () => {
+    render(list({ bulkActions: () => null }));
+    const cards = screen.getByRole('list');
+    fireEvent.click(within(cards).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    expect(screen.getByRole('region', { name: 'Selected records' })).toHaveTextContent('1 selected');
+    expect(screen.getAllByRole('checkbox', { name: 'Select all 3 shown' })[1]).toHaveProperty('indeterminate', true);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'name descending' } });
+    expect(within(cards).getAllByRole('listitem').map((card) => card.textContent)).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+    expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('shows the empty state when there are no records', () => {
+    render(list({ items: [] }));
+    expect(screen.getByText('No speakers yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
