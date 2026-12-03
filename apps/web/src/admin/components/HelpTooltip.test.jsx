@@ -1,9 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import HelpTooltip from './HelpTooltip.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { Panel, TextField } from './formControls.jsx';
+
+// jsdom has no layout: give the named elements boxes, and the window a width.
+function layout(boxOf) {
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function box() {
+    const [left, top, width, height] = boxOf(this) ?? [0, 0, 0, 0];
+    return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top };
+  });
+}
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('staff help tooltips', () => {
   it('shows a field or panel help text once, as its hint, with no help button', () => {
@@ -81,6 +92,73 @@ describe('staff help tooltips', () => {
       expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false);
       expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
+  });
+
+  it('forgets the hover when Escape closes a tooltip under the pointer', () => {
+    render(<AdminIconControl label="Refresh" icon="refresh" />);
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.focus(button);
+    fireEvent.pointerEnter(screen.getByRole('tooltip'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.focus(button);
+    fireEvent.blur(button);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('closes help when its region scrolls the control out of view, inside the window', () => {
+    render(<div data-testid="region"><HelpTooltip label="Seats">Count every row.</HelpTooltip></div>);
+    const region = screen.getByTestId('region');
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    let controlTop = 40;
+    layout((element) => (element === region ? [0, 0, 300, 100] : element === help ? [20, controlTop, 16, 16] : null));
+    fireEvent.focus(help);
+    fireEvent.scroll(region);
+    expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument();
+    controlTop = 300;
+    fireEvent.scroll(region);
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('keeps a tooltip off a small control between its corners and centre', () => {
+    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><button type="button">Other</button></>);
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    const other = screen.getByRole('button', { name: 'Other' });
+    // Beside, the tooltip would span 124-324 by 58-158; Other sits inside it, off the five old sample points.
+    layout((element) => (element === help ? [100, 100, 16, 16] : element === other ? [200, 100, 16, 16]
+      : element.getAttribute('role') === 'tooltip' ? [0, 0, 200, 100] : null));
+    fireEvent.focus(help);
+    const tooltip = screen.getByRole('tooltip', { hidden: true });
+    expect(tooltip).toHaveAttribute('data-side', 'below');
+    expect(tooltip).not.toHaveAttribute('data-pass-through');
+  });
+
+  it('lets help over other controls take the pointer once it crosses the bridge, and only until it leaves', () => {
+    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><button type="button">Other</button></>);
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    const other = screen.getByRole('button', { name: 'Other' });
+    layout((element) => (element === help ? [100, 100, 16, 16] : element === other ? [0, 0, 1024, 768]
+      : element.getAttribute('role') === 'tooltip' ? [0, 0, 200, 100] : null));
+    fireEvent.focus(help);
+    const tooltip = screen.getByRole('tooltip', { hidden: true });
+    expect(tooltip).toHaveAttribute('data-pass-through');
+    fireEvent.pointerEnter(tooltip);
+    expect(tooltip).not.toHaveAttribute('data-pass-through');
+    fireEvent.pointerLeave(tooltip);
+    expect(tooltip).toHaveAttribute('data-pass-through');
+  });
+
+  it('starts the bridge at the help trigger\'s extended pointer target', () => {
+    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    help.style.setProperty('--admin-hit-outset', '4px');
+    layout((element) => (element === help ? [100, 100, 16, 16] : element.getAttribute('role') === 'tooltip' ? [0, 0, 200, 28] : null));
+    fireEvent.focus(help);
+    const { style } = screen.getByRole('tooltip', { hidden: true });
+    // Beside at 124, 8px past the border box: the bridge covers only the 4px past the target.
+    expect(style.left).toBe('124px');
+    expect(style.getPropertyValue('--bridge-x')).toBe('-4px');
+    expect(style.getPropertyValue('--bridge-w')).toBe('4px');
   });
 
   it('keeps help inside a native modal and closes on an outside press', () => {

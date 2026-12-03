@@ -73,7 +73,7 @@ export function PendingChangesCountView({ total }) {
         </Link>
       ) : null}
       {hint.visible && shown ? createPortal(
-        <span {...hint.tooltipProps} aria-hidden="true" className="admin-control-tooltip">{words}</span>,
+        <span {...hint.tooltipProps} aria-hidden="true" className="admin-control-tooltip"><span className="admin-control-tooltip__text">{words}</span></span>,
         document.body,
       ) : null}
     </span>
