@@ -415,6 +415,24 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
+  it('a file that a review takes out of the filter is not ticked when it comes back', async () => {
+    let status = 'pending';
+    handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS.map((m) => (m.id === 'm1' ? { ...m, reviewStatus: status } : { ...m, reviewStatus: 'pending' })), truncated: false });
+    handlers.setMaterialReviewStatus = () => ok({});
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: /^Pending review/ }));
+    fireEvent.click(box('Select Slides.pdf'));
+    expect(countLine()).toHaveTextContent('1 selected');
+    status = 'rejected';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Slides.pdf' })).toBeNull());
+    status = 'pending';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Slides.pdf', { selector: 'td [data-material-name]' });
+    expect(box('Select Slides.pdf')).not.toBeChecked();
+    expect(countLine()).toHaveTextContent('No materials selected');
+  });
+
   it('an archive that fails while no row matches says so when the list comes back', async () => {
     let finish;
     handlers.downloadSessionMaterialsArchive = () => new Promise((resolve) => { finish = resolve; });
