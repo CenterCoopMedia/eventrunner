@@ -149,10 +149,11 @@ for (const width of [1440, 390]) {
         await page.getByRole('button', { name: 'Show short description' }).click();
         await expect(page.getByText('Real Admin devices with synthetic data and local example actions.')).toBeVisible();
         if (width === 390) {
-          const invoices = page.getByRole('region', { name: 'Invoices, newest first', exact: true });
-          await invoices.focus();
-          await page.keyboard.press('ArrowRight');
-          await expect.poll(() => invoices.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+          // The invoice list stacks as cards at 390, so it has nothing to
+          // scroll sideways; it must fit the page instead.
+          const invoices = page.getByRole('list', { name: 'Invoices, newest first', exact: true });
+          await expect(invoices).toBeVisible();
+          expect(await invoices.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
           expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         }
       }

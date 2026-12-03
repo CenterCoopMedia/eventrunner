@@ -701,6 +701,7 @@ function TicketList({ call, refreshToken }) {
         <AdminEmptyState title="No tickets found" description="Import a CSV above, or adjust your search." />
       ) : (
         <RecordList
+          name="Tickets"
           noun={{ one: 'ticket', other: 'tickets' }}
           items={tickets}
           getKey={(t) => t.id}

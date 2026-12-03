@@ -40,6 +40,7 @@ export default function AdminInvoiceTable({ rows, sentence }) {
   const total = (invoice) => formatMoney(invoice.totals?.total ?? 0, invoice.currency);
   return (
     <RecordList
+      name="Invoices, newest first"
       noun={{ one: 'invoice', other: 'invoices' }}
       items={rows}
       getKey={(invoice) => invoice.id}

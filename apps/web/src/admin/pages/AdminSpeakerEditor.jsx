@@ -1,5 +1,4 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 // Speaker create/edit form (issue #20), wired to createSpeaker /
@@ -19,9 +18,9 @@ import '../plannerFields.css';
 // the soft delete as the way through — so this form surfaces that second
 // button only after the refusal, rather than offering two delete buttons
 // nobody can tell apart.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ADMIN_SETTABLE_STATUSES } from 'shared/speaker';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -31,10 +30,10 @@ import SpeakerPhotoField from '../../components/media/SpeakerPhotoField.jsx';
 import SpeakerLogisticsPanel from '../components/SpeakerLogisticsPanel.jsx';
 import SpeakerSessionConfirmations from '../components/SpeakerSessionConfirmations.jsx';
 import { useAdminApi } from '../adminApi.js';
-import { useAdminSpeakers } from '../useAdminSpeakers.js';
+import SidePanel from '../components/SidePanel.jsx';
 import {
   DestructiveConfirm,
-  Panel,
+  Notice,
   SelectField,
   FieldError,
   ServerErrorSummary,
@@ -45,11 +44,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
-import AdminPageHeader, {
-  AdminEmptyState,
-  AdminLoadingState,
-  RecordState,
-} from '../components/adminChrome.jsx';
+import { AdminEmptyState, AdminLoadingState, RecordState } from '../components/adminChrome.jsx';
 import { speakerRecordState, speakerStatusOptions } from '../speakerRecord.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
@@ -149,33 +144,67 @@ function toIsoOrNull(value) {
   return ms == null ? null : new Date(ms).toISOString();
 }
 
-// Where every exit from the editor goes. The editor's route is a sibling of
-// the list under the admin layout, so a relative '..' is the admin index,
-// not the list.
+// Where every exit from the editor goes: closing the panel shows the list
+// it opened over.
 const SPEAKERS_LIST = '/admin/speakers';
+const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink';
 
-export default function AdminSpeakerEditor({ mode }) {
-  const { speakerId } = useParams();
+/**
+ * The public places this speaker appears once approved, so an edit says
+ * what it changes (direction: "Where this shows"). A place whose feature is
+ * off shows visitors an unavailable page, so it says so.
+ */
+function WhereThisShows({ speaker, sessions, features }) {
+  const live = speaker?.status === 'approved';
+  const directory = features.speakers ? '' : ' (turned off with the speaker directory)';
+  const schedule = features.schedule ? null : ' (turned off with the schedule)';
+  const allOff = !features.speakers && (!features.schedule || !sessions?.length);
+  return (
+    <section aria-labelledby="speaker-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+      <h3 id="speaker-where" className={sectionTitleClass}>Where this speaker shows</h3>
+      {!live ? (
+        <p className="text-admin-sm text-admin-ink-secondary">Nowhere yet. Once approved, the speaker shows in the places below.</p>
+      ) : null}
+      <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+        <li>The speakers page{directory}</li>
+        {speaker?.slug ? <li>Their own page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code>{directory}</li> : <li>Their own speaker page{directory}</li>}
+        {(sessions ?? []).map((session) => (
+          <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{schedule ?? (session.live ? (session.hidden ? ' (hidden from the site)' : '') : ' (not published yet)')}</li>
+        ))}
+      </ul>
+      {sessions ? null : <p className="text-admin-sm text-admin-ink-secondary">Sessions are still loading, so they are not listed here yet.</p>}
+      <p className="text-admin-sm text-admin-ink-secondary">
+        {allOff ? 'A saved change shows in these places once they are turned on.' : 'A saved change shows in each of these places that is on.'}
+      </p>
+    </section>
+  );
+}
+
+export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, sessions }) {
   const navigate = useNavigate();
+  const { state: arrival } = useLocation();
+  const formId = useId();
   const call = useAdminApi();
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { speakers, loading, findSpeaker } = useAdminSpeakers();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const eventTimeZone = eventConfig?.timezone;
 
-  const speaker = mode === 'edit' ? findSpeaker(speakerId) : null;
   // `savedForm` is the record as this form last saw it. Fields that differ
   // from it are this form's own edits, and only those are saved.
+  // The list mounts this editor once the record has loaded, so the form
+  // starts from it.
   const [{ form, savedForm }, setEditor] = useState(() => ({
-    form: toForm(null),
-    savedForm: mode === 'create' ? toForm(null) : null,
+    form: toForm(speaker),
+    savedForm: mode === 'create' || speaker ? toForm(speaker) : null,
   }));
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(null);
   const saving = action !== null || unconfirmedSave;
-  const [status, setStatus] = useState('');
+  // A create lands here on the new record's own address, so its result
+  // arrives with the navigation.
+  const [status, setStatus] = useState(arrival?.created ? 'Speaker added. Add a headshot now that the record exists.' : '');
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const errorRef = useRef(null);
@@ -183,7 +212,7 @@ export default function AdminSpeakerEditor({ mode }) {
   // The listener's last values. After the first adoption, a field that
   // changed there moves the baseline, and the form too unless the admin
   // has edited that field.
-  const observedRef = useRef(null);
+  const observedRef = useRef(speaker ? toForm(speaker) : null);
   const unsaved = savedForm !== null && (
     Object.keys(EMPTY).some((field) => form[field] !== savedForm[field]) || photoBusy
   );
@@ -248,8 +277,7 @@ export default function AdminSpeakerEditor({ mode }) {
         const response = await call('createSpeaker', {
           speaker: { ...profileFields(form, { includeHeadshot: false }), status: form.status },
         });
-        showToast('Speaker created.');
-        navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true });
+        navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
         const body = editPayload(form, savedForm);
         if (Object.keys(body.speaker).length > 0) {
@@ -299,252 +327,223 @@ export default function AdminSpeakerEditor({ mode }) {
     }
   }
 
-  if (mode === 'edit' && loading) return <AdminLoadingState recover label="Loading speaker…" />;
-  if (mode === 'edit' && !speaker && speakers.length >= 0 && !loading) {
+  const close = () => leaveGuard.leave(SPEAKERS_LIST, { state: { keepScroll: true } });
+  const name = mode === 'create' ? 'New speaker' : `${form.firstName} ${form.lastName}`.trim() || speaker?.displayName || 'Speaker';
+
+  if (mode === 'edit' && (loading || !speaker)) {
     return (
-      <AdminEmptyState
-        title="No such speaker"
-        description="That speaker may have been deleted. Open the list to choose another."
-        action={<Link to={SPEAKERS_LIST} className={secondaryButtonClass}>Back to speakers</Link>}
-      />
+      <SidePanel title={loading ? 'Speaker' : 'No such speaker'} onClose={close}>
+        {loading ? <AdminLoadingState recover label="Loading speaker…" /> : (
+          <AdminEmptyState
+            title="No such speaker"
+            description="That speaker may have been deleted. Close this panel to choose another."
+            action={<Link to={SPEAKERS_LIST} className={secondaryButtonClass}>Back to speakers</Link>}
+          />
+        )}
+      </SidePanel>
     );
   }
 
   return (
-    <form ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
-      <AdminPageHeader help="Manage this speaker’s profile and contact details."
-        title={
-          mode === 'create' ? 'New speaker' : form.firstName || form.lastName
-            ? `${form.firstName} ${form.lastName}`.trim()
-            : 'Speaker'
-        }
-        state={(
-          <>
-            {mode === 'edit' ? <RecordState state={speakerRecordState(speaker)} /> : null}
-            {unsaved ? <UnsavedEditBadge /> : null}
-          </>
-        )}
-        identifiers={null}
-        description="Manage this speaker’s profile and contact details."
-        feedback={status || error ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} /> : null}
-        actions={
-          <>
-            <button type="submit" className={primaryButtonClass} disabled={saving || photoBusy} aria-busy={action === 'draft' || undefined}>
-              <BusyLabel busy={action === 'draft'} pending="Saving the speaker…">{mode === 'create' ? 'Create' : 'Save'}</BusyLabel>
-            </button>
-          </>
-        }
-      />
+    <SidePanel
+      title={name}
+      busy={action !== null || photoBusy}
+      onClose={close}
+      status={(
+        <span className="flex flex-wrap items-center gap-xs">
+          {mode === 'edit' ? <RecordState state={speakerRecordState(speaker)} /> : null}
+          {unsaved ? <UnsavedEditBadge /> : null}
+        </span>
+      )}
+      footer={(
+        <>
+          {status || error
+            ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
+            : <span className="text-admin-sm text-admin-ink-secondary">{mode === 'create' ? 'Add the speaker, then their headshot.' : 'Save to update every place this speaker shows.'}</span>}
+          <button type="submit" form={formId} className={primaryButtonClass} disabled={saving || photoBusy} aria-busy={action === 'draft' || undefined}>
+            <BusyLabel busy={action === 'draft'} pending="Saving the speaker…">{mode === 'create' ? 'Add speaker' : 'Save changes'}</BusyLabel>
+          </button>
+        </>
+      )}
+    >
+      <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
+        <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        {leaveGuard.pending ? createPortal(
+          <UnsavedChangesDialog
+            onStay={leaveGuard.stay}
+            onDiscard={leaveGuard.discard}
+            canDiscard={leaveGuard.canDiscard}
+          />,
+          document.body,
+        ) : null}
 
-      <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-      {leaveGuard.pending ? createPortal(
-        <UnsavedChangesDialog
-          onStay={leaveGuard.stay}
-          onDiscard={leaveGuard.discard}
-          canDiscard={leaveGuard.canDiscard}
-        />,
-        document.body,
-      ) : null}
-
-      <div className="admin-editor-layout admin-editor-layout--speaker">
-        <div className="admin-editor-stack">
-          <Panel help="Identify this speaker and their directory address."
-            title="Name"
-            description="Identify this speaker and their directory address."
-            className="admin-editor-card--identity"
-          >
-            <div className="flex flex-col gap-sm">
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="First name"
-                value={form.firstName}
-                onChange={(value) => set({ firstName: value })}
-                error={errorFor('firstName')}
-                required
-              />
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Last name"
-                value={form.lastName}
-                onChange={(value) => set({ lastName: value })}
-                error={errorFor('lastName')}
-                required
-              />
-            </div>
-            {mode === 'create' ? <div className="mt-sm">
-              <TextField help="Set this speaker’s public page address when creating the profile. The address stays fixed after it is saved."
-                label="Page link"
-                hint={
-                  mode === 'edit'
-                    ? 'This address stays the same when the name changes.'
-                    : 'Leave this blank and the address follows the name. Enter one when that address is already used.'
-                }
-                value={form.slug}
-                onChange={mode === 'edit' ? () => {} : (value) => set({ slug: value })}
-                error={errorFor('slug')}
-              />
-            </div> : null}
-          </Panel>
-
-          <Panel help="The email address is used for invitations and is never published."
-            title="Contact and status"
-            description="The email address is used for invitations and is never published."
-            className="admin-editor-card--contact"
-          >
-            <div className="flex flex-col gap-sm">
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Email"
-                type="email"
-                value={form.email}
-                onChange={(value) => set({ email: value })}
-                error={errorFor('email')}
-              />
-              {ADMIN_SETTABLE_STATUSES.includes(form.status) ? (
-                <SelectField help="Set the speaker’s invitation and approval stage. Publishing is a separate step."
-                  label="Status"
-                  value={form.status}
-                  onChange={(value) => {
-                    set({ status: value });
-                  }}
-                  options={mode === 'edit' && speaker ? speakerStatusOptions(STATUS_OPTIONS, savedForm?.status ?? null) : STATUS_OPTIONS}
-                  error={errorFor('status')}
-                />
-              ) : (
-                // A speaker mid-invite is shown, not offered. The pipeline
-                // states belong to the invitation flow — they mean nothing
-                // without the token it issues — so the editor reports where
-                // this speaker stands and leaves the state alone. Editing any
-                // other field on this page no longer disturbs it.
-                <div className="flex flex-col gap-3xs">
-                  <span className={fieldLabelClass}>Status</span>
-                  <p className="text-admin-sm text-admin-ink-secondary">
-                    {PIPELINE_STATUS_LABELS[form.status] ?? form.status}
-                  </p>
-                </div>
-              )}
-            </div>
-            {speaker?.uid ? (
-              <div className="admin-object-row mt-sm">
-                <span className="admin-object-row__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <circle cx="12" cy="8" r="3" />
-                    <path d="M5 20v-2a7 7 0 0 1 14 0v2" />
-                  </svg>
-                </span>
-                <div className="admin-object-row__body">
-                  <div className="flex items-center gap-2xs"><h3 className="admin-object-row__title">Linked attendee account</h3><HelpTooltip label="Linked attendee account">Check which signed-in attendee account is connected to this speaker.</HelpTooltip></div>
-                  <p className="admin-object-row__description">
-                    This speaker has an attendee account.
-                  </p>
-                </div>
-              </div>
-            ) : null}
-          </Panel>
-          {mode === 'edit' && speaker ? (
-            <SpeakerLogisticsPanel speakerId={speaker.id} submittedAt={toIsoOrNull(speaker.profileSubmittedAt)} timeZone={eventTimeZone} />
-          ) : null}
+        <div className="grid gap-sm sm:grid-cols-2">
+          <TextField
+            label="First name"
+            value={form.firstName}
+            onChange={(value) => set({ firstName: value })}
+            error={errorFor('firstName')}
+            required
+          />
+          <TextField
+            label="Last name"
+            value={form.lastName}
+            onChange={(value) => set({ lastName: value })}
+            error={errorFor('lastName')}
+            required
+          />
         </div>
-        <div className="admin-editor-stack">
-          <Panel help="Everything here appears on the public speaker directory."
-            title="Profile"
-            description="Everything here appears on the public speaker directory."
-            className="admin-editor-card--primary"
-          >
-            <div className="mb-sm">
-              <TextField help="Optional. Shown with the name, for example she/her."
-                label="Pronouns"
-
-                value={form.pronouns}
-                onChange={(value) => set({ pronouns: value })}
-                maxLength={80}
-                error={errorFor('pronouns')}
-              />
-            </div>
-            <div className="planner-fields grid gap-sm sm:grid-cols-2">
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Job title"
-                value={form.jobTitle}
-                onChange={(value) => set({ jobTitle: value })}
-                error={errorFor('jobTitle')}
-              />
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Organization"
-                value={form.organization}
-                onChange={(value) => set({ organization: value })}
-                error={errorFor('organization')}
-              />
-            </div>
-            <div className="mt-sm flex flex-col gap-sm">
-              <TextAreaField help="Write the introduction attendees see in the speaker directory."
-                label="Bio"
-                rows={5}
-                value={form.bio}
-                onChange={(value) => set({ bio: value })}
-                error={errorFor('bio')}
-              />
-              {mode === 'edit' ? (
-                <div className="flex flex-col gap-3xs">
-                  <SpeakerPhotoField data-help-skip="Headshot names the expected picture; existing format, size and save guidance remains."
-                    user={user}
-                    speakerId={speakerId}
-                    value={form.headshotPath}
-                    onChange={(path) => set({ headshotPath: path })}
-                    label="Headshot"
-                    saveNote="Save to use this photo."
-                    appearance="admin"
-                    onBusyChange={setPhotoBusy}
-                  />
-                  <FieldError message={errorFor('headshotPath')} />
-                </div>
-              ) : null}
-            </div>
-          </Panel>
-
-          {mode === 'edit' && speaker ? (
-            <SpeakerSessionConfirmations speakerId={speaker.id} call={call} disabled={saving} />
-          ) : null}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        <Link to={SPEAKERS_LIST} className={secondaryButtonClass}>
-          Cancel
-        </Link>
-        {mode === 'edit' ? (
-          <DestructiveConfirm
-            className="ms-auto"
-            trigger="Delete this speaker"
-            triggerIcon="delete"
-            title={`Delete ${form.firstName} ${form.lastName}`.trim()}
-            confirmLabel="Delete this speaker"
-            busyLabel="Deleting…"
-            busy={action === 'delete'}
-            disabled={saving}
-            consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
-            permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
-            onConfirm={() => remove(false)}
+        <TextField
+          label="Pronouns"
+          optional
+          width="sm"
+          placeholder="she/her"
+          hint="Shown with the name."
+          value={form.pronouns}
+          onChange={(value) => set({ pronouns: value })}
+          maxLength={80}
+          error={errorFor('pronouns')}
+        />
+        {mode === 'create' ? (
+          <TextField
+            label="Page link"
+            hint="Leave this blank and the address follows the name. Enter one when that address is already used. It stays fixed after the speaker is added."
+            value={form.slug}
+            onChange={(value) => set({ slug: value })}
+            error={errorFor('slug')}
           />
         ) : null}
-      </div>
-
-      {deleteBlocked ? (
-        <Panel help="Review why the deletion failed before trying again." title="This speaker could not be deleted">
-          <p className="text-admin-base text-admin-ink">
-            Nothing was changed. Marking the speaker removed hides them from the
-            public directory and every public surface, and leaves the sessions
-            that reference them untouched.
-          </p>
-          <DestructiveConfirm
-            className="mt-sm"
-            trigger="Mark this speaker removed"
-            confirmLabel="Mark this speaker removed"
-            busyLabel="Marking…"
-            busy={action === 'delete'}
-            disabled={saving}
-            consequence="The record stays and keeps every field. The speaker disappears from the public directory and from every public surface, and the sessions that reference them are left alone."
-            onConfirm={() => remove(true)}
+        <div className="planner-fields grid gap-sm sm:grid-cols-2">
+          <TextField
+            label="Job title"
+            value={form.jobTitle}
+            onChange={(value) => set({ jobTitle: value })}
+            error={errorFor('jobTitle')}
           />
-        </Panel>
+          <TextField
+            label="Organization"
+            value={form.organization}
+            onChange={(value) => set({ organization: value })}
+            error={errorFor('organization')}
+          />
+        </div>
+        <TextAreaField
+          label="Bio"
+          hint="The introduction attendees read in the speaker directory."
+          rows={5}
+          value={form.bio}
+          onChange={(value) => set({ bio: value })}
+          error={errorFor('bio')}
+        />
+        {mode === 'edit' ? (
+          <div className="flex flex-col gap-3xs">
+            <SpeakerPhotoField
+              user={user}
+              speakerId={speakerId}
+              value={form.headshotPath}
+              onChange={(path) => set({ headshotPath: path })}
+              label="Headshot"
+              saveNote="Save to use this photo."
+              appearance="admin"
+              onBusyChange={setPhotoBusy}
+            />
+            <FieldError message={errorFor('headshotPath')} />
+          </div>
+        ) : null}
+        <TextField
+          label="Email"
+          type="email"
+          width="lg"
+          hint="Used for invitations and reminders. Visitors never see it."
+          value={form.email}
+          onChange={(value) => set({ email: value })}
+          error={errorFor('email')}
+        />
+        {ADMIN_SETTABLE_STATUSES.includes(form.status) ? (
+          <SelectField
+            label="Status"
+            width="md"
+            hint="Published puts the speaker on the site."
+            value={form.status}
+            onChange={(value) => {
+              set({ status: value });
+            }}
+            options={mode === 'edit' && speaker ? speakerStatusOptions(STATUS_OPTIONS, savedForm?.status ?? null) : STATUS_OPTIONS}
+            error={errorFor('status')}
+          />
+        ) : (
+          // A speaker mid-invite is shown, not offered. The pipeline
+          // states belong to the invitation flow — they mean nothing
+          // without the token it issues — so the editor reports where
+          // this speaker stands and leaves the state alone. Editing any
+          // other field on this page no longer disturbs it.
+          <div className="flex flex-col gap-3xs">
+            <span className={fieldLabelClass}>Status</span>
+            <p className="text-admin-sm text-admin-ink-secondary">
+              {PIPELINE_STATUS_LABELS[form.status] ?? form.status}
+            </p>
+          </div>
+        )}
+        {speaker?.uid ? (
+          <div className="admin-object-row">
+            <span className="admin-object-row__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <circle cx="12" cy="8" r="3" />
+                <path d="M5 20v-2a7 7 0 0 1 14 0v2" />
+              </svg>
+            </span>
+            <div className="admin-object-row__body">
+              <h3 className="admin-object-row__title">Linked attendee account</h3>
+              <p className="admin-object-row__description">
+                This speaker has an attendee account.
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </form>
+
+      {mode === 'edit' && speaker ? (
+        <div className="mt-md flex flex-col gap-md">
+          <SpeakerLogisticsPanel speakerId={speaker.id} submittedAt={toIsoOrNull(speaker.profileSubmittedAt)} timeZone={eventTimeZone} />
+          <SpeakerSessionConfirmations speakerId={speaker.id} call={call} disabled={saving} />
+          <WhereThisShows features={features} speaker={speaker} sessions={sessions} />
+          <section aria-labelledby="speaker-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="speaker-remove" className={sectionTitleClass}>Delete</h3>
+            <DestructiveConfirm
+              trigger="Delete this speaker"
+              triggerIcon="delete"
+              title={`Delete ${form.firstName} ${form.lastName}`.trim()}
+              confirmLabel="Delete this speaker"
+              busyLabel="Deleting…"
+              busy={action === 'delete'}
+              disabled={saving}
+              consequence="The speaker record goes, and every session that references them is unlinked. Their profile disappears from the public directory. Their invitation records are also deleted."
+              permanence="This cannot be undone. To keep the record and only hide it, mark the speaker removed instead."
+              onConfirm={() => remove(false)}
+            />
+            {deleteBlocked ? (
+              <div className="flex flex-col items-start gap-sm">
+                <Notice tone="error" message="This speaker could not be deleted. Nothing was changed." />
+                <p className="text-admin-base text-admin-ink">
+                  Marking the speaker removed hides them from the
+                  public directory and every public surface, and leaves the sessions
+                  that reference them untouched.
+                </p>
+                <DestructiveConfirm
+                  trigger="Mark this speaker removed"
+                  confirmLabel="Mark this speaker removed"
+                  busyLabel="Marking…"
+                  busy={action === 'delete'}
+                  disabled={saving}
+                  consequence="The record stays and keeps every field. The speaker disappears from the public directory and from every public surface, and the sessions that reference them are left alone."
+                  onConfirm={() => remove(true)}
+                />
+              </div>
+            ) : null}
+          </section>
+        </div>
       ) : null}
-    </form>
+    </SidePanel>
   );
 }

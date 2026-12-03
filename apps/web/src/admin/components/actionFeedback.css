@@ -15,6 +15,8 @@
 .admin-editor-action-feedback { width: 100%; }
 .admin-row-result { padding: 0 var(--space-md) var(--space-sm); scroll-margin-block: var(--space-xl); }
 .admin-row-result:empty { display: none; }
+/* Inside a list cell the cell already holds the padding. */
+.admin-row-result--cell { padding: 0; }
 .admin-record-edit { position: relative; inline-size: var(--admin-control-height); padding-inline: 0; flex-shrink: 0; }
 .admin-record-edit > svg { inline-size: 1.2rem; block-size: 1.2rem; }
 .admin-record-edit__hint {

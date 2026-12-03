@@ -73,7 +73,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
     await expect(operator.getByRole('switch', { name: 'Attendee feed', exact: true })).toBeChecked({ checked: !enabled });
     await operator.getByRole('switch', { name: 'Attendee directory', exact: true }).setChecked(enabled);
     await operator.getByRole('switch', { name: 'Attendee feed', exact: true }).setChecked(enabled);
-    await operator.getByRole('button', { name: 'Save', exact: true }).click();
+    await operator.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
     await expect(operator.getByRole('status').filter({ hasText: 'Features saved.' })).toBeVisible();
     expect((await db.doc('config/features').get()).data()).toMatchObject({
       attendeeDirectory: enabled, socialFeed: enabled,

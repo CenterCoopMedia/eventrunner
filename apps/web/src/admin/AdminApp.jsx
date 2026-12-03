@@ -25,7 +25,6 @@ import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './component
 import AdminLayout from './AdminLayout.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
-import AdminSpeakerEditor from './pages/AdminSpeakerEditor.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
 import AdminSystemErrors from './pages/AdminSystemErrors.jsx';
@@ -315,8 +314,10 @@ export default function AdminApp({ routeAttempt }) {
             path="timeline/:entryId"
             element={<DeferredAdminPage label="entry"><AdminTimelineEditor mode="edit" /></DeferredAdminPage>}
           />
+          {/* A speaker opens in a side panel over the list: all three addresses
+              render the list, which opens the record the address names. */}
           <Route path="speakers" element={<StaticAdminPage><AdminSpeakersList /></StaticAdminPage>} />
-          <Route path="speakers/new" element={<StaticAdminPage><RecordRoute><AdminSpeakerEditor mode="create" /></RecordRoute></StaticAdminPage>} />
+          <Route path="speakers/new" element={<StaticAdminPage><AdminSpeakersList creating /></StaticAdminPage>} />
           {/* Two segments, so no speaker id can shadow it: an id holds no slash. */}
           <Route
             path="speakers/reminders/send"
@@ -326,7 +327,7 @@ export default function AdminApp({ routeAttempt }) {
             path="speakers/mail/wording"
             element={<DeferredAdminPage label="speaker email wording"><AdminSpeakerMail /></DeferredAdminPage>}
           />
-          <Route path="speakers/:speakerId" element={<StaticAdminPage><RecordRoute><AdminSpeakerEditor mode="edit" /></RecordRoute></StaticAdminPage>} />
+          <Route path="speakers/:speakerId" element={<StaticAdminPage><AdminSpeakersList /></StaticAdminPage>} />
           {/* The rail links to the section; the attendee schedule (#518)
               joins the same page, so the section opens on it. */}
           <Route path="reminders" element={<Navigate to="scheduled" replace />} />

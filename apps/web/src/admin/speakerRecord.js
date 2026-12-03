@@ -35,3 +35,20 @@ export function speakerStatusOptions(options, storedStatus) {
   const target = (value) => (from === 'accepted' && value === 'draft' ? 'accepted' : value);
   return options.filter((option) => canMoveSpeaker(from, target(option.value)));
 }
+
+/**
+ * One status vocabulary for a speaker (walkthrough row 17), shown only for
+ * the exception: a live speaker with nothing to review shows no word at all.
+ * It joins the two axes the list used to show side by side, the invitation
+ * pipeline and the public record, into the one fact an organizer acts on.
+ */
+export function speakerStatusWord(speaker) {
+  switch (speaker.status) {
+    case 'draft': return { tone: 'neutral', word: 'Draft, not invited' };
+    case 'invited': return { tone: 'draft', word: 'Invited, no reply' };
+    case 'accepted': return { tone: 'caution', word: 'Accepted, needs approval' };
+    case 'removed': return { tone: 'dead', word: 'Removed' };
+    case 'approved': return pendingFieldsOf(speaker).length > 0 ? { tone: 'caution', word: 'Live, changes to review' } : null;
+    default: return { tone: 'neutral', word: 'Unknown' };
+  }
+}

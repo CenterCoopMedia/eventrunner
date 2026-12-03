@@ -677,7 +677,7 @@ export function DestructiveConfirm({
         event.stopPropagation();
         if (!busy) setOpen(false);
       }}
-      className={`flex flex-col gap-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm ${className}`}
+      className={`flex flex-col gap-xs min-w-[min(18rem,60vw)] whitespace-normal text-start rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm ${className}`}
     >
       <h2 ref={headingRef} id={headingId} tabIndex={-1} aria-describedby={consequenceId} className="text-admin-base font-bold text-admin-state-error">
         {title ?? trigger}

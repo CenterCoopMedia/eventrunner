@@ -24,19 +24,37 @@ export default function SettingsLayout({ label, sections, children }) {
 
   useEffect(() => {
     const work = workRef.current;
-    if (!work || typeof IntersectionObserver === 'undefined') return undefined;
-    const visible = new Map();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) visible.set(entry.target.id, entry.isIntersecting);
-      // The first section, in page order, whose top band is in view.
-      const first = sectionKey.split(' ').find((id) => visible.get(id));
-      if (first) setCurrent(first);
-    }, { rootMargin: '-15% 0px -60% 0px' });
-    for (const id of sectionKey.split(' ')) {
-      const element = work.ownerDocument.getElementById(id);
-      if (element) observer.observe(element);
-    }
-    return () => observer.disconnect();
+    if (!work) return undefined;
+    const ids = sectionKey.split(' ');
+    let frame = 0;
+    // The section in view is the last one whose top has passed 30% of the
+    // window, so two cards sharing the screen never both claim it.
+    const pick = () => {
+      frame = 0;
+      const line = window.innerHeight * 0.3;
+      let found = ids[0];
+      // At the end of the page the last sections cannot reach the line;
+      // there the last one on screen counts.
+      const page = work.ownerDocument.scrollingElement;
+      const atEnd = page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2;
+      for (const id of ids) {
+        const element = work.ownerDocument.getElementById(id);
+        const top = element?.getBoundingClientRect().top;
+        if (top !== undefined && top <= (atEnd ? window.innerHeight - 48 : line)) found = id;
+      }
+      setCurrent(found);
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(pick);
+    };
+    // Capture, so a scroll in any container the page sits in counts.
+    work.ownerDocument.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      work.ownerDocument.removeEventListener('scroll', schedule, { capture: true });
+      window.removeEventListener('resize', schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [sectionKey]);
 
   const go = (id) => {
@@ -189,4 +207,18 @@ export function SettingsErrorSummary({ formRef, attempt, active }) {
       </div>
     </div>
   );
+}
+
+/**
+ * What the save bar counts on a settings page. A save in flight keeps the
+ * bar (and the leave guard) up even if the form is typed back to its saved
+ * values meanwhile, because the request can still write what it sent. A
+ * save whose answer was lost holds the draft, so the bar goes.
+ *
+ * @param {number} count the unsaved changes
+ * @param {{ saving: boolean, unconfirmed: boolean }} state
+ */
+export function saveBarCount(count, { saving, unconfirmed }) {
+  if (unconfirmed) return 0;
+  return saving ? Math.max(count, 1) : count;
 }
