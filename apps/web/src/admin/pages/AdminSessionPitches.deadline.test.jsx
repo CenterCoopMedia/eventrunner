@@ -280,10 +280,34 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByRole('link', { name: 'Call settings' })).toBeNull();
   });
 
-  it('aligns the filter and search fields on their inputs at wide widths', () => {
+  it('says the call closed once its deadline passes while the queue is open', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T23:58:00-05:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
+      expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(2 * 60 * 1000); });
+      expect(screen.getByText(/The call closed/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says the call closed when a saved deadline arrives already in the past', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T23:58:00-05:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
+      vi.setSystemTime(new Date('2027-02-01T00:30:00-05:00'));
+      act(() => pushCall({ enabled: true, closesAt: '2027-02-01T00:10:00-05:00', externalFormUrl: null }));
+      expect(screen.getByText(/The call closed/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('states the call in one line above the queue and keeps its form on its own page (issue 1582)', () => {
     render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
-    const row = screen.getByLabelText('Decision').closest('.grid');
-    expect(row).toContainElement(screen.getByLabelText('Search'));
-    expect(row.className).toMatch(/\bsm:items-end\b/);
+    expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change call settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.queryByRole('button', { name: 'Save call settings' })).toBeNull();
   });
 });

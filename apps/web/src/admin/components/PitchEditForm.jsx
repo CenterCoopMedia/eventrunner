@@ -9,6 +9,7 @@ import '../plannerFields.css';
 // format, length or track the pitch already holds stays a choice here after
 // staff take it off the call's list, as it does on the server.
 import { useState } from 'react';
+import { useReportUnsaved } from '../pitchUnsaved.js';
 import { AUDIENCE_LEVELS, MAX_CO_PRESENTERS, readPitchFormOptions, readPresenters } from 'shared/pitchForm';
 import {
   Notice, SelectField, TextAreaField, TextField, primaryButtonClass, secondaryButtonClass,
@@ -71,8 +72,9 @@ let rowCount = 0;
  * @param {{ pitch: object, settings: object|null, onSave: (pitch: object) => Promise<void>,
  *   onCancel: () => void, busy: boolean, error: Error|null }} props
  */
-export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy, error }) {
+export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy, error, onUnsaved }) {
   const [form, setForm] = useState(() => formOf(pitch));
+  useReportUnsaved(onUnsaved, 'proposal', JSON.stringify(form) !== JSON.stringify(formOf(pitch)));
   const options = readPitchFormOptions(settings);
   // A choice list only when the call sets one; with none, format is free
   // text on the server too, so staff can correct it here.

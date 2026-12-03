@@ -6,31 +6,45 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 let pitchCall;
+let pitchCallFailed;
+const collectionFailed = {};
 const call = vi.fn();
 vi.mock('../../lib/pitchSource.js', () => ({
-  subscribePitchCall: (onNext) => { onNext(pitchCall); return () => {}; },
+  subscribePitchCall: (onNext, onError) => { pitchCallFailed = onError; onNext(pitchCall); return () => {}; },
 }));
 let collections = {};
+// Every listener on a collection, as Firestore keeps them: the queue reads
+// the collection and the open pitch reads its own document.
 const listeners = {};
+const docReads = [];
+const listen = (name, handler) => { (listeners[name] ??= []).push(handler); };
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (name, onNext) => { listeners[name] = onNext; onNext(collections[name] || []); return () => {}; },
+  subscribeAdminCollection: (name, onNext, onError) => {
+    collectionFailed[name] = onError;
+    listen(name, onNext);
+    onNext(collections[name] || []);
+    return () => {};
+  },
   // A one-document read, served from the same collection fixture.
   subscribeAdminDoc: (path, onNext) => {
     const [name, id] = path.split('/');
-    listeners[name] = (docs) => onNext(docs.find((doc) => doc.id === id) ?? null);
-    listeners[name](collections[name] || []);
+    docReads.push(path);
+    const handler = (docs) => onNext(docs.find((doc) => doc.id === id) ?? null);
+    listen(name, handler);
+    handler(collections[name] || []);
     return () => {};
   },
 }));
 // A live snapshot after mount, as Firestore delivers one.
-function push(name, docs) { act(() => listeners[name](docs)); }
+function push(name, docs) { act(() => { for (const handler of listeners[name] ?? []) handler(docs); }); }
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isOperator: true, user: { uid: 'me' } }) }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { days: [], timezone: 'UTC' } }) }));
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
+vi.mock('../downloadFile.js', () => ({ saveTextFile: vi.fn() }));
 
 import { PITCH_NOTICE_DEFAULTS } from 'shared/pitch';
 import AdminSessionPitches from './AdminSessionPitches.jsx';
-import AdminSessionPitch from './AdminSessionPitch.jsx';
+import { saveTextFile } from '../downloadFile.js';
 import AdminPitchSettings from './AdminPitchSettings.jsx';
 
 /** The pitch pages at their admin addresses (ADR 0008, admin review). */
@@ -40,7 +54,7 @@ function renderAt(path) {
       <Routes>
         <Route path="/admin/pitches" element={<AdminSessionPitches />} />
         <Route path="/admin/pitches/settings" element={<AdminPitchSettings />} />
-        <Route path="/admin/pitches/:pitchId" element={<AdminSessionPitch />} />
+        <Route path="/admin/pitches/:pitchId" element={<AdminSessionPitches />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -55,6 +69,8 @@ function open() {
 
 beforeEach(() => {
   collections = {};
+  for (const name of Object.keys(listeners)) delete listeners[name];
+  docReads.length = 0;
   call.mockReset();
   call.mockResolvedValue({});
 });
@@ -301,41 +317,67 @@ describe('AdminSessionPitches queue', () => {
       { ...base, id: 'consent', title: 'Unconsented pitch', sourceConsentMissingAt: changedAt },
     ];
     renderAt('/admin/pitches');
-    const item = (title) => screen.getByRole('link', { name: title }).closest('li');
+    const item = (title) => within(screen.getByRole('table')).getByRole('button', { name: new RegExp(title) }).closest('tr');
     expect(within(item('Changed pitch')).getByText('Updated from source')).toBeInTheDocument();
     expect(within(item('Reviewed after change')).queryByText('Updated from source')).toBeNull();
     expect(within(item('Removed pitch')).getByText('Removed from Airtable')).toBeInTheDocument();
     expect(within(item('Unconsented pitch')).getByText('Consent unchecked in Airtable')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Changed pitch' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Changed pitch' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /Changed pitch/ }));
+    expect(screen.getByRole('dialog', { name: 'Changed pitch' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Source changes' })).toHaveTextContent('An import changed title, description on Oct 12, 2026, 10:00 AM UTC.');
   });
 
-  it('lists every pitch newest first with its decision, detail line and Review link, and counts them in the title band', () => {
+  it('lists every pitch newest first with its decision and details, opens one over the queue, and counts them in the title band', () => {
     collections.session_pitches = QUEUE;
     renderAt('/admin/pitches');
-    expect(screen.getByText('2 pitches')).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: 'Session pitches' });
-    const items = list.querySelectorAll(':scope > li');
-    expect([...items].map((item) => item.querySelector('a').textContent)).toEqual(['Newest pitch', 'Older pitch']);
-    expect(items[0]).toHaveTextContent('New');
-    expect(items[0]).toHaveTextContent('presenter@example.test · Workshop · 60 min · 2 presenters');
-    expect(items[1]).toHaveTextContent('Declined');
-    expect(items[1]).toHaveTextContent('Edited by staff');
-    expect(screen.getByRole('link', { name: 'Review Newest pitch' })).toHaveAttribute('href', '/admin/pitches/p-new');
-    expect(screen.getByRole('link', { name: 'Call settings' })).toHaveAttribute('href', '/admin/pitches/settings');
+    expect(screen.getAllByText('2 pitches').length).toBeGreaterThan(0);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.querySelector('b').textContent)).toEqual(['Newest pitch', 'Older pitch']);
+    expect(rows[0]).toHaveTextContent('New');
+    expect(rows[0]).toHaveTextContent('presenter@example.test');
+    expect(rows[0]).toHaveTextContent('Workshop · 60 min · 2 presenters');
+    expect(rows[1]).toHaveTextContent('Declined');
+    expect(rows[1]).toHaveTextContent('Edited by staff');
+    expect(screen.getByRole('link', { name: 'Change call settings' })).toHaveAttribute('href', '/admin/pitches/settings');
     expect(screen.getByRole('link', { name: 'Import pitches' })).toHaveAttribute('href', '/admin/pitches/import');
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Call settings' })).toHaveAttribute('href', '/admin/pitches/settings');
+    fireEvent.click(within(rows[0]).getByRole('button', { name: /Newest pitch/ }));
+    expect(screen.getByRole('dialog', { name: 'Newest pitch' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Session pitches' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('names the list, keeps the last call line when its refresh fails, and refuses a stale download', () => {
+    pitchCall = { enabled: true, closesAt: '2027-01-31T23:59:59-05:00', externalFormUrl: null };
+    collections.session_pitches = QUEUE;
+    renderAt('/admin/pitches');
+    const table = screen.getByRole('table', { name: 'Session pitches' });
+    act(() => pitchCallFailed(new Error('offline')));
+    expect(screen.getByText('The call settings did not refresh. Trying again…')).toBeInTheDocument();
+    act(() => collectionFailed.session_pitches(new Error('offline')));
+    fireEvent.click(within(table).getAllByRole('checkbox')[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download selected' }));
+    expect(screen.getByText('The list did not refresh, so a download could be out of date. Try again once it reconnects.')).toBeInTheDocument();
   });
 
   it('filters by decision and searches presenter names', () => {
     collections.session_pitches = QUEUE;
     renderAt('/admin/pitches');
-    fireEvent.change(screen.getByLabelText('Decision'), { target: { value: 'declined' } });
-    expect(screen.getByText('Showing 1 of 2.')).toHaveAttribute('role', 'status');
-    fireEvent.change(screen.getByLabelText('Decision'), { target: { value: 'all' } });
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'bo' } });
-    expect(screen.getByText('Showing 1 of 2.')).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('link', { name: 'Newest pitch' })).toBeInTheDocument();
+    const tabs = screen.getByRole('group', { name: 'Show pitches' });
+    fireEvent.click(within(tabs).getByRole('button', { name: /^Declined/ }));
+    expect(screen.getByText('1 of 2 pitches: declined')).toHaveAttribute('role', 'status');
+    // Download pitches saves the rows the filter shows.
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download pitches' }));
+    const [, csv] = saveTextFile.mock.lastCall;
+    expect(csv).toContain('Older pitch');
+    expect(csv).not.toContain('Newest pitch');
+    fireEvent.click(within(tabs).getByRole('button', { name: /^All/ }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search pitches' }), { target: { value: 'bo' } });
+    expect(screen.getByText('1 of 2 pitches')).toHaveAttribute('role', 'status');
+    expect(within(screen.getByRole('table')).getByRole('button', { name: /Newest pitch/ })).toBeInTheDocument();
   });
 
   it('says so when there are no pitches yet', () => {
@@ -347,7 +389,7 @@ describe('AdminSessionPitches queue', () => {
 describe('AdminSessionPitch decisions, notes and edits', () => {
   it('saves a decision with one press, without notes, and offers the other decisions', async () => {
     openPitch({ ...PITCH, status: 'new' });
-    expect(screen.getByRole('heading', { level: 1, name: PITCH.title })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: PITCH.title })).toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Decision' });
     expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Accept', 'Decline', 'Mark in review']);
     call.mockResolvedValueOnce({ id: PITCH.id, status: 'accepted', revision: 3 });
@@ -428,6 +470,33 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     expect(screen.getByRole('checkbox', { name: /I reviewed the proposal/ })).not.toBeChecked();
   });
 
+  it('asks before closing the panel over an unsaved note, and closes once the note is discarded', () => {
+    openPitch({ ...PITCH, status: 'new' });
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Half a thought' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    expect(screen.getByLabelText('Add a note')).toHaveValue('Half a thought');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('dialog', { name: PITCH.title })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Session pitches' })).toBeInTheDocument();
+  });
+
+  it('closes at once when nothing in the panel is unsaved', () => {
+    openPitch({ ...PITCH, status: 'new' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit pitch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('counts an unticked invitation as unsaved draft-creation work', () => {
+    openPitch({ ...PITCH, status: 'accepted' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Invite the presenters now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+  });
+
   it('says so for an address with no pitch', () => {
     collections.session_pitches = [];
     renderAt('/admin/pitches/no-such-pitch');
@@ -437,10 +506,10 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
   it('says so for an address no document id can match, without a read', () => {
     collections.session_pitches = [{ ...PITCH, id: 'a/b' }];
     for (const path of ['/admin/pitches/a%2Fb', '/admin/pitches/..', '/admin/pitches/__all__']) {
-      delete listeners.session_pitches;
+      docReads.length = 0;
       const { unmount } = renderAt(path);
       expect(screen.getByText('No such pitch')).toBeInTheDocument();
-      expect(listeners.session_pitches).toBeUndefined();
+      expect(docReads).toEqual([]);
       unmount();
     }
   });

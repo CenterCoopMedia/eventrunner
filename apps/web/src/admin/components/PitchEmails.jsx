@@ -10,6 +10,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 // only after staff confirm that they checked the Email log.
 import { deliveryStateOf } from 'shared/delivery';
 import { useEffect, useRef, useState } from 'react';
+import { useReportUnsaved } from '../pitchUnsaved.js';
 import {
   PITCH_NOTICE_TEMPLATE_IDS, PITCH_NOTICE_DEFAULTS, DECISION_TEMPLATE_IDS,
   MAX_NOTICE_SUBJECT_LENGTH, MAX_NOTICE_WORDING_LENGTH, MAX_SUBMITTER_FEEDBACK_LENGTH,
@@ -128,8 +129,9 @@ function DeliveryState({ slot, record }) {
 }
 
 /** Preview, confirm and send one pitch email. */
-function SendEmail({ pitch, kind, slot, disabled, call, onSent }) {
+function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved }) {
   const [feedback, setFeedback] = useState('');
+  useReportUnsaved(onUnsaved, `email-${slot}`, feedback.trim() !== '');
   const [preview, setPreview] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [checkedLog, setCheckedLog] = useState(false);
@@ -196,7 +198,7 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent }) {
  * decision email. `pitch` is the saved review the staff member sees; the
  * server checks its status and revision again before it sends.
  */
-export function PitchEmailDelivery({ pitch, notices, disabled, call }) {
+export function PitchEmailDelivery({ pitch, notices, disabled, call, onUnsaved }) {
   const [result, setResult] = useState('');
   const records = Object.entries(notices || {}).filter(([slot]) => slotNames[slot]);
   const decisionSlot = DECISION_TEMPLATE_IDS[pitch.status] ? pitch.status : null;
@@ -209,10 +211,10 @@ export function PitchEmailDelivery({ pitch, notices, disabled, call }) {
     {records.length ? <ul className="space-y-xs">{records.map(([slot, record]) => <DeliveryState key={slot} slot={slot} record={record} />)}</ul>
       : <p className="text-admin-sm text-admin-ink-secondary">No email was sent for this pitch.</p>}
     {canSendDecision ? <HelpDisclosure title={`Prepare the ${slotNames[decisionSlot].toLowerCase()}`} help={"Prepare and preview this proposal email before sending it to the submitter."} titleClassName="min-h-admin-control cursor-pointer font-semibold">
-      <SendEmail key={`${decisionSlot}-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="decision" slot={decisionSlot} disabled={disabled} call={call} onSent={setResult} />
+      <SendEmail key={`${decisionSlot}-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="decision" slot={decisionSlot} disabled={disabled} call={call} onSent={setResult} onUnsaved={onUnsaved} />
     </HelpDisclosure> : null}
     {canSendReceipt ? <HelpDisclosure title={notices?.receipt ? 'Retry the receipt' : 'Prepare a receipt'} help={"Prepare and preview this proposal email before sending it to the submitter."} titleClassName="min-h-admin-control cursor-pointer font-semibold">
-      <SendEmail key={`receipt-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="receipt" slot="receipt" disabled={disabled} call={call} onSent={setResult} />
+      <SendEmail key={`receipt-${pitch.reviewRevision ?? 0}`} pitch={pitch} kind="receipt" slot="receipt" disabled={disabled} call={call} onSent={setResult} onUnsaved={onUnsaved} />
     </HelpDisclosure> : null}
     {result ? <SaveStatus message={result} /> : null}
   </section>;

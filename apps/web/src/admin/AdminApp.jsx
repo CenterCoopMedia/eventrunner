@@ -37,7 +37,6 @@ const AdminSessionPitches = lazy(() => import('./pages/AdminSessionPitches.jsx')
 const AdminPagesList = lazy(() => import('./pages/AdminPagesList.jsx'), 'AdminPagesList');
 const AdminPageEditor = lazy(() => import('./pages/AdminPageEditor.jsx'), 'AdminPageEditor');
 const AdminWebAddress = lazy(() => import('./pages/AdminWebAddress.jsx'), 'AdminWebAddress');
-const AdminSessionPitch = lazy(() => import('./pages/AdminSessionPitch.jsx'), 'AdminSessionPitch');
 const AdminPitchSettings = lazy(() => import('./pages/AdminPitchSettings.jsx'), 'AdminPitchSettings');
 const AdminRegistrationForm = lazy(() => import('./pages/AdminRegistrationForm.jsx'), 'AdminRegistrationForm');
 const AdminBadgeSettings = lazy(() => import('./pages/AdminBadgeSettings.jsx'), 'AdminBadgeSettings');
@@ -243,7 +242,8 @@ export default function AdminApp({ routeAttempt }) {
           <Route path="pitches" element={<DeferredAdminPage label="session pitches"><AdminSessionPitches /></DeferredAdminPage>} />
           <Route path="pitches/settings" element={<DeferredAdminPage label="pitch call settings"><AdminPitchSettings /></DeferredAdminPage>} />
           <Route path="pitches/import" element={<DeferredAdminPage label="pitch import"><AdminPitchImport /></DeferredAdminPage>} />
-          <Route path="pitches/:pitchId" element={<DeferredAdminPage label="session pitch"><AdminSessionPitch /></DeferredAdminPage>} />
+          {/* A pitch opens in a side panel over the queue. */}
+          <Route path="pitches/:pitchId" element={<DeferredAdminPage label="session pitches"><AdminSessionPitches /></DeferredAdminPage>} />
           <Route path="pages" element={<DeferredAdminPage label="pages"><AdminPagesList /></DeferredAdminPage>} />
           <Route path="pages/new" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="create" /></DeferredAdminPage>} />
           {/* The list opens a link in its side panel, so it owns the link route. */}
