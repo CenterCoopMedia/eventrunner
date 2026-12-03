@@ -48,12 +48,12 @@ jobs:
       # The step name records the commit every job tests: for a pull request,
       # the merge with its target branch. scripts/ci/tested-tree.cjs reads it.
       - name: Check out ${{ github.sha }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check for trusted local results
         id: local
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           LOCAL_CI_ACTOR_ID: ${{ vars.LOCAL_CI_ACTOR_ID }}
         with:
@@ -94,7 +94,7 @@ jobs:
         id: tested
         # A merge group whose head tree already passed every selected job in a
         # pull request run reuses that result (#1485). A new tree runs its tiers.
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           SELECTED: ${{ toJSON(steps.classify.outputs) }}
         with:
@@ -140,7 +140,7 @@ jobs:
     # tests combined commits that GitHub creates.
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # The sign-off verdict is a required check, so the pull request runs
@@ -166,7 +166,7 @@ jobs:
       GITLEAKS_VERSION: "8.21.2"
       GITLEAKS_SHA256: "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history: manual runs scan all history, and a shallow
           # checkout would only ever scan the tip commit.
@@ -194,7 +194,7 @@ jobs:
     # This tier intentionally uses only the runner's Node installation. It
     # checks local links and generated Pages HTML without an npm install.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check documentation links and Pages markup
         run: node scripts/check-docs.cjs
       - name: Run documentation checker tests
@@ -212,8 +212,8 @@ jobs:
     if: needs.changes.outputs.lint == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -240,8 +240,8 @@ jobs:
     # vite, and their transitive findings) are tracked in that same
     # file but can never fail this job.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -258,8 +258,8 @@ jobs:
     if: needs.changes.outputs.unit == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -281,8 +281,8 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -313,8 +313,8 @@ jobs:
       VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
       VITE_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -348,8 +348,8 @@ jobs:
     # than demo data. No credentials — this reads scripts/lib/demo-event.cjs,
     # never a real project, so it runs on fork PRs too.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -376,8 +376,8 @@ jobs:
     # values — so this runs on fork PRs too. The public-site browser check
     # runs here so marketing and guide changes do not need the emulators.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
@@ -395,7 +395,7 @@ jobs:
         # --check uses throwaway directories; the browser check serves docs/demo.
         run: node scripts/build-demo.cjs
       - name: Cache Playwright browsers
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -416,7 +416,7 @@ jobs:
         run: node scripts/dev/check-public-site.mjs
       - name: Upload public site visual evidence
         if: ${{ always() && (steps.public_site_evidence.outcome == 'success' || steps.public_site_evidence.outcome == 'failure' || steps.public_site_evidence.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-site-visual-evidence
           path: test-results/public-site-evidence/
@@ -429,12 +429,12 @@ jobs:
     if: needs.changes.outputs.rules == 'true' && needs.changes.outputs.local != 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -443,7 +443,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Cache Firebase emulators
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
@@ -474,16 +474,16 @@ jobs:
     # with the console email provider and manual ticketing — no secrets, no
     # live project, so this runs the same on a fork PR as every other job.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Public demo screenshots compare the demo built at the event base
           # with the one built from the checked-out (normally merge) HEAD.
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.23.5"
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -497,7 +497,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: npm ci
       - name: Cache Playwright browsers
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -507,7 +507,7 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install chromium
       - name: Cache Firebase emulators
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
@@ -522,13 +522,13 @@ jobs:
       - name: Cache Playwright WebKit
         id: webkit-cache
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/playwright-webkit
           key: playwright-webkit-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Cache WebKit system packages
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-debs/*.deb
           key: webkit-debs-${{ runner.os }}-
@@ -552,7 +552,7 @@ jobs:
         run: bash scripts/dev/run-e2e.sh
       - name: Upload browser text settings evidence
         if: ${{ !cancelled() && (steps.text_settings.outcome == 'success' || steps.text_settings.outcome == 'failure') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-text-settings
           path: playwright-text-settings-report/
@@ -589,7 +589,7 @@ jobs:
         run: node scripts/dev/capture-demo-visuals.mjs --out test-results/demo-visual-evidence
       - name: Upload public demo visual evidence
         if: ${{ always() && steps.demo_visuals.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-demo-visual-evidence
           path: test-results/demo-visual-evidence/
@@ -597,7 +597,7 @@ jobs:
           retention-days: 7
       - name: Upload synthetic admin visual evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: admin-visual-evidence-${{ matrix.shard }}
           path: |
@@ -611,7 +611,7 @@ jobs:
           retention-days: 7
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.shard }}
           # e2e/.tmp carries the captured-mail file every OTP/invite journey
@@ -631,7 +631,7 @@ jobs:
     # Keep this job's name stable and require it in branch protection.
     # Merge groups require hosted results. DCO runs on each PR's source commits.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Verify the selected CI tiers passed
