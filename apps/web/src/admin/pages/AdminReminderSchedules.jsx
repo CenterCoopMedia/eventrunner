@@ -17,6 +17,7 @@ import HelpDisclosure from '../components/HelpDisclosure.jsx';
 // AttendeeReminderSchedule.jsx). It follows the same path, with wording
 // and the event facts in place of the due date and the items.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { reportListenerFailure } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useAdminApi } from '../adminApi.js';
@@ -212,10 +213,13 @@ function SpeakerSchedule({ call }) {
       const next = await call('reminderSchedules', { schedule: 'speakers', ...body });
       if (kind === 'preview' && revision !== formRevision.current) return;
       if (next?.refreshError) {
-        // The change is stored; only the read after it failed. Say so, and
-        // read the schedule again.
+        // The change is stored; only the read after it failed. Read the
+        // schedule again.
         setPreview(null);
-        show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
+        // The organizer's change is done, so they see that; the failed
+        // re-read is ours to fix and is reported.
+        show('ok', 'The change is saved.');
+        reportListenerFailure('reminder-schedule-refresh', next.refreshError);
         await load();
         return;
       }

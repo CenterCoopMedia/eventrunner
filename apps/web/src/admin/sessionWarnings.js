@@ -67,8 +67,8 @@ export function roomClashes(form, rows) {
  */
 export function roomWarning(form, rows, { ready, error }) {
   if (!form.placeId) return '';
-  // The listeners keep their last rows after a failure, so an error after
-  // the first load still means the check can miss a recent change.
+  // The listeners keep their last rows after a failure. A failure after the
+  // first load blocks nothing, so the editor reports it and this says nothing.
   if (!ready) {
     return error
       ? 'Other sessions could not be loaded, so a room clash cannot be checked. Reconnecting.'
@@ -79,7 +79,6 @@ export function roomWarning(form, rows, { ready, error }) {
     return `“${other.title}”${which} is in this room from ${other.startTime} to ${other.endTime}.`;
   });
   const notes = named.length ? [...named, 'You can still save, but the sessions will list the same room at the same time.'] : [];
-  if (error) notes.push('Other sessions could not be refreshed, so this check may miss a recent change. Reconnecting.');
   return notes.join(' ');
 }
 

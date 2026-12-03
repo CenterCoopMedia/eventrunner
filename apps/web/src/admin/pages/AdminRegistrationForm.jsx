@@ -13,6 +13,7 @@ import '../plannerFields.css';
 // else saved first, the server refuses it and the page offers the current
 // version; the unsaved edits stay on the page until then.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import {
   LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_IDS, STANDARD_QUESTIONS, questionOrder, readRegistrationForm, validateRegistrationForm,
 } from 'shared/registrationForm';
@@ -102,6 +103,8 @@ export default function AdminRegistrationForm() {
   const [announcement, setAnnouncement] = useState('');
   const errorRef = useRef(null);
   useEffect(() => subscribeRegistrationForm((data) => { setLive(data); setListError(null); }, setListError), []);
+  // A failure while the form is on screen is reported, not shown; one before it loads shows below.
+  useListenerFailureReport('registration-form-listener', { error: listError, hasRows: live !== undefined });
   // The first snapshot seeds the editor; later ones only raise the notice.
   useEffect(() => { if (live !== undefined && draft === null) setDraft(toDraft(live)); }, [live, draft]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -195,7 +198,6 @@ export default function AdminRegistrationForm() {
         actions={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={busy || unconfirmedSave || conflict || !dirty}><BusyLabel busy={busy} pending="Saving the registration form…">Save</BusyLabel></button>}
       />
       <p className={fieldHintClass}>For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
-      {listError ? <Notice tone="caution" message="The saved form did not load. Trying again…" /> : null}
       {conflict ? (
         <div className="flex flex-col gap-xs">
           <Notice tone="caution" message="Someone saved the registration form after you opened it. Your unsaved changes are still below. Load the current version to continue." />

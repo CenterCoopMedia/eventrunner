@@ -308,7 +308,8 @@ describe('AdminReminderSchedules', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Approve and turn on' }));
-    expect(await screen.findByText('The change is saved, but the schedule could not be loaded. Refresh the page.')).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('The change is saved.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('schedule-state')).toHaveTextContent('Scheduled speaker reminders are on.'));
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', { action: 'get', schedule: 'speakers' });
   });

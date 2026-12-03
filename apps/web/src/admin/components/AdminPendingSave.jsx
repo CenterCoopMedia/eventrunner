@@ -70,8 +70,8 @@ export default function AdminPendingSave({ busy, to, unconfirmed = false, offlin
   if (!late && !unconfirmed) return null;
   return (
     <Notice tone="caution" message={unconfirmed
-      ? 'The save result is unknown. This editor is holding the draft so you can compare it with the saved version. '
-      : 'The save result is unknown. Keep this tab open for the original response. '}>
+      ? 'We could not tell if this was saved. Your changes are still on this screen. Check the saved version in a new tab before you save again. '
+      : 'We have not heard back about this save yet. Keep this tab open. '}>
       <SavedChangesLink to={to} />
     </Notice>
   );

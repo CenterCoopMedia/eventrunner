@@ -7,6 +7,7 @@
 // or a running inline edit through onEditStateChange.
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -52,6 +53,7 @@ const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
  * }} props
  */
 export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, onEditStateChange }) {
+  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady) || (contentRows?.length ?? 0) > 0 });
   const pageId = page.id;
   const sectionId = section.id;
   const call = useAdminApi();
@@ -275,7 +277,7 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
           receipt shows here once, not in every section of the page. */}
       {opened ? <DeletedRecordResult owningPageId={pageId} /> : null}
       <OrderAnnouncement message={spoken} />
-      {contentError ? (
+      {contentFailed ? (
         <Notice
           tone="caution"
           message="We lost the connection to the content list; showing the last values we received and retrying."

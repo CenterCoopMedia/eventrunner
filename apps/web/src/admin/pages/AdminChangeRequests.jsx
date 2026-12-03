@@ -31,6 +31,7 @@
 // declined row takes the reply and the result link its requester reads
 // (components/ChangeRequestEmails.jsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -283,6 +284,9 @@ export default function AdminChangeRequests() {
   // A failed settings listener leaves the email state unknown; staff are
   // told so until the next good snapshot (review finding 2 on #539).
   const [settingsError, setSettingsError] = useState(null);
+  const listFailed = useListenerFailureReport('change-requests-listener', { error: listError, hasRows: rows !== null });
+  // The settings notice stays (the goal is partly blocked); the failure is also reported.
+  useListenerFailureReport('change-request-email-settings', { error: settingsError });
   useEffect(() => subscribeAdminDoc(
     'change_request_settings/notices',
     (data) => { setEmailSettings(readEmailSettings([{ id: 'notices', ...data }])); setSettingsError(null); },
@@ -388,7 +392,7 @@ export default function AdminChangeRequests() {
           <Notice tone="error" message={rowError.message} />
         ) : null}
 
-        {listError ? (
+        {listFailed ? (
           <Notice
             tone="caution"
             message="We lost the connection to the change requests; showing the last values we received and retrying."

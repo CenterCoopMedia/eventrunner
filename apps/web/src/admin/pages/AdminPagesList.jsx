@@ -14,6 +14,7 @@
 // A move stays in this list until the organizer publishes the menu order.
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { isNavigationLink, isPublicPage, pageFeatureGate } from 'shared/page';
@@ -169,6 +170,7 @@ function menuLabel(row) {
 
 export default function AdminPagesList() {
   const { rows, ready, loading, error } = useAdminPages({ includeNavigationLinks: true });
+  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready || rows.length > 0 });
   const call = useAdminApi();
   const { publish, run } = usePublishRun(call);
   const { showToast } = useToast();
@@ -360,7 +362,7 @@ export default function AdminPagesList() {
       <OrderAnnouncement message={spoken} />
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The page list could not refresh. Check your connection."

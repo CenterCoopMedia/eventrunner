@@ -2,6 +2,7 @@
 // and the pitch emails, on one page apart from the queue (ADR 0008, admin
 // review). Operators change them. Staff see that only operators can.
 import { useEffect, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { readPitchNoticeSettings } from 'shared/pitch';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -20,9 +21,10 @@ export default function AdminPitchSettings() {
   const { isOperator } = useAuth();
   const { eventConfig } = useEventConfig();
   const [settings, setSettings] = useState(null);
-  const [configError, setConfigError] = useState(false);
+  const [configError, setConfigError] = useState(null);
   const [noticeSettings, setNoticeSettings] = useState(null);
-  useEffect(() => subscribePitchCall((value) => { setSettings(value); setConfigError(false); }, () => setConfigError(true)), []);
+  useEffect(() => subscribePitchCall((value) => { setSettings(value); setConfigError(null); }, (error) => setConfigError(error || new Error('pitch call listener failed'))), []);
+  const configFailed = useListenerFailureReport('pitch-call-config', { error: configError, hasRows: settings !== null });
   useEffect(() => subscribeAdminDoc('session_pitch_settings/notices', (stored) => {
     setNoticeSettings({ ...readPitchNoticeSettings(stored), revision: stored?.revision ?? 0 });
   }), []);
@@ -34,9 +36,9 @@ export default function AdminPitchSettings() {
         actions={<Link to="/admin/pitches" className={secondaryButtonClass}>Back to the queue</Link>}
       />
       {!isOperator ? <Notice tone="info" message="Only operators can change these settings. Ask an operator to open or close the call." /> : null}
-      {configError ? <Notice tone="caution" message="Cannot check call settings. Reconnecting…" /> : null}
+      {configFailed ? <Notice tone="caution" message="Cannot check call settings. Reconnecting…" /> : null}
       {isOperator && !settings && !configError ? <AdminLoadingState label="Loading the call settings…" /> : null}
-      {isOperator && settings && !configError ? (
+      {isOperator && settings ? (
         <>
           <PitchCallSettings settings={settings} call={call} timeZone={eventConfig?.timezone} />
           <PitchFormOptions settings={settings} call={call} />

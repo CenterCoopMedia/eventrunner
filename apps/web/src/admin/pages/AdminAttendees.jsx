@@ -56,6 +56,7 @@ import { plannerMessage } from '../plannerErrors.js';
 import { Link } from 'react-router';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -150,6 +151,7 @@ export default function AdminAttendees() {
   // The latest listener delivery, for a delete result that arrives after it.
   const rowsRef = useRef(null);
   const [listError, setListError] = useState(null);
+  const listFailed = useListenerFailureReport('attendees-listener', { error: listError, hasRows: rows !== null });
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [busyUid, setBusyUid] = useState(null);
@@ -389,7 +391,7 @@ export default function AdminAttendees() {
         </div>
       </div>
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The list did not refresh. Trying again…"

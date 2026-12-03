@@ -15,6 +15,7 @@ import '../plannerFields.css';
 // admin log row. The editor renders this outside its own form, so the
 // address field here never submits the organization.
 import { useId, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import {
@@ -259,14 +260,15 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
 
 /**
  * @param {{ organizationId: string, current: object|null, grants: object[], request: object|null,
- *           listenerError: unknown, isUnsaved: (field: string) => boolean,
+ *           listenerError: unknown, listenerReady?: boolean, isUnsaved: (field: string) => boolean,
  *           onApplied: (fields: object) => void }} props
  */
 export default function OrganizationRepresentatives({
-  organizationId, current, grants, request, listenerError, isUnsaved, onApplied,
+  organizationId, current, grants, request, listenerError, listenerReady = false, isUnsaved, onApplied,
 }) {
   const { showToast } = useToast();
   const [result, setResult] = useState(null);
+  const listenerFailed = useListenerFailureReport('representatives-listener', { error: listenerError, hasRows: listenerReady });
 
   const report = (next) => {
     setResult(next);
@@ -275,7 +277,7 @@ export default function OrganizationRepresentatives({
 
   return (
     <div className="flex flex-col gap-md">
-      {listenerError ? (
+      {listenerFailed ? (
         <Notice
           tone="caution"
           message="The representative list did not refresh. Reconnecting…"

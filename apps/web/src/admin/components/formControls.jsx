@@ -16,11 +16,15 @@
 // that clears 3:1, and the error under the field with a mark and a word.
 // `aria-invalid` plus `aria-describedby` carry the failure to a screen
 // reader; nothing is signalled by colour alone.
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, createContext, lazy, useContext, useEffect, useId, useRef, useState } from 'react';
 import AdminIcon from './AdminIcon.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
+
+// Loaded on press: the dialog imports this file, and a static import back
+// would make a cycle.
+const ReportProblemDialog = lazy(() => import('./ReportProblemDialog.jsx'));
 
 // The field boundary is --admin-rule-control, not the hairline: a form
 // control's boundary is non-text user interface under WCAG 1.4.11 and needs
@@ -530,7 +534,7 @@ export function FieldError({ id, message, role }) {
  * case the guidelines reserve it for, and `tabIndex -1` so a submit handler
  * can move focus here. The failed value is never discarded.
  */
-export function ServerErrorSummary({ error, errorRef, title = 'This was not saved' }) {
+export function ServerErrorSummary({ error, errorRef, title = 'This was not saved', report = false }) {
   if (!error) return null;
   // A write whose answer was lost may be stored (#1525), so its title never
   // says "not saved"; the message says how to check.
@@ -554,7 +558,29 @@ export function ServerErrorSummary({ error, errorRef, title = 'This was not save
       ) : (
         <p className="mt-3xs text-admin-sm">{segments.length === 1 ? segments[0].message : error.message}</p>
       )}
+      {report || error.report ? <div className="mt-xs"><ReportProblemButton /></div> : null}
     </div>
+  );
+}
+
+/**
+ * "Report a problem" as a control, for a failure whose fix is ours. It opens
+ * the same dialog as the rail's button; the report carries this page's address.
+ */
+export function ReportProblemButton() {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+  return (
+    <>
+      <button ref={buttonRef} type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>
+        Report a problem
+      </button>
+      {open ? (
+        <Suspense fallback={null}>
+          <ReportProblemDialog onClose={() => setOpen(false)} returnFocusRef={buttonRef} />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
 
@@ -580,9 +606,11 @@ const NOTICE_TONES = Object.freeze({
  * stays. A toast may repeat it; a toast may never be the only record of what
  * happened (admin story part 5).
  *
- * @param {{ tone?: 'info'|'ok'|'caution'|'error', message: React.ReactNode }} props
+ * `report` adds a Report a problem button, for a failure whose fix is ours.
+ *
+ * @param {{ tone?: 'info'|'ok'|'caution'|'error', message: React.ReactNode, report?: boolean }} props
  */
-export function Notice({ tone = 'info', message, children }) {
+export function Notice({ tone = 'info', message, children, report = false }) {
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
@@ -592,6 +620,7 @@ export function Notice({ tone = 'info', message, children }) {
     >
       {message}
       {children}
+      {report ? <>{' '}<ReportProblemButton /></> : null}
     </p>
   );
 }

@@ -142,12 +142,12 @@ describe('the query', () => {
     render(
       <ServerErrorSummary
         title="The invoice was not saved"
-        error={{ code: 'unconfirmed', message: 'The server did not confirm this. Reload the page to check.' }}
+        error={{ code: 'unconfirmed', message: 'Open this page in a new tab to check.' }}
       />,
     );
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('This could not be confirmed');
-    expect(alert).toHaveTextContent('Reload the page to check.');
+    expect(alert).toHaveTextContent(/could not tell if this was saved/i);
+    expect(alert).toHaveTextContent('Open this page in a new tab to check.');
     expect(alert).not.toHaveTextContent(/not saved/);
   });
 });

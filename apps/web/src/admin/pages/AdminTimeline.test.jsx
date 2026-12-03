@@ -285,17 +285,15 @@ describe('the timeline list', () => {
 
   // Codex review on #288: one listener's delivery must not clear the other's
   // failure.
-  it('keeps the drafts listener’s failure while the live listener reports', async () => {
+  it('shows no notice when a listener fails while the entries show', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
     pushTimeline(LIVE, DRAFTS);
-    const lost = 'The timeline could not refresh. Check your connection.';
+    const rows = screen.getAllByRole('link').length;
     act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
-    expect(screen.getByText(lost)).toBeInTheDocument();
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
-    expect(screen.getByText(lost)).toBeInTheDocument();
-    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
-    expect(screen.queryByText(lost)).toBeNull();
+    expect(screen.queryByText(/could not refresh/)).toBeNull();
+    expect(screen.getAllByRole('link')).toHaveLength(rows);
   });
 
 });

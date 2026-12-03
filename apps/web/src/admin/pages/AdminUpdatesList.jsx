@@ -15,6 +15,7 @@
 // the ticketing tables draw, sticky at the top of the table's own box, and
 // the box is a focusable region so a keyboard can scroll it both ways.
 import { useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -57,7 +58,8 @@ const HEAD_CLASS =
 const CELL_CLASS = 'px-sm py-xs align-top';
 
 export default function AdminUpdatesList() {
-  const { rows, loading, error } = useAdminUpdates();
+  const { rows, ready, loading, error } = useAdminUpdates();
+  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready || rows.length > 0 });
   const { eventConfig } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
@@ -167,7 +169,7 @@ export default function AdminUpdatesList() {
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The update list could not refresh. Check your connection."

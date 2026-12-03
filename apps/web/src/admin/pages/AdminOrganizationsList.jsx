@@ -13,6 +13,7 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // Each row states its record state as a word, and a record the page will
 // not draw says "Hidden" beside it, so no state is left to the tint.
 import { useEffect, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -53,7 +54,8 @@ const HEAD_CLASS =
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 export default function AdminOrganizationsList() {
-  const { rows, loading, error } = useAdminOrganizations();
+  const { rows, ready, loading, error } = useAdminOrganizations();
+  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready || rows.length > 0 });
   // A representative's edit waiting for review (issue #334) is named on its row.
   const { hasRequest } = useOrganizationRepresentatives();
   const call = useAdminApi();
@@ -213,7 +215,7 @@ export default function AdminOrganizationsList() {
       <OrderAnnouncement message={spoken} />
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The organization list did not refresh. Reconnecting…"

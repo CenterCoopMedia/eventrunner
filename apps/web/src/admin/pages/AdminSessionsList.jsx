@@ -2,6 +2,7 @@ import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 import { useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -30,7 +31,8 @@ import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
 
 export default function AdminSessionsList() {
   const { eventConfig } = useEventConfig();
-  const { groups, rows, loading, error } = useAdminSessions();
+  const { groups, rows, ready, loading, error } = useAdminSessions();
+  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready || rows.length > 0 });
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
   const [publishing, setPublishing] = useState(null);
@@ -128,7 +130,7 @@ export default function AdminSessionsList() {
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The session list did not refresh. Reconnecting…"

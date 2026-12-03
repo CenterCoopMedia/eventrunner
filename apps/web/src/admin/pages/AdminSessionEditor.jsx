@@ -3,6 +3,7 @@ import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
 import Switch from '../components/Switch.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { createPortal, flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isSafeUrl } from 'shared/urlSafety';
@@ -129,6 +130,7 @@ export default function AdminSessionEditor({ mode }) {
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
   const { rows, ready, error: listenerError, findRow } = useAdminSessions();
+  useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
   const { speakers, loading: speakersLoading, error: speakersError, findSpeaker } = useAdminSpeakers();
   const [createdId, setCreatedId] = useState(null);
   const creating = mode === 'create' && !createdId;

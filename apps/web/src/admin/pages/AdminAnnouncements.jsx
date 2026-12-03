@@ -1,5 +1,6 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -64,6 +65,7 @@ export default function AdminAnnouncements() {
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
+  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -276,7 +278,7 @@ export default function AdminAnnouncements() {
           </form>
         </Panel>
 
-        {listError ? <Notice tone="caution" message="Announcements could not be updated. Check your connection; the list will retry." /> : null}
+        {listFailed ? <Notice tone="caution" message="Announcements could not be updated. Check your connection; the list will retry." /> : null}
         {rows === null ? (
           <AdminLoadingState recover label="Loading announcements…" />
         ) : ordered.length === 0 ? (

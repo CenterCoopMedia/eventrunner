@@ -53,8 +53,8 @@ describe('roomWarning', () => {
     expect(roomWarning(form, [], { ready: false, error: new Error('x') })).toMatch(/could not be loaded, so a room clash cannot be checked/);
     expect(roomWarning({ ...form, placeId: '' }, [], { ready: false, error: null })).toBe('');
     expect(roomWarning(form, [row('ai')], { ready: true, error: new Error('x') }))
-      .toMatch(/^“ai” is in this room from 14:15 to 15:15\. .* could not be refreshed, so this check may miss a recent change/);
-    expect(roomWarning(form, [], { ready: true, error: new Error('x') })).toMatch(/^Other sessions could not be refreshed/);
+      .not.toMatch(/could not be refreshed/);
+    expect(roomWarning(form, [], { ready: true, error: new Error('x') })).toBe('');
   });
   it('names each clash and its version once loaded, and is empty without one', () => {
     const moved = { id: 'ai', live: rev('ai', { title: 'AI' }), draft: rev('ai', { placeId: 'room-6' }) };

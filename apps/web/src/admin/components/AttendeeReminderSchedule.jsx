@@ -11,6 +11,7 @@ import HelpDisclosure from './HelpDisclosure.jsx';
 // binds the wording, the settings and the facts the preview showed. The
 // next-run panel gives counts only: attendee addresses never reach it.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { reportListenerFailure } from '../useListenerFailureReport.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import {
   attendeeLastRunWords,
@@ -228,7 +229,10 @@ export default function AttendeeReminderSchedule({ call }) {
       if (next?.refreshError) {
         // The change is stored; only the read after it failed.
         setPreview(null);
-        show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
+        // The organizer's change is done, so they see that; the failed
+        // re-read is ours to fix and is reported.
+        show('ok', 'The change is saved.');
+        reportListenerFailure('reminder-schedule-refresh', next.refreshError);
         await load();
         return;
       }

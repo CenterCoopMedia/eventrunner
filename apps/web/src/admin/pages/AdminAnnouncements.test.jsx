@@ -100,7 +100,7 @@ describe('AdminAnnouncements', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => vi.advanceTimersByTimeAsync(LATE_AFTER));
 
-    expect(screen.getByText(/the save result is unknown/i)).toBeVisible();
+    expect(screen.getByText(/have not heard back about this save/i)).toBeVisible();
     const check = screen.getByRole('link', { name: /check saved changes/i });
     expect(check).toHaveAttribute('href', '/admin/announcements');
     expect(check).toHaveAttribute('target', '_blank');
@@ -109,7 +109,7 @@ describe('AdminAnnouncements', () => {
     expect(call).toHaveBeenCalledTimes(1);
 
     await act(async () => reply({ id: 'a1' }));
-    expect(screen.queryByText(/the save result is unknown/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/have not heard back about this save/i)).not.toBeInTheDocument();
     expect(message).toHaveValue('');
   });
 
@@ -120,7 +120,7 @@ describe('AdminAnnouncements', () => {
     const message = enterBanner();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await screen.findByText(/the save result is unknown/i);
+    await screen.findByText(/could not tell if this was saved/i);
     expect(message).toHaveValue('Use the east entrance.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');

@@ -828,7 +828,7 @@ describe('content editing workspace', () => {
       json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
     const first = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));
     expect(JSON.parse(first[1].body).field).toBe('register-now');
 
@@ -849,7 +849,7 @@ describe('content editing workspace', () => {
       : okResponse({})));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
-    expect(screen.getByRole('alert')).toHaveTextContent('The change could not be saved. Try again.');
+    expect(screen.getByRole('alert')).toHaveTextContent(/The change was not saved/);
     expect(screen.queryByLabelText('Order')).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit block settings' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByLabelText('Button text')).toHaveValue('Register now');
@@ -903,7 +903,7 @@ describe('content editing workspace', () => {
       json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
     expect(label).toHaveValue('Reserve a place');
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });

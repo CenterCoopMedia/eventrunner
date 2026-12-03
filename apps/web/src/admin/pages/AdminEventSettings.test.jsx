@@ -324,7 +324,7 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
     save();
-    expect(await screen.findByText(/The save result is unknown/)).toBeTruthy();
+    expect(await screen.findByText(/could not tell if this was saved|have not heard back about this save/i)).toBeTruthy();
     expect(saveBar()).toBeNull();
     expect(screen.getByLabelText('Event name').value).toBe('A new name');
   });
@@ -407,7 +407,7 @@ describe('AdminEventSettings: live changes while editing', () => {
     render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
     save();
-    const notice = await screen.findByText(/The save result is unknown/);
+    const notice = await screen.findByText(/could not tell if this was saved|have not heard back about this save/i);
     await waitFor(() => expect(document.activeElement).toBe(notice.closest('.admin-settings-pending')));
   });
 

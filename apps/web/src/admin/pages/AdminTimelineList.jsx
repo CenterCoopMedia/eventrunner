@@ -7,6 +7,7 @@
 // not draw says "Hidden" beside it, so no state is left to the tint.
 //
 import { useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useContent } from '../../contexts/ContentContext.jsx';
@@ -40,7 +41,8 @@ const COLLECTION = 'cmsTimeline';
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 export default function AdminTimelineList() {
-  const { rows, loading, error } = useAdminTimeline();
+  const { rows, ready, loading, error } = useAdminTimeline();
+  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready || rows.length > 0 });
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();
   const { features } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
@@ -148,7 +150,7 @@ export default function AdminTimelineList() {
         )} />
       ) : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
           message="The timeline could not refresh. Check your connection."

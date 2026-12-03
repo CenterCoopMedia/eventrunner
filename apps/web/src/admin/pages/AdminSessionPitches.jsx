@@ -13,6 +13,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { useEffect, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { readPresenters } from 'shared/pitchForm';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -50,6 +51,7 @@ export default function AdminSessionPitches() {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   useEffect(() => subscribeAdminCollection('session_pitches', (docs) => { setRows(docs.map(pitchRow)); setListError(null); }, setListError), []);
+  const listFailed = useListenerFailureReport('pitches-listener', { error: listError, hasRows: rows !== null });
 
   const needle = search.trim().toLowerCase();
   const shown = (rows || [])
@@ -80,7 +82,7 @@ export default function AdminSessionPitches() {
         <SelectField help="Filter proposals by their current review decision." label="Decision" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All pitches' }, ...PITCH_STATUS_OPTIONS]} />
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Search" value={search} onChange={setSearch} type="search" placeholder="Title, email, organization or presenter" />
       </div>
-      {listError ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
+      {listFailed ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
       {rows === null ? <AdminLoadingState label="Loading session pitches…" /> : (
         <>
           <p role="status" className="text-admin-sm text-admin-ink-secondary">Showing {shown.length} of {total}.</p>

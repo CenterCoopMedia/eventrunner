@@ -236,11 +236,11 @@ describe('the record list', () => {
     expect(recordLinks()).toHaveLength(3);
   });
 
-  it('keeps the rows when a listener fails after both reported', () => {
+  it('keeps the rows with no notice when a listener fails after both reported', () => {
     renderPage();
     reportContent();
     fail('cmsContent_drafts');
-    expect(screen.getByText('The list did not refresh. The page tries again on its own.')).toBeInTheDocument();
+    expect(screen.queryByText(/did not refresh/)).not.toBeInTheDocument();
     expect(recordLinks()).toHaveLength(3);
   });
 
