@@ -25,6 +25,7 @@
 
 const { DEFAULT_OFFSETS, MAX_OFFSET_DAYS, QUIET_HOURS } = require('shared/reminderSchedule');
 const { logAdminAction } = require('../cms/store.cjs');
+const { mergeOpenedFields } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { AudienceError, resolveAudience } = require('../announcements/audience.cjs');
 const { SENDS } = require('../announcements/sendRunner.cjs');
@@ -189,13 +190,16 @@ function afterCommit(deps, committed) {
 async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
   const read = readAttendeeSettings(body);
   if (!read.ok) fail(400, 'bad-request', read.errors.join('; '));
+  const opened = core.readOpenedSettings(body, readAttendeeSettings);
   await requireWritable(db);
   // The shipped wording, saved unchanged, stays the shipped wording.
-  const value = { ...read.value, draft: sameDraft(read.value.draft, DEFAULT_DRAFT) ? null : read.value.draft };
+  const savedValue = (settings) => ({ ...settings, draft: sameDraft(settings.draft, DEFAULT_DRAFT) ? null : settings.draft });
+  const sent = savedValue(read.value);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
   const saved = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalizeAttendeeSchedule(snap.exists ? snap.data() : null);
+    const value = mergeOpenedFields({ sent, expected: opened && savedValue(opened), stored: current });
     const next = { ...current, ...value };
     let reason = null;
     if (scheduleState(current) === 'on') {
@@ -209,8 +213,9 @@ async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
       updatedAt: new Date(now()),
       updatedBy: actor.email,
     }, { merge: true });
-    return { reason, committed: { ...next, pausedReason: reason ?? current.pausedReason } };
+    return { reason, value, committed: { ...next, pausedReason: reason ?? current.pausedReason } };
   });
+  const { value } = saved;
   await logAdminAction({
     db, action: 'saveReminderSchedule', docPath: `${SCHEDULES}/${SCHEDULE_ID}`, actor, now, log,
     details: {

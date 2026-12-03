@@ -279,3 +279,23 @@ test('the last window, once it has reached everyone, reads as done, the same as 
   assert.equal(res.body.nextRun.message, 'No reminder is left before the due date.');
   assert.equal(res.body.nextRun.reach, undefined);
 });
+
+test('two staff who edit the speaker schedule: different settings both saved, the same setting refused, no expected as before', async () => {
+  const db = seed();
+  assert.equal((await call(db, { action: 'save', ...SETTINGS })).statusCode, 200);
+  const save = (settings, expected = SETTINGS) => call(db, { action: 'save', ...settings, ...(expected ? { expected } : {}) });
+  assert.equal((await save({ ...SETTINGS, sendTime: '09:00' })).statusCode, 200);
+  assert.equal((await save({ ...SETTINGS, offsetsDays: [10, 3] })).statusCode, 200);
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '09:00');
+  assert.deepEqual(db.read(SCHEDULES, 'speakers').offsetsDays, [10, 3]);
+
+  const refused = await save({ ...SETTINGS, sendTime: '11:00' });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['sendTime']);
+  assert.equal(refused.body.error.updatedBy, 'staff@example.test');
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '09:00');
+
+  assert.equal((await save({ ...SETTINGS, sendTime: '11:00' }, null)).statusCode, 200);
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '11:00');
+});

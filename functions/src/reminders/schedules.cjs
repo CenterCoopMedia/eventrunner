@@ -30,6 +30,7 @@ const crypto = require('node:crypto');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 const { READINESS_ITEMS } = require('shared/speakerReadiness');
 const { DEFAULT_OFFSETS, MAX_OFFSET_DAYS, QUIET_HOURS } = require('shared/reminderSchedule');
 const {
@@ -42,7 +43,7 @@ const {
   loadReminderTemplate,
   requireWritable,
 } = require('../speakers/reminderCore.cjs');
-const { windowOut, lastRunOut, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
+const { windowOut, lastRunOut, readOpenedSettings, afterCommit: commitAnswer } = require('./scheduleCore.cjs');
 const { ATTENDEE_ACTIONS } = require('./attendeeActions.cjs');
 const {
   SCHEDULES,
@@ -218,11 +219,13 @@ async function getAction({ db, getConfig, now }) {
 async function saveAction({ db, getConfig, now, log, actor, body }) {
   const read = readSpeakerSettings(body);
   if (!read.ok) fail(400, 'bad-request', read.errors.join('; '));
+  const opened = readOpenedSettings(body, readSpeakerSettings);
   await requireWritable(db);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
   const paused = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalizeSpeakerSchedule(snap.exists ? snap.data() : null);
+    read.value = mergeOpenedFields({ sent: read.value, expected: opened, stored: current });
     const changed = settingsKey(current) !== settingsKey({ ...current, ...read.value });
     // A change to what an approval covers pauses a schedule that is on.
     const pause = changed && scheduleState(current) === 'on';
@@ -387,6 +390,7 @@ function createReminderSchedulesHandler({ db, auth, getConfig, provider = null, 
       res.status(200).json(result);
     } catch (err) {
       if (err instanceof ReminderError) return sendError(res, err.status, err.code, err.message);
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error(`reminderSchedules ${action} failed`, err);
       return internal(res, 'The schedule request could not be completed. Try again.');
     }
