@@ -314,7 +314,7 @@ test('mounted crawler files cover the event and preserve robots match boundaries
 
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
-  assert.ok(manifest.icons.every(({ src }) => src.startsWith('branding/')));
+  assert.ok(manifest.icons.every(({ src }) => !src.startsWith('/')));
 
   const lines = robotsTxt.split('\n');
   assert.ok(lines.includes('User-agent: *'));
@@ -583,25 +583,16 @@ test('start_url and scope are manifest-relative, not origin-root — the manifes
   assert.notEqual(manifest.scope, '/');
 });
 
-test('the manifest lists exactly the two PNG app icons, as manifest-relative paths', () => {
+test('the manifest lists exactly the two live PNG app icons, as manifest-relative paths for purpose any', () => {
   const manifest = buildWebManifest({ event: { name: 'x', shortName: 'x' }, theme: {} });
   assert.deepEqual(manifest.icons, [
-    { src: 'branding/app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-    { src: 'branding/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    { src: 'app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
   ]);
   for (const icon of manifest.icons) {
     assert.equal(icon.src.startsWith('/'), false, `${icon.src} must not be origin-root-relative`);
     assert.doesNotMatch(icon.src, /\.svg$/);
   }
-});
-
-test('icons whose safe zone is unknown are listed for purpose any alone', () => {
-  const manifest = buildWebManifest({ event: {}, theme: {}, maskable: false });
-  assert.deepEqual(manifest.icons.map((icon) => icon.purpose), ['any', 'any']);
-  const artifacts = buildSiteArtifacts({
-    event: {}, features: FEATURES, theme: {}, pages: PAGES, publicUrl: PUBLIC_URL, maskable: false,
-  });
-  assert.deepEqual(artifacts.manifest.icons.map((icon) => icon.purpose), ['any', 'any']);
 });
 
 /**
@@ -625,7 +616,6 @@ function assertInstallableShape(manifest) {
 
 test('the manifest has the shape the browser install check needs, configured or not', () => {
   assertInstallableShape(buildWebManifest({ event: {}, theme: {} }));
-  assertInstallableShape(buildWebManifest({ event: {}, theme: {}, maskable: false }));
   assertInstallableShape(buildWebManifest({
     event: { name: 'Harborlight Summit', shortName: 'HARBOR', tagline: 'Three days.' },
     theme: { colors: { primary: 'rgb(20, 40, 60)' } },
@@ -654,15 +644,18 @@ test('a missing event name and short name still produce a valid, event-neutral m
 
 // --- the checked-in fallback manifest (apps/web/public/manifest.webmanifest) -
 
-test('the checked-in fallback manifest matches the neutral shape buildWebManifest produces', () => {
+test('the checked-in fallback manifest matches the neutral shape buildWebManifest produces, with committed icons', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const fallbackPath = path.join(__dirname, '..', '..', 'apps', 'web', 'public', 'manifest.webmanifest');
-  const fallback = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
-  const neutral = buildWebManifest({ event: {}, theme: {} });
+  const { icons, ...fallback } = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
+  const { icons: liveIcons, ...neutral } = buildWebManifest({ event: {}, theme: {} });
   assert.deepEqual(fallback, neutral);
-  // The icons it names ship beside it in apps/web/public.
-  for (const icon of fallback.icons) {
+  // The dev server and a hand deploy have no appIcon function, so the
+  // fallback names the placeholder files that ship beside it, the same
+  // sizes the live manifest lists.
+  assert.deepEqual(icons.map((icon) => icon.sizes), liveIcons.map((icon) => icon.sizes));
+  for (const icon of icons) {
     assert.ok(fs.existsSync(path.join(path.dirname(fallbackPath), icon.src)), `${icon.src} is committed`);
   }
 });

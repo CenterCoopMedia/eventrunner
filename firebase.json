@@ -49,6 +49,13 @@
         }
       },
       {
+        "source": "/app-icon-*.png",
+        "function": {
+          "functionId": "appIcon",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "function": {
           "functionId": "routeMeta",

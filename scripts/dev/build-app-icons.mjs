@@ -22,10 +22,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const {
-  APP_ICON_SIZES, PLACEHOLDER_DIR, appIconPath, renderPlaceholderIcon,
-} = require('../lib/app-icons.cjs');
-const { decodePng, encodePng } = require('../lib/png.cjs');
+const { PLACEHOLDER_DIR, renderPlaceholderIcon } = require('../lib/app-icons.cjs');
+const { APP_ICON_SIZES, appIconPath } = require('shared/appIcons');
+const { decodePng, encodePng } = require('shared/png');
 
 const check = process.argv.includes('--check');
 let stale = 0;

@@ -68,8 +68,10 @@ function verifyBuild(dist, base, manifest) {
   for (const { src } of manifest.icons) {
     const icon = new URL(src, manifestUrl);
     assert.equal(icon.origin, origin);
-    assert.ok(icon.pathname.startsWith(`${base}branding/`));
-    assert.ok(fs.existsSync(path.join(dist, icon.pathname.slice(base.length))));
+    assert.ok(icon.pathname.startsWith(base));
+    // A live icon (the appIcon function) redirects to the build file of the same name under branding/.
+    const file = icon.pathname.slice(base.length);
+    assert.ok(fs.existsSync(path.join(dist, file)) || fs.existsSync(path.join(dist, 'branding', file)), file);
   }
   console.log(`Verified web entry, branding and ${offlineBytes}-byte public offline set at ${base}`);
 }
