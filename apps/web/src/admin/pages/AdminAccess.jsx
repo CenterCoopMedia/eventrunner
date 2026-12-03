@@ -688,8 +688,11 @@ export default function AdminAccess() {
             <div className="flex flex-col gap-xs">
               <Notice tone="caution" message={CATCH_UP_MESSAGE} />
               <div>
+                {/* A read is safe to repeat and an older answer is ignored, so a
+                    read that hangs never stops another; the list takes the
+                    keyboard when one lands. */}
                 <button type="button" className={secondaryButtonClass} aria-busy={loading || undefined}
-                  onClick={() => { if (!loading) load(); }}>
+                  onClick={() => load({ focusList: true })}>
                   <BusyLabel busy={loading} pending="Loading the access list…">Check again</BusyLabel>
                 </button>
               </div>
