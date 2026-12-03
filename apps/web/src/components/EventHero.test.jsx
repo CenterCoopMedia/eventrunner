@@ -2,10 +2,11 @@
 // library is a Storage path: it resolves to the bucket and offers the
 // display sizes the function wrote. Alt text and focal point stay.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import EventHero from './EventHero.jsx';
 import { readyManifest, stubManifests, TEST_GENERATION } from '../test/imageSizeManifests.js';
 import { resetImageSizeCacheForTest } from '../lib/mediaSource.js';
+import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
 
 const IMAGE = {
   blockType: 'image',
@@ -77,7 +78,15 @@ describe('EventHero logo, issue 1167', () => {
     const logo = container.querySelector('.event-hero__logo');
     expect(logo).toHaveAttribute('alt', '');
     expect(heading()).toHaveClass('sr-only');
-    fireEvent.error(logo);
+    // One retry first (lib/useImageRetry.js): error, wait, error again.
+    vi.useFakeTimers();
+    try {
+      fireEvent.error(logo);
+      act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
+      fireEvent.error(container.querySelector('.event-hero__logo'));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(container.querySelector('.event-hero__logo')).toBeNull();
     expect(heading()).not.toHaveClass('sr-only');
   });

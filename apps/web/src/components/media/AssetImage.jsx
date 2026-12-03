@@ -26,9 +26,9 @@
 // original, and only a failure of the original is a miss. With no `sizes`
 // the image is the original alone: an editor's preview shows an upload
 // seconds old, before its sizes exist.
-import { useEffect, useState } from 'react';
 import { assetUrl } from '../../lib/mediaSource.js';
 import { useImageSizeSrcSet } from '../../lib/useImageSizeSrcSet.js';
+import { useImageRetry } from '../../lib/useImageRetry.js';
 
 /**
  * THIS COMPONENT RESERVES NO SPACE OF ITS OWN. It renders an <img>, or one
@@ -51,15 +51,12 @@ import { useImageSizeSrcSet } from '../../lib/useImageSizeSrcSet.js';
 export default function AssetImage({ path, alt = '', className = '', decorative = false, sizes, style }) {
   const url = assetUrl(path);
   const display = useImageSizeSrcSet(path, Boolean(sizes) && Boolean(url));
-  const [failed, setFailed] = useState(false);
-
-  // A new path is a new image: clear the previous failure so one missing
+  // Once the sizes are exhausted, the original gets one retry before it is a
+  // miss (lib/useImageRetry.js). A new path starts fresh, so one missing
   // object does not poison the slot for everything chosen after it.
-  useEffect(() => {
-    setFailed(false);
-  }, [path]);
+  const retry = useImageRetry(url);
 
-  if (!url || failed) {
+  if (!url || retry.failed) {
     if (decorative) {
       // The slot, and nothing in it. aria-hidden because there is nothing
       // here to hear either: a decorative image's absence is not content.
@@ -75,6 +72,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
   }
   return (
     <img
+      key={retry.attempt}
       src={display.pending ? undefined : url}
       srcSet={display.srcSet}
       sizes={display.srcSet ? sizes : undefined}
@@ -85,7 +83,7 @@ export default function AssetImage({ path, alt = '', className = '', decorative 
       // flash in the slot before the picture.
       style={display.pending ? { ...style, visibility: 'hidden' } : style}
       onError={() => {
-        if (!display.onError()) setFailed(true);
+        if (!display.onError()) retry.onError();
       }}
     />
   );
