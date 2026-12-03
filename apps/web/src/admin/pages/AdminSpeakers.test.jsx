@@ -106,14 +106,13 @@ async function renderAt(path, children = null) {
     await Promise.resolve();
     await Promise.resolve();
   });
-  // Two waits, not one: the lazy admin chunk, and then the admin probe the
-  // gate holds on (AdminGate renders "Checking your access…" until it
-  // answers). Waiting only for the chunk lets an assertion run while the
-  // gate is still checking, which is a flake under load, not a bug.
+  // Three loading lines come and go in turn: the lazy admin chunk, the admin
+  // probe the gate holds on ("Checking your access…"), and the page's own
+  // chunk ("Loading speakers…"). Waiting until none is left keeps an
+  // assertion from running in one of those gaps, a flake under load.
   await waitFor(
     () => {
-      expect(screen.queryByText('Loading admin…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
-      expect(screen.queryByText('Checking your access…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
+      expect(document.querySelector('.loading-status__label')).toBeNull();
     },
     // The admin chunk now pulls the whole public app in with it (the theme
     // editor's frame renders real pages), so the first mount in a file can
