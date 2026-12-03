@@ -215,8 +215,6 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   const [shownCursor, setShownCursor] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
-  // Bumped by each finished read, so rows start again from the stored status.
-  const [readCount, setReadCount] = useState(0);
   const [inFlight, setInFlight] = useState(0);
   const [open, setOpen] = useState(false);
   const denied = useRef(false);
@@ -247,8 +245,6 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         return local && local.seq > startedAt ? { ...entry, status: local.status } : entry;
       }));
       setShownCursor(cursor);
-      outcomes.current.clear();
-      setReadCount((count) => count + 1);
       setError(null);
     }, (err) => {
       if (!live) return;
@@ -322,7 +318,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         <ul aria-label="Custom badge reports">
           {reports.map((report) => (
             <BadgeReport
-              key={`${report.id}:${readCount}`}
+              key={report.id}
               report={report}
               row={rowsById.get(report.targetUid)}
               isOperator={isOperator}

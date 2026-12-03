@@ -220,18 +220,6 @@ describe('CustomBadgeReports', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
   });
 
-  it('clears an unconfirmed warning once Refresh reports reads the stored status', async () => {
-    loadMock.mockResolvedValue([report()]);
-    call.mockRejectedValueOnce(apiError(504, 'The request timed out.'));
-    loadOneMock.mockRejectedValueOnce(new Error('offline'));
-    renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
-    loadMock.mockResolvedValue([report({ status: 'kept' })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh reports' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-  });
-
   it('a refresh that started before a decision finished does not restore the older status', async () => {
     loadMock.mockResolvedValueOnce([report()]);
     renderPanel();
