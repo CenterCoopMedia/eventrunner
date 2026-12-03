@@ -95,9 +95,20 @@ function RecordListExample() {
   );
 }
 
+/** The toast has no live role; the result is stated in place and the toast repeats it. */
 function ToastButton() {
   const showToast = useToast();
-  return <button type="button" className={secondaryButtonClass} onClick={() => showToast('Example speaker hidden.', { label: 'Undo', run: () => {} })}>Show a toast</button>;
+  const [result, setResult] = useState('');
+  return (
+    <>
+      <button type="button" className={secondaryButtonClass} onClick={() => {
+        setResult('Example speaker hidden.');
+        showToast('Example speaker hidden.', { label: 'Undo', run: () => setResult('Example speaker shown again.') });
+      }}>Show a toast</button>
+      {/* Holds its line from the first frame, so the result never moves the page. */}
+      <p role="status" className="min-h-[1lh] basis-full text-admin-sm text-admin-ink-secondary">{result}</p>
+    </>
+  );
 }
 
 function FeedbackExample() {
