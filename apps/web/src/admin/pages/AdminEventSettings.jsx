@@ -416,9 +416,14 @@ export default function AdminEventSettings() {
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
   // Each live event document is merged in once, field by field.
   const mergedLive = useRef(sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null);
+  // What Discard shows: the latest live settings, with this page's own
+  // confirmed saves laid over them until the listener brings them.
+  const discardTarget = useRef(baseline.current);
   const formNow = useRef(form);
+  const stampProblemsNow = useRef({});
   useEffect(() => {
     formNow.current = form;
+    stampProblemsNow.current = stampProblems;
   });
 
   useEffect(() => {
@@ -429,8 +434,18 @@ export default function AdminEventSettings() {
     const current = formNow.current;
     const loaded = baseline.current;
     const edited = settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes;
-    const merged = mergeLiveForm(current, loaded.form, toForm(eventConfig));
+    const liveForm = toForm(eventConfig);
+    const merged = mergeLiveForm(current, loaded.form, liveForm);
+    // A date typed without its time lives in its field, not in the form:
+    // it counts as an edit, so the live value does not replace it.
+    for (const key of Object.keys(stampProblemsNow.current)) {
+      if (!canEditLifecycle || !stampProblemsNow.current[key]) continue;
+      merged.form[key] = current[key];
+      merged.base[key] = loaded.form[key];
+      edited[key] = current[key];
+    }
     baseline.current = { form: merged.base, stored: keepEditedStored(liveStored, loaded.stored, edited) };
+    discardTarget.current = { form: liveForm, stored: liveStored };
     if (!same(merged.form, current)) setForm(merged.form);
     // payloadOptions follows adminTier, which is settled before the page shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -657,6 +672,10 @@ export default function AdminEventSettings() {
           form: overlaySent(baseline.current.form, loaded.form, savedForm),
           stored: applySettingsChanges(baseline.current.stored, edit.changes),
         };
+        discardTarget.current = {
+          form: overlaySent(discardTarget.current.form, loaded.form, savedForm),
+          stored: applySettingsChanges(discardTarget.current.stored, edit.changes),
+        };
       }
       setForm((current) => ({
         ...current,
@@ -691,11 +710,12 @@ export default function AdminEventSettings() {
   }
 
 
-  // Put back the settings this form last loaded or saved. The fields mount
-  // again, so a date typed without its time goes too.
+  // Show the settings as saved now. The fields mount again, so a date typed
+  // without its time goes too.
   function discard() {
+    baseline.current = discardTarget.current;
     sentInstants.current = {};
-    setForm(baseline.current.form);
+    setForm(discardTarget.current.form);
     setStampProblems({});
     setGeneration((count) => count + 1);
     setError(null);

@@ -349,10 +349,10 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     view.rerender(page());
     expect(screen.getByLabelText('Event name').value).toBe('Live name');
     expect(screen.getByLabelText(/^Short name/).value).toBe('Typed early');
-    // Discard returns the edited field to its value when the edit began.
+    // Discard shows what is saved now.
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
     expect(screen.getByLabelText('Event name').value).toBe('Live name');
-    expect(screen.getByLabelText(/^Short name/).value).toBe('EX27');
+    expect(screen.getByLabelText(/^Short name/).value).toBe('LIVE');
   });
 });
 
@@ -407,5 +407,28 @@ describe('AdminEventSettings: live changes while editing', () => {
     save();
     const notice = await screen.findByText(/The save result is unknown/);
     await waitFor(() => expect(document.activeElement).toBe(notice.closest('.admin-settings-pending')));
+  });
+
+  it('shows the newer live value of an edited field on Discard', () => {
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'My name' } });
+    eventConfig = storedEvent({ name: 'Their name' });
+    view.rerender(page());
+    expect(screen.getByLabelText('Event name').value).toBe('My name');
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Event name').value).toBe('Their name');
+    expect(saveBar()).toBeNull();
+  });
+
+  it('keeps a date typed without its time when a live date arrives for it', () => {
+    const view = render(page());
+    fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
+    eventConfig = storedEvent({ announcedAt: '2026-10-01T09:00', shortName: 'THEIRS' });
+    view.rerender(page());
+    expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
+    const announced = dateTimeInputs('Announced');
+    expect(announced.date.value).toBe('2026-11-01');
+    expect(announced.time.value).toBe('');
+    expect(saveBar()).not.toBeNull();
   });
 });
