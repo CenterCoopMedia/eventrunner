@@ -82,6 +82,7 @@ export default function AdminSpeakersList({ creating = false }) {
   const [results, setResults] = useState({});
   const setResult = (id, result) => setResults((current) => ({ ...current, [id]: result }));
   const requestPending = useRef(false);
+  const discardFrom = useRef(null);
   const actionFocus = useActionResultFocus(busy !== null);
 
   // Each speaker's sessions, for the Sessions column and the editor's
@@ -131,10 +132,12 @@ export default function AdminSpeakersList({ creating = false }) {
     discard: (name) => `${name}'s pending changes were discarded.`,
   };
 
-  async function run(action, endpoint, speaker, body = {}) {
+  // `from` is the pressed control: it names the copy, row or card, that
+  // shows the result, whether or not the press moved focus.
+  async function run(from, action, endpoint, speaker, body = {}) {
     if (requestPending.current) return;
     requestPending.current = true;
-    actionFocus.remember(resultKey(speaker.id, document.activeElement));
+    actionFocus.remember(resultKey(speaker.id, from));
     setBusy(`${speaker.id}:${action}`);
     setResult(speaker.id, null);
     const name = nameOf(speaker);
@@ -199,30 +202,34 @@ export default function AdminSpeakersList({ creating = false }) {
     const pending = pendingFieldsOf(speaker).length > 0;
     return (
       <>
-        {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', () => run('invite', 'sendSpeakerInvite', speaker)) : null}
+        {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
         {speaker.status === 'invited' ? (
           <>
-            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', () => run('resend', 'resendSpeakerInvite', speaker))}
-            {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', () => run('cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
+            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker))}
+            {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', (event) => run(event.currentTarget, 'cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
           </>
         ) : null}
         {speaker.status === 'accepted'
           ? actionButton(speaker, 'approve', 'Approve', 'Approving…',
-            () => run('approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status }), primaryButtonClass)
+            (event) => run(event.currentTarget, 'approve', 'updateSpeaker', speaker, { speaker: { status: 'approved' }, expectedStatus: speaker.status }), primaryButtonClass)
           : null}
         {pending ? (
           <>
-            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', () => run('apply', 'applySpeakerPendingEdits', speaker), primaryButtonClass)}
-            <DestructiveConfirm
-              trigger="Discard changes"
-              title={`Discard changes from ${nameOf(speaker)}`}
-              confirmLabel="Discard pending changes"
-              consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
-              busy={busy === `${speaker.id}:discard`}
-              busyLabel="Discarding…"
-              disabled={busy !== null}
-              onConfirm={() => run('discard', 'discardSpeakerPendingEdits', speaker)}
-            />
+            {actionButton(speaker, 'apply', 'Apply changes', 'Applying…', (event) => run(event.currentTarget, 'apply', 'applySpeakerPendingEdits', speaker), primaryButtonClass)}
+            {/* The confirm button reports no press, so the wrapper notes
+                which copy it sits in. */}
+            <span className="contents" onClickCapture={(event) => { discardFrom.current = event.currentTarget; }}>
+              <DestructiveConfirm
+                trigger="Discard changes"
+                title={`Discard changes from ${nameOf(speaker)}`}
+                confirmLabel="Discard pending changes"
+                consequence="The speaker’s pending edits are removed. The published profile stays unchanged."
+                busy={busy === `${speaker.id}:discard`}
+                busyLabel="Discarding…"
+                disabled={busy !== null}
+                onConfirm={() => run(discardFrom.current, 'discard', 'discardSpeakerPendingEdits', speaker)}
+              />
+            </span>
           </>
         ) : null}
         {speaker.status === 'accepted' || speaker.status === 'approved' ? (

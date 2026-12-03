@@ -89,6 +89,13 @@
   cursor: pointer;
 }
 
+/* Record text wraps anywhere, so one long unbroken name or organization
+   cannot widen the table or a phone card; headings keep whole words. */
+.admin-record-list__table td,
+.admin-record-list__cards {
+  overflow-wrap: anywhere;
+}
+
 .admin-record-list__table td {
   padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));

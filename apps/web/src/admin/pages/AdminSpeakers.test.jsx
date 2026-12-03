@@ -775,6 +775,27 @@ describe('invite actions', () => {
     expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
   });
 
+  it("shows a phone card's result in its own card, even when the press moved no focus", async () => {
+    speakerDocs = [{ ...RAE, status: 'invited' }];
+    routeInviteFetch({ action: okResponse({}) });
+    await renderAt('/admin/speakers');
+    const card = document.querySelector('.admin-record-list__cards li');
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled(this); };
+    try {
+      await act(async () => {
+        fireEvent.click(within(card).getByRole('button', { name: 'Resend invite Rae Okonkwo' }));
+      });
+      const result = card.querySelector('.admin-row-result');
+      await waitFor(() => expect(result).toHaveTextContent('Invitation emailed to Rae Okonkwo.'));
+      // The row and card results are identical markup, so compare identity.
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled.mock.calls[0][0]).toBe(result);
+    } finally {
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
   it('posts sendSpeakerInvite with the speaker id and confirms', async () => {
     speakerDocs = [{ ...RAE, id: 'draft-one', firstName: 'Draft', lastName: 'One', status: 'draft' }];
     routeInviteFetch({ action: okResponse({ speakerId: 'draft-one', status: 'invited' }) });
