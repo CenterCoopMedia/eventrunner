@@ -21,6 +21,27 @@ describe('roomClashes', () => {
     expect(roomClashes({ ...form, parentId: 'block' }, [row('block', { startTime: '14:00', endTime: '16:00' })])).toEqual([]);
   });
 
+  it('treats a location attendees see as the room when no venue place is set', () => {
+    const atAnnex = { ...form, placeId: '', location: 'Annex' };
+    expect(roomClashes(atAnnex, [row('annex', { placeId: '', location: ' Annex ' }), row('hall', { placeId: '', location: 'Hall' })]).map((other) => other.id))
+      .toEqual(['annex']);
+    expect(roomClashes({ ...atAnnex, location: '' }, [row('none', { placeId: '', location: '' })])).toEqual([]);
+  });
+
+  it('keeps one room for one place ID, configured or not, whatever the location text says', () => {
+    // The venue does not list 'gone'.
+    const places = [{ id: 'room-4' }];
+    const removed = { ...form, placeId: 'gone', location: 'Annex' };
+    expect(roomClashes(removed, [row('same', { placeId: 'gone', location: '' })], places).map((other) => other.id)).toEqual(['same']);
+    expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], places)).toEqual([]);
+    expect(roomClashes(form, [row('ai')], places).map((other) => other.id)).toEqual(['ai']);
+  });
+
+  it('runs an end before the start into the next day', () => {
+    const late = { ...form, startTime: '23:30', endTime: '00:15' };
+    expect(roomClashes(late, [row('nightcap', { startTime: '23:45', endTime: '23:59' })]).map((other) => other.id)).toEqual(['nightcap']);
+  });
+
   it('checks the published version of a session whose draft moves it elsewhere, and says which version clashes', () => {
     const moved = { id: 'ai', live: rev('ai'), draft: rev('ai', { placeId: 'room-6' }) };
     expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
@@ -43,7 +64,7 @@ describe('roomClashes', () => {
 
   it('says nothing until the room, day and a valid time span are set', () => {
     expect(roomClashes({ ...form, placeId: '' }, [row('ai')])).toEqual([]);
-    expect(roomClashes({ ...form, endTime: '14:00' }, [row('ai')])).toEqual([]);
+    expect(roomClashes({ ...form, endTime: '14:15' }, [row('ai')])).toEqual([]);
   });
 });
 

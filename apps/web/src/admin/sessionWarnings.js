@@ -5,12 +5,22 @@
 
 import { sessionClockMinutes } from 'shared/time';
 
-// Stored sessions may hold a legacy 12-hour clock or an ISO datetime, so
-// times are compared as minutes after midnight, never as strings.
-function span(revision) {
+const DAY = 24 * 60;
+
+/**
+ * A session's [start, end] in minutes after its day's midnight, or null
+ * without a start and a distinct end. Stored sessions may hold a legacy
+ * 12-hour clock or an ISO datetime, so times are compared as minutes, never
+ * as strings. An end before the start is on the next day ("23:30"–"00:15"),
+ * as the public schedule and the schedule grid read it.
+ *
+ * @param {{ startTime?: string, endTime?: string }} revision
+ */
+export function sessionSpan(revision) {
   const start = sessionClockMinutes(revision.startTime);
   const end = sessionClockMinutes(revision.endTime);
-  return start !== null && end !== null && start < end ? [start, end] : null;
+  if (start === null || end === null || end === start) return null;
+  return [start, end > start ? end : end + DAY];
 }
 
 function overlaps([startA, endA], [startB, endB]) {
@@ -33,8 +43,23 @@ function nested(a, b) {
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
-  if (!form.placeId) return [];
-  return clashes(form, rows, (revision) => revision.placeId === form.placeId);
+  const room = roomKey(form);
+  if (!room) return [];
+  return clashes(form, rows, (revision) => roomKey(revision) === room);
+}
+
+/**
+ * The room a session is in: its venue place, configured or not, else the
+ * location attendees see, else none. Two sessions with one place ID share a
+ * room whatever their location text says. The schedule grid draws a column
+ * for each.
+ *
+ * @param {{ placeId?: string, location?: string }} session
+ */
+export function roomKey(session) {
+  if (session.placeId) return `place:${session.placeId}`;
+  const location = String(session.location ?? '').trim();
+  return location ? `location:${location}` : null;
 }
 
 /**
@@ -67,11 +92,11 @@ export function rowClashes(row, rows) {
 }
 
 function clashes(form, rows, matches, extra = () => ({})) {
-  const formSpan = span(form);
+  const formSpan = sessionSpan(form);
   if (!form.dayId || !formSpan) return [];
   const clashesWith = (revision, id) => {
     if (!revision || !matches(revision) || revision.dayId !== form.dayId) return false;
-    const other = span(revision);
+    const other = sessionSpan(revision);
     return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
   };
   const found = [];
@@ -88,7 +113,7 @@ function clashes(form, rows, matches, extra = () => ({})) {
     // An entry's extra facts (the shared speakers) must match too, so a
     // published clash through one speaker is not hidden by a draft clash
     // through another.
-    if (live && draft && span(row.live).join() === span(row.draft).join()
+    if (live && draft && sessionSpan(row.live).join() === sessionSpan(row.draft).join()
       && (row.live.title || '') === (row.draft.title || '')
       && JSON.stringify(extra(row.live)) === JSON.stringify(extra(row.draft))) {
       add(row.draft, null);
@@ -106,7 +131,7 @@ function clashes(form, rows, matches, extra = () => ({})) {
  * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
 export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
-  if (!form.placeId) return '';
+  if (!roomKey(form)) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
   if (!ready) {

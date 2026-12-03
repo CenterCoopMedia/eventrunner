@@ -1,0 +1,165 @@
+/* The day-by-room schedule grid. A quarter hour is one row; rooms are the
+   columns after the time labels. Blocks that share a room at one time split
+   its width by lane, so a clash shows both sessions side by side. */
+.admin-schedule__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius, 6px);
+  background: rgb(var(--admin-ground-raised-rgb));
+}
+
+.admin-schedule__grid {
+  --admin-schedule-slot: 2rem;
+  display: grid;
+  /* Columns are set inline, one per room, widened by its lanes. */
+  /* A quarter hour is at least one slot tall and grows when a block's
+     words need more room, so no status word is ever cut off. */
+  grid-template-rows: auto repeat(var(--admin-schedule-slots), minmax(var(--admin-schedule-slot), auto));
+  min-width: min-content;
+}
+
+.admin-schedule__rule {
+  grid-column: 1 / -1;
+  border-top: 1px solid rgb(var(--admin-rule-hairline-rgb));
+}
+
+.admin-schedule__room {
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-sm);
+  border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  background: rgb(var(--admin-ground-raised-rgb));
+  font-size: var(--admin-text-sm);
+  font-weight: 700;
+  color: rgb(var(--admin-ink-rgb));
+}
+
+.admin-schedule__hour {
+  grid-column: 1;
+  /* Times stay in view while many rooms scroll sideways inside the grid. */
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: rgb(var(--admin-ground-raised-rgb));
+  padding: 0.125rem var(--space-xs) 0;
+  font-size: var(--admin-text-sm);
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+
+.admin-schedule__block {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: 2px;
+}
+
+.admin-schedule__grid .admin-schedule__block {
+  width: calc(100% / var(--admin-schedule-lanes));
+  margin-inline-start: calc(100% * var(--admin-schedule-lane) / var(--admin-schedule-lanes));
+}
+
+.admin-schedule__block button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-height: var(--admin-control-height);
+  padding: var(--space-2xs, 0.25rem) var(--space-xs);
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  border-inline-start: 3px solid rgb(var(--admin-action-rgb));
+  border-radius: var(--admin-radius-small, 4px);
+  background: rgb(var(--admin-action-soft-rgb));
+  color: rgb(var(--admin-ink-rgb));
+  font-size: var(--admin-text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-schedule__block[data-state='draft'] button,
+.admin-schedule__block[data-state='dirty'] button {
+  background: rgb(var(--admin-ground-proof-rgb));
+}
+
+.admin-schedule__block[data-clash] button {
+  border-inline-start-color: rgb(var(--admin-state-caution-rgb));
+}
+
+.admin-schedule__block[data-open] button {
+  outline: 2px solid rgb(var(--admin-action-rgb));
+  outline-offset: -2px;
+}
+
+.admin-schedule__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.admin-schedule__grid .admin-schedule__block button { min-height: 0; }
+
+.admin-schedule__time { color: rgb(var(--admin-ink-secondary-rgb)); }
+
+.admin-schedule__words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.admin-schedule__words:empty { display: none; }
+
+/* The room shows inside a block only where the column head is not beside it. */
+.admin-schedule__grid .admin-schedule__where {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 47.5rem) {
+  .admin-schedule__scroll {
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .admin-schedule__grid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs, 0.25rem);
+    min-width: 0;
+    background: none;
+  }
+
+  .admin-schedule__room,
+  .admin-schedule__hour,
+  .admin-schedule__rule { display: none; }
+
+  .admin-schedule__grid .admin-schedule__block {
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .admin-schedule__grid .admin-schedule__where {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    color: rgb(var(--admin-ink-secondary-rgb));
+  }
+
+  .admin-schedule__grid .admin-schedule__block button { min-height: var(--admin-control-height); }
+}

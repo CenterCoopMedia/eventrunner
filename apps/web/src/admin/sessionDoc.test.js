@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   mergeSessionRevisions,
+  sessionTimeText,
   publishSetForSession,
   lockSessionId,
   sessionFields,
@@ -123,5 +124,19 @@ describe('session document helpers', () => {
       title: 'Session', description: '', dayId: 'day-1', startTime: '09:00', endTime: '10:00',
       recordingUrl: '  https://video.example.org/watch?v=abc  ',
     }).recordingUrl).toBe('https://video.example.org/watch?v=abc');
+  });
+});
+
+describe('sessionTimeText', () => {
+  const eventConfig = { timezone: 'America/New_York', days: [{ id: 'day-1', date: '2026-03-27' }] };
+  it('reads the 12-hour clock where the formatter places both times', () => {
+    expect(sessionTimeText(eventConfig, { dayId: 'day-1', startTime: '09:00', endTime: '10:30' })).toBe('9:00–10:30 AM');
+  });
+  it('keeps a stored end the formatter cannot place, beside a formatted start', () => {
+    expect(sessionTimeText(eventConfig, { dayId: 'day-1', startTime: '09:00', endTime: '10:00 AM' })).toBe('9:00 AM–10:00 AM');
+  });
+  it('shows both stored times when the day is not set up, and says when there is no time', () => {
+    expect(sessionTimeText(eventConfig, { dayId: 'day-9', startTime: '9:00 AM', endTime: '10:00 AM' })).toBe('9:00 AM–10:00 AM');
+    expect(sessionTimeText(eventConfig, { dayId: 'day-1', startTime: '', endTime: '' })).toBe('Time not set');
   });
 });

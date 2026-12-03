@@ -207,6 +207,20 @@ describe('admin Sessions workspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 
+  it('checks a stored legacy 12-hour time for room clashes by the clock, not as text', async () => {
+    await renderAt('/admin/sessions/legacy');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }] },
+    }));
+    await pushSessions([
+      { id: 'legacy', title: 'Legacy', description: 'About it.', dayId: 'day-1', startTime: '9:00 AM', endTime: '10:00 AM', placeId: 'hall', visible: true },
+      { id: 'other', title: 'Other', description: 'About it.', dayId: 'day-1', startTime: '09:30', endTime: '10:30', placeId: 'hall', visible: true },
+    ], []);
+    expect(await screen.findByText(/“Other” is in this room/)).toBeInTheDocument();
+  });
+
   it('sends Spanish session fields only when the editor changes or removes the translation', async () => {
     await renderAt('/admin/sessions/panel');
     const panel = {
@@ -844,6 +858,64 @@ describe('admin Sessions workspace', () => {
     expect(within(panel).queryByText(/Ada Lovelace’s page/)).toBeNull();
     act(() => configSubscriptions.get('features')({ schedule: true, speakers: true }));
     expect(within(panel).getByText(/Ada Lovelace’s page/)).toBeInTheDocument();
+  });
+
+  it('shows a day-by-room grid, and a session opened from it closes back to the grid', async () => {
+    await renderAt('/admin/sessions');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    act(() => configSubscriptions.get('event')({
+      days: [
+        { id: 'day-1', label: 'Day one', date: '2026-03-27' },
+        { id: 'day-2', label: 'Day two', date: '2026-03-28' },
+      ],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    const base = { description: 'About it.', visible: true };
+    await pushSessions([
+      { ...base, id: 'opening', dayId: 'day-1', title: 'Opening', startTime: '09:00', endTime: '10:00', placeId: 'hall' },
+      { ...base, id: 'clash', dayId: 'day-1', title: 'Clash', startTime: '09:30', endTime: '10:30', placeId: 'hall' },
+      { ...base, id: 'loft-talk', dayId: 'day-1', title: 'Loft talk', startTime: '09:00', endTime: '10:00', placeId: 'loft' },
+      { ...base, id: 'close', dayId: 'day-2', title: 'Closing', startTime: '16:05', endTime: '17:00' },
+    ], []);
+    // A search made in the list is still there after a look at the grid.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Loft' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
+    const grid = await screen.findByRole('list', { name: 'Day one, by room' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('3 sessions on Day one, 2 with a clash')).toBeInTheDocument();
+    const opening = within(grid).getByRole('button', { name: /Opening/ });
+    expect(opening).toHaveTextContent('9:00–10:00 AM');
+    expect(opening).toHaveTextContent('Room clash');
+    expect(within(grid).getByRole('button', { name: /Loft talk/ })).not.toHaveTextContent('clash');
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'List' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('Loft');
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /Day two/ }));
+    expect(await screen.findByRole('list', { name: 'Day two, by room' })).toHaveTextContent('Closing');
+    // A start between quarter hours sits on a whole grid line.
+    expect(screen.getByRole('button', { name: /Closing/ }).closest('li').style.gridRow).toBe('2 / 6');
+    fireEvent.click(within(screen.getByRole('list', { name: 'Day two, by room' })).getByRole('button', { name: /Closing/ }));
+    expect(await screen.findByRole('dialog', { name: 'Closing' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Schedule', pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('shows a stored time the formatter cannot place in the grid with its end', async () => {
+    await renderAt('/admin/sessions?view=schedule');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    await pushSessions([
+      { id: 'legacy', dayId: 'day-9', title: 'Legacy', startTime: '9:00 AM', endTime: '10:00 AM', visible: true },
+      { id: 'unread', dayId: 'day-9', title: 'Unread', startTime: 'nine', location: 'Annex', visible: true },
+    ], []);
+    const block = await screen.findByRole('button', { name: /Legacy/ });
+    expect(block).toHaveTextContent('9:00 AM–10:00 AM');
+    // A start the grid cannot read is listed under it with what is stored.
+    const unread = screen.getByRole('button', { name: /Unread/ });
+    expect(unread).toHaveTextContent('nine, a start time the grid cannot read');
+    expect(unread).toHaveTextContent('Annex');
   });
 
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {

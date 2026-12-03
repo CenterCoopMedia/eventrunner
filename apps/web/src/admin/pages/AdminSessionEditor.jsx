@@ -13,7 +13,7 @@ import '../plannerFields.css';
 import Switch from '../components/Switch.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { isSafeUrl } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -134,12 +134,12 @@ const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink'
 const inlineLinkClass = 'text-admin-ink-link underline underline-offset-2';
 
 /** Links that open each clashing session in this panel's place. */
-function ClashLinks({ clashes }) {
+function ClashLinks({ clashes, search = '' }) {
   if (clashes.length === 0) return null;
   return (
     <span className="mt-3xs flex flex-wrap gap-x-sm gap-y-3xs">
       {[...new Map(clashes.map((clash) => [clash.id, clash])).values()].map((clash) => (
-        <Link key={clash.id} to={sessionPath(clash.id)} state={{ keepScroll: true }} className={inlineLinkClass}>
+        <Link key={clash.id} to={`${sessionPath(clash.id)}${search}`} state={{ keepScroll: true }} className={inlineLinkClass}>
           Open “{clash.title}”
         </Link>
       ))}
@@ -215,6 +215,8 @@ function WhereThisShows({ row, form, speakers }) {
  */
 export default function AdminSessionEditor({ mode, sessionId, onCreated, sessions, speakers: speakerState }) {
   const navigate = useNavigate();
+  // The list's view (list or schedule) rides in the address; every way back keeps it.
+  const { search } = useLocation();
   const formId = useId();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
@@ -367,7 +369,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${which} ${spanText(clash)}. `;
       }).join('')}
       You can still save.
-      <ClashLinks clashes={peopleClashes} />
+      <ClashLinks clashes={peopleClashes} search={search} />
     </>
   ) : '';
 
@@ -446,7 +448,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       setStatus(message);
       if (mode === 'create') {
         showToast(publish ? message : 'Session draft saved.', { announce: false });
-        navigate(sessionPath(docId), { replace: true, state: { keepScroll: true } });
+        navigate(`${sessionPath(docId)}${search}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
       if (captureUnconfirmed(err)) return;
@@ -475,7 +477,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     }
   }
 
-  const close = () => leaveGuard.leave(SESSIONS_LIST, { state: { keepScroll: true } });
+  const close = () => leaveGuard.leave(`${SESSIONS_LIST}${search}`, { state: { keepScroll: true } });
   // The command menu's recent records name the session as it is stored.
   useCommandRecent(row?.current?.title ?? null);
 
@@ -623,7 +625,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
             onChange={(value) => set({ placeId: value })}
             options={placeOptions}
             error={errorFor('placeId')}
-            warning={placeWarning ? <>{placeWarning}<ClashLinks clashes={placeClashes} /></> : ''}
+            warning={placeWarning ? <>{placeWarning}<ClashLinks clashes={placeClashes} search={search} /></> : ''}
           />
           <SelectField
             label="Track"
