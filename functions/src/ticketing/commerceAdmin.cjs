@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { sendError } = require('../core/errors.cjs');
-const { confirmationVersion, requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals: { safeDocId, TICKETS } } = require('./index.cjs');
 const { listPromoCodes, savePromoCode, deletePromoCode, promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { ORDERS, CATALOG, CONNECTION, INVENTORY, CommerceError, normalizeInventory, inventoryTransitionPatch, addOnViews } = require('./stripeCommerce.cjs');
@@ -306,6 +306,14 @@ async function listPromoRedemptions({ db, provider, body }) {
   return { redemptions, nextCursor: snapshot.docs.length > docs.length ? docs.at(-1).id : null };
 }
 
+/** The attendee fields the correction form opened, compared as the save writes them. */
+function openedAttendee(expected) {
+  if (expected === undefined) return undefined;
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected)) fail(400, 'bad-request', 'expected: must be an object');
+  const trim = (value) => (typeof value === 'string' ? value.trim() : value);
+  return { email: trim(expected.email)?.toLowerCase(), firstName: trim(expected.firstName), lastName: trim(expected.lastName) };
+}
+
 async function correctAttendee({ db, provider, actor, body, now }) {
   const ticketId = idOf(body.ticketId, 'Ticket');
   const reason = reasonOf(body);
@@ -315,6 +323,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
   const lastName = textOf(body.lastName, 100);
   if (!firstName) fail(400, 'bad-request', 'Enter the attendee first name.');
   if (!lastName) fail(400, 'bad-request', 'Enter the attendee last name.');
+  const expected = openedAttendee(body.expected);
   const logRef = auditRef(db);
   let orderId;
   await db.runTransaction(async (tx) => {
@@ -328,14 +337,15 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     const order = requireOrder(await tx.get(orderRef), provider);
     if (!order.ticketIds?.includes(ticketId)) fail(404, 'not-found', 'Ticket not found.');
     await confirmOrder({ db, tx, order, body });
-    if (email !== ticket.email && (ticket.claimedByUid || ticket.checkedInAt)) {
+    // `expected` holds the email and names the form opened. Omitted: last save wins.
+    const changes = mergeOpenedFields({ sent: { email, firstName, lastName }, expected, stored: ticket });
+    if (changes.email !== ticket.email && (ticket.claimedByUid || ticket.checkedInAt)) {
       fail(409, 'conflict', 'A claimed or checked-in ticket cannot change owners. Correct the name or use the organizer support process.');
     }
-    const changes = { email, firstName, lastName };
     tx.update(ref, { ...changes, updatedAt: now() });
     // A new email is a new person: registration answers given for the first
     // one (ADR 0008 §5) never pass to them. A name fix keeps the answers.
-    const newHolder = email !== ticket.email;
+    const newHolder = changes.email !== ticket.email;
     tx.update(orderRef, {
       seats: (order.seats || []).map((seat) => {
         if (seat.externalId !== ticketId) return seat;

@@ -227,6 +227,39 @@ test('claimed identity cannot be transferred through the attendee correction for
   assert.equal((await db.collection('ticket_orders').doc('order-1').get()).data().seats[0].firstName, 'Corrected');
 });
 
+test('two attendee corrections of different fields both keep their work', async () => {
+  const db = dbFor();
+  const expected = { email: ticket.email, firstName: ticket.firstName, lastName: ticket.lastName };
+  const base = { action: 'updateAttendee', ticketId: 'ticket-1', email: ticket.email, reason: 'Correction', expected };
+  assert.equal((await call(admin(db), { ...base, firstName: 'Corrected', lastName: ticket.lastName })).statusCode, 200);
+  assert.equal((await call(admin(db), { ...base, firstName: ticket.firstName, lastName: 'Fixed' })).statusCode, 200);
+  const saved = (await db.collection('tickets').doc('ticket-1').get()).data();
+  assert.equal(saved.firstName, 'Corrected');
+  assert.equal(saved.lastName, 'Fixed');
+});
+
+test('a stale attendee correction of the same field is refused and nothing is written', async () => {
+  const db = dbFor();
+  const expected = { email: ticket.email, firstName: ticket.firstName, lastName: ticket.lastName };
+  const base = { action: 'updateAttendee', ticketId: 'ticket-1', email: ticket.email, lastName: ticket.lastName, reason: 'Correction', expected };
+  assert.equal((await call(admin(db), { ...base, firstName: 'Corrected' })).statusCode, 200);
+  const before = (await db.collection('tickets').doc('ticket-1').get()).data();
+  const response = await call(admin(db), { ...base, firstName: 'Other' });
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.body.error.code, 'edit-conflict');
+  assert.deepEqual(response.body.error.fields, ['firstName']);
+  assert.deepEqual((await db.collection('tickets').doc('ticket-1').get()).data(), before);
+  assert.equal((await db.collection('admin_logs').get()).size, 1);
+});
+
+test('an attendee correction without expected overwrites as before', async () => {
+  const db = dbFor();
+  const base = { action: 'updateAttendee', ticketId: 'ticket-1', email: ticket.email, lastName: ticket.lastName, reason: 'Correction' };
+  assert.equal((await call(admin(db), { ...base, firstName: 'Corrected' })).statusCode, 200);
+  assert.equal((await call(admin(db), { ...base, firstName: 'Other' })).statusCode, 200);
+  assert.equal((await db.collection('tickets').doc('ticket-1').get()).data().firstName, 'Other');
+});
+
 test('a seat given to another person loses the first person\'s registration answers; a name fix keeps them', async () => {
   const db = dbFor();
   const orderRef = db.collection('ticket_orders').doc('order-1');
