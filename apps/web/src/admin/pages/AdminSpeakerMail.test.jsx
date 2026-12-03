@@ -272,6 +272,18 @@ describe('speaker email wording', () => {
   it('shows a load failure', async () => {
     serve({ templates: new Error('Admin access required.') });
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Admin access required.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The email wording did not load. Reload the page in a minute.');
+  });
+
+  it('asks for a new sign-in when the session has expired', async () => {
+    serve({ templates: Object.assign(new Error('Your session has expired. Sign in again.'), { code: 'unauthenticated', status: 401 }) });
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your sign-in has expired, so the wording is hidden. Sign in again to see it.');
+  });
+
+  it('says the wording is hidden when access is refused', async () => {
+    serve({ templates: Object.assign(new Error('Admin access required.'), { status: 403 }) });
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This account does not have staff access, so the wording is hidden. Ask an event admin for access, or sign in with the account that has it.');
   });
 });
