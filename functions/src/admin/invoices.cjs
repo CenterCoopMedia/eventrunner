@@ -344,9 +344,6 @@ async function listInvoices({ db, body }) {
   const status = body.status || null;
   if (status !== null && !INVOICE_STATUSES.includes(status)) fail(400, 'bad-request', 'Choose a status from the filter.');
   const search = sanitizeInvoiceText(typeof body.search === 'string' ? body.search : '').slice(0, 150).toLowerCase();
-  // Only invoices with a card payment waiting for review, the list's own
-  // "Needs review" (the Overview counts these and links here).
-  const needsReview = body.needsReview === true;
   let query = db.collection(INVOICES).orderBy('listKey', 'desc');
   if (body.cursor !== undefined && body.cursor !== null) {
     if (typeof body.cursor !== 'string' || !CURSOR_RE.test(body.cursor)) fail(400, 'bad-request', 'The page reference is invalid. Reload the list.');
@@ -362,7 +359,6 @@ async function listInvoices({ db, body }) {
     last = stored.listKey;
     const row = invoiceSummary(stored, doc.id);
     if (status && row.status !== status) continue;
-    if (needsReview && !row.needsReview) continue;
     if (search && ![row.id, row.number, row.billTo.name, row.billTo.contactName, row.billTo.email, row.reference]
       .some((value) => typeof value === 'string' && value.toLowerCase().includes(search))) continue;
     invoices.push(row);

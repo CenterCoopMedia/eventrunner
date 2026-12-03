@@ -215,10 +215,6 @@ test('the list filters by status and search, pages, and cleans stored text on re
   assert.deepEqual((await call(db, { action: 'list', search: 'second' })).body.invoices.map((row) => row.id), [ids[2]]);
   assert.deepEqual((await call(db, { action: 'list', search: 'inv-0004' })).body.invoices.map((row) => row.id), [ids[4]]);
   assert.equal((await call(db, { action: 'list', status: 'lost' })).statusCode, 400);
-  // Needs review: an invoice with a card payment whose review is still open.
-  await db.collection('invoices').doc(ids[1]).set({ ...(await db.collection('invoices').doc(ids[1]).get()).data(), paymentReviews: [{ resolved: false }] });
-  await db.collection('invoices').doc(ids[0]).set({ ...(await db.collection('invoices').doc(ids[0]).get()).data(), paymentReviews: [{ resolved: true }] });
-  assert.deepEqual((await call(db, { action: 'list', needsReview: true })).body.invoices.map((row) => row.id), [ids[1]]);
 
   const first = await call(db, { action: 'list', limit: 2 });
   assert.deepEqual(first.body.invoices.map((row) => row.id), [ids[4], ids[3]]);

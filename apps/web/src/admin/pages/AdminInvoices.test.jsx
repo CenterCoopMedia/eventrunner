@@ -142,13 +142,6 @@ describe('the invoice list', () => {
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'list', limit: 25, status: 'paid', search: 'press' }));
     expect(await screen.findByText('There are no Paid invoices that match “press”.')).toBeInTheDocument();
   });
-
-  it('opens on the invoices that need review from the Overview link', async () => {
-    await renderAt('/admin/invoices?status=review');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Invoices' }, { timeout: 5000 })).toBeInTheDocument();
-    await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'list', limit: 25, needsReview: true }));
-    expect(screen.getByLabelText('Status')).toHaveValue('review');
-  });
 });
 
 describe('the invoice list pages', () => {

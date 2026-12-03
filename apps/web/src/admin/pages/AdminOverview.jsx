@@ -28,7 +28,6 @@
 // from the same response.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { reportClientError } from '../../lib/errorReporting.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
@@ -88,52 +87,10 @@ function ReadingLine() {
   );
 }
 
-/** Pages of the invoice list the overview reads at most (250 invoices each). */
-const REVIEW_PAGES = 20;
-
-/**
- * Invoices with a card payment waiting for the organizer's review, read
- * from the Invoices list's own "Needs review" filter. The list examines 250
- * invoices a request and an old invoice can be flagged, so the read follows
- * the cursor until the list ends or REVIEW_PAGES pages are read (then "at
- * least"). A failed read shows nothing (the figures still serve the page)
- * and is reported to the team.
- *
- * @returns {Promise<{ count: number, more: boolean } | null>}
- */
-async function readInvoiceReview(call) {
-  try {
-    let count = 0;
-    let cursor = null;
-    for (let page = 0; page < REVIEW_PAGES; page += 1) {
-      const result = await call('invoiceAdmin', { action: 'list', needsReview: true, limit: 50, ...(cursor ? { cursor } : {}) });
-      count += Array.isArray(result?.invoices) ? result.invoices.length : 0;
-      cursor = result?.nextCursor ?? null;
-      if (!cursor) return { count, more: false };
-    }
-    return { count, more: true };
-  } catch (err) {
-    if (!(err?.status >= 400 && err?.status < 500)) {
-      void reportClientError({
-        message: `The overview could not read the invoices that need review (${err?.code ?? 'unknown'}).`,
-        context: { source: 'overview-invoice-review' },
-      });
-    }
-    return null;
-  }
-}
-
-/** "1 invoice has a payment to review", "3 invoices have a payment to review". */
-export function invoiceReviewWords({ count, more }) {
-  if (count === 1 && !more) return '1 invoice has a payment to review';
-  return `${more ? `At least ${count}` : count} invoices have a payment to review`;
-}
-
 export default function AdminOverview() {
   const call = useAdminApi();
   const { eventConfig } = useEventConfig();
   const [stats, setStats] = useState(null);
-  const [review, setReview] = useState(null);
   const [error, setError] = useState(null);
   // Busy from the first frame: the mount effect starts the first read, and
   // the status line must say so before that effect runs.
@@ -155,13 +112,7 @@ export default function AdminOverview() {
     // The error stays until an answer replaces it, so a retry pressed in the
     // error keeps its control, and the focus on it, while the request runs.
     try {
-      // The invoice read runs beside the figures and lands on its own, so a
-      // slow or failed read of either never holds back or hides the other.
-      const figures = call('getEventStats', {});
-      readInvoiceReview(call).then((invoices) => {
-        if (request.current === id) setReview(invoices);
-      });
-      const next = await figures;
+      const next = await call('getEventStats', {});
       if (request.current !== id) return;
       setStats(next);
       setError(null);
@@ -201,14 +152,7 @@ export default function AdminOverview() {
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
       <AdminPageHeader
         title="Overview"
-        identifiers={review?.count > 0 ? (
-          <>
-            {status}{' '}
-            <Link to="/admin/invoices?status=review" className="font-semibold text-admin-ink-link underline underline-offset-2">
-              {invoiceReviewWords(review)}
-            </Link>
-          </>
-        ) : status}
+        identifiers={status}
         actions={
           <>
             <button
