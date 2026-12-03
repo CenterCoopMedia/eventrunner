@@ -14,6 +14,16 @@ describe('layoutDay', () => {
     expect(columns.map((column) => column.name)).toEqual(['No room', 'Hall', 'Loft']);
   });
 
+  it('gives a session with a location but no venue place a column named by its location', () => {
+    const { columns, blocks } = layoutDay([
+      row('a', { startTime: '09:00', endTime: '10:00', location: 'Main hall' }),
+      row('b', { startTime: '09:00', endTime: '10:00', placeId: 'hall' }),
+      row('c', { startTime: '11:00', endTime: '12:00', location: 'Main hall' }),
+    ], places);
+    expect(columns.map((column) => column.name)).toEqual(['Hall', 'Main hall']);
+    expect(blocks.filter((block) => block.column === 1).map((block) => block.row.id)).toEqual(['a', 'c']);
+  });
+
   it('runs the time range from the hour at or before the first start to the hour at or after the last end', () => {
     const { from, slots, blocks } = layoutDay([
       row('a', { startTime: '09:30', endTime: '10:15', placeId: 'hall' }),
@@ -41,8 +51,16 @@ describe('layoutDay', () => {
       row('loose', { startTime: '', placeId: 'hall' }),
     ], places);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].span).toEqual({ start: 540, end: 570, open: true });
+    expect(blocks[0].span).toEqual({ start: 540, end: 570, shownEnd: 585, open: true });
     expect(untimed.map((item) => item.id)).toEqual(['loose']);
+  });
+
+  it('draws a short session tall enough to read and sets it beside the next one in its room', () => {
+    const { blocks } = layoutDay([
+      row('quick', { startTime: '09:00', endTime: '09:15', placeId: 'hall' }),
+      row('next', { startTime: '09:15', endTime: '10:00', placeId: 'hall' }),
+    ], places);
+    expect(blocks.map((block) => [block.row.id, block.span.shownEnd, block.lane, block.lanes])).toEqual([['quick', 585, 0, 2], ['next', 600, 1, 2]]);
   });
 
   it('places nothing for a day with no timed session', () => {

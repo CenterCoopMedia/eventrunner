@@ -101,8 +101,7 @@
   line-height: 1.3;
 }
 
-/* A block under 45 minutes has room for one line of title. */
-.admin-schedule__grid .admin-schedule__block[data-short] .admin-schedule__title { -webkit-line-clamp: 1; }
+.admin-schedule__grid .admin-schedule__block button { min-height: 0; }
 
 .admin-schedule__time { color: rgb(var(--admin-ink-secondary-rgb)); }
 
@@ -157,5 +156,5 @@
     color: rgb(var(--admin-ink-secondary-rgb));
   }
 
-  .admin-schedule__block button { min-height: var(--admin-control-height); }
+  .admin-schedule__grid .admin-schedule__block button { min-height: var(--admin-control-height); }
 }

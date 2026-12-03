@@ -861,7 +861,7 @@ describe('admin Sessions workspace', () => {
       { ...base, id: 'opening', dayId: 'day-1', title: 'Opening', startTime: '09:00', endTime: '10:00', placeId: 'hall' },
       { ...base, id: 'clash', dayId: 'day-1', title: 'Clash', startTime: '09:30', endTime: '10:30', placeId: 'hall' },
       { ...base, id: 'loft-talk', dayId: 'day-1', title: 'Loft talk', startTime: '09:00', endTime: '10:00', placeId: 'loft' },
-      { ...base, id: 'close', dayId: 'day-2', title: 'Closing', startTime: '16:00', endTime: '17:00' },
+      { ...base, id: 'close', dayId: 'day-2', title: 'Closing', startTime: '16:05', endTime: '17:00' },
     ], []);
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
     const grid = await screen.findByRole('list', { name: 'Day one, by room' });
@@ -874,6 +874,8 @@ describe('admin Sessions workspace', () => {
 
     fireEvent.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /Day two/ }));
     expect(await screen.findByRole('list', { name: 'Day two, by room' })).toHaveTextContent('Closing');
+    // A start between quarter hours sits on a whole grid line.
+    expect(screen.getByRole('button', { name: /Closing/ }).closest('li').style.gridRow).toBe('2 / 6');
     fireEvent.click(within(screen.getByRole('list', { name: 'Day two, by room' })).getByRole('button', { name: /Closing/ }));
     expect(await screen.findByRole('dialog', { name: 'Closing' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

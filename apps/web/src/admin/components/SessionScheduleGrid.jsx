@@ -14,14 +14,19 @@ import { RecordState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
 const SLOT = 15;
+// A block is drawn at least this tall, so its time, title and status words
+// fit. Blocks are laid out by the drawn span, so a short session that is
+// drawn over the next one in its room sits beside it, not on it.
+const SHOWN_MIN = 45;
 const NO_ROOM = '__no-room__';
 
 /** A session's minutes on the day, or null when it has no usable start. */
 function spanOf(session) {
   const start = sessionClockMinutes(session.startTime);
   if (start === null) return null;
-  const end = sessionClockMinutes(session.endTime);
-  return { start, end: end !== null && end > start ? end : start + 30, open: end === null || end <= start };
+  const stored = sessionClockMinutes(session.endTime);
+  const end = stored !== null && stored > start ? stored : start + 30;
+  return { start, end, shownEnd: Math.max(end, start + SHOWN_MIN), open: stored === null || stored <= start };
 }
 
 /**
@@ -32,7 +37,14 @@ function spanOf(session) {
  */
 export function layoutDay(dayRows, places) {
   const known = new Set(places.map((place) => place.id));
-  const roomOf = (row) => (known.has(row.current.placeId) ? row.current.placeId : NO_ROOM);
+  // A session with no venue place but a location attendees see gets a
+  // column named by that location; only one with neither is No room.
+  const locationKey = (text) => `location:${text}`;
+  const roomOf = (row) => {
+    if (known.has(row.current.placeId)) return row.current.placeId;
+    const location = String(row.current.location ?? '').trim();
+    return location ? locationKey(location) : NO_ROOM;
+  };
   const timed = [];
   const untimed = [];
   for (const row of dayRows) {
@@ -40,13 +52,16 @@ export function layoutDay(dayRows, places) {
     if (span) timed.push({ row, span, room: roomOf(row) }); else untimed.push(row);
   }
   const used = new Set(timed.map((block) => block.room));
+  const locations = [...used].filter((id) => id.startsWith('location:')).sort()
+    .map((id) => ({ id, name: id.slice('location:'.length) }));
   const columns = [
     ...(used.has(NO_ROOM) ? [{ id: NO_ROOM, name: 'No room' }] : []),
     ...places.filter((place) => used.has(place.id)),
+    ...locations,
   ];
   if (timed.length === 0) return { columns, blocks: [], untimed, from: 0, slots: 0 };
   const from = Math.floor(Math.min(...timed.map((block) => block.span.start)) / 60) * 60;
-  const to = Math.ceil(Math.max(...timed.map((block) => block.span.end)) / 60) * 60;
+  const to = Math.ceil(Math.max(...timed.map((block) => block.span.shownEnd)) / 60) * 60;
   // Lanes: within a column, blocks that overlap one another form a cluster.
   // Each block takes the first lane in its cluster that is free at its
   // start, and the cluster's blocks split the width by its lane count, so a
@@ -62,8 +77,8 @@ export function layoutDay(dayRows, places) {
       }
       let lane = cluster.ends.findIndex((end) => end <= block.span.start);
       if (lane === -1) lane = cluster.ends.length;
-      cluster.ends[lane] = block.span.end;
-      cluster.end = Math.max(cluster.end, block.span.end);
+      cluster.ends[lane] = block.span.shownEnd;
+      cluster.end = Math.max(cluster.end, block.span.shownEnd);
       return { ...block, lane, cluster, column: columns.findIndex((column) => column.id === block.room) };
     });
   for (const block of blocks) {
@@ -157,10 +172,11 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
                   data-clash={clashes.room.length + clashes.speaker.length > 0 || undefined}
                   data-open={openKey === row.id || undefined}
                   data-state={row.state.id}
-                  data-short={span.end - span.start < 45 || undefined}
                   style={{
                     gridColumn: column + 2,
-                    gridRow: `${(span.start - from) / SLOT + 2} / ${Math.ceil((span.end - from) / SLOT) + 2}`,
+                    // Grid lines are whole numbers: a start between quarter
+                    // hours takes the line before it.
+                    gridRow: `${Math.floor((span.start - from) / SLOT) + 2} / ${Math.ceil((span.shownEnd - from) / SLOT) + 2}`,
                     '--admin-schedule-lane': lane,
                     '--admin-schedule-lanes': lanes,
                   }}
