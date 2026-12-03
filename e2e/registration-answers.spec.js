@@ -2,7 +2,7 @@
 // saves answers through saveTicketAnswers, someone else cannot, and staff
 // see the counts and the attendee's own answers on the Attendees page.
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, callFunction, ensureUser, idTokenFor, openAttendeeRecord, signIn } from './helpers.mjs';
 
 test('a ticket holder saves registration answers, and staff see them on the Attendees page', async ({ page }) => {
   const db = adminDb();
@@ -41,9 +41,8 @@ test('a ticket holder saves registration answers, and staff see them on the Atte
     await expect(summary.getByText(/Low sodium/)).toBeVisible();
     await expect(summary.getByText(/told you about access needs/)).toBeVisible();
     await expect(summary.getByText('A step-free route to the stage.')).toHaveCount(0);
-    await page.getByLabel('Search').fill(`Ada Answers ${stamp}`);
-    await page.getByRole('button', { name: 'Edit attendee record' }).first().click();
-    const record = page.getByRole('region', { name: 'Registration answers' });
+    await openAttendeeRecord(page, `Ada Answers ${stamp}`);
+    const record = page.getByRole('dialog').getByRole('region', { name: 'Registration answers' });
     await expect(record.getByText('A step-free route to the stage.')).toBeVisible();
     await expect(record.getByText('Vegan; Other: Low sodium')).toBeVisible();
     await expect(record.getByText('Phone number (private)', { exact: true })).toBeVisible();

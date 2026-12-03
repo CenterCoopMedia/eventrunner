@@ -2,7 +2,7 @@
 // Fictional emulator data only; posts and replies use the attendee UI.
 import { test, expect } from '@playwright/test';
 import {
-  ADMIN_EMAIL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, openAttendeeRecord, signIn,
 } from './helpers.mjs';
 
 function syntheticDb() {
@@ -214,8 +214,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
 
   test('account removal clears its active roots, replies and submitted reports while retaining the tombstone', async () => {
     await staff.goto('/admin/attendees');
-    await staff.getByLabel('Search', { exact: true }).fill(authorName);
-    await staff.getByRole('button', { name: 'Edit attendee record', exact: true }).click();
+    await openAttendeeRecord(staff, authorName);
     const panel = staff.getByRole('region', { name: `Record for ${authorName}` });
     await panel.getByRole('button', { name: 'Delete account', exact: true }).click();
     await panel.getByRole('button', { name: 'Delete this account', exact: true }).click();

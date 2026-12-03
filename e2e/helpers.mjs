@@ -261,6 +261,15 @@ export async function signIn(page, email) {
   await page.waitForURL((url) => url.pathname !== '/signin', { waitUntil: 'domcontentloaded' });
 }
 
+// An attendee's record opens in a side panel from its row on the Attendees
+// list. The row's first button is the opener; its other buttons are row
+// actions.
+export async function openAttendeeRecord(page, name) {
+  await page.getByLabel('Search attendees', { exact: true }).fill(name);
+  await page.getByRole('table', { name: 'Attendees' }).getByRole('row').filter({ hasText: name })
+    .getByRole('button').first().click();
+}
+
 // The admin rail folds its groups (issue #477): only the group that holds
 // the current page opens by itself. A spec that reaches a link in another
 // group opens every group head first, the way a reader would.
