@@ -36,8 +36,12 @@ dialog.admin-side-panel:focus-visible { outline: none; }
   border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
-/* A long record title wraps: the panel is where it is read in full. */
+/* A long record title wraps: the panel is where it is read in full. Past
+   a third of the screen it scrolls in place, so the body and the footer's
+   actions stay in view on a short or zoomed screen. */
 .admin-side-panel__title {
+  max-height: 33dvh;
+  overflow-y: auto;
   font-size: var(--admin-text-lg);
   font-weight: 700;
   overflow-wrap: anywhere;
