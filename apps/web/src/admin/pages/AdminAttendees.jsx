@@ -195,9 +195,10 @@ export default function AdminAttendees() {
     );
   }, []);
 
-  // Sorted by name, so "As listed" reads in the order the old list used.
+  // Sorted by the name the row shows, so the list matches its "Name,
+  // ascending" mark; unnamed accounts then go by email.
   const sorted = useMemo(() => (rows ?? []).slice().sort(
-    (a, b) => (a.displayName || a.email || a.id).localeCompare(b.displayName || b.email || b.id),
+    (a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id),
   ), [rows]);
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
