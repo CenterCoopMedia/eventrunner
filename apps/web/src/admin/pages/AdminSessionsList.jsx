@@ -21,7 +21,7 @@ import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
-import { formatSessionTimeRange, zoneLabel } from '../../lib/eventTime.js';
+import { formatSessionTimeRange } from '../../lib/eventTime.js';
 import {
   Notice,
   primaryButtonClass,
@@ -38,6 +38,8 @@ import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
 import AdminSessionEditor from './AdminSessionEditor.jsx';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
+// The public schedule lists only a session stored with visible true.
+const hiddenFromSite = (row) => row.current.visible !== true;
 const NEW_SESSION = 'new/session';
 
 export default function AdminSessionsList({ creating = false }) {
@@ -172,15 +174,24 @@ export default function AdminSessionsList({ creating = false }) {
   };
   const statusCell = (row) => {
     const clashes = facts.get(row.id)?.clashes ?? { room: [], speaker: [] };
-    const hidden = row.current.visible === false;
     const words = [];
     if (row.state.id !== 'live') words.push(<RecordState key="state" state={row.state} />);
-    if (hidden) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
+    if (hiddenFromSite(row)) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
     if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">Room clash</StatusBadge>);
     if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">Speaker clash</StatusBadge>);
     return words.length
       ? <span className="flex flex-wrap items-start gap-3xs">{words}</span>
       : <span className="sr-only">Live</span>;
+  };
+  // Chronological order by the stored date and time; a session with no
+  // placeable time sorts after every timed one.
+  const startKey = (row) => formatSessionTimeRange(eventConfig, row.current)?.startIso ?? null;
+  const compareStart = (a, b) => {
+    const [x, y] = [startKey(a), startKey(b)];
+    if (x === y) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return x < y ? -1 : 1;
   };
   const parentTitle = (row) => {
     const parent = row.current.parentId ? findRow(row.current.parentId) : null;
@@ -193,7 +204,9 @@ export default function AdminSessionsList({ creating = false }) {
     </span>
   );
 
-  const zone = eventConfig.timezone ? zoneLabel(eventConfig.timezone) : '';
+  // Each time carries the zone in force on its own date, so an event that
+  // crosses a daylight saving change names both.
+  const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
   const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
 
   return (
@@ -202,7 +215,7 @@ export default function AdminSessionsList({ creating = false }) {
       <AdminPageHeader
         title="Sessions"
         identifiers={`${rows.length} session${rows.length === 1 ? '' : 's'}`}
-        description={zone ? `Times are in ${zone}.` : 'Sessions in schedule order.'}
+        description={zones.length ? `Times are in ${zones.join(' or ')}.` : 'Sessions in schedule order.'}
         actions={
           <>
             {resume ? (
@@ -248,6 +261,7 @@ export default function AdminSessionsList({ creating = false }) {
         <AdminLoadingState recover label="Loading sessions…" rows={4} />
       ) : (
         <RecordList
+          name="Sessions"
           noun={{ one: 'session', other: 'sessions' }}
           items={rows}
           getKey={(row) => row.id}
@@ -256,7 +270,7 @@ export default function AdminSessionsList({ creating = false }) {
             { id: 'title', header: 'Session', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)), cell: titleCell },
             {
               id: 'when', header: 'When', sortWords: ['Earliest first', 'Latest first'],
-              sort: (a, b) => (facts.get(a.id)?.order ?? 0) - (facts.get(b.id)?.order ?? 0), cell: whenCell,
+              sort: (a, b) => compareStart(a, b) || (facts.get(a.id)?.order ?? 0) - (facts.get(b.id)?.order ?? 0), cell: whenCell,
             },
             { id: 'room', header: 'Room', cell: roomCell },
             { id: 'speakers', header: 'Speakers', cell: speakersCell },
@@ -268,7 +282,7 @@ export default function AdminSessionsList({ creating = false }) {
           filters={[
             { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
             { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
-            { id: 'hidden', label: 'Hidden', match: (row) => row.current.visible === false },
+            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
           ]}
           describe={({ shown, total, filter }) => {
             const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;

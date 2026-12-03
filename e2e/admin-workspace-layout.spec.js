@@ -77,7 +77,9 @@ test('admin workspaces fill the workspace and group readable cards without narro
         const main = document.getElementById('admin-content').getBoundingClientRect();
         const canvasElement = document.querySelector('.admin-stone');
         const canvas = canvasElement.getBoundingClientRect();
-        const controls = [...document.querySelectorAll('#admin-content input, #admin-content select, #admin-content textarea, #admin-content button')]
+        // A side panel draws outside #admin-content; its controls count too.
+        const controls = [...document.querySelectorAll(['#admin-content', '.admin-side-panel__box']
+          .flatMap((scope) => ['input', 'select', 'textarea', 'button'].map((tag) => `${scope} ${tag}`)).join(', '))]
           .filter((control) => control.getClientRects().length > 0);
         return {
           canvasWidth: canvas.width, mainWidth: main.width,

@@ -355,6 +355,31 @@ describe('admin Sessions workspace', () => {
     expect(screen.getByRole('link', { name: 'Add session' })).toBeInTheDocument();
   });
 
+  it('sorts When by time, names the zone on each event date, and marks a session stored without visibility hidden', async () => {
+    await renderAt('/admin/sessions');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    await waitFor(() => expect(configSubscriptions.get('event')).toBeTypeOf('function'));
+    act(() => configSubscriptions.get('event')({
+      timezone: 'America/New_York',
+      days: [{ id: 'day-1', date: '2026-07-14' }],
+    }));
+    await pushSessions(
+      [{ id: 'later', dayId: 'day-1', startTime: '10:00', title: 'Later' }],
+      [
+        { id: 'parent', dayId: 'day-1', startTime: '09:00', title: 'Parent', status: 'dirty', visible: true },
+        { id: 'child', dayId: 'day-1', startTime: '11:00', title: 'Child', parentId: 'parent', status: 'dirty', visible: true },
+      ],
+    );
+    expect(await screen.findByText('Times are in EDT.')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Sessions' });
+    const titles = () => within(table).getAllByRole('row').slice(1)
+      .map((row) => within(row).getAllByRole('cell')[1].querySelector('b').textContent);
+    fireEvent.click(within(table).getByRole('button', { name: 'When' }));
+    expect(titles()).toEqual(['Parent', 'Later', 'Child']);
+    const later = within(table).getAllByRole('row').find((row) => within(row).queryByText('Later'));
+    expect(within(later).getByText('Hidden from site')).toBeInTheDocument();
+  });
+
   it('creates a draft through the generic schedule endpoint', async () => {
     await renderAt('/admin/sessions/new/session');
     await screen.findByRole('heading', { name: 'New session' });
