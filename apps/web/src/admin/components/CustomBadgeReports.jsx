@@ -56,11 +56,13 @@ function stillStored(row, labelKey) {
   return row.customBadges.some((entry) => typeof entry === 'string' && foldCustomBadgeLabel(entry) === labelKey);
 }
 
-function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccessDenied }) {
+function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStatus, onBusy, onAccessDenied }) {
   const [reason, setReason] = useState('listed-term');
   const [busy, setBusy] = useState(null);
-  const [error, setError] = useState(null);
-  const [result, setResult] = useState('');
+  // The outcome lives with the list too, so closing the panel or paging
+  // away and back still shows a result or an unconfirmed warning.
+  const [error, setError] = useState(outcome?.error ?? null);
+  const [result, setResult] = useState(outcome?.result ?? '');
   const heading = useRef(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -73,26 +75,34 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
   const received = toDate(report.createdAt);
   const shown = stillStored(row, report.labelKey);
 
+  // The list outlives this row, so the status and outcome always reach it;
+  // only this row's own state waits for it to be on screen.
+  function settle({ status, error: nextError = null, result: nextResult = '' }) {
+    if (status) onStatus(report.id, status);
+    onOutcome(report.id, { error: nextError, result: nextResult });
+    if (!mounted.current) return;
+    setError(nextError);
+    setResult(nextResult);
+    if (nextResult) heading.current?.focus();
+  }
+
   async function run(action, endpoint, body, status, done) {
     if (busy) return;
     setBusy(action);
     onBusy(1);
     setError(null);
     setResult('');
+    onOutcome(report.id, null);
     try {
       await call(endpoint, body);
-      if (!mounted.current) return;
-      onStatus(report.id, status);
-      setResult(done);
-      heading.current?.focus();
+      settle({ status, result: done });
     } catch (err) {
-      if (!mounted.current) return;
       if (err.status === 401) {
         onAccessDenied();
         return;
       }
       if (!ambiguous(err)) {
-        setError(`${plannerMessage(err.message)} The report is unchanged; you can try again.`);
+        settle({ error: `${plannerMessage(err.message)} The report is unchanged; you can try again.` });
         return;
       }
       // The request may have committed before its answer was lost.
@@ -102,15 +112,12 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
       } catch {
         stored = undefined;
       }
-      if (!mounted.current) return;
       if (stored && stored.status !== report.status) {
-        onStatus(report.id, stored.status);
-        setResult(`The answer was lost, but the report is stored as ${STATUS_LABELS[stored.status]}.`);
-        heading.current?.focus();
+        settle({ status: stored.status, result: `The answer was lost, but the report is stored as ${STATUS_LABELS[stored.status]}.` });
       } else if (stored) {
-        setError(`${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.`);
+        settle({ error: `${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.` });
       } else {
-        setError(`${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.`);
+        settle({ error: `${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.` });
       }
     } finally {
       onBusy(-1);
@@ -215,6 +222,12 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   // started before a decision's seq keeps that decision's status.
   const decisions = useRef(new Map());
   const seq = useRef(0);
+  // Each row's last result or warning: id -> { error, result }.
+  const outcomes = useRef(new Map());
+  const setOutcome = useCallback((id, value) => {
+    if (value) outcomes.current.set(id, value);
+    else outcomes.current.delete(id);
+  }, []);
 
   const denyAccess = useCallback(() => {
     denied.current = true;
@@ -310,6 +323,8 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
               row={rowsById.get(report.targetUid)}
               isOperator={isOperator}
               call={call}
+              outcome={outcomes.current.get(report.id)}
+              onOutcome={setOutcome}
               onStatus={setStatus}
               onBusy={trackBusy}
               onAccessDenied={denyAccess}

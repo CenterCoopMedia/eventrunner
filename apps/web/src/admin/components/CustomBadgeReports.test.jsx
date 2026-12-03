@@ -208,6 +208,18 @@ describe('CustomBadgeReports', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('unchanged');
   });
 
+  it('keeps an unconfirmed outcome after the panel closes and opens again', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(504, 'The request timed out.'));
+    loadOneMock.mockRejectedValueOnce(new Error('offline'));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    openReports();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
+  });
+
   it('a refresh that started before a decision finished does not restore the older status', async () => {
     loadMock.mockResolvedValueOnce([report()]);
     renderPanel();
