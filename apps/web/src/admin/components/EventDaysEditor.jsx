@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 import { useRef, useState } from 'react';
 import { formatCalendarDate } from '../../lib/eventDateTime.js';
 import { FieldError, Panel, TextField } from './formControls.jsx';
@@ -121,7 +120,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
   };
 
   return (
-    <Panel help="Set a date and start and end times for each event day. Sessions are assigned to these days in the schedule."
+    <Panel
       className="admin-settings-card"
       title="Days"
       description="Listed in date order. Each day needs a date and start and end times. Sessions are placed on a day here."
@@ -148,7 +147,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
                 <div className="admin-settings-row-heading">
                   <div className="flex items-center gap-2xs"><h3 id={headingId} className="min-w-0 break-words text-admin-base font-bold text-admin-ink">
                     Day {n}
-                    {day.label.trim() ? <span className="font-normal text-admin-ink-secondary">: {day.label.trim()}</span> : null}</h3><HelpTooltip label={`Day ${n}`}>Set this day’s public name, date and opening and closing times.</HelpTooltip></div>
+                    {day.label.trim() ? <span className="font-normal text-admin-ink-secondary">: {day.label.trim()}</span> : null}</h3></div>
                   <RemoveItemButton
                     ref={(node) => {
                       if (node) removeRefs.current.set(day.key, node);
@@ -167,7 +166,7 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
                     error={errorFor(`days[${index}].label`)}
                     data-row-key={day.key}
                   />
-                  <TextField help="Choose this event day’s date on the event’s local calendar."
+                  <TextField
                     label={`Day ${n} date`}
                     type="date"
                     value={day.date}
@@ -175,14 +174,14 @@ export default function EventDaysEditor({ days, onChange, errorFor, dayUsage, us
                     error={errorFor(`days[${index}].date`) ?? errorFor(`days[${index}]`)}
                   />
                   <div className="admin-settings-field--wide admin-settings-time-fields">
-                    <TextField help="Enter the first time on this day’s event schedule."
+                    <TextField
                       label={`Day ${n} start`}
                       type="time"
                       value={day.startTime}
                       onChange={(value) => setDay(index, { startTime: value })}
                       error={errorFor(`days[${index}].startTime`)}
                     />
-                    <TextField help="Enter when this day’s event schedule ends."
+                    <TextField
                       label={`Day ${n} end`}
                       type="time"
                       value={day.endTime}
