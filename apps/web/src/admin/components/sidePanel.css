@@ -29,19 +29,18 @@ dialog.admin-side-panel:focus-visible { outline: none; }
 
 .admin-side-panel__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-lg);
   border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
+/* A long record title wraps: the panel is where it is read in full. */
 .admin-side-panel__title {
-  overflow: hidden;
   font-size: var(--admin-text-lg);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .admin-side-panel__body {
