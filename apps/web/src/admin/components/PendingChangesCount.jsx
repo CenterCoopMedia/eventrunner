@@ -45,9 +45,9 @@ function decodePathname(pathname) {
 /**
  * The mark without the shell's count: what the specimen draws.
  *
- * @param {{ total: number, onNavigate?: () => void }} props
+ * @param {{ total: number }} props
  */
-export function PendingChangesCountView({ total, onNavigate }) {
+export function PendingChangesCountView({ total }) {
   const linkRef = useRef(null);
   const tooltipRef = useRef(null);
   const tooltipId = useId();
@@ -92,7 +92,7 @@ export function PendingChangesCountView({ total, onNavigate }) {
           className="admin-pending-count__link"
           aria-label={words}
           data-pending-total={total}
-          onClick={() => { setTip(false); onNavigate?.(); }}
+          onClick={() => setTip(false)}
           onFocus={() => setTip(true)}
           onBlur={() => setTip(false)}
           onPointerEnter={() => setTip(true)}
@@ -118,10 +118,8 @@ export function PendingChangesCountView({ total, onNavigate }) {
  * The shell's mark, fed by the count document. A count that arrived stays
  * through a later failure while the read retries; one that never arrived
  * shows nothing.
- *
- * @param {{ onNavigate?: () => void }} props called as the mark opens the list
  */
-export default function PendingChangesCount({ onNavigate }) {
+export default function PendingChangesCount() {
   const { ready, total } = usePendingChanges();
   // The router's own matcher: any case, a trailing slash allowed.
   const onOwnPage = matchPath(UNPUBLISHED_PATH, decodePathname(useLocation().pathname));
@@ -140,7 +138,7 @@ export default function PendingChangesCount({ onNavigate }) {
 
   return (
     <>
-      {onOwnPage ? <span className="admin-pending-count" /> : <PendingChangesCountView total={count} onNavigate={onNavigate} />}
+      {onOwnPage ? <span className="admin-pending-count" /> : <PendingChangesCountView total={count} />}
       <span className="sr-only" aria-live="polite">{announcement}</span>
     </>
   );

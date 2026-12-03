@@ -667,10 +667,21 @@ describe('the admin shell', () => {
     expect(sectionTier('/admin/feed-moderation')).toBe('staff');
   });
 
+  // A phone that runs scripts: the menu sheet starts closed, so the count
+  // shows in the bar. (Without matchMedia the shell keeps the sheet open.)
+  const asPhone = () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({
+      matches: false, media: '', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    }));
+    return () => { window.matchMedia = original; };
+  };
+
   // The unpublished count (issue #196) is a mark in the rail head that opens
   // the list. Its slot keeps its size at zero, and nothing sits above the
   // stone in main any more.
   it('shows the unpublished count in the shell bar, linked to the list', async () => {
+    const restore = asPhone();
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
@@ -689,6 +700,29 @@ describe('the admin shell', () => {
       // The docket link keeps its words.
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveTextContent(/^Unpublished changes$/);
     } finally {
+      restore();
+      vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+        onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+        return () => {};
+      });
+    }
+  });
+
+  it('takes the phone count out of the bar while the menu sheet is open', async () => {
+    const restore = asPhone();
+    vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+      onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+      return () => {};
+    });
+    try {
+      const { container } = await renderAdmin('/admin/pages');
+      expect(await screen.findByRole('link', { name: '1 unpublished change' })).toBeInTheDocument();
+      const sheet = container.querySelector('.admin-mobile-docket');
+      sheet.open = true;
+      fireEvent(sheet, new Event('toggle'));
+      await waitFor(() => expect(screen.queryByRole('link', { name: '1 unpublished change' })).toBeNull());
+    } finally {
+      restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
         return () => {};
@@ -697,6 +731,7 @@ describe('the admin shell', () => {
   });
 
   it('holds the count slot at zero and announces a change of the count once', async () => {
+    const restore = asPhone();
     let push;
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       push = onNext;
@@ -712,6 +747,7 @@ describe('the admin shell', () => {
       expect(await screen.findByRole('link', { name: '3 unpublished changes' })).toBeInTheDocument();
       expect(container.querySelector('.admin-rail > [aria-live="polite"]')).toHaveTextContent('3 unpublished changes.');
     } finally {
+      restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
         return () => {};
@@ -986,6 +1022,8 @@ describe('folding groups and the hiding rail, issue 477', () => {
   });
 
   it('opens the group a navigation lands in, and keeps a visited group open', async () => {
+    // A wide screen: the count sits in the rail head beside the event name.
+    const restore = wideScreen();
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
@@ -1006,6 +1044,7 @@ describe('folding groups and the hiding rail, issue 477', () => {
       expect(head('Program')).toHaveAttribute('aria-expanded', 'true');
       expect(storedGroups()).toEqual({ program: true });
     } finally {
+      restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
         return () => {};
