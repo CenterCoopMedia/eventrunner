@@ -25,7 +25,7 @@ const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
 const FIELD_SEGMENT_RE = /^([A-Za-z0-9_$[\].]+):\s*(.+)$/;
 
 export class AdminApiError extends Error {
-  constructor({ code, message, status, queueId = null, usage = null }) {
+  constructor({ code, message, status, queueId = null, usage = null, conflict = null }) {
     super(message);
     this.name = 'AdminApiError';
     this.code = code;
@@ -43,6 +43,9 @@ export class AdminApiError extends Error {
     // the error rather than being normalized away — same reasoning as
     // queueId above.
     this.usage = usage;
+    // A 409 edit-conflict names the fields another editor changed and the
+    // last save of the record (functions/src/core/confirmation.cjs).
+    this.conflict = conflict;
     this.fieldErrors = fieldErrorsOf(message);
   }
 }
@@ -151,9 +154,18 @@ export async function callAdminEndpoint(name, body, getIdToken) {
           : 'The request could not be completed. Try again.',
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
       usage: Array.isArray(payload?.usage) ? payload.usage : null,
+      conflict: error.code === 'edit-conflict' ? conflictOf(error) : null,
     });
   }
   return payload ?? {};
+}
+
+function conflictOf(error) {
+  return {
+    fields: Array.isArray(error.fields) ? error.fields.filter((field) => typeof field === 'string') : [],
+    updatedBy: typeof error.updatedBy === 'string' ? error.updatedBy : null,
+    updatedAt: typeof error.updatedAt === 'string' ? error.updatedAt : null,
+  };
 }
 
 /**
