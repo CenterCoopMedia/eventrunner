@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
+import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -709,10 +710,14 @@ export default function AdminEventSettings() {
     // A map edit goes whole, with the whole stored map expected, so text or
     // markers written for one picture never land on another a teammate
     // put there meanwhile: the server then refuses the save.
+    // The server compares only the keys a save sends, so every map key goes:
+    // the ones the form has, the ones stored, and every key a picture change
+    // resets (caption, credit and their display), as null when absent.
     if (isPlain(edit.changes.venue?.map) && isPlain(next.venue?.map) && isPlain(storedMap)) {
-      edit.changes.venue.map = next.venue.map;
+      const keys = [...new Set([...Object.keys(next.venue.map), ...Object.keys(storedMap), ...VENUE_MAP_RESETTABLE_KEYS])];
+      edit.changes.venue.map = Object.fromEntries(keys.map((key) => [key, next.venue.map[key] ?? null]));
       edit.expected.venue.map = {
-        ...Object.fromEntries(Object.keys(next.venue.map).map((key) => [key, storedMap[key] ?? null])),
+        ...Object.fromEntries(keys.map((key) => [key, storedMap[key] ?? null])),
         $present: true,
       };
     }

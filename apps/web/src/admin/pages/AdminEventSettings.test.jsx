@@ -498,6 +498,10 @@ describe('AdminEventSettings: a map edit and a live image replacement', () => {
     expect(body.changes.venue.map.image).toBe('cms-images/a/plan.png');
     expect(body.expected.venue.map.image).toBe('cms-images/a/plan.png');
     expect(body.expected.venue.map.$present).toBe(true);
+    // Caption and credit go too, so one a teammate added is compared.
+    expect(body.changes.venue.map).toHaveProperty('caption', null);
+    expect(body.expected.venue.map).toHaveProperty('caption', null);
+    expect(body.expected.venue.map).toHaveProperty('credit', null);
   });
 });
 
