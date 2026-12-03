@@ -2,6 +2,7 @@
   "acceptSpeakerInvite": "./src/speakers/invites.cjs",
   "addSessionMaterialLink": "./src/materials/store.cjs",
   "announcementMessages": "./src/announcements/messages.cjs",
+  "appIcon": "./src/public/appIcon.cjs",
   "applySpeakerPendingEdits": "./src/speakers/profile.cjs",
   "approveUser": "./src/users/approval.cjs",
   "bookmarkSession": "./src/schedule/bookmarks.cjs",

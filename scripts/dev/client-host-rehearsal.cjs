@@ -185,7 +185,10 @@ async function checkBrowser(page, id, mode, updateId, updateTitle) {
   for (const icon of manifest.icons) {
     const url = new URL(icon.src, manifestUrl);
     check(url.origin === event.origin && url.pathname.startsWith(event.pathname), 'Manifest icon escaped the event');
-    const image = await page.request.get(url.href, { maxRedirects: 0 });
+    // A slot with no usable upload redirects to the deployed icon file.
+    const image = await page.request.get(url.href, { maxRedirects: 1 });
+    const served = new URL(image.url());
+    check(served.origin === event.origin && served.pathname.startsWith(event.pathname), 'Manifest icon redirect escaped the event');
     check(image.ok() && /^image\//.test(image.headers()['content-type'] || ''), 'Manifest icon did not load');
   }
   if (mode === 'mounted') {

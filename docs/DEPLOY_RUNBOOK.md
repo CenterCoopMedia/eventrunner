@@ -998,8 +998,10 @@ demo copy), through the same builders in `scripts/lib/site-manifest.cjs` — so 
 goes without these files between its first deploy and its first content publish, whether or not the
 site publisher is enabled at all.
 
-**App icons.** Both paths also write two raster app icons beside the manifest,
-`branding/app-icon-192.png` and `branding/app-icon-512.png` (#218). When the square icon slot
+**App icons.** The manifest lists `app-icon-192.png` and `app-icon-512.png`, which the `appIcon`
+function serves from the live square icon slot (#1696), so a new upload needs no deploy. Both paths
+also write the fallback icons the function redirects to, `branding/app-icon-192.png` and
+`branding/app-icon-512.png` (#218). When the square icon slot
 (`config/theme.logos.mark`) names an uploaded square PNG, the job reads it from
 `EVENT_STORAGE_BUCKET` over its public download URL and resamples it. `branding/` is public read in
 `storage.rules`, so neither the publisher nor the `build` job needs an IAM change or a credential

@@ -31,7 +31,7 @@ const { joinEventPath } = require('shared/config/publicPath');
 const { isPublicPage, pageFeatureGate } = require('shared/page');
 const { publicRouteUrls, publishedSpanishSections } = require('shared/contentLanguages');
 const { homepageMetadata } = require('shared/homepageMetadata');
-const { APP_ICON_SIZES, appIconPath } = require('./app-icons.cjs');
+const { APP_ICON_SIZES, liveAppIconPath } = require('shared/appIcons');
 
 /**
  * A `cmsPages` system page id -> the `config/features` key its own route
@@ -476,28 +476,28 @@ function buildRobotsTxt({ publicUrl, pages, features }) {
  *
  * Icons are the two raster app icons, 192 and 512 pixels square, the
  * sizes Chrome and Android need before a site can be installed (#218).
- * Both write paths put them beside the manifest under fixed names
- * (scripts/lib/app-icons.cjs): resampled from the square icon slot when it
- * holds an uploaded PNG, and the committed neutral placeholders otherwise,
- * which also ship in `apps/web/public/branding/`. `maskable` says whether
- * the icons keep their content inside the maskable safe zone: true for the
- * placeholder, false for an upload, whose safe zone is unknown. No SVG is
- * listed: Chrome may pick an SVG over a client's PNG, and the install check
- * needs only the two rasters.
+ * They are listed at the paths the `appIcon` function serves from the live
+ * square icon slot (shared/appIcons), so a new upload reaches installed
+ * apps without a deploy. Their purpose is `any` alone: the slot can change
+ * after this file is written, and an upload's safe zone is unknown. No SVG
+ * is listed: Chrome may pick an SVG over a client's PNG, and the install
+ * check needs only the two rasters.
  *
  * `theme_color`/`background_color` are included only when the event has
  * configured them (`config/theme.colors`, via `configuredThemeColor` —
  * packages/shared/src/theme.cjs, both stored spellings), so an
  * unconfigured deployment ships a manifest with no invented color.
  *
- * This is also, field for field, the shape of the checked-in fallback at
- * `apps/web/public/manifest.webmanifest` (see its own test) — the neutral
- * placeholder Vite ships when a build never runs the publisher.
+ * Apart from the icons, this is field for field the shape of the checked-in
+ * fallback at `apps/web/public/manifest.webmanifest` (see its own test),
+ * the neutral placeholder Vite ships when a build never runs the
+ * publisher. The fallback lists the committed placeholder files, because
+ * the dev server and a hand deploy have no `appIcon` function.
  *
- * @param {{ event: object, theme: object, maskable?: boolean }} args
+ * @param {{ event: object, theme: object }} args
  * @returns {object} the manifest, ready for `JSON.stringify`
  */
-function buildWebManifest({ event = {}, theme = {}, maskable = true }) {
+function buildWebManifest({ event = {}, theme = {} }) {
   const colors = theme?.colors;
   const themeColor = configuredThemeColor(colors, 'primary');
   const backgroundColor = configuredThemeColor(colors, 'surface');
@@ -512,10 +512,10 @@ function buildWebManifest({ event = {}, theme = {}, maskable = true }) {
     scope: './',
     display: 'standalone',
     icons: APP_ICON_SIZES.map((size) => ({
-      src: appIconPath(size),
+      src: liveAppIconPath(size),
       sizes: `${size}x${size}`,
       type: 'image/png',
-      purpose: maskable ? 'any maskable' : 'any',
+      purpose: 'any',
     })),
   };
   if (typeof event?.tagline === 'string' && event.tagline.trim()) {
@@ -532,19 +532,19 @@ function buildWebManifest({ event = {}, theme = {}, maskable = true }) {
  *
  * @param {{ event: object, features: object, theme: object,
  *           pages: object[], sessions?: object[], speakers?: object[], organizations?: object[],
- *           updates?: object[], blocks?: object[], publicUrl: string, maskable?: boolean, hashRouter?: boolean }} args
+ *           updates?: object[], blocks?: object[], publicUrl: string, hashRouter?: boolean }} args
  * @returns {{ sitemapXml: string, robotsTxt: string, manifest: object }}
  */
 function buildSiteArtifacts({
   event, features, theme, pages, sessions = [], speakers = [], organizations = [], updates = [], publicUrl,
-  blocks = [], maskable = true, hashRouter = false,
+  blocks = [], hashRouter = false,
 }) {
   return {
     sitemapXml: buildSitemapXml({
       publicUrl, event: hashRouter ? undefined : event, pages, features, sessions, speakers, organizations, updates, blocks,
     }),
     robotsTxt: buildRobotsTxt({ publicUrl, pages, features }),
-    manifest: buildWebManifest({ event, theme, maskable }),
+    manifest: buildWebManifest({ event, theme }),
   };
 }
 
