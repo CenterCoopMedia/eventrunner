@@ -38,16 +38,26 @@ describe('the place of a control tooltip', () => {
     }
   });
 
-  it('keeps a tall tooltip inside a small window on the roomier side, letting the pointer through over the control', () => {
+  it('caps a tall tooltip to the roomier side of a small window, off its control and hoverable', () => {
     const control = rect(20, 115, 16, 16);
     const hint = rect(0, 0, 200, 110);
     const placed = placeTooltip(control, hint, 320, 200, BELOW);
-    expect(placed.side).toBe('above');
-    expect(placed.top).toBeGreaterThanOrEqual(8);
-    expect(placed.top + hint.height).toBeLessThanOrEqual(200 - 8);
-    expect(placed.passThrough).toBe(true);
-    // With room on one side, it never covers the control.
-    expect(placeTooltip(control, rect(0, 0, 200, 40), 320, 200, BELOW).passThrough).toBeUndefined();
+    expect(placed).toMatchObject({ side: 'above', top: 8, maxHeight: 101 });
+    expect(placed.top + placed.maxHeight).toBeLessThanOrEqual(control.top);
+    expect(placed.passThrough).toBeUndefined();
+    // With room on one side, it is not capped.
+    expect(placeTooltip(control, rect(0, 0, 200, 40), 320, 200, BELOW).maxHeight).toBeUndefined();
+  });
+
+  it('caps a tooltip taller than the window inside it, on every placement', () => {
+    const control = rect(100, 60, 16, 16);
+    const hint = rect(0, 0, 200, 400);
+    for (const placement of [BESIDE, BELOW]) {
+      const placed = placeTooltip(control, hint, 1024, 300, placement);
+      expect(placed.side).toBe('below');
+      expect(placed.top).toBe(control.bottom + placement.gap);
+      expect(placed.top + placed.maxHeight).toBe(300 - 8);
+    }
   });
 });
 

@@ -31,6 +31,7 @@ const AdminIconControl = forwardRef(function AdminIconControl({
             event.preventDefault();
             event.stopPropagation();
           }
+          hint.controlProps.onKeyDown(event);
           onKeyDown?.(event);
         }}
         onClick={(event) => { if (tooltip) hint.open(); else hint.close(); onClick?.(event); }}
@@ -38,7 +39,7 @@ const AdminIconControl = forwardRef(function AdminIconControl({
         {busy ? <span className="admin-busy-mark" aria-hidden="true" /> : <AdminIcon name={icon} />}
       </Control>
       {visible ? createPortal(
-        <span {...hint.tooltipProps} aria-hidden={tooltip ? true : undefined} className="admin-control-tooltip">{tooltip ?? label}</span>,
+        <span {...hint.tooltipProps} aria-hidden={tooltip ? true : undefined} className="admin-control-tooltip"><span className="admin-control-tooltip__text">{tooltip ?? label}</span></span>,
         // A native modal's top layer must also contain its tooltip.
         controlRef.current?.closest('dialog[open]') ?? document.body,
       ) : null}
