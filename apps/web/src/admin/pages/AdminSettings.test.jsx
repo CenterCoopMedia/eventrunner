@@ -1315,7 +1315,7 @@ describe('badges', () => {
     fireEvent.change(screen.getByLabelText('Badge 2 id — category 1'), {
       target: { value: 'producer' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save badges' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/updateBadges$/);
@@ -1338,10 +1338,34 @@ describe('badges', () => {
     fetch.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'badges.categories[1].id: duplicate category id "role"'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save badges' }));
+    fireEvent.change(screen.getByLabelText('Category 2 label'), { target: { value: 'Role, again' } });
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Category 2 id')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('badges: the save bar', () => {
+  it('counts edits, puts the set back on Discard, and moves focus into a new row', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', {
+      categories: [{ id: 'role', label: 'Role', maxPicks: 1, badges: [{ id: 'editor', label: 'Editor' }] }],
+    });
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'Your role' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add badge to category 1' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Badge 2 label — category 1')));
+    const bar = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(within(bar).getByText('2 unsaved changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove badge 1, Editor, from category 1' }));
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/^Remove badge 1/));
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Category 1 label')).toHaveValue('Role');
+    expect(screen.getByLabelText('Badge 1 label — category 1')).toHaveValue('Editor');
+    expect(screen.queryByLabelText('Badge 2 label — category 1')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

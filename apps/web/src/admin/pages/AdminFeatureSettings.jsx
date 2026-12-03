@@ -152,6 +152,13 @@ export default function AdminFeatureSettings() {
     if (error) errorRef.current?.focus();
   }, [error]);
 
+  // The save bar goes while a save's answer is lost; the focus goes to the
+  // notice that says how to check.
+  const pendingRef = useRef(null);
+  useEffect(() => {
+    if (unconfirmedSave) pendingRef.current?.focus();
+  }, [unconfirmedSave]);
+
   // Each switch that differs from what this page last loaded or saved.
   const changedKeys = VISIBLE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
   const leaveGuard = useUnsavedNavigation(changedKeys.length > 0, { blocked: saving });
@@ -229,7 +236,9 @@ export default function AdminFeatureSettings() {
           {onCount} of {VISIBLE_KEYS.length} features on.{' '}
           {status || 'Changes take effect after you save.'}
         </p>
-        <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+        <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
+          <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+        </div>
         <ServerErrorSummary error={error} errorRef={errorRef} />
         {form.customBadges && !badgeReportContact(eventConfig?.legal) ? (
           <Notice
