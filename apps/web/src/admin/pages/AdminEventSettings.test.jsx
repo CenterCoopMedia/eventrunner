@@ -305,14 +305,16 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     expect(saveBar()).toBeNull();
   });
 
-  it('returns to the saved values on Discard, before the listener brings them back', async () => {
-    render(page());
+  it('ends on the saved values after Discard once the listener brings the save', async () => {
+    const view = render(page());
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Saved name' } });
     save();
     expect(await screen.findByText('Saved. The site picks the change up live.')).toBeTruthy();
-    // eventConfig still holds the old name: the listener has not answered.
+    // Discard before the listener has brought the saved document.
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Typed by mistake' } });
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    eventConfig = storedEvent({ name: 'Saved name' });
+    view.rerender(page());
     expect(screen.getByLabelText('Event name').value).toBe('Saved name');
     expect(saveBar()).toBeNull();
   });
@@ -430,5 +432,14 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(announced.date.value).toBe('2026-11-01');
     expect(announced.time.value).toBe('');
     expect(saveBar()).not.toBeNull();
+  });
+
+  it('keeps a date typed without its time when the live time zone changes too', () => {
+    const view = render(page());
+    fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
+    eventConfig = storedEvent({ timezone: 'America/Chicago', shortName: 'THEIRS' });
+    view.rerender(page());
+    expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
+    expect(dateTimeInputs('Announced').date.value).toBe('2026-11-01');
   });
 });
