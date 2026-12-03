@@ -73,7 +73,7 @@ function RecordListExample() {
         ]}
         onOpen={(item) => { opener.current = document.activeElement; setOpen(item.id); }}
         openKey={open}
-        bulkActions={(selected, clear) => <button type="button" onClick={clear}>Send {selected.length === 1 ? 'a reminder' : `${selected.length} reminders`}</button>}
+        bulkActions={(selected, clear) => <button type="button" onClick={clear}>Send reminders</button>}
         card={(item) => <span><b className="block">{item.name}</b><span className="text-admin-sm text-admin-ink-secondary">{item.role}</span> <span className="text-admin-sm font-semibold text-admin-state-caution">{item.needs}</span></span>}
         empty={<p>No speakers yet.</p>}
       />
