@@ -272,6 +272,12 @@ describe('speaker email wording', () => {
   it('shows a load failure', async () => {
     serve({ templates: new Error('Admin access required.') });
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Admin access required.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The email wording did not load. Reload the page in a minute.');
+  });
+
+  it('says the wording is hidden when access is refused', async () => {
+    serve({ templates: Object.assign(new Error('Admin access required.'), { status: 403 }) });
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your access could not be confirmed, so the wording is hidden. Reload the page or sign in again.');
   });
 });
