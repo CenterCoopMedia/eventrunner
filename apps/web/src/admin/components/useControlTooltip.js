@@ -174,7 +174,10 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
         (place, shown = hint) => coversAnotherControl(place, shown, reach, control, tooltip));
       // Help must stay hoverable (WCAG 1.4.13), so it never lets the pointer
       // through. Where it covers another control, a click on its text closes
-      // it, and the next press reaches that control.
+      // it, and the next press reaches that control. Coordinator ruling on
+      // #1694 (Dec. 3, 2026): keep this. Letting help pass the pointer
+      // through reopens #1673 gap 6, and forwarding the first click would
+      // activate a control the help text hides.
       if (help && placed.passThrough) {
         delete placed.passThrough;
         placed.covering = true;
