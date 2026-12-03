@@ -459,6 +459,29 @@ describe('page editor', () => {
     expect(box).toHaveAttribute('data-selected', 'true');
   });
 
+  it('shows the outline again when a save from the phone preview refuses a field', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
+    fireEvent.change(screen.getByLabelText('Path'), { target: { value: 'grants' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    const workspace = document.querySelector('.admin-page-workspace');
+    expect(workspace).toHaveAttribute('data-pane', 'preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(workspace).toHaveAttribute('data-pane', 'edit');
+    expect(screen.getByLabelText('Path')).toHaveAttribute('aria-invalid', 'true');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says so in the preview when the page content cannot be read', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    silentCollections = ['cmsContent_drafts'];
+    await renderAt('/admin/pages/scholarships');
+    await screen.findByRole('button', { name: /^Page settings/ });
+    act(() => adminErrors.get('cmsContent_drafts')(new Error('permission denied')));
+    expect(await screen.findByText(/content could not be read, so the preview cannot draw it yet/)).toBeInTheDocument();
+  });
+
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Old live label', status: undefined, revision: 2 }];
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Unpublished label' }];

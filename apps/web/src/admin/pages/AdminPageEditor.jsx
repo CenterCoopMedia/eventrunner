@@ -564,6 +564,8 @@ function PageEditor({ mode }) {
       setOpenSectionSettings((current) => new Set([...current, ...refused]));
     }
     if (fields.some((field) => !field.startsWith('sections['))) setPageSettingsOpen(true);
+    // A phone may be showing the preview: the refused field is in the outline.
+    if (fields.length > 0) setPane('edit');
   }
 
   useEffect(() => {
@@ -1464,7 +1466,11 @@ function PageEditor({ mode }) {
               notes={pagePreviewNotes}
               path={address}
               label={page.label}
-              sections={page.sections.map((section, index) => ({ id: section.id || `preview:${index + 1}`, label: section.label }))}
+              sections={page.sections.map((section, index) => ({
+                id: section.id || `preview:${index + 1}`,
+                label: section.label,
+                builtIn: Boolean(builtInSectionBlockTypes(page, section)),
+              }))}
               selectedId={selectedPreviewId}
               revealRequest={previewRevealRequest}
               onSelect={selectFromPreview}
@@ -1473,9 +1479,15 @@ function PageEditor({ mode }) {
             <div className="admin-page-preview admin-page-preview--waiting">
               <h2 className="admin-page-preview__title">Preview</h2>
               <p className="admin-page-preview__note">
-                {addressError(address, page.systemPage)
-                  ? 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.'
-                  : 'Loading the preview…'}
+                {(() => {
+                  if (addressError(address, page.systemPage)) {
+                    return 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.';
+                  }
+                  if (contentError && !contentReady) {
+                    return 'The page’s content could not be read, so the preview cannot draw it yet. We are trying again.';
+                  }
+                  return 'Loading the preview…';
+                })()}
               </p>
             </div>
           )}

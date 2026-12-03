@@ -33,13 +33,23 @@ const FRAME_RULE = 2;
  * section element by it (ContentPage, SystemPage, Home); a heading with no
  * labelled section stands for its nearest section element, or itself.
  */
-export function sectionNode(doc, id) {
+// The home page draws two of its built-in sections in its own landmarks
+// rather than under a section heading: the hero (Home.jsx; "Introduction"
+// when it has no title) and the footer, which the layout draws on every page.
+const HOME_LANDMARKS = {
+  hero: (doc) => doc.getElementById('hero-title')?.closest('section')
+    ?? doc.querySelector('section[aria-label="Introduction"]'),
+  footer: (doc) => doc.getElementById('site-footer'),
+};
+
+export function sectionNode(doc, id, { builtIn = false } = {}) {
+  if (builtIn && Object.hasOwn(HOME_LANDMARKS, id)) return HOME_LANDMARKS[id](doc) ?? null;
   const headingId = `section-${id}`;
   const labelled = [...doc.querySelectorAll('[aria-labelledby]')]
     .find((node) => node.getAttribute('aria-labelledby') === headingId);
   if (labelled) return labelled;
   const heading = doc.getElementById(headingId);
-  return heading?.closest('section') ?? heading;
+  return heading?.closest('section') ?? heading ?? null;
 }
 
 function prefersReducedMotion() {
@@ -49,11 +59,12 @@ function prefersReducedMotion() {
 /**
  * @param {{ content: object, path: string, label: string,
  *   featureGate?: string|null, notes?: string[],
- *   sections: Array<{ id: string, label: string }>,
+ *   sections: Array<{ id: string, label: string, builtIn?: boolean }>,
  *   selectedId?: string|null, revealRequest?: number,
  *   onSelect: (id: string) => void }} props
  *   `sections` are the page's sections in the preview's ids
- *   (pagePreviewContent). `revealRequest` changes when the outline selects a
+ *   (pagePreviewContent); `builtIn` marks a home section the home page
+ *   draws itself. `revealRequest` changes when the outline selects a
  *   section, and the preview then scrolls to it; a click in the preview does
  *   not move the preview.
  */
@@ -103,7 +114,7 @@ export default function PageLivePreview({
 
   // One box per drawn section, in the layer host's coordinates.
   const [boxes, setBoxes] = useState([]);
-  const sectionsKey = JSON.stringify(sections.map(({ id, label: sectionLabel }) => [id, sectionLabel]));
+  const sectionsKey = JSON.stringify(sections.map(({ id, label: sectionLabel, builtIn = false }) => [id, sectionLabel, builtIn]));
   const measureBoxes = useCallback(() => {
     const host = layerHostRef.current;
     const frame = root?.ownerDocument?.defaultView?.frameElement;
@@ -116,8 +127,8 @@ export default function PageLivePreview({
     const ratio = frame.offsetWidth > 0 ? frameRect.width / frame.offsetWidth : scale;
     const next = [];
     for (const section of JSON.parse(sectionsKey)) {
-      const [id, sectionLabel] = section;
-      const node = sectionNode(root.ownerDocument, id);
+      const [id, sectionLabel, builtIn] = section;
+      const node = sectionNode(root.ownerDocument, id, { builtIn });
       const rect = node?.getBoundingClientRect();
       if (!rect || rect.height <= 0 || rect.width <= 0) continue;
       next.push({
