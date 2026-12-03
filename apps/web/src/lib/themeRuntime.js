@@ -326,14 +326,14 @@ export function themeFallbackWarnings(themeDoc, { fontAvailable, documents } = {
     warnings.push({
       kind: 'color',
       field,
-      message: `${field} is not a colour this system can read (${value.trim()}). ${instead}`,
+      message: `${field} is not a color this system can read (${value.trim()}). ${instead}`,
     });
   };
 
   colorWarning(
-    'Main brand colour',
+    'Main brand color',
     themeDoc.brandColor,
-    'The style\u2019s own colour is showing instead.',
+    'The style\u2019s own color is showing instead.',
   );
   for (const mode of THEME_MODES) {
     for (const [key, value] of Object.entries(themeDoc.tokens?.[mode] ?? {})) {
@@ -422,7 +422,7 @@ export const DEFAULT_ADMIN_SCHEME = THEME_DEFAULT_ADMIN_SCHEME;
  * can read what the admin is doing from the one line.
  */
 export const ADMIN_SCHEME_LABELS = Object.freeze({
-  brand: 'Follow the main brand colour',
+  brand: 'Follow the main brand color',
   navy: 'Navy',
   graphite: 'Graphite',
   forest: 'Forest',

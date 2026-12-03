@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { publicToolsEnabled } from './PublicWebMcpRegistration.jsx';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import ContentContext from '../contexts/ContentContext.jsx';
+import EventConfigContext from '../contexts/EventConfigContext.jsx';
+import { ViewportProvider } from '../lib/viewport.js';
+import PublicWebMcpRegistration, { publicToolsEnabled } from './PublicWebMcpRegistration.jsx';
 
 describe('public WebMCP feature gate', () => {
   it('enables the demo or the explicit client feature', () => {
@@ -29,3 +34,33 @@ describe('public WebMCP feature gate', () => {
   });
 });
 
+
+describe('public WebMCP registration target', () => {
+  afterEach(() => { delete document.modelContext; });
+
+  function renderTools(view) {
+    const tree = (
+      <MemoryRouter>
+        <EventConfigContext.Provider value={{ eventConfig: {}, features: { webmcpPublic: true }, theme: {}, source: 'published' }}>
+          <ContentContext.Provider value={{ pages: [], scheduleData: null, readSource: 'published', source: 'published' }}>
+            <PublicWebMcpRegistration />
+          </ContentContext.Provider>
+        </EventConfigContext.Provider>
+      </MemoryRouter>
+    );
+    return render(view ? <ViewportProvider view={view}>{tree}</ViewportProvider> : tree);
+  }
+
+  it('registers in the window the page is drawn in', async () => {
+    document.modelContext = { registerTool: vi.fn() };
+    renderTools();
+    await waitFor(() => expect(document.modelContext.registerTool).toHaveBeenCalled());
+  });
+
+  it('registers nothing in the admin document from a preview frame', async () => {
+    document.modelContext = { registerTool: vi.fn() };
+    renderTools({ document: {}, navigator: {} });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(document.modelContext.registerTool).not.toHaveBeenCalled();
+  });
+});
