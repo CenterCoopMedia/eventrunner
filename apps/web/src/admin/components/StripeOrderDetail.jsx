@@ -46,7 +46,7 @@ function confirmationOutcome(result, unconfirmed) {
 
 // Keyed by the action names functions/src/ticketing writes to the audit log.
 const AUDIT_LABELS = {
-  'tickets-cancelled': 'Tickets cancelled',
+  'tickets-cancelled': 'Tickets canceled',
   'refund-allocated': 'Refund recorded',
   'attendee-corrected': 'Attendee updated',
   'reconciliation-requested': 'Payment checked',

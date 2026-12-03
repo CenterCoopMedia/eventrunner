@@ -80,7 +80,7 @@ export default function EventFigures({ stats }) {
         <FigureItem title="Tickets" to="/admin/ticketing" action="Open ticketing">
           <Total value={tickets.total} one="ticket" many="tickets" pending={pending} />
           <Breakdown values={tickets.byStatus} pending={pending} labels={[
-            ['valid', 'valid'], ['refunded', 'refunded'], ['cancelled', 'cancelled'], ['pending_info', 'waiting for details'],
+            ['valid', 'valid'], ['refunded', 'refunded'], ['cancelled', 'canceled'], ['pending_info', 'waiting for details'],
           ]} />
         </FigureItem>
         <FigureItem title="Speakers" to="/admin/speakers" action="Manage speakers">

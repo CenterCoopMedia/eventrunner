@@ -125,7 +125,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
       {/* A scrolling box has to take a tab stop to be scrolled by keyboard;
           the room's ring draws its focus. */}
       {rows.length > 0 ? <AdminTableScroll role="region" aria-label={choice.label} tabIndex={0} className="max-h-[32rem] overflow-auto">
-        <table className="w-full min-w-[40rem] border-collapse text-admin-sm" data-collection={choice.id}>
+        <table className="w-full border-collapse break-words sm:min-w-[40rem] text-admin-sm" data-collection={choice.id}>
           <caption className="sr-only">{`${choice.label} with unpublished changes, newest first`}</caption>
           <thead>
             <tr>

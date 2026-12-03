@@ -313,7 +313,7 @@ describe('themeFallbackWarnings', () => {
     );
     expect(rest).toEqual([]);
     expect(warning.kind).toBe('color');
-    expect(warning.message).toContain('Main brand colour is not a colour this system can read');
+    expect(warning.message).toContain('Main brand color is not a color this system can read');
     expect(warning.message).toContain('brand blue');
     expect(warning.message).toMatch(/showing instead/);
   });
