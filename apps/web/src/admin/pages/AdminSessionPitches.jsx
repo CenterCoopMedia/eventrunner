@@ -63,6 +63,9 @@ export default function AdminSessionPitches() {
   useEffect(() => subscribePitchCall((next) => { setSettings(next); setSettingsFailed(false); }, () => setSettingsFailed(true)), []);
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
+  // The rows the list shows under its filter and search: Download pitches
+  // saves these (docs/operator/session-pitches.md).
+  const [shownRows, setShownRows] = useState(null);
   const [notice, setNotice] = useState('');
   // The call line reads the clock at each render; a timer renders it again
   // when a future deadline passes.
@@ -121,7 +124,7 @@ export default function AdminSessionPitches() {
         actions={<Link to="import" className={secondaryButtonClass}>Import pitches</Link>}
         more={[
           ...(isOperator ? [{ label: 'Call settings', to: 'settings' }] : []),
-          { label: 'Download all pitches', onSelect: () => download(rows, 'session-pitches.csv') },
+          { label: 'Download pitches', onSelect: () => download(shownRows ?? rows, 'session-pitches.csv') },
         ]}
       />
       {/* One line of fixed height: the call's state, and where to change it. */}
@@ -153,6 +156,7 @@ export default function AdminSessionPitches() {
             const of = shown === all ? `${all} ${all === 1 ? 'pitch' : 'pitches'}` : `${shown} of ${all} pitches`;
             return filter === 'all' ? of : `${of}: ${PITCH_STATUS_LABELS[filter].toLowerCase()}`;
           }}
+          onShownChange={setShownRows}
           onOpen={open}
           openKey={openId}
           bulkActions={(selected) => (
@@ -160,7 +164,7 @@ export default function AdminSessionPitches() {
               type="button"
               onClick={() => (selected.length
                 ? download(selected, 'session-pitches-selected.csv')
-                : setNotice('Select the pitches to download first, or use Download all pitches in the more menu.'))}
+                : setNotice('Select the pitches to download first, or use Download pitches in the more menu.'))}
             >
               Download selected
             </button>

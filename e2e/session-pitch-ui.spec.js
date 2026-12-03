@@ -194,7 +194,7 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     await expect(row).toBeVisible();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Download all pitches' }).click();
+    await page.getByRole('menuitem', { name: 'Download pitches' }).click();
     const file = await download;
     const text = await fs.readFile(await file.path(), 'utf8');
     expect(text).toContain(fixture.title);

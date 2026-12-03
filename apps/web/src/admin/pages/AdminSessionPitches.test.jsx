@@ -40,9 +40,11 @@ function push(name, docs) { act(() => { for (const handler of listeners[name] ??
 vi.mock('../../contexts/AuthContext.jsx', () => ({ useAuth: () => ({ isOperator: true, user: { uid: 'me' } }) }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { days: [], timezone: 'UTC' } }) }));
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
+vi.mock('../downloadFile.js', () => ({ saveTextFile: vi.fn() }));
 
 import { PITCH_NOTICE_DEFAULTS } from 'shared/pitch';
 import AdminSessionPitches from './AdminSessionPitches.jsx';
+import { saveTextFile } from '../downloadFile.js';
 import AdminPitchSettings from './AdminPitchSettings.jsx';
 
 /** The pitch pages at their admin addresses (ADR 0008, admin review). */
@@ -366,6 +368,12 @@ describe('AdminSessionPitches queue', () => {
     const tabs = screen.getByRole('group', { name: 'Show pitches' });
     fireEvent.click(within(tabs).getByRole('button', { name: /^Declined/ }));
     expect(screen.getByText('1 of 2 pitches: declined')).toHaveAttribute('role', 'status');
+    // Download pitches saves the rows the filter shows.
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download pitches' }));
+    const [, csv] = saveTextFile.mock.lastCall;
+    expect(csv).toContain('Older pitch');
+    expect(csv).not.toContain('Newest pitch');
     fireEvent.click(within(tabs).getByRole('button', { name: /^All/ }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search pitches' }), { target: { value: 'bo' } });
     expect(screen.getByText('1 of 2 pitches')).toHaveAttribute('role', 'status');
