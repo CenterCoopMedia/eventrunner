@@ -209,7 +209,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         ? 'Loading the home page…'
         : 'This home page has no place for a picture at the top.'} /> : null}
       <AdminPendingSave busy={busy} unconfirmed={unconfirmed} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The image was not saved or published" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The image was not saved or published" />
       <EditorActionFeedback status={status} error={error} />
     </Panel>
   );

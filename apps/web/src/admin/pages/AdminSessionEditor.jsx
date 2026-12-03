@@ -7,6 +7,7 @@
 // do the room and track. Clashes of room or speaker are warnings with a link
 // to the other session, and never block a save (direction: sessions). The
 // panel ends with "Where this shows" and Delete.
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
@@ -223,6 +224,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
   const { rows, ready, error: listenerError, findRow } = sessions;
+  // The room check states its own limits (roomWarning); a lasting failure is reported.
+  useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
   const { speakers, loading: speakersLoading, error: speakersError, findSpeaker } = speakerState;
   const [createdId, setCreatedId] = useState(null);
   const creating = mode === 'create' && !createdId;

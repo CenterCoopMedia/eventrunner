@@ -107,7 +107,7 @@ export default function PitchNotes({ pitch, call, onUnsaved }) {
 
   const feedback = (
     <>
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The note was not saved" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The note was not saved" />
       {status ? <SaveStatus message={status} /> : null}
     </>
   );

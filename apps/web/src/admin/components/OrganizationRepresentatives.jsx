@@ -1,4 +1,5 @@
 import { plannerError } from '../plannerErrors.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import '../plannerFields.css';
 // Organization representatives in the organization editor (issue #334).
 //
@@ -259,12 +260,15 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
 
 /**
  * @param {{ organizationId: string, current: object|null, grants: object[], request: object|null,
- *           listenerError: unknown, isUnsaved: (field: string) => boolean,
+ *           listenerError: unknown, listenerReady?: boolean, isUnsaved: (field: string) => boolean,
  *           onApplied: (fields: object) => void }} props
  */
 export default function OrganizationRepresentatives({
-  organizationId, current, grants, request, listenerError, isUnsaved, onApplied,
+  organizationId, current, grants, request, listenerError, listenerReady = false, isUnsaved, onApplied,
 }) {
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // it may miss the organizer's own change.
+  const listenerFailed = useListenerFailureReport('representatives-listener', { error: listenerError, hasRows: listenerReady });
   const { showToast } = useToast();
   const [result, setResult] = useState(null);
 
@@ -275,10 +279,12 @@ export default function OrganizationRepresentatives({
 
   return (
     <div className="flex flex-col gap-md">
-      {listenerError ? (
+      {listenerFailed ? (
         <Notice
           tone="caution"
-          message="The representative list did not refresh. Reconnecting…"
+          message={listenerFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Reconnecting…`
+            : 'The representative list did not refresh. Reconnecting…'}
         />
       ) : null}
       {result && result.where !== 'representatives' ? <Notice tone={result.tone} message={result.message} /> : null}
