@@ -195,6 +195,10 @@ describe('EventConfigProvider', () => {
       });
       await waitFor(() => expect(link.getAttribute('href')).toContain('summit-icon.png'));
       expect(link.hasAttribute('type')).toBe(false);
+      act(() => {
+        subscriptions.get('theme')({ logos: {} });
+      });
+      await waitFor(() => expect(link.getAttribute('href')).toBe('/branding/favicon.svg'));
     } finally {
       link.remove();
     }

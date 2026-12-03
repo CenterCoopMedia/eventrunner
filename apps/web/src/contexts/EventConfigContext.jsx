@@ -308,7 +308,10 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // covers the app-shell routes it does not serve and a favicon saved
   // while the page is open. Only a runtime document applies: the build
   // snapshot could hold an older icon than the one the server just wrote.
-  const favicon = brandingSrc(runtimeThemeDoc?.logos?.favicon);
+  // A cleared slot restores the shell's placeholder.
+  const favicon = runtimeThemeDoc
+    ? brandingSrc(runtimeThemeDoc.logos?.favicon) ?? brandingSrc('branding/favicon.svg')
+    : null;
   useEffect(() => {
     const link = document.querySelector('link[rel="icon"]');
     if (!favicon || !link || link.getAttribute('href') === favicon) return;
