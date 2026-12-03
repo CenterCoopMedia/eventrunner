@@ -4,16 +4,15 @@
 // whether it is saving, and how to save or discard itself.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-/** The form that can open intake; the save bar saves it after the others. */
-const CALL = 'call';
-
 /**
  * The page side: the forms' reports, their total, and Save or Discard for
- * every changed form. Saving runs the changed forms in page order, except
- * the call form, which runs last: it can open intake, and intake must not
- * open while the options or emails it shows can still fail to save. Saving
- * stops at the first form that refuses and moves the focus to that form, so
- * its message is brought into view even when the bar was pressed far from it.
+ * every changed form. Saving runs the changed forms in page order, except a
+ * form that reports `saveLast`, which runs after the others: the call form
+ * does while its change leaves intake open, so intake does not open while the
+ * options or emails it shows can still fail to save, and a closure saves
+ * first. Saving stops at the first form that refuses and moves the focus to
+ * that form, so its message is brought into view even when the bar was
+ * pressed far from it.
  */
 export function usePitchSettingsForms() {
   const forms = useRef(new Map()); // key -> { save, discard, focus, reveal }
@@ -33,7 +32,7 @@ export function usePitchSettingsForms() {
     },
     report(key, state) {
       setStates((current) => (current[key]?.count === state.count && current[key]?.busy === state.busy
-        ? current : { ...current, [key]: state }));
+        && current[key]?.saveLast === state.saveLast ? current : { ...current, [key]: state }));
     },
   }), []);
   const changed = (key) => (statesRef.current[key]?.count ?? 0) > 0;
@@ -42,7 +41,8 @@ export function usePitchSettingsForms() {
   // shows.
   const saveAll = useCallback(async () => {
     const pageOrder = [...forms.current];
-    const saveOrder = [...pageOrder.filter(([key]) => key !== CALL), ...pageOrder.filter(([key]) => key === CALL)];
+    const last = (key) => statesRef.current[key]?.saveLast === true;
+    const saveOrder = [...pageOrder.filter(([key]) => !last(key)), ...pageOrder.filter(([key]) => last(key))];
     const saved = new Set();
     for (const [key, api] of saveOrder) {
       if (!changed(key)) continue;
@@ -69,11 +69,12 @@ export function usePitchSettingsForms() {
  *
  * @param {ReturnType<typeof usePitchSettingsForms>['control']} control
  * @param {string} key
- * @param {{ count: number, busy: boolean, save: () => Promise<boolean>, discard: () => void, formRef: { current: HTMLElement | null } }} form
+ * @param {{ count: number, busy: boolean, saveLast?: boolean, save: () => Promise<boolean>, discard: () => void, formRef: { current: HTMLElement | null } }} form
  *   `formRef` is the focusable form: it takes the focus after the bar saved
  *   it, and after it refused unless it already moved the focus to a field.
+ *   `saveLast` asks the bar to save this form after the others.
  */
-export function usePitchSettingsForm(control, key, { count, busy, save, discard, formRef }) {
+export function usePitchSettingsForm(control, key, { count, busy, saveLast = false, save, discard, formRef }) {
   const latest = useRef({ save, discard });
   latest.current = { save, discard };
   useEffect(() => {
@@ -88,5 +89,5 @@ export function usePitchSettingsForm(control, key, { count, busy, save, discard,
     });
     return () => control.unregister(key);
   }, [control, key, formRef]);
-  useEffect(() => { control.report(key, { count, busy }); }, [control, key, count, busy]);
+  useEffect(() => { control.report(key, { count, busy, saveLast }); }, [control, key, count, busy, saveLast]);
 }
