@@ -17,7 +17,7 @@ import { plannerError } from '../plannerErrors.js';
 // the page decides where it shows: a refusal made before anything was
 // deleted comes back here as `deleteError`; everything else, including a
 // failure the server never shaped, stays on the page with a retry.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAdminApi } from '../adminApi.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
@@ -103,6 +103,20 @@ export default function AttendeeRecordPanel({
   // panel by Escape or the dimmed page does not lose it.
   const [lines, setLines] = useState(() => draft ?? toLines(row.pastAttendance));
   const changeLines = (next) => { setLines(next); onDraftChange?.(next); };
+  // An edition still typed in the field is not in `lines` yet. However the
+  // panel closes (Escape, Close, the dimmed page), and whether or not the
+  // field lost focus first, it goes to the draft before the field unmounts.
+  const formRef = useRef(null);
+  const latest = useRef({ lines, onDraftChange });
+  useEffect(() => { latest.current = { lines, onDraftChange }; });
+  useLayoutEffect(() => () => {
+    const typed = formRef.current?.querySelector('input[type="text"]')?.value ?? '';
+    // As the field's own Add does: one edition a line, none listed twice.
+    const items = toList(latest.current.lines);
+    const next = [...items];
+    for (const item of toList(typed)) if (!next.includes(item)) next.push(item);
+    if (next.length !== items.length) latest.current.onDraftChange?.(next.join('\n'));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
@@ -226,9 +240,7 @@ export default function AttendeeRecordPanel({
       <form
         className="flex flex-col gap-sm"
         onSubmit={save}
-        // Escape closes the side panel without a blur, and the field adds
-        // its typed edition on blur; blur first so the edition reaches the draft.
-        onKeyDownCapture={(event) => { if (event.key === 'Escape' && event.target instanceof HTMLInputElement) event.target.blur(); }}
+        ref={formRef}
       >
         <ServerErrorSummary error={error} errorRef={errorRef} />
         <AddOneListField help="Add past events this person attended, such as 2024."

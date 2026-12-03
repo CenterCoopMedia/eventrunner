@@ -470,6 +470,23 @@ describe('AdminAttendees record and delete', () => {
     expect(within(list).getByText('2026')).toBeInTheDocument();
   });
 
+  it('keeps a typed edition when Close is clicked and the field keeps focus', () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows([row({ pastAttendance: ['2024'] })]);
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const input = within(screen.getByRole('dialog')).getByLabelText('Past attendance');
+    input.focus();
+    fireEvent.change(input, { target: { value: '2026' } });
+    // As in Safari, the click does not move focus, so the field never blurs.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: 'Past attendance list' });
+    expect(within(list).getByText('2024')).toBeInTheDocument();
+    expect(within(list).getByText('2026')).toBeInTheDocument();
+  });
+
   it('states a completed delete at page level and moves focus to it once the row has left', async () => {
     callMock.mockReset();
     callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
