@@ -213,6 +213,17 @@ describe('AdminPitchSettings save bar: what counts and where the focus goes', ()
     expect(screen.getByLabelText('Tracks')).toHaveValue('');
   });
 
+  it('clears the count when a typed option is a repeat the list does not add', async () => {
+    pitchCall = { ...pitchCall, formOptions: { tracks: ['Data'] } };
+    renderAt('/admin/pitches/settings');
+    const tracks = screen.getByLabelText('Tracks');
+    fireEvent.input(tracks, { target: { value: 'Data' } });
+    expect(bar()).toHaveTextContent('1 unsaved change');
+    fireEvent.keyDown(tracks, { key: 'Enter' });
+    fireEvent.keyUp(tracks, { key: 'Enter' });
+    await waitFor(() => expect(bar()).toBeNull());
+  });
+
   it('shows the saved options in their stored order, so the bar clears after saving', async () => {
     pitchCall = { ...pitchCall, formOptions: { lengths: [60] } };
     renderAt('/admin/pitches/settings');
@@ -245,6 +256,9 @@ describe('AdminPitchSettings save bar: what counts and where the focus goes', ()
     expect(bar()).toBeNull();
     fireEvent.change(screen.getByLabelText('Deadline Date'), { target: { value: '2027-01-31' } });
     expect(bar()).toHaveTextContent('1 unsaved change');
+    // Erased again, the form is back where it started.
+    fireEvent.change(screen.getByLabelText('Deadline Date'), { target: { value: '' } });
+    expect(bar()).toBeNull();
   });
 });
 

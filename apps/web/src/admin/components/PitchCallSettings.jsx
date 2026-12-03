@@ -32,9 +32,12 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const [showDeadlineError, setShowDeadlineError] = useState(false);
   const [refused, setRefused] = useState(0);
   const [savedElsewhere, setSavedElsewhere] = useState(false);
-  // Whether the deadline was edited since the last load or save, so a date
-  // typed without its time (no stored value yet) still counts as a change.
+  // Whether the deadline boxes hold a partial entry since the last load or
+  // save, so a date typed without its time (no stored value yet) counts as a
+  // change, and erasing it again does not.
   const [deadlineEdited, setDeadlineEdited] = useState(false);
+  const deadlineHasText = () => [...(formRef.current?.querySelectorAll('input[type="date"], input[type="time"]') ?? [])]
+    .some((input) => input.value !== '');
   // The same reader as the server and /pitch, so the choice shown is the one in effect.
   const savedFormUrl = readPitchFormUrl(settings.externalFormUrl);
   const [intake, setIntake] = useState(savedFormUrl ? 'external' : 'native');
@@ -128,7 +131,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
           <Radio tone="admin" name={`${deadlineModeId}-mode`} value="open" checked={deadlineMode === 'open'} onChange={() => setDeadlineMode('open')} label="Open until I close it" aria-describedby={deadlineMode === 'open' ? `${deadlineModeId}-open-hint` : undefined} />
           {deadlineMode === 'open' ? <p id={`${deadlineModeId}-open-hint`} className={`${fieldHintClass} text-pretty`}>Turn off “Accept session pitches” to close the call.</p> : null}
         </fieldset>
-        {deadlineMode === 'date' ? <EventDateTimeField key={deadlineKey} label="Deadline" value={closesAt} timeZone={timeZone} onChange={(value) => { setClosesAt(value || ''); setDeadlineEdited(true); }} onProblemChange={setDeadlineProblem} required showError={showDeadlineError} summaryPrefix="Intake closes" emptySummary="No deadline is set. Enter one, or choose “Open until I close it”." hint="Intake closes at this date and time." /> : null}
+        {deadlineMode === 'date' ? <EventDateTimeField key={deadlineKey} label="Deadline" value={closesAt} timeZone={timeZone} onChange={(value) => { setClosesAt(value || ''); setDeadlineEdited(deadlineHasText()); }} onProblemChange={setDeadlineProblem} required showError={showDeadlineError} summaryPrefix="Intake closes" emptySummary="No deadline is set. Enter one, or choose “Open until I close it”." hint="Intake closes at this date and time." /> : null}
         <SelectField label="Where people pitch" value={intake} onChange={setIntake} options={intakeOptions} hint="With an external form, the site links to it. Use Import pitches to bring the form responses into the queue as CSV." />
         {intake === 'external' ? <TextField name="externalFormUrl" label="External form address" type="url" value={formUrl} onChange={(v) => { setFormUrl(v); setFormUrlError(''); }} required maxLength={2048} error={formUrlError} hint="Use the form’s public https:// share link." /> : null}
       </fieldset>

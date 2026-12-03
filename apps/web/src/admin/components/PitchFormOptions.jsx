@@ -133,7 +133,10 @@ export default function PitchFormOptions({ settings, call, control }) {
       <form ref={formRef} tabIndex={-1} aria-label="Pitch form options" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
         {errors.length ? <Notice tone="error" message={errors.join(' ')} /> : null}
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
-        <fieldset key={listsKey} ref={listsRef} onInput={measurePending} disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
+        {/* A list clears its box itself on Enter or on leaving it, even for a
+            repeat it does not add, so the boxes are read again after that. */}
+        <fieldset key={listsKey} ref={listsRef} onInput={measurePending}
+          onKeyUp={() => setTimeout(measurePending, 0)} onBlur={() => setTimeout(measurePending, 0)} disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
           <AddOneListField label="Formats" itemName="format" items={form.formats} onChange={edit('formats')} hint="For example: Panel, Workshop, Lightning talk." />
           <AddOneListField label="Lengths in minutes" itemName="length" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
           <AddOneListField label="Tracks" itemName="track" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />
