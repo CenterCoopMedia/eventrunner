@@ -341,10 +341,31 @@ describe('page list', () => {
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // Publish all waits for the order, and says so.
+    fireEvent.click(screen.getByRole('button', { name: /^Publish all/ }));
+    expect(screen.getByText(/Publish or cancel them first/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(
       screen.getAllByRole('link').map((link) => link.textContent).filter((text) => text === 'FAQ' || text === 'Scholarships'),
     ).toEqual(['FAQ', 'Scholarships']);
+  });
+
+  it('opens a navigation link over the list, and drops an order that was discarded to get there', async () => {
+    liveDocs = [
+      { id: 'faq', label: 'FAQ', path: '/faq', order: 0, visible: true, sections: [] },
+      { id: 'map', label: 'Map', url: 'https://example.org/map', order: 1, visible: true, systemPage: false },
+    ];
+    await renderAt('/admin/pages');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Map up' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Edit Map' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Map' });
+    expect(within(panel).getByLabelText('Menu label')).toHaveValue('Map');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Move FAQ up' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Publish menu order' })).toBeNull();
   });
 
   it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
@@ -1440,7 +1461,10 @@ describe('publish results and recovery', () => {
 
     expect(screen.getByText('Loading pages…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByText('Draft')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Publish all/ })).toBeNull();
+    // The button keeps its place, counts nothing yet and publishes nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Publish all' }));
+    expect(screen.getByText(/The pages have not loaded yet, so nothing was published/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('still resolves the wait when a listener errors, rather than spinning', async () => {

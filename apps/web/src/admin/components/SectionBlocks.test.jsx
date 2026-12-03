@@ -198,7 +198,8 @@ it('opens footer editing from Pages and saves a page selection beside existing c
   }];
   fetch.mockResolvedValue(okResponse());
   await renderAt('/admin/pages');
-  const editFooter = await screen.findByRole('link', { name: 'Edit footer' });
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+  const editFooter = await screen.findByRole('menuitem', { name: 'Edit footer' });
   expect(editFooter).toHaveAttribute('href', '/admin/pages/home?section=footer');
   fireEvent.click(editFooter);
   const editor = within((await screen.findByRole('heading', { name: 'Footer pages' })).closest('section'));

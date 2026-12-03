@@ -355,7 +355,7 @@ export default function AdminPagesList() {
               aria-disabled={publishing !== null || savingOrder || undefined}
               aria-busy={publishing === 'all' || undefined}
             >
-              {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyCount})`}
+              {publishing === 'all' ? 'Publishing…' : `Publish all${ready ? ` (${dirtyCount})` : ''}`}
             </button>
             <Link to={`${PAGES_PATH}/new`} className={primaryButtonClass}>
               Create a page
