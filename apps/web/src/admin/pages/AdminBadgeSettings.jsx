@@ -70,14 +70,14 @@ export default function AdminBadgeSettings() {
   // arrived would replace the configured set with an empty one.
   const adoptedRef = useRef(sources.badges === 'live');
   // The set this page last loaded or saved: the save bar's count and
-  // Discard's target.
-  const baseline = useRef(categories);
+  // Discard's target. State, so the count follows a save.
+  const [saved, setSaved] = useState(categories);
 
   useEffect(() => {
     if (adoptedRef.current || sources.badges !== 'live') return;
     adoptedRef.current = true;
     const adopted = toForm(badges);
-    baseline.current = adopted;
+    setSaved(adopted);
     setCategories(adopted);
   }, [sources.badges, badges]);
 
@@ -103,7 +103,6 @@ export default function AdminBadgeSettings() {
   // The whole set is saved at once, so any difference is one change per
   // category or badge row that differs, plus each added or removed row.
   const changeCount = useMemo(() => {
-    const saved = baseline.current;
     let count = Math.abs(saved.length - categories.length);
     categories.forEach((category, index) => {
       const before = saved[index];
@@ -117,7 +116,7 @@ export default function AdminBadgeSettings() {
       });
     });
     return count;
-  }, [categories]);
+  }, [categories, saved]);
   const leaveGuard = useUnsavedNavigation(changeCount > 0, { blocked: saving });
 
   const setCategory = (index, patch) =>
@@ -135,9 +134,10 @@ export default function AdminBadgeSettings() {
   function removeCategory(index) {
     setCategories((current) => current.filter((_, i) => i !== index));
     // Focus goes to the remove control now in its place, or to Add category.
-    afterRender(() => (
-      categoryAt(index) ?? categoryAt(index - 1)
-    )?.querySelector('[data-remove-category] button')?.focus() ?? addCategoryRef.current?.focus());
+    afterRender(() => {
+      const next = (categoryAt(index) ?? categoryAt(index - 1))?.querySelector('[data-remove-category] button');
+      (next ?? addCategoryRef.current)?.focus();
+    });
   }
 
   function addBadge(index) {
@@ -158,7 +158,7 @@ export default function AdminBadgeSettings() {
 
   // Put back the set as this page last loaded or saved it.
   function discard() {
-    setCategories(baseline.current);
+    setCategories(saved);
     setError(null);
     setStatus('');
     showToast('Changes discarded.');
@@ -180,7 +180,7 @@ export default function AdminBadgeSettings() {
         ...(typeof badges?.customBadgePolicyVersion === 'string'
           ? { customBadgePolicyVersion: badges.customBadgePolicyVersion } : {}),
       } });
-      baseline.current = sent;
+      setSaved(sent);
       setStatus('Saved. Attendees see the new set immediately.');
       showToast('Badges saved.', { announce: false });
     } catch (err) {

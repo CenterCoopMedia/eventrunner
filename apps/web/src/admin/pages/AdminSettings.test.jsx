@@ -1347,6 +1347,41 @@ describe('badges', () => {
 });
 
 describe('badges: the save bar', () => {
+  it('follows the saved set after a save, including an edit made while it ran', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    let finish;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // Back to A while B is being saved: A is now the unsaved change.
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'A' } });
+    await act(async () => { finish(okResponse({ docPath: 'config/badges' })); });
+    const bar = await screen.findByRole('region', { name: 'Unsaved changes' });
+    expect(within(bar).getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('shows no save bar after a save that nothing changed since', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/badges' }));
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    await screen.findByText('Saved. Attendees see the new set immediately.');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('moves focus to the remove control now in the removed category\'s place', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [
+      { id: 'role', label: 'Role', maxPicks: 1, badges: [] },
+      { id: 'pronouns', label: 'Pronouns', maxPicks: 1, badges: [] },
+    ] });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove category 1, Role' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove category 1, Pronouns' })));
+  });
+
   it('counts edits, puts the set back on Discard, and moves focus into a new row', async () => {
     await renderAt('/admin/badges');
     await pushConfig('badges', {
