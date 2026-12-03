@@ -108,8 +108,9 @@ alerts nobody, writes a job summary ("dry run, no cursor, N misses would
 alert") and fails when N is above zero. A manual run with `start_from` (an
 ISO time) creates the cursor at that time and runs live from it; no run
 then looks at receipts, closes or outcome attempts from before that time.
-Once a cursor exists `start_from` is ignored. An alert already sent to every operator is
-never sent again:
+Once a cursor exists `start_from` is ignored. A miss already recorded as
+sent to every operator is not sent again (see the digest notes below for
+the one exception):
 
 - every receipt needs a sent "received" email;
 - every closed report issue needs a sent outcome email for its close
@@ -144,12 +145,13 @@ recorded; sites from before the console use `us-central1`.
 Each miss has a stable errorId (`report-received:<receipt>`,
 `report-outcome:<receipt>:<fixed|closed>:<issue>` or
 `order-confirmation:<project>:<order>`). The first time a miss is seen, every
-Console operator gets it in that run's digest, and the run fails. Later
-runs list the miss again without another alert or failure.
-`email_reconcile_alerts/<errorId>` keeps each operator's digest MessageID. Every new miss is stored there before any alert is sent. An
-operator whose alert did not go out is tried again on every run, even after
-the record leaves the two-day window, and each of those runs fails until
-every operator has the alert. A run stops 60 seconds after it starts,
+Console operator gets it in a digest (that run's, or the next one when more
+than 400 are owed), and the run fails. Later runs list the miss again
+without another alert or failure. `email_reconcile_alerts/<errorId>` keeps
+each operator's digest MessageID. Every new miss is stored there before any
+alert is sent. An operator whose digest did not go out is tried again on
+every run, even after the record leaves the two-day window, and each of
+those runs fails until every operator has it. A run stops 60 seconds after it starts,
 discovery included; whatever is left counts as owed, so that run fails,
 and the next run sends the remaining operators their digest.
 
