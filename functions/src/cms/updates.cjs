@@ -183,8 +183,18 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
           const gone = deletedSnap.exists && !draftSnap.exists && !liveSnap.exists;
           if (gone && restore !== true) throw new DeletedUpdate();
           if (!deletedSnap.exists || restore !== true) deletedRef = null;
-          const stored = draftSnap.exists ? draftSnap.data() : liveSnap.data();
-          fields = mergeOpenedFields({ sent: contentFields, expected: expectedFields, stored });
+          if (expectedFields) {
+            // writeDraft replaces the draft, so every update key is checked,
+            // sent or not, and stored values get the defaults the save writes.
+            const raw = draftSnap.exists ? draftSnap.data() : liveSnap.data();
+            const stored = raw && {
+              ...raw,
+              category: typeof raw.category === 'string' ? raw.category.trim() : null,
+              featured: raw.featured === true,
+            };
+            const sent = Object.fromEntries(UPDATE_KEYS.map((key) => [key, contentFields[key]]));
+            fields = mergeOpenedFields({ sent, expected: expectedFields, stored });
+          }
         }
         await store.writeDraft({
           db,

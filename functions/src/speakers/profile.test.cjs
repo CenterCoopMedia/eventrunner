@@ -1451,3 +1451,16 @@ test('two staff who change different speaker fields both keep their change; the 
   assert.equal((await applyUpdateSpeaker({ db, speakerId: 's1', payload: { bio: 'last' }, actor: ACTOR, now: NOW })).ok, true);
   assert.equal(db.read('speakers', 's1').bio, 'last');
 });
+
+test('a stale full-form save that leaves the name alone keeps the slug another editor set', async () => {
+  const opened = { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', bio: 'old', status: 'draft' };
+  const db = makeSpeakersDb({ 'speakers/s1': { ...opened, lastName: 'Adeyemi' } });
+  const result = await applyUpdateSpeaker({
+    db, speakerId: 's1', payload: { firstName: 'Rae', lastName: 'Okonkwo', bio: 'new' }, expected: opened, actor: ACTOR, now: NOW,
+  });
+  assert.equal(result.ok, true);
+  const stored = db.read('speakers', 's1');
+  assert.equal(stored.lastName, 'Adeyemi');
+  assert.equal(stored.slug, 'rae-okonkwo');
+  assert.equal(stored.bio, 'new');
+});

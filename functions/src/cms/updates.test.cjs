@@ -651,3 +651,16 @@ test('cmsSaveUpdate without the opened update writes as before', async () => {
   await createSaveUpdateHandler(d)(adminReq({ update: validUpdate(), expected: validUpdate() }), noId);
   assert.equal(noId.statusCode, 400);
 });
+
+test('cmsSaveUpdate keeps an image another editor added, and reads an absent featured as false', async () => {
+  const image = { mediaId: 'm1', alt: 'Stage' };
+  const d = savedByOther({ featuredImage: image, featured: undefined });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(
+    adminReq({ id: 'u1', update: validUpdate({ featured: true }), expected: validUpdate() }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(d.store.writes[0].fields.featuredImage, image);
+  assert.equal(d.store.writes[0].fields.featured, true);
+});

@@ -57,7 +57,9 @@ class EditConflict extends ConfirmationConflict {
   constructor(fields, stored) {
     super();
     const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
-    this.message = `${fields.join(', ')}: ${by ? `${by} changed` : 'changed'} since you opened it. ` +
+    // updatedBy names the last save of the record, which may not be the
+    // save that changed these fields.
+    this.message = `${fields.join(', ')}: changed since you opened it.${by ? ` Last saved by ${by}.` : ''} ` +
       'Your edits are not saved. Review the latest version, then save again.';
     this.code = 'edit-conflict';
     this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
@@ -66,7 +68,10 @@ class EditConflict extends ConfirmationConflict {
 
 /**
  * Check a save against the values its editor opened. `expected` undefined
- * keeps the old last-save-wins behavior for clients that do not send it.
+ * keeps the old last-save-wins behavior: the live admin client does not send
+ * it yet, and the redesigned editors add it (#1645), so it stays optional.
+ * A sent key whose value is undefined stands for a field the editor left
+ * empty; it is checked like the others and never written as undefined.
  * Each sent field is compared three ways: unchanged in storage since the
  * editor opened it, it is written; changed in storage but left alone by this
  * editor, the stored value is kept; changed by both to different values, the
@@ -79,9 +84,11 @@ function mergeOpenedFields({ sent, expected, stored }) {
   for (const [key, value] of Object.entries(sent)) {
     const opened = expected[key];
     const current = stored?.[key];
-    if (sameValue(opened, current) || sameValue(value, current)) fields[key] = value;
-    else if (sameValue(opened, value)) { if (current !== undefined) fields[key] = current; }
+    let next;
+    if (sameValue(opened, current) || sameValue(value, current)) next = value;
+    else if (sameValue(opened, value)) next = current;
     else conflicts.push(key);
+    if (next !== undefined) fields[key] = next;
   }
   if (conflicts.length > 0) throw new EditConflict(conflicts, stored);
   return fields;

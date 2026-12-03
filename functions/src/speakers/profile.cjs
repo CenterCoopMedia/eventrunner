@@ -329,7 +329,10 @@ async function applyUpdateSpeaker({
       // A name change with no explicit slug re-derives the slug, so the
       // public URL follows the name instead of silently keeping the old
       // one. An explicit slug in the payload always wins.
-      if (patch.slug === undefined && (patch.firstName !== undefined || patch.lastName !== undefined)) {
+      // A full-form save sends the name unchanged; only a different name moves the slug.
+      const renamed = (patch.firstName !== undefined && patch.firstName !== stored.firstName)
+        || (patch.lastName !== undefined && patch.lastName !== stored.lastName);
+      if (patch.slug === undefined && renamed) {
         const derived = generateSpeakerSlug(
           patch.firstName ?? stored.firstName,
           patch.lastName ?? stored.lastName,
