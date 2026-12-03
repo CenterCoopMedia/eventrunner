@@ -31,6 +31,7 @@ vi.mock('../../contexts/AuthContext.jsx', () => ({
 import AdminAccess, { describeChange, describeResult, nextEndReloadDelay } from './AdminAccess.jsx';
 import { formatEndTime } from '../components/AdminAccessList.jsx';
 import { TIER_SCOPE } from '../AdminLayout.jsx';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 // The account list has its own region; every other region is a confirmation.
 const CONFIRMATION_REGION = { name: /^(?!Admin accounts and their roles$)/ };
@@ -70,6 +71,8 @@ function serve({ list = LIST, lists = null, set = { ok: true, changed: true } } 
     }
     if (set === null) return new Promise(() => {});
     if (set instanceof Error) return Promise.reject(set);
+    // A confirmed write stamps the write clock, as the real endpoint call does.
+    noteAdminWrite();
     return Promise.resolve(set);
   });
 }

@@ -31,7 +31,8 @@
 // declined row takes the reply and the result link its requester reads
 // (components/ChangeRequestEmails.jsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -275,7 +276,7 @@ export default function AdminChangeRequests() {
 
   useEffect(() => subscribeAdminCollection(
     'change_requests',
-    (docs) => { setRows(docs); setListError(null); },
+    (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
     setListError,
   ), []);
 
@@ -284,7 +285,8 @@ export default function AdminChangeRequests() {
   // A failed settings listener leaves the email state unknown; staff are
   // told so until the next good snapshot (review finding 2 on #539).
   const [settingsError, setSettingsError] = useState(null);
-  const listFailed = useListenerFailureReport('change-requests-listener', { error: listError, hasRows: rows !== null });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('change-requests-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   // The settings notice stays (the goal is partly blocked); the failure is also reported.
   useListenerFailureReport('change-request-email-settings', { error: settingsError });
   useEffect(() => subscribeAdminDoc(
@@ -395,7 +397,7 @@ export default function AdminChangeRequests() {
         {listFailed ? (
           <Notice
             tone="caution"
-            message="We lost the connection to the change requests; showing the last values we received and retrying."
+            message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "We lost the connection to the change requests; showing the last values we received and retrying."}
           />
         ) : null}
 

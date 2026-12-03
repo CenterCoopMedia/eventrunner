@@ -6,9 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 let rowsCallback;
+let rowsError;
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (_name, onNext) => {
+  subscribeAdminCollection: (_name, onNext, onError) => {
     rowsCallback = onNext;
+    rowsError = onError;
     return () => {};
   },
 }));
@@ -25,6 +27,7 @@ let features = { liveUpdates: true };
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
 
 import AdminLiveUpdates from './AdminLiveUpdates.jsx';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 function pushRows(rows) {
   act(() => rowsCallback(rows));
@@ -45,6 +48,21 @@ describe('AdminLiveUpdates', () => {
     expect(callMock).toHaveBeenCalledWith('saveLiveUpdate', {
       update: { message: 'Doors open at 9am.', pinned: false, category: null, audience: 'everyone' },
     });
+  });
+
+  it('says the list has not caught up when it fails after a post, until a server delivery', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    // The real endpoint call stamps the write clock (adminApi.js).
+    callMock.mockImplementationOnce(async () => { noteAdminWrite(); return { id: 'auto1' }; });
+    render(<AdminLiveUpdates />);
+    act(() => rowsCallback([], SERVER));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Doors open at 9am.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
+    await act(async () => { await Promise.resolve(); });
+    act(() => rowsError(new Error('unavailable')));
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    act(() => rowsCallback([{ id: 'auto1', message: 'Doors open at 9am.', pinned: false }], SERVER));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 
   it('edits an existing entry via saveLiveUpdate with its id', async () => {

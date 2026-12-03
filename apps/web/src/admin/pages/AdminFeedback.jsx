@@ -17,7 +17,8 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // signal (§8.1). An archived row is dead matter: it takes the dead tone and
 // keeps its word.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useSearchParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -91,7 +92,8 @@ export default function AdminFeedback() {
   const [rows, setRows] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [listError, setListError] = useState(null);
-  const listFailed = useListenerFailureReport('feedback-listener', { error: listError, hasRows: rows !== null });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('feedback-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [filter, setFilter] = useState(() => requestId ? 'all' : 'open');
   // Counts filter choices, read by a write that settles later: a person who
   // chose a filter meanwhile (even back to the same one) keeps the focus
@@ -120,7 +122,7 @@ export default function AdminFeedback() {
   useEffect(() => {
     return subscribeAdminCollection(
       'feedback',
-      (docs) => { setRows(docs); setListError(null); },
+      (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
       setListError,
     );
   }, []);
@@ -200,7 +202,7 @@ export default function AdminFeedback() {
       {listFailed ? (
         <Notice
           tone="caution"
-          message="The feedback list did not refresh. Reconnecting…"
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Reconnecting…` : "The feedback list did not refresh. Reconnecting…"}
         />
       ) : null}
       {rows === null ? (

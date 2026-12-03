@@ -5,8 +5,9 @@
 // The words claim only what the code knows. "Was not saved" and "nothing
 // changed" need a refusal: the server answered and said no. A lost answer,
 // a timeout, or a 5xx with no reason may have stored the change, so those
-// say "We could not tell" and how to check. "We are letting the team know" appears only
-// on the path that calls reportClientError.
+// say "We could not tell" and how to check. A system error is reported
+// quietly; no message says the team was told, since that is not known when
+// the words appear.
 import { UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { isClientErrorReportingEnabled, queueClientError } from '../lib/errorReporting.js';
 
@@ -58,24 +59,20 @@ function isRefusal(error) {
 }
 
 /**
- * Report a system error once per distinct text per session. True when a
- * report for this text is going out now or is already in flight or
- * delivered, so the words may say the team is being told; false when none
- * was sent (reporting off, or the sender dropped it). A text whose report
- * did not arrive is released, so a later occurrence reports again.
+ * Report a system error once per distinct text per session. A text is held
+ * while its report is in flight or delivered, and released if it was not
+ * delivered, so a later occurrence reports again.
  */
 function reportSystemError(text, code) {
-  if (!isClientErrorReportingEnabled()) return false;
-  if (reportedTexts.has(text)) return true;
+  if (!isClientErrorReportingEnabled() || reportedTexts.has(text)) return;
   const queued = queueClientError({
     message: 'An admin action failed with a system error.',
     url: globalThis.location?.pathname ?? null,
     context: { source: 'planner-system-error', code: code || null, detail: text.slice(0, 300) },
   });
-  if (!queued) return false;
+  if (!queued) return;
   reportedTexts.add(text);
   void queued.then((delivered) => { if (!delivered) reportedTexts.delete(text); });
-  return true;
 }
 
 function capitalize(text) {
@@ -124,13 +121,9 @@ export function describeError(error, { action, what, fallback, serverText = true
   if (serverText && text) {
     if (SYSTEM_TERMS.test(text)) {
       const lead = isRefusal(err) ? 'This did not finish, and nothing changed.' : 'This did not finish.';
-      const told = reportSystemError(text, code);
-      return {
-        message: told
-          ? `${lead} We are letting the team know. Press Report a problem if you need it done now.`
-          : `${lead} Press Report a problem so that we can fix it.`,
-        report: true,
-      };
+      // The report goes out quietly; the words do not claim it arrived.
+      reportSystemError(text, code);
+      return { message: `${lead} Press Report a problem so that we can fix it.`, report: true };
     }
     // The server's own validation or refusal text, unchanged.
     return { message: text, report: text === REFUSED_MESSAGE || text === UNKNOWN_MESSAGE };

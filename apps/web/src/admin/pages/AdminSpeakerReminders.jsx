@@ -22,7 +22,8 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 // pauses scheduled reminders (AdminReminderSchedules.jsx) until staff
 // approve the new wording there.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { readStamp } from '../adminWriteClock.js';
 import { Link, useSearchParams } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -376,9 +377,11 @@ export default function AdminSpeakerReminders() {
   const requestedSpeaker = searchParams.get('speaker');
   const topicsId = useId();
 
-  const [list, setList] = useState({ status: 'loading', rows: [], error: null });
-  // A failed refresh while the list shows is reported, not shown; a first load that fails shows its error.
-  useListenerFailureReport('speaker-reminder-list', { error: list.error, hasRows: list.status === 'ready' });
+  const [list, setList] = useState({ status: 'loading', rows: [], error: null, readAt: undefined });
+  // A failed refresh while the list shows is reported, not shown; a first load
+  // that fails shows its error; one after the organizer's own change (a send)
+  // is shown with a way to read again, since this read does not retry.
+  const listFailed = useListenerFailureReport('speaker-reminder-list', { error: list.error, hasRows: list.status === 'ready', lastServerRead: list.readAt });
   const [selected, setSelected] = useState(() => new Set(requestedSpeaker ? [requestedSpeaker] : []));
   const [topics, setTopics] = useState(() => new Set(READINESS_ITEMS));
   const [preview, setPreview] = useState(null); // { batchId, topics, recipients, skipped, usedFallback, wordingVersion, receipt }
@@ -389,8 +392,9 @@ export default function AdminSpeakerReminders() {
 
   const refresh = useCallback(async () => {
     try {
+      const stamp = readStamp();
       const result = await call('speakerReminders', { action: 'list' });
-      setList({ status: 'ready', rows: result.speakers ?? [], error: null });
+      setList((current) => ({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: Math.max(current.readAt ?? 0, stamp) }));
     } catch (err) {
       setList((current) => ({ ...current, status: current.rows.length ? 'ready' : 'error', error: err.message }));
     }
@@ -530,6 +534,12 @@ export default function AdminSpeakerReminders() {
       />
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
+      {listFailed === 'behind' ? (
+        <div className="flex flex-col gap-xs">
+          <Notice tone="caution" message={CATCH_UP_MESSAGE} />
+          <div><button type="button" className={secondaryButtonClass} onClick={() => refresh()}>Check again</button></div>
+        </div>
+      ) : null}
 
       <Panel help="Choose accepted speakers who still owe profile details, session descriptions or materials. Preview their individual reminders before sending." title="Choose speakers" description="The list shows speakers who accepted an invitation. Published sessions count. A pending or approved material counts, and a rejected one does not. A pending material also shows as waiting for review. A session marked as needing no materials never asks for them.">
         {list.status === 'loading' ? (

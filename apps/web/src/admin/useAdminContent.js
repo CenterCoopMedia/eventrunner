@@ -10,6 +10,7 @@
 // — so they are reused here rather than re-implemented for cmsContent.
 import { useEffect, useMemo, useState } from 'react';
 import { subscribeAdminCollection } from './adminSource.js';
+import { isServerDelivery, readStamp } from './adminWriteClock.js';
 import { mergePageRevisions } from './pageDoc.js';
 
 export function useAdminContent() {
@@ -17,6 +18,9 @@ export function useAdminContent() {
   const [drafts, setDrafts] = useState(null);
   const [liveError, setLiveError] = useState(null);
   const [draftsError, setDraftsError] = useState(null);
+  // When each collection last came from the server (adminWriteClock).
+  const [liveRead, setLiveRead] = useState(undefined);
+  const [draftsRead, setDraftsRead] = useState(undefined);
 
   useEffect(() => {
     const unsubscribers = [
@@ -24,11 +28,13 @@ export function useAdminContent() {
         if (metadata?.fromCache) return;
         setLive(docs);
         setLiveError(null);
+        if (isServerDelivery(metadata)) setLiveRead(readStamp());
       }, setLiveError),
       subscribeAdminCollection('cmsContent_drafts', (docs, metadata) => {
         if (metadata?.fromCache) return;
         setDrafts(docs);
         setDraftsError(null);
+        if (isServerDelivery(metadata)) setDraftsRead(readStamp());
       }, setDraftsError),
     ];
     return () => {
@@ -50,6 +56,9 @@ export function useAdminContent() {
     loading: !ready && !error,
     ready,
     error,
+    // The older of the two collections' latest server reads: both must have
+    // caught up with a write before the rows can show it.
+    lastServerRead: liveRead !== undefined && draftsRead !== undefined ? Math.min(liveRead, draftsRead) : undefined,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
     forSection: (sectionId) => rows.filter((row) => row.current?.section === sectionId),
   };

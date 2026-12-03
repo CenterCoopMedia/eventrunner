@@ -3,6 +3,7 @@
 // the parts a UI test cannot see.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminApiError, callAdminEndpoint, fieldErrorsOf } from './adminApi.js';
+import { lastAdminWrite } from './adminWriteClock.js';
 
 const getIdToken = async () => 'id-token';
 
@@ -21,6 +22,18 @@ describe('callAdminEndpoint', () => {
     await callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
     expect(fetch.mock.calls[0][1].method).toBe('POST');
+  });
+
+  it('stamps the write clock after a confirmed write, and not after a read or a failure', async () => {
+    fetch.mockResolvedValueOnce(response(200, { ok: true }));
+    await callAdminEndpoint('listAdminAccess', {}, getIdToken);
+    const afterRead = lastAdminWrite();
+    fetch.mockResolvedValueOnce(response(400, { error: { code: 'invalid', message: 'No.' } }));
+    await expect(callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken)).rejects.toBeInstanceOf(AdminApiError);
+    expect(lastAdminWrite()).toBe(afterRead);
+    fetch.mockResolvedValueOnce(response(200, { ok: true }));
+    await callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken);
+    expect(lastAdminWrite()).toBeGreaterThan(afterRead);
   });
 
   it('preserves a part-way publish’s queueId on the error', async () => {

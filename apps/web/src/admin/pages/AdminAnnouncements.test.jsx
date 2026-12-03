@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 let report;
 let fail;
@@ -58,7 +59,8 @@ describe('AdminAnnouncements', () => {
 
   it('says the list has not caught up when it fails after a new announcement, until a server delivery carries it', async () => {
     const SERVER = { fromCache: false, hasPendingWrites: false };
-    call.mockResolvedValueOnce({ id: 'a1' });
+    // The real endpoint call stamps the write clock (adminApi.js).
+    call.mockImplementationOnce(async () => { noteAdminWrite(); return { id: 'a1' }; });
     renderPage();
     act(() => report([], SERVER));
     // A failure with the rows on screen and no change of ours shows nothing.

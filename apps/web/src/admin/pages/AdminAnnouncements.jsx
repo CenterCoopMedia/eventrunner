@@ -1,6 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATCH_UP_MESSAGE, isServerDelivery, readStamp, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { Link } from 'react-router';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -65,8 +66,8 @@ export default function AdminAnnouncements() {
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
-  const { behind, noteWrite, serverRead } = useCatchUp();
-  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, behind });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -97,10 +98,10 @@ export default function AdminAnnouncements() {
     (docs, metadata) => {
       setRows(docs);
       setListError(null);
-      if (isServerDelivery(metadata)) serverRead(readStamp());
+      if (isServerDelivery(metadata)) setLastServerRead(readStamp());
     },
     setListError,
-  ), [serverRead]);
+  ), []);
 
   useEffect(() => {
     const nextBoundary = (rows ?? [])
@@ -156,7 +157,6 @@ export default function AdminAnnouncements() {
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
       });
-      noteWrite();
       showToast(editingId ? 'Announcement saved.' : 'Announcement created.');
       cancelEdit();
     } catch (err) {
@@ -171,7 +171,6 @@ export default function AdminAnnouncements() {
     setDeletingId(id);
     try {
       await call('deleteAnnouncement', { id });
-      noteWrite();
       showToast('Announcement removed.');
       if (editingId === id) cancelEdit();
     } catch (err) {
