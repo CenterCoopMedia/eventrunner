@@ -246,7 +246,7 @@ test.describe.serial('bulk material download and coverage', () => {
 
     // It follows the list: approving the rejected link covers the session and its speaker.
     await page.getByLabel('Session', { exact: true }).selectOption({ label: uncovered.title });
-    await table.getByRole('button', { name: 'Approve' }).click();
+    await table.getByRole('button', { name: 'Approve', exact: true }).click();
     const sessions = page.getByRole('region', { name: 'Sessions with no materials' });
     await expect(sessions.getByRole('link', { name: uncovered.title })).toHaveCount(0);
     await expect(page.getByRole('link', { name: `${speaker.firstName} ${speaker.lastName}` })).toHaveCount(0);
