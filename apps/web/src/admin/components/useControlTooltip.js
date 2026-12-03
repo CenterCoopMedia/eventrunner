@@ -1,0 +1,119 @@
+// The admin's control tooltip (issue #1671): a name or a help text shown on
+// hover and keyboard focus. Content shown on hover must stay while the
+// pointer moves onto it (WCAG 2.1, 1.4.13), so leaving the control or the
+// tooltip closes it only after a short delay that the other one cancels.
+// Escape closes it, and so does a press outside both.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+
+const CLOSE_DELAY_MS = 150;
+
+/** Beside the control when it fits, otherwise under it. */
+export function besideOrBelow(anchor, hint, width, height) {
+  const beside = anchor.right + 8 + hint.width <= width - 8;
+  return {
+    left: Math.max(8, Math.min(beside ? anchor.right + 8 : anchor.left, width - hint.width - 8)),
+    top: Math.max(8, Math.min(beside ? anchor.top + (anchor.height - hint.height) / 2 : anchor.bottom + 8, height - hint.height - 8)),
+  };
+}
+
+/** Under the control, held inside the window. */
+export function below(anchor, hint, width, height) {
+  return {
+    left: Math.max(8, Math.min(anchor.left, width - hint.width - 8)),
+    top: Math.min(anchor.bottom + 6, height - hint.height - 8),
+  };
+}
+
+/**
+ * @param {{ help?: boolean, place?: typeof besideOrBelow, content?: unknown }} options
+ *   help: a help text stays while its control has focus and follows a scroll;
+ *   a name closes on scroll. content: what the tooltip shows, to re-place it.
+ */
+export default function useControlTooltip({ help = false, place = besideOrBelow, content } = {}) {
+  const controlRef = useRef(null);
+  const tooltipRef = useRef(null);
+  const tooltipId = useId();
+  const [visible, setVisible] = useState(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const closeTimer = useRef(null);
+  const focused = useRef(false);
+  const hovered = useRef(false);
+
+  const keepOpen = () => {
+    clearTimeout(closeTimer.current);
+    setVisible(true);
+  };
+  const close = () => {
+    clearTimeout(closeTimer.current);
+    setVisible(false);
+  };
+  const leave = () => {
+    hovered.current = false;
+    // A help text stays while its control has focus; a name stays while its
+    // control shows a keyboard focus ring.
+    if (help ? focused.current : controlRef.current?.matches(':focus-visible')) return;
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setVisible(false), CLOSE_DELAY_MS);
+  };
+  const enter = () => { hovered.current = true; keepOpen(); };
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  useLayoutEffect(() => {
+    if (!visible || !controlRef.current || !tooltipRef.current) return undefined;
+    const update = () => {
+      setPosition(place(controlRef.current.getBoundingClientRect(), tooltipRef.current.getBoundingClientRect(),
+        document.documentElement.clientWidth, window.innerHeight));
+    };
+    const moved = () => { if (help && focused.current) update(); else setVisible(false); };
+    update();
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', moved);
+    return () => {
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', moved);
+    };
+  }, [visible, content, help, place]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const dismiss = (event) => {
+      if (event.key !== 'Escape') return;
+      if (help) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      close();
+    };
+    const outside = (event) => {
+      if (!controlRef.current?.contains(event.target) && !tooltipRef.current?.contains(event.target)) close();
+    };
+    document.addEventListener('keydown', dismiss, true);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', dismiss, true);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [visible, help]);
+
+  return {
+    visible,
+    close,
+    open: keepOpen,
+    controlRef,
+    tooltipId,
+    controlProps: {
+      onFocus: () => { focused.current = true; keepOpen(); },
+      onBlur: () => { focused.current = false; if (!help || !hovered.current) close(); },
+      onPointerEnter: enter,
+      onPointerLeave: leave,
+    },
+    tooltipProps: {
+      ref: tooltipRef,
+      id: tooltipId,
+      role: 'tooltip',
+      style: position,
+      onPointerEnter: enter,
+      onPointerLeave: leave,
+    },
+  };
+}

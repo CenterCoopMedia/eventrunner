@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import HelpTooltip from './HelpTooltip.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
 import EventDateTimeField from './EventDateTimeField.jsx';
@@ -25,15 +25,24 @@ describe('staff help tooltips', () => {
     expect(screen.getByLabelText('Deadline Time')).toBeInTheDocument();
   });
 
-  it('dismisses an ordinary label tooltip after mouse focus leaves the trigger', () => {
-    render(<AdminIconControl label="Refresh" icon="refresh" />);
-    const button = screen.getByRole('button', { name: 'Refresh' });
-    fireEvent.focus(button);
-    fireEvent.click(button);
-    fireEvent.pointerEnter(button);
-    expect(screen.getByRole('tooltip')).not.toHaveClass('admin-help-tooltip');
-    fireEvent.pointerLeave(button);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  it('keeps a label tooltip while the pointer crosses onto it, and closes it after the pointer leaves both', () => {
+    vi.useFakeTimers();
+    try {
+      render(<AdminIconControl label="Refresh" icon="refresh" />);
+      const button = screen.getByRole('button', { name: 'Refresh' });
+      fireEvent.focus(button);
+      fireEvent.click(button);
+      fireEvent.pointerEnter(button);
+      fireEvent.pointerLeave(button);
+      fireEvent.pointerEnter(screen.getByRole('tooltip'));
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh');
+      fireEvent.pointerLeave(screen.getByRole('tooltip'));
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('describes the help button while closed, then opens on focus and dismisses with Escape', () => {

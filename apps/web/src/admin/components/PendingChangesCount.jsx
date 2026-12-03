@@ -13,10 +13,11 @@
 // tooltip on hover and focus, and a change of the count after it first
 // arrives is announced once, politely. A count that cannot be read shows
 // nothing: that failure is ours to fix, and PendingChangesContext reports it.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
+import useControlTooltip, { below } from './useControlTooltip.js';
 import { usePendingChanges } from '../PendingChangesContext.jsx';
 import './pendingChangesCount.css';
 
@@ -49,55 +50,21 @@ function decodePathname(pathname) {
  * @param {{ total: number }} props
  */
 export function PendingChangesCountView({ total }) {
-  const linkRef = useRef(null);
-  const tooltipRef = useRef(null);
-  const tooltipId = useId();
-  const [tip, setTip] = useState(false);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
   const shown = total > 0;
   const words = pendingCountWords(total);
-
-  useLayoutEffect(() => {
-    if (!tip || !linkRef.current || !tooltipRef.current) return undefined;
-    const place = () => {
-      const anchor = linkRef.current.getBoundingClientRect();
-      const hint = tooltipRef.current.getBoundingClientRect();
-      const width = document.documentElement.clientWidth;
-      setPosition({
-        left: Math.max(8, Math.min(anchor.left, width - hint.width - 8)),
-        top: Math.min(anchor.bottom + 6, window.innerHeight - hint.height - 8),
-      });
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
-  }, [tip, words]);
-
-  useEffect(() => {
-    if (!tip) return undefined;
-    const dismiss = (event) => { if (event.key === 'Escape') setTip(false); };
-    document.addEventListener('keydown', dismiss, true);
-    return () => document.removeEventListener('keydown', dismiss, true);
-  }, [tip]);
+  const hint = useControlTooltip({ place: below, content: words });
 
   return (
     <span className="admin-pending-count">
       {shown ? (
         <Link
-          ref={linkRef}
+          ref={hint.controlRef}
           to={UNPUBLISHED_PATH}
           className="admin-pending-count__link"
           aria-label={words}
           data-pending-total={total}
-          onClick={() => setTip(false)}
-          onFocus={() => setTip(true)}
-          onBlur={() => setTip(false)}
-          onPointerEnter={() => setTip(true)}
-          onPointerLeave={() => setTip(false)}
+          {...hint.controlProps}
+          onClick={hint.close}
         >
           <span className="admin-pending-count__mark" aria-hidden="true">
             <AdminIcon name="edit" />
@@ -105,10 +72,8 @@ export function PendingChangesCountView({ total }) {
           </span>
         </Link>
       ) : null}
-      {tip && shown ? createPortal(
-        <span ref={tooltipRef} id={tooltipId} role="tooltip" aria-hidden="true" className="admin-control-tooltip" style={position}>
-          {words}
-        </span>,
+      {hint.visible && shown ? createPortal(
+        <span {...hint.tooltipProps} aria-hidden="true" className="admin-control-tooltip">{words}</span>,
         document.body,
       ) : null}
     </span>

@@ -42,6 +42,25 @@ describe('the unpublished count mark', () => {
     expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
   });
 
+  it('keeps the tooltip while the pointer moves onto it', () => {
+    vi.useFakeTimers();
+    try {
+      draw({ total: 4 });
+      const link = screen.getByRole('link', { name: '4 unpublished changes' });
+      fireEvent.pointerEnter(link);
+      fireEvent.pointerLeave(link);
+      const tooltip = screen.getByRole('tooltip', { hidden: true });
+      fireEvent.pointerEnter(tooltip);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('4 unpublished changes');
+      fireEvent.pointerLeave(tooltip);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
 
 describe('the shell mark on each route', () => {
