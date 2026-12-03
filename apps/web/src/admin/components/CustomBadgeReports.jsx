@@ -35,6 +35,9 @@ import {
 } from './formControls.jsx';
 
 /** Secondary lines: names, dates and counts use the interface font. */
+/** How often a visible page reads the badge reports again. */
+export const REPORT_RECHECK_MS = 5 * 60 * 1000;
+
 const META = 'text-admin-sm text-admin-ink-secondary';
 
 /** No answer, or a gateway answer: the call may have committed. */
@@ -250,12 +253,20 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   }, [cursor, reload, denyAccess]);
 
   // The reports are a one-time read, so the count is read again when staff
-  // come back to this tab and when they open the reports.
+  // come back to this tab, every few minutes while it stays in view with the
+  // reports closed, and when they open the reports.
   const refresh = useCallback(() => { denied.current = false; setReload((value) => value + 1); }, []);
+  const openRef = useRef(false);
+  useEffect(() => { openRef.current = open; }, [open]);
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible' && inFlightRef.current === 0) refresh(); };
+    const idle = () => document.visibilityState === 'visible' && inFlightRef.current === 0;
+    const onVisible = () => { if (idle()) refresh(); };
+    const timer = setInterval(() => { if (idle() && !openRef.current) refresh(); }, REPORT_RECHECK_MS);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refresh]);
 
   const rowsById = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);

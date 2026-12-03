@@ -12,7 +12,7 @@ vi.mock('../customBadgeReportSource.js', () => ({
   loadCustomBadgeReport: (...args) => loadOneMock(...args),
 }));
 
-const { default: CustomBadgeReports } = await import('./CustomBadgeReports.jsx');
+const { default: CustomBadgeReports, REPORT_RECHECK_MS } = await import('./CustomBadgeReports.jsx');
 
 const REPORT_ID = 'a'.repeat(64);
 const report = (overrides = {}) => ({
@@ -76,6 +76,23 @@ describe('CustomBadgeReports', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(await screen.findByText('2 open reports in the newest 2')).toBeInTheDocument();
     expect(loadMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads the count again every few minutes while the page stays in view', async () => {
+    vi.useFakeTimers();
+    try {
+      loadMock.mockResolvedValueOnce([]);
+      render(<CustomBadgeReports rows={rows} call={call} isOperator={false} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByText('No open reports')).toBeInTheDocument();
+
+      loadMock.mockResolvedValueOnce([report()]);
+      await act(async () => { vi.advanceTimersByTime(REPORT_RECHECK_MS); await Promise.resolve(); });
+      expect(screen.getByText('1 open report')).toBeInTheDocument();
+      expect(loadMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says which page it counts after paging to older reports', async () => {
