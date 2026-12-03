@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError } from '../plannerErrors.js';
 // Invoice editor (issue #208): write and save one invoice draft.
 //
@@ -21,7 +20,7 @@ import { plannerError } from '../plannerErrors.js';
 // invoice (an issued or paid one), Mark paid, Duplicate and, for an
 // operator, Void and Reopen (a paid invoice). Download PDF is in the header
 // of every issued invoice.
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -548,7 +547,7 @@ export default function AdminInvoiceEditor({ mode }) {
         save();
       }}
     >
-      <AdminPageHeader help="Prepare an invoice for a sponsor or partner."
+      <AdminPageHeader
         title={title}
         state={
           <>
@@ -562,7 +561,10 @@ export default function AdminInvoiceEditor({ mode }) {
         description="Prepare an invoice for a sponsor or partner."
         actions={
           locked ? (
-            <AdminIconControl label="Download PDF" icon="download" busy={busy === 'pdf'} className={secondaryButtonClass} disabled={busy !== null} aria-busy={busy === 'pdf' || undefined} onClick={downloadPdf} />
+            <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} disabled={busy !== null} aria-busy={busy === 'pdf' || undefined} onClick={downloadPdf}>
+              <AdminIcon name="download" />
+              <BusyLabel busy={busy === 'pdf'} pending="Downloading…">Download PDF</BusyLabel>
+            </button>
           ) : (
             <>
               {mode === 'edit' ? (
@@ -658,7 +660,6 @@ export default function AdminInvoiceEditor({ mode }) {
           <DestructiveConfirm
             className="ms-auto"
             trigger="Delete this draft"
-            triggerIcon="delete"
             confirmLabel="Delete this draft"
             busyLabel="Deleting…"
             busy={busy === 'delete'}
@@ -690,7 +691,7 @@ function IssueConfirm({ confirm, busy, onIssue, onCancel }) {
       aria-labelledby={headingId}
       className="flex flex-col gap-xs rounded-admin-panel border-admin-hairline border-admin-rule-strong bg-admin-ground-raised px-md py-sm"
     >
-      <div className="flex items-center gap-2xs"><h2 id={headingId} className="text-admin-base font-bold text-admin-ink">Issue this invoice?</h2><HelpTooltip label="Issue this invoice?">Issuing assigns an invoice number and fixes the billed details. Review the total and recipient before continuing.</HelpTooltip></div>
+      <h2 id={headingId} className="text-admin-base font-bold text-admin-ink">Issue this invoice?</h2>
       {confirm.unsaved ? (
         <>
           <p className="text-admin-sm text-admin-ink">Save your changes before issuing this invoice.</p>
@@ -702,7 +703,7 @@ function IssueConfirm({ confirm, busy, onIssue, onCancel }) {
         <>
           <p className="text-admin-sm text-admin-ink">
             {confirm.nextNumber ? `The next number is ${confirm.nextNumber}. ` : 'It takes the next invoice number. '}
-            Issue gives the invoice its number and today's date, and copies the invoice settings onto it. Its details then cannot change. To correct it later, an operator voids it and you duplicate it.
+            Issue gives the invoice its number and today's date, and copies the invoice settings onto it. Its details then cannot change. To correct it later, an operator voids it and you duplicate it. Check the total and the recipient first.
           </p>
           <div className="flex flex-wrap items-center gap-xs">
             <button type="button" className={primaryButtonClass} disabled={busy} aria-busy={busy || undefined} onClick={onIssue}>
