@@ -37,7 +37,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { messageOf } from '../invoiceDoc.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import InvoiceEmailForm from './InvoiceEmailForm.jsx';
 import { PayByCard, PaymentReviews, openPayLink } from './InvoiceCardPayment.jsx';
 
@@ -78,9 +78,7 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   const [serverError, setServerError] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
 
   // The button that opened the form is gone, so the keyboard starts here.
   useEffect(() => {
@@ -159,9 +157,7 @@ function ReasonForm({ title, explanation, label, hint, maxLength, validate, conf
   const [serverError, setServerError] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
 
   // The button that opened the form is gone, so the keyboard starts here.
   useEffect(() => {

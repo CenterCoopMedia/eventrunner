@@ -5,7 +5,7 @@ import { plannerError } from '../plannerErrors.js';
 import Switch from './Switch.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { readPitchFormUrl } from 'shared/pitch';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { Radio } from '../../components/forms/Choice.jsx';
 import { changedCallSettings, sameCallSettings } from '../pitchCallSettings.js';
@@ -49,7 +49,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const errorRef = useRef(null);
   const formRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
-  useEffect(() => { if (refused) focusFirstError(formRef.current); }, [refused]);
+  useFocusFirstError(formRef, refused);
   function load(next, replaceDraft = true) {
     const nextFormUrl = readPitchFormUrl(next.externalFormUrl);
     setBaseline(next); setEnabled(next.enabled === true); setClosesAt(next.closesAt || ''); setDeadlineMode(deadlineModeOf(next));

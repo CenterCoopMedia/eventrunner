@@ -20,7 +20,7 @@ import { UPDATE_CATEGORY_MAX, validUpdateCategory } from 'shared/update';
 import { Link, useNavigate } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
@@ -166,9 +166,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
 
   // After a refused save the marks render first, then focus moves to the
   // first one.
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(() => validateUpdateForm(form, { dateIncomplete }), [form, dateIncomplete]);
   const serverErrors = useMemo(() => {

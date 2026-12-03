@@ -24,7 +24,7 @@ import { nowhereNote } from '../siteVisibility.js';
 import { timelineFields, validateTimelineForm } from '../timelineDoc.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   CheckboxField,
   DestructiveConfirm,
@@ -150,9 +150,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(() => validateTimelineForm(form), [form]);
   const serverErrors = useMemo(() => {

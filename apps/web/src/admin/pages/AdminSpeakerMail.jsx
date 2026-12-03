@@ -17,7 +17,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { formatWhen } from '../speakerReminders.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   DestructiveConfirm,
   Notice,
@@ -162,9 +162,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const changed = supported && !sameFields(draft, entry.editor.fields, fields);
 

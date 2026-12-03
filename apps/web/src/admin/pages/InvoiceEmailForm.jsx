@@ -28,7 +28,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { messageOf } from '../invoiceDoc.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** One id per preview, sent with every press of Send for it. */
@@ -110,9 +110,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
   // address or the note is dropped, so Send never carries stale input.
   const inputVersion = useRef(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
 
   // The button that opened the form is gone, so the keyboard starts here.
   useEffect(() => {

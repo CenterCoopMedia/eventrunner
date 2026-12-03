@@ -40,7 +40,7 @@ import {
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 import SidePanel from '../components/SidePanel.jsx';
 import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
@@ -195,9 +195,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(
     () => validateOrganizationForm(form, {

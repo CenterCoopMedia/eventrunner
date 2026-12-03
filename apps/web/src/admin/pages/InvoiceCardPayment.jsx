@@ -26,7 +26,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 const NO_STRIPE = 'Card payments are not connected. Contact support to connect Stripe.';
@@ -222,9 +222,7 @@ function ReviewForm({ busy, onSubmit, onCancel }) {
   const [serverError, setServerError] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
   useEffect(() => {
     sectionRef.current?.querySelector('input')?.focus();
   }, []);

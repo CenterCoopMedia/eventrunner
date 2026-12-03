@@ -28,7 +28,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isReadOnlyDemo } from '../../lib/readOnlyDemo.js';
 import { fieldLabel, useAdminApi } from '../adminApi.js';
 import { contentError as describeContentError } from '../contentError.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { useAdminContent } from '../useAdminContent.js';
@@ -527,12 +527,10 @@ function PageEditor({ mode, block }) {
     node.scrollIntoView?.({ block: 'start' });
   }, [requestedSectionId, page.sections]);
 
-  useEffect(() => {
-    if (!error) return;
-    if (error.fieldErrors?.some(({ field }) => field === 'path' || field === 'label')
-      && focusFirstError(formRef.current)) return;
-    errorRef.current?.focus();
-  }, [error]);
+  useFocusFirstError(formRef, error, {
+    fallback: errorRef,
+    toField: Boolean(error?.fieldErrors?.some(({ field }) => field === 'path' || field === 'label')),
+  });
 
   useEffect(() => {
     const form = formRef.current;
