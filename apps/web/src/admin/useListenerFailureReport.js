@@ -82,8 +82,17 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
     if (error && behind) setFailedBehind(true);
     else if (!behind) setFailedBehind(false);
   }, [error, behind]);
+  // A list that failed stays stale until its server read moves on, even if a
+  // cached delivery cleared the error first: a write made in that window
+  // finds old rows, so it shows the warning too.
+  const [staleAtRead, setStaleAtRead] = useState(null);
+  useEffect(() => {
+    if (error) setStaleAtRead(read);
+    else if (staleAtRead !== null && read !== staleAtRead) setStaleAtRead(null);
+  }, [error, read, staleAtRead]);
+  const stale = staleAtRead !== null && staleAtRead === read;
 
   if (error && !hasRows) return 'blocked';
-  if (behind && (error || failedBehind)) return 'behind';
+  if (behind && (error || failedBehind || stale)) return 'behind';
   return false;
 }

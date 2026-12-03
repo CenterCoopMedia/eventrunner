@@ -99,6 +99,21 @@ describe('useListenerFailureReport', () => {
     expect(result.current).toBe(false);
   });
 
+  it('warns after a write when the list failed and came back only from its cache before it', () => {
+    const served = readStamp();
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('representatives-listener', props), {
+      initialProps: { error: null, hasRows: true, lastServerRead: served },
+    });
+    rerender({ error: new Error('down'), hasRows: true, lastServerRead: served });
+    // A cached retry clears the error; no server read yet.
+    rerender({ error: null, hasRows: true, lastServerRead: served });
+    expect(result.current).toBe(false);
+    act(() => { noteAdminWrite(); });
+    expect(result.current).toBe('behind');
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp() });
+    expect(result.current).toBe(false);
+  });
+
   it('keeps the warning while the rows move to a read that still predates the write', () => {
     const older = readStamp();
     const newer = readStamp();
