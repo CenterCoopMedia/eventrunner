@@ -66,7 +66,6 @@ const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // The block editor carries a form for every block type, and each new type
 // (the fact and the quote, design wave 2) added its fields to the entry
 // chunk. It opens from one link in a section list, so it loads the same way.
-const AdminContentBlockEditor = lazy(() => import('./pages/AdminContentBlockEditor.jsx'), 'AdminContentBlockEditor');
 // Branding is the largest page left in the entry chunk (the style picker,
 // the option groups and the preview frame), and only an operator opens it.
 const AdminBranding = lazy(() => import('./pages/AdminBranding.jsx'), 'AdminBranding');
@@ -266,11 +265,11 @@ export default function AdminApp({ routeAttempt }) {
               route can never collide with one. */}
           <Route
             path="pages/:pageId/sections/:sectionId/blocks/_new"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="create" /></RecordRoute></DeferredAdminPage>}
+            element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" block="create" /></DeferredAdminPage>}
           />
           <Route
             path="pages/:pageId/sections/:sectionId/blocks/:field"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="edit" /></RecordRoute></DeferredAdminPage>}
+            element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" block="edit" /></DeferredAdminPage>}
           />
           <Route
             path="sessions"

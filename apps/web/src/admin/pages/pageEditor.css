@@ -279,3 +279,15 @@
 .admin-page-workspace #admin-page-layout-advanced .grid {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* A block open in the outline pane (redesign slice A2): its panels stack in
+   the pane's one column. */
+.admin-block-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.admin-block-pane .admin-content-editor-layout {
+  grid-template-columns: minmax(0, 1fr);
+}

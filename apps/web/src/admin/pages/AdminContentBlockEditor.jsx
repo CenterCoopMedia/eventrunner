@@ -380,7 +380,13 @@ function textDraftKey(form) {
   return JSON.stringify({ values, translations });
 }
 
-export default function AdminContentBlockEditor({ mode }) {
+/**
+ * @param {{ mode: 'create'|'edit', workspace?: { paneSwitch: import('react').ReactNode,
+ *   preview: import('react').ReactNode, pane: 'edit'|'preview' } | null }} props
+ *   `workspace` comes from the page editor (redesign slice A2): the block's
+ *   panels then sit in the outline pane beside the page preview.
+ */
+export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
   const newBlockHref = useHref('../_new', { relative: 'path' });
   const [searchParams] = useSearchParams();
@@ -903,6 +909,47 @@ export default function AdminContentBlockEditor({ mode }) {
     </Panel>
   );
 
+  const blockBody = (
+    <>
+      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
+        <Notice
+          tone="caution"
+          message="Replace the starter text, then publish to show this block on the site."
+        />
+      ) : null}
+      <div className="admin-content-editor-layout" data-creating={!isExisting}>
+        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-xs">
+        {resumeQueueId ? (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy !== null}
+            onClick={resumePublish}
+          >
+            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+          </button>
+        ) : null}
+        {isExisting ? (
+          <DestructiveConfirm
+            trigger="Delete this block"
+            triggerIcon="delete"
+            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
+            confirmLabel="Delete this block"
+            busyLabel="Deleting…"
+            busy={busy === 'delete'}
+            disabled={busy !== null}
+            consequence="This block and its saved draft will be deleted."
+            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
+            onConfirm={remove}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <form
       ref={formRef}
@@ -962,42 +1009,17 @@ export default function AdminContentBlockEditor({ mode }) {
         document.body,
       ) : null}
 
-      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
-        <Notice
-          tone="caution"
-          message="Replace the starter text, then publish to show this block on the site."
-        />
-      ) : null}
-      <div className="admin-content-editor-layout" data-creating={!isExisting}>
-        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        {resumeQueueId ? (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy !== null}
-            onClick={resumePublish}
-          >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
-          </button>
-        ) : null}
-        {isExisting ? (
-          <DestructiveConfirm
-            trigger="Delete this block"
-            triggerIcon="delete"
-            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
-            confirmLabel="Delete this block"
-            busyLabel="Deleting…"
-            busy={busy === 'delete'}
-            disabled={busy !== null}
-            consequence="This block and its saved draft will be deleted."
-            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
-            onConfirm={remove}
-          />
-        ) : null}
-      </div>
+      {workspace ? (
+        <>
+          {workspace.paneSwitch}
+          <div className="admin-page-workspace" data-preview="" data-pane={workspace.pane}>
+            <div className="admin-page-workspace__edit admin-block-pane">
+              {blockBody}
+            </div>
+            {workspace.preview}
+          </div>
+        </>
+      ) : blockBody}
     </form>
   );
 }

@@ -416,7 +416,7 @@ describe('a section’s block list', () => {
 
     expect(screen.getByRole('button', { name: 'Intro 1 block' })).toHaveAttribute('aria-expanded', 'true');
     expect(blocks.getByRole('link', { name: 'Scholarships open in spring.' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
-    expect(blocks.getByText('Text', { exact: true })).toBeInTheDocument();
+    expect(blocks.getByText('Text:', { exact: true })).toBeInTheDocument();
     expect(blocks.getByText('Add and edit the content in this section.')).toBeInTheDocument();
     expect(blocks.getByRole('link', { name: 'Add a block' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/_new');
   });
@@ -593,7 +593,7 @@ describe('contextual block actions', () => {
     expect(link).toHaveFocus();
     expect(link).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
     expect(within(row).getAllByRole('status')).toHaveLength(1);
-    expect(within(row).getByRole('link', { name: 'Edit Published introduction.' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'More actions for Published introduction.' })).toBeInTheDocument();
     fireEvent.click(link);
     const guard = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
     fireEvent.click(within(guard).getByRole('button', { name: 'Stay' }));
@@ -645,7 +645,7 @@ describe('contextual block actions', () => {
     const restored = await blocks.findByRole('link', { name: 'Recreated introduction.', exact: true });
     const row = restored.closest('li');
     expect(within(row).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Edit Recreated introduction.' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'More actions for Recreated introduction.' })).toBeInTheDocument();
     expect(blocks.queryByText('Deleted', { exact: true })).not.toBeInTheDocument();
     expect(within(row).getByRole('status')).toHaveTextContent('This block is available again.');
   });

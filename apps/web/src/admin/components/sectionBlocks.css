@@ -1,0 +1,49 @@
+/* SectionBlocks.jsx: one frame per block in the page outline (redesign
+   slice A2): move controls, type icon, summary, badges and actions. */
+.admin-block-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+}
+
+.admin-block-type-icon {
+  flex: none;
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+
+.admin-block-row__summary {
+  flex: 1 1 0;
+  min-width: 6rem;
+  overflow: hidden;
+  font-size: var(--admin-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-block-row__link {
+  color: rgb(var(--admin-ink-rgb));
+  text-decoration: none;
+}
+
+.admin-block-row__type {
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+
+.admin-block-row__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
+  margin-inline-start: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-block-row__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
