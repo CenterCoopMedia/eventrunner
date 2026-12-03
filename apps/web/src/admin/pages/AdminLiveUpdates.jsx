@@ -30,6 +30,7 @@ import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
+  IDENTIFIERS_PENDING,
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
@@ -181,7 +182,7 @@ export default function AdminLiveUpdates() {
       <AdminPageHeader help="Short posts shown on the live updates card. No approval step — posting here is live immediately."
         title="Live updates"
         description="Short posts shown on the live updates card. No approval step — posting here is live immediately."
-        identifiers={rows ? `${ordered.length} update${ordered.length === 1 ? '' : 's'}` : null}
+        identifiers={rows ? `${ordered.length} update${ordered.length === 1 ? '' : 's'}` : IDENTIFIERS_PENDING}
       />
 
       <FeatureSwitch featureKeys={['liveUpdates']} />

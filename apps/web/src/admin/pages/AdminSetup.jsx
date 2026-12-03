@@ -36,7 +36,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminLoadingState, IDENTIFIERS_PENDING, StatusBadge } from '../components/adminChrome.jsx';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -199,7 +199,7 @@ export default function AdminSetup() {
     <div className="admin-setup flex flex-col gap-md">
       <AdminPageHeader help="Complete your setup tasks before you share your site. Hosting status shows the checks managed by the Event Runner team."
         title="Set up your event"
-        identifiers={checks ? `${doneCount} of ${steps.length} steps done` : null}
+        identifiers={checks ? `${doneCount} of ${steps.length} steps done` : IDENTIFIERS_PENDING}
         description="Complete your setup tasks before you share your site. Hosting status shows the checks managed by the Event Runner team."
         actions={
           <AdminIconControl

@@ -161,6 +161,13 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
 }
 
 /**
+ * Pass as `identifiers` while the figure it will show is loading. The header
+ * keeps the line, so the figure fills it in place instead of arriving as a
+ * new line that pushes the page down.
+ */
+export const IDENTIFIERS_PENDING = '\u00a0';
+
+/**
  * The title band.
  *
  * @param {object} props
