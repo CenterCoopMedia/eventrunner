@@ -244,3 +244,27 @@ test('mediaUpdateMetadata refuses staff when the usage scan fails, and lets an o
   await createMediaUpdateMetadataHandler(deps(broken(), { getConfig: tiered }))(post({ assetId: ASSET_ID, alt: 'x' }), allowed);
   assert.equal(allowed.statusCode, 200);
 });
+
+test('two editors of one asset: different fields both saved, the same field refused, no expected as before', async () => {
+  const db = seeded();
+  const opened = { alt: '', title: 'Hero' };
+  const save = async (fields, expected = opened) => {
+    const res = fakeRes();
+    await createMediaUpdateMetadataHandler(deps(db))(post({ assetId: ASSET_ID, ...fields, ...(expected ? { expected } : {}) }), res);
+    return res;
+  };
+  assert.equal((await save({ alt: 'Alt from A', title: 'Hero' })).statusCode, 200);
+  assert.equal((await save({ alt: '', title: 'Title from B' })).statusCode, 200);
+  assert.equal(db.read('media_assets', ASSET_ID).alt, 'Alt from A');
+  assert.equal(db.read('media_assets', ASSET_ID).title, 'Title from B');
+
+  const refused = await save({ alt: 'Alt from C' });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['alt']);
+  assert.equal(refused.body.error.updatedBy, ADMIN_EMAIL);
+  assert.equal(db.read('media_assets', ASSET_ID).alt, 'Alt from A');
+
+  assert.equal((await save({ alt: 'Last' }, null)).statusCode, 200);
+  assert.equal(db.read('media_assets', ASSET_ID).alt, 'Last');
+});

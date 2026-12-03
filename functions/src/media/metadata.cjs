@@ -16,6 +16,7 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 const { sendError, badRequest, methodNotAllowed, notFound, internal } = require('../core/errors.cjs');
 const { internals: uploadInternals } = require('./upload.cjs');
 const { scanUsage } = require('./usage.cjs');
@@ -45,7 +46,7 @@ const EDITABLE_FIELDS = Object.freeze(Object.keys(FIELD_LIMITS));
 function validateMetadata(body) {
   if (!body || typeof body !== 'object') return { ok: false, message: 'body: must be a JSON object' };
   const unknown = Object.keys(body).filter(
-    (key) => !EDITABLE_FIELDS.includes(key) && key !== 'assetId',
+    (key) => !EDITABLE_FIELDS.includes(key) && key !== 'assetId' && key !== 'expected',
   );
   if (unknown.length > 0) {
     return {
@@ -77,6 +78,11 @@ function createMediaUpdateMetadataHandler({ db, auth, getConfig, now = Date.now,
 
     const verdict = validateMetadata(req.body);
     if (!verdict.ok) return badRequest(res, verdict.message);
+    // The fields as the editor opened them. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be an object');
+    }
 
     const ref = db.collection('media_assets').doc(assetId);
     const actor = { uid: gate.uid, email: gate.email };
@@ -112,13 +118,15 @@ function createMediaUpdateMetadataHandler({ db, auth, getConfig, now = Date.now,
       }
       if (referencedByBranding(references)) return sendError(res, 403, 'forbidden', BRANDING_REFUSAL);
     }
+    let patch = verdict.patch;
     try {
-      const { caption, credit } = verdict.patch;
       const outcome = await db.runTransaction(async (tx) => {
         const current = await tx.get(ref);
         if (!current.exists) return 'missing';
         if (current.data()?.deleting === true) return 'deleting';
-        tx.update(ref, { ...verdict.patch, updatedAt: at, updatedBy: actor.email });
+        patch = mergeOpenedFields({ sent: verdict.patch, expected, stored: current.data() });
+        const { caption, credit } = patch;
+        tx.update(ref, { ...patch, updatedAt: at, updatedBy: actor.email });
         if (caption !== undefined || credit !== undefined) {
           tx.set(db.collection('media_captions').doc(assetId), {
             ...(caption !== undefined ? { caption } : {}),
@@ -130,6 +138,7 @@ function createMediaUpdateMetadataHandler({ db, auth, getConfig, now = Date.now,
       if (outcome === 'missing') return notFound(res, 'That asset is not in the media library.');
       if (outcome === 'deleting') return sendError(res, 409, 'asset-deleting', 'This asset is being deleted. Reload the media library.');
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('mediaUpdateMetadata failed', err);
       return internal(res, 'The asset could not be updated. Keep this page open and contact support for help.');
     }
@@ -142,7 +151,7 @@ function createMediaUpdateMetadataHandler({ db, auth, getConfig, now = Date.now,
       now,
       log,
     });
-    res.status(200).json({ assetId, ...verdict.patch });
+    res.status(200).json({ assetId, ...patch });
   };
 }
 
