@@ -462,6 +462,13 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('counts an unticked invitation as unsaved draft-creation work', () => {
+    openPitch({ ...PITCH, status: 'accepted' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Invite the presenters now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+  });
+
   it('says so for an address with no pitch', () => {
     collections.session_pitches = [];
     renderAt('/admin/pitches/no-such-pitch');

@@ -292,6 +292,18 @@ describe('AdminSessionPitches deadline', () => {
     }
   });
 
+  it('says the call closed when a saved deadline arrives already in the past', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T23:58:00-05:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
+      vi.setSystemTime(new Date('2027-02-01T00:30:00-05:00'));
+      act(() => pushCall({ enabled: true, closesAt: '2027-02-01T00:10:00-05:00', externalFormUrl: null }));
+      expect(screen.getByText(/The call closed/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('states the call in one line above the queue and keeps its form on its own page (issue 1582)', () => {
     render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
     expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();

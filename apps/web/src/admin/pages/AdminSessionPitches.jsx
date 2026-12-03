@@ -64,15 +64,16 @@ export default function AdminSessionPitches() {
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
   const [notice, setNotice] = useState('');
-  // The call line reads the clock, so it re-renders when the deadline passes.
-  const [now, setNow] = useState(() => Date.now());
+  // The call line reads the clock at each render; a timer renders it again
+  // when a future deadline passes.
+  const [tick, setTick] = useState(0);
   const closesAtMs = settings?.enabled === true && settings.closesAt ? new Date(settings.closesAt).getTime() : NaN;
   useEffect(() => {
     if (!Number.isFinite(closesAtMs) || closesAtMs <= Date.now()) return undefined;
     // setTimeout holds at most about 24.8 days; a later deadline re-arms then.
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(closesAtMs - Date.now() + 50, 2 ** 31 - 1));
+    const timer = setTimeout(() => setTick((count) => count + 1), Math.min(closesAtMs - Date.now() + 50, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [closesAtMs, now]);
+  }, [closesAtMs, tick]);
   useEffect(() => subscribeAdminCollection('session_pitches', (docs) => {
     setRows(docs.map(pitchRow).sort(newestFirst));
     setListError(null);
@@ -119,7 +120,7 @@ export default function AdminSessionPitches() {
       />
       {/* One line of fixed height: the call's state, and where to change it. */}
       <p className="admin-pitch-call flex min-h-admin-control flex-wrap items-center gap-x-xs text-admin-base" role="status">
-        <span>{settings ? callSentence(settings, eventConfig?.timezone, now) : settingsFailed ? 'The call settings did not load. Trying again…' : 'Checking the call for sessions…'}</span>
+        <span>{settings ? callSentence(settings, eventConfig?.timezone, Date.now()) : settingsFailed ? 'The call settings did not load. Trying again…' : 'Checking the call for sessions…'}</span>
         {isOperator ? <Link to="settings" className={rowTitleLinkClass}>Change call settings</Link> : null}
         <Link to="/pitch" className={rowTitleLinkClass}>Open the public pitch form</Link>
       </p>

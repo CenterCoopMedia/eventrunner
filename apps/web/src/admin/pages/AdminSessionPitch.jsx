@@ -85,7 +85,7 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [startNames] = useState(names);
-  useReportUnsaved(onUnsaved, 'convert', Boolean(dayId || startTime || endTime || confirmed) || JSON.stringify(names) !== JSON.stringify(startNames));
+  useReportUnsaved(onUnsaved, 'convert', Boolean(dayId || startTime || endTime || confirmed) || invite !== true || JSON.stringify(names) !== JSON.stringify(startNames));
   // The server links a presenter whose email is already on a speaker.
   const known = (presenter) => (presenter.email ? speakers.find((speaker) => speaker.email === presenter.email.toLowerCase()) : null) ?? null;
   const setName = (index, part, value) => setNames((previous) => previous.map((pair, i) => (i === index ? (part === 0 ? [value, pair[1]] : [pair[0], value]) : pair)));
