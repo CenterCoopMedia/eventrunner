@@ -102,9 +102,13 @@ someone with write or admin permission to the Console function
 `eventrunner-email-reconcile`). The function looks at receipts and closes
 older than 10 minutes, back to the earlier of two days ago and the end of
 the last run that left no alert owed (`email_reconcile_state/cursor`).
-Runs that never started are covered by the next one. With no cursor it
-looks back over every receipt still kept (30 days). An alert already sent
-to every operator is never sent again:
+Runs that never started are covered by the next one. Until the cursor
+exists every run is a dry run over every receipt still kept (30 days): it
+alerts nobody and ends with a warning and a job summary ("dry run, no
+cursor, N misses would alert"). A manual run with `start_from` (an ISO
+time) creates the cursor at that time and runs live from it; once a cursor
+exists `start_from` is ignored. An alert already sent to every operator is
+never sent again:
 
 - every receipt needs a sent "received" email;
 - every closed report issue needs a sent outcome email for its close
@@ -112,6 +116,11 @@ to every operator is never sent again:
 
 An outcome email that was attempted and not sent is a miss 10 minutes
 after the attempt even when its issue has since been reopened.
+
+Each live run sends every Console operator one digest email for all the
+misses still owed to them: a count per email type and each errorId with its
+state (at most 50 rows, then how many more). It holds no reporter contact
+details.
 
 A manual run with the `dry_run` input lists every miss and the errorIds
 that would alert (`wouldAlert`), and sends no alert, writes no alert record
@@ -131,15 +140,14 @@ recorded; sites from before the console use `us-central1`.
 Each miss has a stable errorId (`report-received:<receipt>`,
 `report-outcome:<receipt>:<fixed|closed>:<issue>` or
 `order-confirmation:<project>:<order>`). The first time a miss is seen, every
-Console operator gets one alert that names the record and the errorId, and
-the run fails. Later runs list the miss again without another alert or
-failure. `email_reconcile_alerts/<errorId>` keeps each operator's alert
-MessageID. Every new miss is stored there before any alert is sent. An
+Console operator gets it in that run's digest, and the run fails. Later
+runs list the miss again without another alert or failure.
+`email_reconcile_alerts/<errorId>` keeps each operator's digest MessageID. Every new miss is stored there before any alert is sent. An
 operator whose alert did not go out is tried again on every run, even after
 the record leaves the two-day window, and each of those runs fails until
 every operator has the alert. A run stops 60 seconds after it starts,
 discovery included; whatever is left counts as owed, so that run fails,
-and the next run starts with the misses tried least recently.
+and the next run sends the remaining operators their digest.
 
 ## Checking after each Console deploy
 

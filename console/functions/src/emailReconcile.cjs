@@ -29,9 +29,11 @@
  * `email_reconcile_state/cursor` keeps `checkedThrough`, the end of the last
  * run that left nothing owed. Each run checks back to the earlier of that and
  * two days ago, so runs GitHub never started are covered by the next one.
- * Without a cursor, as on the first run, it checks every receipt still kept
- * (RECEIPT_TTL_MS). A wider window never repeats an alert: a miss already
- * alerted to every operator is skipped by its errorId.
+ * Without a cursor a run is a dry run over every receipt still kept
+ * (RECEIPT_TTL_MS), so no trigger can alert before an operator has read one.
+ * A run with `startFrom` (an ISO time) and no cursor creates the cursor at
+ * that time and runs live from it. A wider window never repeats an alert: a
+ * miss already alerted to every operator is skipped by its errorId.
  *
  * `dryRun` finds the same misses and reports which would alert, and changes
  * nothing in the console: no alert, no alert record, no cursor. The client
@@ -172,16 +174,34 @@ async function findMisses({ db }, closedIssues, { since, until }) {
   return { misses, skipped };
 }
 
+const DIGEST_ROWS = 50;
+
+/** One operator email listing owed misses by errorId and counts, with no reporter details. */
+function missDigest(owed, now) {
+  const counts = new Map();
+  for (const { miss } of owed) counts.set(miss.email, (counts.get(miss.email) || 0) + 1);
+  const fields = Object.fromEntries(owed.slice(0, DIGEST_ROWS).map(({ miss }) => [miss.errorId, `${miss.email} (${miss.state})`]));
+  if (owed.length > DIGEST_ROWS) fields.more = `${owed.length - DIGEST_ROWS} more; the email-reconcile run lists every errorId`;
+  return {
+    kind: 'email-miss',
+    title: owed.length === 1 ? '1 email did not go out' : `${owed.length} emails did not go out`,
+    summary: `No accepted email ${GRACE_MS / 60000} minutes after the record: ${[...counts].map(([email, n]) => `${n} ${email}`).join(', ')}.`,
+    fields,
+    deployment: 'console',
+    timestamp: new Date(now()).toISOString(),
+  };
+}
+
 /**
- * Alerts every operator still owed an alert for each miss, and for each
- * pending miss from an earlier run. Every new miss is stored as pending
- * before any alert is sent. Misses are tried least recently tried first.
- * Work stops RUN_BUDGET_MS after `started`, the start of the run: a miss
- * not yet stored or alerted is reported as owed, so the run fails, and the
- * next run finds it again. Returns every miss, the errorIds alerted now and
- * the errorIds still owed an alert.
+ * Sends each operator one digest of every miss still owed to them: new
+ * misses and pending misses from earlier runs, least recently tried first.
+ * Every new miss is stored as pending before any digest is sent. Work stops
+ * RUN_BUDGET_MS after `started`, the start of the run: a miss not yet
+ * stored, or an operator not yet sent a digest, is reported as owed, so the
+ * run fails, and the next run sends it. Returns every miss, the errorIds
+ * alerted now and the errorIds still owed an alert.
  */
-async function alertMisses({ db, mailer, now, log, publicUrl }, found, started) {
+async function alertMisses({ db, mailer, now, log }, found, started) {
   const late = () => now() - started > RUN_BUDGET_MS;
   const alerted = [];
   const unsent = [];
@@ -204,52 +224,54 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found, started) 
   }
   const operators = await operatorEmails(db);
   const order = [...records.values()].sort((a, b) => (toMillis(a.triedAt) || 0) - (toMillis(b.triedAt) || 0));
-  for (const record of order) {
-    const { miss } = record;
-    if (late()) {
-      unsent.push(miss.errorId);
-      continue;
-    }
-    const sentTo = { ...record.sentTo };
-    const message = {
-      kind: 'email-miss',
-      title: `A ${miss.email} email did not go out`,
-      summary: `No accepted ${miss.email} email ${GRACE_MS / 60000} minutes after the record. State: ${miss.state}.`,
-      fields: { record: miss.record, ...(miss.issue ? { issue: miss.issue } : {}) },
-      url: publicUrl && miss.record.startsWith(`${RECEIPTS}/`)
-        ? `${publicUrl}/review/problem-reports?id=${encodeURIComponent(miss.record.split('/')[1])}` : undefined,
-      errorId: miss.errorId,
-      deployment: 'console',
-      timestamp: new Date(now()).toISOString(),
-    };
-    let sentNow = false;
-    for (const to of operators.filter((operator) => !sentTo[operator])) {
-      // The budget holds between operators too; the rest of this miss stays pending.
-      if (late()) break;
-      try {
-        const { messageId } = await mailer.sendSubmissionAlert({ to, message });
-        if (messageId) {
-          sentTo[to] = messageId;
-          sentNow = true;
+  const sentTo = new Map(order.map((record) => [record.miss.errorId, { ...record.sentTo }]));
+  const sentNow = new Set();
+  // One digest per operator for everything owed to them, however many misses.
+  for (const to of operators) {
+    const owed = order.filter((record) => !sentTo.get(record.miss.errorId)[to]);
+    if (!owed.length) continue;
+    // The budget holds between operators; the rest stays pending for the next run.
+    if (late()) break;
+    try {
+      const { messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, now) });
+      if (messageId) {
+        for (const { miss } of owed) {
+          sentTo.get(miss.errorId)[to] = messageId;
+          sentNow.add(miss.errorId);
         }
-      } catch (err) {
-        log.error('email reconcile alert failed', miss.errorId, String(err?.message).replace(/\S+@\S+/g, '[address]'));
       }
+    } catch (err) {
+      log.error('email reconcile digest failed', owed.length, String(err?.message).replace(/\S+@\S+/g, '[address]'));
     }
+  }
+  for (const record of order) {
+    const id = record.miss.errorId;
     // No operator at all is an alert that did not go out.
-    const pending = operators.length === 0 || operators.some((operator) => !sentTo[operator]);
-    await db.collection(ALERTS).doc(miss.errorId).set({ ...record, sentTo, pending, triedAt: new Date(now()) });
-    if (sentNow) alerted.push(miss.errorId);
-    if (pending) unsent.push(miss.errorId);
+    const pending = operators.length === 0 || operators.some((operator) => !sentTo.get(id)[operator]);
+    if (sentNow.has(id)) {
+      await db.collection(ALERTS).doc(id).set({ ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
+      alerted.push(id);
+    }
+    if (pending) unsent.push(id);
   }
   return { misses: [...misses.values()], alerted, unsent };
 }
 
-/** The start of this run's window: the earlier of the cursor and two days ago, never before the receipt TTL. */
-async function windowStart(db, started) {
+/** The cursor's time, or undefined before an operator has set one. */
+async function readCursor(db) {
   const checkedThrough = toMillis((await db.collection(CURSOR[0]).doc(CURSOR[1]).get()).data()?.checkedThrough);
-  const lastCheck = Number.isFinite(checkedThrough) ? checkedThrough : -Infinity;
-  return Math.max(started - RECEIPT_TTL_MS, Math.min(lastCheck, started - WINDOW_MS));
+  return Number.isFinite(checkedThrough) ? checkedThrough : undefined;
+}
+
+/** The start of this run's window: the earlier of the cursor and two days ago, never before the receipt TTL. */
+function windowStart(cursor, started) {
+  return Math.max(started - RECEIPT_TTL_MS, Math.min(cursor ?? -Infinity, started - WINDOW_MS));
+}
+
+/** A `startFrom` the run can use: an ISO time within the receipt TTL and not after `until`. */
+function parseStartFrom(value, started, until) {
+  const at = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isFinite(at) && at >= started - RECEIPT_TTL_MS && at <= until ? at : undefined;
 }
 
 /**
@@ -266,14 +288,24 @@ async function wouldAlert(db, found) {
   return { misses: [...misses.values()], wouldAlert: [...new Set([...pending, ...fresh].map((miss) => miss.errorId))] };
 }
 
-async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = false }) {
+async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = false, startFrom }) {
   const started = deps.now();
   const until = started - GRACE_MS;
-  const since = await windowStart(deps.db, started);
+  let cursor = await readCursor(deps.db);
+  const start = cursor === undefined && !dryRun ? parseStartFrom(startFrom, started, until) : undefined;
+  if (start !== undefined) {
+    await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(start) });
+    cursor = start;
+  }
+  const noCursor = cursor === undefined;
+  const since = windowStart(cursor, started);
   const found = await findMisses(deps, closedIssues, { since, until });
-  const all = [...found.misses, ...await orderMisses(deps, orderCheckToken, dryRun)];
-  if (dryRun) {
-    return { dryRun: true, since: new Date(since).toISOString(), skipped: found.skipped, ...await wouldAlert(deps.db, all) };
+  const all = [...found.misses, ...await orderMisses(deps, orderCheckToken, dryRun || noCursor)];
+  if (dryRun || noCursor) {
+    return {
+      dryRun: true, ...(noCursor ? { noCursor: true } : {}), since: new Date(since).toISOString(),
+      skipped: found.skipped, ...await wouldAlert(deps.db, all),
+    };
   }
   const { misses, alerted, unsent } = await alertMisses(deps, all, started);
   // A miss not yet stored is owed and in unsent, so the cursor waits for it.
@@ -309,7 +341,7 @@ function emailReconcileHandler(deps) {
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     res.status(200).json(await reconcileEmails(deps, {
-      closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken, dryRun: body.dryRun === true,
+      closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken, dryRun: body.dryRun === true, startFrom: body.startFrom,
     }));
   };
 }

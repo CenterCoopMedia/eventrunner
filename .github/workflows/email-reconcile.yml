@@ -16,8 +16,10 @@ name: Email reconcile
 # The console's Cloud Scheduler job (console/functions/src/workflowDispatch.cjs)
 # dispatches this workflow; the schedule below is a second trigger. The console
 # checks back to its last clean run (see emailReconcile.cjs), so this job sends
-# every report close from the 30 days a receipt is kept. A manual run with
-# dry_run lists the misses that would alert and changes nothing in the console.
+# every report close from the 30 days a receipt is kept. Until an operator
+# sets the cursor every run is a dry run, which ends with a warning and a job
+# summary. A manual run with start_from (an ISO time) sets the cursor there
+# and runs live; dry_run lists what would alert and changes nothing.
 
 on:
   schedule:
@@ -29,6 +31,11 @@ on:
         required: false
         type: boolean
         default: false
+      start_from:
+        description: With no cursor yet, start live checks from this ISO time (for example 2026-12-02T04:48:00Z).
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: email-reconcile
@@ -52,6 +59,7 @@ jobs:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == true }}
+          START_FROM: ${{ inputs.start_from }}
         run: |
           set -euo pipefail
           if [ -z "$CONSOLE_PUBLIC_URL" ]; then
@@ -95,8 +103,9 @@ jobs:
           echo "::add-mask::$token"
           order_token=$(oidc eventrunner-order-email-check)
           echo "::add-mask::$order_token"
-          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" \
-            '{closedIssues: ., orderCheckToken: $orderCheckToken, dryRun: $dryRun}' checked.jsonl > reconcile.json
+          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" --arg startFrom "$START_FROM" \
+            '{closedIssues: ., orderCheckToken: $orderCheckToken, dryRun: $dryRun}
+              + (if $startFrom == "" then {} else {startFrom: $startFrom} end)' checked.jsonl > reconcile.json
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")
@@ -104,8 +113,11 @@ jobs:
             echo "::error::The console did not run the email check (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
             exit 1
           fi
-          if [ "$DRY_RUN" = true ]; then
-            jq '{since, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
+          if [ "$(jq -r '.dryRun // false' result.json)" = true ]; then
+            jq '{since, noCursor, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
+            line=$(jq -r '"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | length) misses would alert"' result.json)
+            echo "::warning::$line. Set start_from to start live checks."
+            echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json
