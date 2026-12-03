@@ -721,6 +721,8 @@ describe('the admin shell', () => {
       sheet.open = true;
       fireEvent(sheet, new Event('toggle'));
       await waitFor(() => expect(screen.queryByRole('link', { name: '1 unpublished change' })).toBeNull());
+      // Its announcements stay: a change while the sheet is open is heard.
+      expect(container.querySelector('.admin-rail > [aria-live="polite"]')).not.toBeNull();
     } finally {
       restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {

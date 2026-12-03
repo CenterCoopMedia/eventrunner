@@ -118,9 +118,12 @@ export function PendingChangesCountView({ total }) {
 /**
  * The shell's mark, fed by the count document. A count that arrived stays
  * through a later failure while the read retries; one that never arrived
- * shows nothing.
+ * shows nothing. `hidden` takes the mark out of the bar (the phone's open
+ * menu sheet) but keeps its announcements, so a change is still heard.
+ *
+ * @param {{ hidden?: boolean }} props
  */
-export default function PendingChangesCount() {
+export default function PendingChangesCount({ hidden = false }) {
   const { ready, total } = usePendingChanges();
   // The router's own matcher: any case, a trailing slash allowed.
   const onOwnPage = matchPath(UNPUBLISHED_PATH, decodePathname(useLocation().pathname));
@@ -139,7 +142,7 @@ export default function PendingChangesCount() {
 
   return (
     <>
-      {onOwnPage ? null : <PendingChangesCountView total={count} />}
+      {onOwnPage || hidden ? null : <PendingChangesCountView total={count} />}
       <span className="sr-only" aria-live="polite">{announcement}</span>
     </>
   );
