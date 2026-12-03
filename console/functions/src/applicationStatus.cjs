@@ -78,14 +78,18 @@ async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, stat
   })));
 }
 
-/** `kind` and `problem` choose the words (mailer.cjs). */
-async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, eventName, kind, problem, skip = [], onSent }) {
+/**
+ * `kind` and `problem` choose the words (mailer.cjs). A started build goes to
+ * every operator. Every other kind is a fault that agents act on, so it goes
+ * to the agent mailboxes when they are set.
+ */
+async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, eventName, kind = 'started', problem, skip = [], onSent }) {
   const org = validOrgId(orgId) ? await db.collection('organizations').doc(orgId).get() : null;
   const organizationName = org?.exists ? org.data().name : '';
-  const link = kind?.startsWith('build-') || kind === 'site-unavailable'
+  const link = kind.startsWith('build-') || kind === 'site-unavailable'
     ? (publicUrl ? `${publicUrl}/review/deployments` : '') : reviewLink(publicUrl, appId);
-  const operators = await operatorEmails(db);
-  return sendAll(log, operators.filter((to) => !skip.includes(to)).map((to) => async () => {
+  const recipients = await (kind === 'started' ? operatorEmails(db) : agentAlertEmails(db));
+  return sendAll(log, recipients.filter((to) => !skip.includes(to)).map((to) => async () => {
     await mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, ...(problem ? { problem } : {}) });
     if (onSent) await onSent(to);
   }));
