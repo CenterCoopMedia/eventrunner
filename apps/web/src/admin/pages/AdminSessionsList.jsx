@@ -15,7 +15,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
-import { publishSetForSession } from '../sessionDoc.js';
+import { publishSetForSession, sessionTimeText } from '../sessionDoc.js';
 import { rowClashes } from '../sessionWarnings.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
@@ -155,10 +155,8 @@ export default function AdminSessionsList({ creating = false }) {
   // on each time.
   const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
   const whenCell = (row) => {
-    const range = formatSessionTimeRange(eventConfig, row.current);
-    const time = range
-      ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}${zones.length > 1 ? ` ${range.zone}` : ''}`
-      : row.current.startTime ? `${row.current.startTime}${row.current.endTime ? `–${row.current.endTime}` : ''}` : 'Time not set';
+    const zone = zones.length > 1 ? formatSessionTimeRange(eventConfig, row.current)?.zone : null;
+    const time = `${sessionTimeText(eventConfig, row.current)}${zone ? ` ${zone}` : ''}`;
     return (
       <span className="flex flex-col">
         <span className="whitespace-nowrap tabular-nums">{time}</span>

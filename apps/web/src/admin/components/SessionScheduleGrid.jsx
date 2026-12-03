@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { sessionTimeText } from '../sessionDoc.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
@@ -117,13 +118,7 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
     const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     return formatSessionTimeRange(eventConfig, { dayId: group.dayId, startTime: time, endTime: null })?.startLabel ?? time;
   };
-  const timeOf = (row) => {
-    const range = formatSessionTimeRange(eventConfig, row.current);
-    if (range) return `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}`;
-    // A stored time the formatter cannot place (a legacy clock, or a day no
-    // longer set up) is shown as stored, end included, as the list does.
-    return row.current.startTime ? `${row.current.startTime}${row.current.endTime ? `–${row.current.endTime}` : ''}` : 'Time not set';
-  };
+  const timeOf = (row) => sessionTimeText(eventConfig, row.current);
   const clashTotal = group.rows.filter((row) => {
     const clashes = clashesOf(row);
     return clashes.room.length + clashes.speaker.length > 0;
