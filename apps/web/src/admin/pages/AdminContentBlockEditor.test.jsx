@@ -895,6 +895,27 @@ describe('content editing workspace', () => {
     expect(retry.expected).toMatchObject({ label: 'Their label', url: 'https://example.org/join' });
   });
 
+  it('on the creation route, a conflict before the saved block arrives keeps the draft and holds both choices', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
+    fetch.mockImplementationOnce(() => Promise.resolve(okResponse({ docId: 'hero__join-us' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us now' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Join us now');
+  });
+
   it('gives a recovery message without exposing a setting people cannot change', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fetch.mockImplementation((url) => Promise.resolve(String(url).includes('cmsUpdateContent')

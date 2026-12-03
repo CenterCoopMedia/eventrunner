@@ -1051,15 +1051,18 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
       <EditConflictNotice
         conflict={editConflict.conflict}
-        latest={currentRow?.current}
+        // A block created here reaches the listener after its save. Until its
+        // row arrives, both choices wait and the draft stays as typed.
+        read={{ status: currentRow ? 'ready' : 'reading', latest: currentRow?.current ?? null }}
         labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
         timeZone={eventConfig?.timezone}
         busy={unconfirmedSave || busy !== null}
         onSaveMine={() => {
-          editConflict.overrule(currentRow?.current ?? null);
+          if (!currentRow) return;
+          editConflict.overrule(currentRow.current);
           save({ publish: lastPublishRef.current });
         }}
-        onDiscardMine={() => fillFrom(currentRow?.current ?? null)}
+        onDiscardMine={() => { if (currentRow) fillFrom(currentRow.current); }}
       />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog

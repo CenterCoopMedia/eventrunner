@@ -154,19 +154,20 @@ export default function AnnouncementSavedMessages({
       const saved = response.message;
       const sent = flat(saved.name, draftBody(draft));
       // An update keeps someone else's change to a field this editor left
-      // alone, so the stored message is read back and shown.
+      // alone. When the stored message differs from what was sent, or cannot
+      // be read back, the composer keeps the person's text (they may still be
+      // typing) and is not marked saved; Load shows the stored version. What
+      // was sent becomes the opened version, so the next save keeps their
+      // change to a field this editor still has not touched.
       const stored = id ? await call('announcementMessages', { action: 'load', id: saved.id })
         .then((loadedBack) => loadedBack.message, () => null) : null;
-      if (stored && JSON.stringify(flat(stored.name, stored.draft)) !== JSON.stringify(sent)) {
-        setName(stored.name);
-        onLoad(stored);
-        adoptMessage(stored);
-      } else {
-        edit.adopt(sent);
-        setName(saved.name);
-        onSaved({ id: saved.id, name: saved.name });
-      }
-      showToast(id && !stored ? `Saved "${saved.name}". Load it again to see the saved version.` : `Saved "${saved.name}".`);
+      const same = !id || (stored && JSON.stringify(flat(stored.name, stored.draft)) === JSON.stringify(sent));
+      edit.adopt(sent);
+      setName(saved.name);
+      if (same) onSaved({ id: saved.id, name: saved.name });
+      showToast(same ? `Saved "${saved.name}".`
+        : stored ? `Saved "${saved.name}". Someone else's change to another part of it was kept. Load it again to see the whole message.`
+          : `Saved "${saved.name}". Load it again to see the saved version.`);
       loadList();
     } catch (err) {
       if (edit.capture(err)) {

@@ -754,7 +754,7 @@ describe('AnnouncementEmailComposer saved messages', () => {
     await waitFor(() => expect(within(savedRow('Last week')).getByRole('button', { name: 'Rename' })).toHaveFocus());
   });
 
-  it('after an update, shows the stored message with a change someone else made to another field', async () => {
+  it('after an update that kept someone else\'s change, keeps the typed text and says how to see theirs', async () => {
     const store = savedStore();
     let saved = false;
     respond({
@@ -773,8 +773,9 @@ describe('AnnouncementEmailComposer saved messages', () => {
     fireEvent.change(screen.getByLabelText('Name for this message'), { target: { value: 'Weekly note, renamed' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
     expect(actionsOf('load').at(-1)[1]).toEqual({ action: 'load', id: 'msg-aaaa-1111' });
-    expect(screen.getByLabelText('Subject')).toHaveValue('Their subject');
-    expect(showToast).toHaveBeenCalledWith('Saved "Weekly note, renamed".');
+    // The composer is not replaced under someone who may still be typing.
+    expect(screen.getByLabelText('Subject')).not.toHaveValue('Their subject');
+    expect(showToast).toHaveBeenCalledWith('Saved "Weekly note, renamed". Someone else\'s change to another part of it was kept. Load it again to see the whole message.');
   });
 
   it('removes a saved message after a confirmation, and the loaded copy stays in the form', async () => {
