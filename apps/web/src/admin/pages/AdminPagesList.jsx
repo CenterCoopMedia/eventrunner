@@ -363,7 +363,9 @@ export default function AdminPagesList() {
           </>
         }
         more={[
-          { label: 'Add a navigation link', to: `${PAGES_PATH}/links/new` },
+          // Not a link: the menu then gives focus back to its button, which the
+          // panel returns to, and the list keeps its scroll place.
+          { label: 'Add a navigation link', onSelect: () => leaveGuard.leave(`${PAGES_PATH}/links/new`, { state: { keepScroll: true } }) },
           ...(hasFooter ? [{ label: 'Edit footer', to: pageSectionPath('home', 'footer') }] : []),
         ]}
       />

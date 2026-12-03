@@ -6,7 +6,7 @@
 //   • Publish      → cmsSavePage then cmsPublish { collection: 'cmsPages' }.
 //   • Server 400   → shows how to fix each field in plain words.
 //   • System page  → delete refused in the UI, matching cmsDeletePage.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
@@ -366,6 +366,32 @@ describe('page list', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Move FAQ up' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Publish menu order' })).toBeNull();
+  });
+
+  it('adds a navigation link from the menu, asks first about a moved order, and returns focus to the menu', async () => {
+    liveDocs = [
+      { id: 'faq', label: 'FAQ', path: '/faq', order: 0, visible: true, sections: [] },
+      { id: 'scholarships', label: 'Scholarships', path: '/scholarships', order: 1, visible: true, sections: [] },
+    ];
+    // A desktop screen: without one the phone menu opens and holds the page inert.
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    onTestFinished(() => vi.unstubAllGlobals());
+    await renderAt('/admin/pages');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Scholarships up' }));
+    const more = screen.getByRole('button', { name: 'More actions' });
+    const add = () => {
+      fireEvent.click(more);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Add a navigation link' }));
+    };
+    add();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    add();
+    const panel = await screen.findByRole('dialog', { name: 'Add a navigation link' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull());
+    expect(more).toHaveFocus();
   });
 
   it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
