@@ -4,9 +4,10 @@
 //
 // It reads the shell's server-maintained count (PendingChangesContext),
 // never draft rows or publish runs. Its slot keeps its size at zero, so the
-// mark appears without moving anything. On the Unpublished changes page the
-// slot stays empty: that page counts the rows it shows, and two figures
-// side by side could disagree for a moment.
+// mark appears without moving anything. The Unpublished changes page has
+// no mark and no slot: that page counts the rows it shows, two figures side
+// by side could disagree for a moment, and a mark that never appears there
+// needs no space held.
 //
 // The number is spoken as a sentence ("3 unpublished changes"), shown in a
 // tooltip on hover and focus, and a change of the count after it first
@@ -138,7 +139,7 @@ export default function PendingChangesCount() {
 
   return (
     <>
-      {onOwnPage ? <span className="admin-pending-count" /> : <PendingChangesCountView total={count} />}
+      {onOwnPage ? null : <PendingChangesCountView total={count} />}
       <span className="sr-only" aria-live="polite">{announcement}</span>
     </>
   );

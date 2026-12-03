@@ -81,7 +81,7 @@ test.describe.serial('unpublished changes', () => {
     await count(page).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Unpublished changes' })).toBeVisible();
     await expect(figure(page)).toHaveAttribute('data-pending-total', '1');
-    // On its own page the mark's slot stays empty.
+    // On its own page there is no mark.
     await expect(count(page)).toHaveCount(0);
     const table = page.getByRole('table', { name: 'Content blocks with unpublished changes, newest first' });
     const rows = table.locator('tbody tr');
