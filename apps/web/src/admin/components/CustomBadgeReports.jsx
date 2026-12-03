@@ -335,12 +335,14 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
       {last || cursor ? (
         <div className="flex flex-wrap gap-xs pt-sm">
           {cursor ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setCursor(null)}>Newest reports</button>
+            <button type="button" className={secondaryButtonClass} disabled={inFlight > 0} onClick={() => setCursor(null)}>Newest reports</button>
           ) : null}
           {last ? (
             <button
               type="button"
               className={secondaryButtonClass}
+              // Paging during a decision would remount its row mid-request.
+              disabled={inFlight > 0}
               onClick={() => setCursor({ createdAt: last.createdAt, id: last.id })}
             >
               Older reports

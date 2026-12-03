@@ -245,4 +245,15 @@ describe('CustomBadgeReports', () => {
     await act(async () => { finish({ status: 'kept' }); });
     expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeEnabled();
   });
+
+  it('disables paging while a decision is in flight', async () => {
+    loadMock.mockResolvedValue([report({ id: 'b'.repeat(64) }), report({ id: 'c'.repeat(64), label: 'Reader', labelKey: 'reader' })]);
+    let finish;
+    call.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPanel();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Keep badge' }))[0]);
+    expect(screen.getByRole('button', { name: 'Older reports' })).toBeDisabled();
+    await act(async () => { finish({}); });
+    expect(screen.getByRole('button', { name: 'Older reports' })).toBeEnabled();
+  });
 });
