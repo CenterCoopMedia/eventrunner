@@ -70,6 +70,7 @@ function RecordListExample() {
   return (
     <Example id="record-list" title="Record list and side panel" files={['admin/components/RecordList.jsx', 'admin/components/SidePanel.jsx']}>
       <RecordList
+        name="Speakers"
         noun={{ one: 'speaker', other: 'speakers' }}
         items={PEOPLE}
         getKey={(item) => item.id}

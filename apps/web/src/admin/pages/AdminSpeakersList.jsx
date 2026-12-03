@@ -329,6 +329,7 @@ export default function AdminSpeakersList({ creating = false }) {
             </div>
           ) : null}
           <RecordList
+            name="Speakers"
             noun={{ one: 'speaker', other: 'speakers' }}
             items={speakers}
             getKey={(speaker) => speaker.id}

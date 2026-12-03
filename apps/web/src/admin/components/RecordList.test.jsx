@@ -11,6 +11,7 @@ const speakers = [
 function list(props = {}) {
   return (
     <RecordList
+      name="Speakers"
       noun={{ one: 'speaker', other: 'speakers' }}
       items={speakers}
       getKey={(item) => item.id}
@@ -33,6 +34,8 @@ const rowNames = () => within(screen.getByRole('table')).getAllByRole('row').sli
 describe('RecordList', () => {
   it('searches, filters with counts and states the result', () => {
     render(list());
+    expect(screen.getByRole('table', { name: 'Speakers' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Speakers' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('3 speakers');
     expect(screen.getByRole('button', { name: 'Hidden 1' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
