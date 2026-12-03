@@ -260,15 +260,15 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
 
 /**
  * @param {{ organizationId: string, current: object|null, grants: object[], request: object|null,
- *           listenerError: unknown, listenerReady?: boolean, isUnsaved: (field: string) => boolean,
+ *           listenerError: unknown, listenerReady?: boolean, listenerServerRead?: number, isUnsaved: (field: string) => boolean,
  *           onApplied: (fields: object) => void }} props
  */
 export default function OrganizationRepresentatives({
-  organizationId, current, grants, request, listenerError, listenerReady = false, isUnsaved, onApplied,
+  organizationId, current, grants, request, listenerError, listenerReady = false, listenerServerRead, isUnsaved, onApplied,
 }) {
   // A failed refresh with the list on screen is reported, not shown, unless
   // it may miss the organizer's own change.
-  const listenerFailed = useListenerFailureReport('representatives-listener', { error: listenerError, hasRows: listenerReady });
+  const listenerFailed = useListenerFailureReport('representatives-listener', { error: listenerError, hasRows: listenerReady, lastServerRead: listenerServerRead });
   const { showToast } = useToast();
   const [result, setResult] = useState(null);
 

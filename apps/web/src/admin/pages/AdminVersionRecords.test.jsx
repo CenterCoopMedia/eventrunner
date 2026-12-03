@@ -26,6 +26,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
 }));
 
 import AdminVersionRecords, { figureSentence } from './AdminVersionRecords.jsx';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 const at = (iso) => ({ toMillis: () => Date.parse(iso) });
 
@@ -39,8 +40,8 @@ const CONTENT_DRAFTS = [
   { id: 'about__intro', section: 'about', field: 'intro', value: 'New', status: 'dirty' },
 ];
 
-function report(name, docs) {
-  act(() => listeners.get(name).onNext(docs));
+function report(name, docs, metadata) {
+  act(() => listeners.get(name).onNext(docs, metadata));
 }
 
 function fail(name) {
@@ -242,6 +243,18 @@ describe('the record list', () => {
     fail('cmsContent_drafts');
     expect(screen.queryByText(/did not refresh/)).not.toBeInTheDocument();
     expect(recordLinks()).toHaveLength(3);
+  });
+
+  it('says the list has not caught up when a listener fails after a change, until it comes from the server again', () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    renderPage();
+    report('cmsContent', CONTENT_LIVE, SERVER);
+    report('cmsContent_drafts', CONTENT_DRAFTS, SERVER);
+    act(() => { noteAdminWrite(); });
+    fail('cmsContent_drafts');
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    report('cmsContent_drafts', CONTENT_DRAFTS, SERVER);
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 
   it('draws no table and no empty state when a listener fails before both reported', () => {

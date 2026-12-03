@@ -466,6 +466,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
               request={representatives.requestFor(docId)}
               listenerError={representatives.error}
               listenerReady={representatives.ready}
+              listenerServerRead={representatives.lastServerRead}
               isUnsaved={isUnsaved}
               onApplied={adoptApplied}
             />

@@ -89,7 +89,7 @@ export default function AdminVersionRecords() {
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change; a first load that fails
   // shows below.
-  const listFailed = useListenerFailureReport('version-records-listener', { error: records.error, hasRows: records.ready });
+  const listFailed = useListenerFailureReport('version-records-listener', { error: records.error, hasRows: records.ready, lastServerRead: records.lastServerRead });
   const removedHeadingId = useId();
   const removedHeadingRef = useRef(null);
   const history = useAdminVersions(collection, records.ready);
