@@ -51,6 +51,7 @@ function FormKitExample() {
 
 function RecordListExample() {
   const [open, setOpen] = useState(null);
+  const [askedEmpty, setAskedEmpty] = useState(false);
   const opener = useRef(null);
   const person = PEOPLE.find((item) => item.id === open);
   return (
@@ -73,10 +74,14 @@ function RecordListExample() {
         ]}
         onOpen={(item) => { opener.current = document.activeElement; setOpen(item.id); }}
         openKey={open}
-        bulkActions={(selected, clear) => <button type="button" onClick={clear}>Send reminders</button>}
+        bulkActions={(selected, clear) => (
+          <button type="button" onClick={() => { setAskedEmpty(!selected.length); if (selected.length) clear(); }}>Send reminders</button>
+        )}
         card={(item) => <span><b className="block">{item.name}</b><span className="text-admin-sm text-admin-ink-secondary">{item.role}</span> <span className="text-admin-sm font-semibold text-admin-state-caution">{item.needs}</span></span>}
         empty={<p>No speakers yet.</p>}
       />
+      {/* Holds its line from the first frame, so the reason never moves the list. */}
+      <p role="status" className="min-h-[1lh] text-admin-sm text-admin-ink-secondary">{askedEmpty ? 'Select a speaker first, then send reminders.' : ''}</p>
       {person ? (
         <SidePanel title={person.name} status={person.status || 'Live on the site'} onClose={() => setOpen(null)} returnFocusRef={opener}
           footer={<><span className="text-admin-sm text-admin-ink-secondary">An example. Nothing is stored.</span><button type="button" className={primaryButtonClass} onClick={() => setOpen(null)}>Done</button></>}>
