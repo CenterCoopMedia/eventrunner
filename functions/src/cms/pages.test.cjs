@@ -94,6 +94,47 @@ test('saving a navigation link label keeps the latest draft destination, visibil
   assert.equal(d.store.logs[0].docPath, 'cmsPages_drafts/visitor-info');
 });
 
+test('two editors who change different navigation link fields both keep their work', async () => {
+  const d = deps({ db: fakeDb({ 'cmsPages_drafts/visitor-info': { ...navigationLink, status: 'dirty' } }) });
+  d.store.writeDraft = writeDraft;
+  const expected = { label: navigationLink.label, url: navigationLink.url, visible: navigationLink.visible };
+  const first = fakeRes();
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, label: 'Getting here' }, expected }), first);
+  const second = fakeRes();
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, url: '/schedule' }, expected }), second);
+
+  assert.equal(second.statusCode, 200);
+  const saved = d.db.read('cmsPages_drafts', navigationLink.id);
+  assert.equal(saved.label, 'Getting here');
+  assert.equal(saved.url, '/schedule');
+});
+
+test('a stale navigation link edit of the same field is refused and nothing is written', async () => {
+  const d = deps({ db: fakeDb({ 'cmsPages_drafts/visitor-info': { ...navigationLink, status: 'dirty' } }) });
+  d.store.writeDraft = writeDraft;
+  const expected = { label: navigationLink.label, url: navigationLink.url, visible: navigationLink.visible };
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, label: 'Getting here' }, expected }), fakeRes());
+  const before = d.db.read('cmsPages_drafts', navigationLink.id);
+  const res = fakeRes();
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, label: 'Directions' }, expected }), res);
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'edit-conflict');
+  assert.deepEqual(res.body.error.fields, ['label']);
+  assert.deepEqual(d.db.read('cmsPages_drafts', navigationLink.id), before);
+});
+
+test('a navigation link edit without expected overwrites as before', async () => {
+  const d = deps({ db: fakeDb({ 'cmsPages_drafts/visitor-info': { ...navigationLink, status: 'dirty' } }) });
+  d.store.writeDraft = writeDraft;
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, label: 'Getting here' } }), fakeRes());
+  const res = fakeRes();
+  await createSavePageHandler(d)(adminReq({ navigationLink: { id: navigationLink.id, label: 'Directions' } }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(d.db.read('cmsPages_drafts', navigationLink.id).label, 'Directions');
+});
+
 test('a partial navigation link edit refuses a bad destination, order edits and missing links', async () => {
   const d = deps({ db: fakeDb({ 'cmsPages/visitor-info': navigationLink, 'cmsPages/scholarships': validPage() }) });
   const handler = createSavePageHandler(d);

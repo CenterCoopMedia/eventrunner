@@ -25,6 +25,7 @@
 
 const { DEFAULT_OFFSETS, MAX_OFFSET_DAYS, QUIET_HOURS } = require('shared/reminderSchedule');
 const { logAdminAction } = require('../cms/store.cjs');
+const { mergeOpenedFields } = require('../core/confirmation.cjs');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { AudienceError, resolveAudience } = require('../announcements/audience.cjs');
 const { SENDS } = require('../announcements/sendRunner.cjs');
@@ -189,13 +190,30 @@ function afterCommit(deps, committed) {
 async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
   const read = readAttendeeSettings(body);
   if (!read.ok) fail(400, 'bad-request', read.errors.join('; '));
+  const opened = core.readOpenedSettings(body, readAttendeeSettings);
   await requireWritable(db);
-  // The shipped wording, saved unchanged, stays the shipped wording.
-  const value = { ...read.value, draft: sameDraft(read.value.draft, DEFAULT_DRAFT) ? null : read.value.draft };
+  // The editor shows the draft subject and message as separate fields, so
+  // each merges on its own. The shipped wording, saved unchanged, stays the
+  // shipped wording (null).
+  const flat = ({ draft, ...settings }) => ({
+    ...settings,
+    ...Object.fromEntries(Object.entries(draft ?? DEFAULT_DRAFT).map(([key, text]) => [`draft.${key}`, text])),
+  });
+  const unflat = (fields) => {
+    const settings = {};
+    const draft = {};
+    for (const [key, item] of Object.entries(fields)) {
+      if (key.startsWith('draft.')) draft[key.slice('draft.'.length)] = item;
+      else settings[key] = item;
+    }
+    return { ...settings, draft: sameDraft(draft, DEFAULT_DRAFT) ? null : draft };
+  };
+  const sent = flat(read.value);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
   const saved = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalizeAttendeeSchedule(snap.exists ? snap.data() : null);
+    const value = unflat(mergeOpenedFields({ sent, expected: opened && flat(opened), stored: flat(current) }));
     const next = { ...current, ...value };
     let reason = null;
     if (scheduleState(current) === 'on') {
@@ -209,8 +227,9 @@ async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
       updatedAt: new Date(now()),
       updatedBy: actor.email,
     }, { merge: true });
-    return { reason, committed: { ...next, pausedReason: reason ?? current.pausedReason } };
+    return { reason, value, committed: { ...next, pausedReason: reason ?? current.pausedReason } };
   });
+  const { value } = saved;
   await logAdminAction({
     db, action: 'saveReminderSchedule', docPath: `${SCHEDULES}/${SCHEDULE_ID}`, actor, now, log,
     details: {

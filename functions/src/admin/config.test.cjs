@@ -1593,3 +1593,47 @@ test('findOperatorKeyChanges names each stamp only when a staff payload changes 
   assert.deepEqual(findOperatorKeyChanges('event', { archivedAt: '2027-06-01T00:00' }, {}, 'staff'), ['archivedAt: operator access required']);
   assert.deepEqual(findOperatorKeyChanges('event', { announcedAt: '2027-01-16T09:00' }, stored, 'operator'), []);
 });
+
+// --- theme and badges: the doc as the editor opened it ----------------------
+
+test('two badge editors who change different keys both keep their change; the same key is refused', async () => {
+  const opened = validBadges();
+  const deps = makeDeps({ 'config/badges': { ...opened, updatedBy: 'staff@example.org' } });
+  const save = async (badges) => {
+    const res = makeRes();
+    await createUpdateBadgesHandler(deps)(makeReq({ badges, expected: opened }), res);
+    return res;
+  };
+  const categoriesFromA = [{ ...opened.categories[0], label: 'Roles from A' }];
+  assert.equal((await save({ ...opened, categories: categoriesFromA })).statusCode, 200);
+  assert.equal((await save({ ...opened, customBadgeBlockList: ['spam'] })).statusCode, 200);
+  assert.deepEqual(deps.db.docs.get('config/badges').categories, categoriesFromA);
+  assert.deepEqual(deps.db.docs.get('config/badges').customBadgeBlockList, ['spam']);
+
+  const writes = deps.db.writes.length;
+  const refused = await save({ ...opened, categories: [{ ...opened.categories[0], label: 'Roles from B' }] });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['categories']);
+  assert.equal(refused.body.error.updatedBy, ADMIN_EMAIL);
+  assert.equal(deps.db.writes.length, writes);
+});
+
+test('a theme save over colors another editor changed is refused; without expected it writes as before', async () => {
+  const opened = validTheme();
+  const deps = makeDeps({ 'config/theme': { colors: { primary: hex('445566'), accent: hex('abc') } } });
+  const res = makeRes();
+  await createUpdateThemeHandler(deps)(
+    makeReq({ theme: { colors: { primary: hex('778899'), accent: hex('abc') } }, expected: opened }), res);
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.body.error.fields, ['colors']);
+  assert.equal(deps.db.docs.get('config/theme').colors.primary, hex('445566'));
+
+  const plain = makeRes();
+  await createUpdateThemeHandler(deps)(makeReq({ theme: { colors: { primary: hex('778899'), accent: hex('abc') } } }), plain);
+  assert.equal(plain.statusCode, 200);
+  assert.equal(deps.db.docs.get('config/theme').colors.primary, hex('778899'));
+  const bad = makeRes();
+  await createUpdateThemeHandler(deps)(makeReq({ theme: validTheme(), expected: [] }), bad);
+  assert.equal(bad.statusCode, 400);
+});

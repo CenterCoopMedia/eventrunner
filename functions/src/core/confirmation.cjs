@@ -59,8 +59,9 @@ class EditConflict extends ConfirmationConflict {
     const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
     // updatedBy names the last save of the record, which may not be the
     // save that changed these fields.
-    this.message = `${fields.join(', ')}: changed since you opened it.${by ? ` Last saved by ${by}.` : ''} ` +
-      'Your edits are not saved. Review the latest version, then save again.';
+    // Plain words only; the editor maps details.fields to its own labels.
+    this.message = `Someone else changed this after you opened it, so your changes were not saved.${by ? ` ${by} saved it last.` : ''} ` +
+      'Your changes are still on this screen. Look at their version, then save again.';
     this.code = 'edit-conflict';
     this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
   }
@@ -79,13 +80,24 @@ class EditConflict extends ConfirmationConflict {
  * `comparable(value)` maps two encodings of one value to the same value
  * before each comparison (a deletion marker and an absent field, say); the
  * value written is the one sent or stored.
+ * `replace` is for a save that writes the whole record: `ignore` lists the
+ * stored keys the save owns itself (stamps, derived values).
  */
-function mergeOpenedFields({ sent, expected, stored, comparable = (value) => value }) {
+function mergeOpenedFields({ sent, expected, stored, comparable = (value) => value, replace = false, ignore = [] }) {
   if (expected === undefined) return { ...sent };
+  // A save that replaces the whole record writes every key, sent or not, so
+  // each key the editor opened or the record holds is checked too.
+  const keys = new Set(Object.keys(sent));
+  if (replace) {
+    for (const key of [...Object.keys(expected), ...Object.keys(stored ?? {})]) {
+      if (!ignore.includes(key)) keys.add(key);
+    }
+  }
   const fields = {};
   const conflicts = [];
   const same = (a, b) => sameValue(comparable(a), comparable(b));
-  for (const [key, value] of Object.entries(sent)) {
+  for (const key of keys) {
+    const value = sent[key];
     const opened = expected[key];
     const current = stored?.[key];
     let next;
@@ -98,7 +110,13 @@ function mergeOpenedFields({ sent, expected, stored, comparable = (value) => val
   return fields;
 }
 
+/** A refused save as the `{ ok: false }` result some handlers return. */
+function editConflictResult(err) {
+  return { ok: false, status: err.status, code: err.code, message: err.message, details: err.details };
+}
+
 module.exports = {
+  editConflictResult,
   confirmationVersion,
   matchesConfirmation,
   requireConfirmation,

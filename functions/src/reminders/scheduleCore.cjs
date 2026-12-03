@@ -29,7 +29,7 @@ const { getEventPhase } = require('shared/config');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
 const { holdsLease, leaseIsLive, newLeaseToken } = require('../core/lease.cjs');
-const { isoOrNull } = require('../speakers/reminderCore.cjs');
+const { fail, isoOrNull } = require('../speakers/reminderCore.cjs');
 
 const SCHEDULES = 'reminder_schedules';
 const RUNS = 'reminder_schedule_runs';
@@ -46,6 +46,17 @@ const SCHEDULE_ACTOR = Object.freeze({ uid: null, email: null });
 
 function plainObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+/**
+ * The settings the editor opened (`body.expected`, in the save's own shape),
+ * read by the save's reader. Undefined when omitted: last save wins.
+ */
+function readOpenedSettings(body, readSettings) {
+  if (body?.expected === undefined) return undefined;
+  const opened = readSettings(body.expected);
+  if (!opened.ok) fail(400, 'bad-request', `expected: ${opened.errors.join('; ')}`);
+  return opened.value;
 }
 
 /** Offsets as whole days, largest first, without repeats; null when not valid. */
@@ -357,6 +368,7 @@ module.exports = {
   OFFSETS_ERROR,
   SEND_TIME_ERROR,
   plainObject,
+  readOpenedSettings,
   readOffsets,
   readSendTime,
   normalizeCommon,

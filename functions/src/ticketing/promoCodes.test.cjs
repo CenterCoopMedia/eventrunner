@@ -109,3 +109,23 @@ test('the admin order view shows the code and the list price', async () => {
   assert.deepEqual(order.promo, promo);
   assert.equal(order.lines[0].listUnitAmount, 5000);
 });
+
+test('two staff who edit one code: different fields both saved, the same field refused, no expected as before', async () => {
+  const db = dbFor();
+  assert.equal((await call(db, { action: 'savePromoCode', create: true, promo: PROMO })).statusCode, 200);
+  const save = (promo, expected = PROMO) => call(db, { action: 'savePromoCode', create: false, promo, ...(expected ? { expected } : {}) });
+  assert.equal((await save({ ...PROMO, value: 30 })).statusCode, 200);
+  assert.equal((await save({ ...PROMO, active: false })).statusCode, 200);
+  assert.equal(db.read('ticket_promo_codes', 'EARLY').value, 30);
+  assert.equal(db.read('ticket_promo_codes', 'EARLY').active, false);
+
+  const refused = await save({ ...PROMO, value: 40 });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['value']);
+  assert.equal(refused.body.error.updatedBy, null);
+  assert.equal(db.read('ticket_promo_codes', 'EARLY').value, 30);
+
+  assert.equal((await save({ ...PROMO, value: 40 }, null)).statusCode, 200);
+  assert.equal(db.read('ticket_promo_codes', 'EARLY').value, 40);
+});

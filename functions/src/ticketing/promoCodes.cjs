@@ -6,7 +6,7 @@
  * actions and the checkout preview.
  */
 const { randomUUID } = require('node:crypto');
-const { confirmationVersion, requireConfirmation } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields } = require('../core/confirmation.cjs');
 const { normalizePromoCode } = require('shared/ticketCommerce');
 const { validatePromoCode } = require('shared/promoCodes');
 const { checkDemoWrites } = require('../core/demoWrites.cjs');
@@ -95,11 +95,27 @@ async function listPromoCodes({ db }) {
 async function savePromoCode({ db, actor, body, now }) {
   const verdict = validatePromoCode(body.promo);
   if (!verdict.ok) throw new CommerceError('bad-request', Object.values(verdict.errors)[0], 400);
-  const next = verdict.value;
+  // The code as the editor opened it. Omitted: last save wins.
+  let opened;
+  if (body.expected !== undefined) {
+    const read = body.create === true ? { ok: false } : validatePromoCode(body.expected);
+    if (!read.ok || read.value.code !== verdict.value.code) {
+      throw new CommerceError('bad-request', 'expected: send the code as you opened it.', 400);
+    }
+    opened = read.value;
+  }
   await db.runTransaction(async (tx) => {
     await requireWrites(db, tx);
-    const ref = promoRef(db, next.code);
+    const ref = promoRef(db, verdict.value.code);
     const [snap, catalogSnap] = await tx.getAll(ref, db.collection(CATALOG).doc(CURRENT));
+    let next = verdict.value;
+    if (opened && snap.exists) {
+      // updatedBy holds a uid, which a message must not show.
+      next = mergeOpenedFields({ sent: next, expected: opened, stored: { ...snap.data(), updatedBy: null } });
+      const merged = validatePromoCode(next);
+      if (!merged.ok) throw new CommerceError('bad-request', `Another editor changed this code: ${Object.values(merged.errors)[0]}`, 400);
+      next = merged.value;
+    }
     const typeIds = new Set((catalogSnap.data()?.ticketTypes || []).map((type) => type.id));
     if (next.ticketTypeIds.some((id) => !typeIds.has(id))) {
       throw new CommerceError('bad-request', 'Choose each ticket type from the current catalog.', 400);

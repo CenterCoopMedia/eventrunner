@@ -2241,7 +2241,8 @@ test('a second editor who changes the same field is refused, with who changed it
   assert.deepEqual(res.body.error.fields, ['title']);
   assert.equal(res.body.error.updatedBy, 'admin@example.org');
   assert.equal(res.body.error.updatedAt, new Date(NOW).toISOString());
-  assert.match(res.body.error.message, /^title: changed since you opened it\. Last saved by admin@example\.org\./);
+  assert.equal(res.body.error.message, 'Someone else changed this after you opened it, so your changes were not saved. admin@example.org saved it last. Your changes are still on this screen. Look at their version, then save again.');
+  assert.doesNotMatch(res.body.error.message, /title/);
   const saved = db.read('cmsSchedule_drafts', 's1');
   assert.equal(saved.title, 'Title from A');
   assert.equal(saved.description, VALID_SESSION_FIELDS.description);

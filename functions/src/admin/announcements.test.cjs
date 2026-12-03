@@ -238,3 +238,33 @@ test('announcement handlers require an existing row for delete and a valid recor
   await createSaveAnnouncementHandler(d)(req({ announcement: input({ message: '<>' }) }), invalid);
   assert.equal(invalid.statusCode, 400);
 });
+
+test('two editors of one announcement: different fields both saved, the same field refused, no expected as before', async () => {
+  const db = fakeDb();
+  const save = async (announcement, expected) => {
+    const response = res();
+    await createSaveAnnouncementHandler(deps(db))(req({ id: 'a1', announcement, ...(expected ? { expected } : {}) }), response);
+    return response;
+  };
+  assert.equal((await save(input())).statusCode, 200);
+  const first = await save(input({ message: 'From A.' }), input()); assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  const second = await save(input({ level: 'urgent' }), input()); assert.equal(second.statusCode, 200, JSON.stringify(second.body));
+  assert.equal(db.docs.get('announcements/a1').message, 'From A.');
+  assert.equal(db.docs.get('announcements/a1').level, 'urgent');
+
+  const refused = await save(input({ message: 'From B.' }), input());
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['message']);
+  assert.equal(refused.body.error.updatedBy, null);
+  assert.equal(db.docs.get('announcements/a1').message, 'From A.');
+
+  // A's earlier end and B's later start leave no window: refused by name.
+  assert.equal((await save(input({ endsAt: '2026-10-02T14:00:00.000Z', level: 'urgent', message: 'From A.' }))).statusCode, 200);
+  const crossed = await save(input({ startsAt: '2026-10-02T14:30:00.000Z', level: 'urgent', message: 'From A.' }),
+    input({ level: 'urgent', message: 'From A.' }));
+  assert.equal(crossed.statusCode, 400);
+
+  assert.equal((await save(input({ message: 'Last.' }))).statusCode, 200);
+  assert.equal(db.docs.get('announcements/a1').message, 'Last.');
+});
