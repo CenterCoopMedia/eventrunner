@@ -36,10 +36,21 @@ async function ownerEmails(db, orgId) {
   return [...new Set(snap.docs.map((doc) => doc.data().email).filter(Boolean))];
 }
 
-async function operatorEmails(db) {
-  const snap = await db.collection('console_config').doc('operators').get();
-  const list = snap.exists && Array.isArray(snap.data().emails) ? snap.data().emails : [];
-  return [...new Set(list.filter((e) => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean))];
+/** A list of lowercase strings in a `console_config` document; empty when unset. */
+async function configList(db, docId, field) {
+  const list = (await db.collection('console_config').doc(docId).get()).data()?.[field];
+  return Array.isArray(list)
+    ? [...new Set(list.filter((e) => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean))] : [];
+}
+
+const operatorEmails = (db) => configList(db, 'operators', 'emails');
+/** The mailboxes that take the alerts agents act on. They give no Console sign-in. */
+const agentEmails = (db) => configList(db, 'alerts', 'agentEmails');
+
+/** Who gets an alert that agents act on: the agent mailboxes, or every operator when none is set. */
+async function agentAlertEmails(db) {
+  const agents = await agentEmails(db);
+  return agents.length ? agents : operatorEmails(db);
 }
 
 /** Send each message; log a failure and carry on. @returns {Promise<boolean>} true when all went */
@@ -189,6 +200,9 @@ module.exports = {
   answersToFreeze,
   notifyOperators,
   notifyProblemReport,
+  agentAlertEmails,
+  agentEmails,
+  configList,
   operatorEmails,
   notifyOwners,
   refuseIncomplete,

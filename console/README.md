@@ -64,6 +64,7 @@ The console uses plain words. It never says Firebase, project, tenant, environme
 | `console_token_deletions/{appId}` | `connected` (the accounts) and `at`, for a closed or deleted request whose token or route cleanup is unfinished; `routesOnly: true` when only a connection change's route release failed. No browser can read it. | Close or delete of a request, or a failed route release; removed after cleanup, with retention retrying unfinished work. A routes-only retry does not touch tokens. |
 | `site_names/{name}` | `appId`, `orgId`, `reservedAt` | `saveApplicationStep` (web-address step), `withdrawApplication`; review frees a name on decline, spam delete and retention. |
 | `console_config/operators` | `emails` (lowercase) | A CCM operator, by hand in the Firebase console |
+| `console_config/alerts` | `agentEmails` (the mailboxes that get the email-miss digests; unset, every operator gets them) and `skipOrderCheck` (project IDs the order email check does not ask). It gives no Console access. | A CCM operator, by hand in the Firebase console |
 | `console_config/settings` | `gcpFolder`, `billingAccount`, `region` | `saveConsoleSettings`. The site builder reads them for every build. |
 | `console_config/agreement` | `version`, `title`, `body`, `sha256`, `savedAt`, `savedBy`: the current agreement | `saveAgreement` |
 | `console_config/agreement/versions/{version}` | The same fields. Each version is created once and never changes. | `saveAgreement` |

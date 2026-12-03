@@ -313,6 +313,32 @@ test('the Console asks every known client site for unconfirmed orders and alerts
   assert.deepEqual(noToken.misses.map((m) => m.state), ['the site did not answer (the workflow sent no order check token)']);
 });
 
+test('a site in skipOrderCheck is not asked, and every other site still is', async () => {
+  const { deps } = setup({
+    'console_config/alerts': { skipOrderCheck: ['er-retired-site'] },
+    'applications/app-1': { status: 'ready' },
+    'console_builds/app-1': { state: 'done', resources: { projectId: 'er-retired-site' } },
+    'applications/app-2': { status: 'ready' },
+    'console_builds/app-2': { state: 'done', resources: { projectId: 'er-live-site' } },
+  });
+  const urls = [];
+  const fetch = async (url) => { urls.push(url); return { ok: false, status: 404 }; };
+  const result = await reconcileEmails({ ...deps, fetch }, { closedIssues: [], orderCheckToken: 't' });
+  assert.deepEqual(urls, ['https://us-central1-er-live-site.cloudfunctions.net/orderEmailCheck']);
+  assert.deepEqual(result.alerted, ['order-check:er-live-site'], 'a 404 from another site is still a miss');
+});
+
+test('with agentEmails set the digest goes to those addresses and to no operator', async () => {
+  const { db, deps, alerts } = setup({
+    'console_config/alerts': { agentEmails: ['Agents@example.org'] },
+    [`problem_report_receipts/${id('b')}`]: receipt(30),
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(alerts.map((mail) => mail.to), ['agents@example.org']);
+  assert.deepEqual(result.unsent, []);
+  assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false, 'nothing is owed to the operators');
+});
+
 test('a site that answers again keeps an outage alert still owed to an operator', async () => {
   const errorId = 'order-check:er-old-site';
   const { db, deps, alerts } = setup({
