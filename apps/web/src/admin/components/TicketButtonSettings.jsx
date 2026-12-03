@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH } from 'shared/registration';
-import { resolveTicketButtonStyle, ticketButtonContrast } from 'shared/buttonStyle';
+import { resolveTicketButtonStyle } from 'shared/buttonStyle';
+import { ticketButtonContrast } from 'shared/theme';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { RegistrationLink } from '../../components/RegistrationAction.jsx';
 import { TICKET_ROW_ALIGN_CLASSES } from '../../components/controlClasses.js';
@@ -57,11 +58,11 @@ function TicketButtonPreview({ action }) {
     <div role="group" aria-label="Ticket button preview" className="flex flex-col gap-2xs">
       <p className="text-admin-sm text-admin-ink-secondary">How the button looks on the site</p>
       <div ref={setFrame} className="flex flex-col gap-sm bg-surface p-md" inert="" aria-hidden="true">
-        <p className="font-data text-caption text-text-secondary">Site header</p>
+        <p className="text-caption text-text-secondary">Site header</p>
         <div className="flex min-w-0 border-b-hairline border-b-rule-hairline">
           <RegistrationLink action={action} placement="header" />
         </div>
-        <p className="font-data text-caption text-text-secondary">Home page</p>
+        <p className="text-caption text-text-secondary">Home page</p>
         <div className={`flex flex-wrap gap-sm ${rowAlign}`.trimEnd()}>
           <RegistrationLink action={action} placement="lead" />
         </div>

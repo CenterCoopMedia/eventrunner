@@ -18,10 +18,9 @@ const {
   TICKET_BUTTON_STYLE_COLORS,
   resolveButtonStyle,
   resolveTicketButtonStyle,
-  ticketButtonContrast,
   buttonStyleErrors,
 } = require('./buttonStyle.cjs');
-const { THEME_CONTRAST_PAIRS } = require('./theme.cjs');
+const { THEME_CONTRAST_PAIRS, ticketButtonContrast } = require('./theme.cjs');
 
 // Tier 2 role → the config/theme.colors role the gate measures
 // (generated/theme.css maps them one to one).
