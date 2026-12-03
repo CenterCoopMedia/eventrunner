@@ -174,7 +174,7 @@ describe('the admin overview', () => {
     expect(breakdown('Attendees')).toEqual(['120 pending', '30 ticketed', '250 approved', '12 revoked']);
     expect(card('Attendees')).toHaveTextContent('300 of 412 profiles complete.');
     expect(total('Tickets')).toBe('280 tickets');
-    expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 cancelled', '2 waiting for details']);
+    expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 canceled', '2 waiting for details']);
     expect(total('Speakers')).toBe('24 speakers');
     expect(breakdown('Speakers')).toEqual(['6 draft', '7 invited', '3 accepted', '4 approved', '1 removed']);
     expect(total('Program')).toBe('48 sessions on the site');
@@ -223,7 +223,7 @@ describe('the admin overview', () => {
     expect(breakdown('Attendees')).toEqual(['1 pending', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 1 profile complete.');
     expect(total('Tickets')).toBe('1 ticket');
-    expect(breakdown('Tickets')).toEqual(['1 valid', '0 refunded', '0 cancelled', '0 waiting for details']);
+    expect(breakdown('Tickets')).toEqual(['1 valid', '0 refunded', '0 canceled', '0 waiting for details']);
     expect(total('Speakers')).toBe('1 speaker');
     expect(breakdown('Speakers')).toEqual(['1 draft', '0 invited', '0 accepted', '0 approved', '0 removed']);
     expect(total('Program')).toBe('1 session on the site');
