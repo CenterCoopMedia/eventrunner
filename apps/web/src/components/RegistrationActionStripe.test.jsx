@@ -11,6 +11,7 @@ vi.mock('@generated/eventConfig.js', async (importOriginal) => ({
 vi.mock('../lib/ticketingCommerce.js', () => ({ ticketingRequest: vi.fn() }));
 import { ticketingRequest } from '../lib/ticketingCommerce.js';
 import RegistrationAction from './RegistrationAction.jsx';
+import { CATALOG_WAIT_MS } from '../lib/useRegistrationLink.js';
 
 let endpoint = 0;
 function Navigator() {
@@ -170,6 +171,86 @@ describe('registration provider destination', () => {
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
     await waitFor(() => expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0));
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('turns a Stripe site\'s held place into the ticket link when the catalog never answers', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    const { container } = render(surface());
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS - 1); });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(screen.getAllByRole('link', { name: 'Get tickets' })).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
+  });
+
+  it('shows the ticket link when a later lookup stalls after a no-catalog answer', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValueOnce(UNPUBLISHED).mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => {});
+    expect(screen.queryAllByRole('link', { name: 'Get tickets' })).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Open FAQ' }));
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
+  });
+
+  it('keeps an answered Eventbrite lookup\'s external link past the wait', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValue({ provider: 'eventbrite', catalogRevision: null });
+    render(surface());
+    await act(async () => {});
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS + 1000); });
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a confirmed Eventbrite answer\'s external link when a later lookup stalls', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    ticketingRequest.mockResolvedValueOnce({ provider: 'eventbrite' }).mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => {});
+    expect(screen.getByRole('link', { name: /Register externally/ })).toBeInTheDocument();
+    vi.setSystemTime(Date.now() + 31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Open FAQ' }));
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: /Register externally/ })).toHaveAttribute('href', 'https://register.example.test/event');
+    expect(screen.queryByRole('link', { name: 'Get tickets' })).not.toBeInTheDocument();
+  });
+
+  it('counts the wait from the lookup\'s start, so navigation while it is pending does not extend it', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    ticketingRequest.mockImplementation(() => new Promise(() => {}));
+    render(persistentHeader());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS - 2000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Open travel' }));
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(ticketingRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Get tickets' })).toHaveAttribute('href', '/tickets');
+  });
+
+  it('lets a catalog answer after the wait replace the outage state without redrawing the link', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    state.ticketing = { provider: 'stripe' };
+    let resolve;
+    ticketingRequest.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    render(surface());
+    await act(async () => { vi.advanceTimersByTime(CATALOG_WAIT_MS); });
+    const before = screen.getAllByRole('link', { name: 'Get tickets' });
+    await act(async () => resolve(PUBLISHED));
+    const after = screen.getAllByRole('link', { name: 'Get tickets' });
+    expect(after).toHaveLength(2);
+    after.forEach((link, index) => expect(link).toBe(before[index]));
   });
 
   it.each(['eventbrite', 'manual', 'none'])('draws the configured destination at once for a %s site, with no catalog request', (provider) => {
