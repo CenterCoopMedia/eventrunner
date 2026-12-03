@@ -182,6 +182,7 @@ export default function AdminTimelineList({ creating = false }) {
         error ? null : <AdminLoadingState recover label="Loading timeline…" rows={4} />
       ) : (
         <RecordList
+          name="Timeline entries"
           noun={{ one: 'entry', other: 'entries' }}
           items={rows}
           getKey={(row) => row.id}

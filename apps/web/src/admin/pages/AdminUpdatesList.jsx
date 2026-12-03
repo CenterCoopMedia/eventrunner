@@ -196,6 +196,7 @@ export default function AdminUpdatesList({ creating = false }) {
         error ? null : <AdminLoadingState recover label="Loading updates…" rows={4} />
       ) : (
         <RecordList
+          name="Updates"
           noun={{ one: 'update', other: 'updates' }}
           items={rows}
           getKey={(row) => row.id}
