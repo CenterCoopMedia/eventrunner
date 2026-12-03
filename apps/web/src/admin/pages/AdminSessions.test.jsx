@@ -378,6 +378,13 @@ describe('admin Sessions workspace', () => {
     expect(titles()).toEqual(['Parent', 'Later', 'Child']);
     const later = within(table).getAllByRole('row').find((row) => within(row).queryByText('Later'));
     expect(within(later).getByText('Hidden from site')).toBeInTheDocument();
+    // A draft that turns it on changes nothing on the site until it is published.
+    await pushSessions(
+      [{ id: 'later', dayId: 'day-1', startTime: '10:00', title: 'Later' }],
+      [{ id: 'later', dayId: 'day-1', startTime: '10:00', title: 'Later', status: 'dirty', visible: true }],
+    );
+    const stillHidden = within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row').find((row) => within(row).queryByText('Later'));
+    expect(within(stillHidden).getByText('Hidden from site')).toBeInTheDocument();
 
     // Across a clock change each time names its own zone.
     act(() => configSubscriptions.get('event')({

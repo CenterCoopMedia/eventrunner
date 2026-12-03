@@ -39,7 +39,9 @@ import AdminSessionEditor from './AdminSessionEditor.jsx';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
 // The public schedule lists only a session stored with visible true.
-const hiddenFromSite = (row) => row.current.visible !== true;
+// A published session is read from its published revision, since a draft
+// changes nothing on the site until it is published.
+const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
 const NEW_SESSION = 'new/session';
 
 export default function AdminSessionsList({ creating = false }) {
