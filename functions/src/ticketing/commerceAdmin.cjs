@@ -605,7 +605,7 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
       return res.status(200).json(result);
     } catch (error) {
       if (ORGANIZER_ERRORS.has(error) || (Number.isInteger(error.status) && error.status >= 400 && error.status < 500)) {
-        return sendError(res, error.status, error.code || 'bad-request', error.message);
+        return sendError(res, error.status, error.code || 'bad-request', error.message, error.details);
       }
       log.error('ticketing organizer operation failed', { action, code: error?.code || 'internal' });
       return sendError(res, 503, 'unavailable', 'Ticketing could not complete this action. Reload its current status before trying again.');
