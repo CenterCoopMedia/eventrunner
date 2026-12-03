@@ -296,7 +296,14 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
         </div>
         </fieldset>
       </form>
-      {preview ? <MessagePreview preview={preview} title={title} /> : null}
+      {/* On a wide screen the preview stays in view below the sticky title
+          band while the fields beside it scroll (the band's height is the
+          admin's scroll padding). */}
+      {preview ? (
+        <div className="min-w-0 xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]">
+          <MessagePreview preview={preview} title={title} />
+        </div>
+      ) : null}
       </div>
     </Panel>
   );
