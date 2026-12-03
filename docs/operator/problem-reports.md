@@ -93,12 +93,18 @@ reach the page.
 
 ## Checking that every email went out
 
-`.github/workflows/email-reconcile.yml` runs every 10 minutes. It sends
-the report issues closed in the last two days by someone with write or
-admin permission to the Console function `emailReconcile`, with the job's
-GitHub OIDC token (audience `eventrunner-email-reconcile`). The function
-looks at receipts and closes from the last two days that are older than
-10 minutes:
+`.github/workflows/email-reconcile.yml` runs every 10 minutes: the
+Console's `runEmailReconcileDispatch` Cloud Scheduler job dispatches it,
+and the workflow's own schedule is a second trigger (GitHub drops many
+scheduled runs). It sends the report issues closed in the last 30 days by
+someone with write or admin permission to the Console function
+`emailReconcile`, with the job's GitHub OIDC token (audience
+`eventrunner-email-reconcile`). The function looks at receipts and closes
+older than 10 minutes, back to the earlier of two days ago and the end of
+the last run that left no alert owed (`email_reconcile_state/cursor`).
+Runs that never started are covered by the next one. With no cursor it
+looks back over every receipt still kept (30 days). An alert already sent
+to every operator is never sent again:
 
 - every receipt needs a sent "received" email;
 - every closed report issue needs a sent outcome email for its close
@@ -106,6 +112,11 @@ looks at receipts and closes from the last two days that are older than
 
 An outcome email that was attempted and not sent is a miss 10 minutes
 after the attempt even when its issue has since been reopened.
+
+A manual run with the `dry_run` input lists every miss and the errorIds
+that would alert (`wouldAlert`), and sends no alert, writes no alert record
+and leaves the cursor. Client sites still run their own order check, whose
+cursor moves only past confirmed orders.
 
 The workflow also sends a second token, which the Console passes to
 `orderEmailCheck` on every client project it knows: the projects whose

@@ -35,11 +35,24 @@ test('the deploy barrel exports the same endpoints', () => {
 });
 
 test('the scheduled jobs have no Hosting rewrite', () => {
-  assert.deepEqual(Object.keys(SCHEDULED), ['runApplicationRetention', 'runBuildWatch', 'runSiteHealth']);
+  assert.deepEqual(Object.keys(SCHEDULED), [
+    'runApplicationRetention', 'runBuildWatch', 'runSiteHealth', 'runEmailReconcileDispatch', 'runTeamSyncDispatch',
+  ]);
   for (const name of Object.keys(SCHEDULED)) {
     assert.ok(!firebaseJson.hosting.rewrites.some((r) => r.function?.functionId === name), name);
     assert.equal(typeof buildHandlers()[name], 'function', name);
   }
+});
+
+test('only the workflow dispatch jobs get the GitHub App key, on Cloud Scheduler', () => {
+  const handlers = buildHandlers();
+  for (const name of Object.keys(SCHEDULED)) {
+    const endpoint = handlers[name].__endpoint;
+    const hasKey = (endpoint.secretEnvironmentVariables || []).some(({ key }) => key === 'CONSOLE_GITHUB_APP_PRIVATE_KEY');
+    assert.equal(hasKey, Boolean(SCHEDULED[name].github), name);
+  }
+  assert.equal(handlers.runEmailReconcileDispatch.__endpoint.scheduleTrigger.schedule, 'every 10 minutes');
+  assert.equal(handlers.runTeamSyncDispatch.__endpoint.scheduleTrigger.schedule, 'every 15 minutes');
 });
 
 test('problem report email runs on receipt creation and has no public route', () => {
