@@ -34,7 +34,7 @@ import { inputClass } from '../controlClasses.js';
 // is what lets the submit control stay enabled while a form is invalid. The
 // helper is pure DOM work and it is shared with the admin, so it lives in
 // lib/ and is offered again here, where a public form author looks for it.
-export { focusFirstError } from '../../lib/focusFirstError.js';
+export { focusFirstError, useFocusFirstError } from '../../lib/focusFirstError.js';
 
 function describedBy(hint, hintId, error, errorId) {
   return [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
