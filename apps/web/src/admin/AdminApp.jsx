@@ -27,7 +27,6 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
-import AdminSystemErrors from './pages/AdminSystemErrors.jsx';
 import AdminAccess from './pages/AdminAccess.jsx';
 import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
 
@@ -430,7 +429,6 @@ export default function AdminApp({ routeAttempt }) {
             path="data-export"
             element={<DeferredAdminPage label="data export"><AdminDataExport /></DeferredAdminPage>}
           />
-          <Route path="system-errors" element={<StaticAdminPage><AdminSystemErrors /></StaticAdminPage>} />
           <Route path="access" element={<StaticAdminPage><AdminAccess /></StaticAdminPage>} />
           <Route path="web-address" element={<DeferredAdminPage label="web address"><AdminWebAddress /></DeferredAdminPage>} />
           <Route

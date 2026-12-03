@@ -54,13 +54,6 @@ function figureCards(stats) {
       href: '/admin/attendees',
     },
     {
-      title: 'System health',
-      total: `${stats.errors.unresolved} unresolved ${one(stats.errors.unresolved, 'error', 'errors')}`,
-      breakdown: [],
-      action: 'Review system errors',
-      href: '/admin/system-errors',
-    },
-    {
       title: 'Tickets',
       total: `${t.total} ${one(t.total, 'ticket', 'tickets')}`,
       breakdown: TICKET_STATUSES.map((status) => `${t.byStatus[status]} ${{ pending_info: 'waiting for details', cancelled: 'canceled' }[status] ?? status}`),
@@ -161,9 +154,6 @@ test.describe.serial('the event statistics endpoint', () => {
           drafts: await countDocs(`${name}_drafts`, (data) => data.status === 'dirty'),
         });
       }
-      expect(stats.errors).toEqual({
-        unresolved: await countDocs('system_errors', (data) => data.resolved === false),
-      });
       // The funnel nests, summed by the server from the same counts.
       expect(stats.funnel).toEqual([
         { id: 'accounts', count: users.total },

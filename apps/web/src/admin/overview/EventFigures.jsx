@@ -1,6 +1,5 @@
 // The overview's event figures: four totals, each with its breakdown and the
-// link to the records behind it, and the system health beside the program
-// panels. Server aggregates only (getEventStats).
+// link to the records behind it. Server aggregates only (getEventStats).
 //
 // Before the first answer arrives (`stats` is null) every part draws at its
 // final size with a still bar where each number goes, so nothing under the
@@ -35,24 +34,6 @@ function Breakdown({ values, labels, pending }) {
         <li key={key}><Figure value={values?.[key]} pending={pending} /> <span>{word}</span></li>
       ))}
     </ul>
-  );
-}
-
-/** A separate operational status, kept out of the four event totals. */
-export function SystemHealth({ errors, isOperator, pending = false }) {
-  const titleId = useId();
-  const unresolved = errors?.unresolved ?? 0;
-  return (
-    <article className="admin-overview-health" aria-labelledby={titleId}>
-      <h2 id={titleId}>System health</h2>
-      <Total value={unresolved} one="unresolved error" many="unresolved errors" pending={pending} />
-      <p className="admin-figure-note">
-        {pending ? ' ' : unresolved > 0 ? 'Unresolved errors need an operator’s review.' : 'No unresolved errors at the last check.'}
-      </p>
-      {isOperator ? (
-        <Link className="admin-register-action" to="/admin/system-errors">Review system errors<span aria-hidden="true">→</span></Link>
-      ) : <p className="admin-figure-note">Only operators can open the error details.</p>}
-    </article>
   );
 }
 

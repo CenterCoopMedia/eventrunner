@@ -1,7 +1,6 @@
 /* The overview owns this composition; shared controls and the other CMS
    workspaces keep their existing dimensions and theme contracts. */
-.admin-overview-workspace .admin-overview-register,
-.admin-overview-workspace .admin-overview-health {
+.admin-overview-workspace .admin-overview-register {
   min-width: 0;
   padding: var(--space-md);
   border: 1px solid rgb(var(--admin-rule-hairline-rgb));
@@ -30,8 +29,7 @@
   border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
-.admin-overview-workspace .admin-overview-register > h2,
-.admin-overview-workspace .admin-overview-health h2 {
+.admin-overview-workspace .admin-overview-register > h2 {
   font-family: var(--admin-font-ui);
   font-size: var(--admin-text-lg);
   font-weight: 700;
@@ -203,14 +201,6 @@
 
 .admin-overview-workspace .admin-readiness-link {
   font-size: var(--admin-text-sm);
-}
-
-.admin-overview-workspace .admin-overview-health .admin-figure-total {
-  margin-block-start: var(--space-sm);
-}
-
-.admin-overview-workspace .admin-overview-health .admin-register-action {
-  margin-block-start: var(--space-xs);
 }
 
 @media (hover: hover) and (pointer: fine) {

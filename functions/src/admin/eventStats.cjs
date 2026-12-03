@@ -37,17 +37,17 @@
  * TRANSITIONS), so "ticketed" alone would not contain "approved".
  *
  * ALL OR NOTHING. A failed aggregate is logged and the call answers 500 with
- * no figures. A page that showed 29 figures beside a zero nobody measured
+ * no figures. A page that showed 28 figures beside a zero nobody measured
  * would state something false.
  *
  * STAFF TIER (issue #186). The overview is staff visible (parity plan, M9
- * item 9), so the gate asks for staff, which admits both tiers. The
- * unresolved error count is a number, never a row: the rows stay behind the
- * operator-only listSystemErrors.
+ * item 9), so the gate asks for staff, which admits both tiers. Site errors
+ * are the Event Runner team's work and are not counted here; the team reads
+ * them through listSystemErrors.
  *
  * No admin_logs row: this is a read of counts, like listSystemErrors and
  * ticketingListTickets. No cache and no paging: the page calls on mount and
- * on Refresh only, so one press costs thirty aggregates.
+ * on Refresh only, so one press costs twenty-nine aggregates.
  */
 
 const { requireAdmin } = require('../core/auth.cjs');
@@ -93,8 +93,6 @@ function aggregatePlan(db) {
     add(['content', name, 'published'], db.collection(name).where('visible', '==', true));
     add(['content', name, 'drafts'], db.collection(draftCollectionFor(name)).where('status', '==', 'dirty'));
   }
-
-  add(['errors', 'unresolved'], db.collection('system_errors').where('resolved', '==', false));
   return plan;
 }
 
