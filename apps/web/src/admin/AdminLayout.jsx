@@ -730,7 +730,12 @@ function AdminDesk() {
           </p>
           {/* The unpublished count: beside the event name on a wide screen,
               and beside Menu in the phone's top bar. */}
-          <PendingChangesCount />
+          <PendingChangesCount onNavigate={() => {
+            // The phone's menu sheet closes, as it does for its own links.
+            if (!wide && mobileDocketOpen) mobileMenuRef.current?.focus();
+            setMobileDocketOpen(false);
+          }}
+          />
           {wide ? (
             <AdminIconControl
               ref={railToggleRef}

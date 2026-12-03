@@ -1,6 +1,6 @@
 // The unpublished count mark (PendingChangesCount.jsx), drawn without the
 // shell's count document.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { PendingChangesCountView } from './PendingChangesCount.jsx';
@@ -37,10 +37,10 @@ describe('the unpublished count mark', () => {
     expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
   });
 
-  it('says when the count could not be read, with a mark that is not colour alone', () => {
-    draw({ total: 0, failed: true });
-    const link = screen.getByRole('link', { name: 'Unpublished changes could not be counted. We will try again.' });
-    expect(link).toHaveTextContent('?');
-    expect(link).not.toHaveAttribute('data-pending-total');
+  it('tells the shell when it opens the list, so a phone menu can close', () => {
+    const onNavigate = vi.fn();
+    draw({ total: 2, onNavigate });
+    fireEvent.click(screen.getByRole('link', { name: '2 unpublished changes' }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 });

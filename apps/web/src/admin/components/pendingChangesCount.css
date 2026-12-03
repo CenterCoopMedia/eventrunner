@@ -6,8 +6,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  /* Wide enough for a two-digit count, so 9 to 10 moves nothing. */
-  min-inline-size: 3rem;
+  min-inline-size: 2.75rem;
   block-size: 2.75rem;
   align-self: center;
 }
@@ -16,7 +15,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 3rem;
+  min-inline-size: 2.75rem;
   block-size: 2.75rem;
   border-radius: var(--admin-radius);
   text-decoration: none;
@@ -44,6 +43,13 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* The rail head holds the logo, the event name, this mark and the rail
+   toggle. Tight gaps leave a short name ("NC Local") one line beside a
+   count of up to 99+; a long name wraps as before. */
+@media (min-width: 1024px) {
+  .admin-rail .admin-rail__job { column-gap: var(--space-2xs); padding-inline: var(--space-sm); }
 }
 
 @media (hover: hover) and (pointer: fine) {

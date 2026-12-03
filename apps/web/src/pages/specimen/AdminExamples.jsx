@@ -187,10 +187,10 @@ function PendingExample() {
   const [state, setState] = useState('ready');
   return (
     <Example id="pending" title="Unpublished changes count" files={['admin/components/PendingChangesCount.jsx']}>
-      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'none', 'error']} onChange={setState} />
+      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'none']} onChange={setState} />
       {/* The rail ground it sits on in the shell. */}
       <div className="inline-flex rounded-admin bg-admin-rail-ground p-xs">
-        <PendingChangesCountView failed={state === 'error'} total={{ ready: 12, single: 1, none: 0, error: 0 }[state]} />
+        <PendingChangesCountView total={{ ready: 12, single: 1, none: 0 }[state]} />
       </div>
     </Example>
   );

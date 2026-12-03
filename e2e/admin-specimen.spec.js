@@ -282,8 +282,6 @@ test('publish, access and pending examples cover held, failed, empty and complet
   await expect(count).toHaveAttribute('href', '/admin/unpublished');
   await pending.getByLabel('Pending count example state').selectOption('none');
   await expect(pending.getByRole('link', { name: /unpublished/ })).toHaveCount(0);
-  await pending.getByLabel('Pending count example state').selectOption('error');
-  await expect(pending.getByRole('link', { name: 'Unpublished changes could not be counted. We will try again.' })).toBeVisible();
 });
 
 test('invoice fields use real arithmetic, errors, row controls and busy disabling', async ({ page }) => {

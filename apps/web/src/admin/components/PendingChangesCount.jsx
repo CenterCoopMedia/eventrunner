@@ -10,7 +10,8 @@
 //
 // The number is spoken as a sentence ("3 unpublished changes"), shown in a
 // tooltip on hover and focus, and a change of the count after it first
-// arrives is announced once, politely.
+// arrives is announced once, politely. A count that cannot be read shows
+// nothing: that failure is ours to fix, and PendingChangesContext reports it.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation } from 'react-router';
@@ -24,8 +25,6 @@ export const UNPUBLISHED_PATH = '/admin/unpublished';
 export function pendingCountWords(total) {
   return `${total} unpublished ${total === 1 ? 'change' : 'changes'}`;
 }
-
-const FAILED_WORDS = 'Unpublished changes could not be counted. We will try again.';
 
 // matchPath does not decode percent-encoding. The router still renders the
 // page for an encoded spelling, so decode each segment first. A decoded
@@ -46,16 +45,16 @@ function decodePathname(pathname) {
 /**
  * The mark without the shell's count: what the specimen draws.
  *
- * @param {{ total: number, failed?: boolean }} props
+ * @param {{ total: number, onNavigate?: () => void }} props
  */
-export function PendingChangesCountView({ total, failed = false }) {
+export function PendingChangesCountView({ total, onNavigate }) {
   const linkRef = useRef(null);
   const tooltipRef = useRef(null);
   const tooltipId = useId();
   const [tip, setTip] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
-  const shown = failed || total > 0;
-  const words = failed ? FAILED_WORDS : pendingCountWords(total);
+  const shown = total > 0;
+  const words = pendingCountWords(total);
 
   useLayoutEffect(() => {
     if (!tip || !linkRef.current || !tooltipRef.current) return undefined;
@@ -91,8 +90,9 @@ export function PendingChangesCountView({ total, failed = false }) {
           ref={linkRef}
           to={UNPUBLISHED_PATH}
           className="admin-pending-count__link"
-          aria-label={failed ? FAILED_WORDS : pendingCountWords(total)}
-          data-pending-total={failed ? undefined : total}
+          aria-label={words}
+          data-pending-total={total}
+          onClick={() => { setTip(false); onNavigate?.(); }}
           onFocus={() => setTip(true)}
           onBlur={() => setTip(false)}
           onPointerEnter={() => setTip(true)}
@@ -100,7 +100,7 @@ export function PendingChangesCountView({ total, failed = false }) {
         >
           <span className="admin-pending-count__mark" aria-hidden="true">
             <AdminIcon name="edit" />
-            <span className="admin-pending-count__number">{failed ? '?' : total > 99 ? '99+' : total}</span>
+            <span className="admin-pending-count__number">{total > 99 ? '99+' : total}</span>
           </span>
         </Link>
       ) : null}
@@ -114,14 +114,17 @@ export function PendingChangesCountView({ total, failed = false }) {
   );
 }
 
-/** The shell's mark, fed by the count document. */
-export default function PendingChangesCount() {
-  const { ready, error, total } = usePendingChanges();
+/**
+ * The shell's mark, fed by the count document. A count that arrived stays
+ * through a later failure while the read retries; one that never arrived
+ * shows nothing.
+ *
+ * @param {{ onNavigate?: () => void }} props called as the mark opens the list
+ */
+export default function PendingChangesCount({ onNavigate }) {
+  const { ready, total } = usePendingChanges();
   // The router's own matcher: any case, a trailing slash allowed.
   const onOwnPage = matchPath(UNPUBLISHED_PATH, decodePathname(useLocation().pathname));
-  // A count that failed before it ever arrived says so; a count that
-  // arrived keeps showing through a later failure while the read retries.
-  const failed = !ready && Boolean(error);
   const count = ready ? total : 0;
 
   // Announce a change of the count once, never the first arrival.
@@ -137,7 +140,7 @@ export default function PendingChangesCount() {
 
   return (
     <>
-      {onOwnPage ? <span className="admin-pending-count" /> : <PendingChangesCountView total={count} failed={failed} />}
+      {onOwnPage ? <span className="admin-pending-count" /> : <PendingChangesCountView total={count} onNavigate={onNavigate} />}
       <span className="sr-only" aria-live="polite">{announcement}</span>
     </>
   );

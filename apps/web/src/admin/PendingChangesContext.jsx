@@ -4,6 +4,28 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
+import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+
+// A count that keeps failing is ours to fix, not the organizer's: the page
+// shows nothing for it and reports it once per browser session. One failure
+// can be a blip the retry heals, so the report waits for a second one in a
+// row with no count between them.
+let reportedThisSession = false;
+
+/** For tests: forget that this session already reported. */
+export function resetPendingCountReportForTest() {
+  reportedThisSession = false;
+}
+
+function reportLastingFailure(error) {
+  if (reportedThisSession || !isClientErrorReportingEnabled()) return;
+  reportedThisSession = true;
+  void reportClientError({
+    message: 'The unpublished changes count keeps failing to load.',
+    url: globalThis.location?.pathname ?? null,
+    context: { source: 'pending-count', code: typeof error?.code === 'string' ? error.code : null },
+  });
+}
 
 const PendingChangesContext = createContext(null);
 const OUTSIDE = { ready: false, total: 0 };
@@ -14,10 +36,18 @@ export function PendingChangesProvider({ children }) {
 
   useEffect(() => {
     setState({ counts: null, error: null });
+    let failuresInARow = 0;
     return subscribePendingCounts(
       () => call('cmsEnsurePendingCounts', {}),
-      (counts) => setState({ counts, error: null }),
-      (error) => setState((current) => ({ ...current, error })),
+      (counts) => {
+        failuresInARow = 0;
+        setState({ counts, error: null });
+      },
+      (error) => {
+        failuresInARow += 1;
+        if (failuresInARow >= 2) reportLastingFailure(error);
+        setState((current) => ({ ...current, error }));
+      },
     );
   }, [call]);
 
