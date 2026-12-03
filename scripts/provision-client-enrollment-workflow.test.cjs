@@ -21,9 +21,16 @@ test('only the short post-build enrollment job serializes the shared client-list
   assert.match(enrollment, /operation: enroll/);
   assert.match(writer, /concurrency:\s+group: auto-deploy-environments\s+cancel-in-progress: false\s+queue: max/);
   const workflowSettings = workflow.slice(0, workflow.indexOf('jobs:'));
-  assert.ok(workflowSettings.includes('group: provision-${{ inputs.application_id }}'));
+  assert.ok(workflowSettings.includes("group: provision-${{ (github.event_name == 'schedule' || inputs.team_sync) && 'team-sync' || inputs.application_id }}"));
   assert.match(writer, /--application "\$APPLICATION_ID" --enroll-auto-deploy/);
   assert.match(writer, /--application "\$APPLICATION_ID" --remove-auto-deploy/);
+});
+
+test('a team_sync dispatch runs only the team sync, in the same group as the scheduled one', () => {
+  assert.match(workflow, /team_sync:\s+description: [^\n]+\s+required: false\s+type: boolean\s+default: false/);
+  assert.match(workflow, /name: Guard the run\n\s+if: github\.event_name == 'workflow_dispatch' && !inputs\.team_sync\n/);
+  assert.match(workflow, /name: Sync console teams to sites\n\s+if: \(github\.event_name == 'schedule' \|\| inputs\.team_sync\) && !github\.event\.repository\.fork\n/);
+  assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
 test('existing-site access sync uses the provisioner identity without build finalization or enrollment', () => {

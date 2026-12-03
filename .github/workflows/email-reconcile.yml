@@ -12,11 +12,23 @@ name: Email reconcile
 # provider is down. Both tokens are this job's GitHub OIDC tokens; the
 # console and the client sites accept only this file on main in their own
 # repository.
+#
+# The console's Cloud Scheduler job (console/functions/src/workflowDispatch.cjs)
+# dispatches this workflow; the schedule below is a second trigger. The console
+# checks back to its last clean run (see emailReconcile.cjs), so this job sends
+# every report close from the 30 days a receipt is kept. A manual run with
+# dry_run lists the misses that would alert and changes nothing in the console.
 
 on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List the misses that would alert, without alerting or moving the console's cursor.
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: email-reconcile
@@ -39,13 +51,15 @@ jobs:
         env:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
           set -euo pipefail
           if [ -z "$CONSOLE_PUBLIC_URL" ]; then
             echo "::error::CONSOLE_PUBLIC_URL is not set on the console environment."
             exit 1
           fi
-          since=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          # Receipts last 30 days (RECEIPT_TTL_MS); an older close has no receipt to email.
+          since=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=closed&since=$since&per_page=100" --jq '.[]
               | select(.pull_request == null and .closed_at >= "'"$since"'")
               | select((.body // "") | startswith("<!-- eventrunner-report:er_"))
@@ -55,12 +69,16 @@ jobs:
           # by someone with write or admin permission are checked. Only a 404
           # (no such user, such as a bot) means no permission.
           : > checked.jsonl
+          declare -A permissions=()
           while IFS= read -r close; do
             author=$(jq -r .author <<<"$close")
-            if permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .permission 2>&1 </dev/null); then
-              :
+            if [[ -n "${permissions[$author]:-}" ]]; then
+              permission=${permissions[$author]}
+            elif permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .permission 2>&1 </dev/null); then
+              permissions[$author]=$permission
             elif [[ "$permission" == *"(HTTP 404)"* ]]; then
               permission=none
+              permissions[$author]=none
             else
               echo "::error::Could not read the repository permission of $author: $permission"
               exit 1
@@ -77,13 +95,18 @@ jobs:
           echo "::add-mask::$token"
           order_token=$(oidc eventrunner-order-email-check)
           echo "::add-mask::$order_token"
-          jq -s --arg orderCheckToken "$order_token" '{closedIssues: ., orderCheckToken: $orderCheckToken}' checked.jsonl > reconcile.json
+          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" \
+            '{closedIssues: ., orderCheckToken: $orderCheckToken, dryRun: $dryRun}' checked.jsonl > reconcile.json
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")
           if [ "$status" != 200 ]; then
             echo "::error::The console did not run the email check (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
             exit 1
+          fi
+          if [ "$DRY_RUN" = true ]; then
+            jq '{since, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
+            exit 0
           fi
           jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json
           # A miss already alerted on an earlier run stays listed but does not

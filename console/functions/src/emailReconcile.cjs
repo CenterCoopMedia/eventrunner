@@ -25,6 +25,18 @@
  * an alert, even after the record leaves the two-day window. The answer
  * lists every miss, the ones alerted now and the ones still owed an alert;
  * the workflow fails on either of the last two.
+ *
+ * `email_reconcile_state/cursor` keeps `checkedThrough`, the end of the last
+ * run that left nothing owed. Each run checks back to the earlier of that and
+ * two days ago, so runs GitHub never started are covered by the next one.
+ * Without a cursor, as on the first run, it checks every receipt still kept
+ * (RECEIPT_TTL_MS). A wider window never repeats an alert: a miss already
+ * alerted to every operator is skipped by its errorId.
+ *
+ * `dryRun` finds the same misses and reports which would alert, and changes
+ * nothing in the console: no alert, no alert record, no cursor. The client
+ * sites' own check still runs as usual; its cursor moves only past orders
+ * whose confirmation was accepted.
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
@@ -36,6 +48,7 @@ const AUDIENCE = 'eventrunner-email-reconcile';
 const WORKFLOW = '.github/workflows/email-reconcile.yml';
 const RECEIPTS = 'problem_report_receipts';
 const ALERTS = 'email_reconcile_alerts';
+const CURSOR = ['email_reconcile_state', 'cursor'];
 const GRACE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 const RECEIPT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -85,7 +98,7 @@ const SITE_TIMEOUT_MS = 20000;
  * again clears its earlier unanswered-check alert once every operator has
  * it, so a later outage alerts again.
  */
-async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken) {
+async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, dryRun = false) {
   const regions = new Map(extraProjects.map((project) => [project, LEGACY_REGION]));
   // A site whose first build has not finished has no orderEmailCheck yet.
   for (const { projectId, region, deployed } of await readBuiltSites(db)) if (deployed) regions.set(projectId, region);
@@ -101,7 +114,7 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken) {
       // An alert still owed to an operator stays until it is delivered.
       const outage = db.collection(ALERTS).doc(`order-check:${project}`);
       const stored = (await outage.get()).data();
-      if (stored && !stored.pending) await outage.delete();
+      if (stored && !stored.pending && !dryRun) await outage.delete();
       return misses.filter((miss) => ORDER_RE.test(miss?.orderId || '')).map((miss) => ({
         errorId: `order-confirmation:${project}:${miss.orderId}`, email: 'ticket order confirmation',
         record: `${project}/ticket_orders/${miss.orderId}`, state: typeof miss.state === 'string' ? miss.state.slice(0, 100) : 'not sent',
@@ -116,10 +129,8 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken) {
   return answers.flat();
 }
 
-/** The misses and skips for the receipts and closes in the window. */
-async function findMisses({ db, now }, closedIssues) {
-  const until = now() - GRACE_MS;
-  const since = now() - WINDOW_MS;
+/** The misses and skips for the receipts and closes created or closed from `since` to `until`. */
+async function findMisses({ db }, closedIssues, { since, until }) {
   const misses = [];
   const skipped = [];
   const recent = await db.collection(RECEIPTS)
@@ -137,7 +148,7 @@ async function findMisses({ db, now }, closedIssues) {
   // since been reopened and is no longer in the workflow's closed list.
   // Every receipt still kept: they last RECEIPT_TTL_MS. expiresAt is the TTL
   // field and has no query index (console/firestore.indexes.json).
-  const kept = await db.collection(RECEIPTS).where('createdAt', '>=', new Date(now() - RECEIPT_TTL_MS)).get();
+  const kept = await db.collection(RECEIPTS).where('createdAt', '>=', new Date(until + GRACE_MS - RECEIPT_TTL_MS)).get();
   for (const doc of kept.docs) outcomeAttempts(doc, until, misses);
   const closes = reportCloses(closedIssues).filter((close) => close.closedAt <= until && close.closedAt >= since);
   // One batched read for every close, however many the workflow sends.
@@ -234,10 +245,39 @@ async function alertMisses({ db, mailer, now, log, publicUrl }, found, started) 
   return { misses: [...misses.values()], alerted, unsent };
 }
 
-async function reconcileEmails(deps, { closedIssues, orderCheckToken }) {
+/** The start of this run's window: the earlier of the cursor and two days ago, never before the receipt TTL. */
+async function windowStart(db, started) {
+  const checkedThrough = toMillis((await db.collection(CURSOR[0]).doc(CURSOR[1]).get()).data()?.checkedThrough);
+  const lastCheck = Number.isFinite(checkedThrough) ? checkedThrough : -Infinity;
+  return Math.max(started - RECEIPT_TTL_MS, Math.min(lastCheck, started - WINDOW_MS));
+}
+
+/**
+ * What a normal run would alert, by reading only: every miss found now that
+ * is not yet alerted to every operator, and every alert still pending from an
+ * earlier run, which alertMisses retries even when the miss is no longer found.
+ */
+async function wouldAlert(db, found) {
+  const pending = (await db.collection(ALERTS).where('pending', '==', true).get()).docs.map((doc) => doc.data().miss);
+  const stored = found.length ? await db.getAll(...found.map((miss) => db.collection(ALERTS).doc(miss.errorId))) : [];
+  const fresh = found.filter((miss, i) => !stored[i].exists);
+  // Found now wins over a pending record's older details, as in a normal run.
+  const misses = new Map([...pending, ...found].map((miss) => [miss.errorId, miss]));
+  return { misses: [...misses.values()], wouldAlert: [...new Set([...pending, ...fresh].map((miss) => miss.errorId))] };
+}
+
+async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = false }) {
   const started = deps.now();
-  const found = await findMisses(deps, closedIssues);
-  const { misses, alerted, unsent } = await alertMisses(deps, [...found.misses, ...await orderMisses(deps, orderCheckToken)], started);
+  const until = started - GRACE_MS;
+  const since = await windowStart(deps.db, started);
+  const found = await findMisses(deps, closedIssues, { since, until });
+  const all = [...found.misses, ...await orderMisses(deps, orderCheckToken, dryRun)];
+  if (dryRun) {
+    return { dryRun: true, since: new Date(since).toISOString(), skipped: found.skipped, ...await wouldAlert(deps.db, all) };
+  }
+  const { misses, alerted, unsent } = await alertMisses(deps, all, started);
+  // A miss not yet stored is owed and in unsent, so the cursor waits for it.
+  if (!unsent.length) await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(until) });
   return { misses, skipped: found.skipped, alerted, unsent };
 }
 
@@ -268,7 +308,9 @@ function emailReconcileHandler(deps) {
       return;
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    res.status(200).json(await reconcileEmails(deps, { closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken }));
+    res.status(200).json(await reconcileEmails(deps, {
+      closedIssues: body.closedIssues, orderCheckToken: body.orderCheckToken, dryRun: body.dryRun === true,
+    }));
   };
 }
 

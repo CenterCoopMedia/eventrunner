@@ -55,6 +55,7 @@ const { reportSilentBuilds, retryBuild } = require('./buildRetry.cjs');
 const { deploymentHistory, listDeployments, redeploySite, stopBuild } = require('./deployments.cjs');
 const { createDeploymentRuns } = require('./deploymentRuns.cjs');
 const { checkSiteHealth } = require('./siteHealth.cjs');
+const { createWorkflowDispatcher, dispatchJob } = require('./workflowDispatch.cjs');
 const {
   chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
@@ -131,6 +132,9 @@ const SCHEDULED = Object.freeze({
   runApplicationRetention: { job: runRetention, schedule: RETENTION_SCHEDULE, connect: true },
   runBuildWatch: { job: reportSilentBuilds, schedule: BUILD_WATCH_SCHEDULE, mail: true },
   runSiteHealth: { job: checkSiteHealth, schedule: 'every 15 minutes', mail: true, timeoutSeconds: 540 },
+  // GitHub's cron drops most frequent runs, so Cloud Scheduler starts these (workflowDispatch.cjs).
+  runEmailReconcileDispatch: { job: dispatchJob('emailReconcile'), schedule: 'every 10 minutes', github: true },
+  runTeamSyncDispatch: { job: dispatchJob('teamSync'), schedule: 'every 15 minutes', github: true },
 });
 
 // "Report a problem" answers the console and every client site's admin
@@ -348,7 +352,9 @@ function buildHandlers({ startBuild } = {}) {
     await sendReportArrivalMail(deps, ref);
   });
   for (const [name, spec] of Object.entries(SCHEDULED)) {
-    const secrets = [...(spec.mail ? [postmarkToken] : []), ...(spec.connect ? connectSecrets : [])];
+    const secrets = [
+      ...(spec.mail ? [postmarkToken] : []), ...(spec.connect ? connectSecrets : []), ...(spec.github ? [githubAppKey] : []),
+    ];
     handlers[name] = onSchedule({ region, schedule: spec.schedule, timeZone: 'America/New_York', secrets,
       ...(spec.timeoutSeconds ? { timeoutSeconds: spec.timeoutSeconds } : {}),
     }, async () => {
@@ -359,6 +365,9 @@ function buildHandlers({ startBuild } = {}) {
         log: console,
         ...(spec.connect ? connectDeps() : {}),
         ...(spec.mail ? { mailer: lazyMailer(), publicUrl: publicUrl() } : {}),
+        ...(spec.github ? {
+          dispatchWorkflow: createWorkflowDispatcher({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch }),
+        } : {}),
       });
     });
   }
