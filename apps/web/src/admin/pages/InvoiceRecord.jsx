@@ -286,10 +286,6 @@ export default function InvoiceRecord({
   const [open, setOpen] = useState(null);
   const issuer = invoice.issuer ?? {};
   const status = invoice.status;
-  // One filled button: send an issued invoice first, then record its payment.
-  // Only a delivered send counts; a failed or uncertain one keeps Email first.
-  const sent = (invoice.emailSends ?? []).some((entry) => entry.status === 'sent');
-  const nextStep = status !== 'issued' ? null : sent ? 'paid' : 'email';
 
   return (
     <section aria-labelledby={headingId} className={panelClass}>
@@ -348,12 +344,12 @@ export default function InvoiceRecord({
 
         <div className="flex flex-wrap items-center gap-xs">
           {(status === 'issued' || status === 'paid') && open !== 'email' ? (
-            <button type="button" className={nextStep === 'email' ? primaryButtonClass : secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('email')}>
+            <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('email')}>
               Email invoice
             </button>
           ) : null}
           {status === 'issued' && open !== 'paid' ? (
-            <button type="button" className={nextStep === 'paid' ? primaryButtonClass : secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('paid')}>
+            <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('paid')}>
               Mark paid
             </button>
           ) : null}
