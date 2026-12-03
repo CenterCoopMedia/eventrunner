@@ -18,6 +18,7 @@ import { Panel, ServerErrorSummary, TextField } from '../components/formControls
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
 import SaveBar from '../components/SaveBar.jsx';
+import { saveBarCount } from '../components/SettingsLayout.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from '../components/listItemControls.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
@@ -117,7 +118,7 @@ export default function AdminBadgeSettings() {
     });
     return count;
   }, [categories, saved]);
-  const leaveGuard = useUnsavedNavigation(changeCount > 0, { blocked: saving });
+  const leaveGuard = useUnsavedNavigation(changeCount > 0 || saving, { blocked: saving });
 
   const setCategory = (index, patch) =>
     setCategories((current) =>
@@ -319,7 +320,7 @@ export default function AdminBadgeSettings() {
       {/* A save whose answer was lost holds the draft (AdminPendingSave says
           how to check), so the bar goes, as the old Save button was held. */}
       <SaveBar
-        count={unconfirmedSave ? 0 : changeCount}
+        count={saveBarCount(changeCount, { saving, unconfirmed: unconfirmedSave })}
         where="in badges"
         form={FORM_ID}
         onDiscard={discard}

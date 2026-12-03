@@ -1357,6 +1357,8 @@ describe('badges: the save bar', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Back to A while B is being saved: A is now the unsaved change.
     fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'A' } });
+    // The save in flight keeps the bar up, though the form matches the old set.
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     await act(async () => { finish(okResponse({ docPath: 'config/badges' })); });
     const bar = await screen.findByRole('region', { name: 'Unsaved changes' });
     expect(within(bar).getByText('1 unsaved change')).toBeInTheDocument();

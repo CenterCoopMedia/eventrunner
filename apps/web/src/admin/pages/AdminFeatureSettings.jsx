@@ -23,7 +23,7 @@ import {
   ServerErrorSummary,
 } from '../components/formControls.jsx';
 import SaveBar from '../components/SaveBar.jsx';
-import SettingsLayout, { SettingsSection } from '../components/SettingsLayout.jsx';
+import SettingsLayout, { SettingsSection, saveBarCount } from '../components/SettingsLayout.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
@@ -161,7 +161,7 @@ export default function AdminFeatureSettings() {
 
   // Each switch that differs from what this page last loaded or saved.
   const changedKeys = VISIBLE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
-  const leaveGuard = useUnsavedNavigation(changedKeys.length > 0, { blocked: saving });
+  const leaveGuard = useUnsavedNavigation(changedKeys.length > 0 || saving, { blocked: saving });
 
   // Put back the switches as this page last loaded or saved them.
   function discard() {
@@ -278,7 +278,7 @@ export default function AdminFeatureSettings() {
       {/* A save whose answer was lost holds the draft (AdminPendingSave says
           how to check), so the bar goes, as the old Save button was held. */}
       <SaveBar
-        count={unconfirmedSave ? 0 : changedKeys.length}
+        count={saveBarCount(changedKeys.length, { saving, unconfirmed: unconfirmedSave })}
         where="in features"
         form={FORM_ID}
         onDiscard={discard}

@@ -26,6 +26,7 @@ import {
   CheckboxField, Notice, Panel, ServerErrorSummary, TextField, fieldHintClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
 import SaveBar from '../components/SaveBar.jsx';
+import { saveBarCount } from '../components/SettingsLayout.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -135,7 +136,7 @@ export default function AdminRegistrationForm() {
   // notice that says how to check.
   useEffect(() => { if (unconfirmedSave) pendingRef.current?.focus(); }, [unconfirmedSave]);
   const changes = live !== undefined && draft !== null ? changeCount(toForm(draft), toForm(toDraft(live))) : 0;
-  const leaveGuard = useUnsavedNavigation(changes > 0, { blocked: busy });
+  const leaveGuard = useUnsavedNavigation(changes > 0 || busy, { blocked: busy });
 
   const fieldErrors = useMemo(() => {
     const map = new Map();
@@ -330,7 +331,7 @@ export default function AdminRegistrationForm() {
           it, so Enter in a preview answer can never save the form. A save
           whose answer was lost holds the draft, so the bar goes. */}
       <SaveBar
-        count={unconfirmedSave ? 0 : changes}
+        count={saveBarCount(changes, { saving: busy, unconfirmed: unconfirmedSave })}
         where="in the registration form"
         form={FORM_ID}
         onDiscard={discard}

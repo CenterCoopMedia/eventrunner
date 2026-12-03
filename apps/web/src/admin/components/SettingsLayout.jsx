@@ -208,3 +208,17 @@ export function SettingsErrorSummary({ formRef, attempt, active }) {
     </div>
   );
 }
+
+/**
+ * What the save bar counts on a settings page. A save in flight keeps the
+ * bar (and the leave guard) up even if the form is typed back to its saved
+ * values meanwhile, because the request can still write what it sent. A
+ * save whose answer was lost holds the draft, so the bar goes.
+ *
+ * @param {number} count the unsaved changes
+ * @param {{ saving: boolean, unconfirmed: boolean }} state
+ */
+export function saveBarCount(count, { saving, unconfirmed }) {
+  if (unconfirmed) return 0;
+  return saving ? Math.max(count, 1) : count;
+}
