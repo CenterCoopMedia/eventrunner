@@ -68,6 +68,15 @@
   font: inherit;
 }
 
+/* Below 960px the sticky "Go to section" list sits at the top of the
+   scroll area (under the sticky page header from 640px), so a section
+   keeps that list's height clear above it when it is jumped to. */
+@media (max-width: 959px) {
+  .admin-room .admin-settings-section[id] {
+    scroll-margin-top: calc(var(--admin-control-height) + var(--admin-text-sm) * 1.5 + var(--space-xs) * 2 + var(--space-2xs));
+  }
+}
+
 @media (max-width: 959px) {
   .admin-settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
   .admin-settings-index { display: none; }
