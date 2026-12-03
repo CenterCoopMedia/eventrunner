@@ -474,3 +474,22 @@ describe('themeFallbackWarnings', () => {
     expect(fontSetFaces('not-a-set')).toBeNull();
   });
 });
+
+// Issue 1668: the secondary color button's measured pair moves with a live
+// palette, and one that cannot be measured falls back to the primary action.
+describe('the secondary color button', () => {
+  it('writes the measured pair for each mode and for print', () => {
+    const css = buildRuntimeThemeCss({
+      colors: { primary: hex('005293'), accent: hex('ffc800'), surface: hex('ffffff'), surfaceAlt: hex('f4f4f4'), ink: hex('111111') },
+    });
+    expect(css).toContain('--color-button-secondary-rgb: 255 200 0;');
+    expect(css).toContain('--color-on-button-secondary-rgb: 17 17 17;');
+    expect(css.split('--color-on-button-secondary-rgb').length - 1).toBe(3);
+  });
+
+  it('writes the primary action when the palette has no surface', () => {
+    const css = buildRuntimeThemeCss({ colors: { primary: hex('005293'), accent: hex('ffc800') } });
+    expect(css).toContain('--color-button-secondary-rgb: var(--color-accent-rgb);');
+    expect(css).toContain('--color-on-button-secondary-rgb: var(--color-surface-rgb);');
+  });
+});

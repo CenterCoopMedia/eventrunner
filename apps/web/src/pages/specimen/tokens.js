@@ -110,6 +110,7 @@ export const COLOUR_GROUPS = Object.freeze([
       '--color-accent-secondary-rgb',
       '--color-button-secondary-rgb',
       '--color-on-button-secondary-rgb',
+      '--color-button-secondary-edge-rgb',
       '--color-ink-motif-rgb',
     ]),
   }),

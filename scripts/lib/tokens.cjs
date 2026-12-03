@@ -64,6 +64,7 @@ const {
   resolveShape,
   resolveThemePalettes,
   secondaryButtonColors,
+  SECONDARY_BUTTON_PROPERTIES,
   isRgb,
 } = require('./shared-theme.cjs');
 const { FONT_SETS, RADIUS_SCALES } = require('./theme.cjs');
@@ -171,11 +172,13 @@ function colorTokensFromPalettes(palettes, tokens) {
       if (!isRgb(rules.light[spec.rule]) || !isRgb(rules.dark[spec.rule])) continue;
       record(name, { light: triple(rules.light[spec.rule]), dark: triple(rules.dark[spec.rule]) });
     } else if (spec.secondaryButton) {
-      if (!secondaryButton.light || !secondaryButton.dark) continue;
-      record(name, {
-        light: triple(secondaryButton.light[spec.secondaryButton]),
-        dark: triple(secondaryButton.dark[spec.secondaryButton]),
-      });
+      // A palette that cannot be measured draws the primary action
+      // (SECONDARY_BUTTON_PROPERTIES fallbacks). A document with no colors
+      // writes none, and the utilities' own fallbacks draw the same.
+      if (!THEME_MODES.some((mode) => Object.keys(palettes[mode] ?? {}).length > 0)) continue;
+      const { fallback } = SECONDARY_BUTTON_PROPERTIES[spec.secondaryButton];
+      const value = (mode) => (secondaryButton[mode] ? triple(secondaryButton[mode][spec.secondaryButton]) : fallback);
+      record(name, { light: value('light'), dark: value('dark') });
     } else if (spec.alias) {
       if (!emitted.has(spec.alias)) continue;
       record(name, { light: `var(${spec.alias})`, dark: `var(${spec.alias})` });

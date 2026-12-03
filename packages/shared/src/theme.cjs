@@ -1250,14 +1250,17 @@ function secondaryButtonText(theme) {
 
 /**
  * What a secondary color button draws in each mode, as the theme
- * stylesheet writes it (`--color-button-secondary-rgb` and
- * `--color-on-button-secondary-rgb`): the secondary color under its measured
- * label, or, when no label reads, the site's primary action (primary under
- * surface), so the button is never unreadable. A mode whose palette lacks
- * a color is null, and the stylesheet's default (the primary action) stands.
+ * stylesheet writes it (SECONDARY_BUTTON_PROPERTIES): the secondary color
+ * under its measured label, or, when no label reads, the site's primary
+ * action (primary under surface), so the button is never unreadable. The
+ * edge is the fill where the fill holds 3:1 against both page grounds, and
+ * the control boundary where it does not (WCAG 1.4.11), so a fill close to
+ * the page still reads as a button. A mode whose palette lacks a color is
+ * null; the stylesheet then writes the fallbacks, the primary action's own
+ * tokens.
  *
  * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
- * @returns {Record<'light'|'dark', { ground: number[], label: number[] }|null>}
+ * @returns {Record<'light'|'dark', { ground: number[], label: number[], edge: number[] }|null>}
  */
 function secondaryButtonColors(palettes) {
   const { labels } = measureSecondaryLabel(palettes);
@@ -1266,10 +1269,27 @@ function secondaryButtonColors(palettes) {
     const palette = palettes[mode] ?? {};
     const ground = labels ? palette.accent : palette.primary;
     const label = labels ? palette[labels[mode]] : palette.surface;
-    result[mode] = isRgb(ground) && isRgb(label) ? { ground, label } : null;
+    if (!isRgb(ground) || !isRgb(label) || !isRgb(palette.ink) || !isRgb(palette.surface)) {
+      result[mode] = null;
+      continue;
+    }
+    const pages = [palette.surface, palette.surfaceAlt].filter(isRgb);
+    const distinct = pages.every((page) => contrastRatio(ground, page) >= 3);
+    const edge = distinct ? ground : deriveRuleColors({ ink: palette.ink, surface: palette.surface }).control;
+    result[mode] = { ground, label, edge };
   }
   return result;
 }
+
+/**
+ * The custom properties a secondary color button reads, and what each one
+ * says when the palette cannot be measured: the primary action's tokens.
+ */
+const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
+  ground: Object.freeze({ property: '--color-button-secondary-rgb', fallback: 'var(--color-accent-rgb)' }),
+  label: Object.freeze({ property: '--color-on-button-secondary-rgb', fallback: 'var(--color-surface-rgb)' }),
+  edge: Object.freeze({ property: '--color-button-secondary-edge-rgb', fallback: 'var(--color-accent-rgb)' }),
+});
 
 /**
  * Each ticket button style's label contrast on a theme, measured in both
@@ -1300,6 +1320,7 @@ module.exports = {
   ticketButtonContrast,
   secondaryButtonText,
   secondaryButtonColors,
+  SECONDARY_BUTTON_PROPERTIES,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,

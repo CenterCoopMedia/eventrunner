@@ -134,8 +134,10 @@ test('the secondary color takes the label that reads in each mode, or draws the 
   flipped.tokens.dark = { ...flipped.tokens.dark, surface: rgbToHex([0, 28, 40]), ink: rgbToHex([249, 247, 245]) };
   assert.deepEqual(secondaryButtonText(flipped).labels, { light: 'ink', dark: 'surface' });
   const flippedColors = secondaryButtonColors(resolveThemePalettes(flipped));
-  assert.deepEqual(flippedColors.light, { ground: [255, 200, 0], label: [17, 17, 17] });
-  assert.deepEqual(flippedColors.dark, { ground: [255, 200, 0], label: [0, 28, 40] });
+  assert.deepEqual(flippedColors.light.label, [17, 17, 17]);
+  assert.deepEqual(flippedColors.dark, { ground: [255, 200, 0], label: [0, 28, 40], edge: [255, 200, 0] });
+  // On a white page the yellow fill is under 3:1, so its edge is the control boundary.
+  assert.notDeepEqual(flippedColors.light.edge, [255, 200, 0]);
 
   // A middle grey: neither label reaches 4.5:1, so the button is the primary action.
   const grey = paletteWithSecondary([120, 120, 120]);
@@ -143,7 +145,10 @@ test('the secondary color takes the label that reads in each mode, or draws the 
   assert.equal(middle.labels, null);
   assert.equal(middle.ok, false);
   const fallback = secondaryButtonColors(resolveThemePalettes(grey));
-  assert.deepEqual(fallback.light, { ground: [0, 82, 147], label: [255, 255, 255] });
+  assert.deepEqual(fallback.light, { ground: [0, 82, 147], label: [255, 255, 255], edge: [0, 82, 147] });
+  // A palette without a surface cannot be measured: the stylesheet writes the fallbacks.
+  assert.deepEqual(secondaryButtonColors({ light: { accent: [255, 200, 0], ink: [17, 17, 17] }, dark: {} }),
+    { light: null, dark: null });
 
   assert.deepEqual(resolveButtonStyle({ color: 'accent-secondary', textColor: 'surface' }),
     { size: 'standard', corners: 'theme', color: 'accent-secondary', textColor: SECONDARY_LABEL });

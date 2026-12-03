@@ -57,6 +57,7 @@ import {
   resolveShape,
   resolveThemePalettes,
   secondaryButtonColors,
+  SECONDARY_BUTTON_PROPERTIES,
   themePresetId,
 } from 'shared/theme';
 
@@ -246,13 +247,14 @@ export function buildRuntimeThemeCss(themeDoc) {
     }
     // The secondary color button, measured on this palette (issue #1668):
     // the build-time values are the deployment's, so a restyled site must
-    // move them with its palette, on paper too.
-    if (secondaryButton.light && secondaryButton.dark) {
-      for (const [part, prop] of [['ground', '--color-button-secondary-rgb'], ['label', '--color-on-button-secondary-rgb']]) {
-        const line = `  ${prop}: ${secondaryButton[mode][part].join(' ')};`;
-        modeLines[mode].push(line);
-        if (forPrint) printLines.push(line);
-      }
+    // move them with its palette, on paper too. A palette that cannot be
+    // measured replaces them with the primary action's. A document that
+    // overrides no color leaves the build-time values standing.
+    const colored = Object.keys(COLOR_PROPS).some((key) => palette[key]);
+    for (const [part, { property, fallback }] of colored ? Object.entries(SECONDARY_BUTTON_PROPERTIES) : []) {
+      const value = secondaryButton[mode] ? secondaryButton[mode][part].join(' ') : fallback;
+      modeLines[mode].push(`  ${property}: ${value};`);
+      if (forPrint) printLines.push(`  ${property}: ${value};`);
     }
     // The one client-owned colour in the admin identity, with its legibility
     // floor applied per mode (admin story part 6f). A failing accent falls

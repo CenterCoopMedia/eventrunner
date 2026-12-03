@@ -97,7 +97,7 @@ const CTA_COLOR_CLASSES = {
   ink: 'bg-text-primary border-transparent',
   surface: 'bg-surface border-control',
   'surface-alt': 'bg-surface-alt border-control',
-  'accent-secondary': 'bg-button-secondary border-transparent',
+  'accent-secondary': 'bg-button-secondary border-button-secondary-edge',
 };
 const CTA_TEXT_CLASSES = {
   surface: 'text-surface',

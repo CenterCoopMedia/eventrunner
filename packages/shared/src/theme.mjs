@@ -85,4 +85,5 @@ export {
   ticketButtonContrast,
   secondaryButtonText,
   secondaryButtonColors,
+  SECONDARY_BUTTON_PROPERTIES,
 } from './theme.cjs';
