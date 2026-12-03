@@ -40,7 +40,8 @@ import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
  * copy would be the one version of it nobody keeps in step.
  *
  * A cell that has nothing to say is not drawn, so the row is a row of two
- * or of one where the event has not recorded its days or the operator has
+ * or of one where the event has not recorded its days, the operator has
+ * turned the dates off (the home page's `hideDates`, issue #1574) or has
  * not written the facts. A row with no cell at all draws nothing.
  *
  * `action` is the control of the section the row stands for (issue #198):
@@ -179,6 +180,10 @@ export default function Home() {
   const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages).filter((block) => block.blockType === 'cta');
   // config/event is runtime data, so `days` may arrive as anything.
   const days = Array.isArray(eventConfig.days) ? eventConfig.days : [];
+  // The days the summary row lists. An operator who turned the dates off
+  // in the page editor gets none here; the event days themselves, the
+  // schedule and the lead's date line still read `days` (issue #1574).
+  const listedDays = page?.hideDates === true ? [] : days;
   // Where the summary row is drawn. The row belongs to the key facts
   // section, so it renders in that section's own place (renderHomeSection
   // below). A page whose operator never had that section — or has deleted
@@ -207,15 +212,22 @@ export default function Home() {
     if (section.id === 'info') {
       // Read with starter text kept, not from `blocks`: the seeded When
       // fact holds starter text until it is filled from the event's dates
-      // here, so the starter check runs after that, not before.
+      // here, so the starter check runs after that, not before. The seeded
+      // When fact stays out while the event has days, even with the Dates
+      // list turned off: off takes the dates out of the row (issue #1574).
+      // It stays as a fact with nothing to draw, so it still opens its card
+      // and the lines written under it do not join the card above (#1577).
       const infoBlocks = getSectionBlocks('info', { keepStarter: true });
       // Grouped before the section is opened, because a section whose
       // blocks are all of some type this arrangement does not draw would
       // otherwise print its heading over nothing.
       const cards = groupIntoCards(
         infoBlocks
-          .filter((block) => !(days.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'))
-          .map((block) => withLiveDates(block, eventConfig, language))
+          .map((block) =>
+            days.length > 0 && block.blockType === 'fact' && block.seeded === true && block.field === 'when'
+              ? { id: block.id, section: block.section, field: block.field, blockType: 'fact' }
+              : withLiveDates(block, eventConfig, language),
+          )
           .filter((block) => !isStarterContent(block)),
       );
       // THE KEY FACTS ARE ONE CELL OF THE SUMMARY ROW, and the row is drawn
@@ -227,7 +239,7 @@ export default function Home() {
       return (
         <SummaryRow
           className="page-section"
-          days={days}
+          days={listedDays}
           timezone={eventConfig.timezone}
           eventConfig={eventConfig}
           facts={cards.length ? { id: `section-${section.id}`, title: section.label, titleHidden: section.hideLabel === true, language: section.publicLanguage, cards, action: editLink } : null}
@@ -341,7 +353,7 @@ export default function Home() {
       {hasFactsSection ? null : (
         <SummaryRow
           className="page-section"
-          days={days}
+          days={listedDays}
           timezone={eventConfig.timezone}
           eventConfig={eventConfig}
           facts={null}

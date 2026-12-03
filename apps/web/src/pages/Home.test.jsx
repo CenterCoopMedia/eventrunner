@@ -423,6 +423,24 @@ describe('Home key facts', () => {
     expect(screen.queryByText('October 14–16, 2026')).toBeNull();
   });
 
+  it('keeps a line written under the hidden seeded When fact off the card above it (issue 1577)', async () => {
+    eventConfig = {
+      name: 'Demo Event',
+      timezone: 'UTC',
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-10-21', startTime: '09:00', endTime: '17:00' }],
+    };
+    infoBlocks = [
+      { section: 'info', field: 'venue', blockType: 'fact', label: 'Where', value: 'The hall' },
+      await whenFactFromTheCms(),
+      { section: 'info', field: 'doors', blockType: 'list_item', text: 'Doors open at 8' },
+    ];
+    render(<Home />);
+    const venueCard = screen.getByText('The hall').closest('dl').parentElement;
+    const lineCard = screen.getByText('Doors open at 8').closest('ul').parentElement;
+    expect(lineCard).not.toBe(venueCard);
+    expect(venueCard.parentElement.children).toHaveLength(2);
+  });
+
   it('drops the seeded dates when the event settings list no day, as the seed would (connector review of PR 270)', async () => {
     // A valid empty day list means the dates are not set. The seed would
     // write its own placeholder in that case, and a placeholder is starter
@@ -593,6 +611,19 @@ describe('Home summary row', () => {
       'Dates',
       'Countdown',
     ]);
+  });
+
+  it('leaves the Dates cell out when the page turns the dates off (issue 1574)', () => {
+    infoBlocks = [stat, { section: 'info', field: 'when', blockType: 'fact', label: 'When', value: 'October 14, 2026', seeded: true }];
+    pageDoc = { ...pageDoc, hideDates: true };
+    const { container } = render(<Home />);
+    const cells = [...row(container).children];
+    expect(cells.map((cell) => cell.querySelector('h2').textContent.trim())).toEqual([
+      'Key facts',
+      'Countdown',
+    ]);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Dates' })).toBeNull();
+    expect(row(container).textContent).not.toContain('October 14');
   });
 
   it('draws no row at all when nothing in it has anything to say', () => {

@@ -46,6 +46,54 @@ function sectionBlockTypes(page, section, allTypes) {
   return builtInSectionBlockTypes(page, section) ?? allTypes;
 }
 
+// The built-in home hero draws one image as the lead picture beside its text
+// (apps/web Home.jsx), not as a stacked item, so that image takes no place
+// under the section's maxBlocks.
+function hasLeadImageSlot(page, section) {
+  return section?.id === 'hero' && builtInSectionBlockTypes(page, section) !== null;
+}
+
+/** @param {string[]} blockTypes @returns {number} blocks that use a place under maxBlocks */
+function countedSectionBlocks(page, section, blockTypes) {
+  const images = blockTypes.filter((type) => type === 'image').length;
+  return blockTypes.length - (hasLeadImageSlot(page, section) && images > 0 ? 1 : 0);
+}
+
+/**
+ * The block types a section holds, from each block's live and draft
+ * revisions, for `sectionHasRoom`. A block's draft speaks for its type. In
+ * the home hero, a published image whose draft changes type keeps the
+ * picture place until that draft is published; other sections have no
+ * picture place, so each block counts once.
+ *
+ * @param {Array<{ live?: object|null, draft?: object|null }>} blocks
+ * @returns {string[]}
+ */
+function heldBlockTypes(blocks, page, section) {
+  const types = blocks.map(({ live, draft }) => (draft ?? live)?.blockType);
+  if (hasLeadImageSlot(page, section) && !types.includes('image')
+    && blocks.some(({ live }) => live?.blockType === 'image')) types.push('image');
+  return types;
+}
+
+/**
+ * Whether a block of `newType` (omit it when the type is not chosen yet) can
+ * join a section that holds `blockTypes`. The server and every admin control
+ * that offers an addition ask this one rule. The home hero shows one picture
+ * (Home.jsx draws the first image only), so it refuses a second image.
+ * Other blocks the hero accepts but Home never draws, such as a third text
+ * block, are #1571; the picture place does not change that rule here.
+ */
+function sectionHasRoom(page, section, blockTypes, newType) {
+  if (newType === 'image' && blockTypes.includes('image') && hasLeadImageSlot(page, section)) return false;
+  if (!Number.isFinite(section?.maxBlocks)) return true;
+  if (newType !== undefined
+    && countedSectionBlocks(page, section, [...blockTypes, newType]) === countedSectionBlocks(page, section, blockTypes)) {
+    return true;
+  }
+  return countedSectionBlocks(page, section, blockTypes) < section.maxBlocks;
+}
+
 /** @param {unknown} v @returns {boolean} */
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0;
@@ -203,6 +251,8 @@ function pageEditRevision(draft, live) {
 module.exports = {
   builtInSectionBlockTypes,
   sectionBlockTypes,
+  sectionHasRoom,
+  heldBlockTypes,
   pageHeading,
   pageFeatureGate,
   isPublicPage,

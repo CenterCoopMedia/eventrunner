@@ -61,11 +61,13 @@ This repository is public: use GitHub-hosted CI, never fleet or local suites.
 Keep changes within the assigned task. Do not merge, deploy, change production,
 or change repository variables or secrets without explicit authorization.
 
-Fork PR review and review-comment events receive a read-only `GITHUB_TOKEN`.
-They are inspected, but GitHub can refuse the edit; the job fails visibly in
-that case. In-repository branches receive the requested write permissions.
-Fork PR titles/bodies use `pull_request_target`, and issue comments (including
-PR conversation comments) use default-branch issue events. The workflow never
+PR titles/bodies use `pull_request` (GitHub refuses `pull_request_target` on
+public repositories by default). Fork and Dependabot PR events, including
+reviews and review comments, receive a read-only `GITHUB_TOKEN`: clean text
+passes, and attributed text fails with a message to remove it by hand because
+GitHub refuses the edit. In-repository branches receive the requested write
+permissions. Issue comments (including PR conversation comments) use
+default-branch issue events. The workflow never
 checks out PR code. There is no privileged `workflow_run` bridge, extra secret,
 or bypass of GitHub's fork token restriction. This keeps the workflow's trust
 boundary small while leaving fork-review cleanup failures visible.

@@ -6,9 +6,9 @@ const fs = require('node:fs');
 
 const {
   buildPresetCatalog,
+  catalogOutputs,
   PRESET_ORDER,
-  TARGET,
-  REMAPS_TARGET,
+  APPEARANCE_TARGET,
   COPY_TARGET,
   DOC_TARGET,
 } = require('./build-preset-catalog.cjs');
@@ -20,20 +20,29 @@ const remapsOf = (presetId) => PRESET_REMAPS.presets[presetId] || {};
 /** What a choice moves, from the remaps output. */
 const bodyOf = (presetId, group, choiceId) => remapsOf(presetId).options?.[group]?.[choiceId];
 
-test('all four committed outputs match the design tokens they mirror', () => {
-  // The source of truth is design/tokens/. One read of it writes four
-  // files, split by who reads them: the values that reach Cloud Functions
-  // and every visitor, the remaps only a path that resolves a style at
-  // runtime loads, the words the theme editor puts on screen, and the design
-  // prose a human reads. A stale mirror would let the browser and the
-  // publish path resolve a style differently, or let the editor describe a
-  // choice the catalog no longer offers.
-  const built = buildPresetCatalog();
-  const stale = (file) => `${file} is stale — run node scripts/build-preset-catalog.cjs`;
-  assert.equal(fs.readFileSync(TARGET, 'utf8'), built.runtime, stale(TARGET));
-  assert.equal(fs.readFileSync(REMAPS_TARGET, 'utf8'), built.remaps, stale(REMAPS_TARGET));
-  assert.equal(fs.readFileSync(COPY_TARGET, 'utf8'), built.copy, stale(COPY_TARGET));
-  assert.equal(fs.readFileSync(DOC_TARGET, 'utf8'), built.doc, stale(DOC_TARGET));
+test('every committed output matches the design tokens it mirrors', () => {
+  // The source of truth is design/tokens/. One read of it writes one file
+  // per reader: the values that reach Cloud Functions, the first-paint
+  // subset every visitor loads, the remaps only a path that resolves a
+  // style at runtime loads, the words the theme editor puts on screen, and
+  // the design prose a human reads. A stale mirror would let the browser and
+  // the publish path resolve a style differently, or let the editor describe
+  // a choice the catalog no longer offers. The list comes from the
+  // generator, so a new output is checked as soon as it is written.
+  const outputs = catalogOutputs(buildPresetCatalog());
+  assert.ok(outputs.some(([file]) => file === APPEARANCE_TARGET));
+  for (const [file, text] of outputs) {
+    assert.equal(fs.readFileSync(file, 'utf8'), text, `${file} is stale — run node scripts/build-preset-catalog.cjs`);
+  }
+});
+
+test('the first-paint subset agrees with the full catalog', () => {
+  const { PRESET_APPEARANCE } = require('../packages/shared/src/presetAppearance.cjs');
+  assert.deepEqual(Object.keys(PRESET_APPEARANCE), Object.keys(PRESETS));
+  for (const [id, preset] of Object.entries(PRESETS)) {
+    const defaults = Object.fromEntries(Object.entries(preset.options).map(([group, spec]) => [group, spec.default]));
+    assert.deepEqual(PRESET_APPEARANCE[id], { id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults: defaults });
+  }
 });
 
 test('the catalog carries every choice id and the remaps module carries every body', () => {

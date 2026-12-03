@@ -9,7 +9,7 @@ let pageDoc;
 vi.mock('../contexts/ContentContext.jsx', () => ({ useContent: () => ({ organizationsData, scheduleData, getPage: () => pageDoc }) }));
 vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features: { sponsors: enabled, schedule: scheduleEnabled } }) }));
 vi.mock('../components/media/AssetImage.jsx', () => ({ default: () => null }));
-import SponsorDetail from './SponsorDetail.jsx';
+import SponsorDetail, { logoBoxStyle } from './SponsorDetail.jsx';
 function show(search = '') {
   return render(<MemoryRouter initialEntries={['/sponsors/demo-beacon' + search]}><Routes><Route path="/sponsors/:slug" element={<SponsorDetail />} /></Routes></MemoryRouter>);
 }
@@ -80,6 +80,21 @@ it.each(['missing', 'hidden'])('does not link to a %s supported session', (state
 // The page at the organization's slug (issue #193), drawn with the wave 2
 // devices: nothing above the name, the description as the standfirst, and
 // the tier as a term and its description.
+describe('Sponsor logo box', () => {
+  it('states the box the loaded logo takes: its own size, within the column and the 10rem cap', () => {
+    expect(logoBoxStyle({ width: 1200, height: 300 })).toEqual({
+      width: 'min(1200px, 100%, calc(10rem * 1200 / 300))',
+      aspectRatio: '1200 / 300',
+    });
+  });
+
+  it('leaves the logo to size itself without stored dimensions', () => {
+    for (const size of [undefined, null, {}, { width: 0, height: 300 }, { width: 400 }]) {
+      expect(logoBoxStyle(size)).toBeUndefined();
+    }
+  });
+});
+
 describe('Sponsor detail at its slug', () => {
   const dtNamed = (term) => [...document.querySelectorAll('dt')].find((node) => node.textContent === term) ?? null;
 

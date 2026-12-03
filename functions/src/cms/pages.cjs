@@ -57,7 +57,7 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 // straight into Firestore around it.
 
 /** Keys a cmsPages doc may carry — anything else is rejected by name. */
-const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations']);
+const PAGE_KEYS = Object.freeze(['id', 'label', 'title', 'path', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'translations', 'hideDates']);
 const NAVIGATION_EDIT_KEYS = Object.freeze(['id', 'label', 'url', 'visible']);
 const NAVIGATION_LINK_KEYS = Object.freeze([...NAVIGATION_EDIT_KEYS, 'order', 'systemPage']);
 const SECTION_KEYS = Object.freeze(['id', 'label', 'description', 'allowedBlocks', 'maxBlocks', 'reorderable', 'hideLabel', 'visible', 'defaultBlocks', 'slot', 'layout', 'translations']);
@@ -174,6 +174,11 @@ function validatePageDoc(doc) {
   // otherwise clearing the field would be the one edit nobody could save.
   if (doc.title !== undefined && doc.title !== null && !isNonEmptyString(doc.title)) {
     errors.push('title: must be a non-empty string or null');
+  }
+  // Home only reads it: true takes the event days off the home page's
+  // summary row (issue #1574). Absent means shown.
+  if (doc.hideDates !== undefined && typeof doc.hideDates !== 'boolean') {
+    errors.push('hideDates: must be a boolean');
   }
   if (!isNonEmptyString(doc.path) || !doc.path.startsWith('/')) {
     errors.push("path: must be a string starting with '/'");

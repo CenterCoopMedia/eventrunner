@@ -310,6 +310,8 @@ async function fullySeeded(overrides = {}) {
     'social_posts/sp-gone': { state: 'removed', parentPostId: null, createdAt: T0, removedAt: T0 },
     'social_reports/sr-ada-1': { postId: 'sp-bo-root', reporterUid: 'uid-ada', createdAt: T0 },
     'social_reports/sr-bo-1': { postId: 'sp-ada-root', reporterUid: 'uid-bo', createdAt: T0 },
+    'social_post_rate_limits/uid-ada': { requests: [T0.getTime()], updatedAt: T0 },
+    'social_post_rate_limits/uid-bo': { requests: [T0.getTime()], updatedAt: T0 },
     // Custom badge removal decisions (ADR 0011): Ada's go with her account.
     'custom_badge_blocks/uid-ada': { uid: 'uid-ada', labels: ['news nerd'], updatedAt: T0 },
     'custom_badge_blocks/uid-bo': { uid: 'uid-bo', labels: ['bo'], updatedAt: T0 },
@@ -406,7 +408,7 @@ test('the per-account store list is one named constant the delete reads', () => 
       'users_public', 'schedule_shares', 'organization_representatives', 'tickets', 'bookmarks',
       'sessionNotes', 'notifications', 'profile-photos', 'profile_photo_uploads', 'ticket_access_grants', 'change_requests', 'request_screenshots', 'change_request_rate_limits',
       'organization_edit_requests', 'ticket_answers', 'session_pitch_rate_limits', 'session_pitches',
-      'social_posts', 'social_reports', 'custom_badge_blocks', 'custom_badge_decisions',
+      'social_posts', 'social_reports', 'social_post_rate_limits', 'custom_badge_blocks', 'custom_badge_decisions',
       'custom_badge_reports', 'custom_badge_reports', 'custom_badge_report_rate_limits',
     ],
   );
@@ -430,7 +432,7 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
       requestScreenshots: 1,
       ticketResourceGrants: 1,
       changeRequestLimits: 1, organizationEdits: 1, registrationAnswers: 1, sessionPitches: 2, sessionPitchLimits: 1,
-      socialPosts: 2, socialReports: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
+      socialPosts: 2, socialReports: 1, socialPostLimits: 1, customBadgeBlocks: 1, customBadgeDecisions: 1,
       customBadgeReportsSent: 1, customBadgeReportsReceived: 1, customBadgeReportLimits: 1,
     },
   });
@@ -446,6 +448,7 @@ test('a delete removes every per-account store, lowers counts to no less than 0,
   // Ada's removed root, the authorless tombstone, and Bo's report stay.
   assert.deepEqual(db.ids('social_posts').sort(), ['sp-bo-reply', 'sp-bo-root', 'sp-gone']);
   assert.deepEqual(db.ids('social_reports'), ['sr-bo-1']);
+  assert.deepEqual(db.ids('social_post_rate_limits'), ['uid-bo']);
   assert.equal(db.read('ticket_answers', 't-ada'), undefined);
   assert.deepEqual(db.ids('session_pitches'), ['p-bo-1']);
   assert.deepEqual(db.ids('request_screenshots'), ['change_requests-cr-bo-1-0']);
@@ -819,7 +822,7 @@ test('the sweep clears more than one page of every store, a page at a time', asy
     requestScreenshots: 0,
     ticketResourceGrants: 0,
     changeRequestLimits: 0, organizationEdits: 0, registrationAnswers: 0, sessionPitches: 0, sessionPitchLimits: 0,
-    socialPosts: 0, socialReports: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
+    socialPosts: 0, socialReports: 0, socialPostLimits: 0, customBadgeBlocks: 0, customBadgeDecisions: 0,
     customBadgeReportsSent: 0, customBadgeReportsReceived: 0, customBadgeReportLimits: 0,
   });
   assert.deepEqual(db.ids('change_requests'), []);

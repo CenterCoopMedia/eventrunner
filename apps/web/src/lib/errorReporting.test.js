@@ -37,6 +37,12 @@ describe('isBenignClientError', () => {
     ).toBe(true);
   });
 
+  it('flags only the exact link-scanner rejection text', () => {
+    expect(isBenignClientError({ message: 'Object Not Found Matching Id:2, MethodName:update, ParamCount:4' })).toBe(true);
+    expect(isBenignClientError({ message: 'Error: Object Not Found Matching Id:2, MethodName:update, ParamCount:4' })).toBe(false);
+    expect(isBenignClientError({ message: 'Object Not Found Matching Id:2' })).toBe(false);
+  });
+
   it('does not flag an ordinary application error', () => {
     expect(
       isBenignClientError({ message: "Cannot read properties of undefined (reading 'x')" }),

@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, offSectionIds } = require('./page.cjs');
+const { pageHeading, pageFeatureGate, isPublicPage, builtInSectionBlockTypes, sectionBlockTypes, sectionHasRoom, heldBlockTypes, offSectionIds } = require('./page.cjs');
 
 test('pageHeading prefers the page title over the navigation label', () => {
   assert.equal(
@@ -140,4 +140,36 @@ test('offSectionIds: a visible Home keeps its implicit hero unless Home switches
   assert.equal(offSectionIds([{ id: 'home', visible: true, sections: [] }, other]).has('hero'), false);
   assert.equal(offSectionIds([{ id: 'home', visible: false, sections: [] }, other]).has('hero'), true);
   assert.equal(offSectionIds([{ id: 'home', visible: true, sections: [{ id: 'hero', visible: false }] }]).has('hero'), true);
+});
+
+test('sectionHasRoom gives the home hero lead image its own place, and only one', () => {
+  const home = { id: 'home', systemPage: true };
+  const hero = { id: 'hero', maxBlocks: 2 };
+  assert.equal(sectionHasRoom(home, hero, ['text', 'cta'], 'image'), true);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'cta'], 'text'), false);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'image'], 'cta'), true);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'cta', 'image'], 'image'), false);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'image'], 'image'), false);
+  assert.equal(sectionHasRoom(home, { ...hero, maxBlocks: undefined }, ['image'], 'image'), false);
+  assert.equal(sectionHasRoom(home, hero, ['text', 'cta']), false);
+});
+
+test('sectionHasRoom counts every block outside the built-in home hero', () => {
+  const section = { id: 'hero', maxBlocks: 2 };
+  assert.equal(sectionHasRoom({ id: 'about' }, section, ['text', 'text'], 'image'), false);
+  assert.equal(sectionHasRoom({ id: 'home', systemPage: true }, { id: 'info', maxBlocks: 1 }, ['fact'], 'image'), false);
+  assert.equal(sectionHasRoom({ id: 'about' }, { id: 'body' }, ['text', 'text', 'text'], 'text'), true);
+});
+
+test('heldBlockTypes keeps a published image in the picture place until its type change is published', () => {
+  const home = { id: 'home', systemPage: true };
+  const hero = { id: 'hero', maxBlocks: 2 };
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'text' }, draft: null }, { live: null, draft: { blockType: 'cta' } }], home, hero), ['text', 'cta']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'cta' } }], home, hero), ['cta', 'image']);
+  assert.deepEqual(heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'image' } }], home, hero), ['image']);
+  // Outside the home hero a block counts once, so a custom section is not full early.
+  const custom = { id: 'custom-1', maxBlocks: 2 };
+  const changed = heldBlockTypes([{ live: { blockType: 'image' }, draft: { blockType: 'text' } }], { id: 'about' }, custom);
+  assert.deepEqual(changed, ['text']);
+  assert.equal(sectionHasRoom({ id: 'about' }, custom, changed, 'text'), true);
 });

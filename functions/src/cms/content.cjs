@@ -28,7 +28,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { BLOCK_TYPES, draftCollectionFor, requiredBlockErrors } = require('./blockTypes.cjs');
 const { MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } = require('shared/update');
-const { builtInSectionBlockTypes, sectionBlockTypes } = require('shared/page');
+const { builtInSectionBlockTypes, heldBlockTypes, sectionBlockTypes, sectionHasRoom } = require('shared/page');
 const { captionPlacementErrors } = require('shared/imageCaption');
 const {
   writeDraft,
@@ -359,16 +359,17 @@ async function checkContentCreateSection({ db, tx, collection, pageId, sectionId
     };
   }
 
-  const [liveBlocks, draftBlocks] = await Promise.all([
-    tx.get(db.collection('cmsContent').where('section', '==', sectionId)),
-    tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
-  ]);
-  const blocks = [...liveBlocks.docs, ...draftBlocks.docs];
-  const ids = new Set(blocks.map((doc) => doc.id));
-  if (ids.size >= section.maxBlocks) {
+  const { blocks, revisions } = await readSectionRevisions(db, tx, sectionId);
+  const pageWithId = { ...page, id: pageId };
+  const held = heldBlockTypes([...revisions.values()], pageWithId, section);
+  if (!blockTypes.every((type) => sectionHasRoom(pageWithId, section, held, type))) {
+    const secondLeadImage = blockTypes.includes('image') && held.includes('image')
+      && sectionId === 'hero' && builtInSectionBlockTypes(pageWithId, section) !== null;
     return {
       ok: false,
-      message: `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,
+      message: secondLeadImage
+        ? 'maxBlocks: the home hero shows one picture. Edit or replace its image block.'
+        : `maxBlocks: section "${sectionId}" already has its maximum of ${section.maxBlocks} blocks.`,
     };
   }
 
@@ -574,6 +575,18 @@ function createCmsCreateContentHandler({ db, auth, getConfig, now = Date.now, lo
   };
 }
 
+/** Every block in a section, live and draft, and each block's two revisions by id. */
+async function readSectionRevisions(db, tx, sectionId) {
+  const [liveBlocks, draftBlocks] = await Promise.all([
+    tx.get(db.collection('cmsContent').where('section', '==', sectionId)),
+    tx.get(db.collection('cmsContent_drafts').where('section', '==', sectionId)),
+  ]);
+  const revisions = new Map();
+  for (const doc of liveBlocks.docs) revisions.set(doc.id, { live: doc.data(), draft: null });
+  for (const doc of draftBlocks.docs) revisions.set(doc.id, { live: revisions.get(doc.id)?.live ?? null, draft: doc.data() });
+  return { blocks: [...liveBlocks.docs, ...draftBlocks.docs], revisions };
+}
+
 /**
  * @param {{ db, auth, getConfig, now?: () => number, log?: Console }} deps
  */
@@ -625,6 +638,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
 
         // A type change must also fit the dedicated Home renderer. Other
         // sections use the generic renderer and accept every registered type.
+        let heroLock = null;
         if (collection === 'cmsContent' && checked.fields.blockType &&
             builtInSectionBlockTypes({ id: 'home', systemPage: true }, { id: extraFields.section })) {
           const [draftHome, liveHome] = await tx.getAll(
@@ -636,6 +650,26 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           const allowed = section && builtInSectionBlockTypes({ ...home, id: 'home' }, section);
           if (allowed && !allowed.includes(references.fields.blockType)) {
             throw new RequestError(400, 'bad-request', 'blockType: this built-in section cannot show that type.');
+          }
+          // A hero block that changes type is checked like a new block of
+          // that type, under the section lock a create takes: a second image
+          // is refused, and an image leaving its own place needs a counted
+          // place. A page draft that drops the hero section skips this check (#1571).
+          if (allowed && extraFields.section === 'hero' && references.fields.blockType !== base.blockType) {
+            const lockRef = db.collection(CONTENT_SECTION_LOCKS).doc(extraFields.section);
+            const lockSnap = await tx.get(lockRef);
+            const { revisions } = await readSectionRevisions(db, tx, extraFields.section);
+            revisions.delete(docId);
+            const homeWithId = { ...home, id: 'home' };
+            const nextType = references.fields.blockType;
+            const others = heldBlockTypes([...revisions.values()], homeWithId, section);
+            if (!sectionHasRoom(homeWithId, section, others, nextType)) {
+              throw new RequestError(400, 'bad-request', nextType === 'image' && others.includes('image')
+                ? 'blockType: the home hero shows one picture. Edit or replace its image block.'
+                : `blockType: the hero already has its maximum of ${section.maxBlocks} blocks.`);
+            }
+            const sequence = lockSnap.exists && Number.isSafeInteger(lockSnap.data()?.sequence) ? lockSnap.data().sequence : 0;
+            heroLock = { ref: lockRef, data: { pageId: 'home', sectionId: extraFields.section, sequence: sequence + 1 } };
           }
         }
 
@@ -675,6 +709,8 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           actor,
           now,
         });
+        // After writeDraft: a Firestore transaction refuses a read after a write.
+        if (heroLock) tx.set(heroLock.ref, heroLock.data);
         return written.docPath;
       });
     } catch (err) {

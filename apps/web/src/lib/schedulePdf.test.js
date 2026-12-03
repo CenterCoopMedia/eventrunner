@@ -44,13 +44,13 @@ describe('downloadSchedulePdf', () => {
     ).rejects.toBeInstanceOf(SchedulePdfError);
   });
 
-  it('a network failure reads as an error too', async () => {
+  it('a failed fetch, such as a busy server refused before CORS, says to try again', async () => {
     const fetchImpl = vi.fn(async () => {
-      throw new Error('offline');
+      throw new TypeError('Failed to fetch');
     });
     await expect(
       downloadSchedulePdf({ origin: 'https://functions.example', fetchImpl, documentRef: fakeDocument() }),
-    ).rejects.toBeInstanceOf(SchedulePdfError);
+    ).rejects.toMatchObject({ name: 'SchedulePdfError', message: expect.stringMatching(/^We could not reach the server\. Try again in a minute/) });
   });
 
   it('never hands a superseded download to the browser when its bytes arrive late', async () => {

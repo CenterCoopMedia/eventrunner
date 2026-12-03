@@ -1,6 +1,9 @@
 'use strict';
 
-const { PRESETS, MOTIF_SET_IDS } = require('./presetCatalog.cjs');
+// The small generated subset, not presetCatalog.cjs: the public shell loads
+// this module at first paint, and the palettes and admin tokens it would
+// otherwise carry are already in the generated stylesheet.
+const { PRESET_APPEARANCE, MOTIF_SET_IDS } = require('./presetAppearance.cjs');
 
 /**
  * What `config/theme.mode` may say (brief §3.3). `system` follows the
@@ -98,7 +101,7 @@ function resolveMode(policy, prefersDark) {
 }
 
 /** The six preset ids (brief §4). `data-theme` carries one of these. */
-const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESETS));
+const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESET_APPEARANCE));
 
 /**
  * ALL SIX STYLES ARE FIRST-CLASS (owner calibration, 2026-08-27).
@@ -127,13 +130,9 @@ const THEME_PRESET_IDS = Object.freeze(Object.keys(PRESETS));
  * @returns {{ preset: string, optionPicks: Record<string, string> }|null}
  */
 function recommendedConfiguration(id) {
-  const preset = getPreset(id);
+  const preset = presetAppearance(id);
   if (!preset) return null;
-  const optionPicks = {};
-  for (const [group, spec] of Object.entries(preset.options || {})) {
-    optionPicks[group] = spec.default;
-  }
-  return { preset: id, optionPicks };
+  return { preset: id, optionPicks: { ...preset.optionDefaults } };
 }
 
 /**
@@ -169,11 +168,14 @@ function themePresetId(theme) {
 }
 
 /**
+ * The first-paint subset of one style; `getPreset` in theme.cjs is the full
+ * design data.
+ *
  * @param {string} id
- * @returns {object|null} the preset design data, frozen
+ * @returns {{ id: string, shape: object, motifSet: string, optionDefaults: object }|null}
  */
-function getPreset(id) {
-  return Object.prototype.hasOwnProperty.call(PRESETS, id) ? PRESETS[id] : null;
+function presetAppearance(id) {
+  return Object.prototype.hasOwnProperty.call(PRESET_APPEARANCE, id) ? PRESET_APPEARANCE[id] : null;
 }
 
 /**
@@ -184,7 +186,7 @@ function getPreset(id) {
  * @returns {{ radius: string|null, texture: string|null, density: string|null }}
  */
 function resolveShape(theme) {
-  const shape = getPreset(themePresetId(theme))?.shape || {};
+  const shape = presetAppearance(themePresetId(theme))?.shape || {};
   const pick = (value, fallback, allowed) => {
     if (allowed.includes(value)) return value;
     if (allowed.includes(fallback)) return fallback;
@@ -226,7 +228,7 @@ function resolveNavPlacement(theme) {
  */
 function resolveMotifSet(theme) {
   if (THEME_MOTIF_SET_IDS.includes(theme?.motifSet)) return theme.motifSet;
-  const preset = getPreset(themePresetId(theme));
+  const preset = presetAppearance(themePresetId(theme));
   if (preset && THEME_MOTIF_SET_IDS.includes(preset.motifSet)) return preset.motifSet;
   return 'none';
 }
@@ -292,7 +294,6 @@ module.exports = {
   DEFAULT_PRESET_ID,
   THEME_MOTIF_SET_IDS,
   themePresetId,
-  getPreset,
   resolveShape,
   resolveNavPlacement,
   resolveMotifSet,

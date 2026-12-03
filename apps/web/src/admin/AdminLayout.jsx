@@ -60,10 +60,11 @@
 // probes; the server's requireAdmin and the rules are the enforcement.
 //
 // THE TOUR (issue #198). A first visit opens the editor tour at the head of
-// the stone; "Take the tour" on the rail opens it again. It is its own lazy
-// chunk (components/AdminTour.jsx), and its steps are this docket.
+// the stone; "Take the tour" on the rail opens it again. It loads with the
+// shell: as its own chunk it arrived after the page had drawn and pushed the
+// page down. Its steps are this docket.
 import './adminWorkspace.css';
-import { Suspense, createContext, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { adminScreenWidth } from './screenWidth.js';
 import useAccountViews from '../hooks/useAccountViews.js';
@@ -72,7 +73,6 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
-import { reloadOnce } from '../lib/chunkReload.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
@@ -80,9 +80,10 @@ import AdminIconControl from './components/AdminIconControl.jsx';
 import PendingChangesBanner from './components/PendingChangesBanner.jsx';
 import AdminOfflineNotice from './components/AdminOfflineNotice.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
+import AdminTour from './components/AdminTour.jsx';
+import { listWords } from './listWords.js';
 import AdminCommandMenu, { commandShortcut } from './components/AdminCommandMenu.jsx';
 import { CommandMenuAccount } from './commandMenuRecents.js';
-import { linkButtonClass } from './components/formControls.jsx';
 import { PendingChangesProvider } from './PendingChangesContext.jsx';
 import {
   readDocketGroups,
@@ -283,11 +284,6 @@ export function sectionTier(pathname) {
   return 'operator';
 }
 
-/** "A, B and C" from a list of labels; one label stands alone. */
-export function listWords(labels) {
-  if (labels.length <= 1) return labels.join('');
-  return `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
-}
 
 const labelsForTier = (tier) =>
   DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier).map((item) => item.label);
@@ -492,34 +488,6 @@ function TierRefusal() {
 }
 
 /**
- * What a tour chunk that fails to load leaves: a stated line and a way to
- * close it, so "Take the tour" never becomes a control that does nothing.
- */
-function TourLoadFailed({ onEnd }) {
-  return (
-    <aside aria-label="Admin tour" className="admin-tour">
-      <p role="status">The tour did not load. Reload the page to try again.</p>
-      <button type="button" className={linkButtonClass} onClick={onEnd}>End tour</button>
-    </aside>
-  );
-}
-
-export const AdminRecoveryReadyContext = createContext(false);
-
-const AdminTour = lazy(() => import('./components/AdminTour.jsx').then((module) => {
-  if (module?.default == null) throw new Error('The tour module did not load.');
-  const Tour = module.default;
-  function LoadedAdminTour({ onReady, ...props }) {
-    useEffect(onReady, [onReady]);
-    return <Tour {...props} />;
-  }
-  return { default: LoadedAdminTour };
-}).catch(() => {
-  reloadOnce();
-  return { default: TourLoadFailed };
-}));
-
-/**
  * The shell opens one unpublished-count document for the banner. The
  * Unpublished changes page loads its own rows. The shell mounts only inside
  * AdminGate, so a non-admin opens neither listener here.
@@ -606,9 +574,9 @@ function AdminDesk() {
   // new run, so it starts again at step 1 with the focus on its heading.
   // Ending it stores the mark and gives the focus back to the rail button.
   const uid = user?.uid;
-  const [tour, setTour] = useState(null);
-  const [tourReady, setTourReady] = useState(false);
-  const onTourReady = useCallback(() => setTourReady(true), []);
+  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
+  // Decided in the first render, so the tour and the page paint together.
+  const [tour, setTour] = useState(() => (readTourDone(uid) || onSetup ? null : 0));
   const takeTourRef = useRef(null);
   const [reporting, setReporting] = useState(false);
   const reportRef = useRef(null);
@@ -637,7 +605,6 @@ function AdminDesk() {
   // (ADR 0007): a new client opens there from the welcome email, and the
   // checklist, not the tour, is what they came for. The tour opens on the
   // next admin page. A run the reader started (run > 0) is never closed here.
-  const onSetup = /^\/admin\/setup(\/|$)/.test(pathname);
   useEffect(() => {
     setTour((run) => (run !== null && run > 0 ? run : readTourDone(uid) || onSetup ? null : 0));
   }, [uid, onSetup]);
@@ -918,14 +885,10 @@ function AdminDesk() {
               `.admin-tour` (index.css) keeps room under it for the title
               band's pull, so the band lands below it, never over it. */}
           {tour === null ? null : (
-            <Suspense fallback={null}>
-              <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} onReady={onTourReady} />
-            </Suspense>
+            <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} />
           )}
           {refused ? <TierRefusal /> : (
-            <AdminRecoveryReadyContext.Provider value={tourReady || (tour === null && (readTourDone(uid) || onSetup))}>
-              <Outlet />
-            </AdminRecoveryReadyContext.Provider>
+            <Outlet />
           )}
         </div>
       </main>

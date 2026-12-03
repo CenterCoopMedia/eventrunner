@@ -407,6 +407,22 @@ directory. It also refuses symbolic links. The Pages workflow uploads `dist/page
 uploads the source `docs/` directory. `scripts/stage-pages.test.cjs` runs in the documentation
 CI job and checks both included assets and excluded source records.
 
+### `dev/compare-public-site.mjs`
+
+Captures every page in a client site's `sitemap.xml` (including language versions and a mounted base path) at 1440 and 390 px (full-page PNG, plus
+the page text at 1440 px) and compares them with a saved capture. It lists each page whose text
+or pixels differ and writes a side-by-side image for each (baseline, current, changed pixels in
+red). Use it around a client deploy ([runbook §6](../docs/DEPLOY_RUNBOOK.md#6-verifying-the-setup)).
+
+```sh
+node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out before/
+node scripts/dev/compare-public-site.mjs --url https://summit.example.org --out after/ --baseline before/ --baseline-clock
+```
+
+It uses system Chrome (`CHROME=<path>`, otherwise Playwright's `chrome` channel) with the sandbox
+on, and exits 1 when any page differs. From a root shell, where Chrome refuses its sandbox, set
+`PW_TEST_CONNECT_WS_ENDPOINT` to a browser started as another user.
+
 ### `dev/check-public-site.mjs`
 
 Runs in the GitHub-hosted **Demo build hygiene** job after the demo build. It checks the

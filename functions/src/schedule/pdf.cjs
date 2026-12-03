@@ -402,6 +402,14 @@ const PUBLIC_PDF_OPTIONS = Object.freeze({
   memory: '256MiB',
   timeoutSeconds: 60,
 });
+const PERSONAL_PDF_READ_BATCH = 100;
+const PERSONAL_PDF_OPTIONS = Object.freeze({
+  // Caps total spend when many accounts ask for their PDF at once.
+  maxInstances: 10,
+  concurrency: 20,
+  memory: '256MiB',
+  timeoutSeconds: 60,
+});
 
 /** Read only referenced speakers, with bounded parallelism and total reads. */
 async function publicSpeakerNames(db, sessions) {
@@ -420,6 +428,25 @@ async function publicSpeakerNames(db, sessions) {
     }
   }
   return names;
+}
+
+/**
+ * Read the caller's bookmark ids and only those cmsSchedule documents. A
+ * hidden or deleted session is left out, as the visible-only query did.
+ */
+async function readPersonalSchedule(db, uid) {
+  const membersSnap = await db.collection(`users/${uid}/bookmarks`).get();
+  const onlySessionIds = membersSnap.docs.map((doc) => doc.id);
+  const sessions = [];
+  for (let offset = 0; offset < onlySessionIds.length; offset += PERSONAL_PDF_READ_BATCH) {
+    const refs = onlySessionIds.slice(offset, offset + PERSONAL_PDF_READ_BATCH)
+      .map((id) => db.collection('cmsSchedule').doc(id));
+    for (const doc of await db.getAll(...refs)) {
+      // The document id wins over a stale id stored in the body.
+      if (doc.exists && doc.data()?.visible === true) sessions.push({ ...doc.data(), id: doc.id });
+    }
+  }
+  return { onlySessionIds, sessions };
 }
 
 /**
@@ -518,34 +545,27 @@ function createBuildMySchedulePdfHandler({ db, auth, getConfig, log = console })
 
     try {
       const language = selectContentLanguage(config.event, req.body?.lang);
-      const [membersSnap, userSnap, sessionsSnap] = await Promise.all([
-        db.collection(`users/${gate.uid}/bookmarks`).get(),
+      const [{ onlySessionIds, sessions }, userSnap] = await Promise.all([
+        readPersonalSchedule(db, gate.uid),
         db
           .collection('users')
           .doc(gate.uid)
           .get()
           .catch(() => null),
-        db.collection('cmsSchedule').where('visible', '==', true).get(),
       ]);
 
-      const onlySessionIds = membersSnap.docs.map((d) => d.id);
       const storedName = userSnap?.exists ? userSnap.data()?.displayName : null;
       const ownerName =
         typeof storedName === 'string' && storedName.trim() ? storedName.trim() : null;
 
-      // Bookmark ids are document ids. A published body often has no id.
-      // The document id wins over a stale id stored in the body.
-      const sessions = sessionsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
       // Only the bookmarked sessions are drawn, so only their speakers are
       // read. A failed speaker read still gives a PDF without names.
-      const wanted = new Set(onlySessionIds);
-      const bookmarkedSessions = sessions.filter((session) => wanted.has(session.id));
       const [speakerNamesById, access] = await Promise.all([
-        publicSpeakerNames(db, bookmarkedSessions).catch(() => ({})),
+        publicSpeakerNames(db, sessions).catch(() => ({})),
         db.runTransaction((tx) => readGrantContext({ db, tx, uid: gate.uid,
           bootstrapEmail: gate.viaAccount ? null : gate.email }), { readOnly: true }),
       ]);
-      const excludedSessionIds = new Set(bookmarkedSessions.filter((session) =>
+      const excludedSessionIds = new Set(sessions.filter((session) =>
         decideSessionGrant({ ...access, session, sessionId: session.id }).code === 'ticket-resource',
       ).map((session) => session.id));
 
@@ -601,7 +621,7 @@ function buildHandlers() {
       publicHandler ||= createBuildSchedulePdfHandler(buildDeps());
       await publicHandler(req, res);
     }, ['GET'])),
-    buildMySchedulePdf: onRequest({ region }, withCors(async (req, res) => {
+    buildMySchedulePdf: onRequest({ region, ...PERSONAL_PDF_OPTIONS }, withCors(async (req, res) => {
       await createBuildMySchedulePdfHandler(buildDeps())(req, res);
     }, ['POST'])),
   };

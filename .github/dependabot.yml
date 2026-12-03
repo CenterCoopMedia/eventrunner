@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Workflows with write permission or cloud credentials pin external Actions
+  # to a commit; this keeps the pins current in one monthly PR.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"

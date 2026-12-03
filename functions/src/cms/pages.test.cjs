@@ -193,6 +193,13 @@ test('validatePageDoc takes hideLabel as an optional boolean (issue 1461)', () =
   assert.deepEqual(validatePageDoc(wrong).errors, ['sections[0].hideLabel: must be a boolean']);
 });
 
+test('validatePageDoc takes hideDates as an optional boolean (issue 1574)', () => {
+  const hidden = { ...validPage(), hideDates: true };
+  assert.deepEqual(validatePageDoc(hidden), { ok: true, errors: [] });
+  const wrong = { ...validPage(), hideDates: 'yes' };
+  assert.deepEqual(validatePageDoc(wrong).errors, ['hideDates: must be a boolean']);
+});
+
 test('validatePageDoc rejects unknown block ids BY NAME in allowedBlocks', () => {
   const page = validPage();
   page.sections[0].allowedBlocks = ['text', 'carousel'];

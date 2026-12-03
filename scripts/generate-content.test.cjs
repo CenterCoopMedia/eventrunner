@@ -98,6 +98,16 @@ test('deployment emits visible public Updates with their display date and genera
   }
 });
 
+test('the snapshot names the deployed ticketing provider, or null when unset', async () => {
+  const { emitAll } = require('./lib/emit.cjs');
+  for (const [input, provider] of [[' stripe ', 'stripe'], ['', null], [undefined, null]]) {
+    const snapshot = await readDeployment({ db: readFake({ config: CONFIG, collections: {} }), ticketingProvider: input });
+    const source = emitAll(snapshot)['eventConfig.js'];
+    const { ticketing } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+    assert.deepEqual(ticketing, { provider });
+  }
+});
+
 test('deployment reads include approved paired text and never private draft translations', async () => {
   const translations = { es: { label: 'Texto publicado' } };
   const unpublished = { es: { label: 'PRIVATE_UNPUBLISHED_TRANSLATION' } };
@@ -224,6 +234,48 @@ test('an unpublished (visible: false) live doc never reaches the snapshot', asyn
   const snapshot = await readDeployment({ db });
 
   assert.deepEqual(snapshot.content, []);
+});
+
+test('publishes organization logo dimensions so the sponsor page can hold the logo box', async () => {
+  const logo = 'cms-images/partners/wide-logo.png';
+  const db = readFake({ config: CONFIG, collections: {
+    cmsOrganizations: [
+      { __id: 'wide', name: 'Wide', visible: true, logoPath: logo },
+      { __id: 'none', name: 'No logo', visible: true, logoPath: null },
+      { __id: 'remote', name: 'Remote', visible: true, logoPath: 'https://example.org/logo.png' },
+    ],
+  } });
+  const requested = [];
+  const snapshot = await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url) {
+      const object = decodeURIComponent(new URL(url).pathname.split('/').at(-1));
+      requested.push(object);
+      return { ok: true, json: async () => ({ status: 'ready', sourceGeneration: '3', width: 1200, height: 300, source: logo, sizes: [] }) };
+    },
+  });
+  assert.deepEqual(requested, ['cms-images/partners/_sizes/manifest.json']);
+  assert.deepEqual(snapshot.imageDimensions, { [logo]: { width: 1200, height: 300 } });
+});
+
+test('reads logo manifests after every content image, so logos never take their budget', async () => {
+  const logo = 'cms-images/a-partners/logo.png';
+  const photo = 'cms-images/z-gallery/photo.jpg';
+  const db = readFake({ config: CONFIG, collections: {
+    cmsContent: [{ __id: 'photo', blockType: 'image', url: photo, visible: true }],
+    cmsOrganizations: [{ __id: 'partner', name: 'Partner', visible: true, logoPath: logo }],
+  } });
+  const requested = [];
+  await readDeployment({
+    db,
+    storageBucket: 'demo-bucket',
+    async fetchImpl(url) {
+      requested.push(decodeURIComponent(new URL(url).pathname.split('/').at(-1)));
+      return { ok: false };
+    },
+  });
+  assert.deepEqual(requested, ['cms-images/z-gallery/_sizes/manifest.json', 'cms-images/a-partners/_sizes/manifest.json']);
 });
 
 test('publishes library image dimensions and gives hero copies priority', async () => {

@@ -6,7 +6,9 @@
  *   createSocialPost  POST { text, submissionKey, parentPostId? } — a
  *                     current approved/speaker account, with both flags on.
  *                     201 creates, 200 replays, 409 conflicts, and 410
- *                     (post-removed) is terminal after moderation.
+ *                     (post-removed) is terminal after moderation. 429
+ *                     (rate-limited) after ten new posts and replies in
+ *                     60 seconds (social_post_rate_limits/{uid}).
  *
  *   reportSocialPost  POST { postId } — a current approved attendee,
  *                     speaker, or staff/operator. Stores one private report
@@ -79,7 +81,8 @@
  * ACCOUNT DELETE. users/records.cjs PER_ACCOUNT_STORES sweeps the account's
  * active posts by authorUid (rechecking each row in a transaction, so a
  * tombstone written by a concurrent removal stays) and its reports by
- * reporterUid. Other authors' replies and tombstones stay.
+ * reporterUid, and its rate-limit window. Other authors' replies and
+ * tombstones stay.
  */
 
 const crypto = require('node:crypto');
@@ -97,6 +100,9 @@ const {
 
 const POSTS = 'social_posts';
 const REPORTS = 'social_reports';
+const RATE_LIMITS = 'social_post_rate_limits';
+const RATE_LIMIT_MAX = 10;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const ADMIN_LOGS = 'admin_logs';
 const ACTIVE = 'active';
 const REMOVED = 'removed';
@@ -107,6 +113,7 @@ const MAX_BODY_BYTES = 1024;
 const FEED_CLOSED_MESSAGE = 'The attendee feed is not available for this event.';
 const NO_ACCESS_MESSAGE = 'Attendee access is required to report a post.';
 const NO_POST_MESSAGE = 'This post is not available.';
+const RATE_LIMITED_MESSAGE = 'You are posting too fast. Try again in a minute.';
 
 /** Both flags on, read from a config/features document. */
 function feedOpen(features) {
@@ -191,6 +198,14 @@ function sendGrantDenial(res, decision) {
   return sendError(res, decision.status, decision.code, decision.message);
 }
 
+/** Keep only post timestamps in the active window (pitches.cjs shape). */
+function rateLimitWindow(stored, nowMs) {
+  const requests = (Array.isArray(stored) ? stored : [])
+    .filter((timestamp) => typeof timestamp === 'number' && nowMs - timestamp < RATE_LIMIT_WINDOW_MS);
+  if (requests.length < RATE_LIMIT_MAX) return { limited: false, requests };
+  return { limited: true, retryAfterMs: Math.max(0, Math.min(...requests) + RATE_LIMIT_WINDOW_MS - nowMs) };
+}
+
 /** The pitch pattern: a submission key belongs to exactly one UID. */
 function postIdFor(uid, submissionKey) {
   return crypto.createHash('sha256').update(`${uid}\0${submissionKey}`, 'utf8').digest('hex');
@@ -207,9 +222,11 @@ async function storePost({ db, uid, email, submission, now }) {
   const postId = postIdFor(uid, submissionKey);
   const postRef = db.collection(POSTS).doc(postId);
   const parentRef = parentPostId === null ? null : db.collection(POSTS).doc(parentPostId);
+  const limitRef = db.collection(RATE_LIMITS).doc(uid);
+  let retryAfterMs = 0;
   const outcome = await db.runTransaction(async (tx) => {
-    const [features, account, target, parent] = await tx.getAll(
-      db.collection('config').doc('features'), db.collection('users').doc(uid), postRef,
+    const [features, account, target, limit, parent] = await tx.getAll(
+      db.collection('config').doc('features'), db.collection('users').doc(uid), postRef, limitRef,
       ...(parentRef ? [parentRef] : []),
     );
     if (!feedOpen(features.exists ? features.data() : null)) return 'closed';
@@ -234,7 +251,15 @@ async function storePost({ db, uid, email, submission, now }) {
       const recipient = await tx.get(db.collection('users').doc(rootAuthorUid));
       if (!recipient.exists) return 'no-root';
     }
-    const createdAt = new Date(clockMs(now));
+    const nowMs = clockMs(now);
+    // One account scripting posts would flood every open feed's newest roots, or one inbox with reply notifications.
+    const window = rateLimitWindow(limit.exists ? limit.data()?.requests : null, nowMs);
+    if (window.limited) {
+      retryAfterMs = window.retryAfterMs;
+      return 'limited';
+    }
+    const createdAt = new Date(nowMs);
+    tx.set(limitRef, { requests: [...window.requests, nowMs], updatedAt: createdAt });
     tx.create(postRef, { state: ACTIVE, authorUid: uid, text, parentPostId, createdAt });
     if (rootAuthorUid !== null && rootAuthorUid !== uid) {
       tx.create(db.collection('users').doc(rootAuthorUid).collection('notifications').doc(postId), {
@@ -243,7 +268,7 @@ async function storePost({ db, uid, email, submission, now }) {
     }
     return 'stored';
   });
-  return { outcome, postId };
+  return { outcome, postId, retryAfterMs };
 }
 
 function createCreateSocialPostHandler({ db, auth, now = Date.now, log = console }) {
@@ -264,13 +289,18 @@ function createCreateSocialPostHandler({ db, auth, now = Date.now, log = console
       log.error('createSocialPost failed', { code: err?.code ?? 'unknown' });
       return internal(res, 'The post could not be saved. Try again with the same submission key.');
     }
-    const { outcome, postId } = result;
+    const { outcome, postId, retryAfterMs } = result;
     if (outcome?.ok === false) return sendGrantDenial(res, outcome);
     if (outcome === 'closed') return notFound(res, FEED_CLOSED_MESSAGE);
     if (outcome === 'forbidden') return sendError(res, 403, 'forbidden', 'An approved or speaker account is required to post.');
     if (outcome === 'no-root') return notFound(res, 'The original post is not available for replies.');
     if (outcome === 'conflict') return sendError(res, 409, 'submission-conflict', 'This submission key was already used for another post.');
     if (outcome === 'removed') return sendError(res, 410, 'post-removed', 'This post was removed and cannot be submitted again.');
+    if (outcome === 'limited') {
+      const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+      res.set('Retry-After', String(retryAfterSeconds));
+      return res.status(429).json({ error: { code: 'rate-limited', message: RATE_LIMITED_MESSAGE, retryAfterSeconds } });
+    }
     res.status(outcome === 'stored' ? 201 : 200).json({ postId, state: ACTIVE });
   };
 }

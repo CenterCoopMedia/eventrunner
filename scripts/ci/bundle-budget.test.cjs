@@ -208,16 +208,3 @@ test('the performance observer library and histogram reporting stay outside the 
   assert.equal([...packages].some((name) => name === 'web-vitals' || name.startsWith('web-vitals/')), false);
   assert.equal(packages.has('shared/webVitals'), false);
 });
-
-// The editor tour is its own chunk, fetched only while it is open, so the
-// admin entry chunk every admin screen waits on carries only its button.
-test('the admin entry graph does not reach the editor tour', () => {
-  const { files } = eagerSourceGraph(path.join(WEB_SRC, 'admin', 'AdminApp.jsx'));
-  assert.equal(files.has(path.join(WEB_SRC, 'admin', 'AdminLayout.jsx')), true);
-  assert.equal(files.has(path.join(WEB_SRC, 'admin', 'tourState.js')), true);
-  assert.equal(
-    files.has(path.join(WEB_SRC, 'admin', 'components', 'AdminTour.jsx')),
-    false,
-    'admin/components/AdminTour.jsx must stay behind its lazy import in AdminLayout.jsx',
-  );
-});

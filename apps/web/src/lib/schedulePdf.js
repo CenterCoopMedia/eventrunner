@@ -7,6 +7,10 @@
 // bytes. This is the control the flag gates: features.schedulePdf off means
 // the endpoint answers 404 and no button renders anywhere.
 
+// Both PDF functions cap their instances. A request over the cap is refused
+// before CORS headers are added, so the browser reports it as a failed fetch.
+const UNREACHABLE_MESSAGE = 'We could not reach the server. Try again in a minute, and check your connection if it keeps failing.';
+
 /** Thrown by {@link downloadSchedulePdf} when the server refuses or fails. */
 export class SchedulePdfError extends Error {
   constructor(message) {
@@ -38,7 +42,7 @@ export async function downloadSchedulePdf({ origin, language, fetchImpl, documen
     const query = language ? `?${new URLSearchParams({ lang: language })}` : '';
     response = await doFetch(`${origin}/buildSchedulePdf${query}`, { signal });
   } catch {
-    throw new SchedulePdfError('We could not reach the server. Check your connection and try again.');
+    throw new SchedulePdfError(UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new SchedulePdfError('The schedule PDF is not available for this event.');
@@ -95,7 +99,7 @@ export async function downloadMySchedulePdf({ origin, user, language, fetchImpl,
       body: JSON.stringify({ lang: language }),
     });
   } catch {
-    throw new SchedulePdfError('We could not reach the server. Check your connection and try again.');
+    throw new SchedulePdfError(UNREACHABLE_MESSAGE);
   }
   if (!response.ok) {
     throw new SchedulePdfError('Your schedule PDF is not available right now.');

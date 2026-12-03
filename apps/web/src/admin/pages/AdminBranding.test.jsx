@@ -83,7 +83,7 @@ import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { PREVIEW_COMPARE_SCOPE_ID, PREVIEW_SCOPE_ID, PREVIEW_STYLE_ID } from '../themePreview.js';
 import { BRANDING_SPLIT_KEY, COMPARE_SPLIT_KEY, forgetLayoutMemory } from '../layoutPreference.js';
-import { BRANDING_SPLIT } from './AdminBranding.jsx';
+import { BRANDING_SPLIT, brandColourCommitted } from './AdminBranding.jsx';
 
 // Hex values are DATA here, never literals in source (the lint rule forbids hex
 // literals outside the allowlist — including in tests).
@@ -329,14 +329,29 @@ describe('the Homepage hero image field', () => {
     expect(screen.getByLabelText('Alt text')).toHaveValue(photo.alt);
   });
 
-  it('explains the four-item limit when no image can be added', async () => {
+  it('edits a hidden hero picture and shows it again instead of adding a second one', async () => {
+    adminSources.cmsContent = [
+      ...['title', 'subtitle', 'extra', 'another'].map((field) => ({
+        id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
+      })),
+      { ...photo, visible: false },
+    ];
+    fetch.mockResolvedValueOnce(okResponse({ docId: photo.id, status: 'dirty' }));
+    await renderBranding();
+    fireEvent.change(screen.getByLabelText('Homepage hero image'), { target: { value: 'cms-images/new.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ field: 'photo', visible: true, fields: { url: 'cms-images/new.jpg' } });
+  });
+
+  it('offers the picture when the hero already holds its four text and button items', async () => {
     adminSources.cmsContent = ['title', 'subtitle', 'extra', 'another'].map((field) => ({
       id: `hero__${field}`, section: 'hero', field, blockType: 'text', value: field,
     }));
     await renderBranding();
-    expect(screen.getByLabelText('Homepage hero image')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    expect(screen.getByText('The top of your home page is full (4 items). Remove one to add a picture.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Homepage hero image')).toBeEnabled();
+    expect(screen.queryByText(/home page is full/)).not.toBeInTheDocument();
   });
 });
 
@@ -795,6 +810,106 @@ it('previews readable background and accent controls and publishes the existing 
 });
 
 describe('publishing the theme', () => {
+  // Typing in the brand field commits on leaving it: the brand shades clear
+  // once, against the last committed valid colour.
+  const commitBrand = (value) => {
+    const field = screen.getByLabelText('Main brand colour');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+
+  it('keeps the token overrides when the same brand colour is typed back', async () => {
+    const tokens = { light: { surface: hex('f7f4ee'), primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(PRESET_THEME.brandColor.toUpperCase());
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
+  it('clears the brand shade overrides once a different brand colour is committed', async () => {
+    await renderBranding({
+      ...PRESET_THEME,
+      tokens: {
+        light: { surface: hex('f7f4ee'), primary: hex('093a46'), primaryDark: hex('001c28') },
+        dark: { primaryLight: hex('093a46') },
+      },
+    });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(hex('7a1f5c'));
+    expect(screen.getByLabelText('Primary — light')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme.brandColor).toBe(hex('7a1f5c'));
+    expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
+  });
+
+  it('commits a new brand colour submitted with Enter before the field loses focus', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { surface: hex('f7f4ee'), primary: hex('093a46') } } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    const field = screen.getByLabelText('Main brand colour');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: hex('7a1f5c') } });
+    fireEvent.submit(field.closest('form'));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(theme.brandColor).toBe(hex('7a1f5c'));
+    expect(theme.tokens).toEqual({ light: { surface: hex('f7f4ee') } });
+  });
+
+  it('clears the brand shade overrides when the picker closes on a different colour', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
+    const picker = screen.getByLabelText('Main brand colour picker');
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
+    expect(screen.getByLabelText('Primary — light')).toHaveValue('');
+  });
+
+  it('keeps the saved shade overrides when a picked colour is reverted before publishing', async () => {
+    const tokens = { light: { primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    const picker = screen.getByLabelText('Main brand colour picker');
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
+  it('keeps the shade overrides when an unfinished colour is later completed as the original', async () => {
+    const tokens = { light: { primary: hex('093a46') } };
+    await renderBranding({ ...PRESET_THEME, tokens });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(hex('1a'));
+    commitBrand(PRESET_THEME.brandColor);
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual(tokens);
+  });
+
+  it('keeps a shade typed after the brand colour change through publishing', async () => {
+    await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    commitBrand(hex('7a1f5c'));
+    fireEvent.change(screen.getByLabelText('Primary — light'), { target: { value: hex('101010') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.tokens).toEqual({ light: { primary: hex('101010') } });
+  });
+
   it('posts the WHOLE document: preset, picks, brand colour, tokens, motif set, mode', async () => {
     // config/theme is a whole-doc replace, so a field this form forgets to
     // send is a field the save deletes. That is how the preset pipeline
@@ -1161,5 +1276,25 @@ describe('room for the preview, issue 477', () => {
     } finally {
       width.mockRestore();
     }
+  });
+});
+
+describe('brandColourCommitted', () => {
+  const blank = { primary: '', primaryDark: '', primaryLight: '', surface: '' };
+  const form = {
+    brandColor: hex('7a1f5c'),
+    tokens: { light: { ...blank, primary: hex('093a46'), surface: hex('f7f4ee') }, dark: { ...blank, primaryLight: hex('093a46') } },
+  };
+
+  it('clears only the brand shades when a different valid colour is committed', () => {
+    const next = brandColourCommitted(form, hex('093a46'), hex('7a1f5c'));
+    expect(next.tokens.light).toEqual({ ...blank, surface: hex('f7f4ee') });
+    expect(next.tokens.dark).toEqual(blank);
+  });
+
+  it('changes nothing for another spelling of the same colour, an unfinished value or a blank', () => {
+    expect(brandColourCommitted(form, hex('abc'), hex('AABBCC'))).toBe(form);
+    expect(brandColourCommitted(form, hex('093a46'), hex('7a'))).toBe(form);
+    expect(brandColourCommitted(form, hex('093a46'), '')).toBe(form);
   });
 });

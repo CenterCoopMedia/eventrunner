@@ -158,9 +158,12 @@ export function clearReloadFlag(storage = safeStorage()) {
 
 /**
  * Listen for Vite's `vite:preloadError`, which fires when a modulepreload for
- * a lazy chunk fails. Calling `preventDefault()` stops Vite rethrowing, so it
- * is only correct when a reload is actually starting; otherwise the error is
- * left to propagate to ErrorBoundary.
+ * a lazy chunk fails, and start one reload per build. It never calls
+ * `preventDefault()`: Vite then resolves the `import()` with `undefined`, and
+ * every caller that reads the module would crash on it (issue #1581). The
+ * import rejects with the real chunk error instead, which the error reporter's
+ * stale-bundle filter drops; ErrorBoundary stays quiet while the reload is
+ * pending.
  *
  * @param {EventTarget} [target]
  * @param {{ reload?: () => void, isPrefetching?: () => boolean }} [options]
@@ -168,14 +171,13 @@ export function clearReloadFlag(storage = safeStorage()) {
  */
 export function installChunkReload(target = globalThis, { reload, isPrefetching = () => false } = {}) {
   const onPreloadError = (event) => {
-    // Speculative imports catch their own rejection. Do not preventDefault:
-    // Vite must reject rather than return an undefined module. A concurrent
-    // real navigation still reaches ErrorBoundary and its reloadOnce.
+    // Speculative imports catch their own rejection and never reload. A
+    // concurrent real navigation still reaches ErrorBoundary and its reloadOnce.
     if (isPrefetching()) return;
     // Vite also emits this event when a module throws during evaluation.
-    // Let the original application error reach its caller in that case.
+    // That is an application error, not a stale chunk.
     if (!isChunkLoadError(event.payload)) return;
-    if (reloadOnce({ reload })) event.preventDefault();
+    reloadOnce({ reload });
   };
   target.addEventListener('vite:preloadError', onPreloadError);
   return () => target.removeEventListener('vite:preloadError', onPreloadError);

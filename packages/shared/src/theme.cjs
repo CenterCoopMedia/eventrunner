@@ -22,7 +22,6 @@ const {
   DEFAULT_PRESET_ID,
   THEME_MOTIF_SET_IDS,
   themePresetId,
-  getPreset,
   resolveShape,
   resolveNavPlacement,
   resolveMotifSet,
@@ -572,6 +571,9 @@ function deriveBrandSteps(brand, ground) {
  * @param {readonly number[]|null} brand
  * @returns {Record<string, number[]>}
  */
+/** The palette keys `deriveBrandSteps` writes, in both modes. */
+const BRAND_STEP_KEYS = Object.freeze(['primary', 'primaryDark', 'primaryLight']);
+
 function withBrandSteps(palette, brand) {
   if (!isRgb(brand) || !isRgb(palette?.surface)) return palette;
   return { ...palette, ...deriveBrandSteps(brand, palette.surface) };
@@ -620,6 +622,17 @@ function deriveMoreContrastColors(palette) {
  * ---------------------------------------------------------------------- */
 
 const { PRESETS, ADMIN_TOKENS } = require('./presetCatalog.cjs');
+
+/**
+ * The full design data of one style: palettes, type map, shape, motif
+ * default and option ids.
+ *
+ * @param {string} id
+ * @returns {object|null} the preset design data, frozen
+ */
+function getPreset(id) {
+  return Object.prototype.hasOwnProperty.call(PRESETS, id) ? PRESETS[id] : null;
+}
 
 /** Hex digits, so a hex string is computed and never written (ADR 0001, decision 10). */
 const HEX_DIGITS = '0123456789abcdef';
@@ -1235,6 +1248,7 @@ module.exports = {
   BRAND_MIN_CONTRAST_UI,
   stepToContrast,
   deriveBrandSteps,
+  BRAND_STEP_KEYS,
   withBrandSteps,
   DARK_GROUND_RGB,
   DARK_MIN_CONTRAST,

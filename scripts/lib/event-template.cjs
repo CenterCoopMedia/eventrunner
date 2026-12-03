@@ -70,7 +70,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
 
 /** Page document keys (functions/src/cms/pages.cjs PAGE_KEYS). */
 const PAGE_TEMPLATE_KEYS = Object.freeze([
-  'id', 'label', 'title', 'path', 'url', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template',
+  'id', 'label', 'title', 'path', 'url', 'icon', 'order', 'visible', 'systemPage', 'sections', 'layout', 'template', 'hideDates',
 ]);
 
 /** Keys every content block carries besides its block type's own fields. */

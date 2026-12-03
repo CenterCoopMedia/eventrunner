@@ -20,7 +20,6 @@ export {
   DEFAULT_PRESET_ID,
   THEME_MOTIF_SET_IDS,
   themePresetId,
-  getPreset,
   resolveShape,
   resolveNavPlacement,
   resolveMotifSet,

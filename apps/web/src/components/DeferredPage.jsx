@@ -11,8 +11,13 @@ export default function DeferredPage({ component: Component, label, shape = 'row
   return (
     <Suspense
       key={attempt ? 'route' : undefined}
-      fallback={<LoadingState label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
-        recover={recover} onRetry={recover ? reloadPage : undefined} />}
+      fallback={(
+        // data-route-pending holds the site footer back until the page draws (index.css).
+        <div data-route-pending="" className="contents">
+          <LoadingState label={text(`Loading ${label}…`, 'Cargando…')} shape={shape} routeAttempt={attempt} figure={figure} phase={Component}
+            recover={recover} onRetry={recover ? reloadPage : undefined} />
+        </div>
+      )}
     >
       <Component routeAttempt={attempt} />
     </Suspense>

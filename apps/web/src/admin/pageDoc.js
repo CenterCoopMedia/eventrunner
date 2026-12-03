@@ -26,6 +26,7 @@ export const PAGE_KEYS = Object.freeze([
   'layout',
   'template',
   'translations',
+  'hideDates',
 ]);
 
 export const SECTION_KEYS = Object.freeze([
@@ -102,6 +103,7 @@ export function toEditablePage(doc) {
     // showed one would be reporting a decision nobody made.
     template: templateOf(base),
     translations: base.translations ?? {},
+    hideDates: base.hideDates === true,
     sections: Array.isArray(base.sections)
       ? base.sections.map((section) => {
           const s = pick(section ?? {}, SECTION_KEYS);
@@ -196,6 +198,9 @@ export function toPagePayload(page) {
     // sending it makes clearing one possible at all.
     template: templateOf(page),
     ...(page.translations && Object.keys(page.translations).length ? { translations: page.translations } : {}),
+    // Absent means the home page shows its dates, so a page that never
+    // turned them off stores nothing new on save.
+    ...(page.hideDates === true ? { hideDates: true } : {}),
     sections: (page.sections ?? []).map((section) => {
       const maxBlocks = Number(section.maxBlocks);
       return {
