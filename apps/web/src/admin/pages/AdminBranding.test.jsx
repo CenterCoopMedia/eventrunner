@@ -878,7 +878,8 @@ describe('publishing the theme', () => {
     const picker = screen.getByLabelText('Main brand color picker');
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
-    fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 
@@ -937,7 +938,7 @@ describe('publishing the theme', () => {
     expect(theme.logos).toEqual({ primary: 'branding/new.svg' });
     // The admin colours travel too, the brand default said outright.
     expect(theme.adminScheme).toBe('brand');
-    expect(await screen.findByText(/no deploy needed/i)).toBeInTheDocument();
+    expect(await screen.findByText('Published. The public site shows the new style now.')).toBeInTheDocument();
   });
 
   it('posts the header logo choice and footer switch only once chosen, issue 1167', async () => {
@@ -1090,7 +1091,8 @@ describe('publishing the theme', () => {
     fetch.mockResolvedValueOnce(errorResponse(400, 'bad-request', 'The draft theme could not be published.'));
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
     expect(await screen.findByText('The draft theme could not be published.')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
     await waitFor(() => expect(previewCss()).toContain('42 157 143'));
     expect(screen.getByLabelText('Primary')).toHaveValue(TEAL);
     expect(screen.queryByText('The draft theme could not be published.')).toBeNull();

@@ -45,6 +45,8 @@
 // Storage bucket, and each slot is an ImagePicker over the `branding/`
 // namespace. Whatever is in `logos` is carried through every save verbatim.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+// The filter-tab look (admin-chipset) for the task tabs.
+import '../components/recordList.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
@@ -649,7 +651,7 @@ export default function AdminBranding() {
     }
     try {
       await call('updateTheme', { theme });
-      setStatus('Published. The public site restyles live — no deploy needed.');
+      setStatus('Published. The public site shows the new style now.');
       showToast('Theme published.');
     } catch (err) {
       if (captureUnconfirmed(err)) return;
@@ -660,8 +662,10 @@ export default function AdminBranding() {
   }
 
   function revert() {
+    // A publish in flight finishes first; discarding under it would mix the two.
+    if (saving) return;
     reseedFromTheme(theme);
-    setStatus('Reverted to the saved theme.');
+    setStatus('Changes discarded. The form shows the published style.');
   }
 
   function openSiteStyle() {
@@ -674,30 +678,21 @@ export default function AdminBranding() {
       <AdminPageHeader
         title="Branding"
         state={<RecordState state={isDirty ? state('dirty') : state('live')} />}
-        identifiers="config/theme"
-        help="Your changes stay in this draft until you publish."
         description={(
           <span className="flex flex-wrap items-center gap-x-sm">
             <span>Active site style <strong>{activeStyle}</strong></span>
             <button type="button" className={linkButtonClass} aria-controls="admin-theme-page-style"
               onClick={openSiteStyle}>Change site style</button>
+            <span>Changes stay on this screen until you publish.</span>
           </span>
         )}
+        // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
-          <>
-            <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
-              {saving ? 'Publishing…' : 'Publish the theme'}
-            </button>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={revert}
-              disabled={saving}
-            >
-              Revert to the saved theme
-            </button>
-          </>
+          <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
+            {saving ? 'Publishing…' : 'Publish the theme'}
+          </button>
         }
+        more={[{ label: 'Discard changes', onSelect: revert }]}
       />
 
       <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
@@ -706,38 +701,45 @@ export default function AdminBranding() {
       {contrastFailures.length > 0 ? (
         <Notice
           tone="caution"
-          message={`This draft holds ${contrastFailures.length} contrast ${
-            contrastFailures.length === 1 ? 'failure' : 'failures'
-          }. A draft may hold one; publishing rejects it. ${contrastFailures
+          message={`${contrastFailures.length === 1 ? 'One color pair is' : `${contrastFailures.length} color pairs are`} too hard to read, so Publish will refuse this style until ${
+            contrastFailures.length === 1 ? 'it is' : 'they are'
+          } fixed. You can keep editing. ${contrastFailures
             .map((failure) => failure.message.replace('theme contrast: ', ''))
             .join('; ')}.`}
         />
       ) : null}
 
-      <div className="admin-branding-task-nav" role="group" aria-label="Branding tasks">
-        {BRANDING_TASKS.map((task) => {
-          const errorCount = [...fieldErrors.keys()].filter(
-            (field) => brandingTaskForField(field) === task.id,
-          ).length;
-          return (
-            <button
-              key={task.id}
-              id={`admin-theme-task-${task.id}`}
-              type="button"
-              className="admin-branding-task-button"
-              aria-label={task.label}
-              aria-describedby={`admin-theme-task-description-${task.id}`}
-              aria-pressed={activeTask === task.id}
-              aria-controls={`admin-theme-${task.id}`}
-              onClick={() => setActiveTask(task.id)}
-            >
-              <span className="font-semibold">{task.label}</span>
-              <span id={`admin-theme-task-description-${task.id}`} className="admin-branding-task-description">
-                {task.description}{errorCount ? ` · ${errorCount} to fix` : ''}
-              </span>
-            </button>
-          );
-        })}
+      {/* The four tasks as one row of tabs; the chosen task's description
+          shows under them, and each tab carries its own for screen readers. */}
+      <div className="flex min-w-0 flex-col gap-2xs">
+        <div className="admin-chipset self-start" role="group" aria-label="Branding tasks">
+          {BRANDING_TASKS.map((task) => {
+            const errorCount = [...fieldErrors.keys()].filter(
+              (field) => brandingTaskForField(field) === task.id,
+            ).length;
+            return (
+              <button
+                key={task.id}
+                id={`admin-theme-task-${task.id}`}
+                type="button"
+                aria-label={task.label}
+                aria-describedby={`admin-theme-task-description-${task.id}`}
+                aria-pressed={activeTask === task.id}
+                aria-controls={`admin-theme-${task.id}`}
+                onClick={() => setActiveTask(task.id)}
+              >
+                {task.label}
+                {errorCount ? <span className="admin-chipset__count font-semibold text-admin-state-error">{errorCount} to fix</span> : null}
+                <span id={`admin-theme-task-description-${task.id}`} className="sr-only">
+                  {task.description}{errorCount ? ` · ${errorCount} to fix` : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-admin-sm text-admin-ink-secondary" aria-hidden="true">
+          {BRANDING_TASKS.find((task) => task.id === activeTask)?.description}
+        </p>
       </div>
 
       <div
