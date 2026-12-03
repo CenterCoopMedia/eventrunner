@@ -120,9 +120,15 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(hint).toBeVisible();
   const hintBox = await hint.boundingBox();
   const side = await hint.getAttribute('data-side');
+  // Leave from near the control's top or left edge, not the tooltip's middle.
   const gap = side === 'beside'
-    ? { x: (box.x + box.width + hintBox.x) / 2, y: hintBox.y + hintBox.height / 2 }
-    : { x: hintBox.x + Math.min(hintBox.width, box.width) / 2, y: (box.y + box.height + hintBox.y) / 2 };
+    ? { x: (box.x + box.width + hintBox.x) / 2, y: box.y + 2 }
+    : { x: box.x + 2, y: (box.y + box.height + hintBox.y) / 2 };
+  // The bridge ends at the control, so the control's own edge stays the
+  // control's (at its middle: a rounded corner is not part of the button).
+  const edge = side === 'beside' ? [box.x + box.width - 1, box.y + box.height / 2] : [box.x + box.width / 2, box.y + box.height - 1];
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), edge))
+    .toBe('Take the tour');
   await page.mouse.move(gap.x, gap.y);
   await page.waitForTimeout(400);
   await expect(hint).toBeVisible();

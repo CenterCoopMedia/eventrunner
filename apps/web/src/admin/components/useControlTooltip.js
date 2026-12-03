@@ -30,6 +30,23 @@ export function below(anchor, hint, width, height) {
 }
 
 /**
+ * The gap between the control and the tooltip, in the tooltip's own
+ * coordinates: across the gap, and along it over both the control and the
+ * tooltip, so a pointer leaving any part of the control toward the tooltip
+ * stays on it. It ends at the control's edge and never covers the control.
+ */
+export function bridgeOver(anchor, { side, left, top }, hint) {
+  if (side === 'beside') {
+    const from = Math.min(anchor.top, top);
+    return { x: anchor.right - left, y: from - top, w: Math.max(0, left - anchor.right),
+      h: Math.max(anchor.bottom, top + hint.height) - from };
+  }
+  const from = Math.min(anchor.left, left);
+  return { x: from - left, y: anchor.bottom - top, w: Math.max(anchor.right, left + hint.width) - from,
+    h: Math.max(0, top - anchor.bottom) };
+}
+
+/**
  * @param {{ help?: boolean, place?: typeof besideOrBelow, content?: unknown }} options
  *   help: a help text stays while its control has focus, even after the
  *   pointer leaves. content: what the tooltip shows, to re-place it.
@@ -39,7 +56,7 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
   const tooltipRef = useRef(null);
   const tooltipId = useId();
   const [visible, setVisible] = useState(false);
-  const [position, setPosition] = useState({ side: 'below', left: 0, top: 0 });
+  const [position, setPosition] = useState({ side: 'below', left: 0, top: 0, bridge: { x: 0, y: 0, w: 0, h: 0 } });
   const closeTimer = useRef(null);
   const focused = useRef(false);
   const hovered = useRef(false);
@@ -68,8 +85,9 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
     const update = () => {
       const anchor = controlRef.current?.getBoundingClientRect();
       if (!anchor || !tooltipRef.current) return;
-      setPosition(place(anchor, tooltipRef.current.getBoundingClientRect(),
-        document.documentElement.clientWidth, window.innerHeight));
+      const hint = tooltipRef.current.getBoundingClientRect();
+      const placed = place(anchor, hint, document.documentElement.clientWidth, window.innerHeight);
+      setPosition({ ...placed, bridge: bridgeOver(anchor, placed, hint) });
     };
     // After a scroll or resize, follow the control, or close once it has
     // left the window. On opening, the control is where the pointer or the
@@ -130,7 +148,11 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       id: tooltipId,
       role: 'tooltip',
       'data-side': position.side,
-      style: { left: position.left, top: position.top },
+      style: {
+        left: position.left, top: position.top,
+        '--bridge-x': `${position.bridge.x}px`, '--bridge-y': `${position.bridge.y}px`,
+        '--bridge-w': `${position.bridge.w}px`, '--bridge-h': `${position.bridge.h}px`,
+      },
       onPointerEnter: enter,
       onPointerLeave: leave,
     },
