@@ -223,6 +223,28 @@ describe('the admin overview', () => {
       .toEqual({ action: 'list', needsReview: true, limit: 50 });
   });
 
+  it('follows the invoice list past its first window, and shows the line even when the figures fail', async () => {
+    let page = 0;
+    fetch.mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/getEventStats')) return errorResponse(500, 'internal', 'Not available.');
+      page += 1;
+      const body = JSON.parse(init.body);
+      // The first window holds no flagged invoice; the second holds one.
+      return okResponse(body.cursor ? { invoices: [{ id: 'old' }], nextCursor: null } : { invoices: [], nextCursor: 'older' });
+    });
+    await renderAt('/admin');
+    expect(await screen.findByRole('link', { name: '1 invoice has a payment to review' })).toHaveAttribute('href', '/admin/invoices?status=review');
+    expect(page).toBe(2);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('shows the figures while the invoice read is still waiting', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin') ? new Promise(() => {}) : okResponse(STATS)));
+    await renderAt('/admin');
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
+  });
+
   it('takes the singular at one and prints zero as 0', async () => {
     fetch.mockResolvedValueOnce(okResponse({
       ...ZERO,
