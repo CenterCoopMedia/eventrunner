@@ -230,7 +230,10 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   const savedFields = organizationFields(savedForm);
   const isUnsaved = (field) => formFields[field] !== savedFields[field];
   const visibilityChanged = form.visible !== savedForm.visible;
-  const unsaved = visibilityChanged || Object.keys(formFields).some(isUnsaved) || (creating && form.slug !== savedForm.slug);
+  // A record that a teammate deleted has nothing left to save, so the panel
+  // closes without a question.
+  const missing = mode === 'edit' && createdId !== docId && ready && !row;
+  const unsaved = !missing && (visibilityChanged || Object.keys(formFields).some(isUnsaved) || (creating && form.slug !== savedForm.slug));
   const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
   const close = () => leaveGuard.leave(ORGANIZATIONS_LIST, { state: { keepScroll: true } });
   useCommandRecent(mode === 'edit' ? row?.current?.name : null);
@@ -331,7 +334,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
       </SidePanel>
     );
   }
-  if (mode === 'edit' && createdId !== docId && !row) {
+  if (missing) {
     return (
       <SidePanel title="Organization" onClose={close}>
         <AdminEmptyState

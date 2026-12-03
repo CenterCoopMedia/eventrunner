@@ -609,6 +609,17 @@ describe('the organization editor', () => {
     expect(await screen.findByRole('heading', { name: 'No such organization' })).toBeInTheDocument();
   });
 
+  it('closes without a question when a teammate deletes the open organization', async () => {
+    await renderAt('/admin/organizations/tide-media');
+    await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
+    pushOrganizations(LIVE, DRAFTS);
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Typed, not saved' } });
+    pushOrganizations([], []);
+    expect(await screen.findByRole('heading', { name: 'No such organization' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(currentPath).toBe('/admin/organizations'));
+  });
+
   it('deletes after the confirmation names what goes', async () => {
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));

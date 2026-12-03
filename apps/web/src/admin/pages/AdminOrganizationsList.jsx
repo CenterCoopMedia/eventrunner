@@ -1,6 +1,6 @@
 // The organizations list (issue #192): every organization the sponsors page
 // can draw, live and draft, in their own order. The page groups that order by
-// tier.
+// tier, from the published, visible ones only.
 //
 // The list is the shared RecordList, and an organization opens in a side
 // panel over it, so the list keeps its search, filter and place. Changing
@@ -150,7 +150,7 @@ export default function AdminOrganizationsList({ creating = false }) {
       <AdminPageHeader
         title="Organizations"
         identifiers={`${rows.length} organization${rows.length === 1 ? '' : 's'}`}
-        description="Manage sponsors and partners in the order they appear on the site."
+        description="Manage sponsors and partners."
         actions={
           <>
             {resume ? (

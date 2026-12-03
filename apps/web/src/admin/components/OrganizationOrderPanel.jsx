@@ -64,7 +64,7 @@ export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose 
       <AdminPendingSave busy={saving} />
       <OrderAnnouncement message={spoken} />
       <p className="mb-sm text-admin-sm text-admin-ink-secondary">
-        The sponsors page groups organizations by tier. Inside a tier they follow this order. The tiers follow their first organization, and the first tiers show the largest logos.
+        The sponsors page groups organizations by tier. Inside a tier they follow this order. The tiers follow their first organization on the site, and the first tiers show the largest logos. Hidden and unpublished organizations do not count.
       </p>
       <ol aria-label="Organizations in order">
         {draft.rows.map((row, index) => {

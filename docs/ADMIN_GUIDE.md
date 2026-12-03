@@ -229,7 +229,7 @@ The organizations the Sponsors page draws: Add, edit, publish, and delete them h
 
 **The fields.** **Name** is required. **Description** is one or two sentences under the name on the organization's page and on the Sponsors page in the list arrangement. **Website** must start with `http://` or `https://`. **Tier** is the group heading on the Sponsors page. **Logo** comes from the media library, or you upload it there. Turn off **Show on the sponsors page** to keep a published organization off the site.
 
-**Tiers group by their exact text.** Organizations with the same tier text form one group, so "Gold" and "gold" are two groups. The Tier field suggests the tiers already in use. The groups appear in the order of their first organization, and the first group draws the largest logos. To move a tier up, move its organizations up with **Change order**.
+**Tiers group by their exact text.** Organizations with the same tier text form one group, so "Gold" and "gold" are two groups. The Tier field suggests the tiers already in use. The groups appear in the order of their first organization on the site, and the first group draws the largest logos. Hidden and unpublished organizations do not count. To move a tier up, move its organizations up with **Change order**.
 
 **Each organization has its own page** at its page address, `/sponsors/` and then the address. It shows the logo, the name, the description, the tier, and a link to the website. The **Read more** link on the Sponsors page opens it. Use **Preview draft** to read the page with the draft applied before you publish it.
 
