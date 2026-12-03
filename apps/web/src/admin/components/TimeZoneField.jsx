@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import HelpTooltip from './HelpTooltip.jsx';
 import { isKnownTimeZone } from '../../lib/eventDateTime.js';
 import {
   describeEventDayOffsets,
@@ -39,7 +38,7 @@ const optionClass =
  * @param {{ date?: string, startTime?: string }[]} [props.days] the event days, for the offset line
  * @param {Date} [props.now] the moment whose offsets the list shows; now by default
  */
-export default function TimeZoneField({ value, onChange, label = 'Time zone', help, error, days = [], now }) {
+export default function TimeZoneField({ value, onChange, label = 'Time zone', hint, error, days = [], now }) {
   const id = useId();
   const inputId = `${id}-input`;
   const labelId = `${id}-label`;
@@ -70,7 +69,7 @@ export default function TimeZoneField({ value, onChange, label = 'Time zone', he
 
   const offsets = describeEventDayOffsets(value, days);
   const shown = query ?? (selected ? selected.display : value ?? '');
-  const describedBy = [help ? `${id}-help` : null, hintId, offsets ? offsetsId : null, error ? errorId : null].filter(Boolean).join(' ');
+  const describedBy = [hint ? `${id}-hint-lead` : null, hintId, offsets ? offsetsId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   function openAt(index) {
     setLoaded(true);
@@ -143,7 +142,8 @@ export default function TimeZoneField({ value, onChange, label = 'Time zone', he
 
   return (
     <div className="flex min-w-0 flex-col gap-3xs">
-      <div className="flex items-center gap-2xs"><label id={labelId} htmlFor={inputId} className={fieldLabelClass}>{label}</label><HelpTooltip label={label} id={`${id}-help`}>{help}</HelpTooltip></div>
+      <label id={labelId} htmlFor={inputId} className={fieldLabelClass}>{label}</label>
+      {hint ? <p id={`${id}-hint-lead`} className={`${fieldHintClass} text-pretty`}>{hint}</p> : null}
       <p id={hintId} className={`${fieldHintClass} text-pretty`}>
         {known
           ? `Search by city, region, or UTC offset. Saved as ${value}.`

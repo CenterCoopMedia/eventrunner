@@ -1,0 +1,147 @@
+/* SettingsLayout.jsx: a section index beside one column of section cards. */
+.admin-settings-layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+.admin-settings-work { display: grid; gap: var(--space-lg); min-width: 0; }
+.admin-settings-section { display: grid; gap: var(--space-md); min-width: 0; }
+/* Each card sizes its fields to its own width (adminWorkspace.css admin-card). */
+.admin-settings-section > .admin-panel { container: admin-card / inline-size; }
+
+.admin-settings-index {
+  position: sticky;
+  top: calc(var(--admin-header-scroll-padding, 0px) + var(--space-sm));
+}
+.admin-settings-index ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.admin-settings-index a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-block-size: var(--admin-control-height);
+  padding: 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-inline-start-width: 3px;
+  border-radius: var(--admin-radius);
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.admin-settings-index a[aria-current='true'] {
+  border-color: rgb(var(--admin-rule-hairline-rgb));
+  border-inline-start-color: rgb(var(--admin-action-rgb));
+  background: rgb(var(--admin-ground-raised-rgb));
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-settings-index__changed {
+  color: rgb(var(--admin-state-caution-rgb));
+  font-size: var(--admin-text-xs);
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-settings-index a:not([aria-current='true']):hover {
+    background: rgb(var(--admin-ground-soft-rgb));
+    color: rgb(var(--admin-ink-rgb));
+  }
+}
+
+.admin-settings-jump { display: none; }
+.admin-settings-jump label {
+  display: block;
+  margin-block-end: var(--space-3xs);
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-settings-jump select {
+  inline-size: 100%;
+  max-inline-size: 22rem;
+  min-block-size: var(--admin-control-height);
+  padding: 0 var(--space-sm);
+  border: 1px solid rgb(var(--admin-rule-control-rgb));
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-input-rgb));
+  color: rgb(var(--admin-ink-rgb));
+  font: inherit;
+}
+
+/* Below 960px the sticky "Go to section" list sits at the top of the
+   scroll area (under the sticky page header from 640px), so a section
+   keeps that list's height clear above it when it is jumped to. */
+@media (max-width: 959px) {
+  .admin-room .admin-settings-section[id] {
+    scroll-margin-top: calc(var(--admin-control-height) + var(--admin-text-sm) * 1.5 + var(--space-xs) * 2 + var(--space-2xs));
+  }
+}
+
+@media (max-width: 959px) {
+  .admin-settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  .admin-settings-index { display: none; }
+  .admin-settings-jump {
+    display: block;
+    position: sticky;
+    top: var(--admin-header-scroll-padding, 0px);
+    z-index: 7;
+    padding-block: var(--space-xs);
+    background: rgb(var(--admin-ground-rgb));
+  }
+}
+
+/* The linked summary of a refused save (SettingsErrorSummary). */
+.admin-settings-errors {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--admin-rule-alarm-width, 1px) solid rgb(var(--admin-rule-alarm-rgb));
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-alarm-rgb));
+  color: rgb(var(--admin-state-error-rgb));
+  font-size: var(--admin-text-sm);
+}
+.admin-settings-errors:focus { outline: none; }
+.admin-settings-errors:focus-visible { outline: var(--admin-focus-width, 2px) solid rgb(var(--admin-action-rgb)); outline-offset: 2px; }
+.admin-settings-errors__title { margin: 0; font-weight: 700; }
+.admin-settings-errors ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); margin: var(--space-3xs) 0 0; padding: 0; list-style: none; }
+.admin-settings-errors button {
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--admin-ink-link-rgb));
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .admin-settings-errors button { min-block-size: 2.75rem; }
+}
+
+/* A fact the person reads but does not edit here, such as the From address. */
+.admin-settings-readonly {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-sm);
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-soft-rgb));
+  font-size: var(--admin-text-sm);
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-settings-readonly b { overflow-wrap: anywhere; }
+
+/* The pending-save notice's holder: it takes the focus only from code. */
+.admin-settings-pending:empty { display: none; }
+.admin-settings-pending:focus { outline: none; }
+.admin-settings-pending:focus-visible > * { outline: var(--admin-focus-width, 2px) solid rgb(var(--admin-action-rgb)); outline-offset: 2px; }
+
+/* The page's one status line: always one sentence, so it never moves the cards. */
+.admin-settings-status { margin: 0; min-block-size: 1.25rem; font-size: var(--admin-text-sm); color: rgb(var(--admin-ink-secondary-rgb)); }

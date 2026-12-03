@@ -16,13 +16,14 @@
 // `Live`, and `Live with unpublished changes`. One term per flow (§8.5). The
 // state is always a word — set in a badge whose tinted ground and ink agree
 // with the word, and never colour alone (§8.1).
-import { Children, Fragment, createContext, isValidElement, useContext, useLayoutEffect, useRef } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
 import ActionMenu from './ActionMenu.jsx';
 import useLoadingStage from '../../lib/useLoadingStage.js';
 import { observeSize } from '../../lib/observeSize.js';
+import { focusAsDestination } from '../../lib/scrollToTop.js';
 import useAdminHeaderPadding from './useAdminHeaderPadding.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { Notice, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
@@ -167,26 +168,50 @@ function LoadingRecoveryLink() {
  * `rows` draws that many still, ruled rows under the label, where a list
  * will land, so the list arrives without moving what is below it.
  *
+ * Try again restarts the stage, so its notice and button unmount. A press
+ * from the keyboard moves the focus, with its ring, to the loading line that replaces them,
+ * kept here rather than in the page's main region so a dialog keeps it. A
+ * quiet state then shows that line, so the focus stays visible.
+ *
  * @param {{ label: string, routeAttempt?: object, recover?: boolean, onRetry?: () => void, quiet?: boolean, rows?: number }} props
  */
 export function AdminLoadingState({ label, routeAttempt, recover = false, onRetry, quiet = false, rows = 0 }) {
   const { stage, clock, restart } = useLoadingStage({ routeAttempt });
+  const line = useRef(null);
+  const moveFocus = useRef(false);
+  const [retried, setRetried] = useState(false);
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !line.current) return;
+    moveFocus.current = false;
+    focusAsDestination(line.current);
+  });
   if ((recover || onRetry) && (stage === 'slow' || stage === 'prolonged')) {
     return (
       <Notice tone="caution" message="Loading is taking longer than usual. ">
         {onRetry ? (
-          <button type="button" className={secondaryButtonClass} onClick={() => { restart(); onRetry(); }}>Try again</button>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={(event) => {
+              moveFocus.current = event.currentTarget.ownerDocument.activeElement === event.currentTarget;
+              if (moveFocus.current) setRetried(true);
+              restart();
+              onRetry();
+            }}
+          >
+            Try again
+          </button>
         ) : (
           <LoadingRecoveryLink />
         )}
       </Notice>
     );
   }
-  if (quiet) return null;
+  if (quiet && !retried) return null;
   return (
-    <div className="admin-loading-state py-md text-admin-sm text-admin-ink-secondary">
+    <div ref={line} tabIndex={-1} className="admin-loading-state py-md text-admin-sm text-admin-ink-secondary">
       <LoadingStatus label={label} stage={stage} figure="ring" clock={clock} />
-      {rows > 0 ? (
+      {rows > 0 && !quiet ? (
         <div aria-hidden="true" className="admin-loading-rows">
           {Array.from({ length: rows }, (_, index) => <span key={index} />)}
         </div>
