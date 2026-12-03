@@ -6,6 +6,17 @@ import './recordList.css';
 
 const INTERACTIVE = 'a, button, input, label, select, textarea';
 
+/** Two row lists match when each row is the same object or has the same own values. */
+function sameRows(before, after) {
+  if (before.length !== after.length) return false;
+  return before.every((row, i) => {
+    const next = after[i];
+    if (row === next) return true;
+    const keys = Object.keys(row);
+    return keys.length === Object.keys(next).length && keys.every((key) => Object.is(row[key], next[key]));
+  });
+}
+
 /**
  * The admin's one record list: search, filter tabs with counts, a result
  * sentence, then the table. Rows open on click; the first column's content
@@ -59,15 +70,18 @@ export default function RecordList({
   if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
   const ariaSort = sortColumn ? sort : sortedBy;
 
-  // The caller hears the shown rows only when their keys, the filter or the
-  // empty-search state change, not on every render.
-  const latest = useRef(null);
-  latest.current = { onShownChange, shown };
-  const view = { filter, searched: needle !== '' };
-  const shownSignature = JSON.stringify([shown.map(getKey), view]);
+  // The caller hears the shown rows when a row, their order, the filter or
+  // the empty-search state changes, not on every render. A row counts as
+  // unchanged when it is the same object or holds the same values, so a
+  // caller that rebuilds its items on each render is not told again.
+  const reported = useRef(null);
+  const searched = needle !== '';
   useEffect(() => {
-    latest.current.onShownChange?.(latest.current.shown, JSON.parse(shownSignature)[1]);
-  }, [shownSignature]);
+    const last = reported.current;
+    if (last && last.filter === filter && last.searched === searched && sameRows(last.shown, shown)) return;
+    reported.current = { shown, filter, searched };
+    onShownChange?.(shown, { filter, searched });
+  });
 
   // A key whose row leaves `items` leaves the selection too, so a row that
   // comes back later, such as one restored from the archive, starts unselected.

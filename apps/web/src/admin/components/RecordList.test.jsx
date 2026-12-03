@@ -177,7 +177,17 @@ describe('RecordList', () => {
     expect(heard.mock.calls.at(-1)[1]).toEqual({ filter: 'all', searched: true });
     const count = heard.mock.calls.length;
     rerender(list({ onShownChange: heard }));
+    rerender(list({ onShownChange: heard, items: speakers.map((item) => ({ ...item })) }));
     expect(heard).toHaveBeenCalledTimes(count);
+  });
+
+  it('tells the caller when a shown record changes under the same key', () => {
+    const heard = vi.fn();
+    const { rerender } = render(list({ onShownChange: heard }));
+    const renamed = speakers.map((item) => (item.id === 'a' ? { ...item, name: 'Alicia Bell-Ross' } : item));
+    rerender(list({ onShownChange: heard, items: renamed }));
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard.mock.calls[1][0][0].name).toBe('Alicia Bell-Ross');
   });
 
   it('shows the empty state when there are no records', () => {
