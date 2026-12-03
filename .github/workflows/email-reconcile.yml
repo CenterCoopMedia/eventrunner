@@ -117,6 +117,12 @@ jobs:
             jq '{since, noCursor, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
             line=$(jq -r '"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | length) misses would alert"' result.json)
             echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
+            # A start_from the console could not use (not an ISO time, in the future, under 10 minutes
+            # old or past the 30-day receipt lifetime) leaves no cursor, so that run fails.
+            if [ -n "$START_FROM" ] && [ "$(jq -r '.noCursor // false' result.json)" = true ]; then
+              echo "::error::start_from $START_FROM was not used: give an ISO time between 30 days and 10 minutes ago."
+              exit 1
+            fi
             # Without a cursor nobody is alerted, so misses fail the run until an operator sets start_from.
             if [ "$(jq -r '(.noCursor // false) and (.wouldAlert | length > 0)' result.json)" = true ]; then
               echo "::error::$line. Run this workflow with start_from to start live checks."
