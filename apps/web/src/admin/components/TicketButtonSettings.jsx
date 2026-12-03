@@ -10,6 +10,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { settingsConflict } from '../settingsChanges.js';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
+import { secondaryFallbackWarning } from '../secondaryButtonColor.js';
 import { Notice, Panel, SelectField, TextField, primaryButtonClass } from './formControls.jsx';
 
 // Every choice starts at "As now": an unset field draws the button the site
@@ -21,6 +22,7 @@ const STYLE_LABELS = {
   ink: 'Text color',
   outline: 'Outline',
   'surface-alt': 'Soft fill',
+  secondary: 'Secondary color',
 };
 const SIZE_OPTIONS = [AS_NOW,
   { value: 'small', label: 'Small' }, { value: 'standard', label: 'Medium' }, { value: 'large', label: 'Large' }];
@@ -132,6 +134,7 @@ export default function TicketButtonSettings({ call, provider }) {
         ) : null}
         <div className="grid gap-sm sm:grid-cols-2">
           <SelectField label="Color" value={value('ticketButtonStyle')} options={styleOptions(contrast)} disabled={saving}
+            warning={secondaryFallbackWarning(contrast.secondary, value('ticketButtonStyle') === 'secondary')}
             help="Colors come from the site's theme. A color whose text would be hard to read cannot be chosen."
             onChange={(next) => edit('ticketButtonStyle', next)} />
           <SelectField label="Size" value={value('ticketButtonSize')} options={SIZE_OPTIONS} disabled={saving}

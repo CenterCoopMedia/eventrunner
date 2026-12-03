@@ -81,6 +81,11 @@ export default {
         'accent-strong': 'rgb(var(--color-accent-strong-rgb) / <alpha-value>)',
         'accent-soft': 'rgb(var(--color-accent-soft-rgb) / <alpha-value>)',
         'accent-secondary': 'rgb(var(--color-accent-secondary-rgb) / <alpha-value>)',
+        // The secondary color button and its measured label (issue #1668).
+        // A stylesheet without them draws the primary action.
+        'button-secondary': 'rgb(var(--color-button-secondary-rgb, var(--color-accent-rgb)) / <alpha-value>)',
+        'on-button-secondary': 'rgb(var(--color-on-button-secondary-rgb, var(--color-surface-rgb)) / <alpha-value>)',
+        'button-secondary-edge': 'rgb(var(--color-button-secondary-edge-rgb, var(--color-accent-rgb)) / <alpha-value>)',
         'ink-motif': 'rgb(var(--color-ink-motif-rgb) / <alpha-value>)',
         // Rule colors (brief §3.7). Rules are structure, so they get their
         // own tokens instead of borrowing an ink step.

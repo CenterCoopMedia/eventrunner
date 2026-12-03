@@ -16,11 +16,14 @@ const {
   BUTTON_TEXT_COLORS_FOR,
   TICKET_BUTTON_STYLES,
   TICKET_BUTTON_STYLE_COLORS,
+  SECONDARY_LABEL,
   resolveButtonStyle,
   resolveTicketButtonStyle,
   buttonStyleErrors,
 } = require('./buttonStyle.cjs');
-const { THEME_CONTRAST_PAIRS, ticketButtonContrast } = require('./theme.cjs');
+const {
+  THEME_CONTRAST_PAIRS, ticketButtonContrast, secondaryButtonText, secondaryButtonColors, resolveThemePalettes,
+} = require('./theme.cjs');
 
 // Tier 2 role → the config/theme.colors role the gate measures
 // (generated/theme.css maps them one to one).
@@ -72,14 +75,14 @@ test('the write check refuses a text color the button color cannot carry', () =>
 // Issue #1619: the ticket button's choices. Unset or unknown is null, which
 // draws the button the site drew before the choices existed.
 test('ticket button choices resolve to known values or null', () => {
-  assert.deepEqual(resolveTicketButtonStyle(undefined), { style: null, size: null, corners: null, align: null });
+  assert.deepEqual(resolveTicketButtonStyle(undefined), { style: null, size: null, corners: null, align: null, textColor: null });
   assert.deepEqual(
     resolveTicketButtonStyle({ ticketButtonStyle: 'ink', ticketButtonSize: 'small', ticketButtonCorners: 'rounded', ticketButtonAlign: 'end' }),
-    { style: 'ink', size: 'small', corners: 'rounded', align: 'end' },
+    { style: 'ink', size: 'small', corners: 'rounded', align: 'end', textColor: 'surface' },
   );
   assert.deepEqual(
     resolveTicketButtonStyle({ ticketButtonStyle: 'red', ticketButtonSize: 'huge', ticketButtonCorners: 'pill', ticketButtonAlign: 'left' }),
-    { style: null, size: null, corners: null, align: null },
+    { style: null, size: null, corners: null, align: null, textColor: null },
   );
   for (const style of TICKET_BUTTON_STYLES) assert.ok(BUTTON_COLORS.includes(TICKET_BUTTON_STYLE_COLORS[style]));
 });
@@ -106,4 +109,53 @@ test('ticket button contrast refuses a style a sparse palette cannot measure, an
       assert.equal(measured.ok, true, `${preset} ${style}`);
     }
   }
+});
+
+// Issue #1668: the secondary color (config/theme.colors.accent). The gate
+// does not hold it against any text, so its label is measured per theme.
+function paletteWithSecondary(accent) {
+  return {
+    colors: Object.fromEntries(Object.entries({
+      primary: [0, 82, 147], primaryDark: [0, 51, 102], accent, surface: [255, 255, 255],
+      surfaceAlt: [244, 244, 244], ink: [17, 17, 17], inkMuted: [85, 85, 85],
+    }).map(([role, rgb]) => [role, rgbToHex(rgb)])),
+    // Both modes stated, so the test does not depend on the dark derivation.
+    tokens: { dark: { accent: rgbToHex(accent), surface: rgbToHex([255, 255, 255]), ink: rgbToHex([17, 17, 17]) } },
+  };
+}
+
+test('the secondary color takes the label that reads in each mode, or draws the primary action', () => {
+  const bright = secondaryButtonText(paletteWithSecondary([255, 200, 0]));
+  assert.deepEqual(bright.labels, { light: 'ink', dark: 'ink' });
+  assert.ok(bright.ratio >= 4.5);
+  assert.deepEqual(secondaryButtonText(paletteWithSecondary([90, 0, 120])).labels, { light: 'surface', dark: 'surface' });
+  // A bright secondary on a dark-mode palette: the dark surface reads there.
+  const flipped = paletteWithSecondary([255, 200, 0]);
+  flipped.tokens.dark = { ...flipped.tokens.dark, surface: rgbToHex([0, 28, 40]), ink: rgbToHex([249, 247, 245]) };
+  assert.deepEqual(secondaryButtonText(flipped).labels, { light: 'ink', dark: 'surface' });
+  const flippedColors = secondaryButtonColors(resolveThemePalettes(flipped));
+  assert.deepEqual(flippedColors.light.label, [17, 17, 17]);
+  assert.deepEqual(flippedColors.dark, { ground: [255, 200, 0], label: [0, 28, 40], edge: [255, 200, 0] });
+  // On a white page the yellow fill is under 3:1, so its edge is the control boundary.
+  assert.notDeepEqual(flippedColors.light.edge, [255, 200, 0]);
+
+  // A middle grey: neither label reaches 4.5:1, so the button is the primary action.
+  const grey = paletteWithSecondary([120, 120, 120]);
+  const middle = secondaryButtonText(grey);
+  assert.equal(middle.labels, null);
+  assert.equal(middle.ok, false);
+  const fallback = secondaryButtonColors(resolveThemePalettes(grey));
+  assert.deepEqual(fallback.light, { ground: [0, 82, 147], label: [255, 255, 255], edge: [0, 82, 147] });
+  // A palette without a surface cannot be measured: the stylesheet writes the fallbacks.
+  assert.deepEqual(secondaryButtonColors({ light: { accent: [255, 200, 0], ink: [17, 17, 17] }, dark: {} }),
+    { light: null, dark: null });
+
+  assert.deepEqual(resolveButtonStyle({ color: 'accent-secondary', textColor: 'surface' }),
+    { size: 'standard', corners: 'theme', color: 'accent-secondary', textColor: SECONDARY_LABEL });
+  assert.deepEqual(buttonStyleErrors({ blockType: 'cta', color: 'accent-secondary' }), []);
+  assert.match(buttonStyleErrors({ blockType: 'cta', color: 'accent-secondary', textColor: 'ink' })[0], /^textColor:/);
+  assert.deepEqual(resolveTicketButtonStyle({ ticketButtonStyle: 'secondary', ticketButtonSize: 'large' }),
+    { style: 'secondary', size: 'large', corners: null, align: null, textColor: SECONDARY_LABEL });
+  assert.equal(ticketButtonContrast(grey).secondary.ok, false);
+  assert.equal(ticketButtonContrast(paletteWithSecondary([255, 200, 0])).secondary.ok, true);
 });

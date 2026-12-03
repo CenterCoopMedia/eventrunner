@@ -1188,6 +1188,107 @@ const THEME_KEY_FOR_ROLE = Object.freeze({
   ink: 'ink',
   surface: 'surface',
   'surface-alt': 'surfaceAlt',
+  'accent-secondary': 'accent',
+});
+
+/**
+ * The worst ratio of one label on one ground across both modes, or the
+ * first mode where the palette leaves either role unset.
+ */
+function worstContrast(palettes, ground, text) {
+  let worst = null;
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode];
+    if (!palette?.[ground] || !palette?.[text]) return { ratio: null, mode, ok: false, missing: true };
+    const ratio = contrastRatio(palette[text], palette[ground]);
+    if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
+  }
+  return worst;
+}
+
+/** The label candidates on the secondary color, as config/theme color keys. */
+const SECONDARY_LABEL_KEYS = Object.freeze(['ink', 'surface']);
+
+/**
+ * The label for a button on the secondary color (issue #1668), measured on
+ * resolved palettes. The publish gate does not hold the theme's `accent`
+ * key against any text, so in each mode the candidate with the higher ratio
+ * on that mode's secondary color is the label: a bright secondary takes
+ * dark ink in light mode and the dark surface in dark mode. `labels` holds
+ * the key per mode when both reach 4.5:1, and is null otherwise. `ratio`
+ * and `mode` name the weaker mode, for the editors' reason.
+ *
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {{ labels: { light: string, dark: string }|null, ratio: number|null, mode: string, ok: boolean, missing?: true }}
+ */
+function measureSecondaryLabel(palettes) {
+  const labels = {};
+  let worst = null;
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode];
+    let best = null;
+    for (const key of SECONDARY_LABEL_KEYS) {
+      if (!isRgb(palette?.accent) || !isRgb(palette?.[key])) return { labels: null, ratio: null, mode, ok: false, missing: true };
+      const ratio = contrastRatio(palette[key], palette.accent);
+      if (!best || ratio > best.ratio) best = { key, ratio };
+    }
+    labels[mode] = best.key;
+    if (!worst || best.ratio < worst.ratio) worst = { ratio: best.ratio, mode, ok: best.ratio >= 4.5 };
+  }
+  return { ...worst, labels: worst.ok ? labels : null };
+}
+
+/**
+ * The secondary label measured on a `config/theme` document, for the
+ * editors: whether the choice reads, and if not, the mode that fails.
+ *
+ * @param {object} theme config/theme
+ */
+function secondaryButtonText(theme) {
+  return measureSecondaryLabel(resolveThemePalettes(theme));
+}
+
+/**
+ * What a secondary color button draws in each mode, as the theme
+ * stylesheet writes it (SECONDARY_BUTTON_PROPERTIES): the secondary color
+ * under its measured label, or, when no label reads, the site's primary
+ * action (primary under surface), so the button is never unreadable. The
+ * edge is the fill where the fill holds 3:1 against both page grounds, and
+ * the control boundary where it does not (WCAG 1.4.11), so a fill close to
+ * the page still reads as a button. A mode whose palette lacks a color is
+ * null; the stylesheet then writes the fallbacks, the primary action's own
+ * tokens.
+ *
+ * @param {{ light: Record<string, number[]>, dark: Record<string, number[]> }} palettes
+ * @returns {Record<'light'|'dark', { ground: number[], label: number[], edge: number[] }|null>}
+ */
+function secondaryButtonColors(palettes) {
+  const { labels } = measureSecondaryLabel(palettes);
+  const result = {};
+  for (const mode of ['light', 'dark']) {
+    const palette = palettes[mode] ?? {};
+    const ground = labels ? palette.accent : palette.primary;
+    const label = labels ? palette[labels[mode]] : palette.surface;
+    if (!isRgb(ground) || !isRgb(label) || !isRgb(palette.ink) || !isRgb(palette.surface)) {
+      result[mode] = null;
+      continue;
+    }
+    const pages = [palette.surface, palette.surfaceAlt].filter(isRgb);
+    const distinct = pages.every((page) => contrastRatio(ground, page) >= 3);
+    const edge = distinct ? ground : deriveRuleColors({ ink: palette.ink, surface: palette.surface }).control;
+    result[mode] = { ground, label, edge };
+  }
+  return result;
+}
+
+/**
+ * The custom properties a secondary color button reads, and what each one
+ * says when the palette cannot be measured: the primary action's tokens.
+ */
+const SECONDARY_BUTTON_PROPERTIES = Object.freeze({
+  ground: Object.freeze({ property: '--color-button-secondary-rgb', fallback: 'var(--color-accent-rgb)' }),
+  label: Object.freeze({ property: '--color-on-button-secondary-rgb', fallback: 'var(--color-surface-rgb)' }),
+  edge: Object.freeze({ property: '--color-button-secondary-edge-rgb', fallback: 'var(--color-accent-rgb)' }),
 });
 
 /**
@@ -1210,25 +1311,16 @@ function ticketButtonContrast(theme) {
   const result = {};
   for (const style of TICKET_BUTTON_STYLES) {
     const color = TICKET_BUTTON_STYLE_COLORS[style];
-    const ground = THEME_KEY_FOR_ROLE[color];
-    const text = THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]];
-    let worst = null;
-    for (const mode of ['light', 'dark']) {
-      const palette = palettes[mode];
-      if (!palette?.[ground] || !palette?.[text]) {
-        worst = { ratio: null, mode, ok: false, missing: true };
-        break;
-      }
-      const ratio = contrastRatio(palette[text], palette[ground]);
-      if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
-    }
-    result[style] = worst;
+    result[style] = color === 'accent-secondary' ? measureSecondaryLabel(palettes) : worstContrast(palettes, THEME_KEY_FOR_ROLE[color], THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]]);
   }
   return result;
 }
 
 module.exports = {
   ticketButtonContrast,
+  secondaryButtonText,
+  secondaryButtonColors,
+  SECONDARY_BUTTON_PROPERTIES,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,
