@@ -43,6 +43,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: npm ci
@@ -54,6 +55,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Install Playwright Chromium
+        timeout-minutes: 5
         if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install chromium
 
@@ -64,6 +66,7 @@ jobs:
           path: ${{ runner.temp }}/playwright-webkit
           key: playwright-webkit-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Install WebKit
+        timeout-minutes: 5
         if: steps.webkit.outputs.cache-hit != 'true'
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
@@ -79,6 +82,7 @@ jobs:
           key: webkit-debs-${{ runner.os }}-
           restore-keys: webkit-debs-${{ runner.os }}-
       - name: Install WebKit system packages
+        timeout-minutes: 10
         run: bash scripts/ci/install-webkit-deps.sh
       - name: Name the package set
         id: set
