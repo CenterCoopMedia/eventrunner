@@ -382,6 +382,11 @@ export default function AdminChangeRequests() {
         ) : null}
         {listed !== null ? <p role="status" className="text-admin-sm tabular-nums text-admin-ink-secondary">{countLine(shown.length, listed.length)}</p> : null}
         {result ? <SaveStatus message={result} /> : null}
+        {/* A failed row can be outside the chosen filter once its call
+            settles; its failure then shows here, where it is seen. */}
+        {rowError && !shown.some((row) => row.id === rowError.id) ? (
+          <Notice tone="error" message={rowError.message} />
+        ) : null}
 
         {listError ? (
           <Notice

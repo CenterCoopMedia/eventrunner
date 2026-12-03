@@ -213,6 +213,11 @@ export default function AdminFeedback() {
           {statusResult && !resultAnchorId ? (
             <Notice tone="ok" message={statusResult.message} />
           ) : null}
+          {/* The tabs stay live during a write, so a failed row can be outside
+              the chosen filter; its failure then shows here, where it is seen. */}
+          {statusError && !ordered.some((row) => row.id === statusError.id) ? (
+            <Notice tone="error" message={`A status change did not save. ${statusError.message}`} />
+          ) : null}
           {ordered.length === 0 ? (
             <AdminEmptyState title="No feedback here" description="Show all feedback to check other messages." action={<button type="button" className={secondaryButtonClass} onClick={() => setFilter('all')}>Show all feedback</button>} />
           ) : (

@@ -217,6 +217,18 @@ describe('AdminFeedback', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('keeps a failed status change in view when the filter hides its row', async () => {
+    let fail;
+    callMock.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    render(<AdminFeedback />);
+    pushRows([{ id: 'f1', message: 'Open report', status: 'new', createdAt: new Date() }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^Archived/ }));
+    await act(async () => { fail(new Error('The server refused the change.')); });
+    expect(screen.queryByText('Open report')).toBeNull();
+    expect(screen.getByText(/A status change did not save\./)).toBeInTheDocument();
+  });
+
   it('never offers "Mark reviewed" on an archived row (Codex P2: it would silently unarchive)', () => {
     render(<AdminFeedback />);
     pushRows([{ id: 'f1', message: 'Old bug', status: 'archived', createdAt: new Date() }]);

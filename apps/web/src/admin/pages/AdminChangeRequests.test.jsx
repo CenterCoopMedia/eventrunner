@@ -133,6 +133,18 @@ describe('AdminChangeRequests: the list', () => {
     expect(currentSearch).toBe('');
   });
 
+  it('keeps a failed status change in view when the filter hides its row', async () => {
+    let fail;
+    callMock.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    renderPage();
+    pushRows([request('one')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark in progress' }));
+    fireEvent.click(tab(/^Done/));
+    await act(async () => { fail(new Error('Refused.')); });
+    expect(rowFor('one')).toBeUndefined();
+    expect(screen.getByText('This did not save. Refused.')).toBeInTheDocument();
+  });
+
   it('reads an unknown ?status= as Open', () => {
     expect(readFilter('nope')).toBe('open');
     expect(readFilter(null)).toBe('open');
