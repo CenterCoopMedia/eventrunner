@@ -30,8 +30,11 @@ function sameRows(before, after) {
  * all takes only the rows that can be selected. `sortedBy` marks the column a
  * caller sorted the items by itself, with no control, and `onShownChange`
  * hears the rows on screen in screen order whenever they or the view change.
+ * `name` is the list's accessible name: the table's caption and the phone
+ * cards' label, which screen readers announce.
  *
  * @param {{
+ *   name: string,
  *   noun: { one: string, other: string },
  *   items: object[],
  *   getKey: (item: object) => string,
@@ -54,7 +57,7 @@ function sameRows(before, after) {
  * }} props
  */
 export default function RecordList({
-  noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
+  name, noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
   rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty,
 }) {
   const [query, setQuery] = useState('');
@@ -194,6 +197,7 @@ export default function RecordList({
             </div>
           ) : null}
           <table className="admin-record-list__table">
+            <caption className="sr-only">{name}</caption>
             <thead>
               <tr>
                 {bulkActions ? (
@@ -255,7 +259,7 @@ export default function RecordList({
               ) : null}
             </div>
           ) : null}
-          <ul className="admin-record-list__cards">
+          <ul className="admin-record-list__cards" role="list" aria-label={name}>
             {shown.map((item) => (
               <li key={getKey(item)} data-open={openKey === getKey(item) || undefined}
                 data-selected={(bulkActions && canSelect(item) && selected.has(getKey(item))) || undefined}>
