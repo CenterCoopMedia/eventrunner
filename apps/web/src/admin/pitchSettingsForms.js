@@ -7,10 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 /**
  * The page side: the forms' reports, their total, and Save or Discard for
  * every changed form. Saving runs the changed forms in page order and stops
- * at the first one that refuses, so its message is the one in view.
+ * at the first one that refuses, and moves the focus to that form, so its
+ * message is brought into view even when the bar was pressed far from it.
  */
 export function usePitchSettingsForms() {
-  const forms = useRef(new Map()); // key -> { save, discard }
+  const forms = useRef(new Map()); // key -> { save, discard, focus, reveal }
   const [states, setStates] = useState({}); // key -> { count, busy }
   const statesRef = useRef(states);
   statesRef.current = states;
@@ -38,10 +39,13 @@ export function usePitchSettingsForms() {
     let first = null;
     for (const [key, api] of [...forms.current]) {
       if (!changed(key)) continue;
-      if (!(await api.save())) return false;
+      if (!(await api.save())) {
+        api.reveal();
+        return false;
+      }
       first ??= api;
     }
-    first?.focus?.();
+    first?.focus();
     return true;
   }, []);
   const discardAll = useCallback(() => {
@@ -58,15 +62,24 @@ export function usePitchSettingsForms() {
  *
  * @param {ReturnType<typeof usePitchSettingsForms>['control']} control
  * @param {string} key
- * @param {{ count: number, busy: boolean, save: () => Promise<boolean>, discard: () => void, focus?: () => void }} form
- *   `focus` moves the focus to the form after the bar saved it.
+ * @param {{ count: number, busy: boolean, save: () => Promise<boolean>, discard: () => void, formRef: { current: HTMLElement | null } }} form
+ *   `formRef` is the focusable form: it takes the focus after the bar saved
+ *   it, and after it refused unless it already moved the focus to a field.
  */
-export function usePitchSettingsForm(control, key, { count, busy, save, discard, focus }) {
-  const latest = useRef({ save, discard, focus });
-  latest.current = { save, discard, focus };
+export function usePitchSettingsForm(control, key, { count, busy, save, discard, formRef }) {
+  const latest = useRef({ save, discard });
+  latest.current = { save, discard };
   useEffect(() => {
-    control.register(key, { save: () => latest.current.save(), discard: () => latest.current.discard(), focus: () => latest.current.focus?.() });
+    control.register(key, {
+      save: () => latest.current.save(),
+      discard: () => latest.current.discard(),
+      focus: () => formRef.current?.focus(),
+      reveal: () => {
+        const form = formRef.current;
+        if (form && !form.contains(form.ownerDocument.activeElement)) form.focus();
+      },
+    });
     return () => control.unregister(key);
-  }, [control, key]);
+  }, [control, key, formRef]);
   useEffect(() => { control.report(key, { count, busy }); }, [control, key, count, busy]);
 }

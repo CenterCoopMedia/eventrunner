@@ -125,7 +125,7 @@ export default function PitchFormOptions({ settings, call, control }) {
   usePitchSettingsForm(control, 'options', {
     count: changed + pending, busy, save,
     discard: () => { setForm(savedForm); setListsKey((key) => key + 1); setErrors([]); setServerError(null); setResult(''); },
-    focus: () => formRef.current?.focus(),
+    formRef,
   });
 
   return (

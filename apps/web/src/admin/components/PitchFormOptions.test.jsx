@@ -78,6 +78,8 @@ describe('PitchFormOptions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Lengths in minutes: Each length is a whole number/));
     expect(screen.getByRole('alert')).toHaveTextContent(/"panel" is listed twice/);
+    // The bar may be far from the form, so the refused form takes the focus.
+    expect(screen.getByRole('form', { name: 'Pitch form options' })).toHaveFocus();
     expect(call).not.toHaveBeenCalled();
   });
 });

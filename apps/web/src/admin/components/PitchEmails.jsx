@@ -117,7 +117,7 @@ export function PitchEmailSettings({ settings, call, control }) {
       }
       setReceiptMode(saved.receiptMode); setEntries(saved.entries); setError(null); setResult('');
     },
-    focus: () => formRef.current?.focus(),
+    formRef,
   });
   return <Panel title="Pitch emails" description="Only operators can change these settings. Imported pitches never get an automatic email.">
     <form ref={formRef} tabIndex={-1} aria-label="Pitch emails" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
