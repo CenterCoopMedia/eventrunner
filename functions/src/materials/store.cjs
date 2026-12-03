@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { randomUUID } = require('node:crypto');
 
@@ -509,7 +509,7 @@ async function logAdminWrite({ db, action, materialId, sessionId, actor, now }) 
  *           now?: () => number }} args
  * @returns {Promise<{ material: object }>}
  */
-async function updateSessionMaterial({ db, materialId, patch, actor, now = Date.now }) {
+async function updateSessionMaterial({ db, materialId, patch, expected, actor, now = Date.now }) {
   const materialRef = db.collection(MATERIALS).doc(materialId);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(materialRef);
@@ -524,18 +524,20 @@ async function updateSessionMaterial({ db, materialId, patch, actor, now = Date.
       }
     }
 
-    const next = { updatedAt: new Date(now()) };
+    const sent = {};
     if (typeof patch?.url === 'string' && current.type === 'link') {
       // Same protocol allowlist as create — an update is just as capable of
       // smuggling in a javascript:/data:/file: target as the initial write.
       if (!isSafeUrl(patch.url)) throw new InvalidUrlError();
-      next.url = patch.url;
+      sent.url = patch.url;
     }
     if (typeof patch?.filename === 'string') {
-      next.filename = current.type === 'link'
+      sent.filename = current.type === 'link'
         ? scrubLinkLabel(patch.filename)
         : normalizeFileMaterialFilename(patch.filename);
     }
+    // `expected` holds the url and filename the editor opened. Omitted: last save wins.
+    const next = { ...mergeOpenedFields({ sent, expected, stored: current }), updatedAt: new Date(now()) };
     tx.update(materialRef, next);
     return { material: { ...current, ...next } };
   });
@@ -584,7 +586,7 @@ async function deleteSessionMaterial({ db, materialId, actor, now = Date.now, ex
  * below so the error shape (spec: `{ error: { code, message } }`) stays
  * consistent across create/update/delete. */
 function sendStoreError(res, err, log) {
-  if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
+  if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message, err.details);
   if (err instanceof SessionNotFoundError || err instanceof MaterialNotFoundError) {
     return notFound(res, 'Not found.');
   }
@@ -696,15 +698,19 @@ function buildHandlers() {
       { region },
       withCors(
         withActor(async (req, res, { db }, actor) => {
-          const { materialId, filename, url } = req.body || {};
+          const { materialId, filename, url, expected } = req.body || {};
           if (typeof materialId !== 'string' || !materialId) {
             return badRequest(res, 'materialId: must be a non-empty string');
+          }
+          if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+            return badRequest(res, 'expected: must be an object');
           }
           try {
             const result = await updateSessionMaterial({
               db,
               materialId,
               patch: { filename, url },
+              expected,
               actor,
             });
             res.status(200).json(result);

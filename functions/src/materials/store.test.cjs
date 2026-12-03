@@ -931,6 +931,38 @@ test('updateSessionMaterial: admin can update filename with re-scrub applied', a
   assert.equal(material.filename, 'External link');
 });
 
+test('updateSessionMaterial: two editors who change different fields both keep their work', async () => {
+  const db = fakeDb(seedSession('s1'));
+  const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
+  const opened = { url: 'https://x.org', filename: 'Deck' };
+  await updateSessionMaterial({ db, materialId: id, patch: { url: 'https://y.org' }, expected: opened, actor: ADMIN, now });
+  await updateSessionMaterial({ db, materialId: id, patch: { filename: 'Slides' }, expected: opened, actor: ADMIN, now });
+  const stored = db.docs.get(`session_materials/${id}`);
+  assert.equal(stored.url, 'https://y.org');
+  assert.equal(stored.filename, 'Slides');
+});
+
+test('updateSessionMaterial: a stale edit of the same field is refused and nothing is written', async () => {
+  const db = fakeDb(seedSession('s1'));
+  const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
+  const opened = { url: 'https://x.org', filename: 'Deck' };
+  await updateSessionMaterial({ db, materialId: id, patch: { filename: 'Slides' }, expected: opened, actor: ADMIN, now });
+  const before = db.docs.get(`session_materials/${id}`);
+  await assert.rejects(
+    updateSessionMaterial({ db, materialId: id, patch: { filename: 'Handout' }, expected: opened, actor: ADMIN, now }),
+    (err) => err.status === 409 && err.code === 'edit-conflict' && err.details.fields.includes('filename'),
+  );
+  assert.deepEqual(db.docs.get(`session_materials/${id}`), before);
+});
+
+test('updateSessionMaterial: an edit without expected overwrites as before', async () => {
+  const db = fakeDb(seedSession('s1'));
+  const { id } = await addSessionMaterialLink({ db, sessionId: 's1', url: 'https://x.org', label: 'Deck', actor: ADMIN, now });
+  await updateSessionMaterial({ db, materialId: id, patch: { filename: 'Slides' }, actor: ADMIN, now });
+  const { material } = await updateSessionMaterial({ db, materialId: id, patch: { filename: 'Handout' }, actor: ADMIN, now });
+  assert.equal(material.filename, 'Handout');
+});
+
 test('updateSessionMaterial: the submitting speaker may edit their own pending material', async () => {
   const db = fakeDb(seedSession('s1', { speakerIds: ['spk-1'] }));
   const { id } = await addSessionMaterialLink({
