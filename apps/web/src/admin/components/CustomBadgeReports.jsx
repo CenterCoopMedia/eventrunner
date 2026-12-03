@@ -203,6 +203,9 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
 export default function CustomBadgeReports({ rows, call, isOperator }) {
   const [cursor, setCursor] = useState(null);
   const [reports, setReports] = useState(null);
+  // The cursor that produced `reports`, which may trail `cursor` while the
+  // next page loads.
+  const [shownCursor, setShownCursor] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
   const [inFlight, setInFlight] = useState(0);
@@ -228,6 +231,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         const local = decisions.current.get(entry.id);
         return local && local.seq > startedAt ? { ...entry, status: local.status } : entry;
       }));
+      setShownCursor(cursor);
       setError(null);
     }, (err) => {
       if (!live) return;
@@ -253,7 +257,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   const openCount = reports?.filter((report) => report.status === 'open').length ?? 0;
   // The count covers only the page on screen, so when more reports may
   // exist the line says which page it counts.
-  const scope = cursor ? ' on this page of older reports' : last ? ` in the newest ${reports.length}` : '';
+  const scope = shownCursor ? ' on this page of older reports' : last ? ` in the newest ${reports.length}` : '';
   const summary = error
     ? 'The reports could not be read.'
     : reports === null

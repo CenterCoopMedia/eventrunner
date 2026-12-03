@@ -67,6 +67,13 @@ describe('CustomBadgeReports', () => {
     expect(await screen.findByText('No open reports in the newest 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Older reports' }));
     expect(await screen.findByText('1 open report on this page of older reports')).toBeInTheDocument();
+    // Until the newest page arrives, the line still names the older page it counts.
+    let arrive;
+    loadMock.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Newest reports' }));
+    expect(screen.getByText('1 open report on this page of older reports')).toBeInTheDocument();
+    await act(async () => { arrive([report({ status: 'kept' })]); });
+    expect(screen.getByText('No open reports')).toBeInTheDocument();
   });
 
   it('lists each report with its target and status, and never loads the reporter', async () => {
