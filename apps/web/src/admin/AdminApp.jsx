@@ -49,7 +49,6 @@ const AdminSpeakerMail = lazy(() => import('./pages/AdminSpeakerMail.jsx'), 'Adm
 const AdminOverview = lazy(() => import('./pages/AdminOverview.jsx'), 'AdminOverview');
 const AdminSetup = lazy(() => import('./pages/AdminSetup.jsx'), 'AdminSetup');
 const AdminSessionsList = lazy(() => import('./pages/AdminSessionsList.jsx'), 'AdminSessionsList');
-const AdminSessionEditor = lazy(() => import('./pages/AdminSessionEditor.jsx'), 'AdminSessionEditor');
 // Event settings is the largest page in this area — the whole config/event
 // form plus the venue editor, which now carries the map panel and its
 // markers. Statically imported it rode into the admin entry chunk that every
@@ -269,11 +268,11 @@ export default function AdminApp({ routeAttempt }) {
           />
           <Route
             path="sessions/new/session"
-            element={<DeferredAdminPage label="session"><AdminSessionEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="sessions"><AdminSessionsList creating /></DeferredAdminPage>}
           />
           <Route
             path="sessions/:sessionId"
-            element={<DeferredAdminPage label="session"><AdminSessionEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="sessions"><AdminSessionsList /></DeferredAdminPage>}
           />
           {/* An organization opens in a side panel over the list: all three addresses
               render the list. */}
