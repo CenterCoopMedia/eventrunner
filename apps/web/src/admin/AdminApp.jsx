@@ -90,9 +90,8 @@ const AdminOrganizationsList = lazy(() => import('./pages/AdminOrganizationsList
 // Import records (speakers, sessions and organizations from a CSV): one
 // screen behind one link, loaded the same way.
 const AdminRecordImport = lazy(() => import('./pages/AdminRecordImport.jsx'), 'AdminRecordImport');
-// The updates list and editor (issue #190), loaded the same way.
+// The updates list (issue #190), which opens its editor, loaded the same way.
 const AdminUpdatesList = lazy(() => import('./pages/AdminUpdatesList.jsx'), 'AdminUpdatesList');
-const AdminUpdateEditor = lazy(() => import('./pages/AdminUpdateEditor.jsx'), 'AdminUpdateEditor');
 // Version history (issue #195): the record list and one record's versions,
 // with their formatters, load when somebody opens them.
 const AdminVersionRecords = lazy(() => import('./pages/AdminVersionRecords.jsx'), 'AdminVersionRecords');
@@ -329,6 +328,8 @@ export default function AdminApp({ routeAttempt }) {
             path="reminders/scheduled"
             element={<DeferredAdminPage label="scheduled reminders"><AdminReminderSchedules /></DeferredAdminPage>}
           />
+          {/* An update opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="updates"
             element={<DeferredAdminPage label="updates"><AdminUpdatesList /></DeferredAdminPage>}
@@ -337,11 +338,11 @@ export default function AdminApp({ routeAttempt }) {
               edit route for it would always open this creation form. */}
           <Route
             path="updates/new/update"
-            element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="updates"><AdminUpdatesList creating /></DeferredAdminPage>}
           />
           <Route
             path="updates/:updateId"
-            element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="updates"><AdminUpdatesList /></DeferredAdminPage>}
           />
           <Route
             path="settings"
