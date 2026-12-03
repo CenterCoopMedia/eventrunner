@@ -1,6 +1,6 @@
 'use strict';
 
-const { ConfirmationConflict } = require('../core/confirmation.cjs');
+const { mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * News/announcement post admin endpoints (ADR 0001, decision 4;
@@ -84,6 +84,22 @@ function normalizePublishAt(v) {
  * @param {unknown} doc
  * @returns {{ ok: boolean, errors: string[] }}
  */
+/** The stored content fields of an update doc, as cmsSaveUpdate writes them. */
+function updateContentFields(update) {
+  return {
+    title: update.title,
+    body: update.body,
+    publishAt: normalizePublishAt(update.publishAt),
+    pinned: update.pinned,
+    // Always written, so every stored update states both: null and false
+    // rather than an absent key.
+    category: typeof update.category === 'string' ? update.category.trim() : null,
+    featured: update.featured === true,
+    ...(update.featuredImage !== undefined ? { featuredImage: update.featuredImage } : {}),
+    ...(update.content !== undefined ? { content: update.content } : {}),
+  };
+}
+
 function validateUpdateDoc(doc) {
   const errors = [];
   if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) {
@@ -143,24 +159,20 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
     }
     const id = rawId === undefined ? crypto.randomUUID() : rawId;
 
-    const contentFields = {
-      title: update.title,
-      body: update.body,
-      publishAt: normalizePublishAt(update.publishAt),
-      pinned: update.pinned,
-      // Always written, so every stored update states both: null and false
-      // rather than an absent key.
-      category: typeof update.category === 'string' ? update.category.trim() : null,
-      featured: update.featured === true,
-      ...(update.featuredImage !== undefined ? { featuredImage: update.featuredImage } : {}),
-      ...(update.content !== undefined ? { content: update.content } : {}),
-    };
+    const contentFields = updateContentFields(update);
+    // The update as the editor opened it. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (rawId === undefined || expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the update as opened, with its id');
+    }
+    const expectedFields = expected === undefined ? undefined : updateContentFields(expected);
     try {
       // The tombstone read has to be in this transaction. A check that
       // runs first can see the old docs, and the draft write can then
       // land after the delete has committed.
       await db.runTransaction(async (tx) => {
         let deletedRef = null;
+        let fields = contentFields;
         if (rawId !== undefined) {
           deletedRef = db.collection(UPDATES_DELETED).doc(id);
           const [deletedSnap, draftSnap, liveSnap] = await Promise.all([
@@ -171,13 +183,27 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
           const gone = deletedSnap.exists && !draftSnap.exists && !liveSnap.exists;
           if (gone && restore !== true) throw new DeletedUpdate();
           if (!deletedSnap.exists || restore !== true) deletedRef = null;
+          if (expectedFields) {
+            // writeDraft replaces the draft, so every update key is checked,
+            // sent or not, and stored values get the defaults the save writes.
+            const raw = draftSnap.exists ? draftSnap.data() : liveSnap.data();
+            const stored = raw && {
+              ...raw,
+              category: typeof raw.category === 'string' ? raw.category.trim() : null,
+              featured: raw.featured === true,
+              // A seeded update stores an ISO string; a timestamp stays as stored.
+              publishAt: normalizePublishAt(raw.publishAt) ?? raw.publishAt,
+            };
+            const sent = Object.fromEntries(UPDATE_KEYS.map((key) => [key, contentFields[key]]));
+            fields = mergeOpenedFields({ sent, expected: expectedFields, stored });
+          }
         }
         await store.writeDraft({
           db,
           tx,
           collection: UPDATES_COLLECTION,
           docId: id,
-          fields: contentFields,
+          fields,
           // Omitted => undefined, so the store preserves the prior draft/live
           // visibility (§8.4: visibility changes are explicit admin actions,
           // never a side effect of editing). Forcing a default here would
@@ -194,6 +220,7 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
       });
     } catch (err) {
       if (err?.httpError) return sendError(res, err.httpError.status, err.httpError.code, err.httpError.message);
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       if (err instanceof DeletedUpdate) return notFound(res, 'Update not found.');
       if (restore === true && isAlreadyExistsError(err)) {
         return sendError(res, 409, 'already-exists', 'This update already exists. Open its version history to choose a version to restore.');

@@ -42,4 +42,67 @@ function requireConfirmation(expectedVersion, ...values) {
   if (!matchesConfirmation(expectedVersion, ...values)) throw new ConfirmationConflict();
 }
 
-module.exports = { confirmationVersion, matchesConfirmation, requireConfirmation, ConfirmationConflict };
+function sameValue(a, b) {
+  return confirmationVersion(a) === confirmationVersion(b);
+}
+
+function storedTime(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value?.toDate === 'function') return value.toDate().toISOString();
+  return null;
+}
+
+/** Another editor saved a field this editor also changed. */
+class EditConflict extends ConfirmationConflict {
+  constructor(fields, stored) {
+    super();
+    const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
+    // updatedBy names the last save of the record, which may not be the
+    // save that changed these fields.
+    this.message = `${fields.join(', ')}: changed since you opened it.${by ? ` Last saved by ${by}.` : ''} ` +
+      'Your edits are not saved. Review the latest version, then save again.';
+    this.code = 'edit-conflict';
+    this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
+  }
+}
+
+/**
+ * Check a save against the values its editor opened. `expected` undefined
+ * keeps the old last-save-wins behavior: the live admin client does not send
+ * it yet, and the redesigned editors add it (#1645), so it stays optional.
+ * A sent key whose value is undefined stands for a field the editor left
+ * empty; it is checked like the others and never written as undefined.
+ * Each sent field is compared three ways: unchanged in storage since the
+ * editor opened it, it is written; changed in storage but left alone by this
+ * editor, the stored value is kept; changed by both to different values, the
+ * save is refused with EditConflict. Returns the fields to write.
+ * `comparable(value)` maps two encodings of one value to the same value
+ * before each comparison (a deletion marker and an absent field, say); the
+ * value written is the one sent or stored.
+ */
+function mergeOpenedFields({ sent, expected, stored, comparable = (value) => value }) {
+  if (expected === undefined) return { ...sent };
+  const fields = {};
+  const conflicts = [];
+  const same = (a, b) => sameValue(comparable(a), comparable(b));
+  for (const [key, value] of Object.entries(sent)) {
+    const opened = expected[key];
+    const current = stored?.[key];
+    let next;
+    if (same(opened, current) || same(value, current)) next = value;
+    else if (same(opened, value)) next = current;
+    else conflicts.push(key);
+    if (next !== undefined) fields[key] = next;
+  }
+  if (conflicts.length > 0) throw new EditConflict(conflicts, stored);
+  return fields;
+}
+
+module.exports = {
+  confirmationVersion,
+  matchesConfirmation,
+  requireConfirmation,
+  mergeOpenedFields,
+  ConfirmationConflict,
+  EditConflict,
+};
