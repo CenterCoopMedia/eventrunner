@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Content-block endpoints under the two-revision publish model
@@ -598,6 +598,11 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     if (!target.ok) return badRequest(res, target.message);
     const checked = validateFields(req.body?.fields);
     if (!checked.ok) return badRequest(res, checked.message);
+    // The values the editor opened, keyed like `fields`. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be an object');
+    }
 
     const { collection, docId, extraFields } = target;
 
@@ -607,9 +612,9 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
     try {
       docPath = await db.runTransaction(async (tx) => {
         const draftSnap = await tx.get(db.collection(draftCollectionFor(collection)).doc(docId));
-        let base;
+        let stored;
         if (draftSnap.exists) {
-          base = contentFieldsOf(draftSnap.data());
+          stored = draftSnap.data();
         } else {
           // No draft yet: fork one from the published doc. writeDraft picks
           // up basedOnRevision from the live doc itself.
@@ -617,8 +622,16 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           if (!liveSnap.exists) {
             throw new RequestError(404, 'not-found', 'No such document; use cmsCreateContent.');
           }
-          base = contentFieldsOf(liveSnap.data());
+          stored = liveSnap.data();
         }
+        const base = contentFieldsOf(stored);
+        // A deletion marker and an absent field compare as the same value.
+        const fields = mergeOpenedFields({
+          sent: checked.fields,
+          expected,
+          stored,
+          comparable: (value) => (value === DELETE_FIELD_SENTINEL ? undefined : value),
+        });
 
         // Deletions are applied to the MERGED set before the reference
         // check, which is the whole point of the sentinel: the merge
@@ -631,7 +644,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           tx,
           collection,
           fields: sanitizeRichTextFields(
-            omitDeletedFields(withoutSeedFlag({ ...base, ...checked.fields, ...extraFields })),
+            omitDeletedFields(withoutSeedFlag({ ...base, ...fields, ...extraFields })),
           ),
         });
         if (!references.ok) throw new RequestError(400, 'bad-request', references.message);
@@ -639,7 +652,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         // A type change must also fit the dedicated Home renderer. Other
         // sections use the generic renderer and accept every registered type.
         let heroLock = null;
-        if (collection === 'cmsContent' && checked.fields.blockType &&
+        if (collection === 'cmsContent' && fields.blockType &&
             builtInSectionBlockTypes({ id: 'home', systemPage: true }, { id: extraFields.section })) {
           const [draftHome, liveHome] = await tx.getAll(
             db.collection(PAGES_DRAFTS).doc('home'),
@@ -679,14 +692,14 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         const organization = checkOrganizationFields({
           collection,
           fields: references.fields,
-          sent: checked.fields,
+          sent: fields,
         });
         if (!organization.ok) throw new RequestError(400, 'bad-request', organization.message);
 
         const timeline = checkTimelineFields({
           collection,
           fields: organization.fields,
-          sent: checked.fields,
+          sent: fields,
         });
         if (!timeline.ok) throw new RequestError(400, 'bad-request', timeline.message);
 
@@ -714,6 +727,7 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
         return written.docPath;
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       if (err?.httpError) {
         const { status, code, message } = err.httpError;
         return status === 404

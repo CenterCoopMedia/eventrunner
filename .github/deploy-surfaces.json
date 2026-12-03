@@ -32,6 +32,7 @@
     "package-lock.json",
     "scripts/prepare-functions.cjs",
     "scripts/migrate-console-signup-links.cjs",
+    "scripts/set-console-alerts.cjs",
     ".github/workflows/deploy-console.yml"
   ]
 }

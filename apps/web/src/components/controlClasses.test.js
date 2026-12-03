@@ -18,8 +18,10 @@ import {
   secondaryActionClass,
   primaryButtonClass,
   secondaryButtonClass,
+  ticketButtonClass,
 } from './controlClasses.js';
 import { chipActionClass, rowActionClass } from './session/sessionActionClass.js';
+import { SECONDARY_LABEL } from 'shared/buttonStyle';
 
 const stylesheet = path.join(path.dirname(fileURLToPath(import.meta.url)), 'publicControls.css');
 const css = postcss.parse(readFileSync(stylesheet, 'utf8'), { from: stylesheet });
@@ -193,5 +195,47 @@ describe('shared public control feedback', () => {
     expect(declarationsFor('.public-action-label').display).toBe('inline-grid');
     expect(declarationsFor('.public-action-label > span')['grid-area']).toBe('1 / 1');
     expect(declarationsFor(".public-action-label > [aria-hidden='true']").visibility).toBe('hidden');
+  });
+});
+
+// Issue #1619. A site that never sets a ticket button choice draws, in every
+// spot, the exact class string it drew before the choices existed.
+describe('the ticket button', () => {
+  const fit = 'min-w-0 text-center [overflow-wrap:anywhere]';
+  const unset = { style: null, size: null, corners: null };
+
+  it('draws the earlier class in every spot while nothing is chosen', () => {
+    expect(ticketButtonClass(unset, { native: true, header: true })).toBe(`${primaryActionClass} ${fit}`);
+    expect(ticketButtonClass(unset, { native: true })).toBe(`${primaryActionClass} ${fit}`);
+    expect(ticketButtonClass({ ...unset, style: 'outline' })).toBe(`${secondaryActionClass} ${fit}`);
+    expect(ticketButtonClass(undefined, { native: false, header: true })).toBe(quietActionClass);
+    expect(ticketButtonClass(unset, { native: false })).toBe(primaryActionClass);
+  });
+
+  it('draws the secondary color from the theme stylesheet\'s measured pair (issue 1668)', () => {
+    const classes = ticketButtonClass({ style: 'secondary', textColor: SECONDARY_LABEL }).split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['bg-button-secondary', 'text-on-button-secondary']));
+  });
+
+  it('keeps the touch target and the state string at every size', () => {
+    for (const size of ['small', 'standard', 'large']) {
+      for (const spot of [{ native: true }, { native: false, header: true }]) {
+        const classes = ticketButtonClass({ ...unset, size }, spot).split(' ');
+        expect(classes).toContain('touch-target');
+        expect(classes.join(' ')).toContain(controlStateClass);
+      }
+    }
+  });
+
+  it('applies a chosen color with its readable text, and the chosen corners', () => {
+    const external = ticketButtonClass({ style: 'ink', size: null, corners: 'square' }, { native: false, header: true }).split(' ');
+    expect(external).toEqual(expect.arrayContaining(['bg-text-primary', 'text-surface', 'rounded-none']));
+    // Size alone on the external header keeps its quiet colors.
+    const quiet = ticketButtonClass({ ...unset, size: 'large' }, { native: false, header: true }).split(' ');
+    expect(quiet).toEqual(expect.arrayContaining(['border-control', 'font-medium', 'lg:px-lg', 'lg:py-sm', 'rounded-brand']));
+    // Large grows in the header only from 1024px, where the header has room for it.
+    expect(quiet).toContain('px-md');
+    expect(ticketButtonClass({ ...unset, size: 'large' }).split(' ')).toEqual(expect.arrayContaining(['px-lg', 'py-sm', 'text-body']));
+    expect(quiet).not.toContain('bg-accent');
   });
 });

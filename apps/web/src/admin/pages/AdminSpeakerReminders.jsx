@@ -24,6 +24,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { readStamp } from '../adminWriteClock.js';
+import useLoadingStage from '../../lib/useLoadingStage.js';
 import { Link, useSearchParams } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -213,7 +214,7 @@ function SpeakerRow({ row, checked, onToggle, timeZone }) {
   );
 }
 
-function WordingEditor({ call, timeZone }) {
+function WordingEditor({ call, timeZone, hold = false }) {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -278,6 +279,7 @@ function WordingEditor({ call, timeZone }) {
     }
   }
 
+  if (hold) return null;
   let body;
   if (state.status === 'loading') body = <AdminLoadingState label="Loading the wording…" />;
   else if (state.status === 'error') body = <div className="flex flex-col gap-xs"><Notice tone="error" message={state.error} /><button type="button" className={secondaryButtonClass} onClick={load}>Try again</button></div>;
@@ -382,6 +384,7 @@ export default function AdminSpeakerReminders() {
   // that fails shows its error; one after the organizer's own change (a send)
   // is shown with a way to read again, since this read does not retry.
   const listFailed = useListenerFailureReport('speaker-reminder-list', { error: list.error, hasRows: list.status === 'ready', lastServerRead: list.readAt });
+  const { stage: listStage } = useLoadingStage({ active: list.status === 'loading', report: false });
   const [selected, setSelected] = useState(() => new Set(requestedSpeaker ? [requestedSpeaker] : []));
   const [topics, setTopics] = useState(() => new Set(READINESS_ITEMS));
   const [preview, setPreview] = useState(null); // { batchId, topics, recipients, skipped, usedFallback, wordingVersion, receipt }
@@ -646,7 +649,14 @@ export default function AdminSpeakerReminders() {
         </TicketingConfirmation>
       ) : null}
 
-      <WordingEditor call={call} timeZone={timeZone} />
+      {/* "Choose speakers" loads as one line and grows into the speaker list,
+          so nothing drawn below it can keep its place. The wording requests
+          its data at once but draws only after the list has its rows or its
+          error; the list never returns to loading, so a refresh does not hide
+          it again. It can appear after its own data has arrived (coordinator
+          ruling, Dec. 2). The list request has no client timeout, so the wait
+          is bounded: at the one-minute loading stage the wording draws anyway. */}
+      <WordingEditor call={call} timeZone={timeZone} hold={list.status === 'loading' && listStage !== 'prolonged'} />
     </div>
   );
 }

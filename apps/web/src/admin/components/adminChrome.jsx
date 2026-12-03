@@ -221,6 +221,13 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
 }
 
 /**
+ * Pass as `identifiers` while the figure it will show is loading. The header
+ * keeps the line, so the figure fills it in place instead of arriving as a
+ * new line that pushes the page down.
+ */
+export const IDENTIFIERS_PENDING = '\u00a0';
+
+/**
  * The breadcrumb the shell knows for the current page: the rail group, and
  * the section's list when a record is open (AdminLayout provides it).
  * @type {React.Context<{ label: string, to?: string }[]>}

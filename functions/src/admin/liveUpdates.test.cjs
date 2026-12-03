@@ -392,3 +392,28 @@ test('deleteLiveUpdate 404s when nothing exists, gates on admin', async () => {
   assert.equal(res.statusCode, 401);
   assert.equal(db.docs.has('live_updates/u1'), true);
 });
+
+test('two staff who edit one live update: different fields both saved, the same field refused, no expected as before', async () => {
+  const db = fakeDb({ 'live_updates/u1': { message: 'old', pinned: false, category: null, audience: 'everyone', postedAt: new Date(1690000000000) } });
+  const d = deps({ db });
+  const opened = { message: 'old', pinned: false, category: null, audience: 'everyone' };
+  const save = async (update, expected = opened) => {
+    const res = fakeRes();
+    await createSaveLiveUpdateHandler(d)(adminReq({ id: 'u1', update, ...(expected ? { expected } : {}) }), res);
+    return res;
+  };
+  assert.equal((await save({ ...opened, message: 'from A' })).statusCode, 200);
+  assert.equal((await save({ ...opened, audience: 'speakers' })).statusCode, 200);
+  assert.equal(db.docs.get('live_updates/u1').message, 'from A');
+  assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
+
+  const refused = await save({ ...opened, message: 'from B' });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['message']);
+  assert.equal(db.docs.get('live_updates/u1').message, 'from A');
+
+  assert.equal((await save({ message: 'last' }, null)).statusCode, 200);
+  assert.equal(db.docs.get('live_updates/u1').message, 'last');
+  assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
+});

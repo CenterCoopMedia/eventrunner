@@ -279,3 +279,45 @@ test('the last window, once it has reached everyone, reads as done, the same as 
   assert.equal(res.body.nextRun.message, 'No reminder is left before the due date.');
   assert.equal(res.body.nextRun.reach, undefined);
 });
+
+test('two staff who edit the speaker schedule: different settings both saved, the same setting refused, no expected as before', async () => {
+  const db = seed();
+  assert.equal((await call(db, { action: 'save', ...SETTINGS })).statusCode, 200);
+  const save = (settings, expected = SETTINGS) => call(db, { action: 'save', ...settings, ...(expected ? { expected } : {}) });
+  assert.equal((await save({ ...SETTINGS, sendTime: '09:00' })).statusCode, 200);
+  assert.equal((await save({ ...SETTINGS, offsetsDays: [10, 3] })).statusCode, 200);
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '09:00');
+  assert.deepEqual(db.read(SCHEDULES, 'speakers').offsetsDays, [10, 3]);
+
+  const refused = await save({ ...SETTINGS, sendTime: '11:00' });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['sendTime']);
+  assert.equal(refused.body.error.updatedBy, 'staff@example.test');
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '09:00');
+
+  assert.equal((await save({ ...SETTINGS, sendTime: '11:00' }, null)).statusCode, 200);
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '11:00');
+});
+
+test('a retried schedule save merges the request again, not the first attempt', async () => {
+  const db = seed();
+  await call(db, { action: 'save', ...SETTINGS });
+  await db.collection(SCHEDULES).doc('speakers').set({ sendTime: '09:00' }, { merge: true });
+  const run = db.runTransaction.bind(db);
+  const abort = new Error('retry');
+  let first = true;
+  db.runTransaction = async (fn) => {
+    if (first) {
+      first = false;
+      await run(async (tx) => { await fn(tx); throw abort; }).catch((err) => { if (err !== abort) throw err; });
+      await db.collection(SCHEDULES).doc('speakers').set({ sendTime: '11:00' }, { merge: true });
+    }
+    return run(fn);
+  };
+  const res = await call(db, { action: 'save', ...SETTINGS, offsetsDays: [10, 3], expected: SETTINGS });
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '11:00');
+  assert.deepEqual(db.read(SCHEDULES, 'speakers').offsetsDays, [10, 3]);
+  assert.equal(logs(db, 'saveReminderSchedule').at(-1).details.sendTime, '11:00');
+});

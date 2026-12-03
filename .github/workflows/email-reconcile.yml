@@ -7,16 +7,35 @@ name: Email reconcile
 # miss. The console also asks every client site it knows for paid orders
 # without a sent confirmation (orderEmailCheck in
 # functions/src/ticketing/commerceEmail.cjs), passing on a second token
-# from this job. The console sends one operator alert per new miss, and
+# from this job. The console sends one alert per new miss, and
 # this run fails, so a missing email is red here even when the mail
 # provider is down. Both tokens are this job's GitHub OIDC tokens; the
 # console and the client sites accept only this file on main in their own
 # repository.
+#
+# The console's Cloud Scheduler job (console/functions/src/workflowDispatch.cjs)
+# dispatches this workflow; the schedule below is a second trigger. The console
+# checks back to its last clean run (see emailReconcile.cjs), so this job sends
+# every report close from the 30 days a receipt is kept. Until an operator
+# sets the cursor every run is a dry run, which ends with a warning and a job
+# summary. A manual run with start_from (an ISO time) sets the cursor there
+# and runs live; dry_run lists what would alert and changes nothing.
 
 on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List the misses that would alert, without alerting or moving the console's cursor.
+        required: false
+        type: boolean
+        default: false
+      start_from:
+        description: With no cursor yet, start live checks from this ISO time (for example 2026-12-02T04:48:00Z).
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: email-reconcile
@@ -39,13 +58,16 @@ jobs:
         env:
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          START_FROM: ${{ inputs.start_from }}
         run: |
           set -euo pipefail
           if [ -z "$CONSOLE_PUBLIC_URL" ]; then
             echo "::error::CONSOLE_PUBLIC_URL is not set on the console environment."
             exit 1
           fi
-          since=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          # Receipts last 30 days (RECEIPT_TTL_MS); an older close has no receipt to email.
+          since=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=closed&since=$since&per_page=100" --jq '.[]
               | select(.pull_request == null and .closed_at >= "'"$since"'")
               | select((.body // "") | startswith("<!-- eventrunner-report:er_"))
@@ -55,12 +77,16 @@ jobs:
           # by someone with write or admin permission are checked. Only a 404
           # (no such user, such as a bot) means no permission.
           : > checked.jsonl
+          declare -A permissions=()
           while IFS= read -r close; do
             author=$(jq -r .author <<<"$close")
-            if permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .permission 2>&1 </dev/null); then
-              :
+            if [[ -n "${permissions[$author]:-}" ]]; then
+              permission=${permissions[$author]}
+            elif permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq .permission 2>&1 </dev/null); then
+              permissions[$author]=$permission
             elif [[ "$permission" == *"(HTTP 404)"* ]]; then
               permission=none
+              permissions[$author]=none
             else
               echo "::error::Could not read the repository permission of $author: $permission"
               exit 1
@@ -77,13 +103,33 @@ jobs:
           echo "::add-mask::$token"
           order_token=$(oidc eventrunner-order-email-check)
           echo "::add-mask::$order_token"
-          jq -s --arg orderCheckToken "$order_token" '{closedIssues: ., orderCheckToken: $orderCheckToken}' checked.jsonl > reconcile.json
+          jq -s --arg orderCheckToken "$order_token" --argjson dryRun "$DRY_RUN" --arg startFrom "$START_FROM" \
+            '{closedIssues: ., orderCheckToken: $orderCheckToken, dryRun: $dryRun}
+              + (if $startFrom == "" then {} else {startFrom: $startFrom} end)' checked.jsonl > reconcile.json
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             --data-binary @reconcile.json "${CONSOLE_PUBLIC_URL%/}/api/emailReconcile")
           if [ "$status" != 200 ]; then
             echo "::error::The console did not run the email check (HTTP $status, $(jq -c . result.json 2>/dev/null || echo 'unreadable answer'))."
             exit 1
+          fi
+          if [ "$(jq -r '.dryRun // false' result.json)" = true ]; then
+            jq '{since, noCursor, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
+            line=$(jq -r '"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | length) misses would alert"' result.json)
+            echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
+            # A start_from the console could not use (not an ISO time, in the future, under 10 minutes
+            # old or past the 30-day receipt lifetime) leaves no cursor, so that run fails.
+            if [ -n "$START_FROM" ] && [ "$DRY_RUN" != true ] && [ "$(jq -r '.noCursor // false' result.json)" = true ]; then
+              echo "::error::start_from $START_FROM was not used: give an ISO time between 30 days and 10 minutes ago."
+              exit 1
+            fi
+            # Without a cursor nobody is alerted, so misses fail the run until an operator sets start_from.
+            if [ "$(jq -r '(.noCursor // false) and (.wouldAlert | length > 0)' result.json)" = true ]; then
+              echo "::error::$line. Run this workflow with start_from to start live checks."
+              exit 1
+            fi
+            echo "::warning::$line."
+            exit 0
           fi
           jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json
           # A miss already alerted on an earlier run stays listed but does not

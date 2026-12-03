@@ -67,6 +67,7 @@ const { getTierA } = require('../core/config.cjs');
 const { logAdminAction, writeConfigVersion } = require('../cms/store.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
+const { mergeOpenedFields, EditConflict, editConflictResult } = require('../core/confirmation.cjs');
 const {
   validateEventConfig,
   validateFeatures,
@@ -606,8 +607,23 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
   // it derives its writes from `fields` without mutating it.
   try {
     await db.runTransaction(async (tx) => {
-      let written = fields;
-      if (docId === 'theme') written = materializeThemeColors(fields);
+      let opened = fields;
+      if (!isSettingsEdit && expected !== undefined) {
+        // Theme and badges replace the whole doc: check every key against the
+        // values the editor opened, then validate the merged doc.
+        const snap = await tx.get(ref);
+        opened = mergeOpenedFields({
+          sent: fields, expected: stripStamps(expected), stored: snap.data(), replace: true, ignore: STAMP_FIELDS,
+        });
+        const verdict = validate(opened);
+        if (!verdict.ok) throw new MergedConfigInvalidError(verdict.errors);
+        if (docId === 'theme') {
+          const failures = findThemeContrastFailures(opened);
+          if (failures.length > 0) throw new MergedConfigInvalidError(failures.map((failure) => failure.message));
+        }
+      }
+      let written = opened;
+      if (docId === 'theme') written = materializeThemeColors(opened);
       let stored = {};
       if (isSettingsEdit) {
         const snap = await tx.get(ref);
@@ -618,7 +634,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
       if (docId === 'badges') {
         const snap = await tx.get(ref);
         const current = snap.exists ? stripStamps(snap.data()) : {};
-        const policy = applyBadgePolicyTier(fields, current, tier);
+        const policy = applyBadgePolicyTier(opened, current, tier);
         if (policy.violations.length > 0) throw new ConfigFieldRefusedError(policy.violations);
         written = policy.written;
       }
@@ -708,6 +724,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
     });
   } catch (err) {
     if (err?.httpError) return { ok: false, ...err.httpError };
+    if (err instanceof EditConflict) return editConflictResult(err);
     if (err instanceof MergedConfigInvalidError) {
       return { ok: false, status: 400, code: 'bad-request', message: err.message };
     }
@@ -745,7 +762,11 @@ function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now 
     if (!isPlainObject(body)) return badRequest(res, `${docId}: must be an object`);
     const isSettingsEdit = docId === 'event' || docId === 'features';
     const payload = isSettingsEdit ? body.changes : body;
-    const expected = isSettingsEdit ? body.expected : undefined;
+    // Theme and badges: the doc as the editor opened it. Omitted: last save wins.
+    const expected = isSettingsEdit ? body.expected : req.body?.expected;
+    if (!isSettingsEdit && expected !== undefined && !isPlainObject(expected)) {
+      return badRequest(res, 'expected: must be an object');
+    }
     if (isSettingsEdit && (!isPlainObject(payload) || !isPlainObject(expected))) {
       return sendError(res, 409, 'settings-conflict',
         'Open this page in a new tab to load the current settings editor. Reapply your edits there and save.');
@@ -761,7 +782,7 @@ function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now 
       log.error(`${action} write failed`, err);
       return internal(res, 'The configuration could not be saved. Keep this page open and contact support for help.');
     }
-    if (!result.ok) return sendError(res, result.status, result.code, result.message);
+    if (!result.ok) return sendError(res, result.status, result.code, result.message, result.details);
     if (result.unchanged) return res.status(200).json({ docPath: result.docPath });
 
     try {

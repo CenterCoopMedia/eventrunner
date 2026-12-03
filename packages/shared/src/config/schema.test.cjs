@@ -165,6 +165,13 @@ test('validateEventConfig applies the ticket button label and style limits', () 
     assert.ok(validate({ ticketButtonLabel: label }).errors.some((error) => error.startsWith('registration.ticketButtonLabel:')));
   }
   assert.ok(validate({ ticketButtonStyle: 'other' }).errors.some((error) => error.startsWith('registration.ticketButtonStyle:')));
+  assert.equal(validate({
+    ticketButtonStyle: 'surface-alt', ticketButtonSize: 'large', ticketButtonCorners: 'square', ticketButtonAlign: 'center',
+  }).ok, true);
+  assert.equal(validate({ ticketButtonSize: null, ticketButtonCorners: null, ticketButtonAlign: null }).ok, true);
+  for (const [key, value] of [['ticketButtonSize', 'huge'], ['ticketButtonCorners', 'pill'], ['ticketButtonAlign', 'left'], ['ticketButtonAlign', 3]]) {
+    assert.ok(validate({ [key]: value }).errors.some((error) => error.startsWith(`registration.${key}:`)), key);
+  }
 });
 
 test('validateEventConfig rejects days[] dates that are not strictly ascending', () => {

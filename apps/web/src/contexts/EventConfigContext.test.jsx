@@ -177,6 +177,33 @@ describe('EventConfigProvider', () => {
     await waitFor(() => expect(document.documentElement.dataset.texture).toBe(other));
   });
 
+  it('points the tab icon at the live config/theme favicon, never the build snapshot\'s', async () => {
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    link.href = '/branding/favicon.svg';
+    document.head.append(link);
+    try {
+      render(
+        <EventConfigProvider>
+          <Probe />
+        </EventConfigProvider>,
+      );
+      expect(link.getAttribute('href')).toBe('/branding/favicon.svg');
+      act(() => {
+        subscriptions.get('theme')({ logos: { favicon: 'branding/a1b2c3/summit-icon.png' } });
+      });
+      await waitFor(() => expect(link.getAttribute('href')).toContain('summit-icon.png'));
+      expect(link.hasAttribute('type')).toBe(false);
+      act(() => {
+        subscriptions.get('theme')({ logos: {} });
+      });
+      await waitFor(() => expect(link.getAttribute('href')).toBe('/branding/favicon.svg'));
+    } finally {
+      link.remove();
+    }
+  });
+
   it('writes the preset\'s texture when the document names no texture of its own', async () => {
     // A preset states its own texture (brief §4); config/theme.texture only
     // overrides it. Every preset is flat by default now (owner review,

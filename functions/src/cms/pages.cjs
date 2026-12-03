@@ -1,6 +1,6 @@
 'use strict';
 
-const { ConfirmationConflict } = require('../core/confirmation.cjs');
+const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmation.cjs');
 
 /**
  * Pages-as-data admin endpoints (ADR 0001, decision 4; issue #13).
@@ -370,12 +370,15 @@ async function finishPageSave(context, res, gate, id, revision) {
   return res.status(200).json({ id, status: 'dirty', ...(revision === undefined ? {} : { revision }) });
 }
 
-async function saveNavigationLinkEdit(context, res, gate, edit) {
+async function saveNavigationLinkEdit(context, res, gate, edit, expected) {
   const { db, store, now, log } = context;
   if (!edit || typeof edit !== 'object' || Array.isArray(edit) ||
       typeof edit.id !== 'string' || !DOC_ID_RE.test(edit.id) ||
       Object.keys(edit).some((key) => !NAVIGATION_EDIT_KEYS.includes(key))) {
     return badRequest(res, 'Enter a valid navigation link ID and edit only its label, destination, or visibility.');
+  }
+  if (expected !== undefined && (!expected || typeof expected !== 'object' || Array.isArray(expected))) {
+    return badRequest(res, 'expected: must be an object');
   }
 
   const { id } = edit;
@@ -389,9 +392,12 @@ async function saveNavigationLinkEdit(context, res, gate, edit) {
         return { status: 403, code: 'forbidden', message: 'A page and a navigation link must use separate records.' };
       }
 
+      const { id: _id, ...sent } = edit;
+      // `expected` holds the label, url and visible values the editor opened. Omitted: last save wins.
+      const merged = mergeOpenedFields({ sent, expected, stored: { ...current, visible: current.visible === true } });
       const page = {
         label: current.label, url: current.url, visible: current.visible === true,
-        order: current.order, systemPage: false, ...edit,
+        order: current.order, systemPage: false, ...merged, id,
       };
       const verdict = validatePageDoc(page);
       if (!verdict.ok) return { status: 400, code: 'bad-request', message: `Invalid page: ${verdict.errors.join('; ')}` };
@@ -405,6 +411,7 @@ async function saveNavigationLinkEdit(context, res, gate, edit) {
     });
     if (failure) return sendError(res, failure.status, failure.code, failure.message);
   } catch (err) {
+    if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message, err.details);
     if (err?.httpError) return sendError(res, err.httpError.status, err.httpError.code, err.httpError.message);
     log.error('cmsSavePage draft write failed', err);
     return internal(res, 'The page could not be saved. Keep this page open and contact support for help.');
@@ -431,7 +438,7 @@ function createSavePageHandler({ db, auth, getConfig, store, now = Date.now, log
       if (req.body.page !== undefined || req.body.create === true) {
         return badRequest(res, 'Send a navigation link edit on its own.');
       }
-      return saveNavigationLinkEdit(context, res, gate, edit);
+      return saveNavigationLinkEdit(context, res, gate, edit, req.body.expected);
     }
 
     const page = req.body?.page;

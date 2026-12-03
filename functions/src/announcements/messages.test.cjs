@@ -252,3 +252,24 @@ test('firestore.rules names the saved-message store and closes it to every clien
     'match /announcement_messages/{docId} { allow read, write: if false; }',
   ]);
 });
+
+test('two staff who edit one saved message: different fields both saved, the same field refused, no expected as before', async () => {
+  const db = seeded();
+  const id = (await call(db, { action: 'save', name: 'Doors', draft: DRAFT })).body.message.id;
+  const opened = { name: 'Doors', draft: DRAFT };
+  const save = (name, draft, expected = opened) => call(db, { action: 'save', id, name, draft, ...(expected ? { expected } : {}) });
+
+  assert.equal((await save('Doors', { ...DRAFT, subject: 'Subject from A' })).status, 200);
+  assert.equal((await save('Doors from B', DRAFT)).status, 200);
+  assert.equal(db.read('announcement_messages', id).subject, 'Subject from A');
+  assert.equal(db.read('announcement_messages', id).name, 'Doors from B');
+
+  const refused = await save('Doors', { ...DRAFT, subject: 'Subject from B' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['subject']);
+  assert.equal(db.read('announcement_messages', id).subject, 'Subject from A');
+
+  assert.equal((await save('Doors', { ...DRAFT, subject: 'Last' }, null)).status, 200);
+  assert.equal(db.read('announcement_messages', id).subject, 'Last');
+});

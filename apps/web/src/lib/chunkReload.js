@@ -22,6 +22,7 @@ const CHUNK_ERROR_RE =
   /(dynamically imported module|importing a module script failed|loading chunk|failed to fetch dynamically|unable to preload css)/i;
 const RECOVERY_FAILURE = 'A page file still failed to load after automatic reload';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
+const LANDED = ':landed';
 let reloadStartedHere;
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
@@ -74,16 +75,57 @@ export function isChunkLoadError(error, componentStack) {
  * @returns {boolean}
  */
 export function hasReloaded(storage = safeStorage()) {
-  return readReloadAttempt(storage) !== null;
+  return readStoredFlag(storage) !== null;
 }
 
-function readReloadAttempt(storage = safeStorage()) {
+function readStoredFlag(storage) {
   try {
     return storage?.getItem(RELOAD_FLAG);
   } catch {
     return undefined;
   }
 }
+
+// The stored attempt is the build that reloaded, then each chunk this tab
+// reloaded for on that build, space-separated ("index-a1.js schedule-b2.js").
+// null: none stored. undefined: storage unavailable.
+function readAttempt(storage = safeStorage()) {
+  const stored = readStoredFlag(storage);
+  if (typeof stored !== 'string') return stored;
+  const landed = stored.endsWith(LANDED);
+  const [build, ...chunks] = (landed ? stored.slice(0, -LANDED.length) : stored).split(' ');
+  return { build, chunks, landed };
+}
+
+function writeAttempt(storage, { build, chunks }, landed = false) {
+  storage.setItem(RELOAD_FLAG, `${[build, ...chunks].join(' ')}${landed ? LANDED : ''}`);
+}
+
+function chunkOf(error) {
+  return String(error?.message || error || '').match(ASSET_NAME_RE)?.[1] || error?.chunkName || 'unknown';
+}
+
+// The page a recovery reload lands on loads other chunks before a chunk that
+// is still broken fails again. If those loads cleared the attempt, every
+// landing would reload once more, without end (issue #1583). So the first page
+// to read an attempt marks it as landed and never clears it; a later page load
+// clears it on its first good chunk, as before. A later deploy still gets its
+// reload on the landed page: a chunk that loaded once is never fetched again,
+// so the deploy's failure names a chunk the attempt does not hold.
+let loadedSinceLanding = false;
+function markLanding(storage = safeStorage()) {
+  const attempt = readAttempt(storage);
+  if (!attempt || attempt.landed) return false;
+  try {
+    writeAttempt(storage, attempt, true);
+  } catch {
+    // The page still landed. Without the marker a later page also keeps the
+    // attempt, which costs a reload at most and never loops.
+  }
+  return true;
+}
+
+const landedHere = markLanding();
 
 function safeStorage() {
   try {
@@ -103,51 +145,81 @@ function currentBuildId() {
 // An attempt written by this document is still in flight. A stored attempt
 // read by a new document means the reload happened, even on the same build.
 export function isChunkReloadPending() {
-  return reloadStartedHere !== undefined && readReloadAttempt() === reloadStartedHere;
+  const attempt = readAttempt();
+  return reloadStartedHere !== undefined && Boolean(attempt) && !attempt.landed && attempt.build === reloadStartedHere;
 }
 
 export function chunkRecoveryFailureMessage(error) {
-  const previousBuild = readReloadAttempt();
+  const previousBuild = readAttempt()?.build;
   if (!previousBuild) return null;
-  const chunk = String(error?.message || error).match(ASSET_NAME_RE)?.[1] || error?.chunkName || 'unknown';
-  return `${RECOVERY_FAILURE}. File ${chunk}. Previous build ${previousBuild === '1' ? 'unknown' : previousBuild}. Current build ${currentBuildId() || 'unknown'}.`;
+  return `${RECOVERY_FAILURE}. File ${chunkOf(error)}. Previous build ${previousBuild === '1' ? 'unknown' : previousBuild}. Current build ${currentBuildId() || 'unknown'}.`;
 }
 
 /**
- * Reload once per build to pick up the current bundle.
+ * Reload once per build and chunk to pick up the current bundle.
  *
- * The stored attempt names the build that reloaded. An attempt from another
- * build means that reload reached a newer build, and this failure follows a
- * later deploy (every CMS publish redeploys Hosting), so it gets its own
- * reload (issue 1420). An attempt from this build is spent: reloading again
- * could loop.
+ * An attempt from another build means that reload reached a newer build, and
+ * this failure follows a later deploy (every CMS publish redeploys Hosting), so
+ * it gets its own reload (issue 1420). A chunk this tab already reloaded for on
+ * this build is spent: reloading again could loop. Chunks that fail while this
+ * page's reload is starting, or on a landing before any chunk has loaded, fail
+ * together with the one that reloaded: they are recorded, and a fully broken
+ * build costs one reload. Without storage there is no automatic reload.
  *
- * @param {{ storage?: Storage|null, reload?: () => void }} [options]
+ * Accepted limits (coordinator ruling, Dec. 2, #1583): a failure that names no
+ * file is stored as one 'unknown' chunk, so on Safari a later deploy's nameless
+ * failure on the landed page is refused and the reader reloads by hand; and a
+ * chunk that fails on a landing after another chunk has loaded counts as new,
+ * so each distinct broken chunk costs at most one reload. Both trade a missed
+ * or extra reload for no loop.
+ *
+ * @param {{ storage?: Storage|null, reload?: () => void, error?: unknown }} [options]
  * @returns {boolean} true when a reload was started
  */
-export function reloadOnce({ storage = safeStorage(), reload } = {}) {
+export function reloadOnce({ storage = safeStorage(), reload, error } = {}) {
   if (readSavedPublicBuild()) return false;
-  const attempt = currentBuildId() || '1';
-  const previous = readReloadAttempt(storage);
-  if (previous === undefined || previous === attempt) return false;
+  const build = currentBuildId() || '1';
+  const chunk = chunkOf(error);
+  const previous = readAttempt(storage);
+  if (previous === undefined) return false;
+  const sameBuild = previous?.build === build;
+  const chunks = sameBuild ? previous.chunks : [];
+  const known = chunks.includes(chunk);
+  const next = { build, chunks: known ? chunks : [...chunks, chunk] };
+  const together = isChunkReloadPending() || (landedHere && sameBuild && !loadedSinceLanding);
+  if (known || together) {
+    if (!known) {
+      try {
+        writeAttempt(storage, next, previous.landed);
+      } catch {
+        // The reload already holds the attempt that matters.
+      }
+    }
+    return false;
+  }
   try {
-    storage.setItem(RELOAD_FLAG, attempt);
+    writeAttempt(storage, next);
   } catch {
     return false;
   }
-  reloadStartedHere = attempt;
+  reloadStartedHere = build;
   (reload || (() => globalThis.location.reload()))();
   return true;
 }
 
 /**
- * Clear the flag once a chunk has loaded, so a later deploy gets its own
- * single reload rather than inheriting a spent one.
+ * Clear the attempt once a chunk has loaded, so a later deploy gets its own
+ * single reload rather than inheriting a spent one. The page a recovery
+ * reload landed on keeps it (see markLanding).
  *
  * @param {Storage|null} storage
  */
 export function clearReloadFlag(storage = safeStorage()) {
   if (!storage) return;
+  if (landedHere) {
+    loadedSinceLanding = true;
+    return;
+  }
   try {
     storage.removeItem(RELOAD_FLAG);
     reloadStartedHere = undefined;
@@ -158,7 +230,7 @@ export function clearReloadFlag(storage = safeStorage()) {
 
 /**
  * Listen for Vite's `vite:preloadError`, which fires when a modulepreload for
- * a lazy chunk fails, and start one reload per build. It never calls
+ * a lazy chunk fails, and start one reload per build and chunk. It never calls
  * `preventDefault()`: Vite then resolves the `import()` with `undefined`, and
  * every caller that reads the module would crash on it (issue #1581). The
  * import rejects with the real chunk error instead, which the error reporter's
@@ -177,7 +249,7 @@ export function installChunkReload(target = globalThis, { reload, isPrefetching 
     // Vite also emits this event when a module throws during evaluation.
     // That is an application error, not a stale chunk.
     if (!isChunkLoadError(event.payload)) return;
-    reloadOnce({ reload });
+    reloadOnce({ reload, error: event.payload });
   };
   target.addEventListener('vite:preloadError', onPreloadError);
   return () => target.removeEventListener('vite:preloadError', onPreloadError);

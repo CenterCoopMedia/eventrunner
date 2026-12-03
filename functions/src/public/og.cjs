@@ -248,7 +248,7 @@ function buildOgHtml({ template, meta }) {
     `<meta name="twitter:description" content="${description}">`,
   ].join('\n    ');
 
-  let html = meta.language ? setDocumentLanguage(template, meta.language) : template;
+  let html = withIcon(meta.language ? setDocumentLanguage(template, meta.language) : template, meta.icon);
   // Replace an existing <title> rather than doubling it — most SPA
   // templates ship a static one for first paint before hydration.
   // Replacer FUNCTIONS, not replacement strings: escapeHtml does not touch
@@ -342,6 +342,7 @@ function createUpdatesMetaHandler({
       const meta = resolveMeta({ event: config.event, update, canonicalUrl });
       meta.language = selectContentLanguage(config.event, requestedContentLanguage(req));
       meta.canonical = Boolean(update);
+      meta.icon = resolveIcon({ config, publicBase });
 
       const template = await fetchTemplateFn({ publicBase, now });
       const html = buildOgHtml({ template, meta });
@@ -665,6 +666,40 @@ function resolveCardImage({ config, publicBase }) {
     : null;
 }
 
+/** The template's own browser-tab icon tag, the one {@link withIcon} replaces. */
+const ICON_LINK_RE = /<link\b[^>]*\brel=["']icon["'][^>]*>/i;
+
+/**
+ * The browser-tab icon `config/theme.logos.favicon` names, or null when the
+ * slot holds nothing usable. The served page carries it, so a favicon saved
+ * in admin shows on the next page load without a build or a deploy.
+ *
+ * @param {{ config: object|null, publicBase: string|null }} args
+ * @returns {{ url: string, type: string|null }|null}
+ */
+function resolveIcon({ config, publicBase }) {
+  const value = config?.theme?.logos?.favicon;
+  const url = brandingObjectUrl(value, { publicBase, bucket: config?.tierA?.storageBucket || null });
+  if (!url) return null;
+  const path = value.trim();
+  return { url, type: /\.svg$/i.test(path) ? 'image/svg+xml' : imageTypeFor(path) };
+}
+
+/**
+ * Point the template's icon tag at the event's own icon. The type is
+ * rewritten with the href: a PNG left under the template's SVG type would
+ * be skipped by the browser.
+ *
+ * @param {string} html
+ * @param {{ url: string, type: string|null }|null|undefined} icon
+ * @returns {string}
+ */
+function withIcon(html, icon) {
+  if (!icon) return html;
+  const type = icon.type ? ` type="${escapeHtml(icon.type)}"` : '';
+  return html.replace(ICON_LINK_RE, () => `<link rel="icon"${type} href="${escapeHtml(icon.url)}" />`);
+}
+
 /**
  * The UTC offset in force for one event-local wall clock, as `+05:30` or
  * `-04:00`, or null when the zone or the wall clock cannot be resolved.
@@ -841,6 +876,7 @@ function resolveRouteMeta({ config, subject, path, address, requestedLanguage, s
     url: null,
     siteName,
     image,
+    icon: resolveIcon({ config, publicBase }),
     ogType: 'website',
     language: selectedLanguage,
     noindex: !degraded,
@@ -958,7 +994,7 @@ function buildRouteHtml({ template, meta }) {
   if (meta.jsonLd) tags.push(`<script type="application/ld+json">${jsonLdPayload(meta.jsonLd)}</script>`);
   const block = tags.join('\n    ');
 
-  const localized = meta.language ? setDocumentLanguage(template, meta.language) : template;
+  const localized = withIcon(meta.language ? setDocumentLanguage(template, meta.language) : template, meta.icon);
   const html = TITLE_RE.test(localized)
     ? localized.replace(TITLE_RE, () => `<title>${title}</title>`)
     : localized;
@@ -1129,6 +1165,7 @@ module.exports = {
     buildEventJsonLd,
     brandingObjectUrl,
     resolveCardImage,
+    resolveIcon,
     imageTypeFor,
     zoneOffset,
     ROUTE_CACHE_CONTROL,

@@ -28,7 +28,7 @@ class RenderErrorBoundary extends Component {
     if (chunk) {
       // Chrome and Firefox lazy-module errors are known only with the stack.
       if (!this.state.chunk) this.setState({ chunk: true });
-      if (isChunkReloadPending() || reloadOnce({ reload: this.reload })) return;
+      if (reloadOnce({ reload: this.reload, error }) || isChunkReloadPending()) return;
     }
     if (!IS_DEMO && isClientErrorReportingEnabled()) {
       const recoveryFailure = chunk ? chunkRecoveryFailureMessage(error) : null;
