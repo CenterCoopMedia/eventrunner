@@ -99,9 +99,8 @@ const AdminVersionHistory = lazy(() => import('./pages/AdminVersionHistory.jsx')
 // Unpublished changes (issue #196): its tables and publish runs load on
 // demand; only the count and the banner that read it live in this chunk.
 const AdminUnpublishedChanges = lazy(() => import('./pages/AdminUnpublishedChanges.jsx'), 'AdminUnpublishedChanges');
-// The timeline list and editor (issue #194) load the same way.
+// The timeline list (issue #194), which opens its editor, loads the same way.
 const AdminTimelineList = lazy(() => import('./pages/AdminTimelineList.jsx'), 'AdminTimelineList');
-const AdminTimelineEditor = lazy(() => import('./pages/AdminTimelineEditor.jsx'), 'AdminTimelineEditor');
 // Invoices (issue #208): the list, the editor and the settings page load
 // when somebody opens them, the same way.
 const AdminInvoicesList = lazy(() => import('./pages/AdminInvoicesList.jsx'), 'AdminInvoicesList');
@@ -293,6 +292,8 @@ export default function AdminApp({ routeAttempt }) {
             path="organizations/:organizationId"
             element={<DeferredAdminPage label="organizations"><AdminOrganizationsList /></DeferredAdminPage>}
           />
+          {/* A timeline entry opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="timeline"
             element={<DeferredAdminPage label="timeline"><AdminTimelineList /></DeferredAdminPage>}
@@ -301,11 +302,11 @@ export default function AdminApp({ routeAttempt }) {
               sessions/new/session. */}
           <Route
             path="timeline/new/entry"
-            element={<DeferredAdminPage label="entry"><AdminTimelineEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="timeline"><AdminTimelineList creating /></DeferredAdminPage>}
           />
           <Route
             path="timeline/:entryId"
-            element={<DeferredAdminPage label="entry"><AdminTimelineEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="timeline"><AdminTimelineList /></DeferredAdminPage>}
           />
           {/* A speaker opens in a side panel over the list: all three addresses
               render the list, which opens the record the address names. */}
