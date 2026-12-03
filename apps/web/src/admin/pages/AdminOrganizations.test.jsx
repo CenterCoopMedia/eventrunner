@@ -123,7 +123,7 @@ const DRAFTS = [
 
 async function openNewOrganization() {
   await renderAt('/admin/organizations/new/organization');
-  await screen.findByRole('heading', { level: 1, name: 'New organization' });
+  await screen.findByRole('heading', { level: 2, name: 'New organization' });
   await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
 }
 
@@ -163,31 +163,44 @@ describe('the organizations list', () => {
     expect(add.length).toBeGreaterThan(0);
     for (const link of add) expect(link).toHaveAttribute('href', '/admin/organizations/new/organization');
     expect(screen.getByText('0 organizations')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish all (0)' }));
+    expect(screen.getByText('Nothing is waiting to be published.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('rules a table in the order the sponsors page draws, with each state in words', async () => {
+  it('lists organizations in page order and names only the exceptions', async () => {
     await renderOrganizationList();
     pushOrganizations(LIVE, DRAFTS);
 
-    const region = screen.getByRole('region', { name: 'Organizations' });
-    expect(region).toHaveAttribute('tabindex', '0');
-    const table = within(region).getByRole('table', { name: 'Organizations in the order the sponsors page draws them.' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((row) => within(row).getByRole('link').textContent)).toEqual([
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getByRole('button').textContent)).toEqual([
       'Beacon Fund', 'Tide Media Collective', 'Hidden Press', 'New Grant',
     ]);
-    expect(within(table).getByRole('columnheader', { name: 'Order' })).toHaveAttribute('aria-sort', 'ascending');
-    expect(within(rows[0]).queryByText('/sponsors/beacon-fund')).toBeNull();
-    expect(within(rows[0]).getByText('Live')).toBeInTheDocument();
+    expect(rows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual(['1', '2', '3', '4']);
+    // A live record with nothing waiting shows no badge.
+    expect(rows[0].querySelector('.admin-status-badge')).toBeNull();
     expect(within(rows[1]).getByText('Live with unpublished changes')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('Hidden')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(rows[3]).getByText('Draft')).toBeInTheDocument();
-    expect(within(rows[3]).getByText('None')).toBeInTheDocument();
-    // A row that is not live sits on the proof ground as a second signal.
-    expect(rows[1].className).toContain('admin-proof-row');
-    expect(rows[0].className).not.toContain('admin-proof-row');
-    expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/admin/organizations/beacon-fund');
-    expect(screen.getByText('4 organizations')).toBeInTheDocument();
+    expect(within(rows[3]).getByText('No tier')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('No logo, no description, no website')).toBeInTheDocument();
+  });
+
+  it('keeps the search while a record opens over the list and closes back to it', async () => {
+    await renderOrganizationList();
+    pushOrganizations(LIVE, DRAFTS);
+    const search = screen.getByRole('searchbox', { name: 'Search organizations' });
+    fireEvent.change(search, { target: { value: 'tide' } });
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Tide Media Collective' }));
+    expect(await screen.findByRole('dialog', { name: 'Tide Media Collective' })).toBeInTheDocument();
+    expect(currentPath).toBe('/admin/organizations/tide-media');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(currentPath).toBe('/admin/organizations'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search organizations' })).toHaveValue('tide');
   });
 
   it('publishes every saved draft, and only those', async () => {
@@ -213,7 +226,12 @@ describe('organization order', () => {
     await renderOrganizationList();
     pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValue(response({ status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Change order' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move Tide Media Collective up' }));
+    // Closing with an unsaved order asks first.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(0)).toEqual({
@@ -348,21 +366,16 @@ describe('the organization editor', () => {
     expect(bodyOf(0)).toEqual({ collection: 'cmsOrganizations', docId: 'tide-media', fields: {} });
   });
 
-  it('keeps public details, placement, and logo in separate cards with every control reachable', async () => {
+  it('opens a blank new organization with every control and no unsaved mark', async () => {
     await openNewOrganization();
-    const form = screen.getByLabelText('Name').closest('form');
-    const layout = form.querySelector('.admin-editor-layout--organization');
-    expect(within(layout).getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
-      .toEqual(['Public details', 'Placement', 'Logo']);
-    expect([...layout.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
-      'Name', 'Page address', 'Description', 'Website', 'Tier',
-      'Show on the sponsors page', 'Logo',
-    ]);
-    const logo = within(layout).getByRole('heading', { name: 'Logo' }).closest('section');
-    expect(within(logo).getByLabelText('Logo')).toBeInTheDocument();
-    expect(within(logo).getByRole('button', { name: 'Choose or upload…' })).toBeEnabled();
-    expect(within(form).getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(within(form).getByRole('button', { name: 'Publish' })).toBeEnabled();
+    const panel = screen.getByRole('dialog', { name: 'New organization' });
+    for (const label of ['Name', 'Page address', 'Logo', 'Description', 'Website', 'Tier', 'Show on the sponsors page']) {
+      expect(within(panel).getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(within(panel).getByRole('button', { name: 'Choose or upload…' })).toBeEnabled();
+    expect(within(panel).getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(within(panel).getByRole('button', { name: 'Publish' })).toBeEnabled();
+    expect(within(panel).queryByText('Unsaved changes')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -585,7 +598,7 @@ describe('the organization editor', () => {
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
     pushOrganizations([{ id: '_new', name: 'Legacy Fund', tier: 'partner', order: 4, visible: true }], []);
     expect(await screen.findByDisplayValue('Legacy Fund')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 1, name: 'New organization' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'New organization' })).toBeNull();
   });
 
   it('says so when an address names no organization', async () => {
@@ -653,9 +666,10 @@ describe('organization representatives', () => {
     await waitFor(() => expect(adminSubscriptions.has('organization_edit_requests')).toBe(true));
     pushOrganizations(LIVE, DRAFTS);
     pushRepresentatives();
-    const row = (await screen.findByRole('link', { name: 'Tide Media Collective' })).closest('tr');
+    const table = await screen.findByRole('table');
+    const row = within(table).getByRole('button', { name: 'Tide Media Collective' }).closest('tr');
     expect(within(row).getByText('Edit waiting for review')).toBeInTheDocument();
-    const beacon = screen.getByRole('link', { name: 'Beacon Fund' }).closest('tr');
+    const beacon = within(table).getByRole('button', { name: 'Beacon Fund' }).closest('tr');
     expect(within(beacon).queryByText('Edit waiting for review')).toBeNull();
   });
 

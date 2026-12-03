@@ -29,7 +29,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
     // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
     // (confirmations).
     { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 2 },
-    { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-editor-layout--organization', cards: '.admin-editor-layout--organization .admin-panel', count: 3 },
+    { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-side-panel form', cards: '.admin-side-panel .admin-panel', count: 1 },
     { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
     { name: 'feature-settings', route: '/admin/features', ready: '.admin-settings-layout' },
     { name: 'branding', route: '/admin/branding', ready: '.admin-branding-workspace' },

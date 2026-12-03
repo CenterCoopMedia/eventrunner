@@ -1,0 +1,96 @@
+// The order of the sponsors page (issue #448), in its own panel: the list
+// behind it can be searched, filtered and sorted, so a move there would not
+// say what it moves past. Here every organization shows, in the order the
+// sponsors page draws them. Save draft stores the order; publishing is a
+// separate action.
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { orderSaveMessage, ordersToWrite, saveOrderWrites, useDraftOrder } from '../reorder.js';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { ActionFeedback } from './ActionFeedback.jsx';
+import AdminPendingSave from './AdminPendingSave.jsx';
+import SidePanel from './SidePanel.jsx';
+import { OrderAnnouncement, OrderDraftButtons, ReorderControls, bindReorderDrop } from './ReorderControls.jsx';
+import { UnsavedChangesDialog } from './UnsavedChanges.jsx';
+
+/**
+ * @param {{ rows: object[], nameOf: (row: object) => string,
+ *           saveOne: (change: { row: object, order: number }) => Promise<unknown>,
+ *           onClose: () => void }} props
+ */
+export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose }) {
+  const draft = useDraftOrder(rows);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState(null);
+  const [spoken, setSpoken] = useState('');
+  const [closing, setClosing] = useState(false);
+  const leaveGuard = useUnsavedNavigation(draft.dirty, { blocked: saving });
+
+  function move(from, to) {
+    const label = nameOf(draft.rows[from]);
+    const moved = draft.move(from, to);
+    if (moved) {
+      setSpoken(`${label} moved to position ${to + 1} of ${draft.rows.length}`);
+      setResult(null);
+    }
+    return moved;
+  }
+
+  async function save() {
+    setSaving(true);
+    setResult(null);
+    const failed = await saveOrderWrites(ordersToWrite(draft.rows), saveOne, nameOf);
+    setResult(orderSaveMessage(failed));
+    setSaving(false);
+  }
+
+  return (
+    <SidePanel
+      title="Change order"
+      busy={saving}
+      onClose={() => { if (draft.dirty) setClosing(true); else onClose(); }}
+      footer={(
+        <>
+          {result
+            ? <ActionFeedback message={result.message} tone={result.tone} />
+            : <span className="text-admin-sm text-admin-ink-secondary">{draft.dirty ? 'The new order is not saved yet.' : 'Drag a row, or use its arrows.'}</span>}
+          <span className="ms-auto flex gap-xs">
+            <OrderDraftButtons dirty={draft.dirty} saving={saving} onSave={save}
+              onCancel={() => { draft.cancel(); setSpoken(''); setResult(null); }} />
+          </span>
+        </>
+      )}
+    >
+      <AdminPendingSave busy={saving} />
+      <OrderAnnouncement message={spoken} />
+      <p className="mb-sm text-admin-sm text-admin-ink-secondary">
+        The sponsors page shows organizations in this order. A tier takes the place of its first organization, and the first tiers show the largest logos.
+      </p>
+      <ol aria-label="Organizations in the order the sponsors page shows them">
+        {draft.rows.map((row, index) => {
+          const tier = row.current?.tier;
+          return (
+            <li key={row.id} {...bindReorderDrop('organization:', index, move)}
+              className="flex items-center gap-sm border-b-admin-hairline border-admin-rule-hairline py-2xs last:border-b-0">
+              <span className="w-[2.5ch] shrink-0 text-end tabular-nums text-admin-ink-secondary">{index + 1}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <b className="wrap-anywhere">{nameOf(row)}</b>
+                {typeof tier === 'string' && tier.trim() ? <span className="wrap-anywhere text-admin-sm text-admin-ink-secondary">{tier}</span> : null}
+              </span>
+              <ReorderControls label={nameOf(row)} index={index} count={draft.rows.length}
+                dragToken={`organization:${index}`} onMove={move} disabled={saving} />
+            </li>
+          );
+        })}
+      </ol>
+      {closing || leaveGuard.pending ? createPortal(
+        <UnsavedChangesDialog
+          onStay={() => { setClosing(false); leaveGuard.stay(); }}
+          onDiscard={() => { if (closing) onClose(); else leaveGuard.discard(); }}
+          canDiscard={closing || leaveGuard.canDiscard}
+        />,
+        document.body,
+      ) : null}
+    </SidePanel>
+  );
+}
