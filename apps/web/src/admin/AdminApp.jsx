@@ -36,7 +36,6 @@ import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
 const AdminSessionPitches = lazy(() => import('./pages/AdminSessionPitches.jsx'), 'AdminSessionPitches');
 const AdminPagesList = lazy(() => import('./pages/AdminPagesList.jsx'), 'AdminPagesList');
 const AdminPageEditor = lazy(() => import('./pages/AdminPageEditor.jsx'), 'AdminPageEditor');
-const AdminNavigationLinkEditor = lazy(() => import('./pages/AdminNavigationLinkEditor.jsx'), 'AdminNavigationLinkEditor');
 const AdminWebAddress = lazy(() => import('./pages/AdminWebAddress.jsx'), 'AdminWebAddress');
 const AdminSessionPitch = lazy(() => import('./pages/AdminSessionPitch.jsx'), 'AdminSessionPitch');
 const AdminPitchSettings = lazy(() => import('./pages/AdminPitchSettings.jsx'), 'AdminPitchSettings');
@@ -257,7 +256,8 @@ export default function AdminApp({ routeAttempt }) {
           <Route path="pitches/:pitchId" element={<DeferredAdminPage label="session pitch"><AdminSessionPitch /></DeferredAdminPage>} />
           <Route path="pages" element={<DeferredAdminPage label="pages"><AdminPagesList /></DeferredAdminPage>} />
           <Route path="pages/new" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="create" /></DeferredAdminPage>} />
-          <Route path="pages/links/:linkId" element={<DeferredAdminPage label="navigation link editor"><AdminNavigationLinkEditor /></DeferredAdminPage>} />
+          {/* The list opens a link in its side panel, so it owns the link route. */}
+          <Route path="pages/links/:linkId" element={<DeferredAdminPage label="pages"><AdminPagesList /></DeferredAdminPage>} />
           <Route path="pages/:pageId" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" /></DeferredAdminPage>} />
           {/* '_new', not 'new': a cmsContent field id may legitimately BE
               'new' (SECTION_FIELD_RE only requires an alnum first
