@@ -6,9 +6,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 let pitchCall;
+let pitchCallFailed;
+const collectionFailed = {};
 const call = vi.fn();
 vi.mock('../../lib/pitchSource.js', () => ({
-  subscribePitchCall: (onNext) => { onNext(pitchCall); return () => {}; },
+  subscribePitchCall: (onNext, onError) => { pitchCallFailed = onError; onNext(pitchCall); return () => {}; },
 }));
 let collections = {};
 // Every listener on a collection, as Firestore keeps them: the queue reads
@@ -17,7 +19,12 @@ const listeners = {};
 const docReads = [];
 const listen = (name, handler) => { (listeners[name] ??= []).push(handler); };
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (name, onNext) => { listen(name, onNext); onNext(collections[name] || []); return () => {}; },
+  subscribeAdminCollection: (name, onNext, onError) => {
+    collectionFailed[name] = onError;
+    listen(name, onNext);
+    onNext(collections[name] || []);
+    return () => {};
+  },
   // A one-document read, served from the same collection fixture.
   subscribeAdminDoc: (path, onNext) => {
     const [name, id] = path.split('/');
@@ -338,6 +345,19 @@ describe('AdminSessionPitches queue', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Session pitches' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('names the list, keeps the last call line when its refresh fails, and refuses a stale download', () => {
+    pitchCall = { enabled: true, closesAt: '2027-01-31T23:59:59-05:00', externalFormUrl: null };
+    collections.session_pitches = QUEUE;
+    renderAt('/admin/pitches');
+    const table = screen.getByRole('table', { name: 'Session pitches' });
+    act(() => pitchCallFailed(new Error('offline')));
+    expect(screen.getByText('The call settings did not refresh. Trying again…')).toBeInTheDocument();
+    act(() => collectionFailed.session_pitches(new Error('offline')));
+    fireEvent.click(within(table).getAllByRole('checkbox')[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download selected' }));
+    expect(screen.getByText('The list did not refresh, so a download could be out of date. Try again once it reconnects.')).toBeInTheDocument();
   });
 
   it('filters by decision and searches presenter names', () => {

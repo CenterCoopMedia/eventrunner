@@ -79,7 +79,13 @@ export default function AdminSessionPitches() {
     setListError(null);
   }, setListError), []);
   const total = rows?.length ?? 0;
-  const download = (list, name) => saveTextFile(name, pitchQueueCsv(list));
+  // A download is refused while the list is not current: after a failed
+  // refresh the cached rows may predate an edit.
+  const download = (list, name) => {
+    if (!rows) return setNotice('The pitches have not loaded yet, so there is nothing to download.');
+    if (listError) return setNotice('The list did not refresh, so a download could be out of date. Try again once it reconnects.');
+    return saveTextFile(name, pitchQueueCsv(list));
+  };
   const presenterNames = (row) => readPresenters(row).map((presenter) => presenter.name || '').join(' ');
   const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
 
@@ -115,12 +121,13 @@ export default function AdminSessionPitches() {
         actions={<Link to="import" className={secondaryButtonClass}>Import pitches</Link>}
         more={[
           ...(isOperator ? [{ label: 'Call settings', to: 'settings' }] : []),
-          { label: 'Download all pitches', onSelect: () => (rows && !listError ? download(rows, 'session-pitches.csv') : setNotice('The pitches have not loaded yet, so there is nothing to download.')) },
+          { label: 'Download all pitches', onSelect: () => download(rows, 'session-pitches.csv') },
         ]}
       />
       {/* One line of fixed height: the call's state, and where to change it. */}
       <p className="admin-pitch-call flex min-h-admin-control flex-wrap items-center gap-x-xs text-admin-base" role="status">
         <span>{settings ? callSentence(settings, eventConfig?.timezone, Date.now()) : settingsFailed ? 'The call settings did not load. Trying again…' : 'Checking the call for sessions…'}</span>
+        {settings && settingsFailed ? <span className="text-admin-ink-secondary">The call settings did not refresh. Trying again…</span> : null}
         {isOperator ? <Link to="settings" className={rowTitleLinkClass}>Change call settings</Link> : null}
         <Link to="/pitch" className={rowTitleLinkClass}>Open the public pitch form</Link>
       </p>
@@ -129,6 +136,7 @@ export default function AdminSessionPitches() {
       {listError ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
       {rows === null ? <AdminLoadingState label="Loading session pitches…" rows={4} /> : (
         <RecordList
+          name="Session pitches"
           noun={{ one: 'pitch', other: 'pitches' }}
           items={rows}
           getKey={(row) => row.id}
