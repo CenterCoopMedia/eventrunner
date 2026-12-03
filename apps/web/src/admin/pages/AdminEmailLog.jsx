@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // The email log (issue #183): every message the site sent, newest first,
 // with search, two filters, and a preview of the stored body.
 //
@@ -33,6 +32,11 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // bounded window (500 messages a request), so it counts what the server
 // examined, summed over the pages loaded.
 //
+// LAYOUT (December 2026 redesign). The search field, the two filters and
+// Search and Clear share one row on a wide screen and stack on a phone.
+// Refresh and Clear are words, not lone icons, and no help text repeats a
+// label.
+//
 // FOCUS. A new search, a filter change, or Refresh replaces the rows; Load
 // more appends and moves focus to the first new row's Preview, so focus is
 // never lost when the pager leaves. Clear and "Clear search" move focus to
@@ -42,12 +46,12 @@ import { Link, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { communicationsError } from '../components/communicationsErrors.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import OperationIcon from '../components/OperationIcon.jsx';
 import {
   Notice,
   SelectField,
   TextField,
-  fieldLabelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
@@ -371,21 +375,21 @@ export default function AdminEmailLog() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Emails from the past 90 days, newest first. Sign-in codes and private invitation links are hidden."
+      <AdminPageHeader
         title="Email log"
         description="Emails from the past 90 days, newest first. Sign-in codes and private invitation links are hidden."
         actions={
-          <AdminIconControl
+          <button
+            type="button"
             className={secondaryButtonClass}
             onClick={refresh}
             aria-busy={pending === 'refresh' ? 'true' : undefined}
-            busy={pending === 'refresh'}
-            label={pending === 'refresh' ? 'Refreshing…' : 'Refresh'}
-            icon="refresh"
-          />
+          >
+            <OperationIcon name="refresh" />
+            <BusyLabel busy={pending === 'refresh'} pending="Refreshing…">Refresh</BusyLabel>
+          </button>
         }
       />
-
       {denied ? (
         <div ref={accessFeedbackRef} tabIndex={-1}>
           <AdminEmptyState
@@ -400,10 +404,10 @@ export default function AdminEmailLog() {
             role="search"
             aria-label="Search the email log"
             onSubmit={submit}
-            className="flex flex-col items-start gap-sm"
+            className="flex flex-wrap items-end gap-sm"
           >
-            <div className="min-w-0 w-full max-w-lg">
-              <TextField help="Find delivery records by recipient email address or message subject."
+            <div className="w-full min-w-0 sm:w-[22rem]">
+              <TextField
                 label="Search recipient or subject"
                 type="search"
                 value={draft.q}
@@ -413,19 +417,18 @@ export default function AdminEmailLog() {
                 maxLength={200}
               />
             </div>
-            <fieldset aria-label={[" ", (activeFilters ? `Filters, ${activeFilters} active` : 'Filters'), " "].join('').trim()} className="min-w-0 w-full max-w-3xl">
-              <legend className={`${fieldLabelClass} mb-3xs`}>
-                {activeFilters ? `Filters, ${activeFilters} active` : 'Filters'}
-                {' '}<HelpTooltip label="Email log filters">Narrow the delivery records by message source and delivery status.</HelpTooltip>
-              </legend>
-              <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
-                <SelectField help="Show messages sent by a particular event feature."
+            <fieldset aria-label={activeFilters ? `Filters, ${activeFilters} active` : 'Filters'} className="flex min-w-0 flex-wrap items-end gap-sm">
+              <legend className="sr-only">{activeFilters ? `Filters, ${activeFilters} active` : 'Filters'}</legend>
+              <div className="w-full min-w-0 sm:w-[14rem]">
+                <SelectField
                   label="Source"
                   value={draft.source}
                   onChange={(source) => setDraft((current) => ({ ...current, source }))}
                   options={sourceOptions}
                 />
-                <SelectField help="Choose which records to show in this list."
+              </div>
+              <div className="w-full min-w-0 sm:w-[10rem]">
+                <SelectField
                   label="Status"
                   value={draft.status}
                   onChange={(status) => setDraft((current) => ({ ...current, status }))}
@@ -443,9 +446,9 @@ export default function AdminEmailLog() {
                 className={primaryButtonClass}
                 aria-busy={pending === 'search' ? 'true' : undefined}
               >
-                {pending === 'search' ? 'Searching…' : 'Search'}
+                <BusyLabel busy={pending === 'search'} pending="Searching…">Search</BusyLabel>
               </button>
-              <AdminIconControl className={secondaryButtonClass} onClick={clearSearch} label="Clear" icon="close" />
+              <button type="button" className={secondaryButtonClass} onClick={clearSearch}>Clear</button>
             </div>
           </form>
 
