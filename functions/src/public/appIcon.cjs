@@ -1,6 +1,6 @@
 'use strict';
 
-const { APP_ICON_SIZES, appIconPath, iconsForMark } = require('shared/appIcons');
+const { APP_ICON_SIZES, REASONS, appIconPath, iconsForMark } = require('shared/appIcons');
 const { methodNotAllowed, notFound } = require('../core/errors.cjs');
 
 /**
@@ -45,7 +45,11 @@ function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = c
     const mark = typeof config?.theme?.logos?.mark === 'string' ? config.theme.logos.mark.trim() : '';
     if (held?.mark !== mark) {
       const icons = await iconsForMark({ mark, bucket: config?.tierA?.storageBucket, fetchImpl });
-      if (!icons.files) return fallback();
+      if (!icons.files) {
+        // Saving the slot starts no deploy, so this line is the only record of why.
+        if (icons.reason !== REASONS.placeholder) log.warn(`appIcon: deployed icon served: ${icons.reason}`);
+        return fallback();
+      }
       held = icons;
     }
     res.status(200);

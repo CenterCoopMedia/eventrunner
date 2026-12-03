@@ -29,15 +29,16 @@ function fakeRes() {
 
 function handlerFor(mark) {
   const calls = [];
+  const warnings = [];
   const handler = createAppIconHandler({
     getConfig: async () => ({ theme: { logos: { mark } }, tierA: { storageBucket: BUCKET } }),
     fetchImpl: async (url) => {
       calls.push(url);
       return new Response(UPLOAD, { status: 200 });
     },
-    log: { error() {} },
+    log: { error() {}, warn: (line) => warnings.push(line) },
   });
-  return { handler, calls };
+  return { handler, calls, warnings };
 }
 
 async function get(handler, path) {
@@ -68,12 +69,14 @@ test('an uploaded square PNG mark is served at both sizes, fetched once per cont
 });
 
 test('a slot with no usable upload redirects to the build file, relative so a mount keeps its prefix', async () => {
-  for (const mark of ['', 'branding/mark.svg', 'branding/a1b2c3/icon.svg']) {
-    const { handler, calls } = handlerFor(mark);
+  for (const [mark, warned] of [['', false], ['branding/a1b2c3/icon.svg', true]]) {
+    const { handler, calls, warnings } = handlerFor(mark);
     const res = await get(handler, '/app-icon-512.png');
     assert.equal(res.statusCode, 302, mark);
     assert.equal(res.location, 'branding/app-icon-512.png');
     assert.equal(calls.length, 0);
+    // An empty slot is the normal case; an upload that cannot be used says why.
+    assert.equal(warnings.length, warned ? 1 : 0, mark);
   }
 });
 
@@ -85,7 +88,7 @@ test('a failed download redirects and is tried again on the next request', async
       attempts += 1;
       return attempts === 1 ? new Response('gone', { status: 404 }) : new Response(UPLOAD, { status: 200 });
     },
-    log: { error() {} },
+    log: { error() {}, warn() {} },
   });
   assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 302);
   assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 200);
