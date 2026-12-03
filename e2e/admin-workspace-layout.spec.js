@@ -25,7 +25,9 @@ test('admin workspaces fill the workspace and group readable cards without narro
     { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-outline', open: /^Page settings/, cards: '.admin-page-basics > .admin-panel', count: 2 },
     { name: 'content-editor', route: '/admin/pages/home/sections/hero/blocks/title', ready: '.admin-content-editor-layout', cards: '.admin-content-editor-layout > .admin-panel', count: 2 },
     // A session opens in a side panel over the list, its fields in one column.
-    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-side-panel' },
+    // The panel opens before its form loads, so the check waits for both
+    // time inputs it measures.
+    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-side-panel', inputs: '.admin-side-panel input[type="time"]', inputCount: 2 },
     // The record opens in a side panel over the list; its fields sit in one
     // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
     // (confirmations).
@@ -41,6 +43,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
     await expect(page.locator(task.ready)).toBeVisible();
     if (task.open) await page.getByRole('button', { name: task.open }).click();
     if (task.cards) await expect(page.locator(task.cards)).toHaveCount(task.count);
+    if (task.inputs) await expect(page.locator(task.inputs)).toHaveCount(task.inputCount);
     if (task.name === 'event-settings') {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(event.data().name);
       // An additional unsaved day exercises nested row-card widths; no save occurs.
