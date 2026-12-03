@@ -146,7 +146,9 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
               const cell = `px-sm py-xs align-top ${proofRowClass(row.state.id)}`;
               return (
                 <tr key={row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
-                  <td className={cell}>
+                  {/* The name alone wraps anywhere, so one long unbroken title
+                      cannot widen the table; the other cells keep word widths. */}
+                  <td className={`${cell} wrap-anywhere`}>
                     {href ? (
                       <Link to={href} className={rowTitleLinkClass}>
                         {row.name}
