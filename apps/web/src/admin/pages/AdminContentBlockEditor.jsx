@@ -107,7 +107,7 @@ const BANNER_PICTURE_FIELDS = Object.freeze(['image', 'alt', 'gradient', 'imageS
 const CHOICE_LABELS = {
   image: {
     size: { full: 'Full width', small: 'Small (320 px)', medium: 'Medium (640 px)', large: 'Large (1280 px)' },
-    alignment: { left: 'Left', center: 'Centre', right: 'Right' },
+    alignment: { left: 'Left', center: 'Center', right: 'Right' },
   },
   banner: {
     background: { picture: 'Picture beside the text', brand: 'Brand color', gradient: 'Brand gradient', band: 'Band' },

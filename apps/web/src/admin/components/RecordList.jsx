@@ -6,6 +6,17 @@ import './recordList.css';
 
 const INTERACTIVE = 'a, button, input, label, select, textarea';
 
+/** Two row lists match when each row is the same object or has the same own values. */
+function sameRows(before, after) {
+  if (before.length !== after.length) return false;
+  return before.every((row, i) => {
+    const next = after[i];
+    if (row === next) return true;
+    const keys = Object.keys(row);
+    return keys.length === Object.keys(next).length && keys.every((key) => Object.is(row[key], next[key]));
+  });
+}
+
 /**
  * The admin's one record list: search, filter tabs with counts, a result
  * sentence, then the table. Rows open on click; the first column's content
@@ -14,7 +25,11 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  * `bulkActions` also renders with nothing selected, and its actions stay enabled
  * and say why. On phones the rows
  * become cards drawn by `card(item)`, and a bar above them carries what the
- * hidden table head did: select all and the sort order.
+ * hidden table head did: select all and the sort order. `canSelect(item)`
+ * false leaves a row without a tick box, keeping its cell's width, and select
+ * all takes only the rows that can be selected. `sortedBy` marks the column a
+ * caller sorted the items by itself, with no control, and `onShownChange`
+ * hears the rows on screen in screen order whenever they or the view change.
  *
  * @param {{
  *   noun: { one: string, other: string },
@@ -31,13 +46,16 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  *   openKey?: string | null,
  *   rowActions?: (item: object) => import('react').ReactNode,
  *   bulkActions?: (selected: object[], clear: () => void) => import('react').ReactNode,
+ *   canSelect?: (item: object) => boolean,
+ *   sortedBy?: { column: string, direction: 'ascending' | 'descending' },
+ *   onShownChange?: (shown: object[], view: { filter: string, searched: boolean }) => void,
  *   card: (item: object) => import('react').ReactNode,
  *   empty: import('react').ReactNode,
  * }} props
  */
 export default function RecordList({
   noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
-  rowActions, bulkActions, card, empty,
+  rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty,
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -50,13 +68,41 @@ export default function RecordList({
   const shown = items.filter((item) => filterMatch(item) && (!needle || search.text(item).toLowerCase().includes(needle)));
   const sortColumn = columns.find((column) => column.id === sort?.column);
   if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
+  const ariaSort = sortColumn ? sort : sortedBy;
+
+  // The caller hears the shown rows when a row, their order, the filter or
+  // the empty-search state changes, not on every render. A row counts as
+  // unchanged when it is the same object or holds the same values, so a
+  // caller that rebuilds its items on each render is not told again.
+  const reported = useRef(null);
+  const searched = needle !== '';
+  useEffect(() => {
+    const last = reported.current;
+    if (last && last.filter === filter && last.searched === searched && sameRows(last.shown, shown)) return;
+    reported.current = { shown, filter, searched };
+    onShownChange?.(shown, { filter, searched });
+  });
+
+  // A key whose row leaves the shown rows leaves the selection too, whether
+  // the record left `items` or an update moved it out of the filter, so a row
+  // that comes back later starts unselected and no bulk action reaches it
+  // unasked.
+  const shownKeys = JSON.stringify(shown.map(getKey));
+  useEffect(() => {
+    const present = new Set(JSON.parse(shownKeys));
+    setSelected((current) => {
+      const kept = [...current].filter((key) => present.has(key));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [shownKeys]);
 
   // Only rows on screen count as chosen, so a row an update hides drops out
   // of every bulk action even while its key stays in `selected`.
-  const chosen = shown.filter((item) => selected.has(getKey(item)));
+  const selectable = shown.filter((item) => canSelect(item));
+  const chosen = selectable.filter((item) => selected.has(getKey(item)));
   const shownChosen = chosen.length;
   useEffect(() => {
-    for (const box of allBoxes.current) if (box) box.indeterminate = shownChosen > 0 && shownChosen < shown.length;
+    for (const box of allBoxes.current) if (box) box.indeterminate = shownChosen > 0 && shownChosen < selectable.length;
   });
 
   if (items.length === 0) return empty;
@@ -74,14 +120,15 @@ export default function RecordList({
   });
   const toggleShown = () => setSelected((current) => {
     const next = new Set(current);
-    const all = shownChosen === shown.length;
-    for (const item of shown) if (all) next.delete(getKey(item)); else next.add(getKey(item));
+    const all = shownChosen === selectable.length;
+    for (const item of selectable) if (all) next.delete(getKey(item)); else next.add(getKey(item));
     return next;
   });
-  const sortBy = (id) => setSort((current) => ({
-    column: id,
-    direction: current?.column === id && current.direction === 'ascending' ? 'descending' : 'ascending',
-  }));
+  // A press reverses the order on screen, which is the caller's until the list sorts.
+  const sortBy = (id) => setSort((current) => {
+    const from = current ?? sortedBy;
+    return { column: id, direction: from?.column === id && from.direction === 'ascending' ? 'descending' : 'ascending' };
+  });
   const openRow = (event, item) => {
     if (!onOpen || event.target.closest(INTERACTIVE)) return;
     onOpen(item);
@@ -93,15 +140,15 @@ export default function RecordList({
       : `${shown.length} of ${items.length} ${noun.other}`;
   const sortable = columns.filter((column) => column.sort);
   const selectAll = (index) => (
-    <input ref={(box) => { allBoxes.current[index] = box; }} type="checkbox" aria-label={`Select all ${shown.length} shown`}
-      checked={shownChosen > 0 && shownChosen === shown.length} onChange={toggleShown} />
+    <input ref={(box) => { allBoxes.current[index] = box; }} type="checkbox" aria-label={`Select all ${selectable.length} shown`}
+      checked={shownChosen > 0 && shownChosen === selectable.length} disabled={selectable.length === 0} onChange={toggleShown} />
   );
-  const tick = (item) => (
+  const tick = (item) => (!canSelect(item) ? <span className="admin-record-list__tick" aria-hidden="true" /> : (
     <label className="admin-record-list__tick">
       <input type="checkbox" checked={selected.has(getKey(item))} onChange={() => toggle(getKey(item))}
         aria-label={`Select ${itemName(item)}`} />
     </label>
-  );
+  ));
   const first = columns[0];
   const opener = (item) => (onOpen
     ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{first.cell(item)}</button>
@@ -156,12 +203,12 @@ export default function RecordList({
                 ) : null}
                 {columns.map((column) => (
                   <th key={column.id} scope="col" className={column.className}
-                    aria-sort={sort?.column === column.id ? sort.direction : undefined}>
+                    aria-sort={ariaSort?.column === column.id ? ariaSort.direction : undefined}>
                     {column.sort ? (
                       <button type="button" onClick={() => sortBy(column.id)}>
                         {column.header}
-                        {sort?.column === column.id
-                          ? <span className="font-normal">{orderWords(column)[sort.direction === 'ascending' ? 0 : 1]}</span>
+                        {ariaSort?.column === column.id
+                          ? <span className="font-normal">{orderWords(column)[ariaSort.direction === 'ascending' ? 0 : 1]}</span>
                           : <AdminIcon name="sort" className="h-[14px] w-[14px]" />}
                       </button>
                     ) : column.header}
@@ -174,7 +221,7 @@ export default function RecordList({
               {shown.map((item) => {
                 const key = getKey(item);
                 return (
-                  <tr key={key} aria-selected={bulkActions ? selected.has(key) : undefined}
+                  <tr key={key} aria-selected={bulkActions && canSelect(item) ? selected.has(key) : undefined}
                     data-open={openKey === key || undefined} onClick={(event) => openRow(event, item)}>
                     {bulkActions ? (
                       <td className="admin-record-list__check">{tick(item)}</td>
@@ -211,7 +258,7 @@ export default function RecordList({
           <ul className="admin-record-list__cards">
             {shown.map((item) => (
               <li key={getKey(item)} data-open={openKey === getKey(item) || undefined}
-                data-selected={(bulkActions && selected.has(getKey(item))) || undefined}>
+                data-selected={(bulkActions && canSelect(item) && selected.has(getKey(item))) || undefined}>
                 {bulkActions ? tick(item) : null}
                 {onOpen
                   ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{card(item)}</button>

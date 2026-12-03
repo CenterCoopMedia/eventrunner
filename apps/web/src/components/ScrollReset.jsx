@@ -144,6 +144,9 @@ export default function ScrollReset() {
     }
     const { samePage } = lastRun.current;
     if (samePage && state?.languageSwitch && navigationType === 'PUSH') return undefined;
+    // An admin side panel opening over its list, or closing back to it,
+    // changes the address but not the page under it.
+    if (state?.keepScroll && navigationType !== 'POP') return undefined;
     const id = fragmentId(hash);
 
     /**

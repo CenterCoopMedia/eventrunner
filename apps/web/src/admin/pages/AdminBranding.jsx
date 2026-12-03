@@ -45,6 +45,8 @@
 // Storage bucket, and each slot is an ImagePicker over the `branding/`
 // namespace. Whatever is in `logos` is carried through every save verbatim.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
+// The filter-tab look (admin-chipset) for the task tabs.
+import '../components/recordList.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
@@ -350,7 +352,7 @@ export function toThemeDoc(form) {
   // Written every time, the brand default included. EventConfigProvider
   // overlays the live document on the built snapshot shallowly, so a saved
   // document that omitted the field would inherit whatever scheme the
-  // snapshot carries, and "Follow the main brand colour" could never be
+  // snapshot carries, and "Follow the main brand color" could never be
   // chosen back on such a deployment. Saying `brand` is how a document says
   // it. (A document that predates the field still reads as brand.)
   doc.adminScheme = form.adminScheme || DEFAULT_ADMIN_SCHEME;
@@ -374,8 +376,8 @@ const COLOR_LABELS = {
 };
 
 const MAIN_COLOUR_FIELDS = [
-  { key: 'surfaceAlt', label: 'Background colour', hint: 'Fills the homepage hero and other alternate panels.' },
-  { key: 'accent', label: 'Accent / secondary colour', hint: 'Used for accent details in the selected site style.' },
+  { key: 'surfaceAlt', label: 'Background color', hint: 'Fills the homepage hero and other alternate panels.' },
+  { key: 'accent', label: 'Accent / secondary color', hint: 'Used for accent details in the selected site style.' },
 ];
 const ADVANCED_COLOUR_KEYS = THEME_COLOR_KEYS.filter((key) => !MAIN_COLOUR_FIELDS.some((field) => field.key === key));
 
@@ -402,9 +404,9 @@ function ColourOverride({ field, value, palette, onChange, backgroundFailure, er
     warning = `This accent is hard to see on the page background (${accentRatio.toFixed(2)}:1). Aim for at least 4.5:1 if you use it for text.`;
   } else if (backgroundFailure) {
     const problem = backgroundFailure.foreground === 'control'
-      ? 'Control borders are hard to see on this colour'
-      : 'Text is hard to read on this colour';
-    warning = `${problem} (${backgroundFailure.ratio.toFixed(2)}:1). Choose a colour with at least ${backgroundFailure.min}:1 contrast.`;
+      ? 'Control borders are hard to see on this color'
+      : 'Text is hard to read on this color';
+    warning = `${problem} (${backgroundFailure.ratio.toFixed(2)}:1). Choose a color with at least ${backgroundFailure.min}:1 contrast.`;
   }
   return <div className="flex flex-col gap-xs">
     <div className="admin-branding-color-row flex flex-wrap items-end gap-sm">
@@ -463,9 +465,9 @@ const MOTIF_SET_LABELS = {
 
 const BRANDING_TASKS = [
   { id: 'identity', label: 'Identity', description: 'Logos and icon' },
-  { id: 'page-style', label: 'Page style', description: 'Style, colours, layout and light or dark' },
-  { id: 'workspace', label: 'Workspace', description: 'Colours for the admin' },
-  { id: 'advanced', label: 'Advanced', description: 'Type, shape and colour overrides' },
+  { id: 'page-style', label: 'Page style', description: 'Style, colors, layout and light or dark' },
+  { id: 'workspace', label: 'Workspace', description: 'Colors for the admin' },
+  { id: 'advanced', label: 'Advanced', description: 'Type, shape and color overrides' },
 ];
 
 const STORED_PALETTE_LABEL = 'Stored palette';
@@ -649,9 +651,11 @@ export default function AdminBranding() {
     }
     try {
       await call('updateTheme', { theme });
-      setStatus('Published. The public site restyles live — no deploy needed.');
+      setStatus('Published. The public site shows the new style now.');
       showToast('Theme published.');
     } catch (err) {
+      // A wait message from Discard no longer holds once the publish stops.
+      setStatus('');
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -659,9 +663,17 @@ export default function AdminBranding() {
     }
   }
 
+  // Theme fields only: the homepage image editor on this page keeps its own
+  // changes and its own Save.
   function revert() {
+    // A publish in flight finishes first; discarding under it would mix the
+    // two, so the action says why it waits instead of doing nothing.
+    if (saving) {
+      setStatus('The theme is still publishing. Discard your theme changes once it finishes.');
+      return;
+    }
     reseedFromTheme(theme);
-    setStatus('Reverted to the saved theme.');
+    setStatus('Theme changes discarded. The form shows the published theme.');
   }
 
   function openSiteStyle() {
@@ -674,30 +686,21 @@ export default function AdminBranding() {
       <AdminPageHeader
         title="Branding"
         state={<RecordState state={isDirty ? state('dirty') : state('live')} />}
-        identifiers="config/theme"
-        help="Your changes stay in this draft until you publish."
         description={(
           <span className="flex flex-wrap items-center gap-x-sm">
             <span>Active site style <strong>{activeStyle}</strong></span>
             <button type="button" className={linkButtonClass} aria-controls="admin-theme-page-style"
               onClick={openSiteStyle}>Change site style</button>
+            <span>Changes stay on this screen until you publish.</span>
           </span>
         )}
+        // One filled action; Discard sits in the more menu (direction: page anatomy).
         actions={
-          <>
-            <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
-              {saving ? 'Publishing…' : 'Publish the theme'}
-            </button>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={revert}
-              disabled={saving}
-            >
-              Revert to the saved theme
-            </button>
-          </>
+          <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmedSave}>
+            {saving ? 'Publishing…' : 'Publish the theme'}
+          </button>
         }
+        more={[{ label: 'Discard theme changes', onSelect: revert }]}
       />
 
       <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
@@ -706,38 +709,48 @@ export default function AdminBranding() {
       {contrastFailures.length > 0 ? (
         <Notice
           tone="caution"
-          message={`This draft holds ${contrastFailures.length} contrast ${
-            contrastFailures.length === 1 ? 'failure' : 'failures'
-          }. A draft may hold one; publishing rejects it. ${contrastFailures
+          message={`${contrastFailures.length === 1 ? 'One color pair is' : `${contrastFailures.length} color pairs are`} too hard to read, so Publish will refuse this style until ${
+            contrastFailures.length === 1 ? 'it is' : 'they are'
+          } fixed. You can keep editing. ${contrastFailures
             .map((failure) => failure.message.replace('theme contrast: ', ''))
             .join('; ')}.`}
         />
       ) : null}
 
-      <div className="admin-branding-task-nav" role="group" aria-label="Branding tasks">
-        {BRANDING_TASKS.map((task) => {
-          const errorCount = [...fieldErrors.keys()].filter(
-            (field) => brandingTaskForField(field) === task.id,
-          ).length;
-          return (
-            <button
-              key={task.id}
-              id={`admin-theme-task-${task.id}`}
-              type="button"
-              className="admin-branding-task-button"
-              aria-label={task.label}
-              aria-describedby={`admin-theme-task-description-${task.id}`}
-              aria-pressed={activeTask === task.id}
-              aria-controls={`admin-theme-${task.id}`}
-              onClick={() => setActiveTask(task.id)}
-            >
-              <span className="font-semibold">{task.label}</span>
-              <span id={`admin-theme-task-description-${task.id}`} className="admin-branding-task-description">
-                {task.description}{errorCount ? ` · ${errorCount} to fix` : ''}
-              </span>
-            </button>
-          );
-        })}
+      {/* The four tasks as one row of tabs; the chosen task's description
+          shows under them, and each tab carries its own for screen readers. */}
+      <div className="flex min-w-0 flex-col gap-2xs">
+        {/* The tabs wrap on a narrow phone rather than scroll, and each tab
+            holds its hidden description, so nothing widens the page. */}
+        <div className="admin-chipset flex-wrap self-start overflow-visible" role="group" aria-label="Branding tasks">
+          {BRANDING_TASKS.map((task) => {
+            const errorCount = [...fieldErrors.keys()].filter(
+              (field) => brandingTaskForField(field) === task.id,
+            ).length;
+            return (
+              <button
+                key={task.id}
+                id={`admin-theme-task-${task.id}`}
+                type="button"
+                aria-label={task.label}
+                aria-describedby={`admin-theme-task-description-${task.id}`}
+                aria-pressed={activeTask === task.id}
+                aria-controls={`admin-theme-${task.id}`}
+                className="relative"
+                onClick={() => setActiveTask(task.id)}
+              >
+                {task.label}
+                {errorCount ? <span className="admin-chipset__count font-semibold text-admin-state-error">{errorCount} to fix</span> : null}
+                <span id={`admin-theme-task-description-${task.id}`} className="sr-only">
+                  {task.description}{errorCount ? ` · ${errorCount} to fix` : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-admin-sm text-admin-ink-secondary" aria-hidden="true">
+          {BRANDING_TASKS.find((task) => task.id === activeTask)?.description}
+        </p>
       </div>
 
       <div
@@ -902,8 +915,8 @@ export default function AdminBranding() {
 
             {/* 3 ----------------------------------------- main brand colour */}
             <Panel
-              title="Main brand colour"
-              description="Set the main brand colour, the hero background and the accent. The brand colour supplies the lighter and darker shades for each mode."
+              title="Main brand color"
+              description="Set the main brand color, the hero background and the accent. The brand color supplies the lighter and darker shades for each mode."
             >
               <div className="flex flex-col gap-sm">
                 <div className="admin-branding-color-row flex flex-wrap items-end gap-sm">
@@ -911,7 +924,7 @@ export default function AdminBranding() {
                     <input
                       type="color"
                       ref={brandPicker}
-                      aria-label="Main brand colour picker"
+                      aria-label="Main brand color picker"
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
                         setForm((c) => ({ ...c, brandColor: event.target.value }))
@@ -921,11 +934,11 @@ export default function AdminBranding() {
                   ) : null}
                   <div className="min-w-0 flex-1">
                     <TextField
-                      label="Main brand colour"
+                      label="Main brand color"
                       value={form.brandColor}
                       onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
                       onBlur={(event) => commitBrandColour(event.target.value)}
-                      hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
+                      hint="A hex color, like the one in the client’s brand guide. Leave it blank to keep the style’s own color."
                       error={fieldErrors.get('theme.brandColor')}
                     />
                   </div>
@@ -936,7 +949,7 @@ export default function AdminBranding() {
                 {accent.fellBack ? (
                   <Notice
                     tone="caution"
-                    message={`This colour reads at ${accent.ratio.toFixed(2)}:1 against the ${previewMode} admin title band, below the ${accent.floor}:1 floor a position marker needs. The mark beside the page title falls back to the admin’s own ink. The site itself is unaffected.`}
+                    message={`This color reads at ${accent.ratio.toFixed(2)}:1 against the ${previewMode} admin title band, below the ${accent.floor}:1 floor a position marker needs. The mark beside the page title falls back to the admin’s own ink. The site itself is unaffected.`}
                   />
                 ) : null}
                 <ColourModePicker mode={overrideMode} onChange={(mode) => {
@@ -1019,24 +1032,24 @@ export default function AdminBranding() {
             {/* THE ROOM, NOT THE PAGE. Every other decision on this tab is
                 about the client's site. This one is about the admin around
                 it: the rail, the filled button, the links and the focus ring.
-                Whatever seeds it — the main brand colour by default, or a
+                Whatever seeds it — the main brand color by default, or a
                 house scheme — is worked into a family that holds its contrast
                 in both modes (shared/theme deriveAdminScheme), so there is no
                 wrong answer here either. The frame never shows it, because the
                 public site never gets it. */}
             <Panel
-              title="Admin colours"
-              description="The colour of this admin’s rail, buttons and links. The public site never uses it."
+              title="Admin colors"
+              description="The color of this admin’s rail, buttons and links. The public site never uses it."
             >
               <SelectField
-                label="Admin colours"
+                label="Admin colors"
                 value={form.adminScheme}
                 options={ADMIN_SCHEME_IDS.map((id) => ({
                   value: id,
                   label: ADMIN_SCHEME_LABELS[id] ?? id,
                 }))}
                 onChange={(value) => setForm((c) => ({ ...c, adminScheme: value }))}
-                hint="Whichever colour you pick is adjusted until white text and the focus ring hold their contrast in light and dark. The admin changes colour when the theme is published."
+                hint="Whichever color you pick is adjusted until white text and the focus ring hold their contrast in light and dark. The admin changes color when the theme is published."
                 error={fieldErrors.get('theme.adminScheme')}
               />
             </Panel>
@@ -1130,7 +1143,7 @@ export default function AdminBranding() {
                       })),
                     ]}
                     onChange={(value) => setForm((c) => ({ ...c, motifSet: value }))}
-                    hint="Small drawings that carry a style’s vocabulary. They take the page’s own ink and never carry their own colour, and a page never shows more than three."
+                    hint="Small drawings that carry a style’s vocabulary. They take the page’s own ink and never carry their own color, and a page never shows more than three."
                     error={fieldErrors.get('theme.motifSet')}
                   />
                 </div>
@@ -1187,11 +1200,11 @@ export default function AdminBranding() {
                   id="admin-theme-colors"
                   className="font-admin-ui text-admin-lg font-bold text-admin-ink"
                 >
-                  Advanced colour settings
+                  Advanced color settings
                 </h3>
                 <p className="mb-sm mt-3xs text-admin-sm text-admin-ink-secondary">
-                  Set any colour by hand, per mode. A value here wins over the
-                  brand colour and over the style in that mode only; a blank
+                  Set any color by hand, per mode. A value here wins over the
+                  brand color and over the style in that mode only; a blank
                   field keeps the worked-out value. Every pair is measured as
                   you type, and publishing a failing pair is refused.
                 </p>
@@ -1212,7 +1225,7 @@ export default function AdminBranding() {
                           failure
                             ? `${failure.foreground} on ${failure.background} in ${failure.mode} mode is ${failure.ratio.toFixed(2)}:1, below the ${failure.min}:1 bar.`
                             : derived
-                              ? 'Blank uses the shade worked out from the main brand colour.'
+                              ? 'Blank uses the shade worked out from the main brand color.'
                               : undefined
                         }
                         error={fieldErrors.get(`theme.tokens.${overrideMode}.${key}`)}
@@ -1223,9 +1236,9 @@ export default function AdminBranding() {
 
                 <div className="mt-sm">
                   <DestructiveConfirm
-                    trigger={`Reset the ${overrideMode} colours`}
-                    title={`Reset the ${overrideMode} colours`}
-                    confirmLabel="Reset these colours"
+                    trigger={`Reset the ${overrideMode} colors`}
+                    title={`Reset the ${overrideMode} colors`}
+                    confirmLabel="Reset these colors"
                     consequence={`This clears the advanced ${overrideMode} overrides. The background and accent choices stay in your draft.`}
                     permanence="The draft keeps everything else. Reverting to the saved theme brings them back until you publish."
                     onConfirm={() =>
