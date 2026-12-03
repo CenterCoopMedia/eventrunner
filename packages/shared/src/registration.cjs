@@ -21,7 +21,6 @@ const { httpsUrlHref } = require('./config/values.cjs');
 const REGISTRATION_STATUSES = ['pending', 'ticketed', 'approved', 'revoked'];
 const DEFAULT_TICKET_BUTTON_LABEL = 'Get tickets';
 const MAX_TICKET_BUTTON_LABEL_LENGTH = 30;
-const TICKET_BUTTON_STYLES = Object.freeze(['primary', 'outline']);
 
 // Transition table, keyed "from->to" with the triggers that
 // permit each edge. `null` from-state is account creation.
@@ -137,7 +136,6 @@ module.exports = {
   REGISTRATION_STATUSES,
   DEFAULT_TICKET_BUTTON_LABEL,
   MAX_TICKET_BUTTON_LABEL_LENGTH,
-  TICKET_BUTTON_STYLES,
   isValidTransition,
   computeEntitlement,
   hasAttendeeAccess,

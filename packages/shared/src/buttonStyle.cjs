@@ -76,12 +76,51 @@ function buttonStyleErrors(fields) {
   return [`textColor: on this button color, choose ${allowed.join(', ')}.`];
 }
 
+/**
+ * The site's ticket button (issue #1619) takes the same sizes, corners and
+ * color roles. Its stored style keeps the names it shipped with: `primary`
+ * is the accent fill and `outline` the surface ground. Each style carries
+ * its color's default text, so a style is one choice, not a pair.
+ */
+const TICKET_BUTTON_STYLE_COLORS = Object.freeze({
+  primary: 'accent',
+  'accent-strong': 'accent-strong',
+  ink: 'ink',
+  outline: 'surface',
+  'surface-alt': 'surface-alt',
+});
+const TICKET_BUTTON_STYLES = Object.freeze(Object.keys(TICKET_BUTTON_STYLE_COLORS));
+
+/** Where the button row sits on the home page lead and the coming-soon page. */
+const TICKET_BUTTON_ALIGNS = Object.freeze(['start', 'center', 'end']);
+
+/**
+ * The stored ticket button choices, each null when unset or unknown. A null
+ * field draws what the site drew before the field existed.
+ *
+ * @param {object} [registration] config/event.registration
+ * @returns {{ style: string|null, size: string|null, corners: string|null, align: string|null }}
+ */
+function resolveTicketButtonStyle(registration) {
+  const known = (value, list) => (list.includes(value) ? value : null);
+  return {
+    style: known(registration?.ticketButtonStyle, TICKET_BUTTON_STYLES),
+    size: known(registration?.ticketButtonSize, BUTTON_SIZES),
+    corners: known(registration?.ticketButtonCorners, BUTTON_CORNERS),
+    align: known(registration?.ticketButtonAlign, TICKET_BUTTON_ALIGNS),
+  };
+}
+
 module.exports = {
   BUTTON_SIZES,
   BUTTON_CORNERS,
   BUTTON_COLORS,
   BUTTON_TEXT_COLORS,
   BUTTON_TEXT_COLORS_FOR,
+  TICKET_BUTTON_STYLES,
+  TICKET_BUTTON_STYLE_COLORS,
+  TICKET_BUTTON_ALIGNS,
   resolveButtonStyle,
   buttonStyleErrors,
+  resolveTicketButtonStyle,
 };

@@ -1,31 +1,96 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { DEFAULT_TICKET_BUTTON_LABEL, MAX_TICKET_BUTTON_LABEL_LENGTH } from 'shared/registration';
+import { resolveTicketButtonStyle } from 'shared/buttonStyle';
+import { ticketButtonContrast } from 'shared/theme';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import { ticketButtonClass } from '../../components/controlClasses.js';
+import { RegistrationLink } from '../../components/RegistrationAction.jsx';
+import { TICKET_ROW_ALIGN_CLASSES } from '../../components/controlClasses.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { settingsConflict } from '../settingsChanges.js';
+import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { Notice, Panel, SelectField, TextField, primaryButtonClass } from './formControls.jsx';
 
-const STYLE_OPTIONS = [
-  { value: 'primary', label: 'Primary' },
-  { value: 'outline', label: 'Outline' },
-];
+// Every choice starts at "As now": an unset field draws the button the site
+// drew before the choice existed (issue #1619).
+const AS_NOW = { value: '', label: 'As now' };
+const STYLE_LABELS = {
+  primary: 'Brand color',
+  'accent-strong': 'Dark brand color',
+  ink: 'Text color',
+  outline: 'Outline',
+  'surface-alt': 'Soft fill',
+};
+const SIZE_OPTIONS = [AS_NOW,
+  { value: 'small', label: 'Small' }, { value: 'standard', label: 'Medium' }, { value: 'large', label: 'Large' }];
+const CORNER_OPTIONS = [AS_NOW,
+  { value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'theme', label: "The site's corners" }];
+const ALIGN_OPTIONS = [AS_NOW,
+  { value: 'start', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'end', label: 'Right' }];
+const FIELDS = ['ticketButtonLabel', 'ticketButtonStyle', 'ticketButtonSize', 'ticketButtonCorners', 'ticketButtonAlign'];
 
-export default function TicketButtonSettings({ call }) {
-  const { eventConfig, liveEventConfig } = useEventConfig();
+/**
+ * The colors this site's theme can carry. A color whose label would read
+ * below 4.5:1 in either mode, or that the theme does not set, stays in the
+ * list, disabled, with the reason.
+ */
+function styleOptions(contrast) {
+  return [AS_NOW, ...Object.entries(STYLE_LABELS).map(([value, label]) => {
+    const measured = contrast[value];
+    if (measured.ok) return { value, label };
+    const reason = measured.missing
+      ? `this theme does not set the color for ${measured.mode} mode`
+      : `text hard to read in ${measured.mode} mode`;
+    return { value, label: `${label} (${reason})`, disabled: true };
+  })];
+}
+
+/**
+ * The button as the site draws it, in the site's theme, in both places it
+ * appears. A picture only: inert, so its link cannot take focus or navigate.
+ */
+function TicketButtonPreview({ action }) {
+  const [frame, setFrame] = useState(null);
+  usePublicThemeScope(frame, 'admin-ticket-button-preview');
+  const rowAlign = TICKET_ROW_ALIGN_CLASSES[action.button.align] ?? '';
+  return (
+    <div role="group" aria-label="Ticket button preview" className="flex flex-col gap-2xs">
+      <p className="text-admin-sm text-admin-ink-secondary">How the button looks on the site</p>
+      <div ref={setFrame} className="flex flex-col gap-sm bg-surface p-md" inert="" aria-hidden="true">
+        <p className="text-caption text-text-secondary">Site header</p>
+        <div className="flex min-w-0 border-b-hairline border-b-rule-hairline">
+          <RegistrationLink action={action} placement="header" />
+        </div>
+        <p className="text-caption text-text-secondary">Home page</p>
+        <div className={`flex flex-wrap gap-sm ${rowAlign}`.trimEnd()}>
+          <RegistrationLink action={action} placement="lead" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function TicketButtonSettings({ call, provider }) {
+  const { eventConfig, liveEventConfig, publicTheme, theme } = useEventConfig();
   const registration = eventConfig?.registration;
   const [draft, setDraft] = useState({});
   const [expected, setExpected] = useState({});
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed, offline } = useAdminSaveState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
-  const label = draft.ticketButtonLabel ?? registration?.ticketButtonLabel ?? '';
-  const style = draft.ticketButtonStyle ?? registration?.ticketButtonStyle ?? 'primary';
+  const native = provider === 'stripe';
+  const value = (field) => draft[field] ?? registration?.[field] ?? '';
+  const label = value('ticketButtonLabel');
+  const contrast = useMemo(() => ticketButtonContrast(publicTheme ?? theme), [publicTheme, theme]);
+  const choices = resolveTicketButtonStyle(Object.fromEntries(FIELDS.map((field) => [field, value(field)])));
+  const previewLabel = native
+    ? label.trim() || DEFAULT_TICKET_BUTTON_LABEL
+    : registration?.actionLabel?.trim() || 'Register';
+  const action = { label: previewLabel, url: '/', native, button: choices };
 
-  function edit(field, value) {
-    setDraft((current) => ({ ...current, [field]: value }));
+  function edit(field, next) {
+    setDraft((current) => ({ ...current, [field]: next }));
     const stored = (liveEventConfig ?? eventConfig)?.registration?.[field] ?? null;
     setExpected((current) => Object.hasOwn(current, field) ? current : { ...current, [field]: stored });
     setSaved(false);
@@ -37,8 +102,8 @@ export default function TicketButtonSettings({ call }) {
     if (saving || Object.keys(draft).length === 0) return;
     if (!beginSave(true)) return;
     setError(null);
-    const patch = { ...draft };
-    if ('ticketButtonLabel' in patch) patch.ticketButtonLabel = label.trim() || null;
+    // An emptied field is stored as null, which draws the button as before.
+    const patch = Object.fromEntries(Object.entries(draft).map(([field, next]) => [field, next.trim() || null]));
     try {
       await call('updateEventConfig', {
         event: { changes: { registration: patch }, expected: { registration: expected } },
@@ -56,22 +121,33 @@ export default function TicketButtonSettings({ call }) {
   }
 
   return (
-    <Panel title="Ticket button" description="Shown in the site header and on the home page after you publish tickets.">
+    <Panel title="Ticket button" description="Shown in the site header and on the home page.">
       <form className="flex flex-col gap-sm" onSubmit={save}>
-        <TextField label="Button label" value={label} placeholder={DEFAULT_TICKET_BUTTON_LABEL}
-          maxLength={MAX_TICKET_BUTTON_LABEL_LENGTH} disabled={saving}
-          hint="Leave blank to use Get tickets."
-          help={`Enter up to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters for the ticket button.`}
-          onChange={(value) => edit('ticketButtonLabel', value)} />
-        <SelectField label="Button style" value={style} options={STYLE_OPTIONS} disabled={saving}
-          help="Primary uses the site's accent color. Outline uses a border."
-          onChange={(value) => edit('ticketButtonStyle', value)} />
-        <div role="group" aria-label="Ticket button preview" className="flex flex-col items-start gap-2xs">
-          <p className="text-admin-sm text-admin-ink-secondary">Preview</p>
-          <span className={ticketButtonClass(style)}>
-            {label.trim() || DEFAULT_TICKET_BUTTON_LABEL}
-          </span>
+        {native ? (
+          <TextField label="Button label" value={label} placeholder={DEFAULT_TICKET_BUTTON_LABEL}
+            maxLength={MAX_TICKET_BUTTON_LABEL_LENGTH} disabled={saving}
+            hint="Leave blank to use Get tickets."
+            help={`Enter up to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters for the ticket button.`}
+            onChange={(next) => edit('ticketButtonLabel', next)} />
+        ) : null}
+        <div className="grid gap-sm sm:grid-cols-2">
+          <SelectField label="Color" value={value('ticketButtonStyle')} options={styleOptions(contrast)} disabled={saving}
+            help="Colors come from the site's theme. A color whose text would be hard to read cannot be chosen."
+            onChange={(next) => edit('ticketButtonStyle', next)} />
+          <SelectField label="Size" value={value('ticketButtonSize')} options={SIZE_OPTIONS} disabled={saving}
+            help="Every size stays large enough to tap."
+            onChange={(next) => edit('ticketButtonSize', next)} />
+          <SelectField label="Corners" value={value('ticketButtonCorners')} options={CORNER_OPTIONS} disabled={saving}
+            help="The site's corners follow the corner setting in Branding."
+            onChange={(next) => edit('ticketButtonCorners', next)} />
+          <SelectField label="Placement" value={value('ticketButtonAlign')} options={ALIGN_OPTIONS} disabled={saving}
+            help="Left, center or right of the home page and coming-soon page, where the ticket button sits with any other buttons."
+            onChange={(next) => edit('ticketButtonAlign', next)} />
         </div>
+        <p className="text-admin-sm text-admin-ink-secondary">
+          Placement moves the button row on the home page and the coming-soon page. The header button stays at the right of the header.
+        </p>
+        <TicketButtonPreview action={action} />
         <div>
           <button type="submit" className={primaryButtonClass} disabled={saving || unconfirmed || Object.keys(draft).length === 0}>
             <BusyLabel busy={saving} pending="Saving ticket button…">Save ticket button</BusyLabel>

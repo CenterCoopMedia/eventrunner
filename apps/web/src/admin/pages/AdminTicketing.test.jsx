@@ -15,7 +15,12 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { name: 'Synthetic event', timezone: 'UTC' } }),
 }));
 
+import { MemoryRouter } from 'react-router';
 import AdminTicketing from './AdminTicketing.jsx';
+
+// The admin renders inside the app's router; the ticket button preview draws
+// the public link component, which resolves its path there.
+const renderTicketing = () => render(<MemoryRouter><AdminTicketing /></MemoryRouter>);
 
 const STATUS = {
   provider: 'manual',
@@ -52,7 +57,7 @@ describe('AdminTicketing', () => {
   });
 
   it('loads and renders the provider status card', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
     expect(callMock).toHaveBeenCalledWith('getTicketingStatus', {});
   });
@@ -74,7 +79,7 @@ describe('AdminTicketing', () => {
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
 
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText(/^Connected on/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Import tickets from a CSV' })).toBeInTheDocument();
@@ -95,7 +100,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(screen.getByText('Loading ticketing status…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
@@ -115,23 +120,61 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     const preview = within(await screen.findByRole('group', { name: 'Ticket button preview' }));
-    expect(preview.getByText('Get tickets')).toHaveClass('bg-accent');
+    // Unset choices draw today's native button in both spots.
+    for (const button of preview.getAllByText('Get tickets')) expect(button).toHaveClass('bg-accent', 'rounded-brand');
     const label = screen.getByLabelText('Button label');
     expect(label).toHaveAttribute('maxlength', '30');
     fireEvent.change(label, { target: { value: ' Reserve your seat ' } });
-    fireEvent.change(screen.getByLabelText('Button style'), { target: { value: 'outline' } });
-    expect(preview.getByText('Reserve your seat')).toHaveClass('bg-surface', 'border-control');
+    fireEvent.change(screen.getByLabelText('Color'), { target: { value: 'outline' } });
+    fireEvent.change(screen.getByLabelText('Size'), { target: { value: 'large' } });
+    fireEvent.change(screen.getByLabelText('Corners'), { target: { value: 'square' } });
+    fireEvent.change(screen.getByLabelText('Placement'), { target: { value: 'center' } });
+    const [header, lead] = preview.getAllByText('Reserve your seat');
+    for (const button of [header, lead]) expect(button).toHaveClass('bg-surface', 'border-control', 'rounded-none', 'touch-target');
+    expect(lead).toHaveClass('px-lg', 'py-sm');
+    expect(header).toHaveClass('lg:px-lg', 'lg:py-sm');
+    expect(lead.parentElement).toHaveClass('justify-center');
+    expect(header.parentElement).not.toHaveClass('justify-center');
     expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'Save ticket button' }));
     expect(await screen.findByText('Ticket button saved.')).toBeInTheDocument();
     expect(callMock).toHaveBeenCalledWith('updateEventConfig', {
       event: {
-        changes: { registration: { ticketButtonLabel: 'Reserve your seat', ticketButtonStyle: 'outline' } },
-        expected: { registration: { ticketButtonLabel: null, ticketButtonStyle: null } },
+        changes: { registration: {
+          ticketButtonLabel: 'Reserve your seat', ticketButtonStyle: 'outline', ticketButtonSize: 'large',
+          ticketButtonCorners: 'square', ticketButtonAlign: 'center',
+        } },
+        expected: { registration: {
+          ticketButtonLabel: null, ticketButtonStyle: null, ticketButtonSize: null,
+          ticketButtonCorners: null, ticketButtonAlign: null,
+        } },
       },
     });
+  });
+
+  it('styles the external registration link for a confirmed Eventbrite provider, without a label field', async () => {
+    callMock.mockImplementation((name) => {
+      if (name === 'getTicketingStatus') return Promise.resolve({ ...STATUS, provider: 'eventbrite' });
+      if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
+      return Promise.reject(new Error(`unexpected call: ${name}`));
+    });
+    renderTicketing();
+    const preview = within(await screen.findByRole('group', { name: 'Ticket button preview' }));
+    expect(screen.queryByLabelText('Button label')).toBeNull();
+    // Unset: the quiet header action and the filled lead action, as before.
+    const [header, lead] = preview.getAllByText('Register');
+    expect(header).toHaveClass('font-medium', 'py-2xs');
+    expect(header).not.toHaveClass('bg-accent');
+    expect(lead).toHaveClass('bg-accent', 'font-semibold');
+    fireEvent.change(screen.getByLabelText('Color'), { target: { value: 'ink' } });
+    for (const button of preview.getAllByText('Register')) expect(button).toHaveClass('bg-text-primary', 'text-surface');
+    // A status refresh (Refresh, or a sync finishing) keeps the unsaved edit.
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(callMock.mock.calls.filter(([name]) => name === 'getTicketingStatus')).toHaveLength(2));
+    expect(await screen.findByRole('heading', { name: 'Import tickets from a CSV' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Color')).toHaveValue('ink');
   });
 
   it('keeps provider workspaces closed after a status failure and recovers through Refresh', async () => {
@@ -144,7 +187,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('The provider could not be confirmed.');
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
@@ -164,7 +207,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('Other');
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Ticket code for check-in')).not.toBeInTheDocument();
@@ -178,7 +221,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByRole('heading', { name: 'Import tickets from a CSV' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tickets', exact: true })).toBeInTheDocument();
     expect(callMock.mock.calls.filter(([name]) => name === 'ticketingListTickets')).toHaveLength(1);
@@ -196,7 +239,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByRole('heading', { name: 'Import tickets from a CSV' });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(screen.queryByRole('heading', { name: 'Import tickets from a CSV' })).not.toBeInTheDocument();
@@ -217,7 +260,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText('Loading Stripe ticketing…', { selector: '.loading-status__label' })).toBeInTheDocument();
     await waitFor(() => expect(callMock).toHaveBeenCalledWith('ticketingCommerceAdmin', { action: 'catalog' }));
     const refresh = screen.getByRole('button', { name: 'Refresh' });
@@ -243,7 +286,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'promoCodes') return { codes: [] };
       throw new Error(`unexpected call: ${name}`);
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText('Disconnecting Stripe in the console stops open and scheduled paid ticket sales. Reconnecting is not guaranteed.')).toBeVisible();
   });
 
@@ -258,7 +301,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return { tickets: [], nextCursor: null };
       throw new Error(`unexpected call: ${name}`);
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText('Paid sales closed')).toBeVisible();
     const link = screen.getByRole('link', { name: 'Event Runner Console' });
     expect(link).toHaveAttribute('href', 'https://console.eventrunner.org');
@@ -280,7 +323,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return { tickets: [], nextCursor: null };
       throw new Error(`unexpected call: ${name}`);
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText('Paid sales unavailable')).toBeVisible();
     expect(screen.getByText(/Stripe has disabled payments on this account/)).toBeVisible();
     expect(screen.getByLabelText('Ticket code for check-in')).toBeInTheDocument();
@@ -311,7 +354,7 @@ describe('AdminTicketing', () => {
       if (body.action === 'tickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     expect(await screen.findByText('The Stripe catalog is temporarily unavailable.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
     expect(screen.getByRole('heading', { name: 'Ticketing' })).toBeInTheDocument();
@@ -329,7 +372,7 @@ describe('AdminTicketing', () => {
   });
 
   it('does not show a webhook registration row when the provider does not support webhooks', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
     expect(screen.queryByText('Connection')).not.toBeInTheDocument();
   });
@@ -345,7 +388,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Eventbrite')).toBeInTheDocument());
     expect(screen.getByText('Connection')).toBeInTheDocument();
     expect(screen.getByText('Not connected. Contact support to connect ticket updates.')).toBeInTheDocument();
@@ -366,7 +409,7 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Eventbrite')).toBeInTheDocument());
     expect(screen.getByText(`Connected on ${new Date('2026-08-20T12:00:00.000Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`)).toBeInTheDocument();
     expect(screen.queryByText(/hook-42/)).not.toBeInTheDocument();
@@ -378,12 +421,12 @@ describe('AdminTicketing', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error('unexpected'));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('The server is unreachable.')).toBeInTheDocument());
   });
 
   it('parses a CSV, auto-maps obvious headers, and previews a dry run', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
 
     const file = csvFile('ticketClassId,Email,Order ID,Name\nclass-workshop,a@example.com,ord-1,Ada Lovelace\n');
@@ -426,7 +469,7 @@ describe('AdminTicketing', () => {
     ['John "JJ" Smith', 'CSV quotes must enclose the whole field.'],
     ['"closed" tail', 'CSV quoted fields must end at a comma or line break.'],
   ])('shows the CSV syntax refusal for %s and clears the previous file', async (name, message) => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('Manual list');
     const input = document.getElementById('ticketing-csv-file');
     await act(async () => { fireEvent.change(input, { target: { files: [csvFile('Email,Order ID,Name\none@example.test,ord-1,Ada')] } }); });
@@ -438,7 +481,7 @@ describe('AdminTicketing', () => {
   });
 
   it('keeps a file-read failure separate from CSV syntax errors', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('Manual list');
     await act(async () => {
       fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [{ name: 'unreadable.csv', text: async () => { throw new Error('Device read failed'); } }] } });
@@ -448,7 +491,7 @@ describe('AdminTicketing', () => {
   });
 
   it('commits after a preview, using dryRun: false, and reports the summary', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
 
     const file = csvFile('Email,Order ID\na@example.com,ord-1\n');
@@ -490,7 +533,7 @@ describe('AdminTicketing', () => {
   });
 
   it('lists every row the import left unchanged, by email and reason, past the first 50', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('Manual list');
     await act(async () => {
       fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
@@ -519,7 +562,7 @@ describe('AdminTicketing', () => {
   });
 
   it('surfaces a preview error verbatim, without writing anything', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
 
     const file = csvFile('Email,Order ID\na@example.com,ord-1\n');
@@ -539,7 +582,7 @@ describe('AdminTicketing', () => {
   });
 
   it('searches tickets by email', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
 
     callMock.mockImplementationOnce((name, body) => {
@@ -560,7 +603,7 @@ describe('AdminTicketing', () => {
   });
 
   it('loads more with the filter that produced the list, not the edited form', async () => {
-    render(<AdminTicketing />);
+    renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
 
     callMock.mockImplementationOnce(() => Promise.resolve({
@@ -612,7 +655,7 @@ describe('AdminTicketing sync all tickets', () => {
       if (name === 'ticketingListTickets') return Promise.resolve({ tickets: [], nextCursor: null });
       return Promise.reject(new Error(`unexpected call: ${name}`));
     });
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('Manual list');
     expect(screen.queryByRole('button', { name: 'Sync all tickets' })).not.toBeInTheDocument();
   });
@@ -620,7 +663,7 @@ describe('AdminTicketing sync all tickets', () => {
   it('confirms, shows the busy state, then states the counts and reloads the status', async () => {
     const sync = deferred();
     mockWith(() => sync.promise);
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Sync all tickets' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Sync all tickets?' });
@@ -653,7 +696,7 @@ describe('AdminTicketing sync all tickets', () => {
     ];
     const continued = deferred();
     mockWith(() => runs.shift()());
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
 
     expect(await screen.findByText('The sync stopped at its time limit before it reached every ticket. So far the sync saved 2 new tickets and checked 40 existing tickets. Select Continue sync to go on from where it stopped.')).toBeInTheDocument();
@@ -678,7 +721,7 @@ describe('AdminTicketing sync all tickets', () => {
       () => Promise.resolve({ ok: true, created: 0, updated: 7, skipped: 0, pages: 1, truncated: false, nextCursor: null }),
     ];
     mockWith(() => runs.shift()());
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
     await screen.findByRole('button', { name: 'Continue sync' });
     await startSync();
@@ -690,14 +733,14 @@ describe('AdminTicketing sync all tickets', () => {
 
   it('says a provider failure stopped the run and Continue retries the failed page', async () => {
     mockWith(() => Promise.resolve({ ok: true, created: 0, updated: 25, skipped: 0, pages: 1, truncated: true, stoppedReason: 'provider-error', nextCursor: 'ord_0025' }));
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
     expect(await screen.findByText('The sync stopped because the ticketing provider could not be read. So far the sync saved 0 new tickets and checked 25 existing tickets. Select Continue sync to go on from where it stopped.')).toBeInTheDocument();
   });
 
   it('tells staff to start again when a stopped run has no point to continue from', async () => {
     mockWith(() => Promise.resolve({ ok: true, created: 1, updated: 0, skipped: 0, pages: 0, truncated: true, stoppedReason: 'provider-error', nextCursor: null }));
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
     expect(await screen.findByText('The sync stopped because the ticketing provider could not be read. So far the sync saved 1 new ticket and checked 0 existing tickets. Select Sync all tickets to start again from the beginning.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue sync' })).not.toBeInTheDocument();
@@ -710,7 +753,7 @@ describe('AdminTicketing sync all tickets', () => {
       () => Promise.reject(apiError('bad-cursor', 400, words)),
     ];
     mockWith(() => runs.shift()());
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
     fireEvent.click(await screen.findByRole('button', { name: 'Continue sync' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
@@ -724,7 +767,7 @@ describe('AdminTicketing sync all tickets', () => {
       () => Promise.reject(apiError('network', 0, 'We could not reach the server.')),
     ];
     mockWith(() => runs.shift()());
-    render(<AdminTicketing />);
+    renderTicketing();
     await startSync();
     fireEvent.click(await screen.findByRole('button', { name: 'Continue sync' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The sync did not answer. Some tickets may be saved. Run the sync again. It does not make duplicate tickets.');
@@ -733,7 +776,7 @@ describe('AdminTicketing sync all tickets', () => {
 
   it('says when the read-only demo stopped the sync', async () => {
     mockWith(() => Promise.resolve({ ok: true, created: 0, updated: 0, skipped: 0, pages: 0, truncated: false, skippedReason: 'read-only-demo' }));
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Sync all tickets' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sync all tickets' }));
     expect(await screen.findByText('This historical demo is read-only. No tickets changed.')).toBeInTheDocument();
@@ -742,7 +785,7 @@ describe('AdminTicketing sync all tickets', () => {
   it('keeps the dialog open with the provider words on a provider failure', async () => {
     const words = 'The sync stopped because the ticketing provider could not be read. Before it stopped, it saved 2 new tickets and checked 0 existing tickets. Try again in a few minutes.';
     mockWith(() => Promise.reject(apiError('provider-error', 502, words)));
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Sync all tickets' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sync all tickets' }));
@@ -752,7 +795,7 @@ describe('AdminTicketing sync all tickets', () => {
 
   it('says a new run is safe when the sync did not answer', async () => {
     mockWith(() => Promise.reject(apiError('unknown', 504, 'Something went wrong. Try again.')));
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Sync all tickets' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sync all tickets' }));
@@ -780,7 +823,7 @@ describe('AdminTicketing create account from ticket', () => {
 
   it('offers the action only for an unclaimed valid ticket with an email', async () => {
     mockWith(() => Promise.reject(new Error('not called')));
-    render(<AdminTicketing />);
+    renderTicketing();
     await screen.findByText('ada@example.com');
     const actions = screen.getAllByRole('button', { name: /^Create account for / });
     expect(actions).toHaveLength(1);
@@ -790,7 +833,7 @@ describe('AdminTicketing create account from ticket', () => {
   it('names the address, shows the busy state, then claims the row', async () => {
     const create = deferred();
     mockWith(() => create.promise);
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Create an account from this ticket?' });
@@ -812,7 +855,7 @@ describe('AdminTicketing create account from ticket', () => {
 
   it('says when the address already had an account', async () => {
     mockWith(() => Promise.resolve({ ok: true, uid: 'uid-ada', created: false, registrationStatus: 'ticketed' }));
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create account and claim ticket' }));
     expect(await screen.findByText('ada@example.com already had an account. The ticket is now claimed for it.')).toBeInTheDocument();
@@ -826,7 +869,7 @@ describe('AdminTicketing create account from ticket', () => {
     [apiError('unknown', 500, 'Something went wrong. Try again.'), 'The account could not be created. Try again. If the problem continues, contact support.'],
   ])('shows words the staff member can act on for %s', async (err, words) => {
     mockWith(() => Promise.reject(err));
-    render(<AdminTicketing />);
+    renderTicketing();
     fireEvent.click(await screen.findByRole('button', { name: 'Create account for ada@example.com' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create account and claim ticket' }));

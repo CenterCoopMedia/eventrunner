@@ -27,6 +27,7 @@ const {
   resolveMotifSet,
 } = require('./themeAppearance.cjs');
 const { registerPresetRemaps, presetRemapsLoaded, loadedRemaps } = require('./presetRemapState.cjs');
+const { BUTTON_TEXT_COLORS_FOR, TICKET_BUTTON_STYLES, TICKET_BUTTON_STYLE_COLORS } = require('./buttonStyle.cjs');
 
 /**
  * Theme vocabulary and color math (design brief §3.2, §3.3, §3.7).
@@ -1180,7 +1181,54 @@ function resolveAdminScheme(theme, mode) {
   return { id, seed, tokens: deriveAdminScheme(seed, mode) };
 }
 
+/** Button role names (brief §3.1) to config/theme color keys. */
+const THEME_KEY_FOR_ROLE = Object.freeze({
+  accent: 'primary',
+  'accent-strong': 'primaryDark',
+  ink: 'ink',
+  surface: 'surface',
+  'surface-alt': 'surfaceAlt',
+});
+
+/**
+ * Each ticket button style's label contrast on a theme, measured in both
+ * modes. The theme publish gate holds every pair at 4.5:1 for a palette
+ * published since the gate, so a failure here names an older palette; the
+ * editor offers that style disabled, with the reason, instead of saving it.
+ * A palette that leaves either role unset in a mode cannot be measured here
+ * (the page fills it from the build stylesheet), so that style is not
+ * offered either: `missing` says so. Measuring the rendered stylesheet
+ * instead was considered and rejected (#1619 review): every theme with a
+ * preset resolves every role, a preset-less legacy document gains a preset
+ * on its next Branding save, and "As now" stays available meanwhile.
+ *
+ * @param {object} theme config/theme
+ * @returns {Record<string, { ratio: number|null, mode: string, ok: boolean, missing?: true }>}
+ */
+function ticketButtonContrast(theme) {
+  const palettes = resolveThemePalettes(theme);
+  const result = {};
+  for (const style of TICKET_BUTTON_STYLES) {
+    const color = TICKET_BUTTON_STYLE_COLORS[style];
+    const ground = THEME_KEY_FOR_ROLE[color];
+    const text = THEME_KEY_FOR_ROLE[BUTTON_TEXT_COLORS_FOR[color][0]];
+    let worst = null;
+    for (const mode of ['light', 'dark']) {
+      const palette = palettes[mode];
+      if (!palette?.[ground] || !palette?.[text]) {
+        worst = { ratio: null, mode, ok: false, missing: true };
+        break;
+      }
+      const ratio = contrastRatio(palette[text], palette[ground]);
+      if (!worst || ratio < worst.ratio) worst = { ratio, mode, ok: ratio >= 4.5 };
+    }
+    result[style] = worst;
+  }
+  return result;
+}
+
 module.exports = {
+  ticketButtonContrast,
   THEME_MODES,
   THEME_MODE_POLICIES,
   DEFAULT_MODE_POLICY,

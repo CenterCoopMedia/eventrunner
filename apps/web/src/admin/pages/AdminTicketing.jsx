@@ -724,6 +724,13 @@ export default function AdminTicketing() {
 
   const onImported = useMemo(() => () => setRefreshToken((n) => n + 1), []);
   const confirmedProvider = !statusBusy && statusError === null ? status?.provider : null;
+  // The ticket button panel saves config/event, not provider data, so a
+  // status refresh (a sync finishing, Refresh) must not unmount it and drop
+  // an unsaved edit: it keeps the last provider a status confirmed.
+  const [buttonProvider, setButtonProvider] = useState(null);
+  useEffect(() => {
+    if (confirmedProvider) setButtonProvider(confirmedProvider);
+  }, [confirmedProvider]);
 
   return (
     <div className="flex flex-col gap-md">
@@ -734,8 +741,8 @@ export default function AdminTicketing() {
 
       <p className="admin-prose text-admin-sm text-admin-ink-secondary">For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
       <StatusCard status={status} error={statusError} onRefresh={refreshStatus} busy={statusBusy} call={call} />
+      {buttonProvider ? <TicketButtonSettings call={call} provider={buttonProvider} /> : null}
       {confirmedProvider === 'stripe' ? <>
-        <TicketButtonSettings call={call} />
         <Suspense fallback={<AdminLoadingState recover label="Loading Stripe ticketing…" />}>
           <StripeTicketingWorkspace call={call} chargesEnabled={status.chargesEnabled} />
         </Suspense>
