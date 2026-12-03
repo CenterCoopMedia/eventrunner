@@ -83,7 +83,7 @@ test.describe.serial('unpublished changes', () => {
     await expect(figure(page)).toHaveAttribute('data-pending-total', '1');
     // On its own page there is no mark.
     await expect(count(page)).toHaveCount(0);
-    const table = page.getByRole('region', { name: 'Content blocks with unpublished changes, newest first' }).getByRole('table');
+    const table = page.getByRole('table', { name: 'Content blocks with unpublished changes, newest first' });
     const rows = table.locator('tbody tr');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(subtitle);

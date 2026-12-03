@@ -181,6 +181,7 @@ export default function AdminVersionRecords() {
     body = (
       <section aria-label="Records">
       <RecordList
+        name={choice.label}
         noun={{ one: choice.singular, other: choice.plural }}
         items={shown}
         getKey={(row) => row.id}

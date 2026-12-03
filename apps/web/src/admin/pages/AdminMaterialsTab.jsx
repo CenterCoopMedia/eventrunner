@@ -462,6 +462,7 @@ export default function AdminMaterialsTab() {
     );
     tableBody = (
       <RecordList
+        name="Materials"
         noun={{ one: 'material', other: 'materials' }}
         items={shown}
         getKey={(material) => material.id}

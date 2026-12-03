@@ -100,7 +100,7 @@ async function renderLoaded() {
 }
 
 const callsTo = (name) => calls.filter((call) => call.name === name);
-const table = () => within(screen.getByRole('region', { name: 'Materials' })).getByRole('table');
+const table = () => within(screen.getByRole('region', { name: 'Materials' })).getByRole('table', { name: 'Materials' });
 const tableRows = () => within(table()).getAllByRole('row').slice(1);
 const rowNames = () => tableRows().map((row) => row.querySelector('[data-material-name]').textContent);
 const rowOf = (filename) => screen.getByText(filename, { selector: 'td [data-material-name]' }).closest('tr');

@@ -125,6 +125,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
       {rows.length > 0 ? (
         <div role="region" aria-label={`${choice.label} with unpublished changes, newest first`} className="px-md pb-md" data-collection={choice.id}>
           <RecordList
+            name={`${choice.label} with unpublished changes, newest first`}
             noun={{ one: choice.singular, other: choice.plural }}
             items={rows}
             getKey={(row) => row.id}
