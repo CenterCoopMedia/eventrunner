@@ -108,6 +108,15 @@ function errorResponse(status, code, message) {
   return { ok: false, status, json: async () => ({ error: { code, message } }) };
 }
 
+// Page settings and each section's structure settings sit behind their own
+// buttons in the outline (redesign slice A1).
+async function openPageSettings() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Page settings/ }));
+}
+function openSectionSettings(index = 0) {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Section settings' })[index]);
+}
+
 async function renderAt(path, { waitForHeading = true } = {}) {
   const result = render(
     <MemoryRouter
@@ -160,6 +169,7 @@ describe('page editor server adoption', () => {
   it('saves and removes a paired translation through the existing draft action without changing English', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
     const page = within(screen.getByRole('heading', { name: 'Page', level: 2 }).closest('section'));
     const saveDraft = screen.getByRole('button', { name: 'Save draft', exact: true });
     fireEvent.click(page.getByRole('button', { name: 'Spanish translation', exact: true }));
@@ -391,22 +401,62 @@ describe('page list', () => {
 });
 
 describe('page editor', () => {
-  it('previews the unsaved page in a dialog without saving anything', async () => {
+  it('previews the unsaved page beside the outline without saving anything', async () => {
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
     await renderAt('/admin/pages/scholarships');
+    expect(screen.queryByRole('button', { name: 'Preview', pressed: false })).toBeInTheDocument();
+    await openPageSettings();
     fireEvent.change(await screen.findByLabelText('Navigation label'), { target: { value: 'Grants' } });
 
-    const button = screen.getByRole('button', { name: 'Preview' });
-    fireEvent.click(button);
-    const dialog = await screen.findByRole('dialog', { name: 'Preview: Grants' });
-    expect(within(dialog).getByRole('region', { name: 'Grants page preview' })).toHaveAttribute('tabindex', '0');
-    expect(within(dialog).getByTitle('Grants page preview')).toHaveAttribute('inert');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Phone' }));
-    expect(within(dialog).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true');
+    const preview = screen.getByRole('region', { name: 'Grants page preview' });
+    expect(preview).toHaveAttribute('tabindex', '0');
+    expect(within(preview).getByTitle('Grants page preview')).toHaveAttribute('inert');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const pane = preview.closest('section');
+    fireEvent.click(within(pane).getByRole('button', { name: 'Phone' }));
+    expect(within(pane).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true');
     expect(fetch).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  it('switches between the outline and the preview on a phone', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    const panes = screen.getByRole('group', { name: 'Show' });
+    const workspace = document.querySelector('.admin-page-workspace');
+    expect(within(panes).getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+    expect(workspace).toHaveAttribute('data-pane', 'edit');
+    fireEvent.click(within(panes).getByRole('button', { name: 'Preview' }));
+    expect(within(panes).getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+    expect(workspace).toHaveAttribute('data-pane', 'preview');
+  });
+
+  it('selects a section from the outline and from the preview', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, sections: ['Intro', 'Details'].map((label, index) => ({ ...SCHOLARSHIPS_DRAFT.sections[0], id: `section-${index}`, label })) }];
+    await renderAt('/admin/pages/scholarships');
+    const intro = await screen.findByRole('button', { name: 'Intro 0 blocks' });
+    const details = screen.getByRole('button', { name: 'Details 0 blocks' });
+    fireEvent.click(intro);
+    expect(intro.closest('li')).toHaveAttribute('data-selected', 'true');
+
+    // The preview's section boxes are measured from the frame's document;
+    // a test document lays nothing out, so draw the box the click lands on.
+    const frame = screen.getByTitle('Scholarships page preview');
+    await waitFor(() => expect(frame.contentDocument?.body).toBeTruthy());
+    const doc = frame.contentDocument;
+    const section = doc.createElement('section');
+    section.setAttribute('aria-labelledby', 'section-section-1');
+    section.getBoundingClientRect = () => ({ top: 10, left: 0, width: 300, height: 120, right: 300, bottom: 130 });
+    doc.body.append(section);
+    const box = await waitFor(() => {
+      const found = document.querySelector('[data-section-box="section-1"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    fireEvent.click(box);
+    expect(details).toHaveAttribute('aria-expanded', 'true');
+    expect(details.closest('li')).toHaveAttribute('data-selected', 'true');
+    expect(intro.closest('li')).not.toHaveAttribute('data-selected');
+    expect(box).toHaveAttribute('data-selected', 'true');
   });
 
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
@@ -963,6 +1013,7 @@ describe('page editor', () => {
     fetch.mockResolvedValue(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
+    openSectionSettings();
     const layout = screen.getByRole('group', { name: 'Layout' });
     expect(within(layout).getAllByRole('radio').map((radio) => radio.value)).toEqual(['reading', 'columns']);
     expect(within(layout).getByRole('radio', { name: 'One column' })).toBeChecked();
@@ -982,12 +1033,14 @@ describe('page editor', () => {
   // THE OPERATOR PICKS A TASK. The individual variants are still reachable,
   // behind a disclosure, for the page that genuinely needs to differ.
   async function openIndividualSettings() {
+    await openPageSettings();
     fireEvent.click(await screen.findByRole('button', { name: 'Change the individual settings' }));
   }
 
   it('names six tasks and no design-system parts in the main editor', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
 
     const template = await screen.findByLabelText('Template');
     expect(within(template).getAllByRole('option').map((o) => o.textContent)).toEqual([
@@ -1145,6 +1198,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'home', status: 'dirty' }));
     await renderAt('/admin/pages/home');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
+    openSectionSettings();
 
     // A section stored before this schema landed carries no slot; it reads
     // as main, which is where it has always rendered — and "after the main

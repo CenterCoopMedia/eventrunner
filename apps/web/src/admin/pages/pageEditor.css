@@ -1,0 +1,281 @@
+/* The page editor's work area (redesign slice A1): the section outline
+   beside the live preview. Phones show one of the two, chosen by the Edit
+   and Preview buttons; from 1280px both stand side by side and the preview
+   stays in view while the outline scrolls. */
+
+.admin-page-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.admin-page-workspace__edit,
+.admin-page-workspace__preview {
+  min-width: 0;
+}
+
+.admin-page-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: var(--space-3xs);
+  border-radius: var(--admin-radius);
+  background: rgb(var(--admin-ground-soft-rgb));
+}
+
+.admin-page-panes__choice {
+  min-height: var(--admin-control-height);
+  border: var(--admin-rule-hairline-width) solid transparent;
+  border-radius: calc(var(--admin-radius) - var(--space-3xs));
+  background: transparent;
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font: inherit;
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-page-panes__choice[aria-pressed='true'] {
+  background: rgb(var(--admin-ground-raised-rgb));
+  border-color: rgb(var(--admin-rule-hairline-rgb));
+  color: rgb(var(--admin-ink-rgb));
+  font-weight: 700;
+}
+
+@media (max-width: 1279px) {
+  .admin-page-workspace[data-preview][data-pane='edit'] > .admin-page-workspace__preview,
+  .admin-page-workspace[data-preview][data-pane='preview'] > .admin-page-workspace__edit {
+    display: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .admin-page-panes { display: none; }
+
+  .admin-page-workspace[data-preview] {
+    grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+
+  .admin-page-workspace__preview {
+    position: sticky;
+    top: var(--space-sm);
+  }
+}
+
+/* The outline: one surface, one row per section. */
+.admin-page-outline,
+.admin-page-settings {
+  padding: var(--space-sm);
+  border: var(--admin-rule-hairline-width) solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius-panel);
+  background: rgb(var(--admin-ground-raised-rgb));
+}
+
+.admin-page-outline__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 0 0 var(--space-xs) var(--space-xs);
+}
+
+.admin-page-outline__title {
+  font-size: var(--admin-text-base);
+  font-weight: 700;
+}
+
+.admin-page-outline__empty {
+  padding: var(--space-xs);
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+}
+
+.admin-page-outline__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-page-outline__item {
+  min-width: 0;
+  border-radius: var(--admin-radius);
+}
+
+.admin-page-outline__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  border-radius: var(--admin-radius);
+}
+
+.admin-page-outline__item[data-selected] > .admin-page-outline__row {
+  background: rgb(var(--admin-action-soft-rgb));
+}
+
+.admin-page-outline__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-page-outline__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  width: 100%;
+  min-height: var(--admin-control-height);
+  padding: var(--space-3xs) var(--space-2xs);
+  border: 0;
+  border-radius: var(--admin-radius);
+  background: transparent;
+  color: rgb(var(--admin-ink-rgb));
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-page-outline__chevron {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.admin-page-outline__item[data-open='true'] .admin-page-outline__chevron {
+  transform: rotate(90deg);
+}
+
+.admin-page-outline__label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-page-outline__name {
+  overflow: hidden;
+  font-size: var(--admin-text-base);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-page-outline__meta {
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+}
+
+/* The open section: its blocks, its name, then its settings. */
+.admin-page-outline__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-xs) var(--space-sm) var(--space-lg);
+}
+
+/* The outline column is narrow: its fields run in one column at any width. */
+.admin-page-workspace .admin-section-fields,
+.admin-page-workspace .admin-page-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-page-workspace :is(.admin-page-fields, .admin-section-fields) > .sm\:col-span-2 {
+  grid-column: 1 / -1;
+}
+
+.admin-page-outline__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.admin-page-outline__settings-toggle,
+.admin-page-settings__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: var(--admin-control-height);
+  padding: 0 var(--space-2xs);
+  border: 0;
+  border-radius: var(--admin-radius);
+  background: transparent;
+  color: rgb(var(--admin-ink-rgb));
+  font: inherit;
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-page-outline__settings-toggle svg,
+.admin-page-settings__toggle svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.admin-page-outline__settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: var(--admin-rule-hairline-width) solid rgb(var(--admin-rule-hairline-rgb));
+}
+
+/* Page settings: name, web address, template and the home page's dates. */
+.admin-page-settings__toggle {
+  width: 100%;
+  font-size: var(--admin-text-base);
+}
+
+.admin-page-settings__hint {
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 479px) {
+  .admin-page-settings__hint { display: none; }
+}
+
+.admin-page-settings__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-top: var(--space-sm);
+}
+
+.admin-page-settings__content .admin-page-basics {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-page-outline__toggle:hover,
+  .admin-page-outline__settings-toggle:hover,
+  .admin-page-settings__toggle:hover,
+  .admin-page-panes__choice:hover {
+    background: rgb(var(--admin-action-soft-hover-rgb));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-page-outline__chevron {
+    transition: transform var(--motion-fast) var(--motion-ease);
+  }
+}
+
+/* The rules above set display on these regions; a shut one stays shut. */
+.admin-page-outline__body[hidden],
+.admin-page-outline__settings[hidden],
+.admin-page-settings__content[hidden] {
+  display: none;
+}
+
+.admin-page-workspace #admin-page-layout-advanced .grid {
+  grid-template-columns: minmax(0, 1fr);
+}

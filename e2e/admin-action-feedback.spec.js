@@ -43,6 +43,7 @@ test('long CMS pages keep save and row outcomes with the action at desktop and p
     await signIn(page, ADMIN_EMAIL);
     await page.goto(`/admin/pages/${id}`);
     await expect(page.getByLabel('Navigation label', { exact: true })).toHaveValue('Feedback evidence');
+    await page.getByRole('button', { name: /^Page settings/ }).click();
     const endTour = page.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
 

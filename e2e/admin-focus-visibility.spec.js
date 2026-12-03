@@ -59,6 +59,7 @@ for (const kind of ['page', 'invoice', 'session']) {
       await signIn(page, ADMIN_EMAIL);
       if (kind === 'page') {
         await page.goto('/admin/pages/home');
+        await page.getByRole('button', { name: /^Page settings/ }).click();
         await page.getByLabel('Navigation label', { exact: true }).fill('A guide to attending the local news and information summit with your community');
       } else if (kind === 'invoice') {
         await page.goto('/admin/invoices/new/invoice');

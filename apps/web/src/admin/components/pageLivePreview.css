@@ -1,0 +1,102 @@
+/* PageLivePreview.jsx: the page editor's preview pane. The section boxes
+   sit over the inert frame and take only the pointer. */
+.admin-page-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-sm);
+  border: var(--admin-rule-hairline-width) solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius-panel);
+  background: rgb(var(--admin-ground-soft-rgb));
+}
+
+.admin-page-preview__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.admin-page-preview__title {
+  margin-inline-end: auto;
+  font-size: var(--admin-text-base);
+  font-weight: 700;
+}
+
+.admin-page-preview__note {
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+}
+
+.admin-page-preview__region {
+  min-width: 0;
+  margin-top: var(--space-2xs);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* From 1280px the preview stands beside the outline and scrolls inside
+   itself, so the page and its outline stay in view together. */
+@media (min-width: 1280px) {
+  .admin-page-preview__region {
+    max-height: calc(100svh - 10rem);
+  }
+}
+
+.admin-page-preview__stage {
+  position: relative;
+}
+
+.admin-page-preview__layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.admin-page-preview__box {
+  position: absolute;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.admin-page-preview__tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  max-width: 100%;
+  padding: 0.125rem var(--space-2xs);
+  overflow: hidden;
+  border-end-end-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-action-rgb));
+  color: rgb(var(--admin-ink-inverse-rgb));
+  font-family: var(--admin-font-ui);
+  font-size: var(--admin-text-xs);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-page-preview__box[data-selected] {
+  outline-color: rgb(var(--admin-action-rgb));
+}
+
+.admin-page-preview__box[data-selected] > .admin-page-preview__tag {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-page-preview__box:hover {
+    outline-color: rgb(var(--admin-action-rgb) / 0.5);
+  }
+
+  .admin-page-preview__box:hover > .admin-page-preview__tag {
+    display: block;
+  }
+}
+
+@media (forced-colors: active) {
+  .admin-page-preview__box[data-selected] { outline-color: Highlight; }
+}

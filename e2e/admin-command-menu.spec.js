@@ -40,6 +40,7 @@ test('first press, dirty-form choices and rich-editor shortcuts use the native m
   });
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin/pages/home');
+  await page.getByRole('button', { name: /^Page settings/ }).click();
   const field = page.getByLabel('Navigation label', { exact: true });
   await expect(field).toBeVisible();
   await endTour(page);
@@ -111,6 +112,7 @@ test('the phone control closes the docket first, restores focus and leaves Mac C
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page, ADMIN_EMAIL);
   await page.goto('/admin/pages/home');
+  await page.getByRole('button', { name: /^Page settings/ }).click();
   const field = page.getByLabel('Navigation label', { exact: true });
   await expect(field).toBeVisible();
   await endTour(page);
