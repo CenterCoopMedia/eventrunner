@@ -108,6 +108,7 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, d
   // A site whose first build has not finished has no orderEmailCheck yet.
   for (const { projectId, region, deployed } of await readBuiltSites(db)) if (deployed) regions.set(projectId, region);
   for (const project of await configList(db, 'alerts', 'skipOrderCheck')) regions.delete(project);
+  const recipients = await agentAlertEmails(db);
   const answers = await Promise.all([...regions].sort().map(async ([project, region]) => {
     try {
       if (typeof orderCheckToken !== 'string' || !orderCheckToken) throw new Error('the workflow sent no order check token');
@@ -120,7 +121,8 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, d
       // An alert still owed to a recipient stays until it is delivered.
       const outage = db.collection(ALERTS).doc(`order-check:${project}`);
       const stored = (await outage.get()).data();
-      if (stored && !stored.pending && !dryRun) await outage.delete();
+      const owed = stored?.pending && (!recipients.length || recipients.some((address) => !stored.sentTo?.[address]));
+      if (stored && !owed && !dryRun) await outage.delete();
       return misses.filter((miss) => ORDER_RE.test(miss?.orderId || '')).map((miss) => ({
         errorId: `order-confirmation:${project}:${miss.orderId}`, email: 'ticket order confirmation',
         record: `${project}/ticket_orders/${miss.orderId}`, state: typeof miss.state === 'string' ? miss.state.slice(0, 100) : 'not sent',

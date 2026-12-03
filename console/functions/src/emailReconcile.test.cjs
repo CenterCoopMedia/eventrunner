@@ -350,7 +350,16 @@ test('a pending alert that every current recipient already has is settled withou
   });
   const result = await reconcileEmails(deps, { closedIssues: [] });
   assert.deepEqual([alerts.length, result.alerted, result.unsent], [0, [], []]);
-  assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false, 'so a later outage can alert again');
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false);
+
+  // The site answers in the run that would settle it, then fails again in the next run.
+  await db.doc(`email_reconcile_alerts/${errorId}`).update({ pending: true });
+  const run = (ok) => reconcileEmails({
+    ...deps, extraProjects: ['er-old-site'], fetch: async () => ({ ok, status: ok ? 200 : 500, json: async () => ({ misses: [] }) }),
+  }, { closedIssues: [], orderCheckToken: 't' });
+  assert.deepEqual((await run(true)).alerted, []);
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`), undefined);
+  assert.deepEqual((await run(false)).alerted, [errorId], 'the later outage alerts');
 });
 
 test('a site that answers again keeps an outage alert still owed to an operator', async () => {
