@@ -284,6 +284,6 @@ describe('speaker email wording', () => {
   it('says the wording is hidden when access is refused', async () => {
     serve({ templates: Object.assign(new Error('Admin access required.'), { status: 403 }) });
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your access could not be confirmed, so the wording is hidden. Reload the page or sign in again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This account does not have staff access, so the wording is hidden. Ask an event admin for access, or sign in with the account that has it.');
   });
 });
