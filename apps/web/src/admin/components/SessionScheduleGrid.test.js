@@ -5,13 +5,16 @@ const places = [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }, { id
 const row = (id, current) => ({ id, current: { title: id, ...current }, state: { id: 'live' } });
 
 describe('layoutDay', () => {
-  it('makes a column for each room in use, in venue order, with No room first', () => {
-    const { columns } = layoutDay([
+  it('makes a column for each room in use, in venue order, then a place no longer configured', () => {
+    const { columns, blocks } = layoutDay([
       row('a', { startTime: '09:00', endTime: '10:00', placeId: 'loft' }),
       row('b', { startTime: '09:00', endTime: '10:00', placeId: 'hall' }),
       row('c', { startTime: '09:00', endTime: '10:00', placeId: 'gone' }),
+      row('d', { startTime: '09:00', endTime: '10:00', placeId: '' }),
     ], places);
-    expect(columns.map((column) => column.name)).toEqual(['No room', 'Hall', 'Loft']);
+    // A removed place stays one room, so its sessions still clash.
+    expect(columns.map((column) => column.name)).toEqual(['No room', 'Hall', 'Loft', 'Removed room']);
+    expect(blocks.every((block) => block.column >= 0)).toBe(true);
   });
 
   it('gives a session with a location but no venue place a column named by its location', () => {

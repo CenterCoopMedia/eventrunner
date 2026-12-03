@@ -50,17 +50,19 @@ export function roomClashes(form, rows, places) {
 
 /**
  * The room a session is in: its configured venue place, else the location
- * attendees see, else none. The schedule grid draws a column for each.
+ * attendees see, else a place that is no longer configured, else none. The
+ * schedule grid draws a column for each.
  *
  * @param {{ placeId?: string, location?: string }} session
  * @param {Array<{ id: string }>} [places] config/event venue places; a
- *   placeId that is not among them falls back to the location. Without the
+ *   placeId that is not among them gives way to the location. Without the
  *   list, a placeId is taken as configured.
  */
 export function roomKey(session, places) {
-  if (session.placeId && (!places || places.some((place) => place.id === session.placeId))) return `place:${session.placeId}`;
+  const place = session.placeId ? `place:${session.placeId}` : null;
+  if (place && (!places || places.some((candidate) => candidate.id === session.placeId))) return place;
   const location = String(session.location ?? '').trim();
-  return location ? `location:${location}` : null;
+  return location ? `location:${location}` : place;
 }
 
 /**

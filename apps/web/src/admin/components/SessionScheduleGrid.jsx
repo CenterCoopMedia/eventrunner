@@ -26,13 +26,15 @@ const DAY = 24 * 60;
 
 /**
  * A session's column: the room the clash checks use (roomKey), named by its
- * venue place or its location, else No room.
+ * venue place, its location, or Removed room for a place no longer
+ * configured; else No room.
  */
 function roomOf(session, places) {
   const id = roomKey(session, places);
   if (!id) return { id: NO_ROOM, name: 'No room' };
+  if (id.startsWith('location:')) return { id, name: id.slice('location:'.length) };
   const place = places.find((candidate) => `place:${candidate.id}` === id);
-  return { id, name: place ? place.name : id.slice('location:'.length) };
+  return { id, name: place ? place.name : 'Removed room' };
 }
 
 /** A session's minutes on the day, or null when it has no usable start. */
@@ -65,12 +67,16 @@ export function layoutDay(dayRows, places) {
     if (span) timed.push({ row, span, room: roomOf(row.current, places).id }); else untimed.push(row);
   }
   const used = new Set(timed.map((block) => block.room));
-  const locations = [...used].filter((id) => id.startsWith('location:')).sort()
-    .map((id) => ({ id, name: id.slice('location:'.length) }));
+  const configured = new Set(places.map((place) => `place:${place.id}`));
+  // Columns: No room, the configured places in venue order, then places no
+  // longer configured, then locations.
+  const others = (prefix) => [...used].filter((id) => id.startsWith(prefix) && !configured.has(id)).sort()
+    .map((id) => ({ id, name: roomOf(timed.find((block) => block.room === id).row.current, places).name }));
   const columns = [
     ...(used.has(NO_ROOM) ? [{ id: NO_ROOM, name: 'No room' }] : []),
     ...places.filter((place) => used.has(`place:${place.id}`)).map((place) => ({ id: `place:${place.id}`, name: place.name })),
-    ...locations,
+    ...others('place:'),
+    ...others('location:'),
   ];
   if (timed.length === 0) return { columns, blocks: [], untimed, from: 0, slots: 0 };
   const from = Math.floor(Math.min(...timed.map((block) => block.span.shownStart)) / 60) * 60;

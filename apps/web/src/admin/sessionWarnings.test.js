@@ -33,6 +33,9 @@ describe('roomClashes', () => {
     const removed = { ...form, placeId: 'gone', location: 'Annex' };
     expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], places).map((other) => other.id)).toEqual(['annex']);
     expect(roomClashes(form, [row('ai')], places).map((other) => other.id)).toEqual(['ai']);
+    // With no location, the removed place is still one room.
+    const bare = { ...form, placeId: 'gone', location: '' };
+    expect(roomClashes(bare, [row('same', { placeId: 'gone', location: '' })], places).map((other) => other.id)).toEqual(['same']);
   });
 
   it('runs an end before the start into the next day', () => {
