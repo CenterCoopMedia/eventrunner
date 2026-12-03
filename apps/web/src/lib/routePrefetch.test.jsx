@@ -183,11 +183,11 @@ describe('route import lifecycle', () => {
     try {
       await openPage();
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
       view.unmount();
       await openPage();
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       view?.unmount();
@@ -212,7 +212,7 @@ describe('route import lifecycle', () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 replaced-page.js');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       quietExpectedError.mockRestore();
@@ -220,6 +220,7 @@ describe('route import lifecycle', () => {
   });
 
   it('preserves a spent reload budget when the final page fails', async () => {
+    sessionStorage.setItem(RELOAD_FLAG, '1 final-page.js');
     let fail;
     const reload = vi.fn();
     const finalPage = routePage(() => new Promise((_resolve, reject) => { fail = reject; }));
@@ -227,7 +228,7 @@ describe('route import lifecycle', () => {
     await act(async () => { fail(new Error('Failed to fetch dynamically imported module: /assets/final-page.js')); });
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 final-page.js');
   });
 
   it('retains real navigation recovery while another speculative import is pending', async () => {
@@ -250,7 +251,7 @@ describe('route import lifecycle', () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 navigation.js');
     } finally {
       finish(await import('../test/fixtures/PrefetchedRoute.jsx'));
       await speculation;

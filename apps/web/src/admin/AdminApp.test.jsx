@@ -283,7 +283,7 @@ describe('admin route gating', () => {
           missing = render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading the leaf</p>}><Missing /></Suspense></ErrorBoundary></MemoryRouter>);
         });
         expect(reload).toHaveBeenCalledTimes(1);
-        expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
+        expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
         expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
         missing.unmount();
       }
