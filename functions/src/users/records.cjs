@@ -180,14 +180,15 @@ const PER_ACCOUNT_STORES = Object.freeze([
   // no text, so it is not account data and stays, and other authors'
   // replies stay. A staff removal can tombstone a row after this sweep read
   // its page, so each row is checked again in the transaction that deletes
-  // it. The reports the account sent go too. A report reads users/{uid} in
-  // its transaction, and the directory phase deletes that document first,
-  // so no report lands after this sweep through the account grant.
+  // it. The reports the account sent and its post rate-limit window go too.
+  // A post or report reads users/{uid} in its transaction, and the directory
+  // phase deletes that document first, so neither lands after this sweep.
   {
     phase: 'sweep', kind: 'activeOwned', collection: 'social_posts', field: 'authorUid',
     stateField: 'state', activeState: 'active', key: 'socialPosts',
   },
   { phase: 'sweep', kind: 'owned', collection: 'social_reports', field: 'reporterUid', key: 'socialReports' },
+  { phase: 'sweep', kind: 'doc', collection: 'social_post_rate_limits', key: 'socialPostLimits' },
   // Custom badge removal decisions (ADR 0011 section 4): kept until the
   // account is deleted, then deleted with it. A removal or reversal reads
   // users/{uid} in its transaction, so none lands after the account goes.

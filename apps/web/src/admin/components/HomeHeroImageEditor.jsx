@@ -24,7 +24,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const { eventConfig } = useEventConfig();
   const section = page?.current?.sections?.find((item) => item.id === 'hero');
   const blocks = byStoredOrder(rows.filter((row) => row.current?.section === 'hero'));
-  const image = blocks.find((row) => row.current?.blockType === 'image' && isDrawable(row.current));
+  // The hero has one picture place, and a hidden picture still holds it, so
+  // the editor edits that picture (and shows it again) instead of adding one.
+  const image = blocks.find((row) => row.current?.blockType === 'image' && isDrawable(row.current))
+    ?? blocks.find((row) => row.current?.blockType === 'image');
   const imageId = image?.id ?? null;
   const [edit, setEdit] = useState(null);
   const [baseline, setBaseline] = useState(null);
@@ -36,9 +39,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const errorRef = useRef(null);
   const values = edit ?? toEditableContent(image?.current, 'image').values;
   const dirty = edit !== null && EDITED_FIELDS.some((field) => edit[field] !== baseline?.[field]);
-  const maxBlocks = Number.isFinite(section?.maxBlocks) ? section.maxBlocks : Infinity;
-  const full = !image && !savedField && blocks.length >= maxBlocks;
-  const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image')) || full;
+  const unavailable = !ready || !section || (!image && !section.allowedBlocks?.includes('image'));
   const fieldErrors = new Map((error?.fieldErrors ?? []).map((item) => [item.field, item.message]));
 
   useEffect(() => {
@@ -114,9 +115,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       const response = await call(existingField ? 'cmsUpdateContent' : 'cmsCreateContent', {
         section: 'hero',
         field,
-        // A partial update preserves the crop, order and visibility.
+        // A partial update preserves the crop and order. A picture saved here
+        // is meant to show, so a hidden one is shown again.
         fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
-        ...(!existingField ? { pageId: page.id, visible: true } : {}),
+        ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
       });
       setSavedField(field);
       setBaseline(cleanValues);
@@ -205,9 +207,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       </fieldset>
       {unavailable ? <Notice tone="caution" message={!ready
         ? 'Loading the home page…'
-        : full
-          ? `The top of your home page is full (${maxBlocks} items). Remove one to add a picture.`
-          : 'This home page has no place for a picture at the top.'} /> : null}
+        : 'This home page has no place for a picture at the top.'} /> : null}
       <AdminPendingSave busy={busy} unconfirmed={unconfirmed} offline={offline} />
       <ServerErrorSummary error={error} errorRef={errorRef} title="The image was not saved or published" />
       <EditorActionFeedback status={status} error={error} />

@@ -682,6 +682,8 @@ describe("server-only collections stay deny-all", () => {
     // The change request rate limit (issue #188), one document per account.
     "change_request_rate_limits",
     "session_pitch_rate_limits",
+    // The attendee feed post rate limit (issue #1611), one document per author.
+    "social_post_rate_limits",
     "cmsContentSectionLocks",
     "speaker_slugs",
     "speaker_invites",

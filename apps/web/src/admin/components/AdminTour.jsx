@@ -20,7 +20,7 @@
 // It is its own lazy chunk (AdminLayout.jsx), so the admin entry chunk
 // carries only the button and the stored flag.
 import { useEffect, useId, useRef, useState } from 'react';
-import { listWords } from '../AdminLayout.jsx';
+import { listWords } from '../listWords.js';
 import { RECORD_STATE_IDS, state } from '../recordState.js';
 import { RecordState } from './adminChrome.jsx';
 import { linkButtonClass, secondaryButtonClass } from './formControls.jsx';

@@ -77,8 +77,12 @@ function usage() {
   ].join('\n');
 }
 
-/** Read dimensions for published Image blocks and responsive copies for hero artwork. */
-async function readPublishedImages(content, storageBucket, fetchImpl) {
+/**
+ * Read dimensions for published Image blocks and organization logos, and
+ * responsive copies for hero artwork. A logo's dimensions let its page hold
+ * the logo's final box before the image arrives (pages/SponsorDetail.jsx).
+ */
+async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths = []) {
   const imageDimensions = {};
   const heroImageSizes = {};
   if (!storageBucket) return { imageDimensions, heroImageSizes };
@@ -92,10 +96,19 @@ async function readPublishedImages(content, storageBucket, fetchImpl) {
     manifests.set(object, paths.manifest);
     if (block.section === 'hero') heroPaths.add(object);
   }
+  // Logos wait behind every content image, so they never take the budget
+  // that existing Image block reservations depend on.
+  const logoOnly = new Set();
+  for (const logoPath of logoPaths) {
+    const paths = !manifests.has(logoPath) && isMediaLibraryPath(logoPath) && imageSizePaths(logoPath);
+    if (!paths) continue;
+    manifests.set(logoPath, paths.manifest);
+    logoOnly.add(logoPath);
+  }
 
   // Give the first-paint artwork the first chance at the shared lookup budget.
-  const entries = [...manifests].sort(([a], [b]) =>
-    Number(heroPaths.has(b)) - Number(heroPaths.has(a)) || a.localeCompare(b));
+  const rank = (object) => (heroPaths.has(object) ? 0 : logoOnly.has(object) ? 2 : 1);
+  const entries = [...manifests].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(storageBucket)}/o/`;
   // The lookup is optional. Missing copies or a slow bucket must not block publishing.
   const signal = AbortSignal.timeout(IMAGE_MANIFEST_BUDGET_MS);
@@ -131,7 +144,7 @@ async function readPublishedImages(content, storageBucket, fetchImpl) {
  * @param {{ db: object, storageBucket?: string, fetchImpl?: typeof fetch }} deps
  * @returns {Promise<object>}
  */
-async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
+async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl = fetch }) {
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
   // the coming-soon page has no such document, and is open.
@@ -198,13 +211,15 @@ async function readDeployment({ db, storageBucket, fetchImpl = fetch }) {
   // the emitted snapshot addresses speakers by `id` like every other
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
-  const images = await readPublishedImages(content, storageBucket, fetchImpl);
+  const logoPaths = organizations.map((organization) => organization.logoPath).filter((path) => typeof path === 'string');
+  const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths);
 
   return {
     event: config.event,
     features: { coreWebVitals: true, ...config.features },
     theme: config.theme,
     launch,
+    ticketingProvider: ticketingProvider?.trim() || null,
     pages,
     content,
     ...images,
@@ -252,7 +267,11 @@ async function main(argv) {
     const { initFirebase } = require('./lib/firebase-init.cjs');
     const { db, projectId, mode } = initFirebase({ env: process.env });
     console.log(`generate-content: reading ${projectId} (${mode})`);
-    snapshot = await readDeployment({ db, storageBucket: process.env.EVENT_STORAGE_BUCKET?.trim() });
+    snapshot = await readDeployment({
+      db,
+      storageBucket: process.env.EVENT_STORAGE_BUCKET?.trim(),
+      ticketingProvider: process.env.EVENT_TICKETING_PROVIDER,
+    });
   }
 
   const files = emitAll(snapshot);

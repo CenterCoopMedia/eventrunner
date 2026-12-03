@@ -14,7 +14,7 @@
 // from answering before the probe has. Which TIER the admin holds is
 // AdminLayout's concern: each docket item declares the tier it needs, and
 // the layout hides the rest and refuses their routes (issue #186).
-import { Fragment, Suspense, useContext, useEffect, useState } from 'react';
+import { Fragment, Suspense, useEffect, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
@@ -23,7 +23,7 @@ import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminLoadingState } from './components/adminChrome.jsx';
 import { secondaryButtonClass } from './components/formControls.jsx';
-import AdminLayout, { AdminRecoveryReadyContext } from './AdminLayout.jsx';
+import AdminLayout from './AdminLayout.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
 import AdminSpeakerEditor from './pages/AdminSpeakerEditor.jsx';
@@ -127,13 +127,11 @@ function DeferredAdminPage({ children, label }) {
   );
 }
 
-// A static leaf can re-arm recovery after its children commit and the shell's
-// required tour code succeeds. Pending or failed code keeps the reload attempt.
+// A static leaf re-arms recovery after its children commit.
 function StaticAdminPage({ children }) {
   const { key } = useLocation();
-  const ready = useContext(AdminRecoveryReadyContext);
   useRouteLoadingAttempt(true);
-  useEffect(() => { if (ready) clearReloadFlag(); }, [key, ready]);
+  useEffect(() => { clearReloadFlag(); }, [key]);
   return children;
 }
 

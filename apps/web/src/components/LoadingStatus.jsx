@@ -34,7 +34,15 @@ export default function LoadingStatus({
       {active && !stalledMessage ? (
         <p aria-hidden={!still && !waiting ? 'true' : undefined} className="loading-status__copy">
           <span className="loading-status__label">{label}</span>
-          {detail ? <span className="loading-status__detail">{detail}</span> : null}
+          {/* An idle status (no label, as in the feedback form) holds no space. */}
+          {label ? (
+            <span className="loading-status__detail-slot">
+              {detail ? <span className="loading-status__detail">{detail}</span> : null}
+              {Object.values(WAITING_DETAILS).filter((text) => text !== detail).map((text) => (
+                <span key={text} aria-hidden="true" className="loading-status__detail-reserve" data-reserve={text} />
+              ))}
+            </span>
+          ) : null}
         </p>
       ) : null}
       {announce && !still ? (

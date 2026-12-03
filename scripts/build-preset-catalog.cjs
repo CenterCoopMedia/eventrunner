@@ -69,6 +69,7 @@ const TOKENS_DIR = path.join(ROOT, 'design', 'tokens');
 const PRESETS_DIR = path.join(TOKENS_DIR, 'presets');
 const TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetCatalog.cjs');
 const REMAPS_TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetRemaps.cjs');
+const APPEARANCE_TARGET = path.join(ROOT, 'packages', 'shared', 'src', 'presetAppearance.cjs');
 const COPY_TARGET = path.join(ROOT, 'apps', 'web', 'src', 'admin', 'presetCopy.js');
 const DOC_TARGET = path.join(ROOT, 'design', 'tokens', 'presets', 'README.md');
 
@@ -174,6 +175,21 @@ function renderingValues(preset) {
   }
   values.options = options;
   return values;
+}
+
+/**
+ * What the public shell reads at first paint: the id, the shape, the motif
+ * default and each option group's default. The full catalog carries
+ * palettes and admin tokens the generated stylesheet already applies, so
+ * leaving it out keeps it out of every public page's first download.
+ *
+ * @param {object} preset a preset with its `$` notes already stripped
+ * @returns {object}
+ */
+function appearanceValues(preset) {
+  const optionDefaults = {};
+  for (const [group, spec] of Object.entries(preset.options || {})) optionDefaults[group] = spec.default;
+  return { id: preset.id, shape: preset.shape, motifSet: preset.motifSet, optionDefaults };
 }
 
 /**
@@ -317,6 +333,7 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
   const sources = {};
   const presets = {};
   const remaps = {};
+  const appearance = {};
   const copy = {};
   for (const id of PRESET_ORDER) {
     const file = path.join(presetsDir, `${id}.json`);
@@ -328,6 +345,7 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
     sources[id] = source;
     presets[id] = renderingValues(preset);
     remaps[id] = remapValues(preset);
+    appearance[id] = appearanceValues(preset);
     copy[id] = copyValues(preset);
   }
 
@@ -481,18 +499,55 @@ function buildPresetCatalog({ tokensDir = TOKENS_DIR } = {}) {
     '',
   ].join('\n');
 
-  return { runtime, remaps: remapsText, copy: copyText, doc: buildPresetDoc(sources) };
+  const appearanceText = [
+    "'use strict';",
+    '',
+    '/**',
+    ' * GENERATED FILE — do not edit by hand.',
+    ' *',
+    ' * WHAT THE PUBLIC SHELL READS at first paint: each style\'s id, shape,',
+    ' * motif default and option defaults (shared/themeAppearance). The',
+    ' * palettes, type maps and admin tokens are `presetCatalog.cjs`, which',
+    ' * only the admin, the config validator and Cloud Functions load.',
+    ' *',
+    ' * Source of truth: design/tokens/presets/*.json and design/tokens/motifs.json.',
+    ' * Regenerate with `node scripts/build-preset-catalog.cjs`.',
+    ' * `scripts/build-preset-catalog.test.cjs` fails when this file is stale.',
+    ' */',
+    '',
+    `const PRESET_APPEARANCE = Object.freeze(${jsValue(appearance)});`,
+    '',
+    `const MOTIF_SET_IDS = Object.freeze(${jsValue(motifSetIds)});`,
+    '',
+    'module.exports = { PRESET_APPEARANCE, MOTIF_SET_IDS };',
+    '',
+  ].join('\n');
+
+  return { runtime, remaps: remapsText, appearance: appearanceText, copy: copyText, doc: buildPresetDoc(sources) };
+}
+
+/**
+ * Every file the generator writes, with its text. The write loop and the
+ * freshness test both read this list, so a new output is checked as soon as
+ * it is written.
+ *
+ * @param {ReturnType<typeof buildPresetCatalog>} built
+ * @returns {Array<[string, string]>}
+ */
+function catalogOutputs(built) {
+  return [
+    [TARGET, built.runtime],
+    [REMAPS_TARGET, built.remaps],
+    [APPEARANCE_TARGET, built.appearance],
+    [COPY_TARGET, built.copy],
+    [DOC_TARGET, built.doc],
+  ];
 }
 
 if (require.main === module) {
   const built = buildPresetCatalog();
   const check = process.argv.includes('--check');
-  const outputs = [
-    [TARGET, built.runtime],
-    [REMAPS_TARGET, built.remaps],
-    [COPY_TARGET, built.copy],
-    [DOC_TARGET, built.doc],
-  ];
+  const outputs = catalogOutputs(built);
   let stale = 0;
   for (const [file, text] of outputs) {
     const relative = path.relative(ROOT, file);
@@ -516,9 +571,11 @@ if (require.main === module) {
 
 module.exports = {
   buildPresetCatalog,
+  catalogOutputs,
   PRESET_ORDER,
   TARGET,
   REMAPS_TARGET,
+  APPEARANCE_TARGET,
   COPY_TARGET,
   DOC_TARGET,
   TOKENS_DIR,

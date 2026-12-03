@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
+import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
 import { ticketingRequest } from './ticketingCommerce.js';
@@ -45,10 +46,28 @@ function isPublishedCatalog(catalog) {
   return Number.isSafeInteger(catalog?.catalogRevision) && catalog.catalogRevision >= 0;
 }
 
+const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
+
+function nativeAction(eventConfig) {
+  const registration = eventConfig?.registration;
+  const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
+  return {
+    label: label || DEFAULT_TICKET_BUTTON_LABEL,
+    style: registration?.ticketButtonStyle,
+    url: '/tickets',
+    native: true,
+  };
+}
+
 export function useRegistrationLink() {
   const { eventConfig } = useEventConfig();
   const endpoint = import.meta.env.VITE_FUNCTIONS_ORIGIN || import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const enabled = Boolean(endpoint) && !isReadOnlyDemo(eventConfig);
+  // The deploy and the site publisher write the functions' ticketing provider
+  // into the snapshot, so the action is drawn on the first paint instead of
+  // appearing (and pushing the page down) when the catalog request returns.
+  // A legacy provider needs no request at all.
+  const deployedProvider = ticketing?.provider ?? null;
+  const enabled = Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
   const [resolved, setResolved] = useState(null);
   // The header stays mounted across routes. A route change, or the tab
@@ -75,25 +94,25 @@ export function useRegistrationLink() {
     return () => { active = false; };
   }, [enabled, key, pathname, visits]);
 
-  if (enabled && resolved?.key !== key) return null;
+  // A Stripe site keeps its action's place while the published-catalog check
+  // runs: a pending action reserves the button's box and offers no link until
+  // the check confirms a published catalog. The place goes only when the check
+  // finds none, which happens before staff publish one. A catalog save does
+  // not publish the site, so the snapshot cannot say whether one is published.
+  if (enabled && resolved?.key !== key) {
+    return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig), pending: true } : null;
+  }
   // Only a confirmed legacy provider may use its external destination.
   // An outage must not send a Stripe purchaser to an older checkout source;
   // the native page presents the catalog error and its retry control.
-  if (enabled && !['eventbrite', 'manual', 'none'].includes(resolved?.provider)) {
+  if (enabled && !LEGACY_PROVIDERS.includes(resolved?.provider)) {
     // A native action needs a published catalog. Until staff publish one, the
     // page could only say that sales are not configured, so no action shows.
     // A published catalog keeps the action while sales are paused or every
     // window is closed, so a visitor can read when sales open. An outage
     // (published is null) keeps it too: the page carries the retry control.
     if (resolved?.published === false) return null;
-    const registration = eventConfig?.registration;
-    const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
-    return {
-      label: label || DEFAULT_TICKET_BUTTON_LABEL,
-      style: registration?.ticketButtonStyle,
-      url: '/tickets',
-      native: true,
-    };
+    return nativeAction(eventConfig);
   }
   return resolveRegistrationLink(eventConfig);
 }

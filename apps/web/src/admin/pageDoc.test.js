@@ -58,6 +58,11 @@ describe('toEditablePage', () => {
     expect(Object.keys(toEditablePage(STORED)).sort()).toEqual([...PAGE_KEYS].sort());
   });
 
+  it('stores hideDates only when the dates are turned off (issue 1574)', () => {
+    expect(toPagePayload(toEditablePage(STORED))).not.toHaveProperty('hideDates');
+    expect(toPagePayload(toEditablePage({ ...STORED, hideDates: true })).hideDates).toBe(true);
+  });
+
   it('strips unknown keys from sections and blocks too', () => {
     const page = toEditablePage({
       ...STORED,

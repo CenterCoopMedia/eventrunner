@@ -9,7 +9,11 @@ export { DEFAULT_REGISTRATION_LABEL, resolveRegistrationLink, useRegistrationLin
 
 export function RegistrationLink({ action, placement = 'lead' }) {
   if (!action) return null;
-  const link = action.native
+  // A pending action holds the button's place, unlabelled and inert, until the
+  // catalog check answers (lib/useRegistrationLink.js).
+  const link = action.pending
+    ? <span aria-hidden="true" className={`${ticketButtonClass(action.style)} invisible`}>{action.label}</span>
+    : action.native
     ? <Link to={action.url} className={ticketButtonClass(action.style)}>{action.label}</Link>
     : <ExternalLink href={action.url} className={placement === 'header' ? quietActionClass : primaryActionClass}>{action.label}</ExternalLink>;
   return placement === 'header'

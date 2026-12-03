@@ -1092,6 +1092,23 @@ function PageEditor({ mode }) {
 
       </div>
 
+      {/* The Dates cell of the home page's summary row is not a section:
+          it lists config/event's days, so its words are edited in Event
+          settings. Only whether it shows is the page's (issue #1574). */}
+      {page.id === 'home' ? (
+        <Panel help="The dates beside the key facts on the home page come from the event days in Event settings."
+          title="Dates"
+          description="The home page lists each event day, with its date and hours, beside the key facts."
+          actions={<Link to="/admin/settings" className={linkButtonClass}>Edit event days</Link>}
+        >
+          <CheckboxField help="Turn this off to take the dates off the home page. The event days, the schedule and the date under the event name stay. The change goes live when you publish the page."
+            label="Show the dates on the home page"
+            checked={page.hideDates !== true}
+            onChange={(checked) => update({ hideDates: !checked })}
+          />
+        </Panel>
+      ) : null}
+
       <Panel help="Open a section to edit its blocks, its name or where it sits on the page."
         title="Sections"
         description="Open a section to edit its blocks, its name or where it sits on the page."

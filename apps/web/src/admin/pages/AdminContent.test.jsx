@@ -260,6 +260,20 @@ describe('blocks not on any page', () => {
     expect(screen.getByText('Moved “', { exact: false })).toHaveTextContent('Moved “Bring a notebook.” and published the block.');
   });
 
+  it('offers a full home hero as the destination for an orphaned picture', async () => {
+    sources.cmsPages = [{ ...HOME_PAGE, systemPage: true, sections: [{ ...HOME_PAGE.sections[0], maxBlocks: 2 }] }];
+    sources.cmsContent = [
+      { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+      { id: 'hero__subtitle', section: 'hero', field: 'subtitle', blockType: 'text', value: 'Line', visible: true },
+      { id: 'removed__photo', section: 'removed', field: 'photo', blockType: 'image', url: 'cms-images/a.jpg', alt: 'The hall', visible: true },
+    ];
+    await renderAt('/admin/pages');
+    const recovery = within(await screen.findByRole('region', { name: 'Not on any page' }));
+    fireEvent.click(recovery.getByRole('button', { name: 'Move to section…' }));
+    fireEvent.change(recovery.getByRole('combobox', { name: 'Destination section' }), { target: { value: pageSectionPath('home', 'hero') } });
+    expect(recovery.getByRole('button', { name: 'Move as draft' })).toBeEnabled();
+  });
+
   it('moves recovered content as a draft and opens it in its section in the page editor', async () => {
     const locale = vi.spyOn(navigator, 'language', 'get').mockReturnValue('es-MX');
     const orphan = { ...BODY_BLOCK_DRAFT, id: 'removed__body', section: 'removed', status: undefined };

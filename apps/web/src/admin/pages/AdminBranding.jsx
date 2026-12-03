@@ -48,6 +48,7 @@ import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingS
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
+  BRAND_STEP_KEYS,
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_LOGO_ALT_MAX,
@@ -274,6 +275,33 @@ function toForm(theme) {
 }
 
 /** Drop the blank entries: an empty field means "not set", never "". */
+function sameColour(a, b) {
+  const hexA = toPickerHex(a)?.toLowerCase();
+  return Boolean(hexA) && hexA === toPickerHex(b)?.toLowerCase();
+}
+
+/**
+ * A brand colour derives primary, primaryDark and primaryLight in both
+ * modes, and a stored override of the same key wins over it
+ * (shared/theme resolveThemePalettes). When the organizer commits a
+ * different valid brand colour (leaves the field, or closes the picker),
+ * those overrides are cleared once, so the preview and the published theme
+ * show the colour. Shades typed afterwards stay. Nothing is restored, by
+ * decision: going back to the saved colour, or to a blank, also leaves the
+ * three fields empty, and a later different colour clears shades typed in
+ * between. The empty fields are on screen, and leaving without saving keeps
+ * the saved theme. A restore step was tried and lost typed shades.
+ */
+export function brandColourCommitted(form, before, after) {
+  if (!toPickerHex(after) || sameColour(after, before)) return form;
+  const tokens = { ...form.tokens };
+  for (const mode of ['light', 'dark']) {
+    tokens[mode] = { ...form.tokens[mode] };
+    for (const key of BRAND_STEP_KEYS) tokens[mode][key] = '';
+  }
+  return { ...form, tokens };
+}
+
 function filled(map) {
   const out = {};
   for (const [key, value] of Object.entries(map)) {
@@ -286,7 +314,9 @@ function filled(map) {
  * The candidate config/theme document — the WHOLE document, every time.
  * `colors` rides along as stored: for a preset document it is an output the
  * publish path materializes from the resolved palette, and for a pre-preset
- * document it is still the palette.
+ * document it is still the palette. `tokens` is always written, even empty:
+ * the live document overlays the deployment snapshot field by field, so an
+ * omitted map would let the snapshot's overrides return.
  */
 export function toThemeDoc(form) {
   const doc = {
@@ -304,7 +334,7 @@ export function toThemeDoc(form) {
     const overrides = filled(form.tokens[mode]);
     if (Object.keys(overrides).length > 0) tokens[mode] = overrides;
   }
-  if (Object.keys(tokens).length > 0) doc.tokens = tokens;
+  doc.tokens = tokens;
   for (const field of ['texture', 'radius', 'density', 'motifSet', 'header']) {
     if (form[field]) doc[field] = form[field];
   }
@@ -469,6 +499,26 @@ export default function AdminBranding() {
   const [overrideMode, setOverrideMode] = useState('light');
   const errorRef = useRef(null);
   const siteStylePicker = useRef(null);
+  // The last committed valid brand colour: the saved one at load and at
+  // reseed, then each valid colour committed. brandColourCommitted compares
+  // with it, so an unfinished value or a revert never counts as a change.
+  const committedBrand = useRef(form.brandColor);
+  const brandPicker = useRef(null);
+  const commitBrandColour = useCallback((after) => {
+    const before = committedBrand.current;
+    if (toPickerHex(after)) committedBrand.current = after;
+    setForm((current) => brandColourCommitted(current, before, after));
+  }, []);
+  // A colour input's native change event fires when the picker closes with a
+  // new colour; React's onChange fires on every move inside it.
+  const pickerShown = Boolean(toPickerHex(form.brandColor));
+  useEffect(() => {
+    const node = brandPicker.current;
+    if (!node) return undefined;
+    const onCommit = (event) => commitBrandColour(event.target.value);
+    node.addEventListener('change', onCommit);
+    return () => node.removeEventListener('change', onCommit);
+  }, [pickerShown, commitBrandColour]);
   const adoptedRef = useRef(sources.theme === 'live');
 
   // Seeding reads unset colors back from the resolved custom properties, so
@@ -477,7 +527,9 @@ export default function AdminBranding() {
   // effect in ThemeProof re-applies from the fresh form on the next render.
   const reseedFromTheme = useCallback((themeDoc) => {
     clearThemePreview();
-    setForm(toForm(themeDoc));
+    const next = toForm(themeDoc);
+    committedBrand.current = next.brandColor;
+    setForm(next);
     setError(null);
   }, []);
 
@@ -586,8 +638,17 @@ export default function AdminBranding() {
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
+    // Enter in the brand field submits without a blur, so a pending brand
+    // colour is committed here before the theme is sent.
+    let theme = candidate;
+    const committed = brandColourCommitted(form, committedBrand.current, form.brandColor);
+    if (toPickerHex(form.brandColor)) committedBrand.current = form.brandColor;
+    if (committed !== form) {
+      setForm(committed);
+      theme = toThemeDoc(committed);
+    }
     try {
-      await call('updateTheme', { theme: candidate });
+      await call('updateTheme', { theme });
       setStatus('Published. The public site restyles live — no deploy needed.');
       showToast('Theme published.');
     } catch (err) {
@@ -849,6 +910,7 @@ export default function AdminBranding() {
                   {toPickerHex(form.brandColor) ? (
                     <input
                       type="color"
+                      ref={brandPicker}
                       aria-label="Main brand colour picker"
                       value={toPickerHex(form.brandColor)}
                       onChange={(event) =>
@@ -862,6 +924,7 @@ export default function AdminBranding() {
                       label="Main brand colour"
                       value={form.brandColor}
                       onChange={(value) => setForm((c) => ({ ...c, brandColor: value }))}
+                      onBlur={(event) => commitBrandColour(event.target.value)}
                       hint="A hex colour, like the one in the client’s brand guide. Leave it blank to keep the style’s own colour."
                       error={fieldErrors.get('theme.brandColor')}
                     />

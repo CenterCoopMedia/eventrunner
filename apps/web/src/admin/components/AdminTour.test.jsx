@@ -8,7 +8,8 @@
 // The same walk runs in a real browser in e2e/cms-publish.spec.js.
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { DOCKET, docketForTier, listWords } from '../AdminLayout.jsx';
+import { DOCKET, docketForTier } from '../AdminLayout.jsx';
+import { listWords } from '../listWords.js';
 import AdminTour, { TOUR_GROUP_COPY, tourSteps } from './AdminTour.jsx';
 
 const TABBABLE =

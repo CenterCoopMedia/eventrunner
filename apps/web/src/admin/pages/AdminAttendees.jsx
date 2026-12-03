@@ -47,7 +47,7 @@ import { plannerMessage } from '../plannerErrors.js';
 // — delete-incomplete, a gateway timeout, a dropped connection — may have
 // come after the directory commit, and the retry resumes it.
 //
-// Custom badge reports (ADR 0011 section 6, issue #1081): the lazily loaded
+// Custom badge reports (ADR 0011 section 6, issue #1081): the
 // CustomBadgeReports panel lists stored reports and records each one's
 // disposition through the removal, keep and operator-only reversal
 // endpoints. This screen is not behind any feature flag, so staff reach the
@@ -55,7 +55,7 @@ import { plannerMessage } from '../plannerErrors.js';
 // feedbackInbox off.
 import { Link } from 'react-router';
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -86,7 +86,9 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { deadMatter } from '../recordState.js';
 
-const CustomBadgeReports = lazy(() => import('../components/CustomBadgeReports.jsx'));
+// Loaded with the page: as its own chunk it arrived after the list had
+// drawn and pushed the search and the list down.
+import CustomBadgeReports from '../components/CustomBadgeReports.jsx';
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -342,9 +344,7 @@ export default function AdminAttendees() {
 
       {asksQuestions ? <RegistrationSummary form={registrationForm} records={answerRecords} /> : null}
 
-      <Suspense fallback={null}>
-        <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} />
-      </Suspense>
+      <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} />
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
       {exportResult?.tone === 'error' ? <Notice tone="error" message={exportResult.message} /> : null}

@@ -1,7 +1,15 @@
 name: No AI attribution
 
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub refuses it on public repositories by
+  # default. GitHub skips pull_request runs while a PR has a merge conflict;
+  # accepted (coordinator ruling, Dec. 2): a conflicting PR cannot merge, and
+  # the push that resolves the conflict runs this check before any merge.
+  # A pull_request run uses the PR's copy of this file, so a fork could edit
+  # it; accepted (same ruling): the check tidies text and is not a security
+  # boundary, a workflow edit shows in the reviewed diff, and the push
+  # ruleset still refuses attribution trailers.
+  pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
   issues:
     types: [opened, edited]
@@ -32,7 +40,7 @@ jobs:
     # Fork review events have a read-only token; see AGENTS.md for that limit.
     steps:
       - name: Clean current text using trusted default-branch code
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |

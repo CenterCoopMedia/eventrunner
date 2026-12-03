@@ -346,6 +346,39 @@ test('cmsCreateContent uses the current page draft block limit', async () => {
   assert.match(res.body.error.message, /^maxBlocks:/);
 });
 
+test('cmsCreateContent places the home hero lead image beside a full hero, and refuses a second image', async () => {
+  const hero = { id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 2 };
+  const image = { pageId: 'home', section: 'hero', fields: { blockType: 'image', url: 'https://example.org/hero.jpg', alt: 'The hall' } };
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [hero] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__subtitle': { section: 'hero', field: 'subtitle', blockType: 'text', value: 'Line', visible: true },
+  });
+  const first = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image' }, rawBody: true }), first);
+  assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+  const second = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({ body: { ...image, field: 'image2' }, rawBody: true }), second);
+  assert.equal(second.statusCode, 400);
+  assert.match(second.body.error.message, /^maxBlocks: the home hero shows one picture/);
+});
+
+test('cmsCreateContent keeps the hero picture place for a published image whose draft changes type', async () => {
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 2 }] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+    'cmsContent_drafts/hero__photo': { section: 'hero', field: 'photo', blockType: 'cta', label: 'Go', url: '/schedule', status: 'dirty' },
+  });
+  const res = fakeRes();
+  await createCmsCreateContentHandler(deps(db))(req({
+    body: { pageId: 'home', section: 'hero', field: 'image2', fields: { blockType: 'image', url: 'https://example.org/b.jpg', alt: 'B' } },
+    rawBody: true,
+  }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /^maxBlocks:/);
+});
+
 test('cmsCreateContent serializes concurrent creates at maxBlocks', async () => {
   const db = makeFakeDb({
     'cmsPages_drafts/test-page': {
@@ -2108,6 +2141,50 @@ test('cmsCreateContent keeps built-in restrictions even when stored allowedBlock
   assert.match(res.body.error.message, /^allowedBlocks:/);
 });
 
+
+test('cmsUpdateContent refuses a hero block turning into a second picture, and lets the only one through', async () => {
+  const hero = { id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 };
+  const toImage = (field) => req({ body: { section: 'hero', field, fields: { blockType: 'image', url: 'https://example.org/b.jpg', alt: 'B' } } });
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [hero] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+  });
+  const refused = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(toImage('title'), refused);
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body.error.message, /^blockType: the home hero shows one picture/);
+  assert.equal(db.ids('cmsContent_drafts').length, 0);
+
+  const edited = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(toImage('photo'), edited);
+  assert.equal(edited.statusCode, 200, JSON.stringify(edited.body));
+
+  const first = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [hero] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+  });
+  const converted = fakeRes();
+  await createCmsUpdateContentHandler(deps(first))(toImage('title'), converted);
+  assert.equal(converted.statusCode, 200, JSON.stringify(converted.body));
+  assert.equal(first.ids('cmsContentSectionLocks').length, 1);
+});
+
+test('cmsUpdateContent refuses turning the hero picture into a fifth counted block', async () => {
+  const db = makeFakeDb({
+    'cmsPages/home': { id: 'home', systemPage: true, sections: [{ id: 'hero', allowedBlocks: ['text', 'cta', 'image'], maxBlocks: 4 }] },
+    'cmsContent/hero__title': { section: 'hero', field: 'title', blockType: 'text', value: 'Title', visible: true },
+    'cmsContent/hero__subtitle': { section: 'hero', field: 'subtitle', blockType: 'text', value: 'Line', visible: true },
+    'cmsContent/hero__cta1': { section: 'hero', field: 'cta1', blockType: 'cta', label: 'Go', url: '/schedule', visible: true },
+    'cmsContent/hero__cta2': { section: 'hero', field: 'cta2', blockType: 'cta', label: 'Register', url: '/register', visible: true },
+    'cmsContent/hero__photo': { section: 'hero', field: 'photo', blockType: 'image', url: 'https://example.org/a.jpg', alt: 'A', visible: true },
+  });
+  const res = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(req({ body: { section: 'hero', field: 'photo', fields: { blockType: 'cta', label: 'More', url: '/about' } } }), res);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error.message, /^blockType: the hero already has its maximum of 4 blocks/);
+  assert.equal(db.ids('cmsContent_drafts').length, 0);
+});
 
 test('cmsUpdateContent rejects a type change the built-in renderer cannot show', async () => {
   const db = makeFakeDb({
