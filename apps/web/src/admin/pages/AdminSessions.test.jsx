@@ -825,6 +825,25 @@ describe('admin Sessions workspace', () => {
     expect(within(panelRow).getByText('Speaker names unavailable')).toBeInTheDocument();
     const soloRow = screen.getByRole('button', { name: 'Solo' }).closest('tr');
     expect(within(soloRow).getByText('No speakers')).toBeInTheDocument();
+    // A search by speaker hides the row, so the notice above the list says names are missing.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ada' } });
+    expect(screen.queryByRole('button', { name: 'Panel' })).toBeNull();
+    expect(screen.getByText('Speaker names did not load, so a search by speaker can miss sessions.')).toBeInTheDocument();
+  });
+
+  it('lists speaker pages only while the speaker directory is on', async () => {
+    await renderAt('/admin/sessions/talk');
+    await waitFor(() => expect(configSubscriptions.has('features')).toBe(true));
+    act(() => configSubscriptions.get('features')({ schedule: true, speakers: false }));
+    await waitFor(() => expect(adminSubscriptions.has('speakers')).toBe(true));
+    act(() => adminSubscriptions.get('speakers')([{ id: 'ada', firstName: 'Ada', lastName: 'Lovelace', status: 'approved', slug: 'ada' }]));
+    const talk = { id: 'talk', dayId: 'day-1', title: 'Talk', description: 'About it.', startTime: '09:00', endTime: '10:00', speakerIds: ['ada'] };
+    await pushSessions([{ ...talk, visible: true }], []);
+    const panel = await screen.findByRole('dialog', { name: 'Talk' });
+    expect(within(panel).getByText('The schedule')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Ada Lovelace’s page/)).toBeNull();
+    act(() => configSubscriptions.get('features')({ schedule: true, speakers: true }));
+    expect(within(panel).getByText(/Ada Lovelace’s page/)).toBeInTheDocument();
   });
 
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {

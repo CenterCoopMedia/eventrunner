@@ -162,9 +162,10 @@ function WhereThisShows({ row, form, speakers }) {
     <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
       <li>The schedule</li>
       <li>Its own page, at <code className="font-admin-data text-admin-sm">/schedule/{row?.id ?? form.id ?? '…'}</code></li>
-      {listed.map((speaker) => (
+      {/* A speaker's page exists only while the speaker directory is on. */}
+      {features.speakers ? listed.map((speaker) => (
         <li key={speaker.id}>{speaker.displayName}’s page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li>
-      ))}
+      )) : null}
     </ul>
   );
   // With the schedule feature off, the site shows no session anywhere, published or not.

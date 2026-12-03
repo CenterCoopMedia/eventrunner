@@ -264,6 +264,16 @@ export default function AdminSessionsList({ creating = false }) {
         />
       ) : null}
 
+      {/* A search matches speaker names, so say when they are missing, outside any row a search can hide. */}
+      {!loading && (speakerState.loading || speakerState.error) && rows.some((row) => row.current.speakerIds?.length) ? (
+        <Notice
+          tone={speakerState.error ? 'caution' : 'info'}
+          message={speakerState.error
+            ? 'Speaker names did not load, so a search by speaker can miss sessions.'
+            : 'Loading speaker names. Until they load, a search by speaker can miss sessions.'}
+        />
+      ) : null}
+
       {loading ? (
         <AdminLoadingState recover label="Loading sessions…" rows={4} />
       ) : (
