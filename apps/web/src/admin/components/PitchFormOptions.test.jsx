@@ -2,6 +2,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PitchFormOptions from './PitchFormOptions.jsx';
+import SaveBar from './SaveBar.jsx';
+import { usePitchSettingsForms } from '../pitchSettingsForms.js';
+
+/** The form on a page with the save bar that saves it, as on /admin/pitches/settings. */
+function OnPage(props) {
+  const forms = usePitchSettingsForms();
+  return (
+    <>
+      <PitchFormOptions {...props} control={forms.control} />
+      <SaveBar count={forms.count} onSave={forms.saveAll} onDiscard={forms.discardAll} busy={forms.busy} />
+    </>
+  );
+}
 import PitchDetails from './PitchDetails.jsx';
 
 const SETTINGS = { enabled: true, closesAt: null, formOptions: { formats: ['Panel'], lengths: [60], tracks: [], maxCoPresenters: 4 } };
@@ -14,7 +27,7 @@ function addItem(label, value) {
 
 describe('PitchFormOptions', () => {
   it('adds text left in the box when the box loses focus, and removes an item', () => {
-    render(<PitchFormOptions settings={SETTINGS} call={vi.fn()} />);
+    render(<OnPage settings={SETTINGS} call={vi.fn()} />);
     const box = screen.getByLabelText('Tracks');
     fireEvent.change(box, { target: { value: 'Audience' } });
     fireEvent.blur(box);
@@ -25,7 +38,7 @@ describe('PitchFormOptions', () => {
   });
 
   it('replaces selected text when lines are pasted, and leaves a composing Enter alone', () => {
-    render(<PitchFormOptions settings={SETTINGS} call={vi.fn()} />);
+    render(<OnPage settings={SETTINGS} call={vi.fn()} />);
     const box = screen.getByLabelText('Tracks');
     fireEvent.change(box, { target: { value: 'Wrong' } });
     fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
@@ -37,20 +50,20 @@ describe('PitchFormOptions', () => {
   });
 
   it('turns pasted lines into one item each', () => {
-    render(<PitchFormOptions settings={SETTINGS} call={vi.fn()} />);
+    render(<OnPage settings={SETTINGS} call={vi.fn()} />);
     fireEvent.paste(screen.getByLabelText('Tracks'), { clipboardData: { getData: () => 'One\r\n Two \n\nOne' } });
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('shows the saved lists and saves the checked lists', async () => {
     const call = vi.fn().mockResolvedValue({});
-    render(<PitchFormOptions settings={SETTINGS} call={call} />);
+    render(<OnPage settings={SETTINGS} call={call} />);
     expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Panel')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Lengths in minutes list' })).getByText('60')).toBeInTheDocument();
     addItem('Formats', ' Workshop ');
     addItem('Lengths in minutes', '30');
     fireEvent.change(screen.getByLabelText('Co-presenters per pitch'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save pitch form options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
       formOptions: { formats: ['Panel', 'Workshop'], lengths: [30, 60], tracks: [], maxCoPresenters: 2 },
@@ -59,10 +72,10 @@ describe('PitchFormOptions', () => {
 
   it('names a wrong list before the save and sends nothing', async () => {
     const call = vi.fn();
-    render(<PitchFormOptions settings={SETTINGS} call={call} />);
+    render(<OnPage settings={SETTINGS} call={call} />);
     addItem('Lengths in minutes', 'an hour');
     addItem('Formats', 'panel');
-    fireEvent.click(screen.getByRole('button', { name: 'Save pitch form options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Lengths in minutes: Each length is a whole number/));
     expect(screen.getByRole('alert')).toHaveTextContent(/"panel" is listed twice/);
     expect(call).not.toHaveBeenCalled();

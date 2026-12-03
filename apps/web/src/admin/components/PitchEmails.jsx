@@ -11,6 +11,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 import { deliveryStateOf } from 'shared/delivery';
 import { useEffect, useRef, useState } from 'react';
 import { useReportUnsaved } from '../pitchUnsaved.js';
+import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import {
   PITCH_NOTICE_TEMPLATE_IDS, PITCH_NOTICE_DEFAULTS, DECISION_TEMPLATE_IDS,
   MAX_NOTICE_SUBJECT_LENGTH, MAX_NOTICE_WORDING_LENGTH, MAX_SUBMITTER_FEEDBACK_LENGTH,
@@ -61,10 +62,12 @@ function entriesFrom(settings) {
  * another operator saves first, the edits stay and a conflict notice offers
  * the current settings, as the review panel does.
  */
-export function PitchEmailSettings({ settings, call }) {
+export function PitchEmailSettings({ settings, call, control }) {
   const [baseRevision, setBaseRevision] = useState(settings.revision);
   const [receiptMode, setReceiptMode] = useState(settings.receiptMode);
   const [entries, setEntries] = useState(() => entriesFrom(settings));
+  // The values this form last loaded or saved, for the save bar's count.
+  const [saved, setSaved] = useState(() => ({ receiptMode: settings.receiptMode, entries: entriesFrom(settings) }));
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
@@ -75,24 +78,40 @@ export function PitchEmailSettings({ settings, call }) {
     setResult('');
   };
   const conflict = settings.revision !== baseRevision;
-  async function save(e) {
-    e.preventDefault();
-    if (busy || conflict) return;
+  // Saved through the page's save bar: resolves true once saved. A
+  // conflict refuses, and its notice above the fields says why.
+  async function save() {
+    if (busy) return false;
+    if (conflict) {
+      setResult('');
+      return false;
+    }
     setBusy(true); setError(null); setResult('');
     try {
       const response = await call('savePitchNoticeSettings', { expectedRevision: baseRevision, receiptMode, templates: entries });
       setBaseRevision(response.revision);
+      setSaved({ receiptMode, entries });
       setResult('Email settings saved.');
-    } catch (err) { setError(err); }
+      return true;
+    } catch (err) { setError(err); return false; }
     finally { setBusy(false); }
   }
-  function loadCurrent() {
+  function loadCurrent(message = 'Current settings loaded.') {
     setBaseRevision(settings.revision); setReceiptMode(settings.receiptMode); setEntries(entriesFrom(settings));
-    setError(null); setResult('Current settings loaded.');
+    setSaved({ receiptMode: settings.receiptMode, entries: entriesFrom(settings) });
+    setError(null); setResult(message);
   }
+  const changed = Number(receiptMode !== saved.receiptMode)
+    + PITCH_NOTICE_TEMPLATE_IDS.reduce((total, id) => total
+      + Number(entries[id].subject !== saved.entries[id].subject) + Number(entries[id].wording !== saved.entries[id].wording), 0);
+  usePitchSettingsForm(control, 'emails', {
+    count: changed, busy, save,
+    // Discard goes back to the saved settings, the current ones after a conflict.
+    discard: () => loadCurrent(''),
+  });
   return <Panel title="Pitch emails" description="Only operators can change these settings. Imported pitches never get an automatic email.">
-    <form onSubmit={save} className="space-y-sm">
-      {conflict ? <><Notice tone="caution" message="Another operator saved the email settings. Your unsaved edits remain below. Copy them before you load the current settings." /><button type="button" className={secondaryButtonClass} onClick={loadCurrent} disabled={busy}>Load current settings</button></> : null}
+    <form onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
+      {conflict ? <><Notice tone="caution" message="Another operator saved the email settings. Your unsaved edits remain below. Copy them before you load the current settings." /><button type="button" className={secondaryButtonClass} onClick={() => loadCurrent()} disabled={busy}>Load current settings</button></> : null}
       <ServerErrorSummary error={error} errorRef={errorRef} />
       <fieldset disabled={busy} className="space-y-md">
         <SelectField label="Receipts" value={receiptMode} onChange={setReceiptMode} options={receiptModes} hint="Staff always send acceptance and decline emails from the pitch, after a preview." />
@@ -106,7 +125,6 @@ export function PitchEmailSettings({ settings, call }) {
           </button>
         </fieldset>)}
       </fieldset>
-      <button className={primaryButtonClass} disabled={busy || conflict}><BusyLabel busy={busy} pending="Saving the email settings…">Save email settings</BusyLabel></button>
       {result ? <SaveStatus message={result} /> : null}
     </form>
   </Panel>;

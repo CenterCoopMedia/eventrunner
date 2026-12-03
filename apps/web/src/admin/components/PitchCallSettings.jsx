@@ -8,10 +8,10 @@ import { readPitchFormUrl } from 'shared/pitch';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { Radio } from '../../components/forms/Choice.jsx';
-import { sameCallSettings } from '../pitchCallSettings.js';
+import { changedCallSettings, sameCallSettings } from '../pitchCallSettings.js';
+import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { Panel, Notice, SaveStatus, TextField, SelectField,
-  ServerErrorSummary, fieldHintClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass } from './formControls.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
+  ServerErrorSummary, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
 
 // A stored null deadline is "Open until I close it" (issue #476). A
 // missing deadline (no saved call yet) starts on a set date and time.
@@ -21,7 +21,7 @@ const intakeOptions = [
   { value: 'external', label: 'An external form, such as Airtable' },
 ];
 
-export default function PitchCallSettings({ settings, call, timeZone }) {
+export default function PitchCallSettings({ settings, call, timeZone, control }) {
   const [baseline, setBaseline] = useState(settings);
   const [enabled, setEnabled] = useState(settings.enabled === true);
   const [closesAt, setClosesAt] = useState(settings.closesAt || '');
@@ -70,9 +70,9 @@ export default function PitchCallSettings({ settings, call, timeZone }) {
     if (matchesDraft || sameCallSettings(formNow, baseline)) load(settings, !matchesDraft);
     else { setBaseline(settings); setSavedElsewhere(true); }
   }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps -- runs only when the saved settings change
-  async function save(e) {
-    e.preventDefault();
-    if (busy) return;
+  // Saved through the page's save bar: resolves true once saved.
+  async function save() {
+    if (busy) return false;
     const externalFormUrl = intake === 'external' ? formUrl.trim() : null;
     // A blank address would save as "no external form" and silently reopen native intake.
     const formUrlProblem = intake !== 'external' ? ''
@@ -86,15 +86,34 @@ export default function PitchCallSettings({ settings, call, timeZone }) {
       setFormUrlError(formUrlProblem);
       setResult('');
       setRefused((count) => count + 1);
-      return;
+      return false;
     }
     setFormUrlError(''); setError(null); setResult(''); setBusy(true);
-    try { await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl }); setSavedElsewhere(false); setResult('Call settings saved.'); }
-    catch (err) { setError(plannerError(err)); }
-    finally { setBusy(false); }
+    try {
+      await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl });
+      // What was sent is now the saved state, so the save bar clears at once;
+      // the snapshot that follows matches it and changes nothing.
+      setBaseline((current) => ({ ...current, enabled, closesAt: effectiveClosesAt, externalFormUrl }));
+      setSavedElsewhere(false);
+      setResult('Call settings saved.');
+      return true;
+    } catch (err) {
+      setError(plannerError(err));
+      return false;
+    } finally { setBusy(false); }
   }
+  // Each of the three settings counts once, by the choice shown as well as
+  // the stored value: picking an external form before typing its address,
+  // or a set deadline before picking its date, is already a change to save.
+  const savedIntake = readPitchFormUrl(baseline.externalFormUrl) ? 'external' : 'native';
+  const changedCount = Number((enabled === true) !== (baseline.enabled === true))
+    + Number(deadlineMode !== deadlineModeOf(baseline)
+      || (deadlineMode === 'date' && changedCallSettings({ closesAt }, { closesAt: baseline.closesAt }) > 0))
+    + Number(intake !== savedIntake
+      || (intake === 'external' && changedCallSettings({ externalFormUrl: formUrl.trim() }, { externalFormUrl: baseline.externalFormUrl }) > 0));
+  usePitchSettingsForm(control, 'call', { count: changedCount, busy, save, discard: () => load(baseline) });
   return <Panel title="Call settings" description="Choose when and where people can submit proposals.">
-    <form ref={formRef} onSubmit={save} className="space-y-sm">
+    <form ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       <ServerErrorSummary error={error} errorRef={errorRef} />
       {savedElsewhere ? <><Notice tone="caution" message="The saved call settings changed. Your unsaved edits are still here. Saving replaces the saved settings." /><button type="button" className={secondaryButtonClass} onClick={() => load(baseline)} disabled={busy}>Load saved settings</button></> : null}
       <fieldset disabled={busy} className="space-y-sm">
@@ -109,7 +128,6 @@ export default function PitchCallSettings({ settings, call, timeZone }) {
         <SelectField label="Where people pitch" value={intake} onChange={setIntake} options={intakeOptions} hint="With an external form, the site links to it. Use Import pitches to bring the form responses into the queue as CSV." />
         {intake === 'external' ? <TextField name="externalFormUrl" label="External form address" type="url" value={formUrl} onChange={(v) => { setFormUrl(v); setFormUrlError(''); }} required maxLength={2048} error={formUrlError} hint="Use the form’s public https:// share link." /> : null}
       </fieldset>
-      <button aria-label="Save call settings" className={primaryButtonClass} aria-disabled={busy} aria-busy={busy}><BusyLabel busy={busy} pending="Saving the call settings…">Save</BusyLabel></button>
       {result ? <SaveStatus message={result} /> : null}
     </form>
   </Panel>;

@@ -27,7 +27,8 @@ import AdminPitchSettings from './AdminPitchSettings.jsx';
 const STORED = '2027-02-01T04:59:59.000Z';
 const dateField = () => screen.getByLabelText('Deadline Date');
 const timeField = () => screen.getByLabelText('Deadline Time');
-const saveButton = () => screen.getByRole('button', { name: 'Save call settings' });
+// The page's save bar saves every changed form.
+const saveButton = () => screen.getByRole('button', { name: 'Save changes' });
 
 // The call settings live on /admin/pitches/settings (ADR 0008, admin review).
 function open() {
@@ -115,18 +116,16 @@ describe('AdminSessionPitches deadline', () => {
 
   it('shows "Call settings saved." after the saved values come back through the snapshot', async () => {
     open();
-    const button = saveButton();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
     fireEvent.change(timeField(), { target: { value: '22:00' } });
-    button.focus();
-    fireEvent.click(button);
+    fireEvent.click(saveButton());
     await waitFor(() => expect(call).toHaveBeenCalled());
     const saved = { enabled: true, closesAt: '2027-02-01T03:00:00.000Z', externalFormUrl: null };
     act(() => pushCall(saved));
     expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
-    // The same panel, not a remount: the button the person pressed keeps focus.
-    expect(saveButton()).toBe(button);
-    expect(button).toHaveFocus();
+    // The same panel, not a remount, and nothing is left to save.
     expect(timeField()).toHaveValue('22:00');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('keeps the message when the snapshot lands before the save response', async () => {
@@ -136,7 +135,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(timeField(), { target: { value: '22:00' } });
     fireEvent.click(saveButton());
     // The button keeps focus while the save runs: it says it is busy instead of going disabled.
-    const busyButton = screen.getByRole('button', { name: 'Save call settings' });
+    const busyButton = screen.getByRole('button', { name: /Save changes|Saving your changes/ });
     expect(busyButton).not.toBeDisabled();
     expect(busyButton).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(busyButton);
@@ -187,11 +186,14 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByText('The session pitch call could not be saved.')).toBeNull();
     expect(screen.queryByText('Enter a time.')).toBeNull();
     expect(timeField()).toHaveValue('12:00');
+    fireEvent.change(timeField(), { target: { value: '13:00' } });
     fireEvent.click(saveButton());
     await screen.findByText('Call settings saved.');
-    expect(call).toHaveBeenLastCalledWith('updatePitchCall', {
-      enabled: false, closesAt: '2027-03-01T17:00:00.000Z', externalFormUrl: null,
-    });
+    // The loaded settings, with the hour this test changed after loading them.
+    const [name, body] = call.mock.calls.at(-1);
+    expect(name).toBe('updatePitchCall');
+    expect(body).toMatchObject({ enabled: false, externalFormUrl: null });
+    expect(Date.parse(body.closesAt)).toBe(Date.parse('2027-03-01T18:00:00.000Z'));
   });
 
   it('reads a saved call with no deadline as "Open until I close it"', () => {
@@ -203,14 +205,18 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.getByText('Turn off “Accept session pitches” to close the call.')).toBeInTheDocument();
   });
 
-  it('clears a save error when a newer set of pitch options replaces the clean form', async () => {
+  it('clears a save error when Discard puts the saved pitch options back, and then takes a newer set', async () => {
     call.mockRejectedValueOnce(new Error('The pitch options could not be saved.'));
     open();
-    fireEvent.click(screen.getByRole('button', { name: 'Save pitch form options' }));
+    fireEvent.change(screen.getByLabelText('Formats'), { target: { value: 'Panel' } });
+    fireEvent.keyDown(screen.getByLabelText('Formats'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('The pitch options could not be saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByText('The pitch options could not be saved.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
     act(() => pushCall({ ...pitchCall, formOptions: { formats: ['Field demonstration'] } }));
     expect(await screen.findByText('Field demonstration')).toBeInTheDocument();
-    expect(screen.queryByText('The pitch options could not be saved.')).toBeNull();
   });
 
   it('saves "Open until I close it" as a null deadline without asking for a date', async () => {
@@ -249,8 +255,8 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'At a set date and time' }));
     expect(dateField()).toHaveValue('2027-01-31');
     expect(timeField()).toHaveValue('23:59:59');
-    fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: STORED, externalFormUrl: null }));
+    // Back where it started, so there is nothing to save.
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('asks for a date when staff move a no-deadline call to a set deadline', async () => {
@@ -308,6 +314,6 @@ describe('AdminSessionPitches deadline', () => {
     render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
     expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change call settings' })).toHaveAttribute('href', '/settings');
-    expect(screen.queryByRole('button', { name: 'Save call settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 });
