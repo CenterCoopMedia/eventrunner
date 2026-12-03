@@ -388,13 +388,13 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           {status || error
             ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
             : <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish shows it on the site.</span>}
-          <span className="ms-auto flex gap-xs">
+          <span className="ms-auto flex gap-xs self-end">
             <button type="submit" form={formId} className={secondaryButtonClass} disabled={saving} aria-busy={action === 'draft' || undefined}>
-              <BusyLabel busy={action === 'draft'} pending="Saving…">Save</BusyLabel>
+              <BusyLabel busy={action === 'draft'} pending="Saving draft…">Save</BusyLabel>
             </button>
             <button type="button" className={primaryButtonClass} disabled={saving} aria-busy={action === 'publish' || undefined}
               onClick={() => save({ publish: true })}>
-              <BusyLabel busy={action === 'publish'} pending="Publishing…">Publish</BusyLabel>
+              <BusyLabel busy={action === 'publish'} pending="Publishing draft…">Publish</BusyLabel>
             </button>
           </span>
         </>
