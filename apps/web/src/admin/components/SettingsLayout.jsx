@@ -95,10 +95,13 @@ export default function SettingsLayout({ label, sections, children }) {
  * @param {{ id: string, label: string, children: React.ReactNode }} props
  */
 export function SettingsSection({ id, label, children }) {
+  // A named region, not a <section>: its cards are sections themselves, and
+  // a section around them would make "the section that holds this card"
+  // name two elements.
   return (
-    <section id={id} aria-label={label} className="admin-settings-section">
+    <div id={id} role="region" aria-label={label} className="admin-settings-section">
       {children}
-    </section>
+    </div>
   );
 }
 
