@@ -405,6 +405,8 @@ export default function AdminSpeakerReminders() {
       setList({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: stamp });
     } catch (err) {
       if (attempt < reads.landed) return;
+      // A failure is the latest word too: an older answer after it is stale.
+      reads.landed = attempt;
       setList((current) => ({ ...current, status: current.rows.length ? 'ready' : 'error', error: err.message }));
     }
   }, [call]);

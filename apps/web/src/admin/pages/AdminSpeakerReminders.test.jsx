@@ -287,6 +287,33 @@ describe('preview and send', () => {
     expect(screen.queryByText('The list has not caught up with your change yet.')).toBeNull();
   });
 
+  it('keeps the warning when a newer reload fails and an older read answers after it', async () => {
+    let releaseOlder;
+    const lists = [
+      () => ({ speakers: ROWS }),
+      () => { throw new Error('unavailable'); },
+      () => new Promise((resolve) => { releaseOlder = () => resolve({ speakers: ROWS }); }),
+      () => { throw new Error('still unavailable'); },
+    ];
+    let listCall = 0;
+    serve({
+      list: () => lists[Math.min(listCall++, lists.length - 1)](),
+      send: (body) => { noteAdminWrite(); return { batchId: body.batchId, sent: [{ speakerId: 'ada', name: 'Ada Lee' }], alreadySent: [], skipped: [], failed: [] }; },
+    });
+    renderPage();
+    await screen.findByRole('list', { name: 'Accepted speakers' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send 1 reminder' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send 1 reminder' }));
+    await screen.findByText('The list has not caught up with your change yet.');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(callsFor('list')).toHaveLength(4));
+    await act(async () => { releaseOlder(); });
+    expect(screen.getByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+  });
+
   it('a second press while sending sends nothing more, and a failure stays in the dialog', async () => {
     let finish;
     serve({ send: () => new Promise((resolve) => { finish = resolve; }) });
