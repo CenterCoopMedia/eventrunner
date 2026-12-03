@@ -257,6 +257,19 @@ describe('the record list', () => {
     expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 
+  it('keeps the warning through a cached redelivery of the failed listener', () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    renderPage();
+    report('cmsContent', CONTENT_LIVE, SERVER);
+    report('cmsContent_drafts', CONTENT_DRAFTS, SERVER);
+    act(() => { noteAdminWrite(); });
+    fail('cmsContent_drafts');
+    // The other listener comes from the server; the failed one only from its cache.
+    report('cmsContent', CONTENT_LIVE, SERVER);
+    report('cmsContent_drafts', CONTENT_DRAFTS, { fromCache: true, hasPendingWrites: false });
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+  });
+
   it('draws no table and no empty state when a listener fails before both reported', () => {
     renderPage();
     report('cmsContent', CONTENT_LIVE);

@@ -16,7 +16,8 @@ import { mergePageRevisions } from './pageDoc.js';
 // Each listener keeps its own error, and only that listener's next answer
 // clears it: one listener's answer says nothing about the other's failure.
 const NOTHING = Object.freeze({
-  collection: null, live: null, drafts: null, liveError: null, draftsError: null, liveRead: undefined, draftsRead: undefined,
+  collection: null, live: null, drafts: null, liveError: null, draftsError: null,
+  liveRead: undefined, draftsRead: undefined, liveStale: false, draftsStale: false,
 });
 
 /**
@@ -37,17 +38,23 @@ export function useAdminRecords(collection) {
         collection,
         (docs, metadata) => {
           const read = isServerDelivery(metadata) ? readStamp() : undefined;
-          setSnapshot(forThis((current) => ({ ...current, live: docs, liveError: null, liveRead: read ?? current.liveRead })));
+          setSnapshot(forThis((current) => ({
+            ...current, live: docs, liveError: null,
+            ...(read === undefined ? {} : { liveRead: read, liveStale: false }),
+          })));
         },
-        (error) => setSnapshot(forThis((current) => ({ ...current, liveError: error }))),
+        (error) => setSnapshot(forThis((current) => ({ ...current, liveError: error, liveStale: true }))),
       ),
       subscribeAdminCollection(
         `${collection}_drafts`,
         (docs, metadata) => {
           const read = isServerDelivery(metadata) ? readStamp() : undefined;
-          setSnapshot(forThis((current) => ({ ...current, drafts: docs, draftsError: null, draftsRead: read ?? current.draftsRead })));
+          setSnapshot(forThis((current) => ({
+            ...current, drafts: docs, draftsError: null,
+            ...(read === undefined ? {} : { draftsRead: read, draftsStale: false }),
+          })));
         },
-        (error) => setSnapshot(forThis((current) => ({ ...current, draftsError: error }))),
+        (error) => setSnapshot(forThis((current) => ({ ...current, draftsError: error, draftsStale: true }))),
       ),
     ];
     return () => {
@@ -72,7 +79,7 @@ export function useAdminRecords(collection) {
     ready,
     error,
     // When the rows last came from the server, for the catch-up warning.
-    lastServerRead: combinedServerRead([[own.liveRead, own.liveError], [own.draftsRead, own.draftsError]]),
+    lastServerRead: combinedServerRead([[own.liveRead, own.liveStale], [own.draftsRead, own.draftsStale]]),
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }
