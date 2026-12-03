@@ -884,6 +884,14 @@ describe('admin Sessions workspace', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('shows a stored time the formatter cannot place in the grid with its end', async () => {
+    await renderAt('/admin/sessions?view=schedule');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    await pushSessions([{ id: 'legacy', dayId: 'day-9', title: 'Legacy', startTime: '9:00 AM', endTime: '10:00 AM', visible: true }], []);
+    const block = await screen.findByRole('button', { name: /Legacy/ });
+    expect(block).toHaveTextContent('9:00 AM–10:00 AM');
+  });
+
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
     // A new tab is a change of context. A reader who can see the page reads
     // it off the tab strip; a reader using a screen reader gets no signal

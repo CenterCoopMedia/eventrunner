@@ -26,7 +26,11 @@ function spanOf(session) {
   if (start === null) return null;
   const stored = sessionClockMinutes(session.endTime);
   const end = stored !== null && stored > start ? stored : start + 30;
-  return { start, end, shownEnd: Math.max(end, start + SHOWN_MIN), open: stored === null || stored <= start };
+  // The drawn span sits on whole quarter-hour lines; lanes and rows both use
+  // it, so two blocks that share a drawn row always get separate lanes.
+  const shownStart = Math.floor(start / SLOT) * SLOT;
+  const shownEnd = Math.ceil(Math.max(end, start + SHOWN_MIN) / SLOT) * SLOT;
+  return { start, end, shownStart, shownEnd, open: stored === null || stored <= start };
 }
 
 /**
@@ -60,7 +64,7 @@ export function layoutDay(dayRows, places) {
     ...locations,
   ];
   if (timed.length === 0) return { columns, blocks: [], untimed, from: 0, slots: 0 };
-  const from = Math.floor(Math.min(...timed.map((block) => block.span.start)) / 60) * 60;
+  const from = Math.floor(Math.min(...timed.map((block) => block.span.shownStart)) / 60) * 60;
   const to = Math.ceil(Math.max(...timed.map((block) => block.span.shownEnd)) / 60) * 60;
   // Lanes: within a column, blocks that overlap one another form a cluster.
   // Each block takes the first lane in its cluster that is free at its
@@ -68,14 +72,14 @@ export function layoutDay(dayRows, places) {
   // session with no clash keeps the whole column.
   const clusterOf = new Map(); // room -> the open cluster { end, ends }
   const blocks = [...timed]
-    .sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end)
+    .sort((a, b) => a.span.shownStart - b.span.shownStart || a.span.shownEnd - b.span.shownEnd)
     .map((block) => {
       let cluster = clusterOf.get(block.room);
-      if (!cluster || cluster.end <= block.span.start) {
+      if (!cluster || cluster.end <= block.span.shownStart) {
         cluster = { end: 0, ends: [] };
         clusterOf.set(block.room, cluster);
       }
-      let lane = cluster.ends.findIndex((end) => end <= block.span.start);
+      let lane = cluster.ends.findIndex((end) => end <= block.span.shownStart);
       if (lane === -1) lane = cluster.ends.length;
       cluster.ends[lane] = block.span.shownEnd;
       cluster.end = Math.max(cluster.end, block.span.shownEnd);
@@ -115,7 +119,10 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
   };
   const timeOf = (row) => {
     const range = formatSessionTimeRange(eventConfig, row.current);
-    return range ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}` : row.current.startTime || 'Time not set';
+    if (range) return `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}`;
+    // A stored time the formatter cannot place (a legacy clock, or a day no
+    // longer set up) is shown as stored, end included, as the list does.
+    return row.current.startTime ? `${row.current.startTime}${row.current.endTime ? `–${row.current.endTime}` : ''}` : 'Time not set';
   };
   const clashTotal = group.rows.filter((row) => {
     const clashes = clashesOf(row);
@@ -165,6 +172,12 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
             {columns.map((column, index) => (
               <li key={column.id} aria-hidden="true" className="admin-schedule__room" style={{ gridColumn: index + 2 }}>{column.name}</li>
             ))}
+            {/* An hour rule across every column, as a row of its own, so
+                rows that grow to fit a block's words keep the rule on the hour. */}
+            {hours.map((minutes) => (
+              <li key={`rule-${minutes}`} aria-hidden="true" className="admin-schedule__rule"
+                style={{ gridRow: `${(minutes - from) / SLOT + 2} / span ${60 / SLOT}` }} />
+            ))}
             {hours.map((minutes) => (
               <li key={minutes} aria-hidden="true" className="admin-schedule__hour tabular-nums"
                 style={{ gridRow: `${(minutes - from) / SLOT + 2} / span ${60 / SLOT}` }}>
@@ -184,7 +197,7 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
                     gridColumn: column + 2,
                     // Grid lines are whole numbers: a start between quarter
                     // hours takes the line before it.
-                    gridRow: `${Math.floor((span.start - from) / SLOT) + 2} / ${Math.ceil((span.shownEnd - from) / SLOT) + 2}`,
+                    gridRow: `${(span.shownStart - from) / SLOT + 2} / ${(span.shownEnd - from) / SLOT + 2}`,
                     '--admin-schedule-lane': lane,
                     '--admin-schedule-lanes': lanes,
                   }}

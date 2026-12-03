@@ -13,24 +13,22 @@
   --admin-schedule-slot: 2rem;
   display: grid;
   /* Columns are set inline, one per room, widened by its lanes. */
-  grid-template-rows: auto repeat(var(--admin-schedule-slots), var(--admin-schedule-slot));
+  /* A quarter hour is at least one slot tall and grows when a block's
+     words need more room, so no status word is ever cut off. */
+  grid-template-rows: auto repeat(var(--admin-schedule-slots), minmax(var(--admin-schedule-slot), auto));
   min-width: min-content;
-  /* An hour rule every four rows, under the room heads. */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgb(var(--admin-rule-hairline-rgb)) 0 1px,
-    transparent 1px calc(var(--admin-schedule-slot) * 4)
-  );
-  background-position: 0 2.75rem;
-  background-repeat: no-repeat;
-  background-size: 100% calc(100% - 2.75rem);
+}
+
+.admin-schedule__rule {
+  grid-column: 1 / -1;
+  border-top: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
 .admin-schedule__room {
   grid-row: 1;
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   min-height: 2.75rem;
@@ -47,7 +45,7 @@
   /* Times stay in view while many rooms scroll sideways inside the grid. */
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 2;
   background: rgb(var(--admin-ground-raised-rgb));
   padding: 0.125rem var(--space-xs) 0;
   font-size: var(--admin-text-sm);
@@ -55,6 +53,8 @@
 }
 
 .admin-schedule__block {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   padding: 2px;
 }
@@ -72,7 +72,6 @@
   width: 100%;
   height: 100%;
   min-height: var(--admin-control-height);
-  overflow: hidden;
   padding: var(--space-2xs, 0.25rem) var(--space-xs);
   border: 1px solid rgb(var(--admin-rule-hairline-rgb));
   border-inline-start: 3px solid rgb(var(--admin-action-rgb));
@@ -144,7 +143,8 @@
   }
 
   .admin-schedule__room,
-  .admin-schedule__hour { display: none; }
+  .admin-schedule__hour,
+  .admin-schedule__rule { display: none; }
 
   .admin-schedule__grid .admin-schedule__block {
     width: auto;

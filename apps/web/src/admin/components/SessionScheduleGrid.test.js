@@ -52,7 +52,7 @@ describe('layoutDay', () => {
       row('loose', { startTime: '', placeId: 'hall' }),
     ], places);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].span).toEqual({ start: 540, end: 570, shownEnd: 585, open: true });
+    expect(blocks[0].span).toEqual({ start: 540, end: 570, shownStart: 540, shownEnd: 585, open: true });
     expect(untimed.map((item) => item.id)).toEqual(['loose']);
   });
 
@@ -62,6 +62,15 @@ describe('layoutDay', () => {
       row('next', { startTime: '09:15', endTime: '10:00', placeId: 'hall' }),
     ], places);
     expect(blocks.map((block) => [block.row.id, block.span.shownEnd, block.lane, block.lanes])).toEqual([['quick', 585, 0, 2], ['next', 600, 1, 2]]);
+  });
+
+  it('gives separate lanes to blocks that share a drawn quarter hour, even when their minutes do not overlap', () => {
+    const { blocks } = layoutDay([
+      row('first', { startTime: '09:00', endTime: '10:01', placeId: 'hall' }),
+      row('second', { startTime: '10:02', endTime: '11:00', placeId: 'hall' }),
+    ], places);
+    expect(blocks.map((block) => [block.row.id, block.span.shownStart, block.span.shownEnd, block.lane, block.lanes]))
+      .toEqual([['first', 540, 615, 0, 2], ['second', 600, 660, 1, 2]]);
   });
 
   it('places nothing for a day with no timed session', () => {
