@@ -489,6 +489,39 @@ describe('AdminTicketing', () => {
     expect(screen.getByText(/1 left unchanged\./)).toBeInTheDocument();
   });
 
+  it('keeps a status tab still loading when an import finishes', async () => {
+    render(<AdminTicketing />);
+    await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.change(document.getElementById('ticketing-csv-file'), { target: { files: [csvFile('Email,Order ID\na@example.com,ord-1\n')] } });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText(/1 row/)).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: true, total: 1,
+      summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
+      rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview import' }));
+    await flush();
+
+    // The tab's request is still out when the import finishes.
+    callMock.mockImplementationOnce(() => new Promise(() => {}));
+    const tabs = screen.getByRole('group', { name: 'Show tickets' });
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      ok: true, dryRun: false, total: 1, created: 1, updated: 0,
+      summary: { create: 1, update: 0, duplicate: 0, invalid: 0 },
+      rows: [{ index: 0, verdict: 'create', externalId: 'ord-1', email: 'a@example.com' }],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: /^Import \d+ tickets/ }));
+    await flush();
+    await flush();
+
+    expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { status: 'refunded' });
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'true'));
+  });
+
   it('lists every row the import left unchanged, by email and reason, past the first 50', async () => {
     render(<AdminTicketing />);
     await screen.findByText('Manual list');

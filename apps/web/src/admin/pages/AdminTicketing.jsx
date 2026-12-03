@@ -561,8 +561,8 @@ function holderCell(t) {
   const name = holderName(t);
   return (
     <span className="flex min-w-0 flex-col">
-      <b className="font-semibold text-admin-ink">{name || t.email || 'No name given'}</b>
-      {name && t.email ? <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:break-word]">{t.email}</span> : null}
+      <b className="font-semibold text-admin-ink [overflow-wrap:anywhere]">{name || t.email || 'No name given'}</b>
+      {name && t.email ? <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{t.email}</span> : null}
     </span>
   );
 }
@@ -606,7 +606,6 @@ function TicketList({ call, refreshToken }) {
     async (append = false, nextFilter = null) => {
       const id = ++request.current;
       pendingAppend.current = append;
-      pendingFilter.current = nextFilter;
       setLoading(true);
       setError(null);
       setAccountResult(null);
@@ -617,6 +616,8 @@ function TicketList({ call, refreshToken }) {
           if (email.trim()) filter.email = email.trim();
           if (applied.status) filter.status = applied.status;
         }
+        // The latest list asked for: Retry and an import refresh repeat it.
+        if (!append) pendingFilter.current = filter;
         const body = append && cursor ? { ...filter, cursor } : filter;
         const result = await call('ticketingListTickets', body);
         if (request.current !== id) return;
@@ -633,7 +634,8 @@ function TicketList({ call, refreshToken }) {
   );
 
   useEffect(() => {
-    search(false);
+    // A tab or search still loading survives an import: repeat what it asked for.
+    search(false, pendingFilter.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshToken is a deliberate re-fetch trigger, not a dependency of `search` itself
   }, [refreshToken]);
 

@@ -58,7 +58,7 @@ export default function AdminInvoiceTable({ rows, sentence }) {
             {title(invoice)}
             <b className="tabular-nums">{total(invoice)}</b>
           </span>
-          <span className="text-admin-sm text-admin-ink-secondary">{invoice.billTo?.name || 'No name yet'} · {invoice.dueDate ? `Due ${dueWords(invoice.dueDate)}` : 'No due date'}</span>
+          <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{invoice.billTo?.name || 'No name yet'} · {invoice.dueDate ? `Due ${dueWords(invoice.dueDate)}` : 'No due date'}</span>
           {status(invoice)}
         </span>
       )}
