@@ -125,7 +125,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
       {/* A scrolling box has to take a tab stop to be scrolled by keyboard;
           the room's ring draws its focus. */}
       {rows.length > 0 ? <AdminTableScroll role="region" aria-label={choice.label} tabIndex={0} className="max-h-[32rem] overflow-auto">
-        <table className="w-full min-w-[40rem] border-collapse text-admin-sm" data-collection={choice.id}>
+        <table className="w-full border-collapse break-words sm:min-w-[40rem] text-admin-sm" data-collection={choice.id}>
           <caption className="sr-only">{`${choice.label} with unpublished changes, newest first`}</caption>
           <thead>
             <tr>
@@ -146,7 +146,9 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
               const cell = `px-sm py-xs align-top ${proofRowClass(row.state.id)}`;
               return (
                 <tr key={row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
-                  <td className={cell}>
+                  {/* The name alone wraps anywhere, so one long unbroken title
+                      cannot widen the table; the other cells keep word widths. */}
+                  <td className={`${cell} wrap-anywhere`}>
                     {href ? (
                       <Link to={href} className={rowTitleLinkClass}>
                         {row.name}
