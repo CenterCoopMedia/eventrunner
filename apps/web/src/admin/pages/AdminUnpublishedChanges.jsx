@@ -3,7 +3,7 @@
 // runs under it.
 //
 // The page loads dirty draft rows only while it is open and derives its
-// figure from those rows. The shell's count-document banner is hidden here.
+// figure from those rows. The shell's count mark shows nothing here.
 // The publish runs (cmsPublishQueue) are a different thing:
 // the progress and failure record of each cmsPublish call. They sit in
 // their own panel and never count unpublished work.

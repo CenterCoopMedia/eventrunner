@@ -5,7 +5,7 @@ import AdminInvoiceTable from '../../admin/components/AdminInvoiceTable.jsx';
 import EmailLogTable, { EmailLogFigure } from '../../admin/components/EmailLogTable.jsx';
 import InvoiceDetailsFields from '../../admin/components/InvoiceDetailsFields.jsx';
 import MaterialsTable, { DEFAULT_SORT, SORTS, MaterialRowView, MaterialsFilters, filterMaterials } from '../../admin/components/MaterialsTable.jsx';
-import PendingChangesNotice from '../../admin/components/PendingChangesNotice.jsx';
+import { PendingChangesCountView } from '../../admin/components/PendingChangesCount.jsx';
 import PublishRunRow from '../../admin/components/PublishRunRow.jsx';
 import RichTextEditor from '../../admin/components/RichTextEditor.jsx';
 import VersionEntry from '../../admin/components/VersionEntry.jsx';
@@ -186,10 +186,12 @@ function VersionsExample() {
 function PendingExample() {
   const [state, setState] = useState('ready');
   return (
-    <Example id="pending" title="Pending changes banner" files={['admin/components/PendingChangesNotice.jsx']}>
-      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'error']} onChange={setState} />
-      <PendingChangesNotice failed={state === 'error'} total={state === 'single' ? 1 : 3}
-        sentence={state === 'single' ? '1 change is saved but not published.' : '3 changes are saved but not published.'} />
+    <Example id="pending" title="Unpublished changes count" files={['admin/components/PendingChangesCount.jsx']}>
+      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'none', 'error']} onChange={setState} />
+      {/* The rail ground it sits on in the shell. */}
+      <div className="inline-flex rounded-admin bg-admin-rail-ground p-xs">
+        <PendingChangesCountView failed={state === 'error'} total={{ ready: 12, single: 1, none: 0, error: 0 }[state]} />
+      </div>
     </Example>
   );
 }

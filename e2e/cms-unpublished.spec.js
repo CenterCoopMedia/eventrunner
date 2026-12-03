@@ -1,11 +1,11 @@
-// The unpublished changes page and the admin banner (issue #196), on the
-// real surface.
+// The unpublished changes page and the admin's count mark (issue #196), on
+// the real surface.
 //
 // The done line: saving a block without publishing raises the count,
 // publishing clears it, a failed publish run is still visible as failed,
-// and the banner and the page never disagree. Only the emulators prove it
-// whole: the seeded operator signs in through the real sign-in page, saves
-// a block through the block editor's own "Save draft", reads the banner on
+// and the count mark and the page never disagree. Only the emulators prove
+// it whole: the seeded operator signs in through the real sign-in page, saves
+// a block through the block editor's own "Save draft", reads the count on
 // that screen, follows it to the page, publishes from there, and watches
 // the count leave. The failed run is written in the exact shape cmsPublish
 // writes when a chunk throws (functions/src/cms/publish.cjs), because a
@@ -13,7 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
-const banner = (page) => page.getByRole('complementary', { name: 'Unpublished changes' });
+const count = (page) => page.locator('.admin-rail__job a[data-pending-total]');
 const figure = (page) => page.locator('main p[data-pending-total]');
 
 /** The page that lists section `hero`, read the way the block editor finds it. */
@@ -52,15 +52,15 @@ test.describe.serial('unpublished changes', () => {
     if (failedRef) await failedRef.delete();
   });
 
-  test('a saved block raises the count on the banner and the page, and a publish from the page clears it', async ({ page, browser }) => {
+  test('a saved block raises the count on the mark and the page, and a publish from the page clears it', async ({ page, browser }) => {
     test.setTimeout(90_000);
     const subtitle = `E2E unpublished subtitle ${Date.now()}`;
     await signIn(page, ADMIN_EMAIL);
 
-    // (a) Save without publishing: the banner on the same screen counts it.
+    // (a) Save without publishing: the mark on the same screen counts it.
     await saveSubtitle(page, pageId, subtitle);
-    await expect(banner(page)).toHaveAttribute('data-pending-total', '1');
-    await expect(banner(page)).toContainText('1 unpublished change: 1 content block.');
+    await expect(count(page)).toHaveAttribute('data-pending-total', '1');
+    await expect(count(page)).toHaveAccessibleName('1 unpublished change');
     const countRef = adminDb().collection('cmsMeta').doc('pending');
     expect((await countRef.get()).data().counts.cmsContent).toBe(1);
     // An existing deployment can have dirty drafts before the count store
@@ -71,23 +71,18 @@ test.describe.serial('unpublished changes', () => {
     // An older function during rollout can leave a valid overcount. The
     // authenticated repair rebuilds it without changing any draft.
     await countRef.update({ 'counts.cmsContent': 8 });
-    await expect(banner(page)).toHaveAttribute('data-pending-total', '8');
+    await expect(count(page)).toHaveAttribute('data-pending-total', '8');
     const repaired = await callFunction('cmsEnsurePendingCounts', { force: true }, await adminIdToken());
     expect(repaired.status, JSON.stringify(repaired.body)).toBe(200);
-    await expect(banner(page)).toHaveAttribute('data-pending-total', '1');
+    await expect(count(page)).toHaveAttribute('data-pending-total', '1');
     expect((await countRef.get()).data().counts.cmsContent).toBe(1);
-    // Above the title band, never under it.
-    const bannerBox = await banner(page).boundingBox();
-    const bandBox = await page.locator('main header.admin-job-line').boundingBox();
-    expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(bandBox.y + 0.5);
 
     // (d) The page derives the same count from the committed draft rows.
-    const bannerText = await banner(page).locator('p').evaluate((node) => node.firstChild.textContent);
-    await banner(page).getByRole('link', { name: 'Review unpublished changes' }).click();
+    await count(page).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Unpublished changes' })).toBeVisible();
     await expect(figure(page)).toHaveAttribute('data-pending-total', '1');
-    await expect(figure(page)).toHaveText(bannerText.trim());
-    await expect(banner(page)).toHaveCount(0);
+    // On its own page the mark's slot stays empty.
+    await expect(count(page)).toHaveCount(0);
     const table = page.getByRole('table', { name: 'Content blocks with unpublished changes, newest first' });
     const rows = table.locator('tbody tr');
     await expect(rows).toHaveCount(1);
@@ -95,7 +90,7 @@ test.describe.serial('unpublished changes', () => {
     await expect(rows.first()).toContainText('Live with unpublished changes');
     await expect(page.locator('main table tbody tr')).toHaveCount(1);
 
-    // (b) Publish from the page: the count leaves the page and the banner.
+    // (b) Publish from the page: the count leaves the page and the mark.
     await page.getByRole('button', { name: 'Publish 1 content block' }).click();
     await expect(page.getByRole('heading', { name: 'Nothing is waiting to be published' })).toBeVisible();
     await expect(page.locator('main').getByText('Published.', { exact: true })).toBeVisible();
@@ -103,7 +98,7 @@ test.describe.serial('unpublished changes', () => {
     await expect(figure(page)).toHaveCount(0);
     await page.getByRole('link', { name: 'Pages', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Pages' })).toBeVisible();
-    await expect(banner(page)).toHaveCount(0);
+    await expect(count(page)).toHaveCount(0);
 
     // And the change is live: a visitor with no admin session reads it.
     const visitor = await browser.newContext();
@@ -143,8 +138,8 @@ test.describe.serial('unpublished changes', () => {
     // A later save and publish: a new Done run leads, and the failed run
     // still reads Failed.
     await saveSubtitle(page, pageId, `E2E unpublished again ${Date.now()}`);
-    await expect(banner(page)).toHaveAttribute('data-pending-total', '1');
-    await banner(page).getByRole('link', { name: 'Review unpublished changes' }).click();
+    await expect(count(page)).toHaveAttribute('data-pending-total', '1');
+    await count(page).click();
     await page.getByRole('button', { name: 'Publish 1 content block' }).click();
     await expect(page.getByRole('heading', { name: 'Nothing is waiting to be published' })).toBeVisible();
     const first = runs.getByRole('listitem').first();

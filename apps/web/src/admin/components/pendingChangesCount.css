@@ -1,0 +1,55 @@
+/* PendingChangesCount.jsx: the unpublished-changes mark in the rail head
+   and the phone's top bar. The slot keeps one touch target's size whether
+   or not the mark shows, so its arrival moves nothing. */
+.admin-pending-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* Wide enough for a two-digit count, so 9 to 10 moves nothing. */
+  min-inline-size: 3rem;
+  block-size: 2.75rem;
+  align-self: center;
+}
+
+.admin-pending-count__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 3rem;
+  block-size: 2.75rem;
+  border-radius: var(--admin-radius);
+  text-decoration: none;
+}
+
+/* The banner's own pair, in small: the proof ground with the ink on it. */
+.admin-pending-count__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-block-size: 1.75rem;
+  padding-inline: 0.25rem;
+  border: 1px solid rgb(var(--admin-state-caution-rgb));
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-ground-proof-rgb));
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-pending-count__mark svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: rgb(var(--admin-state-caution-rgb));
+}
+.admin-pending-count__number {
+  font-size: var(--admin-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-pending-count__link:hover .admin-pending-count__mark { border-color: rgb(var(--admin-rail-ink-rgb)); }
+}
+
+@media (forced-colors: active) {
+  .admin-pending-count__mark { border-color: CanvasText; }
+}

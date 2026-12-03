@@ -667,25 +667,48 @@ describe('the admin shell', () => {
     expect(sectionTier('/admin/feed-moderation')).toBe('staff');
   });
 
-  // The pending-changes banner (issue #196) sits above the stone, never
-  // inside it: the title band pulls itself up by the stone's top padding
-  // and would slide over anything placed before it there.
-  it('puts the unpublished changes banner first in main, outside the stone', async () => {
+  // The unpublished count (issue #196) is a mark in the rail head that opens
+  // the list. Its slot keeps its size at zero, and nothing sits above the
+  // stone in main any more.
+  it('shows the unpublished count in the rail head, linked to the list', async () => {
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
     });
     try {
       const { container } = await renderAdmin('/admin/pages');
-      const banner = await screen.findByRole('complementary', { name: 'Unpublished changes' });
+      const count = await screen.findByRole('link', { name: '1 unpublished change' });
+      expect(count).toHaveAttribute('href', '/admin/unpublished');
+      expect(count).toHaveAttribute('data-pending-total', '1');
+      expect(count.closest('.admin-rail__job')).not.toBeNull();
+      expect(screen.queryByRole('complementary', { name: 'Unpublished changes' })).toBeNull();
       const main = container.querySelector('main#admin-content');
-      expect(main.firstElementChild.contains(banner)).toBe(true);
-      expect(banner.closest('.admin-stone')).toBeNull();
-      expect(main.firstElementChild.nextElementSibling).toHaveClass('admin-stone');
-      expect(banner).toHaveAttribute('data-pending-total', '1');
-      expect(banner).toHaveTextContent('1 unpublished change: 1 content block.');
-      // The rail carries words only: no count joins the docket link.
+      expect(main.querySelector('.admin-pending-count')).toBeNull();
+      // The docket link keeps its words.
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveTextContent(/^Unpublished changes$/);
+    } finally {
+      vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+        onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+        return () => {};
+      });
+    }
+  });
+
+  it('holds the count slot at zero and announces a change of the count once', async () => {
+    let push;
+    vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+      push = onNext;
+      onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+      return () => {};
+    });
+    try {
+      const { container } = await renderAdmin('/admin/pages');
+      const slot = container.querySelector('.admin-rail__job .admin-pending-count');
+      expect(slot).not.toBeNull();
+      expect(within(slot).queryByRole('link')).toBeNull();
+      act(() => push({ cmsContent: 2, cmsPages: 1, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 }));
+      expect(await screen.findByRole('link', { name: '3 unpublished changes' })).toBeInTheDocument();
+      expect(container.querySelector('.admin-rail__job [aria-live="polite"]')).toHaveTextContent('3 unpublished changes.');
     } finally {
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
@@ -734,8 +757,7 @@ describe('the editor tour in the shell', () => {
   it('opens on a first visit inside the stone, above the page heading, without taking the focus', async () => {
     const { container } = await renderAdmin('/admin/pages');
     const tour = await tourPanel();
-    // After the unpublished changes banner's place (outside the stone) and
-    // before the page: the first thing in the stone.
+    // Before the page: the first thing in the stone.
     expect(container.querySelector('.admin-stone').firstElementChild).toBe(tour);
     const heading = within(tour).getByRole('heading', { level: 2, name: 'Welcome to the admin panel' });
     // An operator reaches seven groups: a welcome, seven steps, and the last.
@@ -971,9 +993,8 @@ describe('folding groups and the hiding rail, issue 477', () => {
       await renderAdmin('/admin/branding');
       expect(head('Content')).toHaveAttribute('aria-expanded', 'false');
       expect(head('Program')).toHaveAttribute('aria-expanded', 'true');
-      // The banner's link leads into Content, a group the reader closed.
-      const banner = await screen.findByRole('complementary', { name: 'Unpublished changes' });
-      fireEvent.click(within(banner).getByRole('link'));
+      // The count's link leads into Content, a group the reader closed.
+      fireEvent.click(await screen.findByRole('link', { name: '1 unpublished change' }));
       await screen.findByRole('heading', { level: 1, name: 'Unpublished changes' });
       await waitFor(() => expect(head('Content')).toHaveAttribute('aria-expanded', 'true'));
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute('aria-current', 'page');

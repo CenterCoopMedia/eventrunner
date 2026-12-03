@@ -277,12 +277,13 @@ test('publish, access and pending examples cover held, failed, empty and complet
 
   const pending = page.locator('[data-admin-specimen="pending"]');
   await pending.getByLabel('Pending count example state').selectOption('single');
-  const banner = pending.getByRole('complementary', { name: 'Unpublished changes' });
-  await expect(banner).toHaveAttribute('data-pending-total', '1');
-  await expect(banner).not.toHaveAttribute('aria-live');
+  const count = pending.getByRole('link', { name: '1 unpublished change' });
+  await expect(count).toHaveAttribute('data-pending-total', '1');
+  await expect(count).toHaveAttribute('href', '/admin/unpublished');
+  await pending.getByLabel('Pending count example state').selectOption('none');
+  await expect(pending.getByRole('link', { name: /unpublished/ })).toHaveCount(0);
   await pending.getByLabel('Pending count example state').selectOption('error');
-  await expect(banner).not.toHaveAttribute('data-pending-total');
-  await expect(banner.getByText('We could not count the unpublished changes. We will try again.')).toBeVisible();
+  await expect(pending.getByRole('link', { name: 'Unpublished changes could not be counted. We will try again.' })).toBeVisible();
 });
 
 test('invoice fields use real arithmetic, errors, row controls and busy disabling', async ({ page }) => {

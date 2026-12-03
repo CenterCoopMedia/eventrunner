@@ -76,7 +76,7 @@ import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
-import PendingChangesBanner from './components/PendingChangesBanner.jsx';
+import PendingChangesCount from './components/PendingChangesCount.jsx';
 import AdminOfflineNotice from './components/AdminOfflineNotice.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
 import AdminTour from './components/AdminTour.jsx';
@@ -509,7 +509,7 @@ function TierRefusal() {
 }
 
 /**
- * The shell opens one unpublished-count document for the banner. The
+ * The shell opens one unpublished-count document for the count mark. The
  * Unpublished changes page loads its own rows. The shell mounts only inside
  * AdminGate, so a non-admin opens neither listener here.
  */
@@ -728,6 +728,9 @@ function AdminDesk() {
           >
             {eventConfig.shortName}
           </p>
+          {/* The unpublished count: beside the event name on a wide screen,
+              and beside Menu in the phone's top bar. */}
+          <PendingChangesCount />
           {wide ? (
             <AdminIconControl
               ref={railToggleRef}
@@ -899,9 +902,6 @@ function AdminDesk() {
         className="min-w-0 flex-1"
         {...(!wide && mobileDocketOpen ? { inert: '' } : null)}
       >
-        {/* Above the stone, never inside it: the title band pulls itself
-            up by the stone's top padding and would slide over it. */}
-        <PendingChangesBanner />
         <AdminOfflineNotice />
         <div className="admin-stone w-full">
           {/* The tour is the one thing in the stone before the page:

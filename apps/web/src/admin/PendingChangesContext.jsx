@@ -33,7 +33,7 @@ export function PendingChangesProvider({ children }) {
   return <PendingChangesContext.Provider value={value}>{children}</PendingChangesContext.Provider>;
 }
 
-/** The banner's count; outside a provider it is never ready. */
+/** The shell's unpublished count; outside a provider it is never ready. */
 export function usePendingChanges() {
   return useContext(PendingChangesContext) ?? OUTSIDE;
 }
@@ -48,7 +48,7 @@ const RECOUNT_SETTLE_MS = 3000;
  * recounts once. The stored count drifts only through writes outside the CMS
  * functions (an older function during a deploy, a direct database edit), and
  * the server repairs only a count that would go below zero, so without this
- * an overcount stays on the banner. Pass null until the rows are complete.
+ * an overcount stays on the count mark. Pass null until the rows are complete.
  */
 export function useRecountWhenDrifted(liveCounts) {
   const { counts, recount } = usePendingChanges();

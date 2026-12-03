@@ -2,7 +2,7 @@
 // its route, with the publish endpoint answered through a mocked fetch.
 //
 // The done line: saving raises the count, publishing clears it, a failed
-// publish run still reads Failed, and the banner and the page never
+// publish run still reads Failed, and the count mark and the page never
 // disagree. The browser half of each clause is here; the E2E spec
 // (e2e/cms-unpublished.spec.js) proves the same on the emulators.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -232,7 +232,7 @@ describe('the Unpublished changes page', () => {
     expect(screen.queryByRole('button', { name: /^Publish all/ })).toBeNull();
     pushRuns();
     expect(screen.getByText('No publish has run yet.')).toBeInTheDocument();
-    // The docket names the page; the banner never renders on its own page.
+    // The docket names the page; the count mark stays empty on its own page.
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute('aria-current', 'page');
     expect(runs.recent.count).toBe(10);
     expect(runs.failed.count).toBe(20);
@@ -536,23 +536,21 @@ describe('the Unpublished changes page', () => {
     for (const snapshot of snapshots) {
       pushDrafts(snapshot);
       total = expectPageAgrees();
-      expect(screen.queryByRole('complementary', { name: 'Unpublished changes' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /^\d+ unpublished change/ })).toBeNull();
     }
     // One collection moves on its own: the page follows it at once.
     act(() => drafts.get('cmsSchedule').onNext([{ id: 's1', title: 'One', status: 'dirty' }]));
     total = expectPageAgrees();
     expect(total).toBe(4);
-    const sentence = figure().textContent;
 
-    // Other screens read only the count document for their banner.
+    // Other screens read only the count document for their count mark.
     fireEvent.click(screen.getByRole('link', { name: 'Pages' }));
     await screen.findByRole('heading', { level: 1, name: 'Pages' });
     await waitFor(() => expect(drafts.size).toBe(0));
     act(() => sendCounts(countDoc({ cmsContent: 1, cmsPages: 1, cmsSchedule: 1, cmsTimeline: 1 })));
-    const banner = screen.getByRole('complementary', { name: 'Unpublished changes' });
-    expect(banner).toHaveAttribute('data-pending-total', String(total));
-    expect(banner.querySelector('p').firstChild.textContent).toBe(sentence);
-    fireEvent.click(within(banner).getByRole('link', { name: 'Review unpublished changes' }));
+    const count = screen.getByRole('link', { name: `${total} unpublished changes` });
+    expect(count).toHaveAttribute('data-pending-total', String(total));
+    fireEvent.click(count);
     await screen.findByRole('heading', { level: 1, name: 'Unpublished changes' });
     await waitFor(() => expect(drafts.size).toBe(6));
     expect(figure()).toBeNull();
