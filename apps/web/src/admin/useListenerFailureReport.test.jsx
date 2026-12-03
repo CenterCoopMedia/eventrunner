@@ -15,7 +15,7 @@ const {
 const { isServerDelivery, noteAdminWrite, readStamp } = await import('./adminWriteClock.js');
 
 function renderReport(source, initial) {
-  return renderHook(({ error, hasRows }) => useListenerFailureReport(source, { error, hasRows }), { initialProps: initial });
+  return renderHook((props) => useListenerFailureReport(source, props), { initialProps: initial });
 }
 
 describe('useListenerFailureReport', () => {
@@ -38,12 +38,21 @@ describe('useListenerFailureReport', () => {
     expect(reportClientError.mock.calls[0][0].context.source).toBe('sessions-listener');
   });
 
-  it('does not report a single failure that recovers', () => {
-    const { rerender } = renderReport('feedback-listener', { error: new Error('blip'), hasRows: true });
-    rerender({ error: null, hasRows: true });
-    rerender({ error: new Error('another blip'), hasRows: true });
+  it('does not report a single failure that recovers from the server', () => {
+    const { rerender } = renderReport('feedback-listener', { error: new Error('blip'), hasRows: true, lastServerRead: readStamp() });
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp() });
+    rerender({ error: new Error('another blip'), hasRows: true, lastServerRead: readStamp() });
     act(() => { vi.advanceTimersByTime(LISTENER_REPORT_DELAY_MS - 1); });
     expect(reportClientError).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure that keeps coming back after cached retries', () => {
+    const read = readStamp();
+    const { rerender } = renderReport('pitches-listener', { error: new Error('denied'), hasRows: true, lastServerRead: read });
+    // The retry delivers cached rows (no new server read), then fails again.
+    rerender({ error: null, hasRows: true, lastServerRead: read });
+    rerender({ error: new Error('denied again'), hasRows: true, lastServerRead: read });
+    expect(reportClientError).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failure that lasts', () => {

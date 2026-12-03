@@ -53,13 +53,22 @@ export const CATCH_UP_MESSAGE = 'The list has not caught up with your change yet
 export function useListenerFailureReport(source, { error, hasRows = false, lastServerRead }) {
   const failuresInARow = useRef(0);
   const lastError = useRef(null);
+  const read = lastServerRead ?? 0;
+  // Only a server read ends a run of failures: a retry that delivers cached
+  // rows and fails again is the same lasting failure, and it must still be
+  // reported.
+  const failedAtRead = useRef(null);
 
   useEffect(() => {
     if (!error) {
-      failuresInARow.current = 0;
+      if (failedAtRead.current !== null && read !== failedAtRead.current) {
+        failuresInARow.current = 0;
+        failedAtRead.current = null;
+      }
       lastError.current = null;
       return undefined;
     }
+    failedAtRead.current = read;
     if (error !== lastError.current) {
       lastError.current = error;
       failuresInARow.current += 1;
@@ -70,9 +79,8 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
     }
     const timer = setTimeout(() => reportListenerFailure(source, error), LISTENER_REPORT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [error, source]);
+  }, [error, source, read]);
 
-  const read = lastServerRead ?? 0;
   const behind = useLastAdminWrite() > read;
   // A failure seen while the rows are behind stays shown until they are not:
   // a cached delivery that clears the error does not end it, nor does a
