@@ -20,25 +20,27 @@ const PEOPLE = [
 
 function FormKitExample() {
   const [name, setName] = useState('');
+  const [shortName, setShortName] = useState('');
   const [sales, setSales] = useState(true);
-  const [days, setDays] = useState(['Day one', 'Day two']);
+  const [days, setDays] = useState([{ id: 1, label: 'Day one' }, { id: 2, label: 'Day two' }]);
+  const nextDay = useRef(3);
   const [saved, setSaved] = useState(false);
   return (
     <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
       <AdminForm errors={name ? [] : [{ name: 'exampleEventName', message: 'Enter the event name.' }]} onSubmit={() => setSaved(true)} className="flex flex-col gap-md">
         <TextField label="Event name" name="exampleEventName" value={name} onChange={(value) => { setName(value); setSaved(false); }} />
-        <TextField label="Short name" optional width="md" value="" onChange={() => {}} hint="Used where space is tight, like phone menus." />
+        <TextField label="Short name" optional width="md" value={shortName} onChange={setShortName} hint="Used where space is tight, like phone menus." />
         <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
         <ul className="flex flex-col gap-xs">
           {days.map((day) => (
-            <li key={day} className="flex items-center gap-sm">
-              <span className="text-admin-base">{day}</span>
-              <RemoveItemButton name={`Remove ${day.toLowerCase()}`} onClick={() => setDays((list) => list.filter((item) => item !== day))} />
+            <li key={day.id} className="flex items-center gap-sm">
+              <span className="text-admin-base">{day.label}</span>
+              <RemoveItemButton name={`Remove ${day.label.toLowerCase()}`} onClick={() => setDays((list) => list.filter((item) => item.id !== day.id))} />
             </li>
           ))}
         </ul>
         <div className="flex flex-wrap items-center gap-sm">
-          <AddItemButton onClick={() => setDays((list) => [...list, `Day ${list.length + 1}`])}>Add day</AddItemButton>
+          <AddItemButton onClick={() => { const id = nextDay.current++; setDays((list) => [...list, { id, label: `Day ${id}` }]); }}>Add day</AddItemButton>
           <button type="submit" className={primaryButtonClass}>Save changes</button>
           {saved ? <p role="status" className="text-admin-sm">Example saved. Nothing was stored.</p> : null}
         </div>
