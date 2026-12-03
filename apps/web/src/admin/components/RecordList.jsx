@@ -124,10 +124,11 @@ export default function RecordList({
     for (const item of selectable) if (all) next.delete(getKey(item)); else next.add(getKey(item));
     return next;
   });
-  const sortBy = (id) => setSort((current) => ({
-    column: id,
-    direction: current?.column === id && current.direction === 'ascending' ? 'descending' : 'ascending',
-  }));
+  // A press reverses the order on screen, which is the caller's until the list sorts.
+  const sortBy = (id) => setSort((current) => {
+    const from = current ?? sortedBy;
+    return { column: id, direction: from?.column === id && from.direction === 'ascending' ? 'descending' : 'ascending' };
+  });
   const openRow = (event, item) => {
     if (!onOpen || event.target.closest(INTERACTIVE)) return;
     onOpen(item);
@@ -206,8 +207,8 @@ export default function RecordList({
                     {column.sort ? (
                       <button type="button" onClick={() => sortBy(column.id)}>
                         {column.header}
-                        {sort?.column === column.id
-                          ? <span className="font-normal">{orderWords(column)[sort.direction === 'ascending' ? 0 : 1]}</span>
+                        {ariaSort?.column === column.id
+                          ? <span className="font-normal">{orderWords(column)[ariaSort.direction === 'ascending' ? 0 : 1]}</span>
                           : <AdminIcon name="sort" className="h-[14px] w-[14px]" />}
                       </button>
                     ) : column.header}

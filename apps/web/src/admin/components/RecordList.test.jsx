@@ -171,6 +171,14 @@ describe('RecordList', () => {
     expect(screen.getByRole('columnheader', { name: 'Name A to Z' })).toHaveAttribute('aria-sort', 'ascending');
   });
 
+  it('reverses a column the caller sorted by on its first press', () => {
+    const byName = [...speakers].sort((a, b) => a.name.localeCompare(b.name));
+    render(list({ items: byName, sortedBy: { column: 'name', direction: 'ascending' } }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Name A to Z' }));
+    expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
+    expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+  });
+
   it('tells the caller the rows on screen in screen order when they or the view change', () => {
     const heard = vi.fn();
     const { rerender } = render(list({ onShownChange: heard }));
