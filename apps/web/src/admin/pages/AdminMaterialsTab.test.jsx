@@ -414,6 +414,21 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
+
+  it('an archive that fails while no row matches says so when the list comes back', async () => {
+    let finish;
+    handlers.downloadSessionMaterialsArchive = () => new Promise((resolve) => { finish = resolve; });
+    await renderLoaded();
+    fireEvent.click(box('Select Slides.pdf'));
+    fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
+    await waitFor(() => expect(callsTo('downloadSessionMaterialsArchive')).toHaveLength(1));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no such file' } });
+    expect(screen.queryByRole('button', { name: 'Preparing archive…' })).toBeNull();
+    await act(async () => { finish(refusal(413, 'too-large', 'materialIds: the archive is too large.')); });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('the archive is too large.');
+    expect(screen.getByRole('button', { name: 'Download as archive' })).not.toHaveAttribute('aria-busy');
+  });
 });
 
 describe('AdminMaterialsTab: coverage', () => {

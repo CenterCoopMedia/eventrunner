@@ -35,7 +35,7 @@ import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
 import { DEFAULT_SORT, REVIEW_LABEL, filterMaterials } from '../components/MaterialsTable.jsx';
 import {
-  ArchiveAction, MaterialActions, MaterialPanel, ReviewBadge, materialChanged, materialKind, materialName,
+  ArchiveAction, MaterialActions, MaterialPanel, ReviewBadge, materialChanged, materialKind, materialName, useMaterialsArchive,
 } from '../components/MaterialRecord.jsx';
 import RecordList from '../components/RecordList.jsx';
 import { useAdminSessions } from '../useAdminSessions.js';
@@ -378,6 +378,7 @@ export default function AdminMaterialsTab() {
       return plannerMessage(err.message);
     }
   }
+  const archive = useMaterialsArchive({ maxFiles: MAX_ARCHIVE_FILES, download: downloadArchive });
 
   // SelectField forwards no ref, so the wrapper finds its select.
   function chooseSession() {
@@ -488,7 +489,7 @@ export default function AdminMaterialsTab() {
         canSelect={(material) => material.type === 'file'}
         rowActions={(material) => <MaterialActions material={material} work={work[material.id]} onDownload={download} onReview={review} />}
         bulkActions={(files, clear) => (
-          <ArchiveAction files={files} clear={clear} scope={sessionFilter} maxFiles={MAX_ARCHIVE_FILES} download={downloadArchive} />
+          <ArchiveAction files={files} clear={clear} scope={sessionFilter} archive={archive} />
         )}
         card={(material) => (
           <span className="flex min-w-0 flex-col items-start gap-3xs">

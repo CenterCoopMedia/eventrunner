@@ -101,22 +101,16 @@ export function MaterialPanel({ material, sessionTitle, work = {}, onDownload, o
 }
 
 /**
- * "Download as archive" on the ticked files. It stays enabled with nothing
- * or too much ticked and says why. `scope` is the session filter: a change
- * clears the ticks, so an archive never holds a file from another view.
+ * The archive download and its result. The page holds it, because the list
+ * takes its actions off the screen when no row matches, and a download that
+ * fails then still has to say so when the list comes back.
  */
-export function ArchiveAction({ files, clear, scope, maxFiles, download }) {
+export function useMaterialsArchive({ maxFiles, download }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const busyRef = useRef(false);
-  const clearRef = useRef(clear);
-  clearRef.current = clear;
-  const ids = files.map((file) => file.id);
-  const key = ids.join('\n');
-  useEffect(() => { clearRef.current(); }, [scope]);
-  useEffect(() => { setResult(null); }, [key]);
 
-  async function run() {
+  async function run(ids) {
     if (busyRef.current) return;
     if (ids.length === 0) return setResult({ tone: 'caution', message: 'Select at least one file.' });
     if (ids.length > maxFiles) {
@@ -132,10 +126,33 @@ export function ArchiveAction({ files, clear, scope, maxFiles, download }) {
     return undefined;
   }
 
+  return { busy, result, run, forget: () => setResult(null) };
+}
+
+/**
+ * "Download as archive" on the ticked files. It stays enabled with nothing
+ * or too much ticked and says why. `scope` is the session filter: a change
+ * clears the ticks, so an archive never holds a file from another view.
+ */
+export function ArchiveAction({ files, clear, scope, archive }) {
+  const { busy, result, run } = archive;
+  const latest = useRef(null);
+  latest.current = { clear, forget: archive.forget };
+  const ids = files.map((file) => file.id);
+  const key = ids.join('\n');
+  const keyRef = useRef(key);
+  useEffect(() => { latest.current.clear(); }, [scope]);
+  // A changed selection ends the last result. A return to the screen does not.
+  useEffect(() => {
+    if (keyRef.current === key) return;
+    keyRef.current = key;
+    latest.current.forget();
+  }, [key]);
+
   return (
     <>
       <AdminIconControl label={busy ? 'Preparing archive…' : 'Download as archive'} icon="download" className={secondaryButtonClass}
-        onClick={run} busy={busy} aria-busy={busy ? 'true' : undefined} aria-disabled={busy ? 'true' : undefined} />
+        onClick={() => run(ids)} busy={busy} aria-busy={busy ? 'true' : undefined} aria-disabled={busy ? 'true' : undefined} />
       {result?.tone === 'ok' ? <SaveStatus message={result.message} /> : null}
       {result && result.tone !== 'ok' ? <Notice tone={result.tone} message={result.message} /> : null}
     </>
