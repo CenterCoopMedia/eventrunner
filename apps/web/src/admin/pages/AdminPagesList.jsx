@@ -387,25 +387,23 @@ export default function AdminPagesList() {
         />
       ) : (
         <Panel flush>
-          {/* The line keeps its height from the first frame, so a first move
-              never pushes the rows down. */}
-          <div className="flex min-h-[calc(var(--admin-control-height)+2*var(--space-xs))] flex-wrap items-center gap-xs border-admin-rule-hairline border-b-admin-hairline px-md py-xs">
-            <p className="min-w-0 flex-1 basis-64 text-admin-sm text-admin-ink-secondary">
+          {/* Both buttons and, on phones, two lines of words keep their room
+              while hidden, so a first move never pushes the rows down. */}
+          <div className="flex flex-wrap items-center gap-xs border-admin-rule-hairline border-b-admin-hairline px-md py-xs">
+            <p className="min-h-[2lh] min-w-0 flex-1 basis-64 sm:min-h-0 text-admin-sm text-admin-ink-secondary">
               {draft.dirty ? 'The new menu order is not published yet.'
                 : menuOrderPending ? 'A saved menu order is not published yet.'
                   : 'The site menu follows this order. Drag a row, or use its arrows.'}
             </p>
-            {draft.dirty ? (
-              <button type="button" className={secondaryButtonClass} onClick={cancelOrder} disabled={savingOrder}>
-                Cancel
-              </button>
-            ) : null}
-            {menuOrderPending || savingOrder ? (
-              <button type="button" className={secondaryButtonClass} onClick={publishOrder}
-                disabled={!ready || Boolean(error) || savingOrder || publishing !== null} aria-busy={savingOrder || undefined}>
-                <BusyLabel busy={savingOrder} pending="Publishing the menu order…">Publish menu order</BusyLabel>
-              </button>
-            ) : null}
+            <button type="button" className={secondaryButtonClass} onClick={cancelOrder} disabled={savingOrder}
+              style={draft.dirty ? undefined : { visibility: 'hidden' }}>
+              Cancel
+            </button>
+            <button type="button" className={secondaryButtonClass} onClick={publishOrder}
+              disabled={!ready || Boolean(error) || savingOrder || publishing !== null} aria-busy={savingOrder || undefined}
+              style={menuOrderPending || savingOrder ? undefined : { visibility: 'hidden' }}>
+              <BusyLabel busy={savingOrder} pending="Publishing the menu order…">Publish menu order</BusyLabel>
+            </button>
           </div>
           {/* The galley: hairline rows, fixed column order, no zebra
               striping and no row cards — the hairline already does that
