@@ -205,7 +205,6 @@ export default {
         'admin-rail': 'var(--admin-rail-width)',
       },
       maxWidth: {
-        'admin-canvas': 'var(--admin-canvas-max)',
         // The stage (design/tokens/components.json, the page contract).
         // Running text fills it, so the app sets no `max-w-prose`; the
         // stage layout test refuses one (issue #1469).

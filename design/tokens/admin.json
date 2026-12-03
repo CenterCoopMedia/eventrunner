@@ -215,7 +215,7 @@
     }
   },
 
-  "$alias-note": "(h1) The one client-owned colour, written from config/theme through buildRuntimeThemeCss like any other override. It defaults to the admin ink, so an unset accent renders as a plain ink mark rather than as nothing. The legibility floor lives in packages/shared/src/theme.cjs: the resolved accent is measured against --admin-ground-raised, the title band it sits on; when it fails 3:1 in a mode, the mark falls back to --admin-ink and the editor says so.",
+  "$alias-note": "(h1) The one client-owned colour, written from config/theme through buildRuntimeThemeCss like any other override. It defaults to the admin ink, so an unset accent renders as a plain ink mark rather than as nothing. The legibility floor lives in packages/shared/src/theme.cjs: the resolved accent is measured against --admin-ground, the canvas the page header sits on; when it fails 3:1 in a mode, the mark falls back to --admin-ink and the editor says so.",
   "aliases": {
     "--admin-client-accent-rgb": "--admin-ink-rgb"
   },
@@ -250,8 +250,6 @@
     "--admin-nav-active-marker-width": "var(--er-width-nameplate)",
     "--admin-control-height": "2.25rem",
     "--admin-rail-width": "14.5rem",
-    "--admin-canvas-max": "64rem",
-    "--admin-measure-text": "64ch",
     "--admin-text-xs": "0.8125rem",
     "--admin-text-sm": "0.875rem",
     "--admin-text-base": "0.9375rem",

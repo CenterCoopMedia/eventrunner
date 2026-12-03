@@ -95,7 +95,9 @@ for (const width of [1440, 390]) {
           const draft = main.querySelector('[data-record-state="draft"]');
           const dirty = main.querySelector('[data-record-state="dirty"]');
           const header = main.querySelector('.admin-job-line');
-          const description = header.nextElementSibling;
+          // The page's sentence sits in the header's status line; a build from
+          // before the page anatomy set it after the header.
+          const description = header.querySelector('.admin-job-line__status p') ?? header.nextElementSibling;
           const style = (node) => globalThis.getComputedStyle(node);
           const bounds = (node) => {
             const rect = node.getBoundingClientRect();

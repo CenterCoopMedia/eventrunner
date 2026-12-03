@@ -2,26 +2,27 @@
 // two stated states (docs/plans/2026-08-27-admin-identity-story.md, moments
 // 1 and 2, as amended by docs/plans/2026-09-10-admin-editorial-desk.md).
 //
-// THE TITLE BAND. A page header is the section name at title size on the
-// raised ground, running to the edges of the stone and holding the top of
-// the viewport when it leaves at least half the viewport for work. Page
-// actions stay at the trailing edge. State and identifiers sit BESIDE the name or
-// UNDER it, never above it: a label stacked over a title is an eyebrow, and
-// the eyebrow ban is absolute (brief §2.4). The description is a paragraph
-// under the band. Editor feedback has its own full-width row in the band,
-// outside the controls, so its text never sets the toolbar width.
+// THE PAGE HEADER (docs/interface-guidelines.md, The admin surface). The
+// breadcrumb, then the title with the page's actions at the end of its row,
+// then one status line: the state badge, a count or record fact, and the
+// page's sentence. It sits on the canvas, ruled below, and holds the top of
+// the viewport when it leaves at least half the viewport for work. Nothing
+// stacks over the title but the breadcrumb, which names where the page is,
+// not what it is. Editor feedback has its own full-width row, outside the
+// controls, so its text never sets the toolbar width.
 //
 // THE STATE VOCABULARY. Every record in the admin is one of exactly three
 // things, said in exactly these words wherever a state renders: `Draft`,
 // `Live`, and `Live with unpublished changes`. One term per flow (§8.5). The
 // state is always a word — set in a badge whose tinted ground and ink agree
 // with the word, and never colour alone (§8.1).
-import { useId } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { RECORD_STATE_IDS, RECORD_STATE_WORDS } from '../recordState.js';
 import LoadingStatus from '../../components/LoadingStatus.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
+import ActionMenu from './ActionMenu.jsx';
 import useLoadingStage from '../../lib/useLoadingStage.js';
+import { observeSize } from '../../lib/observeSize.js';
 import useAdminHeaderPadding from './useAdminHeaderPadding.js';
 import { useCommandRecent } from '../commandMenuRecents.js';
 import { Notice, linkButtonClass, secondaryButtonClass } from './formControls.jsx';
@@ -161,15 +162,54 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
 }
 
 /**
- * The title band.
+ * The breadcrumb the shell knows for the current page: the rail group, and
+ * the section's list when a record is open (AdminLayout provides it).
+ * @type {React.Context<{ label: string, to?: string }[]>}
+ */
+export const AdminCrumbContext = createContext([]);
+
+/**
+ * Keeps the room's bottom free for an editor's fixed phone bar: its measured
+ * height goes to --admin-dock-height, which the room reserves on a phone, so
+ * a bar that grows (a wrapped label, a status line) never covers the work.
+ *
+ * @param {boolean} active whether this header has a dock
+ */
+function useDockReserve(active) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dock = ref.current;
+    if (!active || !dock) return undefined;
+    const root = dock.ownerDocument.documentElement;
+    const write = () => root.style.setProperty('--admin-dock-height', `${dock.offsetHeight}px`);
+    write();
+    const observer = observeSize(dock, write);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--admin-dock-height');
+    };
+  }, [active]);
+  return ref;
+}
+
+/**
+ * The page anatomy: breadcrumb, the title with the page's actions at the end
+ * of its row, an optional status line, then the work. One filled action per
+ * screen; the rest go in `more`, the ⋯ menu. An editor passes `feedback`,
+ * and on a phone its actions and that feedback sit together in a bar fixed
+ * to the bottom of the screen, so the result of a save shows where it was
+ * pressed.
  *
  * @param {object} props
  * @param {string} props.title the section or record name
  * @param {string|null} [props.recentTitle] confirmed record title for Find work
  * @param {React.ReactNode} [props.state] the record's state badge
- * @param {React.ReactNode} [props.identifiers] ids, paths, counts — data face
- * @param {React.ReactNode} [props.description] what this surface does
+ * @param {React.ReactNode} [props.identifiers] a count or a record fact, in words
+ * @param {React.ReactNode} [props.description] what this page does, one sentence under the header
+ * @param {React.ReactNode} [props.help] older pages' help text, shown in the status line after the description
  * @param {React.ReactNode} [props.actions] the page's own controls
+ * @param {{ label: string, onSelect?: () => void, to?: string, tone?: 'danger' }[]} [props.more] the ⋯ menu
+ * @param {{ label: string, to?: string }[]} [props.breadcrumb] replaces the shell's breadcrumb
  * @param {React.ReactNode|null} [props.feedback] the editor status, outside the action toolbar
  * @param {'h1'|'h2'} [props.as] heading level, so heading order stays true
  */
@@ -180,54 +220,82 @@ export default function AdminPageHeader({
   identifiers,
   description,
   actions,
+  more = [],
+  breadcrumb,
   feedback,
   help,
   as: Heading = 'h1',
 }) {
   const headerRef = useAdminHeaderPadding();
-  const descriptionId = useId();
+  const shellCrumbs = useContext(AdminCrumbContext);
+  const crumbs = breadcrumb ?? (Heading === 'h1' ? shellCrumbs : []);
+  const editor = feedback !== undefined;
+  // The "?" icon is gone; its help text joins the status line so no text is lost.
+  const sentences = [description, help !== description ? help : null].filter(Boolean);
+  const dockRef = useDockReserve(editor);
   useCommandRecent(Heading === 'h1' ? recentTitle : null);
+  const toolbar = actions || more.length > 0 ? (
+    <div className="admin-job-line__actions flex items-center gap-xs">
+      {actions}
+      <ActionMenu label="More actions" items={more} />
+    </div>
+  ) : null;
+  // An editor's last two actions (Save and Publish, the filled one last) go
+  // in its phone bar, which then holds one row; any earlier ones and the ⋯
+  // menu stay in the title row.
+  const items = Children.toArray(isValidElement(actions) && actions.type === Fragment ? actions.props.children : actions);
+  const lead = items.slice(0, -2);
+  const leadBar = lead.length > 0 || more.length > 0 ? (
+    <div className="admin-job-line__actions admin-job-line__lead flex items-center gap-xs">
+      {lead}
+      <ActionMenu label="More actions" items={more} />
+    </div>
+  ) : null;
   return (
-    <>
-      <header ref={headerRef} className="admin-job-line flex flex-col gap-2xs border-admin-rule-header border-b-admin-header bg-admin-ground-raised">
-        <div className={`admin-job-line__heading ${feedback !== undefined ? 'admin-job-line__heading--editor' : ''}`}>
-          <div className="min-w-0">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-sm gap-y-2xs">
-              <div className="flex min-w-0 items-center gap-2xs">
-                {/* The ink dot a compositor puts on the chase: a small solid mark
-                    beside the name. The one place the client accent appears. */}
-                <span
-                  aria-hidden="true"
-                  className="mr-xs h-2.5 w-2.5 shrink-0 rounded-admin-small bg-admin-page-header-mark"
-                />
-                <div className="min-w-0">
-                  <Heading className="inline break-words font-admin-ui text-admin-title font-bold text-admin-ink">
-                    {title}
-                  </Heading>{' '}
-                  <HelpTooltip label={title} descriptionId={help === description ? descriptionId : undefined}>{help}</HelpTooltip>
-                </div>
+    <header ref={headerRef} className="admin-job-line flex flex-col gap-2xs border-admin-rule-header border-b-admin-header bg-admin-ground">
+      {crumbs.length > 0 ? (
+        <nav aria-label="Breadcrumb" className="admin-crumbs text-admin-sm text-admin-ink-secondary">
+          <ol className="flex flex-wrap items-center gap-2xs">
+            {crumbs.map((crumb, index) => (
+              <li key={`${crumb.label}-${index}`} className="flex items-center gap-2xs">
+                {index > 0 ? <span aria-hidden="true">/</span> : null}
+                {crumb.to ? <Link to={crumb.to} className="text-admin-ink-secondary underline-offset-2 hover:underline">{crumb.label}</Link> : crumb.label}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
+      <div className={`admin-job-line__heading ${editor ? 'admin-job-line__heading--editor' : ''}`}>
+        <div className="admin-job-line__title flex min-w-0 flex-col gap-2xs">
+          <div className="flex min-w-0 items-center gap-xs">
+            {/* The one place the client accent appears: a small mark beside the name. */}
+            <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-admin-small bg-admin-page-header-mark" />
+            <Heading className="min-w-0 break-words font-admin-ui text-admin-title font-bold leading-tight text-admin-ink">
+              {title}
+            </Heading>
+          </div>
+        </div>
+        {editor ? leadBar : null}
+        {editor ? (
+          <div ref={dockRef} className="admin-job-line__dock">
+            {items.length > 0 ? <div className="admin-job-line__actions flex items-center gap-xs">{items.slice(-2)}</div> : null}
+            {feedback ? (
+              <div className="admin-job-feedback" role="region" aria-label="Editor action status">
+                {feedback}
               </div>
-              {state}
-            </div>
-            {identifiers ? (
-              <p className="mt-2xs font-admin-data text-admin-xs text-admin-ink-data">{identifiers}</p>
             ) : null}
           </div>
-          {actions ? (
-            <div className="admin-job-line__actions flex flex-wrap items-center gap-xs">
-              {actions}
-            </div>
-          ) : null}
+        ) : toolbar}
+      </div>
+      {/* The status sentence follows the title row and runs the full width;
+          a long address or identifier breaks anywhere rather than widen the page. */}
+      {state || identifiers || sentences.length > 0 ? (
+        <div className="admin-job-line__status flex min-w-0 flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary wrap-anywhere [&>*]:min-w-0">
+          {state}
+          {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
+          {sentences.map((text, index) => <p key={index} className="m-0 text-pretty">{text}</p>)}
         </div>
-        {feedback ? (
-          <div className="admin-job-feedback" role="region" aria-label="Editor action status">
-            {feedback}
-          </div>
-        ) : null}
-      </header>
-      {description ? (
-        <p id={descriptionId} className="admin-prose w-full text-pretty text-admin-sm text-admin-ink-secondary">{description}</p>
       ) : null}
-    </>
+    </header>
   );
 }

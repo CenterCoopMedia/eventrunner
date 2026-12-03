@@ -69,6 +69,7 @@ import {
   DOCKET,
   TIER_SCOPE,
   activeGroupId,
+  adminCrumbs,
   choicesOnArrival,
   docketForTier,
   docketGroupOpen,
@@ -884,6 +885,19 @@ describe('folding groups and the hiding rail, issue 477', () => {
     // A staff docket has no Branding item, so the refused route opens nothing.
     expect(activeGroupId(docketForTier('staff'), '/admin/settings')).toBe('settings');
     expect(activeGroupId(docketForTier('staff'), '/admin/branding')).toBeNull();
+  });
+
+  it('names the rail group over a list and links back to the list from a record', () => {
+    expect(adminCrumbs(DOCKET, '/admin/speakers')).toEqual([{ label: 'Program' }]);
+    expect(adminCrumbs(DOCKET, '/admin/speakers/')).toEqual([{ label: 'Program' }]);
+    expect(adminCrumbs(DOCKET, '/admin/speakers/abc')).toEqual([
+      { label: 'Program' },
+      { label: 'Speakers', to: '/admin/speakers' },
+    ]);
+    expect(adminCrumbs(DOCKET, '/admin/settings')).toEqual([{ label: 'Settings' }]);
+    // The lead group has no name, and a path no section owns has no place.
+    expect(adminCrumbs(DOCKET, '/admin/overview')).toEqual([]);
+    expect(adminCrumbs(DOCKET, '/admin/nope/1')).toEqual([]);
   });
 
   it('opens a group by the reader’s choice first, then for the current page or one visited', () => {

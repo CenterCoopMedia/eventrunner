@@ -66,7 +66,6 @@
 import './adminWorkspace.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { adminScreenWidth } from './screenWidth.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import RoleSwitcher from '../components/RoleSwitcher.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -74,7 +73,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
-import { AdminEmptyState } from './components/adminChrome.jsx';
+import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
 import PendingChangesBanner from './components/PendingChangesBanner.jsx';
@@ -321,6 +320,24 @@ export function activeGroupId(docket, pathname) {
 }
 
 /**
+ * The breadcrumb over a page's title: the rail group's name, then, inside a
+ * record, the section's list as a link back. The lead group has no name, so
+ * its pages have no breadcrumb.
+ *
+ * @param {{ label: string|null, items: { to: string, label: string }[] }[]} docket
+ * @param {string} pathname
+ * @returns {{ label: string, to?: string }[]}
+ */
+export function adminCrumbs(docket, pathname) {
+  const section = adminSection(pathname);
+  const group = docket.find((entry) => entry.items.some((item) => item.to === section));
+  if (!group?.label) return [];
+  const item = group.items.find((entry) => entry.to === section);
+  const inRecord = String(pathname).replace(/\/+$/, '').split('/').length > 3;
+  return inRecord ? [{ label: group.label }, { label: item.label, to: `/admin/${item.to}` }] : [{ label: group.label }];
+}
+
+/**
  * Whether a folding group is open. The reader's own choice wins. With no
  * choice, a group is open when it holds the current page or the reader has
  * opened a page in it since the admin loaded, so the rail does not fold up
@@ -543,6 +560,8 @@ function AdminDesk() {
   // closed by hand, kept in this browser; `visited` is the groups opened by
   // a navigation since this shell mounted, kept in memory only.
   const activeGroup = activeGroupId(docket, pathname);
+  // The full docket: a page renders its header only where its tier reaches.
+  const crumbs = useMemo(() => adminCrumbs(DOCKET, pathname), [pathname]);
   const [groupChoices, setGroupChoices] = useState(() =>
     choicesOnArrival(readDocketGroups(), activeGroup),
   );
@@ -880,7 +899,7 @@ function AdminDesk() {
             up by the stone's top padding and would slide over it. */}
         <PendingChangesBanner />
         <AdminOfflineNotice />
-        <div className="admin-stone w-full" data-screen-width={adminScreenWidth(pathname)}>
+        <div className="admin-stone w-full">
           {/* The tour is the one thing in the stone before the page:
               `.admin-tour` (index.css) keeps room under it for the title
               band's pull, so the band lands below it, never over it. */}
@@ -888,7 +907,9 @@ function AdminDesk() {
             <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} />
           )}
           {refused ? <TierRefusal /> : (
-            <Outlet />
+            <AdminCrumbContext.Provider value={crumbs}>
+              <Outlet />
+            </AdminCrumbContext.Provider>
           )}
         </div>
       </main>

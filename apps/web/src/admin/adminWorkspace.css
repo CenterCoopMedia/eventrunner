@@ -110,8 +110,51 @@
     top: 0;
   }
 }
+/* The title row: the title takes the room, the actions keep the end. */
+.admin-job-line__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
+.admin-job-line__actions { flex-wrap: wrap; justify-content: flex-end; }
+/* An editor's dock holds its actions and their feedback. On a wider screen
+   it lays its two parts into the title grid: the actions at the end of the
+   title row, the feedback in its own full-width row under it. */
+.admin-job-line__dock { display: contents; }
+.admin-job-line__dock > .admin-job-feedback { grid-column: 1 / -1; flex: 1 1 100%; }
+@media (min-width: 640px) {
+  .admin-job-line__heading--editor { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+  /* The title keeps at least 8rem: the action groups wrap their buttons
+     before they take that room. */
+  .admin-job-line__heading--editor:has(> .admin-job-line__lead) { grid-template-columns: minmax(min(8rem, 100%), 1fr) fit-content(40%) auto; }
+}
+/* On a phone a list keeps its actions under the title and its status line,
+   wrapping when they do not fit one row, the last action before the ⋯ menu
+   (the filled one) taking the spare width. An editor's dock is a bar fixed
+   to the bottom of the screen, its feedback over one row of its last two
+   actions; its other actions and the ⋯ menu stay under the title. The bar's
+   measured height (--admin-dock-height, adminChrome.jsx) stays free below
+   the work and below any field the browser scrolls into view on focus. */
 @media (max-width: 639px) {
+  .admin-job-line__heading { flex-wrap: wrap; }
+  .admin-job-line__heading > .admin-job-line__actions { flex: 1 1 100%; }
   .admin-job-line .admin-job-line__actions > * { padding-inline: var(--space-xs); }
+  .admin-job-line__actions > :is(:has(+ .admin-action-menu), :last-child:not(.admin-action-menu)) { flex: 1 1 auto; }
+  .admin-job-line__dock {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm) calc(var(--space-xs) + env(safe-area-inset-bottom));
+    border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb));
+    background: rgb(var(--admin-ground-raised-rgb));
+  }
+  .admin-job-line__dock > .admin-job-feedback { order: -1; }
+  .admin-job-line__dock > .admin-job-line__actions { flex-wrap: nowrap; }
+  .admin-room:has(.admin-job-line__dock:not(.admin-dock-sample *)) { padding-block-end: var(--admin-dock-height, 0px); }
+  html:has(.admin-job-line__dock:not(.admin-dock-sample *)) { scroll-padding-block-end: var(--admin-dock-height, 0px); }
+  /* The specimen shows the bar where its example sits, not over the page. */
+  .admin-dock-sample .admin-job-line__dock { position: static; flex: 1 1 100%; }
+  .admin-job-line__dock .admin-action-menu__list { inset-block: auto 100%; margin-block: 0 var(--space-2xs); }
 }
 /* The editor tour (issue #198) is the one panel the shell sets inside the
    stone above a page: the desk's panel ground and rule, named once here
@@ -234,15 +277,8 @@
 }
 
 
-/* Title bands and work share one bounded grid; prose keeps its own measure. */
+/* Admin pages fill the workspace on one grid and set no maximum width. */
 .admin-stone { --font-heading: var(--admin-font-ui); }
-.admin-stone, .admin-pending-notice { max-inline-size: var(--admin-canvas-max); }
-/* Lists, dashboards and the page and content editors use the whole workspace
-   (admin/screenWidth.js); plain forms keep the bound. The resizable client
-   preview needs the available workspace beside its editor. */
-.admin-stone[data-screen-width='wide'], .admin-stone:has(.admin-branding-workspace) { max-inline-size: none; }
-:where(.admin-prose, .admin-stone p,
-.admin-editor-disclosure__description) { max-inline-size: var(--admin-measure-text); }
 .admin-version-records-table :is(th, time) { white-space: nowrap; }
 .speaker-photo-field--admin fieldset > .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .admin-panel { overflow-wrap: anywhere; }
