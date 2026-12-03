@@ -51,8 +51,14 @@ test('the manifest icon paths reach appIcon through Hosting, ahead of the page c
   const rule = hosting.rewrites.findIndex((r) => r.function?.functionId === 'appIcon');
   const catchAll = hosting.rewrites.findIndex((r) => r.source === '**');
   assert.ok(rule >= 0 && rule < catchAll);
-  const glob = new RegExp(`^${hosting.rewrites[rule].source.replace('.', '\\.').replace('*', '[^/]+')}$`);
-  for (const size of APP_ICON_SIZES) assert.match(`/${liveAppIconPath(size)}`, glob);
+  // Hosting's `*` matches within one path segment.
+  const [before, after, ...rest] = hosting.rewrites[rule].source.split('*');
+  assert.equal(rest.length, 0);
+  for (const size of APP_ICON_SIZES) {
+    const live = `/${liveAppIconPath(size)}`;
+    assert.ok(live.startsWith(before) && live.endsWith(after), live);
+    assert.ok(!live.slice(before.length, live.length - after.length).includes('/'), live);
+  }
 });
 
 test('an uploaded square PNG mark is served at both sizes, fetched once per container', async () => {
