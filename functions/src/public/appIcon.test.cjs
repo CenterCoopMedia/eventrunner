@@ -69,7 +69,7 @@ test('an uploaded square PNG mark is served at both sizes, fetched once per cont
 });
 
 test('a slot with no usable upload redirects to the build file, relative so a mount keeps its prefix', async () => {
-  for (const [mark, warned] of [['', false], ['branding/a1b2c3/icon.svg', true]]) {
+  for (const [mark, warned] of [['', false], ['branding/mark.svg', false], ['branding/a1b2c3/icon.svg', true]]) {
     const { handler, calls, warnings } = handlerFor(mark);
     const res = await get(handler, '/app-icon-512.png');
     assert.equal(res.statusCode, 302, mark);

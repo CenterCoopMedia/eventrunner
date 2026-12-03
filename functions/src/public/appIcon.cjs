@@ -46,8 +46,11 @@ function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = c
     if (held?.mark !== mark) {
       const icons = await iconsForMark({ mark, bucket: config?.tierA?.storageBucket, fetchImpl });
       if (!icons.files) {
-        // Saving the slot starts no deploy, so this line is the only record of why.
-        if (icons.reason !== REASONS.placeholder) log.warn(`appIcon: deployed icon served: ${icons.reason}`);
+        // Saving the slot starts no deploy, so this line is the only record of
+        // why an upload was not used. A slot naming no upload (empty, or the
+        // seeded flat `branding/mark.svg`) is the normal case and stays quiet.
+        const quiet = icons.reason === REASONS.placeholder || icons.reason === REASONS.notUploaded;
+        if (!quiet) log.warn(`appIcon: deployed icon served: ${icons.reason}`);
         return fallback();
       }
       held = icons;
