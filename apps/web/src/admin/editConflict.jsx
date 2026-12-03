@@ -76,6 +76,8 @@ export function EditConflictNotice({ conflict, latest, labels = {}, format, time
   if (!conflict) return null;
   const who = conflict.updatedBy ?? (typeof latest?.updatedBy === 'string' ? latest.updatedBy : null);
   const when = savedWhen(conflict.updatedAt, timeZone);
+  // A field key is never shown; a field without a form label falls back to the plain message.
+  const shown = conflict.fields.filter((field) => labels[field]);
   const saved = who ? `It was last saved by ${who}${when ? ` on ${when}` : ''}.` : when ? `It was last saved on ${when}.` : '';
   return (
     <section
@@ -89,11 +91,11 @@ export function EditConflictNotice({ conflict, latest, labels = {}, format, time
       </p>
       <details onToggle={(event) => setLooked(event.currentTarget.open)}>
         <summary className="admin-target cursor-pointer font-semibold">See their version</summary>
-        {conflict.fields.length > 0 ? (
+        {shown.length > 0 ? (
           <dl className="admin-prose">
-            {conflict.fields.map((field) => (
+            {shown.map((field) => (
               <div key={field}>
-                <dt className="font-semibold">{labels[field] ?? field}</dt>
+                <dt className="font-semibold">{labels[field]}</dt>
                 <dd>{format ? format(field, latest?.[field]) : shownValue(latest?.[field])}</dd>
               </div>
             ))}

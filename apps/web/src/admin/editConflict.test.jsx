@@ -68,6 +68,12 @@ describe('EditConflictNotice', () => {
     expect(onDiscardMine).toHaveBeenCalledTimes(1);
   });
 
+  it('never shows a field key: a field without a form label shows the plain message', () => {
+    render(<EditConflictNotice conflict={{ message: 'Plain words.', fields: ['speakerBio'] }} latest={{ speakerBio: 'x' }} />);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('speakerBio');
+    expect(screen.getByText('Plain words.')).toBeInTheDocument();
+  });
+
   it('renders nothing without a conflict', () => {
     const { container } = render(<EditConflictNotice conflict={null} />);
     expect(container).toBeEmptyDOMElement();
