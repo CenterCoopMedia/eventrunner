@@ -124,9 +124,9 @@
      before they take that room. */
   .admin-job-line__heading--editor:has(> .admin-job-line__lead) { grid-template-columns: minmax(min(8rem, 100%), 1fr) fit-content(40%) auto; }
 }
-/* On a phone a list keeps its actions under the title and its status line,
-   wrapping when they do not fit one row, the last action before the ⋯ menu
-   (the filled one) taking the spare width. An editor's dock is a bar fixed
+/* On a phone a list keeps its actions under the title and its status line.
+   They start at the left and every action grows, so each row they wrap into
+   is filled, whatever the page puts after them. An editor's dock is a bar fixed
    to the bottom of the screen, its feedback over one row of its last two
    actions; its other actions and the ⋯ menu stay under the title. The bar's
    measured height (--admin-dock-height, adminChrome.jsx) stays free below
@@ -134,6 +134,8 @@
 @media (max-width: 639px) {
   .admin-job-line__heading { flex-wrap: wrap; }
   .admin-job-line__heading > .admin-job-line__actions { flex: 1 1 100%; }
+  .admin-job-line__heading > .admin-job-line__actions:not(.admin-job-line__lead) { justify-content: flex-start; }
+  .admin-job-line__heading > .admin-job-line__actions:not(.admin-job-line__lead) > :not(.admin-action-menu) { flex: 1 1 auto; }
   .admin-job-line .admin-job-line__actions > * { padding-inline: var(--space-xs); }
   .admin-job-line__actions > :is(:has(+ .admin-action-menu), :last-child:not(.admin-action-menu)) { flex: 1 1 auto; }
   .admin-job-line__dock {

@@ -63,7 +63,7 @@ function figureCards(stats) {
     {
       title: 'Tickets',
       total: `${t.total} ${one(t.total, 'ticket', 'tickets')}`,
-      breakdown: TICKET_STATUSES.map((status) => `${t.byStatus[status]} ${status === 'pending_info' ? 'waiting for details' : status}`),
+      breakdown: TICKET_STATUSES.map((status) => `${t.byStatus[status]} ${{ pending_info: 'waiting for details', cancelled: 'canceled' }[status] ?? status}`),
       action: 'Open ticketing',
       href: '/admin/ticketing',
     },
@@ -270,7 +270,7 @@ test.describe.serial('the event statistics endpoint', () => {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(stored.name);
     };
     const saveEventPage = async () => {
-      await page.getByRole('button', { name: 'Save event settings' }).click();
+      await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
       await expect(page.getByText('Saved. The site picks the change up live.')).toBeVisible();
     };
     try {

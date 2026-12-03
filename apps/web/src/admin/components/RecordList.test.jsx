@@ -107,6 +107,25 @@ describe('RecordList', () => {
     expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
   });
 
+  it('forgets a selected row that leaves the items, so it comes back unselected', () => {
+    const { rerender } = render(list({ bulkActions: () => null }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    rerender(list({ bulkActions: () => null, items: speakers.filter((item) => item.id !== 'b') }));
+    rerender(list({ bulkActions: () => null }));
+    expect(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' })).not.toBeChecked();
+    expectNoSelection();
+  });
+
+  it('forgets a selected row that an update moves out of the filter, so it comes back unselected', () => {
+    const { rerender } = render(list({ bulkActions: () => null }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    rerender(list({ bulkActions: () => null, items: speakers.map((item) => ({ ...item, hidden: false })) }));
+    rerender(list({ bulkActions: () => null }));
+    expect(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' })).not.toBeChecked();
+    expectNoSelection();
+  });
+
   it('gives phone cards the selection and sort the hidden table head carries', () => {
     render(list({ bulkActions: () => null }));
     const cards = screen.getByRole('list');
@@ -168,7 +187,17 @@ describe('RecordList', () => {
     expect(heard.mock.calls.at(-1)[1]).toEqual({ filter: 'all', searched: true });
     const count = heard.mock.calls.length;
     rerender(list({ onShownChange: heard }));
+    rerender(list({ onShownChange: heard, items: speakers.map((item) => ({ ...item })) }));
     expect(heard).toHaveBeenCalledTimes(count);
+  });
+
+  it('tells the caller when a shown record changes under the same key', () => {
+    const heard = vi.fn();
+    const { rerender } = render(list({ onShownChange: heard }));
+    const renamed = speakers.map((item) => (item.id === 'a' ? { ...item, name: 'Alicia Bell-Ross' } : item));
+    rerender(list({ onShownChange: heard, items: renamed }));
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard.mock.calls[1][0][0].name).toBe('Alicia Bell-Ross');
   });
 
   it('shows the empty state when there are no records', () => {

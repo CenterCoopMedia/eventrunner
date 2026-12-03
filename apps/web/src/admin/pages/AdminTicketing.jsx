@@ -237,7 +237,7 @@ function SyncAllTickets({ call, providerLabel, onSynced }) {
           onConfirm={() => run(undefined)}
         >
           <p>Event Runner reads every ticket from {providerLabel} and updates the tickets here. Use this when ticket updates were missed.</p>
-          <p>Claimed tickets stay claimed. Refunded and cancelled tickets stay refunded or cancelled.</p>
+          <p>Claimed tickets stay claimed. Refunded and canceled tickets stay refunded or canceled.</p>
           <p>The sync starts from the beginning and can take several minutes. Keep this page open until it finishes. If the sync stops before it reaches every ticket, select Continue sync.</p>
           {busy ? <AdminLoadingState label="Syncing tickets…" /> : null}
         </TicketingConfirmation>

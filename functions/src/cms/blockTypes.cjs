@@ -111,7 +111,7 @@ const BLOCK_TYPES = Object.freeze({
     description:
       'An image by URL. Alt text is required, not optional. focalX and focalY name ' +
       'the part of the picture a fixed crop must keep, as percentages from the top ' +
-      'left; both default to the centre.',
+      'left; both default to the center.',
     fields: [
       field('url', 'url', true),
       field('alt', 'string', true),

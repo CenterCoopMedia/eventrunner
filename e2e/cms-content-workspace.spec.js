@@ -37,7 +37,7 @@ test('a section link opens its blocks in the page editor, and they fit at deskto
     await page.goto(sectionRoute);
     await expect(page.getByRole('heading', { level: 1, name: home.label || 'Page', exact: true })).toBeVisible();
     // The named section opens by itself, with its blocks listed.
-    await expect(sectionItem.locator('.admin-editor-disclosure__toggle').first()).toHaveAttribute('aria-expanded', 'true');
+    await expect(sectionItem.locator('.admin-page-outline__toggle').first()).toHaveAttribute('aria-expanded', 'true');
     await expect(blocks).toBeVisible();
     await expect(sectionItem.getByText('Counting blocks…', { exact: true })).toHaveCount(0);
     await expectPageFits(page);

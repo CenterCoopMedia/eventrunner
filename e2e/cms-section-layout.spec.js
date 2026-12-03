@@ -14,7 +14,11 @@ async function openVenueLayout(page) {
   const venue = page.getByRole('button', { name: /^Venue \d+ blocks?$/ });
   await expect(venue).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
   if ((await venue.getAttribute('aria-expanded')) !== 'true') await venue.click();
-  return page.getByRole('group', { name: 'Layout' }).first();
+  // The layout choice is a structure setting (redesign slice A1).
+  const item = page.locator('li[data-editor-section]', { has: venue });
+  const settings = item.getByRole('button', { name: 'Section settings', exact: true });
+  if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+  return item.getByRole('group', { name: 'Layout' }).first();
 }
 
 async function setVenueLayout(page, name) {
