@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // "Set up your event" (ADR 0007): client tasks and read-only hosting status.
 // One step shows at a time, at its own address (/admin/setup/<slug>), with a
 // list of every step beside it and Back and Next under it. /admin/setup
@@ -19,6 +18,11 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 //
 // THE STEPPER PARTS are shared with the public forms
 // (components/forms/Stepper.jsx, ADR 0008 §1).
+//
+// ONE FILLED ACTION: Next is the step's filled control, except on the legal
+// step for an operator, where Approve is the work and Next steps back to the
+// secondary style. The status line under the title holds its place from the
+// first frame ("Checking the setup…", then "2 of 6 steps done").
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../../components/forms/Stepper.jsx';
@@ -37,7 +41,6 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
-import AdminIconControl from '../components/AdminIconControl.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 const stepPath = (step) => `/admin/setup/${step.slug}`;
@@ -80,7 +83,7 @@ function LegalSignOff({ onSaved }) {
 
   return (
     <div className="flex flex-col gap-xs">
-      <CheckboxField data-help-skip="The label states the complete legal-review confirmation."
+      <CheckboxField
         label="Our counsel reviewed and approved the privacy policy and the terms."
         checked={confirmed}
         onChange={(next) => {
@@ -113,12 +116,13 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
   const previous = steps[index - 1];
   const next = steps[index + 1];
   const showLink = step.link && (!step.link.operator || isOperator);
+  const signOff = !step.ready && step.id === 'legal' && isOperator;
   return (
     <section className="admin-setup-detail admin-panel rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" aria-labelledby="setup-step-heading">
       <StepHeading index={index} total={steps.length} title={step.title} headingRef={headingRef} headingId="setup-step-heading" tier="admin" />
-      <div className="flex flex-wrap items-center gap-xs">
+      <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
         <StatusBadge tone={step.ready ? 'ok' : 'caution'}>{step.ready ? 'Done' : 'To do'}</StatusBadge>
-        <StatusBadge tone="neutral">{OWNER_WORDS[step.owner] ?? OWNER_WORDS.host}</StatusBadge>
+        <p className="text-admin-sm text-admin-ink-secondary">Who does this: {OWNER_WORDS[step.owner] ?? OWNER_WORDS.host}</p>
       </div>
       <p className="text-admin-base text-admin-ink">{step.ready ? step.done : step.todo}</p>
       {!step.ready && step.link && !showLink ? (
@@ -129,13 +133,13 @@ function SetupStep({ steps, index, isOperator, onLegalSaved, headingRef }) {
           <Link to={step.link.to} className={secondaryButtonClass}>{step.link.label}</Link>
         </div>
       ) : null}
-      {!step.ready && step.id === 'legal' && isOperator ? <LegalSignOff onSaved={onLegalSaved} /> : null}
+      {signOff ? <LegalSignOff onSaved={onLegalSaved} /> : null}
       <StepPager
         previous={previous}
         next={next}
         hrefFor={stepPath}
         backClass={secondaryButtonClass}
-        nextClass={primaryButtonClass}
+        nextClass={signOff ? secondaryButtonClass : primaryButtonClass}
         tier="admin"
       />
     </section>
@@ -150,9 +154,14 @@ export default function AdminSetup() {
   const [checks, setChecks] = useState(null);
   const [mailingAddressReady, setMailingAddressReady] = useState(null);
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // Busy from the first frame, so the status line says so before the mount
+  // effect starts the check.
+  const [busy, setBusy] = useState(true);
   const busyRef = useRef(false);
   const headingRef = useStepHeadingFocus(stepSlug);
+  // A successful Try again removes itself; the focus then goes to Check again.
+  const checkButton = useRef(null);
+  const refocus = useRef(false);
 
   const refresh = useCallback(async () => {
     if (busyRef.current) return;
@@ -174,6 +183,15 @@ export default function AdminSetup() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // Only when the focus fell to the page with the removed button; a person
+    // who moved on to another control keeps their place.
+    const dropped = !document.activeElement || document.activeElement === document.body;
+    if (checks && dropped) checkButton.current?.focus();
+  }, [busy, checks]);
 
   const rows = checks ? joinSetupSteps(checks) : [];
   const steps = rows.filter((row) => row.owner === 'you' || row.owner === 'both');
@@ -197,29 +215,43 @@ export default function AdminSetup() {
 
   return (
     <div className="admin-setup flex flex-col gap-md">
-      <AdminPageHeader help="Complete your setup tasks before you share your site. Hosting status shows the checks managed by the Event Runner team."
+      <AdminPageHeader
         title="Set up your event"
-        identifiers={checks ? `${doneCount} of ${steps.length} steps done` : null}
-        description="Complete your setup tasks before you share your site. Hosting status shows the checks managed by the Event Runner team."
+        identifiers={checks ? `${doneCount} of ${steps.length} steps done` : error ? 'The setup could not be checked.' : 'Checking the setup…'}
+        description="Finish these steps before you share your site."
         actions={
-          <AdminIconControl
-            icon="refresh"
-            label={busy ? 'Checking…' : 'Check again'}
-            busy={busy}
+          <button
+            ref={checkButton}
+            type="button"
             className={secondaryButtonClass}
             onClick={refresh}
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
-          />
+          >
+            <BusyLabel busy={busy} pending="Checking…" late="Still checking…">Check again</BusyLabel>
+          </button>
         }
       />
 
-      {!checks && !error ? <AdminLoadingState label="Checking the setup steps…" /> : null}
-      {error ? (
-        <Notice
-          tone={checks ? 'caution' : 'error'}
-          message={checks ? 'The setup could not be checked. Showing the last results; check your connection and try again.' : error.message}
-        />
+      {!checks && !error ? <AdminLoadingState label="Checking the setup steps…" rows={6} /> : null}
+      {error && checks ? (
+        <Notice tone="caution" message="The setup could not be checked. Showing the last results; check your connection and try again." />
+      ) : null}
+      {error && !checks ? (
+        <Notice tone="error" message={`${error.message} `}>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => {
+              if (!busyRef.current) refocus.current = true;
+              refresh();
+            }}
+            aria-busy={busy || undefined}
+            aria-disabled={busy || undefined}
+          >
+            <BusyLabel busy={busy} pending="Checking…">Try again</BusyLabel>
+          </button>
+        </Notice>
       ) : null}
       {allDone ? (
         <Notice tone="ok" message="Your setup tasks and launch checks are ready. Your site is ready to share." />
@@ -241,14 +273,16 @@ export default function AdminSetup() {
         </div>
       ) : null}
       {hosting.length > 0 ? (
-        <section className="admin-panel flex min-w-0 flex-col gap-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" aria-labelledby="setup-hosting-heading">
-          <div className="flex items-center gap-2xs"><h2 id="setup-hosting-heading" className="font-admin-ui text-admin-lg font-bold text-admin-ink">Hosting status</h2><HelpTooltip label="Hosting status">Review the setup checks managed by the Event Runner team.</HelpTooltip></div>
-          <p className="text-admin-base text-admin-ink-secondary">The Event Runner team manages these checks.</p>
-          <ul className="flex flex-col gap-md" aria-label="Hosting checks">
+        <section className="admin-panel flex min-w-0 flex-col rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md" aria-labelledby="setup-hosting-heading">
+          <div className="border-admin-rule-hairline border-b-admin-hairline pb-sm">
+            <h2 id="setup-hosting-heading" className="font-admin-ui text-admin-lg font-bold text-admin-ink">Hosting status</h2>
+            <p className="mt-3xs text-admin-sm text-admin-ink-secondary">The Event Runner team manages these checks.</p>
+          </div>
+          <ul className="flex flex-col" aria-label="Hosting checks">
             {hosting.map((check) => (
-              <li key={check.id} className="flex flex-col gap-xs">
-                <div className="flex flex-wrap items-center gap-xs">
-                  <div className="flex items-center gap-2xs"><h3 className="text-admin-base font-semibold text-admin-ink">{check.title}</h3><HelpTooltip label={check.title}>Review this hosting check and any action described below it.</HelpTooltip></div>
+              <li key={check.id} className="admin-setup-hosting-row flex flex-col gap-2xs border-admin-rule-hairline py-sm [&+&]:border-t-admin-hairline">
+                <div className="flex flex-wrap items-center justify-between gap-xs">
+                  <h3 className="text-admin-base font-semibold text-admin-ink">{check.title}</h3>
                   <StatusBadge tone={check.ready ? 'ok' : 'caution'}>{check.ready ? 'Ready' : 'Awaiting Event Runner setup'}</StatusBadge>
                 </div>
                 <p className="text-admin-base text-admin-ink">{check.ready ? check.done : check.todo}</p>
