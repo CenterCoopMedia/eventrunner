@@ -14,10 +14,12 @@
 // ignores the press, so the focus stays on it and a second press sends
 // nothing (interface guidelines, Busy).
 //
-// Three states, each stated in place: the first load is a stated line; a
-// failure with nothing to show is an error notice with the server's words
-// and no figures; a failure after figures arrived keeps them on the page
-// under a caution notice that says when they were read.
+// Three states, each stated in place: on the first load the status line
+// under the title says the figures are being read and every panel draws at
+// its final size with a still bar for each number, so nothing moves when
+// they land; a failure with nothing to show replaces the panels with an
+// error and Try again; a failure after figures arrived keeps them on the
+// page under a caution notice that says when they were read.
 //
 // Under the figures: content readiness, with milestones and the goal from
 // config/event (issue #180), the registration funnel, and system health
@@ -28,9 +30,9 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminErrorState, AdminLoadingState } from '../components/adminChrome.jsx';
 import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
@@ -63,7 +65,9 @@ export default function AdminOverview() {
   const { eventConfig } = useEventConfig();
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // Busy from the first frame: the mount effect starts the first read, and
+  // the status line must say so before that effect runs.
+  const [busy, setBusy] = useState(true);
   // The press guard lives in a ref, not in state: a second press in the same
   // tick must see the first one's request already running.
   const busyRef = useRef(false);
@@ -95,58 +99,75 @@ export default function AdminOverview() {
   }, [refresh]);
 
   const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
+  const failed = !stats && error;
+  const pending = !stats && !error;
+  // One status line, held from the first frame, so the work below it never
+  // moves when the figures arrive.
+  const status = readAt
+    ? `Figures read at ${readAt}.`
+    : failed ? 'The figures are not available.' : 'Reading the event figures…';
 
   return (
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
-      <AdminPageHeader help="Review event progress, upcoming dates and content that needs attention."
+      <AdminPageHeader
         title="Overview"
-        identifiers={readAt ? `Read at ${readAt}` : null}
-        description={`${eventConfig.shortName || eventConfig.name || 'Your event'} at a glance. Check attendance, tickets, and event progress.`}
+        identifiers={status}
         actions={
           <>
-            <AdminIconControl
+            <button
+              type="button"
               className={secondaryButtonClass}
               onClick={() => refresh()}
               aria-busy={busy || undefined}
               aria-disabled={busy || undefined}
-              busy={busy}
-              label={busy ? 'Refreshing…' : 'Refresh figures'}
-              icon="refresh"
-            />
+            >
+              <BusyLabel busy={busy} pending="Refreshing…" late="Still working…">Refresh figures</BusyLabel>
+            </button>
             <Link to="/admin/unpublished" className={primaryButtonClass}>Review changes</Link>
           </>
         }
       />
 
-      {busy && (stats || !error) ? (
-        <AdminLoadingState label="Loading the event figures…" quiet={Boolean(stats)} onRetry={() => refresh(true)} />
-      ) : null}
-      {!stats && error ? <Notice tone="error" message={error.message} /> : null}
+      {/* Quiet: nothing until ten seconds, then the slow notice with Try again. */}
+      {busy && !failed ? <AdminLoadingState label="Loading the event figures…" quiet onRetry={() => refresh(true)} /> : null}
       {stats && error ? (
         <Notice
           tone="caution"
           message={`The figures could not be refreshed. Showing the figures from ${readAt}; refresh to try again.`}
         />
       ) : null}
-      {stats && !error ? <p role="status" className="sr-only">Figures read at {readAt}.</p> : null}
+      {/* One live region from the first frame: it says what is loading, then when the figures were read. */}
+      <p role="status" className="sr-only">
+        {pending ? 'Loading the event figures…' : stats && !error ? `Figures read at ${readAt}.` : ''}
+      </p>
 
-      {stats ? <EventFigures stats={stats} /> : null}
+      {failed ? (
+        <div role="alert">
+          <AdminErrorState
+            title="The event figures could not be loaded"
+            description="Try again. If it fails again, check your connection."
+            onRetry={() => refresh()}
+            exit={null}
+          />
+        </div>
+      ) : <EventFigures stats={stats} />}
 
-      <div className={stats ? 'admin-overview-working-grid' : undefined}>
-        {stats ? <ReadinessPanel content={stats.content} /> : null}
+      <div className={failed ? undefined : 'admin-overview-working-grid'}>
+        {failed ? null : <ReadinessPanel content={stats?.content} pending={pending} />}
         <div className="admin-overview-support">
           <MilestonesPanel
             milestones={eventConfig.milestones}
             goal={eventConfig.registration?.goal}
             approved={stats?.registrations?.byStatus?.approved}
             timezone={eventConfig.timezone}
+            pending={pending}
           />
-          {stats ? (
+          {failed ? null : (
             <>
-              <FunnelPanel funnel={stats.funnel} revoked={stats.registrations?.byStatus?.revoked} />
-              <SystemHealth errors={stats.errors} isOperator={isOperator} />
+              <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
+              <SystemHealth errors={stats?.errors} isOperator={isOperator} pending={pending} />
             </>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

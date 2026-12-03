@@ -9,10 +9,9 @@
   background: rgb(var(--admin-ground-raised-rgb));
 }
 
-.admin-overview-workspace .admin-section-intro {
+.admin-overview-workspace .admin-overview-register > h2 {
   padding-block-end: var(--space-sm);
-  margin-block-end: 0;
-  border-block-end: 1px solid rgb(var(--admin-rule-strong-rgb));
+  border-block-end: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
 .admin-overview-workspace .admin-register-grid {
@@ -31,12 +30,20 @@
   border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb));
 }
 
-.admin-overview-workspace .admin-register-item h3,
+.admin-overview-workspace .admin-overview-register > h2,
 .admin-overview-workspace .admin-overview-health h2 {
   font-family: var(--admin-font-ui);
   font-size: var(--admin-text-lg);
   font-weight: 700;
   color: rgb(var(--admin-ink-rgb));
+}
+
+/* A figure's name sits quiet above its number; the number carries the weight. */
+.admin-overview-workspace .admin-register-item h3 {
+  font-family: var(--admin-font-ui);
+  font-size: var(--admin-text-base);
+  font-weight: 600;
+  color: rgb(var(--admin-ink-secondary-rgb));
 }
 
 .admin-overview-workspace .admin-register-item__body {
@@ -49,9 +56,74 @@
   gap: var(--space-xs);
 }
 
-.admin-overview-workspace .admin-figure-total > .font-admin-data {
+/* The row is as tall as its number's line from the first frame, so the
+   number replacing its still bar moves nothing. */
+.admin-overview-workspace .admin-figure-total {
+  display: flex;
+  flex-wrap: wrap;
+  min-block-size: calc(var(--admin-text-title) * 1.2);
+  font-size: var(--admin-text-base);
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+
+.admin-overview-workspace .admin-figure-total > .admin-figure,
+.admin-overview-workspace .admin-figure-total > .admin-figure-pending {
   font-size: var(--admin-text-title);
-  letter-spacing: -0.04em;
+  line-height: 1.2;
+  color: rgb(var(--admin-ink-rgb));
+}
+
+/* A count in the interface face, every digit the same width. */
+.admin-overview-workspace .admin-figure {
+  font-family: var(--admin-font-ui);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--admin-ink-rgb));
+}
+
+/* The still bar that holds a number's place before the first answer. Its
+   line box matches the number's, so the row keeps its height. */
+.admin-overview-workspace .admin-figure-pending {
+  display: inline-block;
+  inline-size: 2.5ch;
+  block-size: 0.8em;
+  vertical-align: -0.05em;
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-rule-hairline-rgb));
+}
+
+.admin-overview-workspace .admin-overview-progress,
+.admin-overview-workspace .admin-overview-track {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.5rem;
+}
+
+/* Drawn from the admin tokens rather than left to the browser, which paints
+   its own green. The fill is the action colour on the hairline track. */
+.admin-overview-workspace .admin-overview-progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-rule-hairline-rgb));
+  color: rgb(var(--admin-action-rgb));
+}
+
+.admin-overview-workspace .admin-overview-progress::-webkit-progress-bar {
+  background: rgb(var(--admin-rule-hairline-rgb));
+}
+
+.admin-overview-workspace .admin-overview-progress::-webkit-progress-value {
+  background: rgb(var(--admin-action-rgb));
+}
+
+.admin-overview-workspace .admin-overview-progress::-moz-progress-bar {
+  background: rgb(var(--admin-action-rgb));
+}
+
+.admin-overview-workspace .admin-overview-track {
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-rule-hairline-rgb));
 }
 
 .admin-overview-workspace .admin-register-breakdown {
@@ -61,11 +133,20 @@
 }
 
 .admin-overview-workspace .admin-register-breakdown li {
-  display: flex;
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-xs);
   font-size: var(--admin-text-base);
   color: rgb(var(--admin-ink-secondary-rgb));
+}
+
+.admin-overview-workspace .admin-register-breakdown .admin-figure {
+  text-align: end;
+}
+
+.admin-overview-workspace .admin-register-breakdown .admin-figure-pending {
+  justify-self: end;
 }
 
 .admin-overview-workspace .admin-register-action,
@@ -82,13 +163,6 @@
   overflow-wrap: anywhere;
 }
 
-.admin-overview-workspace .admin-register-action {
-  justify-content: space-between;
-}
-
-.admin-overview-workspace .admin-register-action > span {
-  flex-shrink: 0;
-}
 
 .admin-overview-workspace .admin-overview-working-grid,
 .admin-overview-workspace .admin-overview-support {
@@ -136,7 +210,6 @@
 }
 
 .admin-overview-workspace .admin-overview-health .admin-register-action {
-  display: flex;
   margin-block-start: var(--space-xs);
 }
 
@@ -147,7 +220,8 @@
   }
 }
 
-@media (min-width: 900px) {
+/* Two figures a row from a phone up; 22.5rem keeps 320px in one column. */
+@media (min-width: 22.5rem) {
   .admin-overview-workspace .admin-register-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
