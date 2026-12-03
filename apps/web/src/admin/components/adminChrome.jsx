@@ -274,13 +274,6 @@ export default function AdminPageHeader({
               {title}
             </Heading>
           </div>
-          {state || identifiers || sentences.length > 0 ? (
-            <div className="admin-job-line__status flex flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary">
-              {state}
-              {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
-              {sentences.map((text, index) => <p key={index} className="m-0 text-pretty">{text}</p>)}
-            </div>
-          ) : null}
         </div>
         {editor ? leadBar : null}
         {editor ? (
@@ -294,6 +287,15 @@ export default function AdminPageHeader({
           </div>
         ) : toolbar}
       </div>
+      {/* The status sentence follows the title row and runs the full width;
+          a long address or identifier breaks anywhere rather than widen the page. */}
+      {state || identifiers || sentences.length > 0 ? (
+        <div className="admin-job-line__status flex min-w-0 flex-wrap items-center gap-x-xs gap-y-2xs text-admin-sm text-admin-ink-secondary wrap-anywhere [&>*]:min-w-0">
+          {state}
+          {identifiers ? <span className="tabular-nums">{identifiers}</span> : null}
+          {sentences.map((text, index) => <p key={index} className="m-0 text-pretty">{text}</p>)}
+        </div>
+      ) : null}
     </header>
   );
 }
