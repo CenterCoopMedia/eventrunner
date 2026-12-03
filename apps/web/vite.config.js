@@ -208,5 +208,9 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     css: false,
+    // Locally, half the cores. A worker per core left full-admin tests
+    // about three times slower than alone, past their one-second waits and
+    // five-second limits. CI keeps vitest's default for its runners.
+    maxWorkers: process.env.CI ? undefined : '50%',
   },
 }));
