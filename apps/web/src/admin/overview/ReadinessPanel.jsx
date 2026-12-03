@@ -13,7 +13,7 @@
 // panel says so in a sentence as well, so an empty deployment reads as one
 // rather than as a table of zeros to add up.
 import { Link } from 'react-router';
-import { Panel, secondaryButtonClass } from '../components/formControls.jsx';
+import { Panel } from '../components/formControls.jsx';
 import RuledTable from '../components/RuledTable.jsx';
 import { Figure } from './figures.jsx';
 
@@ -33,25 +33,32 @@ const COLUMNS = Object.freeze([
   { id: 'drafts', label: 'Unpublished changes', numeric: true },
 ]);
 
-/** @param {{ content: Record<string, { published: number, drafts: number }>|undefined }} props */
-export default function ReadinessPanel({ content }) {
+/**
+ * The header's Review changes is this panel's action too, so the panel
+ * carries no second button. `pending` holds every row at its final size
+ * until the figures arrive.
+ *
+ * @param {{ content: Record<string, { published: number, drafts: number }>|undefined, pending?: boolean }} props
+ */
+export default function ReadinessPanel({ content, pending = false }) {
   const rows = COLLECTIONS.map(([id, label, to]) => ({
     id,
     cells: {
       collection: <Link to={to} className="admin-readiness-link">{label}</Link>,
-      published: <Figure value={content?.[id]?.published} />,
-      drafts: <Figure value={content?.[id]?.drafts} />,
+      published: <Figure value={content?.[id]?.published} pending={pending} />,
+      drafts: <Figure value={content?.[id]?.drafts} pending={pending} />,
     },
   }));
-  const nothingLive = COLLECTIONS.every(([id]) => (content?.[id]?.published ?? 0) === 0);
+  const nothingLive = !pending && COLLECTIONS.every(([id]) => (content?.[id]?.published ?? 0) === 0);
   return (
-    <Panel help="Review content that still needs preparation before your event." title="Content readiness" className="admin-readiness-panel" actions={<Link to="/admin/unpublished" className={secondaryButtonClass}>Review changes</Link>}>
+    <Panel title="Content readiness" description="Records on the site and records with unpublished changes, by content type." className="admin-readiness-panel">
       <div className="flex flex-col gap-sm">
         {nothingLive ? (
           <p className="text-admin-base text-admin-ink">Nothing is on the site yet.</p>
         ) : null}
         <RuledTable
           caption="Records on the site and records with unpublished changes, by content type."
+          hideCaption
           columns={COLUMNS}
           rows={rows}
           tableClassName="admin-readiness-table"

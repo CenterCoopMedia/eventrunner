@@ -102,7 +102,7 @@ describe('a change to the signed-in account', () => {
 
     // Their own row (the address as the server lowercases it): the tier is
     // read again so the rail and the route refusal follow at once.
-    fireEvent.click(rowFor('ops@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('ops@example.org')).getByRole('button', { name: 'Remove access for ops@example.org' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Remove access for ops@example.org' })).getByRole('button', { name: 'Remove access' }));
     await waitFor(() => expect(setCalls()).toHaveLength(2));
     await waitFor(() => expect(refreshAdminStatusMock).toHaveBeenCalledTimes(1));
@@ -234,7 +234,9 @@ describe('AdminAccess', () => {
   it('changes a tier through a confirmation that repeats the consequence, then hands focus back to the row’s control', async () => {
     await renderPage();
     const trigger = rowFor('desk@example.org').querySelector('button');
-    expect(trigger).toHaveAccessibleName('Change desk@example.org to operator');
+    // A word, not a lone pencil: the visible words lead the name, the address follows.
+    expect(trigger).toHaveAccessibleName('Change to operator: desk@example.org');
+    expect(trigger).toHaveTextContent('Change to operator');
     trigger.focus();
     fireEvent.click(trigger);
 
@@ -251,7 +253,7 @@ describe('AdminAccess', () => {
 
   it('removes access through a still, alarm-toned confirmation', async () => {
     await renderPage();
-    fireEvent.click(rowFor('desk@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('desk@example.org')).getByRole('button', { name: 'Remove access for desk@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for desk@example.org' });
     expect(surface.className).toContain('bg-admin-ground-alarm');
     expect(surface.textContent).toContain('loses access to the admin panel at once');
@@ -266,7 +268,7 @@ describe('AdminAccess', () => {
   it('after a removal, focus lands on the grant field rather than on the body', async () => {
     const without = { ...LIST, accounts: LIST.accounts.filter((account) => account.email !== 'desk@example.org') };
     await renderPage({ lists: [LIST, without] });
-    fireEvent.click(rowFor('desk@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('desk@example.org')).getByRole('button', { name: 'Remove access for desk@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for desk@example.org' });
     fireEvent.click(within(surface).getByRole('button', { name: 'Remove access' }));
     await waitFor(() => expect(screen.queryByText('desk@example.org')).toBeNull());
@@ -289,7 +291,7 @@ describe('AdminAccess', () => {
   it('shows the server’s refusal verbatim, in place, focuses it, and keeps the surface open for another try', async () => {
     const message = 'At least one operator must keep access.';
     await renderPage({ set: serverError(409, 'last-operator', message) });
-    fireEvent.click(rowFor('ops@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('ops@example.org')).getByRole('button', { name: 'Remove access for ops@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for ops@example.org' });
     const confirm = within(surface).getByRole('button', { name: 'Remove access' });
     confirm.focus();
@@ -575,7 +577,7 @@ describe('staff access with an end time', () => {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
-  it('shows each end time in the tier column, and says in words when a grant has ended or cannot be read', async () => {
+  it('shows each end time under the role, and says in words when a grant has ended or cannot be read', async () => {
     await renderPage({ list: TEMP_LIST });
     expect(rowFor('demo@example.org').textContent).toContain(`Access ends ${formatEndTime(ENDS)}`);
     expect(rowFor('ended@example.org').textContent).toContain('Ended');
@@ -583,8 +585,8 @@ describe('staff access with an end time', () => {
     expect(rowFor('bad@example.org').textContent).toContain('The end time cannot be read. No access now.');
     expect(rowFor('bad@example.org').textContent).toContain('No access');
     expect(rowFor('demo@example.org').textContent).not.toContain('Ended');
-    // A permanent grant says nothing about an end.
-    expect(within(rowFor('desk@example.org')).getAllByRole('cell')[1]).not.toHaveTextContent(/end/i);
+    // A permanent grant says nothing about an end (the account cell holds the role).
+    expect(within(rowFor('desk@example.org')).getAllByRole('cell')[0]).not.toHaveTextContent(/end/i);
   });
 
   it('offers an end time for staff only, and sends it as an ISO instant after a confirmation that names it', async () => {

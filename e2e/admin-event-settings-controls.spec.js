@@ -100,26 +100,21 @@ test('event days, tracks, and the time zone use labelled compact controls that f
         const edge = boundary.getBoundingClientRect();
         return box.left >= edge.left - 1 && box.right <= edge.right + 1;
       };
-      const essentials = document.querySelector('.admin-settings-grid--essentials');
-      const controls = [...essentials.querySelectorAll('input, button, [role="listbox"]')].filter((element) => element.getClientRects().length > 0);
-      const buttons = [...essentials.querySelectorAll('button:not(.admin-help-trigger)')].filter((element) => element.getClientRects().length > 0);
-      // Help uses a quiet 16px glyph with an expanded pointer target.
-      const helpTargets = [...essentials.querySelectorAll('.admin-help-trigger')].filter((element) => element.getClientRects().length > 0).map((element) => {
-        const box = element.getBoundingClientRect();
-        const target = getComputedStyle(element, '::after');
-        return {
-          width: box.width - parseFloat(target.left) - parseFloat(target.right),
-          height: box.height - parseFloat(target.top) - parseFloat(target.bottom),
-        };
-      });
+      // The essentials: the Basics card, and the days and tracks.
+      const sections = ['#basics', '#dates'].map((id) => document.querySelector(id));
+      const within = (selector) => sections.flatMap((section) => [...section.querySelectorAll(selector)]);
+      const controls = within('input, button, [role="listbox"]').filter((element) => element.getClientRects().length > 0);
+      const buttons = within('button').filter((element) => element.getClientRects().length > 0);
+      // Labels carry the meaning: no "?" help icon.
+      const helpTargets = within('.admin-help-trigger').filter((element) => element.getClientRects().length > 0);
       return {
         pageFits: document.documentElement.scrollWidth <= window.innerWidth + 1,
         controlsInCards: controls.every((element) => inside(element, element.closest('.admin-settings-row-card, .admin-panel'))),
-        cardsFit: [...essentials.querySelectorAll('.admin-panel, .admin-settings-row-card')].every((card) => card.scrollWidth <= card.clientWidth + 1),
+        cardsFit: within('.admin-panel, .admin-settings-row-card').every((card) => card.scrollWidth <= card.clientWidth + 1),
         // Compact never means smaller: every add and remove control keeps one height.
         buttonHeights: [...new Set(buttons.map((element) => Math.round(element.getBoundingClientRect().height)))],
         minButtonHeight: Math.min(...buttons.map((element) => element.getBoundingClientRect().height)),
-        helpTargets,
+        helpTargets: helpTargets.length,
       };
     });
     expect(geometry.pageFits, `no sideways scroll at ${name}`).toBe(true);
@@ -127,15 +122,11 @@ test('event days, tracks, and the time zone use labelled compact controls that f
     expect(geometry.cardsFit, `cards hold their content at ${name}`).toBe(true);
     expect(geometry.minButtonHeight, `buttons keep a full target at ${name}`).toBeGreaterThanOrEqual(24);
     expect(geometry.buttonHeights.length, `buttons share one height at ${name}`).toBe(1);
-    expect(geometry.helpTargets.length, `help is available at ${name}`).toBeGreaterThan(0);
-    for (const target of geometry.helpTargets) {
-      expect(target.width, `help keeps a full pointer target at ${name}`).toBeGreaterThanOrEqual(24);
-      expect(target.height, `help keeps a full pointer target at ${name}`).toBeGreaterThanOrEqual(24);
-    }
+    expect(geometry.helpTargets, `no help icon at ${name}`).toBe(0);
     if (EVIDENCE) {
       await fs.mkdir(EVIDENCE, { recursive: true });
       await page.evaluate(() => document.fonts.ready);
-      await page.locator('.admin-settings-grid--essentials').first().screenshot({ path: path.join(EVIDENCE, `event-essentials-${name}.png`), animations: 'disabled' });
+      await page.locator('#dates').screenshot({ path: path.join(EVIDENCE, `event-essentials-${name}.png`), animations: 'disabled' });
     }
     await page.keyboard.press('Escape');
   }
