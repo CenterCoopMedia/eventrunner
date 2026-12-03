@@ -108,7 +108,10 @@ export default function AdminOverview() {
   useEffect(() => {
     if (busy || !refocus.current) return;
     refocus.current = false;
-    if (!failed) refreshButton.current?.focus();
+    // Only when the focus fell to the page with the removed button; a person
+    // who moved on to another control keeps their place.
+    const dropped = !document.activeElement || document.activeElement === document.body;
+    if (!failed && dropped) refreshButton.current?.focus();
   }, [busy, failed]);
 
   const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
@@ -142,7 +145,11 @@ export default function AdminOverview() {
       />
 
       {/* Quiet: nothing until ten seconds, then the slow notice with a Try
-          again that replaces a stalled request, a retry's included. */}
+          again that replaces a stalled request, a retry's included.
+          Known and not fixed here: pressing that notice's Try again removes
+          the notice (AdminLoadingState's restart), so the focus falls to the
+          page. The shared component owns that; it is on the base already and
+          its owner has the request (review of this branch, Dec. 2). */}
       {busy ? <AdminLoadingState label="Loading the event figures…" quiet onRetry={() => refresh(true)} /> : null}
       {stats && error ? (
         <Notice

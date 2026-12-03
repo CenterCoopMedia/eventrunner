@@ -280,6 +280,25 @@ describe('the admin overview', () => {
     expect(readLine()).toBe('The figures are not available.');
   });
 
+  it('leaves the focus where the person moved it during a retry', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    const review = screen.getByRole('link', { name: 'Review changes' });
+    review.focus();
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(document.activeElement).toBe(review);
+  });
+
   it('offers to replace a retry that stalls past ten seconds', async () => {
     fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
     await renderAt('/admin/overview');

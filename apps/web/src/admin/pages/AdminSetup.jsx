@@ -187,7 +187,10 @@ export default function AdminSetup() {
   useEffect(() => {
     if (busy || !refocus.current) return;
     refocus.current = false;
-    if (checks) checkButton.current?.focus();
+    // Only when the focus fell to the page with the removed button; a person
+    // who moved on to another control keeps their place.
+    const dropped = !document.activeElement || document.activeElement === document.body;
+    if (checks && dropped) checkButton.current?.focus();
   }, [busy, checks]);
 
   const rows = checks ? joinSetupSteps(checks) : [];
