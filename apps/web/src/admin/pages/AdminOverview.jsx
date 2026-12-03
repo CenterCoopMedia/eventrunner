@@ -73,6 +73,10 @@ export default function AdminOverview() {
   // tick must see the first one's request already running.
   const busyRef = useRef(false);
   const request = useRef(0);
+  // A successful Try again removes itself; the focus then goes to Refresh
+  // figures rather than falling to the page.
+  const refreshButton = useRef(null);
+  const refocus = useRef(false);
 
   const refresh = useCallback(async (retry = false) => {
     if (busyRef.current && !retry) return;
@@ -100,8 +104,14 @@ export default function AdminOverview() {
     refresh();
   }, [refresh]);
 
-  const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
   const failed = !stats && error;
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (!failed) refreshButton.current?.focus();
+  }, [busy, failed]);
+
+  const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
   const pending = !stats && !error;
   // One status line, held from the first frame, so the work below it never
   // moves when the figures arrive.
@@ -117,6 +127,7 @@ export default function AdminOverview() {
         actions={
           <>
             <button
+              ref={refreshButton}
               type="button"
               className={secondaryButtonClass}
               onClick={() => refresh()}
@@ -130,8 +141,9 @@ export default function AdminOverview() {
         }
       />
 
-      {/* Quiet: nothing until ten seconds, then the slow notice with Try again. */}
-      {busy && !failed ? <AdminLoadingState label="Loading the event figures…" quiet onRetry={() => refresh(true)} /> : null}
+      {/* Quiet: nothing until ten seconds, then the slow notice with a Try
+          again that replaces a stalled request, a retry's included. */}
+      {busy ? <AdminLoadingState label="Loading the event figures…" quiet onRetry={() => refresh(true)} /> : null}
       {stats && error ? (
         <Notice
           tone="caution"
@@ -148,7 +160,10 @@ export default function AdminOverview() {
           <button
             type="button"
             className={secondaryButtonClass}
-            onClick={() => refresh()}
+            onClick={() => {
+              if (!busyRef.current) refocus.current = true;
+              refresh();
+            }}
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
           >

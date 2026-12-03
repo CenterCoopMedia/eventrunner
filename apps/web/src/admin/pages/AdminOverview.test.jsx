@@ -280,6 +280,24 @@ describe('the admin overview', () => {
     expect(readLine()).toBe('The figures are not available.');
   });
 
+  it('offers to replace a retry that stalls past ten seconds', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const alert = await screen.findByRole('alert');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetch.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    await act(async () => { vi.advanceTimersByTime(11_000); });
+    const slow = await screen.findByText(/Loading is taking longer than usual/);
+    fetch.mockResolvedValueOnce(okResponse(STATS));
+    fireEvent.click(within(slow.closest('div')).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
+  });
+
   it('keeps Try again, and the focus on it, while the retry runs', async () => {
     fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
     await renderAt('/admin/overview');
@@ -303,6 +321,8 @@ describe('the admin overview', () => {
     await figuresLoaded();
     expect(total('Attendees')).toBe('412 accounts');
     expect(screen.queryByRole('alert')).toBeNull();
+    // The retry is gone, so the focus moves to Refresh figures.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Refresh figures' }));
   });
 
   it('refuses a non-admin answer the same way, with the server’s words', async () => {

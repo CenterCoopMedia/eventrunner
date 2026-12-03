@@ -348,6 +348,8 @@ describe('the setup stepper', () => {
     release(okResponse(readiness(['admins'])));
     await screen.findByText('1 of 6 steps done');
     expect(screen.queryByRole('alert')).toBeNull();
+    // The retry is gone, so the focus moves to Check again.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Check again' })));
   });
 
   it('keeps the last results under a caution when a second check fails', async () => {

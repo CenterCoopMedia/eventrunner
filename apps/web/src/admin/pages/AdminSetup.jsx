@@ -159,6 +159,9 @@ export default function AdminSetup() {
   const [busy, setBusy] = useState(true);
   const busyRef = useRef(false);
   const headingRef = useStepHeadingFocus(stepSlug);
+  // A successful Try again removes itself; the focus then goes to Check again.
+  const checkButton = useRef(null);
+  const refocus = useRef(false);
 
   const refresh = useCallback(async () => {
     if (busyRef.current) return;
@@ -180,6 +183,12 @@ export default function AdminSetup() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (checks) checkButton.current?.focus();
+  }, [busy, checks]);
 
   const rows = checks ? joinSetupSteps(checks) : [];
   const steps = rows.filter((row) => row.owner === 'you' || row.owner === 'both');
@@ -209,6 +218,7 @@ export default function AdminSetup() {
         description="Finish these steps before you share your site."
         actions={
           <button
+            ref={checkButton}
             type="button"
             className={secondaryButtonClass}
             onClick={refresh}
@@ -229,7 +239,10 @@ export default function AdminSetup() {
           <button
             type="button"
             className={secondaryButtonClass}
-            onClick={refresh}
+            onClick={() => {
+              if (!busyRef.current) refocus.current = true;
+              refresh();
+            }}
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
           >
