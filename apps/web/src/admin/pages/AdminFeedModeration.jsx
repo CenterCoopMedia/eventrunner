@@ -62,8 +62,30 @@ function ReportedPost({ postId, reports, call, onAccessDenied }) {
       } else if (err.status === 404) {
         setPost(null);
         heading.current?.focus();
+      } else if (err.code === 'unconfirmed') {
+        // The removal may have landed with its answer lost: read the post
+        // again and say what is true now, instead of guessing.
+        try {
+          const now = await loadModerationPost(postId);
+          if (!mounted.current) return;
+          if (now?.state === 'removed') {
+            removed.current = true;
+            setPost({ state: 'removed' });
+            setResult('Post removed.');
+            heading.current?.focus();
+          } else if (now === null) {
+            setPost(null);
+            heading.current?.focus();
+          } else {
+            setPost(now);
+            setError('The post was not removed. It is still in the feed. You can try again.');
+          }
+        } catch {
+          if (!mounted.current) return;
+          setError('The connection dropped, so we cannot tell whether the post was removed. Press Refresh reports to check before you try again.');
+        }
       } else {
-        setError('The post was not removed, because the server did not finish the request. It is still in the feed. Try again in a minute.');
+        setError('The post was not removed. It is still in the feed. You can try again.');
       }
     } finally {
       if (mounted.current) setBusy(false);
