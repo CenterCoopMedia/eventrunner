@@ -1924,10 +1924,12 @@
      share the touch-target height, and the bar is centred on that row. */
   .site-header-bar {
     display: grid;
-    /* The identity takes at most 40% of the row, so a long name truncates
-       before the navigation runs out of room. */
-    grid-template-columns: fit-content(40%) minmax(0, 1fr) auto;
-    grid-template-areas: "identity nav cta";
+    /* The identity and the navigation each take their full width when the
+       row has room, and the empty track between them takes the rest. When
+       it does not, the two share the shortfall: A long name truncates and
+       the navigation wraps, and neither one takes all of the row. */
+    grid-template-columns: minmax(0, auto) 1fr minmax(0, auto) auto;
+    grid-template-areas: "identity . nav cta";
     align-items: center;
     gap: var(--space-xs) var(--space-sm);
     padding-block: var(--space-sm);
