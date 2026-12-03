@@ -278,7 +278,7 @@ function PageEditor({ mode, block, onCreated }) {
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { rows, ready, error: listenerError, findRow } = useAdminPages({ includeNavigationLinks: mode === 'create' });
-  const { rows: contentRows, ready: contentReady, error: contentError, lastServerRead: contentServerRead } = useAdminContent();
+  const { rows: contentRows, ready: contentReady, error: contentError, lastServerRead: contentServerRead, stale: contentStale } = useAdminContent();
   const { theme, eventConfig, features } = useEventConfig();
   const [page, setPage] = useState(() => blankPage());
   const address = page.path ?? suggestedAddress(page.label);
@@ -1220,6 +1220,7 @@ function PageEditor({ mode, block, onCreated }) {
                           contentReady={contentReady}
                           contentError={contentError}
                           contentServerRead={contentServerRead}
+                          contentStale={contentStale}
                           onEditStateChange={reportBlockEdit}
                         />
                       ) : (

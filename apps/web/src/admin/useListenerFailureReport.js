@@ -36,14 +36,16 @@ export const CATCH_UP_MESSAGE = 'The list has not caught up with your change yet
 
 /**
  * @param {string} source the reportClientError context.source name
- * @param {{ error: unknown, hasRows?: boolean, lastServerRead?: number }} state
+ * @param {{ error: unknown, hasRows?: boolean, lastServerRead?: number, stale?: boolean }} state
  *   the listener's current failure (any truthy value; a new value counts as a
  *   new failure, a falsy one as a recovery), whether rows are on screen, and
  *   the readStamp() of the last read the server answered: taken when a
  *   one-shot read started, or when a listener delivery that isServerDelivery
  *   arrived. Without one, no server read is known, so every write counts as
  *   newer than the rows: cached rows can be older than a write made before
- *   the page opened.
+ *   the page opened. `stale`, from a list fed by several listeners, says
+ *   whether any of them is stale (issue #1705): the merged read can move
+ *   while one listener is still stale.
  * @returns {false | 'blocked' | 'behind'} which failure notice to show:
  *   'blocked' when the read failed with nothing on screen; 'behind' when it
  *   failed after the organizer's own write (adminWriteClock) and no server
@@ -51,7 +53,7 @@ export const CATCH_UP_MESSAGE = 'The list has not caught up with your change yet
  *   'behind' failure stays shown until a server read, even if a cached
  *   delivery clears the error.
  */
-export function useListenerFailureReport(source, { error, hasRows = false, lastServerRead }) {
+export function useListenerFailureReport(source, { error, hasRows = false, lastServerRead, stale: staleGiven }) {
   const failuresInARow = useRef(0);
   const lastError = useRef(null);
   const read = lastServerRead ?? 0;
@@ -62,7 +64,8 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
 
   useEffect(() => {
     if (!error) {
-      if (failedAtRead.current !== null && read !== failedAtRead.current) {
+      const recovered = staleGiven === undefined ? read !== failedAtRead.current : !staleGiven;
+      if (failedAtRead.current !== null && recovered) {
         failuresInARow.current = 0;
         failedAtRead.current = null;
       }
@@ -80,7 +83,7 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
     }
     const timer = setTimeout(() => reportListenerFailure(source, error), LISTENER_REPORT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [error, source, read]);
+  }, [error, source, read, staleGiven]);
 
   const behind = useLastAdminWrite() > read;
   // A failure seen while the rows are behind stays shown until they are not:
@@ -93,7 +96,7 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
   }, [error, behind]);
   // A write made while the list is stale finds old rows, so it shows the
   // warning too.
-  const stale = useListMayBeStale({ error, lastServerRead });
+  const stale = useListMayBeStale({ error, lastServerRead, stale: staleGiven });
 
   if (error && !hasRows) return 'blocked';
   // A failure with no own write is reported, not shown (#1704 error
@@ -107,16 +110,17 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
  * Whether the rows on screen may miss records: the listener failed, and no
  * server read has arrived since. A cached delivery that clears the error
  * does not end it. An export, or a count that says nothing is left, reads
- * this to say the list may be incomplete (#1726).
+ * this to say the list may be incomplete (#1726). A list fed by several
+ * listeners passes its own `stale` flag, true while any listener is stale.
  */
-export function useListMayBeStale({ error, lastServerRead }) {
+export function useListMayBeStale({ error, lastServerRead, stale: staleGiven }) {
   const read = lastServerRead ?? 0;
   const [staleAtRead, setStaleAtRead] = useState(null);
   useEffect(() => {
     if (error) setStaleAtRead(read);
     else if (staleAtRead !== null && read !== staleAtRead) setStaleAtRead(null);
   }, [error, read, staleAtRead]);
-  return Boolean(error) || (staleAtRead !== null && staleAtRead === read);
+  return Boolean(error) || (staleGiven ?? (staleAtRead !== null && staleAtRead === read));
 }
 
 /** What Publish all says when the list holds no draft. */

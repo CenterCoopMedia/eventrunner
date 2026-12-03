@@ -54,6 +54,7 @@ export function useOrganizationRepresentatives() {
     ready: grants !== null && requests !== null,
     error: grantsError ?? requestsError ?? null,
     lastServerRead: combinedServerRead([[grantsRead, grantsStale], [requestsRead, requestsStale]]),
+    stale: grantsStale || requestsStale,
     grantsFor: (organizationId) => (grants ?? [])
       .filter((grant) => grant.organizationId === organizationId)
       .sort((a, b) => String(a.email ?? '').localeCompare(String(b.email ?? ''))),

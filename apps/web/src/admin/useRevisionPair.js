@@ -76,5 +76,8 @@ export function useRevisionPair(liveName, draftsName) {
     // so it never opens on one revision and saves it over the other.
     ready: live !== null && drafts !== null,
     lastServerRead: combinedServerRead([[liveRead, liveStale], [draftsRead, draftsStale]]),
+    // True while either listener is stale: failed, and not yet back from the
+    // server (a cached delivery does not count).
+    stale: liveStale || draftsStale,
   };
 }

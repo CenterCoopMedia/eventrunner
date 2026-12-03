@@ -5,7 +5,7 @@ import { mergeSessionRevisions } from './sessionDoc.js';
 
 export function useAdminSessions() {
   const { eventConfig } = useEventConfig();
-  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsSchedule', 'cmsSchedule_drafts');
+  const { live, drafts, error, ready, lastServerRead, stale } = useRevisionPair('cmsSchedule', 'cmsSchedule_drafts');
 
   const groups = useMemo(
     () => mergeSessionRevisions(live, drafts, eventConfig.days ?? [], eventConfig.timezone),
@@ -20,6 +20,7 @@ export function useAdminSessions() {
     ready,
     error,
     lastServerRead,
+    stale,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

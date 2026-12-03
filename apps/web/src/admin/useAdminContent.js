@@ -13,7 +13,7 @@ import { useMemo } from 'react';
 import { mergePageRevisions } from './pageDoc.js';
 
 export function useAdminContent() {
-  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsContent', 'cmsContent_drafts');
+  const { live, drafts, error, ready, lastServerRead, stale } = useRevisionPair('cmsContent', 'cmsContent_drafts');
 
   const rows = useMemo(() => mergePageRevisions(live, drafts), [live, drafts]);
 
@@ -26,6 +26,7 @@ export function useAdminContent() {
     ready,
     error,
     lastServerRead,
+    stale,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
     forSection: (sectionId) => rows.filter((row) => row.current?.section === sectionId),
   };
