@@ -13,7 +13,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
-import { toDate } from '../versionHistory.js';
+import { formatPublishedAt, toDate } from '../versionHistory.js';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import {
   Notice,
   Panel,
@@ -33,7 +34,6 @@ import AdminPageHeader, {
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
-import OperationIcon from '../components/OperationIcon.jsx';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -54,6 +54,7 @@ function audienceBadge(audience) {
 export default function AdminLiveUpdates() {
   const call = useAdminApi();
   const { showToast } = useToast();
+  const { eventConfig } = useEventConfig();
 
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
@@ -193,12 +194,12 @@ export default function AdminLiveUpdates() {
         />
       ) : null}
 
-      <Panel help="Write an update attendees can read during the event and choose its audience." title={editingId ? 'Edit update' : 'Post an update'}>
+      <Panel title={editingId ? 'Edit update' : 'Post an update'}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
           <div className="admin-live-composer__message min-w-0">
-          <TextAreaField help="Write the live update attendees should see during the event."
+          <TextAreaField
             label="Message"
             value={form.message}
             onChange={(value) => setForm((f) => ({ ...f, message: value }))}
@@ -213,7 +214,7 @@ export default function AdminLiveUpdates() {
             onChange={(value) => setForm((f) => ({ ...f, category: value }))}
             maxLength={UPDATE_CATEGORY_MAX}
           />
-          <SelectField help="Choose which attendees can open this live update."
+          <SelectField
             label="Who can read it"
             hint="The database enforces this. A reader outside the audience cannot load the update, not only cannot see it."
             value={form.audience}
@@ -268,7 +269,7 @@ export default function AdminLiveUpdates() {
                 {/* The galley rhythm, but aligned to the top rather than
                     centred: an update is a message of any length beside a
                     fixed column of controls. */}
-                <div className="flex flex-wrap items-start justify-between gap-sm px-md py-sm">
+                <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
                       {row.pinned ? <StatusBadge tone="info">Pinned</StatusBadge> : null}
@@ -280,15 +281,15 @@ export default function AdminLiveUpdates() {
                       {typeof row.category === 'string' && row.category ? (
                         <StatusBadge tone="neutral">{row.category}</StatusBadge>
                       ) : null}
-                      <span className="font-admin-data text-admin-xs text-admin-ink-secondary">
-                        {toDate(row.postedAt)?.toLocaleString() ?? ''}
+                      <span className="text-admin-sm tabular-nums text-admin-ink-secondary">
+                        {formatPublishedAt(toDate(row.postedAt)?.getTime(), eventConfig?.timezone) ?? ''}
                       </span>
                     </div>
                     <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>
                   </div>
-                  <div className="flex shrink-0 gap-xs">
-                    <button type="button" className={`${secondaryButtonClass} admin-operation-icon`} aria-label="Edit" title="Edit this update" disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)}>
-                      <OperationIcon name="edit" />
+                  <div className="flex flex-wrap items-center gap-xs">
+                    <button type="button" className={secondaryButtonClass} disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)}>
+                      Edit
                     </button>
                     <DestructiveConfirm
                       trigger="Remove"

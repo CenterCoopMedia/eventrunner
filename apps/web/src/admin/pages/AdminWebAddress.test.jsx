@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 
 const callMock = vi.fn();
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => callMock }));
+vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: { timezone: 'America/New_York' } }) }));
 
 import AdminWebAddress from './AdminWebAddress.jsx';
 
@@ -59,6 +60,8 @@ describe('AdminWebAddress', () => {
     expect(screen.queryByRole('button', { name: /add|remove/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check now' })).toBeInTheDocument();
     expect(callMock).toHaveBeenCalledTimes(1);
+    // The last check on the event's clock, with the zone named.
+    expect(screen.getByText('Last checked Nov 4, 2026, 10:00 AM EST. The site also checks every hour.')).toBeInTheDocument();
   });
 
   it('checks now and says what is left when the domain is live', async () => {
