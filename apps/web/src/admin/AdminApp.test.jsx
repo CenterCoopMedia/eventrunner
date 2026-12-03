@@ -365,6 +365,7 @@ describe('admin route gating', () => {
   it('keeps unknown admin routes inside the admin shell', async () => {
     await renderAt('/admin/nope');
     expect(screen.getByRole('heading', { name: 'Admin page not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/admin');
     expect(screen.getByRole('navigation', { name: 'Admin sections' })).toBeInTheDocument();
   });
 

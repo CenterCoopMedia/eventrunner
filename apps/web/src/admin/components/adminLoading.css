@@ -3,3 +3,20 @@
   --loading-activity-color: rgb(var(--admin-action-rgb));
   --loading-detail-color: rgb(var(--admin-ink-secondary-rgb));
 }
+
+/* AdminLoadingState rows: still placeholders, ruled like the list to come. */
+.admin-loading-rows { margin-block-start: var(--space-sm); border-block-start: 1px solid rgb(var(--admin-rule-hairline-rgb)); }
+.admin-loading-rows > span {
+  display: flex;
+  align-items: center;
+  block-size: 3rem;
+  border-block-end: 1px solid rgb(var(--admin-rule-hairline-rgb));
+}
+.admin-loading-rows > span::before {
+  content: '';
+  inline-size: 40%;
+  block-size: 0.75rem;
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-ground-soft-rgb));
+}
+.admin-loading-rows > span:nth-child(even)::before { inline-size: 28%; }

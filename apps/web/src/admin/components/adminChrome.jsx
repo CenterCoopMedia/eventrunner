@@ -124,6 +124,32 @@ export function AdminEmptyState({ title, description, action = null }) {
   );
 }
 
+/**
+ * A failure, stated as one rather than as an empty box: the alarm frame,
+ * what went wrong, and a way out. Try again shows where trying again can
+ * help; the exit link always leads somewhere that works.
+ *
+ * @param {{ title: string, description?: string, onRetry?: () => void, retryLabel?: string, exit?: { to: string, label: string } }} props
+ */
+export function AdminErrorState({ title, description, onRetry, retryLabel = 'Try again', exit = { to: '/admin', label: 'Go to the overview' } }) {
+  return (
+    <div className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-lg">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="mt-3xs size-5 text-admin-state-error">
+        <circle cx="10" cy="10" r="8" />
+        <path d="M10 5v6m0 3h.01" />
+      </svg>
+      <div className="grid gap-xs">
+        <h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink">{title}</h2>
+        {description ? <p className="text-admin-sm text-admin-ink">{description}</p> : null}
+        <div className="mt-2xs flex flex-wrap items-center gap-sm">
+          {onRetry ? <button type="button" className={secondaryButtonClass} onClick={onRetry}>{retryLabel}</button> : null}
+          {exit ? <Link to={exit.to} className={linkButtonClass}>{exit.label}</Link> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LoadingRecoveryLink() {
   const { pathname, search, hash } = useLocation();
   return (
@@ -138,9 +164,12 @@ function LoadingRecoveryLink() {
  * pending. It is decorative, static under reduced motion, and unmounts
  * with the loading state (brief §2.2, asynchronous-work amendment).
  *
- * @param {{ label: string, routeAttempt?: object, recover?: boolean, onRetry?: () => void, quiet?: boolean }} props
+ * `rows` draws that many still, ruled rows under the label, where a list
+ * will land, so the list arrives without moving what is below it.
+ *
+ * @param {{ label: string, routeAttempt?: object, recover?: boolean, onRetry?: () => void, quiet?: boolean, rows?: number }} props
  */
-export function AdminLoadingState({ label, routeAttempt, recover = false, onRetry, quiet = false }) {
+export function AdminLoadingState({ label, routeAttempt, recover = false, onRetry, quiet = false, rows = 0 }) {
   const { stage, clock, restart } = useLoadingStage({ routeAttempt });
   if ((recover || onRetry) && (stage === 'slow' || stage === 'prolonged')) {
     return (
@@ -157,6 +186,11 @@ export function AdminLoadingState({ label, routeAttempt, recover = false, onRetr
   return (
     <div className="admin-loading-state py-md text-admin-sm text-admin-ink-secondary">
       <LoadingStatus label={label} stage={stage} figure="ring" clock={clock} />
+      {rows > 0 ? (
+        <div aria-hidden="true" className="admin-loading-rows">
+          {Array.from({ length: rows }, (_, index) => <span key={index} />)}
+        </div>
+      ) : null}
     </div>
   );
 }
