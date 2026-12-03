@@ -77,7 +77,10 @@ export default function AdminSpeakersList({ creating = false }) {
 
   const [invites, setInvites] = useState(null); // speakerId → newest invite row
   const [busy, setBusy] = useState(null); // `${speakerId}:${action}`
-  const [result, setResult] = useState(null); // { tone, message }
+  // speakerId → { tone, message }: each result stays with its speaker, so a
+  // second action never wipes the first one's error.
+  const [results, setResults] = useState({});
+  const setResult = (id, result) => setResults((current) => ({ ...current, [id]: result }));
   const requestPending = useRef(false);
   const actionFocus = useActionResultFocus(busy !== null);
 
@@ -131,24 +134,40 @@ export default function AdminSpeakersList({ creating = false }) {
   async function run(action, endpoint, speaker, body = {}) {
     if (requestPending.current) return;
     requestPending.current = true;
-    actionFocus.remember('list');
+    actionFocus.remember(resultKey(speaker.id, document.activeElement));
     setBusy(`${speaker.id}:${action}`);
-    setResult(null);
+    setResult(speaker.id, null);
     const name = nameOf(speaker);
     try {
       await call(endpoint, { speakerId: speaker.id, ...body });
-      setResult({ tone: 'ok', message: (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name) });
+      setResult(speaker.id, { tone: 'ok', message: (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name) });
       await refreshInvites();
     } catch (err) {
       // Verbatim: the server's message is the actionable part — which
       // transition it refused, or that the invitation was recorded but not
       // delivered.
-      setResult({ tone: 'error', message: `${name}: ${plannerMessage(err?.message ?? 'The speaker action could not be confirmed. Check the speaker status before trying again.')}` });
+      setResult(speaker.id, { tone: 'error', message: plannerMessage(err?.message ?? 'The speaker action could not be confirmed. Check the speaker status before trying again.') });
       await refreshInvites();
     } finally {
       requestPending.current = false;
       setBusy(null);
     }
+  }
+
+  // The list draws each speaker twice, as a table row and as a phone card,
+  // and CSS hides one. A result's key names its copy, so the focus goes to
+  // the result in the copy whose control was pressed.
+  const resultKey = (id, node) => `${id}:${node?.closest?.('.admin-record-list__cards') ? 'card' : 'row'}`;
+  function resultRef(id) {
+    let key = null;
+    return (node) => {
+      if (node) {
+        key = resultKey(id, node);
+        actionFocus.resultRef(key)(node);
+      } else if (key) {
+        actionFocus.resultRef(key)(null);
+      }
+    };
   }
 
   function inviteNote(speaker) {
@@ -224,6 +243,9 @@ export default function AdminSpeakersList({ creating = false }) {
         {status ? <StatusBadge tone={status.tone}>{status.word}</StatusBadge> : null}
         {note ? <span className="text-admin-sm text-admin-ink-secondary">{note}</span> : null}
         {pending ? <span className="text-admin-sm text-admin-ink-secondary">{pending} profile {pending === 1 ? 'change' : 'changes'} from the speaker</span> : null}
+        <span ref={resultRef(speaker.id)} tabIndex={-1} className="admin-row-result admin-row-result--cell">
+          <ActionFeedback message={results[speaker.id]?.message} tone={results[speaker.id]?.tone} />
+        </span>
       </span>
     );
   };
@@ -271,9 +293,6 @@ export default function AdminSpeakersList({ creating = false }) {
 
       {error ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
       {sessionsError ? <Notice tone="caution" message="The sessions did not load, so each speaker's sessions are not shown. Trying again…" /> : null}
-      <div ref={actionFocus.resultRef('list')} tabIndex={-1} className="admin-row-result">
-        <ActionFeedback message={result?.message} tone={result?.tone} />
-      </div>
 
       {loading ? (
         <AdminLoadingState recover label="Loading speakers…" rows={4} />

@@ -744,8 +744,11 @@ describe('invite actions', () => {
     expect(table().queryByRole('button', { name: 'Invite Invited One' })).not.toBeInTheDocument();
   });
 
-  it("names the speaker in a refused action's result and prevents overlapping requests", async () => {
-    speakerDocs = [{ ...RAE, status: 'invited' }];
+  it("keeps a refused action's result in its speaker's row, through another speaker's action, and prevents overlapping requests", async () => {
+    speakerDocs = [
+      { ...RAE, status: 'invited' },
+      { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example', uid: 'u2', status: 'invited' },
+    ];
     let answer;
     routeInviteFetch({ action: () => new Promise((resolve) => { answer = resolve; }) });
     await renderAt('/admin/speakers');
@@ -760,9 +763,16 @@ describe('invite actions', () => {
     fireEvent.click(cancel);
     expect(callTo('cancelSpeakerInvite')).toBeFalsy();
     await act(async () => { answer(errorResponse(409, 'invalid-status', 'This invitation is already accepted.')); });
-    expect(screen.getByRole('alert')).toHaveTextContent('Rae Okonkwo: This invitation is already accepted.');
+    expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
     expect(resend).not.toHaveAttribute('aria-busy');
     expect(cancel).not.toBeDisabled();
+    const other = table().getByRole('button', { name: /^Sam Example/ }).closest('tr');
+    const resendOther = within(other).getByRole('button', { name: 'Resend invite Sam Example' });
+    fireEvent.click(resendOther);
+    await waitFor(() => expect(resendOther).toHaveAttribute('aria-busy', 'true'));
+    await act(async () => { answer(okResponse({})); });
+    expect(other.querySelector('.admin-row-result')).toHaveTextContent('Invitation emailed to Sam Example.');
+    expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
   });
 
   it('posts sendSpeakerInvite with the speaker id and confirms', async () => {
@@ -777,7 +787,7 @@ describe('invite actions', () => {
     await waitFor(() => expect(callTo('sendSpeakerInvite')).toBeTruthy());
     expect(JSON.parse(callTo('sendSpeakerInvite')[1].body)).toEqual({ speakerId: 'draft-one' });
     // One result line above the list, and it names the speaker.
-    expect(screen.getByText(/Invitation emailed to Draft One/).closest('.admin-row-result')).not.toBeNull();
+    expect(table().getByText(/Invitation emailed to Draft One/).closest('.admin-row-result')).not.toBeNull();
   });
 
   it('posts cancelSpeakerInvite and says the invitation was cancelled', async () => {
@@ -790,7 +800,7 @@ describe('invite actions', () => {
     });
 
     await waitFor(() => expect(callTo('cancelSpeakerInvite')).toBeTruthy());
-    expect(screen.getByText(/cancelled/)).toBeInTheDocument();
+    expect(table().getByText(/cancelled/)).toBeInTheDocument();
   });
 
   it('surfaces a refused transition verbatim', async () => {
@@ -809,7 +819,7 @@ describe('invite actions', () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText(/already has an outstanding invitation/)).toBeInTheDocument(),
+      expect(table().getByText(/already has an outstanding invitation/)).toBeInTheDocument(),
     );
   });
 
@@ -831,7 +841,7 @@ describe('invite actions', () => {
       speaker: { status: 'approved' },
       expectedStatus: 'accepted',
     });
-    expect(screen.getByText(/now appear on the public site/)).toBeInTheDocument();
+    expect(table().getByText(/now appear on the public site/)).toBeInTheDocument();
   });
 
   it('offers no pipeline action for a published or removed speaker', async () => {
@@ -923,7 +933,7 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
 
     await waitFor(() => expect(callTo('applySpeakerPendingEdits')).toBeTruthy());
     expect(JSON.parse(callTo('applySpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
-    expect(screen.getByText(/changes are now live/)).toBeInTheDocument();
+    expect(table().getByText(/changes are now live/)).toBeInTheDocument();
   });
 
   it('posts discardSpeakerPendingEdits and confirms the discard', async () => {
@@ -939,6 +949,6 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
 
     await waitFor(() => expect(callTo('discardSpeakerPendingEdits')).toBeTruthy());
     expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
-    expect(screen.getByText(/pending changes were discarded/)).toBeInTheDocument();
+    expect(table().getByText(/pending changes were discarded/)).toBeInTheDocument();
   });
 });
