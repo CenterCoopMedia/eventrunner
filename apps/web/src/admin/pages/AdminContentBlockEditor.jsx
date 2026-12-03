@@ -46,13 +46,14 @@ import {
   contentBlockTitle,
   contentIdSource,
   editorialFieldLabel,
+  previewContentDoc,
   staleFieldDeletions,
   toContentFields,
   toEditableContent,
   validateRequiredContent,
   valueFieldsOf,
 } from '../contentDoc.js';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, blockWithReplacedImage, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -380,7 +381,14 @@ function textDraftKey(form) {
   return JSON.stringify({ values, translations });
 }
 
-export default function AdminContentBlockEditor({ mode }) {
+/**
+ * @param {{ mode: 'create'|'edit', workspace?: { paneSwitch: import('react').ReactNode,
+ *   preview: import('react').ReactNode, pane: 'edit'|'preview',
+ *   onDraftChange?: (doc: object|null) => void } | null }} props
+ *   `workspace` comes from the page editor (redesign slice A2): the block's
+ *   panels then sit in the outline pane beside the page preview.
+ */
+export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
   const newBlockHref = useHref('../_new', { relative: 'path' });
   const [searchParams] = useSearchParams();
@@ -526,6 +534,21 @@ export default function AdminContentBlockEditor({ mode }) {
       setSettingsOpen(true);
     }
   }, [fieldErrors]);
+
+  // In the page editor, the preview beside this block draws the form as it
+  // stands, before any save (redesign slice A2).
+  const previewFieldId = (mode === 'edit' || savedDocId !== null) ? fieldParam ?? fieldId : fieldId;
+  const previewDoc = workspace && content.blockType
+    ? previewContentDoc(content, { section: sectionId, field: previewFieldId || '_new', stored: existingRow?.current, unchanged: !unsaved })
+    : null;
+  const previewKey = previewDoc ? JSON.stringify(previewDoc) : null;
+  const reportPreview = workspace?.onDraftChange;
+  const reportPreviewRef = useRef(reportPreview);
+  reportPreviewRef.current = reportPreview;
+  useEffect(() => {
+    reportPreviewRef.current?.(previewKey ? JSON.parse(previewKey) : null);
+  }, [previewKey]);
+  useEffect(() => () => reportPreviewRef.current?.(null), []);
 
   // Show the loading state until BOTH revisions have reported AND this
   // doc's adoption effect has actually run — not just until `existingRow`
@@ -701,18 +724,10 @@ export default function AdminContentBlockEditor({ mode }) {
     // translated descriptions, read against the latest saved block
     // (imageReplacement.js). The form and its saved baseline take the same
     // values, so a later save cannot send the old text again.
-    if (savedContent.blockType === 'image') {
-      const stored = existingRow?.current;
-      const text = replacedImageText(stored, savedContent.values, { reset: '' });
-      const translations = replacedImageTranslations(stored, savedContent, { image: savedContent.values.url });
-      if (text || translations) {
-        savedContent = {
-          ...savedContent,
-          values: { ...savedContent.values, ...(text ?? {}) },
-          ...(translations ? { translations } : {}),
-        };
-        setContent(savedContent);
-      }
+    const replaced = blockWithReplacedImage(savedContent, existingRow?.current);
+    if (replaced !== savedContent) {
+      savedContent = replaced;
+      setContent(savedContent);
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
@@ -903,6 +918,47 @@ export default function AdminContentBlockEditor({ mode }) {
     </Panel>
   );
 
+  const blockBody = (
+    <>
+      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
+        <Notice
+          tone="caution"
+          message="Replace the starter text, then publish to show this block on the site."
+        />
+      ) : null}
+      <div className="admin-content-editor-layout" data-creating={!isExisting}>
+        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-xs">
+        {resumeQueueId ? (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy !== null}
+            onClick={resumePublish}
+          >
+            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+          </button>
+        ) : null}
+        {isExisting ? (
+          <DestructiveConfirm
+            trigger="Delete this block"
+            triggerIcon="delete"
+            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
+            confirmLabel="Delete this block"
+            busyLabel="Deleting…"
+            busy={busy === 'delete'}
+            disabled={busy !== null}
+            consequence="This block and its saved draft will be deleted."
+            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
+            onConfirm={remove}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <form
       ref={formRef}
@@ -962,42 +1018,17 @@ export default function AdminContentBlockEditor({ mode }) {
         document.body,
       ) : null}
 
-      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
-        <Notice
-          tone="caution"
-          message="Replace the starter text, then publish to show this block on the site."
-        />
-      ) : null}
-      <div className="admin-content-editor-layout" data-creating={!isExisting}>
-        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        {resumeQueueId ? (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy !== null}
-            onClick={resumePublish}
-          >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
-          </button>
-        ) : null}
-        {isExisting ? (
-          <DestructiveConfirm
-            trigger="Delete this block"
-            triggerIcon="delete"
-            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
-            confirmLabel="Delete this block"
-            busyLabel="Deleting…"
-            busy={busy === 'delete'}
-            disabled={busy !== null}
-            consequence="This block and its saved draft will be deleted."
-            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
-            onConfirm={remove}
-          />
-        ) : null}
-      </div>
+      {workspace ? (
+        <>
+          {workspace.paneSwitch}
+          <div className="admin-page-workspace" data-preview="" data-pane={workspace.pane}>
+            <div className="admin-page-workspace__edit admin-block-pane">
+              {blockBody}
+            </div>
+            {workspace.preview}
+          </div>
+        </>
+      ) : blockBody}
     </form>
   );
 }

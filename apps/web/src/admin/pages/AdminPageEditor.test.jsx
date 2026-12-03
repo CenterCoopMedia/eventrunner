@@ -587,6 +587,91 @@ describe('page editor', () => {
     expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
   });
 
+  it('frames each block with its type and one menu, and duplicates it as a draft', async () => {
+    draftDocs = [
+      { ...SCHOLARSHIPS_DRAFT, sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], maxBlocks: 4 }] },
+      { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true },
+    ];
+    await renderAt('/admin/pages/scholarships');
+    fireEvent.click(await screen.findByRole('button', { name: 'Intro 1 block' }));
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    expect(blocks.getByRole('link', { name: 'Apply by May 1' }).closest('p')).toHaveTextContent('Short text: Apply by May 1');
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Apply by May 1' }));
+    expect(blocks.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
+    fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__body-copy' }));
+    fireEvent.click(blocks.getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(urlOf(0)).toMatch(/\/cmsCreateContent$/);
+    expect(bodyOf(0)).toMatchObject({ section: 'intro', field: 'body-copy', pageId: 'scholarships', visible: true, fields: { blockType: 'text', value: 'Apply by May 1', order: 1 } });
+    expect(await blocks.findByText('A copy of Apply by May 1 is saved as a draft at the end of this section.')).toBeInTheDocument();
+  });
+
+  it('offers a copy in the Home hero only of a call to action, the one hero block a copy of would show', async () => {
+    draftDocs = [
+      { ...SCHOLARSHIPS_DRAFT, id: 'home', path: '/', systemPage: true,
+        sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], id: 'hero', label: 'Hero', allowedBlocks: ['text', 'cta', 'image'], defaultBlocks: [], maxBlocks: 6 }] },
+      { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Summit 2026', order: 0, visible: true },
+      { id: 'hero__register', section: 'hero', field: 'register', blockType: 'cta', label: 'Register now', url: '/register', order: 1, visible: true },
+    ];
+    await renderAt('/admin/pages/home');
+    fireEvent.click(await screen.findByRole('button', { name: /^Hero 2 blocks/ }));
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Summit 2026' }));
+    expect(blocks.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Register now' }));
+    expect(blocks.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+  });
+
+  it('opens a block in the outline pane beside the preview, at its own address', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    const pane = await waitFor(() => {
+      const found = document.querySelector('.admin-block-pane');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(pane.closest('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+    expect(screen.getByRole('region', { name: 'Scholarships page preview' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Save draft' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Sections' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    expect(pane.closest('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
+  });
+
+  it('draws the open block as typed in the preview, and shows the outline after leaving the block', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    const text = await screen.findByRole('textbox', { name: 'Text' });
+    await waitFor(() => expect(text).toHaveValue('Apply by May 1'));
+    const frame = screen.getByTitle('Scholarships page preview');
+    fireEvent.change(text, { target: { value: 'Apply by June 1' } });
+    await waitFor(() => expect(frame.contentDocument.body).toHaveTextContent('Apply by June 1'));
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    await screen.findByRole('heading', { name: 'Sections' });
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+  });
+
+  it('puts the stored page back when unsaved page edits are discarded to open a block', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Navigation label' }), { target: { value: 'Grants' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Intro 1 block' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Apply by May 1' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(document.querySelector('.admin-block-pane')).not.toBeNull());
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
+    // The editor stayed mounted, Page settings still open, with the stored label.
+    expect(await screen.findByRole('textbox', { name: 'Navigation label' })).toHaveValue('Scholarships');
+  });
+
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Old live label', status: undefined, revision: 2 }];
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Unpublished label' }];

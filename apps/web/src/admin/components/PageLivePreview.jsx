@@ -9,6 +9,7 @@
 // pointer only. The outline is the same choice for the keyboard and for
 // assistive technology, so the layer is hidden from both.
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import AuthContext from '../../contexts/AuthContext.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -62,12 +63,14 @@ function prefersReducedMotion() {
  *   featureGate?: string|null, notes?: string[],
  *   sections: Array<{ id: string, label: string, builtIn?: boolean }>,
  *   selectedId?: string|null, revealRequest?: number,
- *   onSelect: (id: string) => void }} props
+ *   onSelect: (id: string) => void,
+ *   hrefFor?: (id: string) => string|null }} props
  *   `sections` are the page's sections in the preview's ids
  *   (pagePreviewContent); `builtIn` marks a home section the home page
  *   draws itself. `revealRequest` changes when the outline selects a
  *   section, and the preview then scrolls to it; a click in the preview does
- *   not move the preview.
+ *   not move the preview. With `hrefFor`, a section box is a link to that
+ *   address instead, so a leave guard on the page sees the click.
  */
 export default function PageLivePreview({
   content,
@@ -79,6 +82,7 @@ export default function PageLivePreview({
   selectedId = null,
   revealRequest = 0,
   onSelect,
+  hrefFor,
 }) {
   const config = useEventConfig();
   const [language, setLanguage] = usePreviewLanguage();
@@ -230,23 +234,24 @@ export default function PageLivePreview({
           </EventConfigContext.Provider>
           </AuthContext.Provider>
           <div className="admin-page-preview__layer" aria-hidden="true">
-            {boxes.map((box) => (
-              <div
-                key={box.id}
-                ref={(node) => {
+            {boxes.map((box) => {
+              const href = hrefFor?.(box.id) ?? null;
+              const props = {
+                ref: (node) => {
                   if (node) boxRefs.current.set(box.id, node);
                   else boxRefs.current.delete(box.id);
-                }}
-                className="admin-page-preview__box"
-                data-section-box={box.id}
-                data-selected={box.id === selectedId || undefined}
-                style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
-                title={`Edit ${box.label || 'this section'}`}
-                onClick={() => onSelect(box.id)}
-              >
-                <span className="admin-page-preview__tag">{box.label || 'Section'}</span>
-              </div>
-            ))}
+                },
+                className: 'admin-page-preview__box',
+                'data-section-box': box.id,
+                'data-selected': box.id === selectedId || undefined,
+                style: { top: box.top, left: box.left, width: box.width, height: box.height },
+                title: `Edit ${box.label || 'this section'}`,
+              };
+              const tag = <span className="admin-page-preview__tag">{box.label || 'Section'}</span>;
+              return href
+                ? <Link key={box.id} {...props} to={href} tabIndex={-1}>{tag}</Link>
+                : <div key={box.id} {...props} onClick={() => onSelect(box.id)}>{tag}</div>;
+            })}
           </div>
         </div>
       </div>

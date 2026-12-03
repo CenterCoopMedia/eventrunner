@@ -2,7 +2,8 @@
 // save puts a different picture in a placement that already had one, the
 // old caption and credit are reset unless staff changed them, so a new
 // picture never goes out under the old photographer's name. The forms keep
-// the fields as typed; only the save applies this rule.
+// the fields as typed; the save and the preview of what it will save apply
+// this rule (blockWithReplacedImage).
 
 const TEXT_KEYS = ['caption', 'credit'];
 const trimmed = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -61,6 +62,27 @@ export function replacedImageTranslations(stored, current, { imageKey = 'url', i
     if (Object.keys(kept).length) out[language] = kept;
   }
   return changed ? out : null;
+}
+
+/**
+ * An image block's form content as a save will send it: with a different
+ * picture than the stored block, the old picture's untouched caption,
+ * credit and translated descriptions are dropped. Other content is returned
+ * as it is.
+ *
+ * @param {{ blockType: string, values?: object, translations?: object }} content
+ * @param {object|null|undefined} stored  the block as saved now
+ */
+export function blockWithReplacedImage(content, stored) {
+  if (content.blockType !== 'image') return content;
+  const text = replacedImageText(stored, content.values ?? {}, { reset: '' });
+  const translations = replacedImageTranslations(stored, content, { image: content.values?.url });
+  if (!text && !translations) return content;
+  return {
+    ...content,
+    values: { ...content.values, ...(text ?? {}) },
+    ...(translations ? { translations } : {}),
+  };
 }
 
 export const REPLACED_IMAGE_NOTE = 'Saving with a different picture clears the old caption and credit, unless you change them.';

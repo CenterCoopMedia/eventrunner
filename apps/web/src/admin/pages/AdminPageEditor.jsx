@@ -16,10 +16,10 @@
 // Sections carry the block contract: `allowedBlocks` is a palette drawn from
 // the BLOCK_TYPES registry, and `defaultBlocks` are the placeholders a new
 // site is seeded with. Neither is edited here; both pass through a save.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_NAV_PLACEMENT, resolveNavPlacement } from 'shared/theme';
 import { firstPathSegment, isCanonicalPagePath, isReservedPathSegment } from 'shared/routing';
 import { generateSlug } from 'shared/slug';
@@ -45,6 +45,7 @@ import ContentContext, { prepareTimelineDocs } from '../../contexts/ContentConte
 import { readAdminPage, subscribeAdminCollection } from '../adminSource.js';
 import { contentLanguages, resolveContentVariant } from 'shared/contentLanguages';
 import { buildNavItems } from '../../lib/siteNavigation.js';
+import { pageSectionPath } from '../../lib/adminPaths.js';
 import { VENUE_MAP_PAGE_ID, VENUE_MAP_SECTION_ID, resolveVenueMap } from 'shared/venue';
 import { useVenueMapImage } from '../../components/VenueMap.jsx';
 import { openStreetMapCoordinates } from '../../components/AreaMap.jsx';
@@ -246,14 +247,19 @@ function slotValue(slot) {
 // The section the area map draws in on the travel page (ContentPage).
 const AREA_MAP_SECTION_ID = 'travel_local';
 
-export default function AdminPageEditor({ mode }) {
+// A block opens in the outline pane, beside the same preview (redesign slice
+// A2): the block routes render this editor with `block`.
+const AdminContentBlockEditor = lazy(() => import('./AdminContentBlockEditor.jsx'));
+
+export default function AdminPageEditor({ mode, block = null }) {
   const { user } = useAuth();
   const { pageId } = useParams();
-  return <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} />;
+  return <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} block={block} />;
 }
 
-function PageEditor({ mode }) {
-  const { pageId } = useParams();
+function PageEditor({ mode, block }) {
+  const { pageId, sectionId: blockSectionId } = useParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const call = useAdminApi();
@@ -317,11 +323,21 @@ function PageEditor({ mode }) {
   const hasPreview = !isNavigationLink(page);
   const canPreviewPage = Boolean(previewContent) && contentReady && hasPreview
     && !addressError(address, page.systemPage);
+  // The open block's form as it stands, drawn in the preview before a save.
+  const [openBlockDraft, setOpenBlockDraft] = useState(null);
+  const previewRows = useMemo(() => {
+    if (!block || !openBlockDraft) return contentRows;
+    const id = `${openBlockDraft.section}__${openBlockDraft.field}`;
+    const found = contentRows.some((entry) => entry.id === id);
+    return found
+      ? contentRows.map((entry) => (entry.id === id ? { ...entry, current: openBlockDraft } : entry))
+      : [...contentRows, { id, current: openBlockDraft }];
+  }, [block, openBlockDraft, contentRows]);
   const pagePreview = useMemo(
     () => (canPreviewPage
-      ? pagePreviewContent(previewContent, { page, path: address, contentRows })
+      ? pagePreviewContent(previewContent, { page, path: address, contentRows: previewRows })
       : null),
-    [canPreviewPage, previewContent, page, address, contentRows],
+    [canPreviewPage, previewContent, page, address, previewRows],
   );
   // What the preview cannot show as visitors will, said above the frame.
   const pagePreviewNotes = [];
@@ -547,6 +563,13 @@ function PageEditor({ mode }) {
   const [pageSettingsOpen, setPageSettingsOpen] = useState(mode === 'create');
   // Phones show one pane at a time: the outline or the preview.
   const [pane, setPane] = useState('edit');
+  // Leaving a block for the outline (a section picked in the preview) shows
+  // the outline, where that section opens.
+  const [shownBlock, setShownBlock] = useState(block);
+  if (shownBlock !== block) {
+    setShownBlock(block);
+    if (!block) setPane('edit');
+  }
   // A link to one section (?section=) opens and selects it in the render
   // that first has it, so anything inside it (a deleted block's Undo) can
   // take focus as it mounts.
@@ -871,6 +894,20 @@ function PageEditor({ mode }) {
     }
   }
 
+  // The editor stays mounted across its own block routes, so a discard puts
+  // the stored page back before the guard lets the person leave.
+  function discardPageEdits() {
+    localDraft.discard();
+    if (row) loadPage(row);
+    leaveGuard.discard();
+  }
+
+  // In block mode a section in the preview is a link to it in the outline.
+  function previewSectionHref(previewId) {
+    const section = page.sections.find((entry, at) => (entry.id || `preview:${at + 1}`) === previewId);
+    return section?.id ? pageSectionPath(page.id, section.id) : null;
+  }
+
   const isSystemPage = page.systemPage === true;
   const pathHelp = isSystemPage
     ? 'This built-in page has a fixed web address.'
@@ -885,6 +922,82 @@ function PageEditor({ mode }) {
   const selectedPreviewId = selectedIndex === -1
     ? null
     : page.sections[selectedIndex].id || `preview:${selectedIndex + 1}`;
+
+  const paneSwitch = hasPreview ? (
+      <div className="admin-page-panes" role="group" aria-label="Show">
+        {[['edit', 'Edit'], ['preview', 'Preview']].map(([value, word]) => (
+          <button
+            key={value}
+            type="button"
+            className="admin-page-panes__choice"
+            aria-pressed={pane === value}
+            onClick={() => setPane(value)}
+          >
+            {word}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  const previewPane = hasPreview ? (
+      <div className="admin-page-workspace__preview">
+        {pagePreview ? (
+          <PageLivePreview
+            content={pagePreview}
+            featureGate={previewGate}
+            notes={pagePreviewNotes}
+            path={address}
+            label={page.label}
+            sections={page.sections.map((section, index) => ({
+              id: section.id || `preview:${index + 1}`,
+              label: section.label,
+              builtIn: Boolean(builtInSectionBlockTypes(page, section)),
+            }))}
+            selectedId={block ? blockSectionId : selectedPreviewId}
+            revealRequest={previewRevealRequest}
+            onSelect={selectFromPreview}
+            hrefFor={block ? previewSectionHref : undefined}
+          />
+        ) : (
+          <div className="admin-page-preview admin-page-preview--waiting">
+            <h2 className="admin-page-preview__title">Preview</h2>
+            <p className="admin-page-preview__note">
+              {/* A failed content read stays "Loading" while its listener
+                  retries: no notice about our own background reads in the
+                  editor or preview (Joe, Dec. 2, 2026). */}
+              {addressError(address, page.systemPage)
+                ? 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.'
+                : 'Loading the preview…'}
+            </p>
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  // A block is open: the outline pane holds its editor, and the preview
+  // stays beside it. A section picked in the preview is a link back to the
+  // outline, so the block editor's leave guard asks before unsaved block
+  // text goes.
+  if (block) {
+    return (
+      <>
+        {leaveGuard.pending ? createPortal(
+          <UnsavedChangesDialog
+            onStay={leaveGuard.stay}
+            onDiscard={discardPageEdits}
+            canDiscard={leaveGuard.canDiscard}
+          />,
+          document.body,
+        ) : null}
+        <Suspense fallback={<AdminLoadingState recover label="Loading the block…" />}>
+          <AdminContentBlockEditor
+            key={pathname}
+            mode={block}
+            workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft }}
+          />
+        </Suspense>
+      </>
+    );
+  }
 
   return (
     <form
@@ -993,27 +1106,13 @@ function PageEditor({ mode }) {
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog
           onStay={leaveGuard.stay}
-          onDiscard={() => { localDraft.discard(); leaveGuard.discard(); }}
+          onDiscard={discardPageEdits}
           canDiscard={leaveGuard.canDiscard}
         />,
         document.body,
       ) : null}
 
-      {hasPreview ? (
-        <div className="admin-page-panes" role="group" aria-label="Show">
-          {[['edit', 'Edit'], ['preview', 'Preview']].map(([value, word]) => (
-            <button
-              key={value}
-              type="button"
-              className="admin-page-panes__choice"
-              aria-pressed={pane === value}
-              onClick={() => setPane(value)}
-            >
-              {word}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {paneSwitch}
       <div className="admin-page-workspace" data-pane={pane} data-preview={hasPreview || undefined}>
       <div className="admin-page-workspace__edit">
       <fieldset disabled={Boolean(localDraft.recovery)} className="min-w-0 border-0 p-0 flex flex-col gap-md">
@@ -1481,39 +1580,7 @@ function PageEditor({ mode }) {
       </div>
       </fieldset>
       </div>
-      {hasPreview ? (
-        <div className="admin-page-workspace__preview">
-          {pagePreview ? (
-            <PageLivePreview
-              content={pagePreview}
-              featureGate={previewGate}
-              notes={pagePreviewNotes}
-              path={address}
-              label={page.label}
-              sections={page.sections.map((section, index) => ({
-                id: section.id || `preview:${index + 1}`,
-                label: section.label,
-                builtIn: Boolean(builtInSectionBlockTypes(page, section)),
-              }))}
-              selectedId={selectedPreviewId}
-              revealRequest={previewRevealRequest}
-              onSelect={selectFromPreview}
-            />
-          ) : (
-            <div className="admin-page-preview admin-page-preview--waiting">
-              <h2 className="admin-page-preview__title">Preview</h2>
-              <p className="admin-page-preview__note">
-                {/* A failed content read stays "Loading" while its listener
-                    retries: no notice about our own background reads in the
-                    editor or preview (Joe, Dec. 2, 2026). */}
-                {addressError(address, page.systemPage)
-                  ? 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.'
-                  : 'Loading the preview…'}
-              </p>
-            </div>
-          )}
-        </div>
-      ) : null}
+      {previewPane}
       </div>
     </form>
   );

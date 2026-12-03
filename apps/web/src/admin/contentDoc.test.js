@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import * as contentCjs from '../../../../functions/src/cms/content.cjs';
 import * as firestoreFakeCjs from '../../../../functions/src/cms/firestoreFake.cjs';
 import * as contentBlockTypesCjs from '../../../../functions/src/cms/blockTypes.cjs';
+import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
   GALLERY_MAX_ALT_LENGTH,
@@ -16,6 +17,8 @@ import {
   blankContent,
   contentBlockTitle,
   contentIdSource,
+  copiedContentFields,
+  previewContentDoc,
   staleFieldDeletions,
   toContentFields,
   toEditableContent,
@@ -458,5 +461,61 @@ describe('banner picture size and side', () => {
     expect(toContentFields(set)).toMatchObject({ imageSize: 'small', imageSide: 'start' });
     const brand = toEditableContent({ ...banner, background: 'brand', imageSize: 'small', imageSide: 'start' });
     expect(toContentFields(brand)).toMatchObject({ imageSize: DELETE_FIELD_SENTINEL, imageSide: DELETE_FIELD_SENTINEL });
+  });
+});
+
+describe('copiedContentFields', () => {
+  it('copies every stored content field, an image description override included, at a new order', () => {
+    const stored = {
+      id: 'intro__photo', section: 'intro', field: 'photo', order: 2, visible: true, status: 'dirty', revision: 3,
+      blockType: 'image', url: 'cms-images/a.jpg', alt: 'A hall', caption: '',
+      descriptionOverride: { caption: 'Kept caption', credit: 'Kept credit' }, seeded: false,
+    };
+    expect(copiedContentFields(stored, 9)).toEqual({
+      blockType: 'image', url: 'cms-images/a.jpg', alt: 'A hall', caption: '',
+      descriptionOverride: { caption: 'Kept caption', credit: 'Kept credit' }, order: 9,
+    });
+  });
+
+  it('never sends a key the store reserves, so the create call accepts the copy', () => {
+    const reserved = (storeCjs.internals ?? storeCjs.default.internals).RESERVED_FIELDS;
+    const stored = Object.fromEntries([...reserved, 'seeded', 'seededAt'].map((key) => [key, 'x']));
+    expect(Object.keys(copiedContentFields({ ...stored, blockType: 'text', value: 'Hi' }, 1)).sort()).toEqual(['blockType', 'order', 'value']);
+  });
+});
+
+describe('previewContentDoc', () => {
+  it('draws the form without deletion markers and keeps the stored image description', () => {
+    const content = { ...toEditableContent({ blockType: 'image', url: 'cms-images/b.jpg', alt: 'New' }), order: '' };
+    const doc = previewContentDoc(content, {
+      section: 'intro', field: 'photo', stored: { blockType: 'image', descriptionOverride: { caption: 'Kept' } },
+    });
+    expect(Object.values(doc)).not.toContain(DELETE_FIELD_SENTINEL);
+    expect(doc).toMatchObject({ section: 'intro', field: 'photo', url: 'cms-images/b.jpg', alt: 'New', descriptionOverride: { caption: 'Kept' }, visible: true });
+    expect(doc.order).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it('draws a replaced picture without the untouched caption and credit of the old one, as the save will send it', () => {
+    const stored = { blockType: 'image', url: 'cms-images/a.jpg', alt: 'Stage', caption: 'Opening night', credit: 'Photo A' };
+    const content = { ...toEditableContent(stored), order: '' };
+    content.values = { ...content.values, url: 'cms-images/b.jpg' };
+    const doc = previewContentDoc(content, { section: 'intro', field: 'photo', stored });
+    expect(doc.url).toBe('cms-images/b.jpg');
+    // Cleared as the save clears them.
+    expect(doc).toMatchObject({ caption: '', credit: '' });
+    content.values = { ...content.values, credit: 'Photo B' };
+    expect(previewContentDoc(content, { section: 'intro', field: 'photo', stored }).credit).toBe('Photo B');
+    // The same picture keeps its text.
+    expect(previewContentDoc({ ...toEditableContent(stored), order: '' }, { section: 'intro', field: 'photo', stored }).caption).toBe('Opening night');
+  });
+
+  it('keeps a seeded block seeded while the form is unchanged, and drops the mark after an edit', () => {
+    const stored = { blockType: 'fact', label: 'When', value: 'June 3', seeded: true, publishedBy: 'init-event-script' };
+    const content = toEditableContent(stored);
+    const at = { section: 'info', field: 'when', stored };
+    expect(previewContentDoc(content, { ...at, unchanged: true }).seeded).toBe(true);
+    expect(previewContentDoc(content, { ...at, unchanged: false })).not.toHaveProperty('seeded');
+    const edited = { ...stored, updatedBy: 'organizer-uid' };
+    expect(previewContentDoc(content, { ...at, stored: edited, unchanged: true })).not.toHaveProperty('seeded');
   });
 });
