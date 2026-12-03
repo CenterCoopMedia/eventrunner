@@ -53,11 +53,26 @@ describe('feed moderation removal', () => {
     expect(within(row).queryByRole('alert')).toBeNull();
   });
 
-  it('says the post is still in the feed when the read shows it was not removed', async () => {
+  it('keeps the outcome open when the read still shows the post, since the request may yet finish', async () => {
     call.mockRejectedValueOnce(unconfirmed());
     const row = await removeFirstPost();
-    expect(await within(row).findByText('The post was not removed. It is still in the feed. You can try again.')).toBeInTheDocument();
+    expect(await within(row).findByText(/The removal got no answer, so we cannot tell yet whether it worked\./)).toBeInTheDocument();
     expect(within(row).getByText('A reported post.')).toBeInTheDocument();
+  });
+
+  it('hides the reports when the read after a lost answer is refused for access', async () => {
+    call.mockRejectedValueOnce(unconfirmed());
+    loadModerationPost.mockImplementationOnce(async (id) => posts.get(id))
+      .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    await removeFirstPost();
+    expect(await screen.findByText(/Your staff access could not be confirmed/)).toBeInTheDocument();
+    expect(screen.queryByText('A reported post.')).toBeNull();
+  });
+
+  it('says the post is still in the feed when the server refused the removal', async () => {
+    call.mockRejectedValueOnce(Object.assign(new Error('Refused'), { code: 'internal', status: 500 }));
+    const row = await removeFirstPost();
+    expect(await within(row).findByText('The post was not removed. It is still in the feed. You can try again.')).toBeInTheDocument();
   });
 
   it('says the outcome is unknown when the post cannot be read either', async () => {

@@ -77,11 +77,16 @@ function ReportedPost({ postId, reports, call, onAccessDenied }) {
             setPost(null);
             heading.current?.focus();
           } else {
+            // Still active now does not settle it: the request may yet finish.
             setPost(now);
-            setError('The post was not removed. It is still in the feed. You can try again.');
+            setError('The removal got no answer, so we cannot tell yet whether it worked. The post still shows for now. Press Refresh reports in a minute, and try again if it is still there.');
           }
-        } catch {
+        } catch (readErr) {
           if (!mounted.current) return;
+          if (readErr?.code === 'permission-denied' || readErr?.code === 'unauthenticated') {
+            onAccessDenied();
+            return;
+          }
           setError('The connection dropped, so we cannot tell whether the post was removed. Press Refresh reports to check before you try again.');
         }
       } else {

@@ -118,7 +118,8 @@ test.describe.serial('private feed moderation', () => {
     await staff.route('**/removeSocialPost', (route) => route.abort('failed'));
     await trigger.click();
     await row.getByRole('button', { name: 'Remove this post', exact: true }).click();
-    await expect(row.getByRole('alert')).toContainText('You can try again.');
+    // An aborted request has no answer, so the outcome stays open until a refresh.
+    await expect(row.getByRole('alert')).toContainText('try again if it is still there');
     await expect(row.getByText(text, { exact: true })).toBeVisible();
     expect((await db.doc(`social_posts/${postId}`).get()).data().state).toBe('active');
     expect((await db.collection('admin_logs').where('docPath', '==', `social_posts/${postId}`).get()).size).toBe(0);
