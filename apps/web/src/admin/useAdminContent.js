@@ -13,6 +13,18 @@ import { subscribeAdminCollection } from './adminSource.js';
 import { isServerDelivery, readStamp } from './adminWriteClock.js';
 import { mergePageRevisions } from './pageDoc.js';
 
+/**
+ * The server read the merged rows are as old as: the oldest last server read
+ * among failed listeners, or the latest server read when none failed.
+ * Undefined until a listener has come from the server.
+ */
+export function combinedServerRead(listeners) {
+  const failed = listeners.filter(([, error]) => error).map(([read]) => read ?? 0);
+  if (failed.length) return Math.min(...failed);
+  const reads = listeners.map(([read]) => read).filter((read) => read !== undefined);
+  return reads.length ? Math.max(...reads) : undefined;
+}
+
 export function useAdminContent() {
   const [live, setLive] = useState(null);
   const [drafts, setDrafts] = useState(null);
@@ -56,9 +68,10 @@ export function useAdminContent() {
     loading: !ready && !error,
     ready,
     error,
-    // The older of the two collections' latest server reads: both must have
-    // caught up with a write before the rows can show it.
-    lastServerRead: liveRead !== undefined && draftsRead !== undefined ? Math.min(liveRead, draftsRead) : undefined,
+    // A healthy listener delivers every change, so it is current; a failed
+    // one is current again from its next server delivery. The rows are as
+    // old as the oldest failed listener's last server read.
+    lastServerRead: combinedServerRead([[liveRead, liveError], [draftsRead, draftsError]]),
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
     forSection: (sectionId) => rows.filter((row) => row.current?.section === sectionId),
   };

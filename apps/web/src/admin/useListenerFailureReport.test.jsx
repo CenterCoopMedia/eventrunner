@@ -99,15 +99,24 @@ describe('useListenerFailureReport', () => {
     expect(result.current).toBe(false);
   });
 
-  it('counts the page opening as the read when a list gives no server read', () => {
+  it('counts a list with no server read as older than every write, one made before the page opened included', () => {
     act(() => { noteAdminWrite(); });
     const { result, rerender } = renderHook((props) => useListenerFailureReport('feedback-listener', props), {
       initialProps: { error: null, hasRows: true },
     });
-    // A write before the page opened does not make its rows behind.
+    // Cached rows may be older than the write.
     rerender({ error: new Error('down'), hasRows: true });
-    expect(result.current).toBe(false);
+    expect(result.current).toBe('behind');
+  });
+
+  it('does not count a read that started before the write and answered after it', () => {
+    const started = readStamp();
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('access-list-refresh', props), {
+      initialProps: { error: null, hasRows: true, lastServerRead: undefined },
+    });
     act(() => { noteAdminWrite(); });
+    // The read that was in flight lands now, stamped with when it started.
+    rerender({ error: new Error('reload failed'), hasRows: true, lastServerRead: started });
     expect(result.current).toBe('behind');
   });
 

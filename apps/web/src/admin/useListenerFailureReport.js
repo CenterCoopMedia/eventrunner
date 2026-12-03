@@ -5,7 +5,7 @@
 // LISTENER_REPORT_DELAY_MS. Each source reports once per browser session,
 // counted only when the server accepted the report.
 import { useEffect, useRef, useState } from 'react';
-import { readStamp, useLastAdminWrite } from './adminWriteClock.js';
+import { useLastAdminWrite } from './adminWriteClock.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 
 export const LISTENER_REPORT_DELAY_MS = 30_000;
@@ -40,7 +40,9 @@ export const CATCH_UP_MESSAGE = 'The list has not caught up with your change yet
  *   new failure, a falsy one as a recovery), whether rows are on screen, and
  *   the readStamp() of the last read the server answered: taken when a
  *   one-shot read started, or when a listener delivery that isServerDelivery
- *   arrived. Without it, the rows count as read when the page opened.
+ *   arrived. Without one, no server read is known, so every write counts as
+ *   newer than the rows: cached rows can be older than a write made before
+ *   the page opened.
  * @returns {false | 'blocked' | 'behind'} which failure notice to show:
  *   'blocked' when the read failed with nothing on screen; 'behind' when it
  *   failed after the organizer's own write (adminWriteClock) and no server
@@ -70,9 +72,7 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
     return () => clearTimeout(timer);
   }, [error, source]);
 
-  const opened = useRef(null);
-  if (opened.current === null) opened.current = readStamp();
-  const read = lastServerRead ?? opened.current;
+  const read = lastServerRead ?? 0;
   const behind = useLastAdminWrite() > read;
   // The server read a failure was seen behind; a cached delivery that clears
   // the error does not clear this, only a newer server read does.
