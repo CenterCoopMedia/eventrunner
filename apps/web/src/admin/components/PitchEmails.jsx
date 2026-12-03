@@ -87,6 +87,15 @@ export function PitchEmailSettings({ settings, call, control }) {
       setResult('');
       return false;
     }
+    // The save bar saves without submitting the form, so the browser's
+    // required check on each subject and wording runs here: the first empty
+    // field takes the focus and its message, and nothing reaches the server.
+    const invalid = formRef.current?.querySelector('input:invalid, textarea:invalid, select:invalid');
+    if (invalid) {
+      invalid.focus();
+      formRef.current.reportValidity();
+      return false;
+    }
     setBusy(true); setError(null); setResult('');
     try {
       const response = await call('savePitchNoticeSettings', { expectedRevision: baseRevision, receiptMode, templates: entries });

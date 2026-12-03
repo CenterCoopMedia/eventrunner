@@ -169,6 +169,16 @@ describe('AdminSessionPitches email settings', () => {
     }));
     expect(await screen.findByText('Email settings saved.')).toBeInTheDocument();
   });
+
+  it('refuses an empty subject from the save bar before calling the server, and focuses it', async () => {
+    collections.session_pitch_settings = [{ id: 'notices', revision: 3, receiptMode: 'automatic', templates: {} }];
+    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
+    renderAt('/admin/pitches/settings');
+    fireEvent.change(screen.getByLabelText('Acceptance email subject'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByLabelText('Acceptance email subject')).toHaveFocus());
+    expect(call).not.toHaveBeenCalledWith('savePitchNoticeSettings', expect.anything());
+  });
 });
 
 describe('AdminPitchSettings save bar', () => {
