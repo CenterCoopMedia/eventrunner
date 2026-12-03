@@ -1,10 +1,12 @@
-/* The record list and its filter tabs (RecordList.jsx, ListFilters.jsx). */
+/* The record list and its filter tabs (RecordList.jsx, ListFilters.jsx).
+   Tabs that do not fit wrap onto another row, so every filter stays on
+   screen at phone widths instead of scrolling out of view. */
 .admin-chipset {
   display: inline-flex;
+  flex-wrap: wrap;
   max-width: 100%;
   gap: 2px;
   padding: 2px;
-  overflow-x: auto;
   border-radius: var(--admin-radius, 6px);
   background: rgb(var(--admin-ground-soft-rgb));
 }
