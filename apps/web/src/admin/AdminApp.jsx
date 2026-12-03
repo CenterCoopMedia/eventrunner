@@ -85,9 +85,8 @@ const AdminFeedModeration = lazy(() => import('./pages/AdminFeedModeration.jsx')
 // Materials gained the table, the archive and the coverage panel (issue
 // 189). One screen behind one link, loaded the same way.
 const AdminMaterialsTab = lazy(() => import('./pages/AdminMaterialsTab.jsx'), 'AdminMaterialsTab');
-// The organizations list and editor (issue #192) load the same way.
+// The organizations list (issue #192), which opens its editor, loads the same way.
 const AdminOrganizationsList = lazy(() => import('./pages/AdminOrganizationsList.jsx'), 'AdminOrganizationsList');
-const AdminOrganizationEditor = lazy(() => import('./pages/AdminOrganizationEditor.jsx'), 'AdminOrganizationEditor');
 // Import records (speakers, sessions and organizations from a CSV): one
 // screen behind one link, loaded the same way.
 const AdminRecordImport = lazy(() => import('./pages/AdminRecordImport.jsx'), 'AdminRecordImport');
@@ -278,6 +277,8 @@ export default function AdminApp({ routeAttempt }) {
             path="sessions/:sessionId"
             element={<DeferredAdminPage label="session"><AdminSessionEditor mode="edit" /></DeferredAdminPage>}
           />
+          {/* An organization opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="organizations"
             element={<DeferredAdminPage label="organizations"><AdminOrganizationsList /></DeferredAdminPage>}
@@ -287,11 +288,11 @@ export default function AdminApp({ routeAttempt }) {
               single segment such as 'new' or '_new' is a valid id. */}
           <Route
             path="organizations/new/organization"
-            element={<DeferredAdminPage label="organization"><AdminOrganizationEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="organizations"><AdminOrganizationsList creating /></DeferredAdminPage>}
           />
           <Route
             path="organizations/:organizationId"
-            element={<DeferredAdminPage label="organization"><AdminOrganizationEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="organizations"><AdminOrganizationsList /></DeferredAdminPage>}
           />
           <Route
             path="timeline"
