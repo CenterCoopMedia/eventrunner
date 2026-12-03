@@ -22,6 +22,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 // pauses scheduled reminders (AdminReminderSchedules.jsx) until staff
 // approve the new wording there.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link, useSearchParams } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -376,6 +377,8 @@ export default function AdminSpeakerReminders() {
   const topicsId = useId();
 
   const [list, setList] = useState({ status: 'loading', rows: [], error: null });
+  // A failed refresh while the list shows is reported, not shown; a first load that fails shows its error.
+  useListenerFailureReport('speaker-reminder-list', { error: list.error, hasRows: list.status === 'ready' });
   const [selected, setSelected] = useState(() => new Set(requestedSpeaker ? [requestedSpeaker] : []));
   const [topics, setTopics] = useState(() => new Set(READINESS_ITEMS));
   const [preview, setPreview] = useState(null); // { batchId, topics, recipients, skipped, usedFallback, wordingVersion, receipt }
@@ -527,9 +530,6 @@ export default function AdminSpeakerReminders() {
       />
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
-      {list.error && list.status === 'ready' ? (
-        <Notice tone="caution" message={`The list did not refresh: ${list.error}`} />
-      ) : null}
 
       <Panel help="Choose accepted speakers who still owe profile details, session descriptions or materials. Preview their individual reminders before sending." title="Choose speakers" description="The list shows speakers who accepted an invitation. Published sessions count. A pending or approved material counts, and a rejected one does not. A pending material also shows as waiting for review. A session marked as needing no materials never asks for them.">
         {list.status === 'loading' ? (

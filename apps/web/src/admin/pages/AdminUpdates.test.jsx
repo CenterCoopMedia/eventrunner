@@ -265,7 +265,7 @@ describe('the update editor', () => {
 
     fetch.mockResolvedValueOnce(response({ error: { code: 'unavailable', message: 'The update could not be saved.' } }, 503));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
 
     fetch.mockResolvedValueOnce(response({ id: 'x', status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -626,7 +626,7 @@ describe('the update editor', () => {
       });
       fetch.mockReturnValueOnce(firstSave);
       const saveButton = () => screen.getByRole('button', { name: 'Save', exact: true });
-      const unknownMessage = /The save result is unknown/;
+      const unknownMessage = /could not tell if this was saved|have not heard back about this save/i;
       const savedMessage = 'Draft saved. It is not live until you publish it.';
 
       fireEvent.click(saveButton());

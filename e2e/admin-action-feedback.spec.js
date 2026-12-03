@@ -220,7 +220,8 @@ test('editor actions stay anchored through save, newer edits, publish and failur
         await failure.received.promise;
         expect(await geometry()).toEqual(baseline);
         failure.release.resolve();
-        await expect(page.getByRole('alert')).toContainText('The change could not be saved. Try again.');
+        await expect(page.getByRole('alert')).toContainText('This did not finish');
+        await expect(page.getByRole('alert')).toContainText('We could not tell if the change was saved.');
         await expect(feedback).toContainText('The action failed. Review the error below.');
         expect(await geometry()).toEqual(baseline);
         // The detailed error is the single alert; the toolbar repeat stays quiet.

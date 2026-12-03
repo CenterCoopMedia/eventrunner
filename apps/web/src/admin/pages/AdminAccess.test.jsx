@@ -509,7 +509,7 @@ describe('AdminAccess', () => {
     expect(document.activeElement).toBe(table.closest('[tabindex]') ?? table);
   });
 
-  it('a failed LATER reload keeps the list and says so', async () => {
+  it('a failed LATER reload keeps the list and shows no notice', async () => {
     await renderPage();
     callMock.mockImplementation((name) => (name === 'listAdminAccess'
       ? Promise.reject(serverError(500, 'internal', 'down'))
@@ -517,7 +517,8 @@ describe('AdminAccess', () => {
     fireEvent.click(rowFor('desk@example.org').querySelector('button'));
     const surface = screen.getByRole('region', { name: 'Change desk@example.org to operator' });
     fireEvent.click(within(surface).getByRole('button', { name: 'Change to operator' }));
-    expect(await screen.findByText(/could not refresh the access list/)).toBeInTheDocument();
+    await waitFor(() => expect(callMock.mock.calls.filter(([name]) => name === 'listAdminAccess').length).toBeGreaterThan(1));
+    expect(screen.queryByText(/could not refresh the access list/)).not.toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Admin accounts and their roles' })).toBeInTheDocument();
   });
 

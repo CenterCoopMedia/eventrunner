@@ -14,6 +14,7 @@ import '../plannerFields.css';
 // version; the unsaved edits stay on the page until then.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import {
   LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_IDS, STANDARD_QUESTIONS, questionOrder, readRegistrationForm, validateRegistrationForm,
 } from 'shared/registrationForm';
@@ -129,6 +130,8 @@ export default function AdminRegistrationForm() {
   const pendingRef = useRef(null);
   const { showToast } = useToast();
   useEffect(() => subscribeRegistrationForm((data) => { setLive(data); setListError(null); }, setListError), []);
+  // A failure while the form is on screen is reported, not shown; one before it loads shows below.
+  useListenerFailureReport('registration-form-listener', { error: listError, hasRows: live !== undefined });
   // The first snapshot seeds the editor; later ones only raise the notice.
   useEffect(() => { if (live !== undefined && draft === null) setDraft(toDraft(live)); }, [live, draft]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -230,7 +233,6 @@ export default function AdminRegistrationForm() {
         description="The questions each attendee answers when they register. Phone numbers, diet and access answers are private to staff."
       />
       <p className={fieldHintClass}>For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
-      {listError ? <Notice tone="caution" message="The saved form did not load. Trying again…" /> : null}
       {conflict ? (
         <div ref={conflictRef} tabIndex={-1} className="flex flex-col gap-xs focus:outline-none">
           <Notice tone="caution" message="Someone saved the registration form after you opened it. Your unsaved changes are still below. Load the current version to continue." />

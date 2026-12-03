@@ -21,11 +21,15 @@ export const REFUSED = 'refused';
 export const UNCONFIRMED = 'unconfirmed';
 
 /** The heading for an unconfirmed change. */
-export const UNCONFIRMED_TITLE = 'This could not be confirmed';
+export const UNCONFIRMED_TITLE = 'We could not tell if this was saved';
 
-/** The generic sentence for an unconfirmed change that cannot be re-read. */
+/**
+ * The generic sentence for an unconfirmed change that cannot be re-read. It
+ * sends the reader to a new tab: reloading this one would throw away the
+ * edits still on screen.
+ */
 export const UNCONFIRMED_MESSAGE =
-  'The server did not confirm this. It may have gone through. Reload the page to check before you try again.';
+  'We did not hear back, so this may or may not have gone through. Open this page in a new tab to check before you try again.';
 
 /**
  * Classify an HTTP answer.

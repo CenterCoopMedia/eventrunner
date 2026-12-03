@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
@@ -24,7 +25,6 @@ const recoveryCopy = {
     movedPublish: (title) => <>Moved “{title}” and published the block.</>,
     publishPage: 'Publish the page to show this section.',
     openSection: 'Open',
-    refreshError: 'Blocks could not refresh. Check your connection.',
     untitledPage: 'Untitled page', untitledSection: 'Untitled section',
   },
   es: {
@@ -40,7 +40,6 @@ const recoveryCopy = {
     movedPublish: (title) => <>Se movió y publicó el bloque «{title}».</>,
     publishPage: 'Publica la página para mostrar esta sección.',
     openSection: 'Abrir',
-    refreshError: 'No se pudieron actualizar los bloques. Comprueba tu conexión.',
     untitledPage: 'Página sin título', untitledSection: 'Sección sin título',
   },
 };
@@ -146,6 +145,8 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
 
 export default function OrphanedContent({ pages, pagesReady }) {
   const { rows, ready, error } = useAdminContent();
+  // This panel only offers recovery; a failed refresh blocks nothing, so it is reported, not shown.
+  useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready });
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
   const headingId = useId();
@@ -156,7 +157,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
   // Home reads hero blocks even when its page document has no hero section.
   const ownedSections = new Set(['hero', ...pages.flatMap(({ live, draft }) =>
     [...sectionsOf(live), ...sectionsOf(draft)].map((section) => section?.id))]);
-  const orphans = ready && pagesReady && !error
+  const orphans = ready && pagesReady
     ? rows.filter(({ live, draft }) => ![live, draft].some((block) => block?.section && ownedSections.has(block.section)))
     : [];
   const destinations = orphans.length ? pages.flatMap((page) =>
@@ -179,7 +180,6 @@ export default function OrphanedContent({ pages, pagesReady }) {
   const movedTitle = result && <span lang="">{result.title}</span>;
   return (
     <>
-      {error ? <div lang={language}><Notice tone="caution" message={copy.refreshError} /></div> : null}
       {result ? (
         <div ref={resultRef} tabIndex={-1} lang={language}>
           <Notice tone="ok" message={<>

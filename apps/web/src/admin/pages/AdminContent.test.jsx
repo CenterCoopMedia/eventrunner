@@ -836,7 +836,7 @@ describe('server errors and publish skips', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The change could not be saved. Try again.');
+    expect(alert).toHaveTextContent(/The change was not saved/);
   });
 
   it('does not claim success when cmsPublish skipped the block', async () => {

@@ -12,10 +12,12 @@
 // never a day id), and Saved, which carries aria-sort. Under the table, the
 // sessions on the site that nobody has saved are counted in a sentence.
 //
-// Every state is stated: loading, none saved yet, a lost listener (the
-// last counts stay, under a caution notice), and a saving feature that is
-// switched off, which is why a count would not change.
+// Every state is stated: loading, none saved yet, a listener that never
+// answered, and a saving feature that is switched off, which is why a count
+// would not change. A listener lost after the counts arrived keeps the last
+// counts with no notice and is reported (useListenerFailureReport).
 import { Link } from 'react-router';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useBookmarkCounts } from '../../hooks/useBookmarkCounts.js';
 import { rankSessionsBySaves } from '../sessionPopularity.js';
@@ -39,6 +41,7 @@ const sessionLinkClass =
 export default function SessionPopularityPanel({ groups }) {
   const { features } = useEventConfig();
   const { countsById, ready, error } = useBookmarkCounts();
+  useListenerFailureReport('bookmark-counts-listener', { error, hasRows: ready });
   const { ranked, unsaved } = rankSessionsBySaves(groups, countsById);
   const savingOff = features?.sessionBookmarks !== true;
 
@@ -50,12 +53,6 @@ export default function SessionPopularityPanel({ groups }) {
   } else {
     body = (
       <div className="flex flex-col gap-sm">
-        {error ? (
-          <Notice
-            tone="caution"
-            message="We lost the connection to the saves. These are the last counts we received, and we keep trying."
-          />
-        ) : null}
         {ranked.length === 0 ? (
           <p className="text-admin-base text-admin-ink">No session has been saved yet.</p>
         ) : (

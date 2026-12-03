@@ -2,6 +2,7 @@ import HelpDisclosure from './HelpDisclosure.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { CONSOLE_ORIGIN } from '../consoleOrigin.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { hasOpenPaidSales } from 'shared/ticketCommerce';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -54,6 +55,11 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
     finally { busyRef.current = false; setBusy(false); }
   }
 
+  // A failed check of Stripe's payment state blocks nothing the organizer is doing:
+  // the badge says "Paid sales unverified" and the check is reported, not shown.
+  const chargesUnverified = Boolean(data) && !data.connectionEnded && hasOpenPaidSales(data.catalog) && chargesEnabled === null;
+  useListenerFailureReport('stripe-charges-check', { error: chargesUnverified ? 'charges-unverified' : null, hasRows: true });
+
   if (demo) return <Notice message="This event demo does not sell tickets, take payments, or issue admission." />;
   if (!data) return error ? <div className="space-y-sm">
     <Notice tone="error" message={error} />
@@ -62,7 +68,6 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
   const { catalog, connectionEnded } = data;
   const hasPaidSales = hasOpenPaidSales(catalog);
   const chargesDisabled = !connectionEnded && hasPaidSales && chargesEnabled === false;
-  const chargesUnverified = !connectionEnded && hasPaidSales && chargesEnabled === null;
   const salesStatus = !catalog?.published ? 'Tickets not published'
     : catalog.salesPaused ? 'New sales paused'
       : connectionEnded ? 'Paid sales closed'
@@ -82,7 +87,6 @@ export default function StripeTicketingWorkspace({ call, chargesEnabled }) {
         </Notice>
       </div> : null}
       {chargesDisabled ? <div className="mt-sm"><Notice tone="caution" message="Stripe has disabled payments on this account. Check your Stripe Dashboard, then refresh this page." /></div> : null}
-      {chargesUnverified ? <div className="mt-sm"><Notice tone="caution" message="Could not check whether Stripe is accepting payments. Refresh to try again." /></div> : null}
       {warnAboutDisconnect ? <div className="mt-sm"><Notice tone="caution" message="Disconnecting Stripe in the console stops open and scheduled paid ticket sales. Reconnecting is not guaranteed." /></div> : null}
       {data.inventory ? <dl className="mt-sm grid gap-sm sm:grid-cols-3"><div><dt className="text-admin-base font-semibold">Event capacity</dt><dd className="font-admin-data">{data.catalog?.capacity ?? 'Not configured'}</dd></div><div><dt className="text-admin-base font-semibold">Seats reserved in checkout</dt><dd className="font-admin-data">{data.inventory.held || 0}</dd></div><div><dt className="text-admin-base font-semibold">Seats issued</dt><dd className="font-admin-data">{data.inventory.sold || 0}</dd></div></dl> : null}
       {error && pause === null ? <div className="mt-sm"><Notice tone="error" message={error} /></div> : null}

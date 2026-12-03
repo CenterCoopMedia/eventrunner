@@ -55,6 +55,7 @@
 // end time does not make the account read-only: until it comes, staff
 // edit and publish like any staff account, and the confirmation says so.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -299,11 +300,13 @@ export default function AdminAccess() {
   const { user, refreshAdminStatus } = useAuth();
 
   // null until the first load answers; then the list, even when a LATER
-  // reload fails (those keep the last values and say so).
+  // reload fails (those keep the last values).
   const [accounts, setAccounts] = useState(null);
   const [callerEmail, setCallerEmail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  // A failed refresh while the list shows is reported, not shown; a first load that fails shows below.
+  useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
@@ -674,12 +677,6 @@ export default function AdminAccess() {
         </div>
       ) : (
         <>
-          {loadError ? (
-            <Notice
-              tone="caution"
-              message="We could not refresh the access list; showing the last values we received."
-            />
-          ) : null}
           {accounts.length === 0 ? (
             <AdminEmptyState
               title="No admin accounts"

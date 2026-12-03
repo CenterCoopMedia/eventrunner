@@ -402,17 +402,17 @@ describe('page list', () => {
     expect(more).toHaveFocus();
   });
 
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
+  it('fails soft when a listener errors: rows stay, and the blocks panel shows no notice', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
     listenerError = new Error('permission denied');
     await renderAt('/admin/pages');
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
-      // The page list and its unplaced-blocks panel (issue #1153) each say so.
+      // The unplaced-blocks panel (issue #1153) reports it instead of a notice.
       const notices = screen.getAllByRole('status').map((status) => status.textContent);
       expect(notices).toContain('The page list could not refresh. Check your connection.');
-      expect(notices).toContain('Blocks could not refresh. Check your connection.');
+      expect(screen.queryByText('Blocks could not refresh. Check your connection.')).not.toBeInTheDocument();
     });
   });
 
