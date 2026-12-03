@@ -1,6 +1,6 @@
 vi.mock('../components/PlannerFeatureControls.jsx', () => ({ default: () => null }));
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ features: { feedbackInbox: true } }),
+  useEventConfig: () => ({ features: { feedbackInbox: true }, eventConfig: { timezone: 'America/New_York' } }),
 }));
 // AdminFeedback — the review tab (issue #28). Mocks adminApi and
 // adminSource directly, same convention as AdminLiveUpdates.test.jsx.
@@ -163,9 +163,11 @@ describe('AdminFeedback', () => {
     archive.focus();
     fireEvent.click(archive);
     expect(within(first).getByRole('button', { name: 'Archiving…' })).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByLabelText('Show')).toBeDisabled();
+    // The other row's actions stay focusable, say they are unavailable, and
+    // refuse the press while the first write runs.
     const nextArchive = within(next).getByRole('button', { name: 'Archive' });
-    expect(nextArchive).toBeDisabled();
+    expect(nextArchive).not.toBeDisabled();
+    expect(nextArchive).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(nextArchive);
     expect(callMock).toHaveBeenCalledTimes(1);
 
@@ -176,7 +178,7 @@ describe('AdminFeedback', () => {
     expect(within(next).getByRole('button', { name: 'Mark reviewed' })).toHaveFocus();
     expect(within(next).getByRole('status')).toHaveTextContent('Feedback archived.');
     expect(showToastMock).toHaveBeenCalledWith('Feedback archived.', { announce: false });
-    expect(nextArchive).toBeEnabled();
+    expect(nextArchive).not.toHaveAttribute('aria-disabled');
   });
 
   it('returns focus to the filter when the final visible report is archived', async () => {
@@ -189,9 +191,30 @@ describe('AdminFeedback', () => {
     fireEvent.click(archive);
     await act(async () => { await Promise.resolve(); });
     pushRows([{ ...row, status: 'archived' }]);
-    expect(screen.getByLabelText('Show')).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Feedback archived.');
+    expect(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^Open/ })).toHaveFocus();
+    expect(screen.getByText('Feedback archived.')).toBeInTheDocument();
     expect(screen.getByText('No feedback here')).toBeInTheDocument();
+  });
+
+  it('filters by tabs that count their rows, and says how many are shown', () => {
+    render(<AdminFeedback />);
+    pushRows([
+      { id: 'f1', message: 'One', status: 'new', category: 'bug', createdAt: new Date('2026-11-30T15:00:00Z') },
+      { id: 'f2', message: 'Two', status: 'reviewed', createdAt: new Date('2026-11-29T15:00:00Z') },
+      { id: 'f3', message: 'Three', status: 'archived', createdAt: new Date('2026-11-28T15:00:00Z') },
+    ]);
+    const tabs = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['All3', 'Open2', 'New1', 'Reviewed1', 'Archived1']);
+    expect(tabs[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('2 of 3 messages shown: open')).toBeInTheDocument();
+    expect(screen.getByText('2 open messages')).toBeInTheDocument();
+    // The date is on the event's clock with the zone named, beside its kind.
+    expect(screen.getByText('Nov 30, 2026, 10:00 AM EST')).toBeInTheDocument();
+    expect(screen.getByText('Bug report')).toBeInTheDocument();
+
+    fireEvent.click(tabs[0]);
+    expect(screen.getByText('3 of 3 messages')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('never offers "Mark reviewed" on an archived row (Codex P2: it would silently unarchive)', () => {
@@ -199,7 +222,7 @@ describe('AdminFeedback', () => {
     pushRows([{ id: 'f1', message: 'Old bug', status: 'archived', createdAt: new Date() }]);
     // Switch off the default 'open' filter (which hides archived rows) so
     // the archived row is actually on screen to assert against.
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'all' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^All/ }));
     expect(screen.queryByRole('button', { name: 'Mark reviewed' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
   });
