@@ -35,6 +35,8 @@ import AdminOrganizationEditor from './AdminOrganizationEditor.jsx';
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const nameOf = (row) => text(row.current?.name) ?? 'Unnamed organization';
+// What visitors get now: a hidden draft of a shown organization is not hidden yet.
+const hiddenFromSite = (row) => (row.live ?? row.current)?.visible === false;
 const tierOf = (row) => text(row.current?.tier);
 
 /** What the public profile still lacks, in the organizer's words. */
@@ -133,7 +135,7 @@ export default function AdminOrganizationsList({ creating = false }) {
   const statusCell = (row) => (
     <span className="flex flex-wrap items-center gap-2xs">
       {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
-      {row.current?.visible === false ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
       {hasRequest(row.id) ? <StatusBadge tone="caution">Edit waiting for review</StatusBadge> : null}
     </span>
   );
@@ -221,7 +223,7 @@ export default function AdminOrganizationsList({ creating = false }) {
           filters={[
             { id: 'needs', label: 'Needs something', match: (row) => stillNeeded(row).length > 0 },
             { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
-            { id: 'hidden', label: 'Hidden', match: (row) => row.current?.visible === false },
+            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
             { id: 'review', label: 'To review', match: (row) => hasRequest(row.id) },
           ]}
           describe={({ shown, total, filter }) => {

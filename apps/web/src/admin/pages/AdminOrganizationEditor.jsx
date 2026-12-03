@@ -25,6 +25,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
@@ -96,15 +97,15 @@ const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink'
 
 /** The public places this organization appears (direction: "Where this shows"). */
 function WhereThisShows({ docId, live }) {
-  const shown = live !== null && live.visible !== false;
+  const { features } = useEventConfig();
+  let nowhere = null;
+  if (features && !features.sponsors) nowhere = 'Nowhere now: the sponsor list is off. An operator can turn it on from the organizations list.';
+  else if (!live) nowhere = 'Nowhere yet. Once published, it appears in the places below.';
+  else if (live.visible === false) nowhere = 'Nowhere now: it is hidden from the site. Once shown, it appears in the places below.';
   return (
     <section aria-labelledby="organization-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
       <h3 id="organization-where" className={sectionTitleClass}>Where this organization shows</h3>
-      {shown ? null : (
-        <p className="text-admin-sm text-admin-ink-secondary">
-          {live ? 'Nowhere now: it is hidden from the site. Once shown, it appears in the places below.' : 'Nowhere yet. Once published, it appears in the places below.'}
-        </p>
-      )}
+      {nowhere ? <p className="text-admin-sm text-admin-ink-secondary">{nowhere}</p> : null}
       <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
         <li>The sponsors page, with its tier</li>
         <li>The sponsors section on Home, when Home has one</li>

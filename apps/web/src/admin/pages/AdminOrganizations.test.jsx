@@ -17,8 +17,12 @@ vi.mock('../adminSource.js', () => ({
     return () => adminSubscriptions.delete(name);
   },
 }));
+const { configDocs } = vi.hoisted(() => ({ configDocs: new Map() }));
 vi.mock('../../lib/configSource.js', () => ({
-  subscribeConfigDoc: () => () => {},
+  subscribeConfigDoc: (docId, onNext) => {
+    if (configDocs.has(docId)) onNext(configDocs.get(docId));
+    return () => {};
+  },
 }));
 vi.mock('../../lib/contentSource.js', () => ({
   subscribeContentCollection: () => () => {},
@@ -137,6 +141,7 @@ beforeEach(() => {
   // record words this file reads; the account has already ended it.
   markTourDone('admin-1');
   adminSubscriptions.clear();
+  configDocs.clear();
   adminErrors.clear();
   holdAdminCollections = false;
   currentPath = '';
@@ -188,6 +193,28 @@ describe('the organizations list', () => {
     expect(within(rows[3]).getByText('Draft')).toBeInTheDocument();
     expect(within(rows[3]).getByText('No tier')).toBeInTheDocument();
     expect(within(rows[0]).getByText('No logo, no description, no website')).toBeInTheDocument();
+  });
+
+  it('calls a record hidden by what visitors get now, not by its draft', async () => {
+    await renderOrganizationList();
+    pushOrganizations(LIVE, [
+      { ...LIVE[0], visible: false, status: 'dirty' },
+      { ...LIVE[1], visible: true, status: 'dirty' },
+    ]);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(within(rows[0]).queryByText('Hidden from site')).toBeNull();
+    expect(within(rows[2]).getByText('Hidden from site')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
+  });
+
+  it('says on the open organization that the sponsor list is off', async () => {
+    configDocs.set('features', { sponsors: false });
+    await renderAt('/admin/organizations/beacon-fund');
+    await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
+    pushOrganizations(LIVE, DRAFTS);
+    const where = await screen.findByRole('region', { name: 'Where this organization shows' });
+    expect(within(where).getByText(/^Nowhere now: the sponsor list is off/)).toBeInTheDocument();
   });
 
   it('keeps the search while a record opens over the list and closes back to it', async () => {
