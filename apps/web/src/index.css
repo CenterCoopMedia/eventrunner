@@ -1924,7 +1924,9 @@
      share the touch-target height, and the bar is centred on that row. */
   .site-header-bar {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+    /* The identity takes at most 40% of the row, so a long name truncates
+       before the navigation runs out of room. */
+    grid-template-columns: fit-content(40%) minmax(0, 1fr) auto;
     grid-template-areas: "identity nav cta";
     align-items: center;
     gap: var(--space-xs) var(--space-sm);
