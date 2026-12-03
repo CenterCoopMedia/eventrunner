@@ -390,12 +390,21 @@ export default function AdminSpeakerReminders() {
   const [confirming, setConfirming] = useState(false);
   const [sendError, setSendError] = useState(null);
 
+  // Reads can overlap (Check again, a refresh after a send). An answer older
+  // than one that already landed changes nothing, so the rows and their read
+  // stamp always come from the same, latest read.
+  const readsRef = useRef({ started: 0, landed: 0 });
   const refresh = useCallback(async () => {
+    const reads = readsRef.current;
+    const attempt = ++reads.started;
+    const stamp = readStamp();
     try {
-      const stamp = readStamp();
       const result = await call('speakerReminders', { action: 'list' });
-      setList((current) => ({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: Math.max(current.readAt ?? 0, stamp) }));
+      if (attempt < reads.landed) return;
+      reads.landed = attempt;
+      setList({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: stamp });
     } catch (err) {
+      if (attempt < reads.landed) return;
       setList((current) => ({ ...current, status: current.rows.length ? 'ready' : 'error', error: err.message }));
     }
   }, [call]);

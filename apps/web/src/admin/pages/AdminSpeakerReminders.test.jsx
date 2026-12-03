@@ -18,6 +18,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
 
 import AdminSpeakerReminders from './AdminSpeakerReminders.jsx';
 import { AdminApiError } from '../adminApi.js';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 function row(id, name, missing, extra = {}) {
   return {
@@ -253,6 +254,37 @@ describe('preview and send', () => {
     expect(sendCall.batchId.length).toBeGreaterThanOrEqual(8);
     await waitFor(() => expect(callsFor('list')).toHaveLength(2));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says the list has not caught up when its reload after a send fails, and keeps the latest of overlapping reads', async () => {
+    const NEWER = [row('ada', 'Ada Lee-Okafor', ['headshot', 'materials']), ...ROWS.slice(1)];
+    let releaseOlder;
+    const lists = [
+      () => ({ speakers: ROWS }),
+      () => { throw new Error('unavailable'); },
+      () => new Promise((resolve) => { releaseOlder = () => resolve({ speakers: ROWS }); }),
+      () => ({ speakers: NEWER }),
+    ];
+    let listCall = 0;
+    serve({
+      list: () => lists[Math.min(listCall++, lists.length - 1)](),
+      // The real endpoint call stamps the write clock (adminApi.js).
+      send: (body) => { noteAdminWrite(); return { batchId: body.batchId, sent: [{ speakerId: 'ada', name: 'Ada Lee' }], alreadySent: [], skipped: [], failed: [] }; },
+    });
+    renderPage();
+    await screen.findByRole('list', { name: 'Accepted speakers' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send 1 reminder' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send 1 reminder' }));
+    expect(await screen.findByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+    // An older read (slow) and a newer one (fast) overlap.
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByRole('checkbox', { name: 'Ada Lee-Okafor' })).toBeInTheDocument();
+    await act(async () => { releaseOlder(); });
+    expect(screen.getByRole('checkbox', { name: 'Ada Lee-Okafor' })).toBeInTheDocument();
+    expect(screen.queryByText('The list has not caught up with your change yet.')).toBeNull();
   });
 
   it('a second press while sending sends nothing more, and a failure stays in the dialog', async () => {
