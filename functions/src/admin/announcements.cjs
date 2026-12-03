@@ -5,7 +5,7 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -154,6 +154,18 @@ function prepareAnnouncement(input) {
   };
 }
 
+/** A stored time is a Firestore Timestamp; a sent one is a Date. */
+function timeMs(value) {
+  return typeof value?.toMillis === 'function' ? value.toMillis() : value.getTime();
+}
+
+/** Another editor's start or end time leaves the merged announcement with no time to show. */
+class MergedTimesError extends Error {
+  constructor() {
+    super('endsAt: must be after startsAt. Another editor changed the other time; review both and save again.');
+  }
+}
+
 function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function saveAnnouncement(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -166,6 +178,11 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
     if (rawId !== undefined && (typeof rawId !== 'string' || !DOC_ID_RE.test(rawId))) {
       return badRequest(res, 'id: must be a valid announcement id');
     }
+    // The announcement as the editor opened it. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (rawId === undefined || expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the announcement as opened, with its id');
+    }
     const id = rawId ?? crypto.randomUUID();
     const ref = db.collection(ANNOUNCEMENTS_COLLECTION).doc(id);
     const at = new Date(now());
@@ -174,10 +191,14 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
       // projection leaves nothing, so a retry cannot create a second row.
       await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
+        const value = expected === undefined ? verdict.value : mergeOpenedFields({
+          sent: verdict.value, expected: prepareAnnouncement(expected).value ?? {}, stored: existing.data(),
+        });
+        if (timeMs(value.startsAt) >= timeMs(value.endsAt)) throw new MergedTimesError();
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
         const record = {
-          ...verdict.value,
+          ...value,
           createdAt: existing.exists && existing.data()?.createdAt ? existing.data().createdAt : at,
           updatedAt: at,
         };
@@ -186,6 +207,8 @@ function createSaveAnnouncementHandler({ db, auth, getConfig, now = Date.now, lo
         tx.set(publicDoc(db), { announcements });
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
+      if (err instanceof MergedTimesError) return badRequest(res, err.message);
       log.error('saveAnnouncement write failed', err);
       return internal(res, 'The announcement could not be saved. Keep this page open and contact support for help.');
     }
