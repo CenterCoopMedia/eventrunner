@@ -91,6 +91,10 @@ export default function AdminFeedback() {
   const [sharing, setSharing] = useState(false);
   const [listError, setListError] = useState(null);
   const [filter, setFilter] = useState(() => requestId ? 'all' : 'open');
+  // The filter as rendered last, read by a write that settles later: a
+  // person who changed the filter meanwhile keeps the focus where they put it.
+  const filterNow = useRef(filter);
+  filterNow.current = filter;
   useRequestAnchor(requestId, rows);
   const [updating, setUpdating] = useState(null);
   const writeRef = useRef(false);
@@ -148,6 +152,7 @@ export default function AdminFeedback() {
     const index = ordered.findIndex((row) => row.id === id);
     const neighbours = [...ordered.slice(index + 1), ...ordered.slice(0, index).reverse()]
       .map((row) => row.id);
+    const startFilter = filterNow.current;
     setUpdating({ id, status });
     setStatusError(null);
     setStatusResult(null);
@@ -157,7 +162,7 @@ export default function AdminFeedback() {
       const message = status === 'archived'
         ? 'Feedback archived.'
         : status === 'reviewed' ? 'Feedback marked reviewed.' : 'Feedback restored.';
-      focusAfterRef.current = { id, status, neighbours };
+      if (filterNow.current === startFilter) focusAfterRef.current = { id, status, neighbours };
       setStatusResult({ id, neighbours, message });
       showToast(message, { announce: false });
     } catch (err) {

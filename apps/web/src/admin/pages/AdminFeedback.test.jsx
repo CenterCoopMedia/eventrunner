@@ -217,6 +217,24 @@ describe('AdminFeedback', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('leaves the focus alone when the filter changed while a write ran', async () => {
+    let finish;
+    callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(<AdminFeedback />);
+    const rows = [
+      { id: 'f1', message: 'Newest report', status: 'new', createdAt: new Date('2026-08-10') },
+      { id: 'f2', message: 'Next report', status: 'new', createdAt: new Date('2026-08-09') },
+    ];
+    pushRows(rows);
+    fireEvent.click(within(screen.getByText('Newest report').closest('li')).getByRole('button', { name: 'Archive' }));
+    const all = within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^All/ });
+    all.focus();
+    fireEvent.click(all);
+    pushRows([{ ...rows[0], status: 'archived' }, rows[1]]);
+    await act(async () => { finish({ id: 'f1', status: 'archived' }); });
+    expect(all).toHaveFocus();
+  });
+
   it('keeps a failed status change in view when the filter hides its row', async () => {
     let fail;
     callMock.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
