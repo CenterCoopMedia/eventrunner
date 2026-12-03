@@ -509,12 +509,6 @@ function PageEditor({ mode }) {
       .find((candidate) => candidate.dataset.sectionId === requestedSectionId);
     if (!node) return;
     scrolledSectionRef.current = requestedSectionId;
-    const key = page.sections.find((section) => section.id === requestedSectionId)?.[EDITOR_SECTION_KEY];
-    if (key !== undefined) {
-      setOpenSections((current) => new Set([...current, key]));
-      setSelectedSectionKey(key);
-      setPreviewRevealRequest((count) => count + 1);
-    }
     node.scrollIntoView?.({ block: 'start' });
   }, [requestedSectionId, page.sections]);
 
@@ -554,6 +548,20 @@ function PageEditor({ mode }) {
   const [pageSettingsOpen, setPageSettingsOpen] = useState(mode === 'create');
   // Phones show one pane at a time: the outline or the preview.
   const [pane, setPane] = useState('edit');
+  // A link to one section (?section=) opens and selects it in the render
+  // that first has it, so anything inside it (a deleted block's Undo) can
+  // take focus as it mounts.
+  const requestedKey = requestedSectionId
+    ? page.sections.find((section) => section.id === requestedSectionId)?.[EDITOR_SECTION_KEY]
+    : undefined;
+  const [revealedRequest, setRevealedRequest] = useState(null);
+  const requestToken = requestedKey === undefined ? null : `${requestedSectionId}:${requestedKey}`;
+  if (requestToken !== null && requestToken !== revealedRequest) {
+    setRevealedRequest(requestToken);
+    setOpenSections((current) => new Set([...current, requestedKey]));
+    setSelectedSectionKey(requestedKey);
+    setPreviewRevealRequest((count) => count + 1);
+  }
   // A save error opens what holds the refused fields, in the same render
   // that brings the error, so no frame shows the error with its field shut
   // and focusFirstError can reach the field.

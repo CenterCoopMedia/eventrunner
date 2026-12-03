@@ -50,7 +50,9 @@ test('long CMS pages keep save and row outcomes with the action at desktop and p
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await page.getByLabel('Navigation label', { exact: true }).fill(`Feedback evidence ${width}`);
-      await page.locator('[data-editor-section]').last().scrollIntoViewIfNeeded();
+      // The foot of the outline column, below twelve sections and the open
+      // Page settings (redesign slice A1).
+      await page.getByRole('button', { name: 'Delete this page', exact: true }).scrollIntoViewIfNeeded();
       if (width >= 640) {
         expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
         await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toBeInViewport();
