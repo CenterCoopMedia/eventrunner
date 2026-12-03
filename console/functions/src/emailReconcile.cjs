@@ -175,7 +175,7 @@ async function findMisses({ db }, closedIssues, { since, until, floor }) {
 }
 
 const DIGEST_ROWS = 50;
-// Firestore allows 500 writes per batch.
+// Firestore allows 500 writes per batch; a digest covers at most one batch of misses.
 const WRITE_BATCH = 400;
 
 /** One operator email listing owed misses by errorId and counts, with no reporter details. */
@@ -228,32 +228,40 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
   const order = [...records.values()].sort((a, b) => (toMillis(a.triedAt) || 0) - (toMillis(b.triedAt) || 0));
   const sentTo = new Map(order.map((record) => [record.miss.errorId, { ...record.sentTo }]));
   const sentNow = new Set();
-  // One digest per operator for everything owed to them, however many misses.
+  /** One batched write of each record's sentTo, with this operator's entry set or removed. */
+  const record = async (owed, to, value) => {
+    const batch = db.batch();
+    for (const item of owed) {
+      const id = item.miss.errorId;
+      const entry = sentTo.get(id);
+      if (value === undefined) delete entry[to];
+      else entry[to] = value;
+      const pending = operators.some((operator) => !entry[operator]);
+      batch.set(db.collection(ALERTS).doc(id), { ...item, sentTo: entry, pending, triedAt: new Date(now()) });
+    }
+    await batch.commit();
+  };
+  // One digest per operator for what is owed to them, at most one write batch of misses per run.
+  // Delivery is at most once: the misses are marked as sending before the email, the mark is
+  // removed when the email is refused, and a mark left by a failed final write counts as sent.
   for (const to of operators) {
-    const owed = order.filter((record) => !sentTo.get(record.miss.errorId)[to]);
+    const owed = order.filter((item) => !sentTo.get(item.miss.errorId)[to]).slice(0, WRITE_BATCH);
     if (!owed.length) continue;
     // The budget holds between operators; the rest stays pending for the next run.
     if (late()) break;
+    await record(owed, to, `sending:${new Date(now()).toISOString()}`);
     let messageId;
     try {
       ({ messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, now) }));
     } catch (err) {
       log.error('email reconcile digest failed', owed.length, String(err?.message).replace(/\S+@\S+/g, '[address]'));
     }
-    if (!messageId) continue;
-    // Record this digest before the next operator's, so a failed write cannot resend it to everyone.
-    // Batches keep a large backlog to a few round trips.
-    for (let i = 0; i < owed.length; i += WRITE_BATCH) {
-      const batch = db.batch();
-      for (const record of owed.slice(i, i + WRITE_BATCH)) {
-        const id = record.miss.errorId;
-        sentTo.get(id)[to] = messageId;
-        sentNow.add(id);
-        const pending = operators.some((operator) => !sentTo.get(id)[operator]);
-        batch.set(db.collection(ALERTS).doc(id), { ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
-      }
-      await batch.commit();
+    if (!messageId) {
+      await record(owed, to, undefined);
+      continue;
     }
+    for (const item of owed) sentNow.add(item.miss.errorId);
+    await record(owed, to, messageId);
   }
   for (const record of order) {
     const id = record.miss.errorId;
