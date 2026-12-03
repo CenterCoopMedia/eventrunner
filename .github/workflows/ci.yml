@@ -395,20 +395,15 @@ jobs:
         # --check uses throwaway directories; the browser check serves docs/demo.
         run: node scripts/build-demo.cjs
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Install Playwright Chromium
+        # The runner image already has Chromium's system libraries.
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: |
-          # Use the same pinned browser and runner preparation as the E2E job.
-          grep -rl 'dl.google.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true
-          sudo rm -f /etc/apt/sources.list.d/*google*
-          sudo sed -i '/dl\.google\.com/d' /etc/apt/sources.list 2>/dev/null || true
-          grep -r 'dl.google.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null && echo "google source still present" && exit 1 || true
-          npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Install the pinned Chromium sandbox helper
         run: |
           helper="$(node -e "const path = require('node:path'); console.log(path.join(path.dirname(require('@playwright/test').chromium.executablePath()), 'chrome_sandbox'))")"
@@ -448,7 +443,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Cache Firebase emulators
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
@@ -502,24 +497,17 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: npm ci
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
-      - name: Prepare Playwright package sources
-        if: steps.playwright-cache.outputs.cache-hit != 'true' || (matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true')
-        run: |
-          # The Google Chrome package index on the runner can be out of sync.
-          grep -rl 'dl.google.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true
-          sudo rm -f /etc/apt/sources.list.d/*google*
-          sudo sed -i '/dl\.google\.com/d' /etc/apt/sources.list 2>/dev/null || true
-          grep -r 'dl.google.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null && echo "google source still present" && exit 1 || true
       - name: Install Playwright Chromium
+        # The runner image already has Chromium's system libraries.
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Cache Firebase emulators
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
@@ -532,16 +520,27 @@ jobs:
           sudo install -o root -g root -m 4755 "$helper" "$CHROME_DEVEL_SANDBOX"
           test -u "$CHROME_DEVEL_SANDBOX"
       - name: Cache Playwright WebKit
+        id: webkit-cache
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/playwright-webkit
           key: playwright-webkit-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
-      - name: Install WebKit and its dependencies
+      - name: Cache WebKit system packages
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-debs/*.deb
+          key: webkit-debs-${{ runner.os }}-
+          restore-keys: webkit-debs-${{ runner.os }}-
+      - name: Install WebKit system packages
+        if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
+        run: bash scripts/ci/install-webkit-deps.sh
+      - name: Install WebKit
+        if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && steps.webkit-cache.outputs.cache-hit != 'true'
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
-        run: npx playwright install --with-deps webkit
+        run: npx playwright install webkit
       - name: Check native zoom and phone text settings
         id: text_settings
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
