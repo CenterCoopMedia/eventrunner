@@ -24,7 +24,7 @@ export function dueWords(dueDate) {
  */
 export default function AdminInvoiceTable({ rows, sentence }) {
   const title = (invoice) => (
-    <Link to={`${INVOICES_ROOT}/${encodeURIComponent(invoice.id)}`} className={rowTitleLinkClass}>
+    <Link to={`${INVOICES_ROOT}/${encodeURIComponent(invoice.id)}`} className={`${rowTitleLinkClass} [overflow-wrap:anywhere]`}>
       {titleOf(invoice)}
     </Link>
   );
@@ -47,7 +47,9 @@ export default function AdminInvoiceTable({ rows, sentence }) {
       describe={() => sentence}
       columns={[
         { id: 'invoice', header: 'Invoice', cell: title },
-        { id: 'billTo', header: 'Bill to', cell: (invoice) => invoice.billTo?.name || <span className="text-admin-ink-secondary">No name yet</span> },
+        { id: 'billTo', header: 'Bill to', cell: (invoice) => (invoice.billTo?.name
+          ? <span className="[overflow-wrap:anywhere]">{invoice.billTo.name}</span>
+          : <span className="text-admin-ink-secondary">No name yet</span>) },
         { id: 'status', header: 'Status', cell: status },
         { id: 'due', header: 'Due', cell: (invoice) => <span className="whitespace-nowrap tabular-nums">{dueWords(invoice.dueDate)}</span> },
         { id: 'total', header: 'Total', className: '!text-right', cell: (invoice) => <span className="block text-right tabular-nums">{total(invoice)}</span> },
@@ -55,7 +57,7 @@ export default function AdminInvoiceTable({ rows, sentence }) {
       card={(invoice) => (
         <span className="flex min-w-0 flex-col gap-3xs">
           <span className="flex flex-wrap items-baseline justify-between gap-x-sm">
-            {title(invoice)}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{title(invoice)}</span>
             <b className="tabular-nums">{total(invoice)}</b>
           </span>
           <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{invoice.billTo?.name || 'No name yet'} · {invoice.dueDate ? `Due ${dueWords(invoice.dueDate)}` : 'No due date'}</span>
