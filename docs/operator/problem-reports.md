@@ -109,7 +109,7 @@ alert") and fails when N is above zero. A manual run with `start_from` (an
 ISO time) creates the cursor at that time and runs live from it; no run
 then looks at receipts, closes or outcome attempts from before that time.
 Once a cursor exists `start_from` is ignored. A miss already recorded as
-sent to every operator is not sent again (see the digest notes below for
+sent to every recipient is not sent again (see the digest notes below for
 the one exception):
 
 - every receipt needs a sent "received" email;
@@ -119,8 +119,10 @@ the one exception):
 An outcome email that was attempted and not sent is a miss 10 minutes
 after the attempt even when its issue has since been reopened.
 
-Each live run sends every Console operator one digest email for all the
-misses still owed to them: a count per email type and each errorId with its
+Each live run sends one digest email to each address in the `agentEmails`
+list of the Firestore document `console_config/alerts`, or to every Console
+operator when that list is unset or empty. The digest covers all the misses
+still owed to that recipient: a count per email type and each errorId with its
 state (at most 50 rows, then how many more). It holds no reporter contact
 details. One digest covers at most 400 misses; the summary says how many
 more go in the next run's digest, and none are dropped. Delivery is at
@@ -138,22 +140,24 @@ first build finished and those in `CONSOLE_REPORT_PROJECTS` (see
 [Stripe ticketing](stripe-ticketing.md)). Each paid order without a
 confirmation is a miss, and so is a site that did not answer the check
 (errorId `order-check:<project>`), for example one deployed before the
-check existed. A site that answers again clears that alert once every
-operator has it, so a later outage alerts again. Each site is called in the functions region its build
+check existed. A project ID in the `skipOrderCheck` list of
+`console_config/alerts` is not asked; use it only for a site that is never
+deployed to again. A site that answers again clears that alert once every
+recipient has it, so a later outage alerts again. Each site is called in the functions region its build
 recorded; sites from before the console use `us-central1`.
 
 Each miss has a stable errorId (`report-received:<receipt>`,
 `report-outcome:<receipt>:<fixed|closed>:<issue>` or
 `order-confirmation:<project>:<order>`). The first time a miss is seen, every
-Console operator gets it in a digest (that run's, or the next one when more
+recipient gets it in a digest (that run's, or the next one when more
 than 400 are owed), and the run fails. Later runs list the miss again
 without another alert or failure. `email_reconcile_alerts/<errorId>` keeps
-each operator's digest MessageID. Every new miss is stored there before any
-alert is sent. An operator whose digest did not go out is tried again on
+each recipient's digest MessageID. Every new miss is stored there before any
+alert is sent. A recipient whose digest did not go out is tried again on
 every run, even after the record leaves the two-day window, and each of
-those runs fails until every operator has it. A run stops 60 seconds after it starts,
+those runs fails until every recipient has it. A run stops 60 seconds after it starts,
 discovery included; whatever is left counts as owed, so that run fails,
-and the next run sends the remaining operators their digest.
+and the next run sends the remaining recipients their digest.
 
 ## Checking after each Console deploy
 
@@ -170,9 +174,9 @@ discard address instead of the operators, so a deploy mails no one. The job then
 `reportCheck` (with the job's GitHub OIDC token), closes the report through
 the same send a closed issue uses, and requires the outcome email's
 MessageID. The operator alert must also be sent. Last, `reportCheck`
-counts the operator addresses and asks Postmark which are on the outbound
-stream's suppression list; the check fails when there is no operator
-address or any is suppressed, since a real alert to it would fail. Any
+counts the operator addresses and asks Postmark which operator and
+`agentEmails` addresses are on the outbound stream's suppression list; the check fails when there is no operator
+address or any address is suppressed, since a real alert to it would fail. Any
 failure turns the deploy red. `reportCheck` answers only a receipt marked `synthetic`.
 
 The check runs when the `console` environment sets

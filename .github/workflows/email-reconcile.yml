@@ -7,7 +7,7 @@ name: Email reconcile
 # miss. The console also asks every client site it knows for paid orders
 # without a sent confirmation (orderEmailCheck in
 # functions/src/ticketing/commerceEmail.cjs), passing on a second token
-# from this job. The console sends one operator alert per new miss, and
+# from this job. The console sends one alert per new miss, and
 # this run fails, so a missing email is red here even when the mail
 # provider is down. Both tokens are this job's GitHub OIDC tokens; the
 # console and the client sites accept only this file on main in their own

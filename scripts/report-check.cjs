@@ -143,10 +143,10 @@ async function runReportCheck({ env, fetch, getAccessToken, oidcToken, sleep, no
   if (closed?.status !== 'sent' || !closed.messageId) fail(`the outcome email for er_${id} was not sent (${JSON.stringify(closed)})`);
   log(`outcome email accepted: ${closed.messageId}`);
   // 5. The operator alert went to the discard address; real alerts go to the operators.
-  const { operators, suppressed } = await check({ action: 'operators' });
+  const { operators, addresses, suppressed } = await check({ action: 'operators' });
   if (!Number.isInteger(operators) || operators < 1) fail('the Console has no operator address, so real report alerts go nowhere');
-  if (suppressed !== 0) fail(`${suppressed} of ${operators} operator addresses are on Postmark's suppression list, so real report alerts to them fail`);
-  log(`operator addresses: ${operators}, none suppressed`);
+  if (suppressed !== 0) fail(`${suppressed} of ${addresses} alert addresses are on Postmark's suppression list, so real alerts to them fail`);
+  log(`alert addresses: ${addresses} (${operators} operators), none suppressed`);
   return { id, received: received.messageId, outcome: closed.messageId };
 }
 

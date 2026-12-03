@@ -35,6 +35,7 @@ function setup() {
     }),
     [`problem_report_receipts/${REAL}`]: receipt({ reporterUpdates: { received: { state: 'sent', messageId: 'pm-x', at: new Date(NOW) } } }),
     'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] },
+    'console_config/alerts': { agentEmails: ['agents@example.org', 'ops@example.org'] },
   });
   const outcomes = [];
   const suppressed = new Set();
@@ -81,9 +82,9 @@ test('the check counts the operator addresses the provider suppresses and never 
   const { call, suppressed } = setup();
   let res = await call({ action: 'operators' });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { operators: 2, suppressed: 0 });
-  suppressed.add('lead@example.org');
-  assert.deepEqual((await call({ action: 'operators' })).body, { operators: 2, suppressed: 1 });
+  assert.deepEqual(res.body, { operators: 2, addresses: 3, suppressed: 0 });
+  suppressed.add('agents@example.org');
+  assert.deepEqual((await call({ action: 'operators' })).body, { operators: 2, addresses: 3, suppressed: 1 });
   suppressed.add('*');
   res = await call({ action: 'operators' });
   assert.equal(res.statusCode, 503);

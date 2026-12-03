@@ -17,11 +17,14 @@
  * project it knows (the projects it built and CONSOLE_REPORT_PROJECTS, the
  * same set whose reports it accepts) for paid orders without a sent
  * confirmation. Each such order is a miss, and so is a site that could not
- * be checked, so every alert takes the same route.
- * Each miss has a stable `errorId`. Every Console operator gets one alert
- * that names the record and the errorId. `email_reconcile_alerts/<errorId>`
- * keeps the miss and each operator's alert MessageID. Until every operator
- * has one it stays `pending`, and later runs retry the operators still owed
+ * be checked, so every alert takes the same route. A project listed in
+ * `console_config/alerts` `skipOrderCheck` is not asked: a site that is never
+ * deployed to again cannot have the check. Its problem reports still count.
+ * Each miss has a stable `errorId`. Each recipient (the `agentEmails` in
+ * `console_config/alerts`, or every Console operator when none is set) gets
+ * one alert that names the record and the errorId. `email_reconcile_alerts/<errorId>`
+ * keeps the miss and each recipient's alert MessageID. Until every recipient
+ * has one it stays `pending`, and later runs retry the recipients still owed
  * an alert, even after the record leaves the two-day window. The answer
  * lists every miss, the ones alerted now and the ones still owed an alert;
  * the workflow fails on either of the last two.
@@ -33,7 +36,7 @@
  * (RECEIPT_TTL_MS), so no trigger can alert before an operator has read one.
  * A run with `startFrom` (an ISO time) and no cursor creates the cursor at
  * that time and runs live from it. A wider window never repeats an alert: a
- * miss already alerted to every operator is skipped by its errorId.
+ * miss already alerted to every recipient is skipped by its errorId.
  *
  * `dryRun` finds the same misses and reports which would alert, and changes
  * nothing in the console: no alert, no alert record, no cursor. The client
@@ -42,7 +45,7 @@
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
-const { operatorEmails } = require('./applicationStatus.cjs');
+const { agentAlertEmails, configList } = require('./applicationStatus.cjs');
 const { toMillis } = require('./access.cjs');
 const { readBuiltSites } = require('./problemReports.cjs');
 
@@ -97,13 +100,15 @@ const SITE_TIMEOUT_MS = 20000;
 /**
  * Paid orders without a sent confirmation on every known client site, and a
  * miss for each site that did not answer the check. A site that answers
- * again clears its earlier unanswered-check alert once every operator has
+ * again clears its earlier unanswered-check alert once every recipient has
  * it, so a later outage alerts again.
  */
 async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, dryRun = false) {
   const regions = new Map(extraProjects.map((project) => [project, LEGACY_REGION]));
   // A site whose first build has not finished has no orderEmailCheck yet.
   for (const { projectId, region, deployed } of await readBuiltSites(db)) if (deployed) regions.set(projectId, region);
+  for (const project of await configList(db, 'alerts', 'skipOrderCheck')) regions.delete(project);
+  const recipients = await agentAlertEmails(db);
   const answers = await Promise.all([...regions].sort().map(async ([project, region]) => {
     try {
       if (typeof orderCheckToken !== 'string' || !orderCheckToken) throw new Error('the workflow sent no order check token');
@@ -113,10 +118,11 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, d
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { misses } = await response.json();
       if (!Array.isArray(misses)) throw new Error('the answer has no misses list');
-      // An alert still owed to an operator stays until it is delivered.
+      // An alert still owed to a recipient stays until it is delivered.
       const outage = db.collection(ALERTS).doc(`order-check:${project}`);
       const stored = (await outage.get()).data();
-      if (stored && !stored.pending && !dryRun) await outage.delete();
+      const owed = stored?.pending && (!recipients.length || recipients.some((address) => !stored.sentTo?.[address]));
+      if (stored && !owed && !dryRun) await outage.delete();
       return misses.filter((miss) => ORDER_RE.test(miss?.orderId || '')).map((miss) => ({
         errorId: `order-confirmation:${project}:${miss.orderId}`, email: 'ticket order confirmation',
         record: `${project}/ticket_orders/${miss.orderId}`, state: typeof miss.state === 'string' ? miss.state.slice(0, 100) : 'not sent',
@@ -178,7 +184,7 @@ const DIGEST_ROWS = 50;
 // Firestore allows 500 writes per batch; a digest covers at most one batch of misses.
 const WRITE_BATCH = 400;
 
-/** One operator email listing owed misses by errorId and counts, with no reporter details. */
+/** One email listing owed misses by errorId and counts, with no reporter details. */
 function missDigest(owed, later, now) {
   const counts = new Map();
   for (const { miss } of owed) counts.set(miss.email, (counts.get(miss.email) || 0) + 1);
@@ -196,11 +202,11 @@ function missDigest(owed, later, now) {
 }
 
 /**
- * Sends each operator one digest of every miss still owed to them: new
+ * Sends each recipient one digest of every miss still owed to them: new
  * misses and pending misses from earlier runs, least recently tried first.
  * Every new miss is stored as pending before any digest is sent. Work stops
  * RUN_BUDGET_MS after `started`, the start of the run: a miss not yet
- * stored, or an operator not yet sent a digest, is reported as owed, so the
+ * stored, or a recipient not yet sent a digest, is reported as owed, so the
  * run fails, and the next run sends it. Returns every miss, the errorIds
  * alerted now and the errorIds still owed an alert.
  */
@@ -225,17 +231,17 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
     if (!stored) await ref.set(record);
     records.set(miss.errorId, stored || record);
   }
-  const operators = await operatorEmails(db);
+  const recipients = await agentAlertEmails(db);
   const order = [...records.values()].sort((a, b) => (toMillis(a.triedAt) || 0) - (toMillis(b.triedAt) || 0));
   const sentTo = new Map(order.map((record) => [record.miss.errorId, { ...record.sentTo }]));
   const sentNow = new Set();
-  // One digest per operator for what is owed to them, at most one write batch of misses per run;
+  // One digest per recipient for what is owed to them, at most one write batch of misses per run;
   // the rest stay pending and go in the next run's digest.
-  for (const to of operators) {
+  for (const to of recipients) {
     const owedAll = order.filter((item) => !sentTo.get(item.miss.errorId)[to]);
     const owed = owedAll.slice(0, WRITE_BATCH);
     if (!owed.length) continue;
-    // The budget holds between operators; the rest stays pending for the next run.
+    // The budget holds between recipients; the rest stays pending for the next run.
     if (late()) break;
     let messageId;
     try {
@@ -245,14 +251,14 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
     }
     if (!messageId) continue;
     // At least once, by decision: if this write fails after Postmark accepted the digest, the run
-    // fails and the next run sends the same digest again. A duplicate operator digest is harmless;
+    // fails and the next run sends the same digest again. A duplicate digest is harmless;
     // a lost alert is the harm (coordinator, Dec. 3, 2026; #1629).
     const batch = db.batch();
     for (const item of owed) {
       const id = item.miss.errorId;
       sentTo.get(id)[to] = messageId;
       sentNow.add(id);
-      const pending = operators.some((operator) => !sentTo.get(id)[operator]);
+      const pending = recipients.some((address) => !sentTo.get(id)[address]);
       batch.set(db.collection(ALERTS).doc(id), { ...item, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
     }
     await batch.commit();
@@ -260,8 +266,10 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
   for (const record of order) {
     const id = record.miss.errorId;
     if (sentNow.has(id)) alerted.push(id);
-    // No operator at all is an alert that did not go out.
-    if (operators.length === 0 || operators.some((operator) => !sentTo.get(id)[operator])) unsent.push(id);
+    // No recipient at all is an alert that did not go out.
+    if (recipients.length === 0 || recipients.some((address) => !sentTo.get(id)[address])) unsent.push(id);
+    // The recipient list changed and everyone on it already has this alert: nothing is owed.
+    else if (!sentNow.has(id)) await db.collection(ALERTS).doc(id).set({ pending: false }, { merge: true });
   }
   return { misses: [...misses.values()], alerted, unsent };
 }
@@ -291,7 +299,7 @@ function parseStartFrom(value, started, until) {
 
 /**
  * What a normal run would alert, by reading only: every miss found now that
- * is not yet alerted to every operator, and every alert still pending from an
+ * is not yet alerted to every recipient, and every alert still pending from an
  * earlier run, which alertMisses retries even when the miss is no longer found.
  */
 async function wouldAlert(db, found) {

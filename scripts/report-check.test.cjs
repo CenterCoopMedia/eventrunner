@@ -39,7 +39,7 @@ function fakeWeb(overrides = {}) {
         : { received: { state: 'sent', messageId: 'pm-r' }, fixed: null, operatorAlert: { state: 'sent' } });
     },
     close: () => answer(200, { status: 'sent', messageId: 'pm-o' }),
-    operators: () => answer(200, { operators: 2, suppressed: 0 }),
+    operators: () => answer(200, { operators: 2, addresses: 3, suppressed: 0 }),
     ...overrides,
   };
   const fetch = async (url, init = {}) => {
@@ -90,8 +90,8 @@ test('each broken step fails the check with its reason', async () => {
     [{ status: () => answer(200, { received: { state: 'sent', messageId: 'pm-r' }, operatorAlert: { state: 'failed' } }) }, /operator alert .* was not sent/],
     [{ status: () => answer(200, { received: null }) }, /not accepted in 3 minutes \(received never attempted, operator alert never attempted\)/],
     [{ close: () => answer(502, { status: 'failed' }) }, /reportCheck close answered HTTP 502/],
-    [{ operators: () => answer(200, { operators: 2, suppressed: 1 }) }, /1 of 2 operator addresses are on Postmark's suppression list/],
-    [{ operators: () => answer(200, { operators: 0, suppressed: 0 }) }, /no operator address/],
+    [{ operators: () => answer(200, { operators: 2, addresses: 3, suppressed: 1 }) }, /1 of 3 alert addresses are on Postmark's suppression list/],
+    [{ operators: () => answer(200, { operators: 0, addresses: 1, suppressed: 0 }) }, /no operator address/],
     [{ operators: () => answer(503, { error: { code: 'unavailable' } }) }, /reportCheck operators answered HTTP 503/],
   ];
   for (const [override, message] of cases) {
