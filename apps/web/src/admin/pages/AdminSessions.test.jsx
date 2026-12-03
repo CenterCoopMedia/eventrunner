@@ -207,6 +207,20 @@ describe('admin Sessions workspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 
+  it('checks a stored legacy 12-hour time for room clashes by the clock, not as text', async () => {
+    await renderAt('/admin/sessions/legacy');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }] },
+    }));
+    await pushSessions([
+      { id: 'legacy', title: 'Legacy', description: 'About it.', dayId: 'day-1', startTime: '9:00 AM', endTime: '10:00 AM', placeId: 'hall', visible: true },
+      { id: 'other', title: 'Other', description: 'About it.', dayId: 'day-1', startTime: '09:30', endTime: '10:30', placeId: 'hall', visible: true },
+    ], []);
+    expect(await screen.findByText(/“Other” is in this room/)).toBeInTheDocument();
+  });
+
   it('sends Spanish session fields only when the editor changes or removes the translation', async () => {
     await renderAt('/admin/sessions/panel');
     const panel = {
