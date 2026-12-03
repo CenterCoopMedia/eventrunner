@@ -22,6 +22,10 @@ test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
   if (base) {
+    // The before server gets the app server's client config (VITE_*), which
+    // playwright.config.js gives only to that server's process. Without it, a
+    // specimen example whose imports start Firebase fails on an empty API key.
+    Object.assign(process.env, test.info().config.webServer?.env);
     const baseline = new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
       execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })]));
     const { createServer } = await import('vite');
