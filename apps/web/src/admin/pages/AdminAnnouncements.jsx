@@ -63,6 +63,8 @@ function announcementOf(row) {
     startsAt: at(row.startsAt),
     endsAt: at(row.endsAt),
     link: row.link ? { url: row.link.url, label: row.link.label } : null,
+    // Lets the notice tell whether the listener has caught up with the refusal.
+    updatedAt: row.updatedAt,
   };
 }
 

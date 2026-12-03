@@ -143,6 +143,7 @@ export default function AnnouncementSavedMessages({
   async function save(id) {
     if (!beginSave(id ? 'update' : 'save')) return;
     setError(null);
+    const sentName = name;
     try {
       const response = await call('announcementMessages', {
         action: 'save',
@@ -163,7 +164,8 @@ export default function AnnouncementSavedMessages({
         .then((loadedBack) => loadedBack.message, () => null) : null;
       const same = !id || (stored && JSON.stringify(flat(stored.name, stored.draft)) === JSON.stringify(sent));
       edit.adopt(sent);
-      setName(saved.name);
+      // A name typed while the save and its readback ran stays as typed.
+      setName((current) => (current === sentName ? saved.name : current));
       if (same) onSaved({ id: saved.id, name: saved.name });
       showToast(same ? `Saved "${saved.name}".`
         : stored ? `Saved "${saved.name}". Someone else's change to another part of it was kept. Load it again to see the whole message.`

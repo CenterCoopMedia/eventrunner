@@ -106,6 +106,14 @@ function shownValue(value) {
   return JSON.stringify(plain(value));
 }
 
+// Milliseconds of a stored time (Firestore timestamp, Date or ISO string),
+// or null when unknown; an unknown time never holds the choices back.
+function timeOf(value) {
+  const plainValue = plain(value);
+  const at = typeof plainValue === 'string' ? Date.parse(plainValue) : NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
 function savedWhen(updatedAt, timeZone) {
   const at = updatedAt ? new Date(updatedAt) : null;
   if (!at || Number.isNaN(at.getTime())) return '';
@@ -123,7 +131,12 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
   if (!conflict) return null;
   // `read` is the hook's read of the latest record, for an editor with no listener.
   const latest = read ? read.latest : given;
-  const waiting = read ? read.status !== 'ready' : false;
+  // A listener can still hold a version older than the save that refused
+  // this one; until it catches up, neither choice would act on theirs.
+  const latestAt = timeOf(latest?.updatedAt);
+  const conflictAt = timeOf(conflict.updatedAt);
+  const behind = latestAt !== null && conflictAt !== null && latestAt < conflictAt;
+  const waiting = (read ? read.status !== 'ready' : false) || behind;
   const who = conflict.updatedBy ?? (typeof latest?.updatedBy === 'string' ? latest.updatedBy : null);
   const when = savedWhen(conflict.updatedAt, timeZone);
   // A field key is never shown; a field without a form label falls back to the plain message.
@@ -139,7 +152,7 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
       <p className="admin-prose">
         {saved} Your edits are still in the form and are not saved yet.
       </p>
-      {read?.status === 'reading' && <p className="admin-prose" role="status">Reading their version…</p>}
+      {(read?.status === 'reading' || (behind && read?.status !== 'failed')) && <p className="admin-prose" role="status">Reading their version…</p>}
       {read?.status === 'failed' && (
         <p className="admin-prose">
           Their version could not be read, so neither choice is ready.{' '}

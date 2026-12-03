@@ -112,6 +112,18 @@ describe('EditConflictNotice', () => {
     expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
   });
 
+  it('holds both choices while the listener still has a version older than the refusing save', () => {
+    const conflict = { message: 'm', fields: ['title'], updatedAt: '2026-12-02T19:14:00.000Z' };
+    const props = { conflict, onSaveMine: vi.fn(), onDiscardMine: vi.fn() };
+    const { rerender } = render(<EditConflictNotice {...props} latest={{ title: 'Old', updatedAt: { toDate: () => new Date('2026-12-02T19:00:00Z') } }} />);
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    rerender(<EditConflictNotice {...props} latest={{ title: 'Theirs', updatedAt: '2026-12-02T19:14:00.000Z' }} />);
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+    rerender(<EditConflictNotice {...props} latest={{ title: 'No stamp' }} />);
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+  });
+
   it('renders nothing without a conflict', () => {
     const { container } = render(<EditConflictNotice conflict={null} />);
     expect(container).toBeEmptyDOMElement();
