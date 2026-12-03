@@ -74,14 +74,16 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
 
   const read = lastServerRead ?? 0;
   const behind = useLastAdminWrite() > read;
-  // The server read a failure was seen behind; a cached delivery that clears
-  // the error does not clear this, only a newer server read does.
-  const [failedBehindRead, setFailedBehindRead] = useState(null);
+  // A failure seen while the rows are behind stays shown until they are not:
+  // a cached delivery that clears the error does not end it, nor does a
+  // server read that still predates the write; only a server read after it.
+  const [failedBehind, setFailedBehind] = useState(false);
   useEffect(() => {
-    if (error && behind) setFailedBehindRead(read);
-  }, [error, behind, read]);
+    if (error && behind) setFailedBehind(true);
+    else if (!behind) setFailedBehind(false);
+  }, [error, behind]);
 
   if (error && !hasRows) return 'blocked';
-  if (behind && (error || failedBehindRead === read)) return 'behind';
+  if (behind && (error || failedBehind)) return 'behind';
   return false;
 }

@@ -99,6 +99,22 @@ describe('useListenerFailureReport', () => {
     expect(result.current).toBe(false);
   });
 
+  it('keeps the warning while the rows move to a read that still predates the write', () => {
+    const older = readStamp();
+    const newer = readStamp();
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('records-listener', props), {
+      initialProps: { error: null, hasRows: true, lastServerRead: newer },
+    });
+    act(() => { noteAdminWrite(); });
+    rerender({ error: new Error('down'), hasRows: true, lastServerRead: older });
+    expect(result.current).toBe('behind');
+    // Errors cleared and the merged read moved, but not past the write.
+    rerender({ error: null, hasRows: true, lastServerRead: newer });
+    expect(result.current).toBe('behind');
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp() });
+    expect(result.current).toBe(false);
+  });
+
   it('counts a list with no server read as older than every write, one made before the page opened included', () => {
     act(() => { noteAdminWrite(); });
     const { result, rerender } = renderHook((props) => useListenerFailureReport('feedback-listener', props), {
