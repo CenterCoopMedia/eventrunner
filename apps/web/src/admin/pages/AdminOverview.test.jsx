@@ -218,9 +218,9 @@ describe('the admin overview', () => {
   it('links to the invoice payments that need review, only when there are some', async () => {
     fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin') ? okResponse({ count: 2 }) : okResponse(STATS)));
     await renderAt('/admin');
-    const link = await screen.findByRole('link', { name: '2 invoice payments need review' });
+    const link = await screen.findByRole('link', { name: '2 invoices have a payment to review' });
     expect(link).toHaveAttribute('href', '/admin/invoices?status=review');
-    expect(readLine()).toBe('Figures read at 9:14 AM EDT. 2 invoice payments need review');
+    expect(readLine()).toBe('Figures read at 9:14 AM EDT. 2 invoices have a payment to review');
     expect(JSON.parse(fetch.mock.calls.find(([url]) => String(url).endsWith('/invoiceAdmin'))[1].body))
       .toEqual({ action: 'reviewCount' });
   });
@@ -230,7 +230,7 @@ describe('the admin overview', () => {
       ? okResponse({ count: 1 })
       : errorResponse(500, 'internal', 'Not available.')));
     await renderAt('/admin');
-    expect(await screen.findByRole('link', { name: '1 invoice payment needs review' })).toHaveAttribute('href', '/admin/invoices?status=review');
+    expect(await screen.findByRole('link', { name: '1 invoice has a payment to review' })).toHaveAttribute('href', '/admin/invoices?status=review');
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
@@ -245,11 +245,11 @@ describe('the admin overview', () => {
       return okResponse(STATS);
     });
     await renderAt('/admin');
-    await screen.findByRole('link', { name: '3 invoice payments need review' });
+    await screen.findByRole('link', { name: '3 invoices have a payment to review' });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
     await waitFor(() => expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'overview-invoice-review' } })));
     expect(counts).toBe(2);
-    expect(screen.getByRole('link', { name: '3 invoice payments need review' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '3 invoices have a payment to review' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

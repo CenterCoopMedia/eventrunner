@@ -150,7 +150,7 @@ The admin opens here, for staff and operators alike. The page states how the eve
 | Speakers | Every speaker record, by stage: Draft, invited, accepted, approved, and removed. |
 | Sessions | The sessions on the site, and the sessions with unpublished changes. A new session that was never published counts as one with unpublished changes. |
 
-**Invoice payments to review.** When a card payment for an invoice needs review, the line under the title also says how many invoice payments need review. Select it to open the Invoices list showing only those invoices.
+**Invoices with a payment to review.** When a card payment for an invoice needs review, the line under the title also says how many invoices have a payment to review. Select it to open the Invoices list showing only those invoices.
 
 **Read at.** The time under the title says when the server counted the figures, on the event's clock. The figures do not change by themselves. Select **Refresh figures** to count again. If a refresh fails, the page keeps the figures it has and says when they were read.
 
@@ -755,7 +755,7 @@ An issued invoice cannot change. To correct one, an operator voids it, then you 
 
 ### Find an invoice
 
-The list shows the newest invoices first, with the status as a word: **Draft**, **Issued**, **Paid** or **Void**. **Needs review** next to the status marks a card payment an operator must check. Select a status tab (**All**, **Draft**, **Issued**, **Paid** or **Void**) to show one status, and use **Search** to find an invoice by its number, the name or email it is billed to, or its reference. **Show more invoices** continues the same search. One search reads 250 invoices at a time. When those hold no match and older invoices remain, the page says so; select **Show older invoices** to search on.
+The list shows the newest invoices first, with the status as a word: **Draft**, **Issued**, **Paid** or **Void**. **Needs review** next to the status marks a card payment an operator must check. Select a status tab (**All**, **Draft**, **Issued**, **Paid** or **Void**) to show one status, or **Needs review** for the invoices with a card payment to check, and use **Search** to find an invoice by its number, the name or email it is billed to, or its reference. **Show more invoices** continues the same search. One search reads 250 invoices at a time. When those hold no match and older invoices remain, the page says so; select **Show older invoices** to search on.
 
 ### Invoice settings
 

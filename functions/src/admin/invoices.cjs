@@ -374,9 +374,10 @@ async function listInvoices({ db, body }) {
   return { invoices, nextCursor: snap.docs.length > examined ? last : null };
 }
 
-// The Overview's "invoice payments need review" line. An invoice of any age
-// can be flagged, so this reads every invoice, with only its reviews field,
-// rather than a list page.
+// The Overview's "invoices have a payment to review" line. It counts
+// invoices, as the Needs review list it links to shows them. An invoice of
+// any age can be flagged, so this reads every invoice, with only its reviews
+// field, rather than a list page.
 async function countReviews({ db }) {
   const snap = await db.collection(INVOICES).select('paymentReviews').get();
   return { count: snap.docs.filter((doc) => hasOpenReview(doc.data())).length };

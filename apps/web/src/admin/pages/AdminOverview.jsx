@@ -27,10 +27,10 @@
 // Event Runner team's work and do not appear here. All server figures come
 // from the same response.
 //
-// INVOICE PAYMENTS TO REVIEW: a card payment that came late or with the wrong
-// amount waits on its invoice (functions/src/admin/invoicePayLink.cjs). The
-// status line adds "N invoice payments need review", linked to the Invoices
-// list's Needs review filter, only when N is above 0. The count is its own
+// INVOICES WITH A PAYMENT TO REVIEW: a card payment that came late or with
+// the wrong amount waits on its invoice (functions/src/admin/invoicePayLink.cjs).
+// The status line adds "N invoices have a payment to review", linked to the
+// Invoices list's Needs review filter, only when N is above 0. The count is its own
 // read (invoiceAdmin reviewCount) beside the figures, so neither holds back
 // the other. A failed count read keeps the last count shown, says nothing on
 // the page, and is reported to the team.
@@ -96,9 +96,9 @@ function ReadingLine() {
   );
 }
 
-/** "1 invoice payment needs review", "3 invoice payments need review". */
+/** "1 invoice has a payment to review", "3 invoices have a payment to review". */
 export function invoiceReviewWords(count) {
-  return count === 1 ? '1 invoice payment needs review' : `${count} invoice payments need review`;
+  return count === 1 ? '1 invoice has a payment to review' : `${count} invoices have a payment to review`;
 }
 
 export default function AdminOverview() {
