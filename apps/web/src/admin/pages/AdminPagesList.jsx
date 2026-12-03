@@ -17,7 +17,7 @@
 // sort stands between a page and its place. A navigation link opens in a side
 // panel over it; a page opens the page editor.
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { isNavigationLink, isPublicPage, pageFeatureGate } from 'shared/page';
@@ -198,16 +198,7 @@ export default function AdminPagesList() {
   // base ground rather than vanishing: the row is the same row, and the
   // operator watched it change (moment 1).
   const [resolvedIds, setResolvedIds] = useState(() => new Set());
-  const frameRef = useRef(null);
   const leaveGuard = useUnsavedNavigation(draft.dirty, { blocked: savingOrder || publishing !== null });
-
-  useEffect(() => {
-    const node = frameRef.current;
-    if (!node) return undefined;
-    if (leaveGuard.pending) node.setAttribute('inert', '');
-    else node.removeAttribute('inert');
-    return () => node.removeAttribute('inert');
-  }, [leaveGuard.pending]);
 
   const ordered = draft.rows;
   const linkCount = rows.filter((row) => isNavigationLink(row.current)).length;
@@ -328,7 +319,7 @@ export default function AdminPagesList() {
   const hasFooter = rows.some((row) => row.id === 'home' && row.current?.sections?.some(({ id }) => id === 'footer'));
 
   return (
-    <div ref={frameRef} className="flex flex-col gap-md">
+    <div className="flex flex-col gap-md">
       <AdminPendingSave busy={savingOrder || publishing !== null} />
       <AdminPageHeader
         title="Pages"

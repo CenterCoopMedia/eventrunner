@@ -392,6 +392,14 @@ describe('page list', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull());
     expect(more).toHaveFocus();
+
+    // The same after the order is discarded on the way in.
+    fireEvent.click(screen.getByRole('button', { name: 'Move Scholarships up' }));
+    add();
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add a navigation link' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull());
+    expect(more).toHaveFocus();
   });
 
   it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
