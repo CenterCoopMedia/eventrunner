@@ -2,7 +2,8 @@
 // so the organizer sees nothing and we report it (docs/COPY_STYLE.md, Errors
 // the admin shows). One failure can be a blip that the retry heals, so the
 // report waits for a second failure in a row, or for the failure to last
-// LISTENER_REPORT_DELAY_MS. Each source reports once per browser session.
+// LISTENER_REPORT_DELAY_MS. Each source reports once per browser session,
+// counted only when the server accepted the report.
 import { useEffect, useRef } from 'react';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 
@@ -18,12 +19,14 @@ export function resetListenerFailureReportsForTest() {
 /** Report a lasting background failure for `source`, once per session. */
 export function reportListenerFailure(source, error) {
   if (reportedSources.has(source) || !isClientErrorReportingEnabled()) return;
+  // Held while the report is in flight; released if it was not delivered, so
+  // a later failure from this source can report again.
   reportedSources.add(source);
   void reportClientError({
     message: `A background read keeps failing (${source}).`,
     url: globalThis.location?.pathname ?? null,
     context: { source, code: typeof error?.code === 'string' ? error.code : null },
-  });
+  }).then((delivered) => { if (!delivered) reportedSources.delete(source); });
 }
 
 /**

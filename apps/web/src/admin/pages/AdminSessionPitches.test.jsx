@@ -12,8 +12,9 @@ vi.mock('../../lib/pitchSource.js', () => ({
 }));
 let collections = {};
 const listeners = {};
+const errorListeners = {};
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (name, onNext) => { listeners[name] = onNext; onNext(collections[name] || []); return () => {}; },
+  subscribeAdminCollection: (name, onNext, onError) => { listeners[name] = onNext; errorListeners[name] = onError; onNext(collections[name] || []); return () => {}; },
   // A one-document read, served from the same collection fixture.
   subscribeAdminDoc: (path, onNext) => {
     const [name, id] = path.split('/');
@@ -341,6 +342,20 @@ describe('AdminSessionPitches queue', () => {
   it('says so when there are no pitches yet', () => {
     renderAt('/admin/pitches');
     expect(screen.getByText('No pitches yet')).toBeInTheDocument();
+  });
+
+  it('says why Download pitches is off while a loaded list cannot refresh', () => {
+    collections.session_pitches = QUEUE;
+    renderAt('/admin/pitches');
+    const download = screen.getByRole('button', { name: 'Download pitches' });
+    expect(download).toBeEnabled();
+    act(() => errorListeners.session_pitches(Object.assign(new Error('offline'), { code: 'unavailable' })));
+    expect(download).toBeDisabled();
+    expect(screen.getByText('Download pitches is off until the list refreshes. Trying again…')).toBeInTheDocument();
+    expect(screen.queryByText('The list did not refresh. Trying again…')).toBeNull();
+    push('session_pitches', QUEUE);
+    expect(download).toBeEnabled();
+    expect(screen.queryByText(/Download pitches is off/)).toBeNull();
   });
 });
 

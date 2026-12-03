@@ -53,7 +53,7 @@ const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
  * }} props
  */
 export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, onEditStateChange }) {
-  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady) || (contentRows?.length ?? 0) > 0 });
+  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady) });
   const pageId = page.id;
   const sectionId = section.id;
   const call = useAdminApi();

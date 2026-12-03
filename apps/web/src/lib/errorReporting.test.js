@@ -148,11 +148,21 @@ describe('reportClientError', () => {
     expect(fetchImpl.calls).toHaveLength(0);
   });
 
-  it('swallows a fetch rejection instead of throwing', async () => {
+  it('swallows a fetch rejection instead of throwing, and says it was not delivered', async () => {
     const fetchImpl = vi.fn(async () => { throw new Error('network down'); });
     await expect(
       reportClientError({ message: 'boom' }, { env: ENV, fetchImpl }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
+  });
+
+  it('resolves true only when the server accepted the report', async () => {
+    await expect(reportClientError({ message: 'accepted' }, { env: ENV, fetchImpl: fakeFetch(), now: () => 0 })).resolves.toBe(true);
+    await expect(reportClientError(
+      { message: 'refused' },
+      { env: ENV, fetchImpl: fakeFetch(() => ({ ok: false, status: 503 })), now: () => 0 },
+    )).resolves.toBe(false);
+    await expect(reportClientError({ message: 'no origin' }, { env: {}, fetchImpl: fakeFetch() })).resolves.toBe(false);
+    await expect(reportClientError({ message: 'accepted' }, { env: ENV, fetchImpl: fakeFetch(), now: () => 1 })).resolves.toBe(false);
   });
 
   it('dedupes the same message+url within the dedupe window', async () => {

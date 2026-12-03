@@ -83,6 +83,8 @@ export default function AdminSessionPitches() {
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Search" value={search} onChange={setSearch} type="search" placeholder="Title, email, organization or presenter" />
       </div>
       {listFailed ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
+      {/* Download stays off while the list is not current, which blocks it. */}
+      {listError && !listFailed ? <Notice tone="caution" message="Download pitches is off until the list refreshes. Trying again…" /> : null}
       {rows === null ? <AdminLoadingState label="Loading session pitches…" /> : (
         <>
           <p role="status" className="text-admin-sm text-admin-ink-secondary">Showing {shown.length} of {total}.</p>

@@ -59,7 +59,7 @@ const CELL_CLASS = 'px-sm py-xs align-top';
 
 export default function AdminUpdatesList() {
   const { rows, ready, loading, error } = useAdminUpdates();
-  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready || rows.length > 0 });
+  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready });
   const { eventConfig } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();

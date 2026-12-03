@@ -170,7 +170,7 @@ function menuLabel(row) {
 
 export default function AdminPagesList() {
   const { rows, ready, loading, error } = useAdminPages({ includeNavigationLinks: true });
-  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready || rows.length > 0 });
+  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready });
   const call = useAdminApi();
   const { publish, run } = usePublishRun(call);
   const { showToast } = useToast();

@@ -32,7 +32,7 @@ import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
 export default function AdminSessionsList() {
   const { eventConfig } = useEventConfig();
   const { groups, rows, ready, loading, error } = useAdminSessions();
-  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready || rows.length > 0 });
+  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready });
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
   const [publishing, setPublishing] = useState(null);

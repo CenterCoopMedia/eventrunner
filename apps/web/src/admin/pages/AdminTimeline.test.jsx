@@ -296,6 +296,23 @@ describe('the timeline list', () => {
     expect(screen.getAllByRole('link')).toHaveLength(rows);
   });
 
+  // The drafts listener fails before its first snapshot, so the list is
+  // incomplete and the notice shows. A live delivery must not clear the
+  // drafts failure; the drafts listener's own recovery does.
+  it('keeps the drafts listener’s failure while the live listener reports', async () => {
+    holdAdminCollections = true;
+    await renderAt('/admin/timeline');
+    await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
+    const lost = /^The timeline could not refresh\. Check your connection\./;
+    act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
+    act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
+    expect(screen.getByText(lost)).toBeInTheDocument();
+    act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
+    expect(screen.getByText(lost)).toBeInTheDocument();
+    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
+    expect(screen.queryByText(lost)).toBeNull();
+  });
+
 });
 
 describe('the timeline entry editor', () => {

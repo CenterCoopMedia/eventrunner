@@ -55,7 +55,7 @@ const text = (value) => (typeof value === 'string' && value.trim() ? value.trim(
 
 export default function AdminOrganizationsList() {
   const { rows, ready, loading, error } = useAdminOrganizations();
-  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready || rows.length > 0 });
+  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready });
   // A representative's edit waiting for review (issue #334) is named on its row.
   const { hasRequest } = useOrganizationRepresentatives();
   const call = useAdminApi();

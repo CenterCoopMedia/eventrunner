@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: () => true,
-  reportClientError: vi.fn(() => Promise.resolve()),
+  reportClientError: vi.fn(() => Promise.resolve(true)),
 }));
 
 const { reportClientError } = await import('../lib/errorReporting.js');
@@ -63,5 +63,20 @@ describe('useListenerFailureReport', () => {
       unmount();
     }
     expect(reportClientError.mock.calls.map(([report]) => report.context.source)).toEqual(['a-listener', 'b-listener']);
+  });
+
+  it('reports the source again after a report the server did not accept', async () => {
+    reportClientError.mockResolvedValueOnce(false);
+    const first = renderReport('pages-listener', { error: new Error('1'), hasRows: true });
+    first.rerender({ error: new Error('2'), hasRows: true });
+    first.unmount();
+    await act(async () => {});
+    const second = renderReport('pages-listener', { error: new Error('3'), hasRows: true });
+    second.rerender({ error: new Error('4'), hasRows: true });
+    second.unmount();
+    await act(async () => {});
+    const third = renderReport('pages-listener', { error: new Error('5'), hasRows: true });
+    third.rerender({ error: new Error('6'), hasRows: true });
+    expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 });

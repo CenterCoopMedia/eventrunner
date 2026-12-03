@@ -42,7 +42,7 @@ const text = (value) => (typeof value === 'string' && value.trim() ? value.trim(
 
 export default function AdminTimelineList() {
   const { rows, ready, loading, error } = useAdminTimeline();
-  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready || rows.length > 0 });
+  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready });
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();
   const { features } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
