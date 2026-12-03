@@ -217,7 +217,7 @@ export default function AdminOrganizationsList({ creating = false }) {
               cell: (row) => <b className="text-admin-base wrap-anywhere">{nameOf(row)}</b>,
             },
             {
-              id: 'tier', header: 'Tier', sort: (a, b) => (tierOf(a) ?? '').localeCompare(tierOf(b) ?? ''),
+              id: 'tier', header: 'Tier', sort: (a, b) => tierOf(a).localeCompare(tierOf(b)), blank: (row) => tierOf(row) == null,
               cell: (row) => tierOf(row) ?? <span className="text-admin-ink-secondary">No tier</span>,
             },
             {

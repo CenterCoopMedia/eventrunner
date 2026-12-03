@@ -193,7 +193,7 @@ export default function AdminTimelineList({ creating = false }) {
               cell: (row) => <b className="text-admin-base wrap-anywhere">{titleOf(row)}</b>,
             },
             {
-              id: 'year', header: 'Year', sort: (a, b) => (yearOf(a) ?? 0) - (yearOf(b) ?? 0), sortWords: ['Oldest first', 'Newest first'],
+              id: 'year', header: 'Year', sort: (a, b) => yearOf(a) - yearOf(b), blank: (row) => yearOf(row) === null, sortWords: ['Oldest first', 'Newest first'],
               cell: (row) => <span className="tabular-nums">{yearOf(row) ?? 'No year'}</span>,
             },
             { id: 'status', header: 'Status', cell: statusCell },

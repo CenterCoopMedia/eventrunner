@@ -447,7 +447,8 @@ export default function AdminAttendees() {
             { id: 'name', header: 'Name', sort: (a, b) => nameOf(a).localeCompare(nameOf(b)), cell: nameCell },
             {
               id: 'organization', header: 'Organization',
-              sort: (a, b) => (a.organization ?? '').localeCompare(b.organization ?? ''),
+              sort: (a, b) => a.organization.localeCompare(b.organization),
+              blank: (row) => !row.organization,
               cell: (row) => row.organization || <span className="text-admin-ink-secondary">Not given</span>,
             },
             { id: 'access', header: 'Access', cell: accessCell },

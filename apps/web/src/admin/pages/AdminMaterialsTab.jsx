@@ -479,13 +479,15 @@ export default function AdminMaterialsTab() {
           },
           {
             id: 'session', header: 'Session', sortWords: ['Schedule order', 'Reverse schedule order'],
-            sort: (a, b) => (sessionById.get(a.sessionId)?.index ?? Infinity) - (sessionById.get(b.sessionId)?.index ?? Infinity) || 0,
+            sort: (a, b) => sessionById.get(a.sessionId).index - sessionById.get(b.sessionId).index,
+            blank: (material) => sessionById.get(material.sessionId)?.index == null,
             cell: (material) => <span className="wrap-anywhere">{sessionTitleOf(material) ?? 'Session unavailable'}</span>,
           },
           { id: 'review', header: 'Review', cell: reviewCell },
           {
             id: 'changed', header: 'Changed', sortWords: ['Oldest first', 'Newest first'],
-            sort: (a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0),
+            sort: (a, b) => a.updatedAt - b.updatedAt,
+            blank: (material) => material.updatedAt == null,
             cell: (material) => <span className="tabular-nums">{materialChanged(material)}</span>,
           },
         ]}

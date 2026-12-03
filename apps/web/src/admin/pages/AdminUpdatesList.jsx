@@ -49,8 +49,8 @@ import '../components/draftRows.css';
 import AdminUpdateEditor from './AdminUpdateEditor.jsx';
 
 const titleOf = (row) => row.current?.title || 'Untitled update';
-/** Undated updates sort before every dated one. */
-const dateOf = (row) => toPublishDate(row.current?.publishAt)?.getTime() ?? 0;
+/** Null when the update has no date; the list sorts those last. */
+const dateOf = (row) => toPublishDate(row.current?.publishAt)?.getTime() ?? null;
 
 export default function AdminUpdatesList({ creating = false }) {
   const updates = useAdminUpdates();
@@ -207,7 +207,7 @@ export default function AdminUpdatesList({ creating = false }) {
               cell: (row) => <b className="text-admin-base wrap-anywhere">{titleOf(row)}</b>,
             },
             {
-              id: 'date', header: 'Date', sort: (a, b) => dateOf(a) - dateOf(b), sortWords: ['Oldest first', 'Newest first'],
+              id: 'date', header: 'Date', sort: (a, b) => dateOf(a) - dateOf(b), blank: (row) => dateOf(row) === null, sortWords: ['Oldest first', 'Newest first'],
               cell: dateCell,
             },
             {
