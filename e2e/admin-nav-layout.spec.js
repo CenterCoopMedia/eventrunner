@@ -110,6 +110,28 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(tour).toHaveText('');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
+
+  // A hovered name stays while the pointer rests in the gap and on the
+  // tooltip (WCAG 1.4.13), and closes once the pointer leaves both.
+  await tour.blur();
+  const box = await tour.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const hint = page.getByRole('tooltip', { name: 'Take the tour' });
+  await expect(hint).toBeVisible();
+  const hintBox = await hint.boundingBox();
+  const side = await hint.getAttribute('data-side');
+  const gap = side === 'beside'
+    ? { x: (box.x + box.width + hintBox.x) / 2, y: hintBox.y + hintBox.height / 2 }
+    : { x: hintBox.x + Math.min(hintBox.width, box.width) / 2, y: (box.y + box.height + hintBox.y) / 2 };
+  await page.mouse.move(gap.x, gap.y);
+  await page.waitForTimeout(400);
+  await expect(hint).toBeVisible();
+  await page.mouse.move(hintBox.x + hintBox.width / 2, hintBox.y + hintBox.height / 2);
+  await page.waitForTimeout(400);
+  await expect(hint).toBeVisible();
+  const main = await page.locator('#admin-content').boundingBox();
+  await page.mouse.move(main.x + main.width - 20, main.y + main.height / 2);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
 });
 
 test('the phone menu uses a compact named icon and keeps the current destination visible', settingsTag, async ({ page, checkReflow, textSettings }) => {

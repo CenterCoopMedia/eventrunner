@@ -1,8 +1,11 @@
 // The admin's control tooltip (issue #1671): a name or a help text shown on
 // hover and keyboard focus. Content shown on hover must stay while the
 // pointer moves onto it (WCAG 2.1, 1.4.13), so leaving the control or the
-// tooltip closes it only after a short delay that the other one cancels.
-// Escape closes it, and so does a press outside both.
+// tooltip closes it only after a short delay that the other one cancels,
+// and a bridge on the tooltip (adminInteraction.css) covers the gap between
+// them, so crossing it never leaves the pair. Escape closes it, and so does
+// a press outside both. A scroll or resize moves it with its control; it
+// closes when the control leaves the window.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 const CLOSE_DELAY_MS = 150;
@@ -11,6 +14,7 @@ const CLOSE_DELAY_MS = 150;
 export function besideOrBelow(anchor, hint, width, height) {
   const beside = anchor.right + 8 + hint.width <= width - 8;
   return {
+    side: beside ? 'beside' : 'below',
     left: Math.max(8, Math.min(beside ? anchor.right + 8 : anchor.left, width - hint.width - 8)),
     top: Math.max(8, Math.min(beside ? anchor.top + (anchor.height - hint.height) / 2 : anchor.bottom + 8, height - hint.height - 8)),
   };
@@ -19,6 +23,7 @@ export function besideOrBelow(anchor, hint, width, height) {
 /** Under the control, held inside the window. */
 export function below(anchor, hint, width, height) {
   return {
+    side: 'below',
     left: Math.max(8, Math.min(anchor.left, width - hint.width - 8)),
     top: Math.min(anchor.bottom + 6, height - hint.height - 8),
   };
@@ -26,15 +31,15 @@ export function below(anchor, hint, width, height) {
 
 /**
  * @param {{ help?: boolean, place?: typeof besideOrBelow, content?: unknown }} options
- *   help: a help text stays while its control has focus and follows a scroll;
- *   a name closes on scroll. content: what the tooltip shows, to re-place it.
+ *   help: a help text stays while its control has focus, even after the
+ *   pointer leaves. content: what the tooltip shows, to re-place it.
  */
 export default function useControlTooltip({ help = false, place = besideOrBelow, content } = {}) {
   const controlRef = useRef(null);
   const tooltipRef = useRef(null);
   const tooltipId = useId();
   const [visible, setVisible] = useState(false);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const [position, setPosition] = useState({ side: 'below', left: 0, top: 0 });
   const closeTimer = useRef(null);
   const focused = useRef(false);
   const hovered = useRef(false);
@@ -61,10 +66,23 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
   useLayoutEffect(() => {
     if (!visible || !controlRef.current || !tooltipRef.current) return undefined;
     const update = () => {
-      setPosition(place(controlRef.current.getBoundingClientRect(), tooltipRef.current.getBoundingClientRect(),
+      const anchor = controlRef.current?.getBoundingClientRect();
+      if (!anchor || !tooltipRef.current) return;
+      setPosition(place(anchor, tooltipRef.current.getBoundingClientRect(),
         document.documentElement.clientWidth, window.innerHeight));
     };
-    const moved = () => { if (help && focused.current) update(); else setVisible(false); };
+    // After a scroll or resize, follow the control, or close once it has
+    // left the window. On opening, the control is where the pointer or the
+    // focus is, so it is not checked.
+    const moved = () => {
+      const anchor = controlRef.current?.getBoundingClientRect();
+      if (!anchor || anchor.bottom <= 0 || anchor.top >= window.innerHeight
+        || anchor.right <= 0 || anchor.left >= document.documentElement.clientWidth) {
+        setVisible(false);
+        return;
+      }
+      update();
+    };
     update();
     window.addEventListener('scroll', moved, true);
     window.addEventListener('resize', moved);
@@ -72,7 +90,7 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       window.removeEventListener('scroll', moved, true);
       window.removeEventListener('resize', moved);
     };
-  }, [visible, content, help, place]);
+  }, [visible, content, place]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -111,7 +129,8 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       ref: tooltipRef,
       id: tooltipId,
       role: 'tooltip',
-      style: position,
+      'data-side': position.side,
+      style: { left: position.left, top: position.top },
       onPointerEnter: enter,
       onPointerLeave: leave,
     },

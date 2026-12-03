@@ -42,6 +42,28 @@ describe('the unpublished count mark', () => {
     expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
   });
 
+  it('moves the tooltip with the mark on a scroll, and closes it once the mark leaves the window', () => {
+    // jsdom lays nothing out: give the window a width and the mark a place.
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1024 });
+    try {
+      draw({ total: 5 });
+      const link = screen.getByRole('link', { name: '5 unpublished changes' });
+      let rect = { top: 20, bottom: 64, left: 20, right: 64, width: 44, height: 44, x: 20, y: 20 };
+      link.getBoundingClientRect = () => rect;
+      fireEvent.focus(link);
+      rect = { ...rect, top: 30, bottom: 74, y: 30 };
+      fireEvent.scroll(window);
+      const tooltip = screen.getByRole('tooltip', { hidden: true });
+      expect(tooltip).toHaveAttribute('data-side', 'below');
+      expect(tooltip.style.top).toBe('80px');
+      rect = { ...rect, top: -60, bottom: -16, y: -60 };
+      fireEvent.scroll(window);
+      expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    } finally {
+      delete document.documentElement.clientWidth;
+    }
+  });
+
   it('keeps the tooltip while the pointer moves onto it', () => {
     vi.useFakeTimers();
     try {
