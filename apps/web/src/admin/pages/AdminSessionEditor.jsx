@@ -154,7 +154,8 @@ function ClashLinks({ clashes }) {
 function WhereThisShows({ row, form, speakers }) {
   const live = Boolean(row?.live);
   // What the site shows now can differ from the draft until it is published.
-  const shownNow = live && row.live.visible !== false;
+  // The public schedule lists only a session stored with visible true.
+  const shownNow = live && row.live.visible === true;
   const listed = speakers.filter((speaker) => speaker?.status === 'approved' && speaker.slug);
   return (
     <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
@@ -344,7 +345,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     <>
       {peopleClashes.map((clash) => {
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
-        return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}” ${spanText(clash)}. `;
+        const which = clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '';
+        return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${which} ${spanText(clash)}. `;
       }).join('')}
       You can still save.
       <ClashLinks clashes={peopleClashes} />

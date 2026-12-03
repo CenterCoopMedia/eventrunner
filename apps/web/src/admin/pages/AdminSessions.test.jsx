@@ -746,6 +746,15 @@ describe('admin Sessions workspace', () => {
     expect(within(hidden).getByText('Hidden from the site. Turn on Show on the schedule and publish to list it.')).toBeInTheDocument();
     fireEvent.click(within(hidden).getByRole('switch', { name: 'Show on the schedule' }));
     expect(within(hidden).getByText('Hidden from the site now. It shows in these places once you publish.')).toBeInTheDocument();
+
+    // A stored session with no visibility field is not on the public schedule either.
+    fireEvent.click(within(hidden).getByRole('switch', { name: 'Show on the schedule' }));
+    fireEvent.click(within(hidden).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await pushSessions([talk], []);
+    fireEvent.click(screen.getByRole('button', { name: 'Talk' }));
+    const legacy = await screen.findByRole('dialog', { name: 'Talk' });
+    expect(within(legacy).getByText('Hidden from the site now. It shows in these places once you publish.')).toBeInTheDocument();
   });
 
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
