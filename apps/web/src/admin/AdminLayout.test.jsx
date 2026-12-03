@@ -186,7 +186,7 @@ describe('the admin shell', () => {
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
   });
 
-  it.each(COMMAND_CASES)('updates a newly created %s record on the next save, before its row arrives', async (section, createPath, field, otherFields, saveName) => {
+  it.each(COMMAND_CASES)('updates a newly created %s record, with the edit, on the save after its row arrives', async (section, createPath, field, otherFields, saveName) => {
     await openCommandEditor(section, createPath);
     fireEvent.change(await screen.findByLabelText(field, { exact: true }), { target: { value: 'Created command record' } });
     for (const [label, value] of otherFields) fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
@@ -195,11 +195,15 @@ describe('the admin shell', () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
     const created = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
     await waitFor(() => expect(screen.getByRole('button', { name: saveName })).toBeEnabled());
+    await confirmCommandDraft(created.collection, created.docId, created.fields);
     fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: 'Updated command record' } });
     fireEvent.click(screen.getByRole('button', { name: saveName }));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
     expect(String(globalThis.fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
-    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body).docId).toBe(created.docId);
+    const updated = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
+    expect(updated.docId).toBe(created.docId);
+    // The edit itself goes out with the update.
+    expect(updated.fields.title).toBe('Updated command record');
   });
 
   it.each(COMMAND_CASES)('renames a %s record in recents only once its update is confirmed', async (section, createPath, field, otherFields, saveName) => {
