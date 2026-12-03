@@ -151,7 +151,9 @@ describe('the organizations list', () => {
     // The first test in the file pays for the list chunk's first transform,
     // which can pass the default second when other files run beside it.
     expect(await screen.findByText('Loading organizations…', { selector: '.loading-status__label' }, { timeout: 5000 })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish all (0)' }));
+    // The route's own loading line reads the same, so wait for the page.
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish all (0)' }, { timeout: 5000 }));
+    expect(screen.getByText('Loading organizations…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.getByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
     pushOrganizations(LIVE, DRAFTS);
