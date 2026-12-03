@@ -879,7 +879,7 @@ describe('publishing the theme', () => {
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 
@@ -1092,10 +1092,24 @@ describe('publishing the theme', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
     expect(await screen.findByText('The draft theme could not be published.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
     await waitFor(() => expect(previewCss()).toContain('42 157 143'));
     expect(screen.getByLabelText('Primary')).toHaveValue(TEAL);
     expect(screen.queryByText('The draft theme could not be published.')).toBeNull();
+  });
+
+  it('says why Discard waits while the theme is publishing, and keeps the edits', async () => {
+    await renderBranding(PRESET_THEME);
+    let finish;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
+    expect(screen.getByText('The theme is still publishing. Discard your theme changes once it finishes.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Primary logo')).toHaveValue('branding/new.svg');
+    await act(async () => finish(okResponse({ docPath: 'config/theme' })));
   });
 
   it('says whether the draft is published or not, in the job line', async () => {

@@ -661,11 +661,17 @@ export default function AdminBranding() {
     }
   }
 
+  // Theme fields only: the homepage image editor on this page keeps its own
+  // changes and its own Save.
   function revert() {
-    // A publish in flight finishes first; discarding under it would mix the two.
-    if (saving) return;
+    // A publish in flight finishes first; discarding under it would mix the
+    // two, so the action says why it waits instead of doing nothing.
+    if (saving) {
+      setStatus('The theme is still publishing. Discard your theme changes once it finishes.');
+      return;
+    }
     reseedFromTheme(theme);
-    setStatus('Changes discarded. The form shows the published style.');
+    setStatus('Theme changes discarded. The form shows the published theme.');
   }
 
   function openSiteStyle() {
@@ -692,7 +698,7 @@ export default function AdminBranding() {
             {saving ? 'Publishing…' : 'Publish the theme'}
           </button>
         }
-        more={[{ label: 'Discard changes', onSelect: revert }]}
+        more={[{ label: 'Discard theme changes', onSelect: revert }]}
       />
 
       <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
