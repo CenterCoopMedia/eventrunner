@@ -123,6 +123,8 @@ async function renderAt(path) {
 /** A labeled card keeps its total and every server breakdown together. */
 function card(title) { return screen.getByRole('article', { name: title }); }
 function total(title) { return card(title).querySelector('.admin-figure-total').textContent.replace(/\s+/g, ' ').trim(); }
+/** How many times the page asked for the figures. */
+function statsCalls() { return fetch.mock.calls.filter(([url]) => String(url).endsWith('/getEventStats')).length; }
 /** The status line under the title. */
 function readLine() { return document.querySelector('.admin-job-line__status > span')?.textContent; }
 /** The figures have landed once their section stops saying it is busy. */
@@ -149,7 +151,11 @@ beforeEach(() => {
   // the page, so the account has already ended it.
   markTourDone('admin-1');
   configSubscriptions.clear();
-  globalThis.fetch = vi.fn();
+  // The overview also reads the invoices that need review; by default there
+  // are none. Figure reads are queued per test with mock*Once.
+  globalThis.fetch = vi.fn(async (url) => (String(url).endsWith('/invoiceAdmin')
+    ? okResponse({ invoices: [], nextCursor: null })
+    : undefined));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -164,7 +170,7 @@ describe('the admin overview', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     await figuresLoaded();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(statsCalls()).toBe(1);
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/getEventStats$/);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
 
@@ -199,9 +205,22 @@ describe('the admin overview', () => {
     // When the figures were read, on the event's clock.
     expect(readLine()).toBe('Figures read at 9:14 AM EDT.');
     expect(screen.getByRole('status')).toHaveTextContent('Figures read at 9:14 AM EDT.');
+    // No invoice waits for review, so the line is not there.
+    expect(screen.queryByRole('link', { name: /payment to review/ })).toBeNull();
     // No decorative rings: every figure remains labeled in words.
     expect([...screen.getByRole('main').querySelectorAll('svg circle')]
       .filter((circle) => !circle.closest('.admin-help-trigger'))).toEqual([]);
+  });
+
+  it('links to the invoices with a payment to review, only when there are some', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin')
+      ? okResponse({ invoices: [{ id: 'a' }, { id: 'b' }], nextCursor: null })
+      : okResponse(STATS)));
+    await renderAt('/admin');
+    const link = await screen.findByRole('link', { name: '2 invoices have a payment to review' });
+    expect(link).toHaveAttribute('href', '/admin/invoices?status=review');
+    expect(JSON.parse(fetch.mock.calls.find(([url]) => String(url).endsWith('/invoiceAdmin'))[1].body))
+      .toEqual({ action: 'list', needsReview: true, limit: 50 });
   });
 
   it('takes the singular at one and prints zero as 0', async () => {
@@ -301,7 +320,7 @@ describe('the admin overview', () => {
     fetch.mockReturnValueOnce(held.promise);
     retry.focus();
     fireEvent.click(retry);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(statsCalls()).toBe(2));
     const review = screen.getByRole('link', { name: 'Review changes' });
     review.focus();
 
@@ -319,13 +338,13 @@ describe('the admin overview', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     fetch.mockReturnValueOnce(new Promise(() => {}));
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(statsCalls()).toBe(2));
 
     await act(async () => { vi.advanceTimersByTime(11_000); });
     const slow = await screen.findByText(/Loading is taking longer than usual/);
     fetch.mockResolvedValueOnce(okResponse(STATS));
     fireEvent.click(within(slow.closest('div')).getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(statsCalls()).toBe(3));
     await figuresLoaded();
     expect(total('Attendees')).toBe('412 accounts');
   });
@@ -339,13 +358,13 @@ describe('the admin overview', () => {
     retry.focus();
     fireEvent.click(retry);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(statsCalls()).toBe(2));
     expect(retry).toBeInTheDocument();
     expect(retry).toHaveAccessibleName('Trying again…');
     expect(retry).toHaveAttribute('aria-busy', 'true');
     expect(document.activeElement).toBe(retry);
     fireEvent.click(retry);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(statsCalls()).toBe(2);
 
     await act(async () => {
       held.release(okResponse(STATS));
@@ -375,7 +394,7 @@ describe('the admin overview', () => {
     refresh.focus();
     fireEvent.click(refresh);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(statsCalls()).toBe(2));
     expect(refresh).toHaveAccessibleName('Refreshing…');
     expect(refresh).toHaveAttribute('aria-busy', 'true');
     expect(refresh).toHaveAttribute('aria-disabled', 'true');
@@ -386,7 +405,7 @@ describe('the admin overview', () => {
     // A second press while the first request runs sends nothing.
     fireEvent.click(refresh);
     fireEvent.keyDown(refresh, { key: 'Enter' });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(statsCalls()).toBe(2);
 
     await act(async () => {
       held.release(okResponse({
