@@ -324,9 +324,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
   const clashForm = { ...form, id: currentId ?? form.id };
-  const places = eventConfig.venue?.places ?? [];
-  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, places, span: spanText });
-  const placeClashes = ready ? roomClashes(clashForm, rows, places) : [];
+  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, span: spanText });
+  const placeClashes = ready ? roomClashes(clashForm, rows) : [];
   // A speaker picked but not yet added is saved with the session, so the
   // clash check counts them too.
   const peopleClashes = ready

@@ -26,15 +26,16 @@ const DAY = 24 * 60;
 
 /**
  * A session's column: the room the clash checks use (roomKey), named by its
- * venue place, its location, or Removed room for a place no longer
- * configured; else No room.
+ * venue place; a place no longer configured is named by the session's
+ * location, else Removed room; a session with only a location is named by it;
+ * else No room.
  */
 function roomOf(session, places) {
-  const id = roomKey(session, places);
+  const id = roomKey(session);
   if (!id) return { id: NO_ROOM, name: 'No room' };
   if (id.startsWith('location:')) return { id, name: id.slice('location:'.length) };
   const place = places.find((candidate) => `place:${candidate.id}` === id);
-  return { id, name: place ? place.name : 'Removed room' };
+  return { id, name: place ? place.name : String(session.location ?? '').trim() || 'Removed room' };
 }
 
 /** A session's minutes on the day, or null when it has no usable start. */

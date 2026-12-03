@@ -28,14 +28,13 @@ describe('roomClashes', () => {
     expect(roomClashes({ ...atAnnex, location: '' }, [row('none', { placeId: '', location: '' })])).toEqual([]);
   });
 
-  it('reads a place that is no longer configured as its location, as the grid draws it', () => {
+  it('keeps one room for one place ID, configured or not, whatever the location text says', () => {
+    // The venue does not list 'gone'.
     const places = [{ id: 'room-4' }];
     const removed = { ...form, placeId: 'gone', location: 'Annex' };
-    expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], places).map((other) => other.id)).toEqual(['annex']);
+    expect(roomClashes(removed, [row('same', { placeId: 'gone', location: '' })], places).map((other) => other.id)).toEqual(['same']);
+    expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], places)).toEqual([]);
     expect(roomClashes(form, [row('ai')], places).map((other) => other.id)).toEqual(['ai']);
-    // With no location, the removed place is still one room.
-    const bare = { ...form, placeId: 'gone', location: '' };
-    expect(roomClashes(bare, [row('same', { placeId: 'gone', location: '' })], places).map((other) => other.id)).toEqual(['same']);
   });
 
   it('runs an end before the start into the next day', () => {
