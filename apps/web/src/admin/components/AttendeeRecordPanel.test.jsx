@@ -10,10 +10,11 @@ vi.mock('../adminApi.js', async (importOriginal) => ({
   useAdminApi: () => callMock,
 }));
 
+const showToastMock = vi.fn();
+vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: showToastMock }) }));
+
 import AttendeeRecordPanel, {
-  AttendeeRecordToggle,
   SPEAKER_LINKED_REASON,
-  recordPanelId,
   refusedBeforeDelete,
 } from './AttendeeRecordPanel.jsx';
 
@@ -28,32 +29,27 @@ const row = (overrides = {}) => ({
 });
 
 /**
- * The row face's toggle and the panel. The page owns a delete's outcome;
- * this stand-in hands a failure back to the panel as `deleteError`, the
- * way the page does for a refusal on a row that is still listed.
+ * The panel, as the page's side panel holds it. The page owns a delete's
+ * outcome; this stand-in hands a failure back to the panel as
+ * `deleteError`, the way the page does for a refusal on a row that is still
+ * listed. Opening and closing from the row is the page's job
+ * (AdminAttendees.test.jsx, "opens one record at a time").
  */
 function Harness({ account = row(), onDeleted = () => {}, onDeleteFailed = () => {}, onDeleteStart = () => {} }) {
-  const [open, setOpen] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   return (
-    <div>
-      <AttendeeRecordToggle uid={account.id} open={open} onToggle={() => setOpen((value) => !value)} />
-      {open ? (
-        <AttendeeRecordPanel
-          row={account}
-          deleteError={deleteError}
-          onDeleteStart={onDeleteStart}
-          onDeleted={onDeleted}
-          onDeleteFailed={(result) => { onDeleteFailed(result); setDeleteError(result.error); }}
-        />
-      ) : null}
-    </div>
+    <AttendeeRecordPanel
+      row={account}
+      deleteError={deleteError}
+      onDeleteStart={onDeleteStart}
+      onDeleted={onDeleted}
+      onDeleteFailed={(result) => { onDeleteFailed(result); setDeleteError(result.error); }}
+    />
   );
 }
 
 function openPanel(props) {
   render(<Harness {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit attendee record' }));
 }
 
 const flush = () => act(async () => { await Promise.resolve(); });
@@ -61,23 +57,6 @@ const flush = () => act(async () => { await Promise.resolve(); });
 describe('AttendeeRecordPanel', () => {
   beforeEach(() => {
     callMock.mockReset();
-  });
-
-  it('opens and closes from the row face, and says so with aria-expanded', () => {
-    render(<Harness />);
-    const toggle = screen.getByRole('button', { name: 'Edit attendee record' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('aria-controls', recordPanelId('uid-ada'));
-    expect(screen.queryByLabelText('Past attendance')).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const panel = screen.getByRole('region', { name: 'Record for Ada Quill' });
-    expect(panel).toHaveAttribute('id', recordPanelId('uid-ada'));
-
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('region', { name: 'Record for Ada Quill' })).toBeNull();
   });
 
   it('prefills each edition, with the hint that says who owns the list', () => {
@@ -172,7 +151,6 @@ describe('AttendeeRecordPanel', () => {
       const error = new AdminApiError(shape);
       callMock.mockRejectedValueOnce(error);
       const { unmount } = render(<Harness onDeleteFailed={onDeleteFailed} onDeleteStart={onDeleteStart} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Edit attendee record' }));
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
       fireEvent.click(screen.getByRole('button', { name: 'Delete this account' }));

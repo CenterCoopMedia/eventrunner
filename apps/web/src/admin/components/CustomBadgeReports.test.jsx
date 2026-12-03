@@ -38,11 +38,27 @@ beforeEach(() => {
   call = vi.fn();
 });
 
+// The reports open in a side panel from their one-line summary.
+function openReports() {
+  fireEvent.click(screen.getByRole('button', { name: 'Review reports' }));
+}
+
 function renderPanel(props = {}) {
-  return render(<CustomBadgeReports rows={rows} call={call} isOperator={false} {...props} />);
+  const view = render(<CustomBadgeReports rows={rows} call={call} isOperator={false} {...props} />);
+  openReports();
+  return view;
 }
 
 describe('CustomBadgeReports', () => {
+  it('holds one summary line that counts open reports before the panel opens', async () => {
+    loadMock.mockResolvedValue([report(), report({ id: 'b'.repeat(64), status: 'kept' })]);
+    render(<CustomBadgeReports rows={rows} call={call} isOperator={false} />);
+    expect(screen.getByText('Checking for reports…')).toBeInTheDocument();
+    // A full page (the mocked limit is 2) may have more behind it.
+    expect(await screen.findByText('At least 1 open report')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('lists each report with its target and status, and never loads the reporter', async () => {
     loadMock.mockResolvedValue([report()]);
     renderPanel();
@@ -144,6 +160,7 @@ describe('CustomBadgeReports', () => {
     loadMock.mockResolvedValue([report()]);
     call.mockResolvedValue({ reportId: REPORT_ID, status: 'kept' });
     render(<StrictMode><CustomBadgeReports rows={rows} call={call} isOperator={false} /></StrictMode>);
+    openReports();
     fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
     await screen.findByText('Recorded: badge kept.');
     expect(screen.getByText('Kept')).toBeInTheDocument();

@@ -42,6 +42,13 @@ function pushRows(rows) {
   act(() => rowsCallback(rows));
 }
 
+// RecordList draws the rows twice in jsdom: as a table and as phone cards.
+// Row queries read the table.
+const table = () => within(screen.getByRole('table'));
+const bodyRows = () => table().getAllByRole('row').slice(1);
+const filterTab = (name) => within(screen.getByRole('group', { name: 'Show attendees' })).getByRole('button', { name });
+const searchBox = () => screen.getByRole('searchbox', { name: 'Search attendees' });
+
 const row = (overrides = {}) => ({
   id: 'uid-ada',
   displayName: 'Ada Lovelace',
@@ -57,11 +64,11 @@ describe('AdminAttendees', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row({ email }), row({ id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com', registrationStatus: 'approved', approvalSource: 'ticket' })]);
 
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+    const items = bodyRows().map((tr) => tr.textContent);
     expect(items[0]).toContain('Ada Lovelace');
     expect(items[0]).toContain('Pending');
     expect(items[1]).toContain('Approved');
-    expect(screen.getByText(email)).toBeVisible();
+    expect(table().getByText(email)).toBeVisible();
     expect(callMock).not.toHaveBeenCalled();
   });
 
@@ -70,7 +77,7 @@ describe('AdminAttendees', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row()]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' }));
     await act(async () => { await Promise.resolve(); });
 
     expect(callMock).toHaveBeenCalledWith('approveUser', { uid: 'uid-ada' });
@@ -82,7 +89,7 @@ describe('AdminAttendees', () => {
     pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
 
     // Moment 3: revoking access states what the person loses first.
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this person’s access' }));
     await act(async () => { await Promise.resolve(); });
 
@@ -94,22 +101,22 @@ describe('AdminAttendees', () => {
 
     // pending: approve only — there is no pending → revoked edge.
     pushRows([row()]);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
 
     // admin-approved: revoke only — approving again would change nothing.
     pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
-    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve Ada Lovelace' })).toBeNull();
+    expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
 
     // ticket-approved: approve is still offered, because it re-pins the
     // grant to 'admin' so a later refund cannot reverse it.
     pushRows([row({ registrationStatus: 'approved', approvalSource: 'ticket' })]);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
 
     // revoked: re-approval is the only way out.
     pushRows([row({ registrationStatus: 'revoked' })]);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
   });
 
@@ -117,8 +124,8 @@ describe('AdminAttendees', () => {
     callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'revoked' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row({ registrationStatus: 'revoked', revocationReason: 'entitlement_lost' })]);
-    expect(screen.getByText('Ticket access ended')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expect(table().getByText('Ticket access ended')).toBeInTheDocument();
+    fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
     expect(screen.getByText(/A new ticket will not restore access/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this person’s access' }));
     await act(async () => { await Promise.resolve(); });
@@ -132,14 +139,14 @@ describe('AdminAttendees', () => {
       row({ id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com', registrationStatus: 'approved' }),
     ]);
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'approved' } });
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByText('Bob Grace')).toBeInTheDocument();
+    fireEvent.click(filterTab(/^Approved/));
+    expect(bodyRows()).toHaveLength(1);
+    expect(table().getByText('Bob Grace')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'all' } });
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'ada@' } });
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    fireEvent.click(filterTab(/^All/));
+    fireEvent.change(searchBox(), { target: { value: 'ada@' } });
+    expect(bodyRows()).toHaveLength(1);
+    expect(table().getByText('Ada Lovelace')).toBeInTheDocument();
   });
 
   it('surfaces a rejected transition instead of pretending it worked', async () => {
@@ -148,7 +155,7 @@ describe('AdminAttendees', () => {
     pushRows([row({ registrationStatus: 'ticketed' })]);
 
     // Moment 3: revoking access states what the person loses first.
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this person’s access' }));
     await act(async () => { await Promise.resolve(); });
 
@@ -164,14 +171,17 @@ describe('AdminAttendees', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row({ customBadges: ['News nerd'] })]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove “News nerd”' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove “News nerd”' }));
+    // The badges and their removal live in the record's side panel.
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const panel = within(screen.getByRole('dialog', { name: 'Ada Lovelace' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Remove “News nerd”' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Remove “News nerd”' }));
 
     expect(callMock).toHaveBeenCalledWith('removeUserCustomBadge', {
       uid: 'uid-ada',
       badge: 'News nerd',
     });
-    expect(screen.getByRole('button', { name: 'Removing…' })).toBeDisabled();
+    expect(panel.getByRole('button', { name: 'Removing…' })).toBeDisabled();
 
     await act(async () => { finish({ ok: true }); });
     expect(showToastMock).toHaveBeenCalledWith('Custom badge removed.');
@@ -182,8 +192,11 @@ describe('AdminAttendees', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row({ customBadges: ['News nerd'] })]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove “News nerd”' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove “News nerd”' }));
+    // The badges and their removal live in the record's side panel.
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const panel = within(screen.getByRole('dialog', { name: 'Ada Lovelace' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Remove “News nerd”' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Remove “News nerd”' }));
     await act(async () => { await Promise.resolve(); });
 
     expect(showToastMock).toHaveBeenCalledWith(
@@ -209,19 +222,21 @@ describe('AdminAttendees export', () => {
     row(),
     row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com', registrationStatus: 'approved' }),
   ];
-  const exportButton = () => screen.getByRole('button', { name: /^Download \d+ attendees?$|^Download$/ });
+  const exportButton = () => screen.getByRole('button', { name: /^Download \d+ attendees?$|^Downloading…$/ });
 
   it('renders once the list has loaded, and counts the rows on screen', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+    // While the rows load, the control is there but natively disabled.
+    expect(exportButton()).toBeDisabled();
 
     pushRows(three());
     expect(exportButton()).toHaveAccessibleName('Download 3 attendees');
+    expect(exportButton()).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'approved' } });
+    fireEvent.click(filterTab(/^Approved/));
     expect(exportButton()).toHaveAccessibleName('Download 2 attendees');
 
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'bo@' } });
+    fireEvent.change(searchBox(), { target: { value: 'bo@' } });
     expect(exportButton()).toHaveAccessibleName('Download 1 attendee');
   });
 
@@ -238,8 +253,9 @@ describe('AdminAttendees export', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows(three());
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'approved' } });
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: '  example  ' } });
+    fireEvent.click(filterTab(/^Approved/));
+    fireEvent.change(searchBox(), { target: { value: '  example  ' } });
+    await act(async () => {});
     fireEvent.click(exportButton());
     await act(async () => { await Promise.resolve(); });
 
@@ -256,7 +272,8 @@ describe('AdminAttendees export', () => {
     callMock.mockResolvedValueOnce({ filename: 'attendees-2026-09-23.csv', csv: 'x', rowCount: 3, skipped: 0 });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows(three());
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: '   ' } });
+    fireEvent.change(searchBox(), { target: { value: '   ' } });
+    await act(async () => {});
     fireEvent.click(exportButton());
     await act(async () => { await Promise.resolve(); });
     expect(callMock.mock.calls[0][1].filter).toEqual({ status: 'all', searched: false });
@@ -283,7 +300,10 @@ describe('AdminAttendees export', () => {
     });
 
     expect(saveTextFileMock).toHaveBeenCalledWith('attendees-2026-09-23.csv', '\uFEFF"Name"\r\n');
-    expect(screen.getByRole('status')).toHaveTextContent(
+    // The list's own result sentence is a status too; the export's is the one
+    // that names the file.
+    const exportStatus = () => screen.getAllByRole('status').find((el) => el.textContent.startsWith('Exported'));
+    expect(exportStatus()).toHaveTextContent(
       'Exported 3 attendees to attendees-2026-09-23.csv.',
     );
     expect(exportButton()).toHaveAccessibleName('Download 3 attendees');
@@ -292,7 +312,7 @@ describe('AdminAttendees export', () => {
 
     // The result stays while the list moves under it.
     pushRows(three().slice(0, 2));
-    expect(screen.getByRole('status')).toHaveTextContent('Exported 3 attendees');
+    expect(exportStatus()).toHaveTextContent('Exported 3 attendees');
   });
 
   it('shows a refusal in the server’s words and saves nothing', async () => {
@@ -323,7 +343,7 @@ describe('AdminAttendees record and delete', () => {
   }
 
   async function deleteFromPanel(name = 'Ada Lovelace') {
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit attendee record' })[0]);
+    fireEvent.click(table().getByRole('button', { name: new RegExp(`^${name}`) }));
     expect(screen.getByRole('region', { name: `Record for ${name}` })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this account' }));
@@ -382,7 +402,7 @@ describe('AdminAttendees record and delete', () => {
     expect(summary.getByText(/1 attendee told you about access needs/)).toBeInTheDocument();
     expect(summary.queryByText('Step-free stage.')).toBeNull();
     expect(summary.getByText('Yes: 1. No: 1.')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit attendee record' })[0]);
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
     const answers = within(screen.getByRole('region', { name: 'Registration answers' }));
     expect(answers.getByText('Step-free stage.')).toBeInTheDocument();
     expect(answers.getByText('Access needs (private)')).toBeInTheDocument();
@@ -393,7 +413,7 @@ describe('AdminAttendees record and delete', () => {
   it('shows past attendance as a meta line on the row face', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row({ pastAttendance: ['2024', '2025'] }), row({ id: 'uid-bo', displayName: 'Bo Reyes' })]);
-    const items = screen.getAllByRole('listitem');
+    const items = bodyRows();
     expect(items[0]).toHaveTextContent('Past attendance: 2024; 2025');
     expect(items[1]).not.toHaveTextContent('Past attendance');
   });
@@ -401,17 +421,22 @@ describe('AdminAttendees record and delete', () => {
   it('opens one record at a time', () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
-    const [adaToggle, boToggle] = screen.getAllByRole('button', { name: 'Edit attendee record' });
+    expect(screen.queryByRole('dialog')).toBeNull();
 
-    fireEvent.click(adaToggle);
-    expect(adaToggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    expect(screen.getByRole('dialog', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Record for Ada Lovelace' })).toBeInTheDocument();
 
-    fireEvent.click(boToggle);
-    expect(adaToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(boToggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(table().getByRole('button', { name: /^Bo Reyes/ }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Bo Reyes' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Record for Ada Lovelace' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Record for Bo Reyes' })).toBeInTheDocument();
+
+    // Close closes it.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Record for Bo Reyes' })).toBeNull();
   });
 
   it('states a completed delete at page level and moves focus to it once the row has left', async () => {
