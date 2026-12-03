@@ -1,0 +1,31 @@
+/* The access table on a phone: each account stacks into a card, its actions
+   under it, so nothing hides past the right edge. The head is kept for
+   assistive technology and hidden from sight, and the explicit display on
+   the rows keeps the table readable as a table on the wide layout. */
+@media (max-width: 40rem) {
+  .admin-access-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin-access-table tr {
+    display: block;
+  }
+
+  .admin-access-table td {
+    display: block;
+  }
+
+  .admin-access-table .admin-access-table__actions {
+    padding-block-start: 0;
+    text-align: start;
+  }
+
+  .admin-access-table .admin-access-table__actions > div {
+    justify-content: flex-start;
+  }
+}
