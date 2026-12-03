@@ -144,15 +144,24 @@ export async function reportClientError(report, deps = {}) {
     recentReports.set(key, nowMs);
     sentCount += 1;
 
-    const response = await fetchImpl(`${origin}/logClientError`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // keepalive lets the request survive a page unload triggered by the
-      // same error (e.g. a crash during navigation).
-      keepalive: true,
-      body: JSON.stringify(report),
-    });
-    return Boolean(response?.ok);
+    let delivered = false;
+    try {
+      const response = await fetchImpl(`${origin}/logClientError`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // keepalive lets the request survive a page unload triggered by the
+        // same error (e.g. a crash during navigation).
+        keepalive: true,
+        body: JSON.stringify(report),
+      });
+      delivered = Boolean(response?.ok);
+    } catch {
+      delivered = false;
+    }
+    // An undelivered report gives its place in the session cap back, so an
+    // outage cannot use the cap up; the dedupe window still spaces retries.
+    if (!delivered) sentCount = Math.max(0, sentCount - 1);
+    return delivered;
   } catch {
     // Reporting must never become a second uncaught error.
     return false;

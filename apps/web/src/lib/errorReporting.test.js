@@ -197,6 +197,20 @@ describe('reportClientError', () => {
     }
     expect(fetchImpl.calls).toHaveLength(MAX_REPORTS_PER_SESSION);
   });
+
+  it('does not use up the session cap on reports the server never accepted', async () => {
+    let up = false;
+    const calls = [];
+    const fetchImpl = async (...args) => { calls.push(args); return { ok: up }; };
+    let nowMs = 0;
+    for (let i = 0; i < MAX_REPORTS_PER_SESSION + 5; i += 1) {
+      await reportClientError({ message: `outage ${i}` }, { env: ENV, fetchImpl, now: () => nowMs });
+      nowMs += DEDUPE_WINDOW_MS + 1;
+    }
+    expect(calls).toHaveLength(MAX_REPORTS_PER_SESSION + 5);
+    up = true;
+    expect(await reportClientError({ message: 'after the outage' }, { env: ENV, fetchImpl, now: () => nowMs })).toBe(true);
+  });
 });
 
 // --- window/rejection event adapters ------------------------------------------------
