@@ -9,6 +9,7 @@
 // show no address for badge reports.
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { KNOWN_FEATURE_KEYS, validateFeatures } from 'shared/config';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -19,16 +20,17 @@ import {
   FieldError,
   Notice,
   Panel,
-  SaveStatus,
   ServerErrorSummary,
-  primaryButtonClass,
 } from '../components/formControls.jsx';
+import SaveBar from '../components/SaveBar.jsx';
+import SettingsLayout, { SettingsSection } from '../components/SettingsLayout.jsx';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader, { StatusBadge } from '../components/adminChrome.jsx';
 import { contentError } from '../contentError.js';
 import { FEATURE_CHOICES } from '../featureChoices.js';
 import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/switch.css';
-import BusyLabel from '../../components/BusyLabel.jsx';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
 
 
@@ -71,6 +73,12 @@ export function featureGroupsFor(featureKeys) {
 /** The flags this page offers: every schema key, less the feed until it is released. */
 const VISIBLE_KEYS = KNOWN_FEATURE_KEYS.filter((key) => SOCIAL_FEED_RELEASED || key !== 'socialFeed');
 const VISIBLE_GROUPS = featureGroupsFor(VISIBLE_KEYS);
+
+/** The form's id, so the save bar's Save changes submits it. */
+const FORM_ID = 'admin-feature-settings';
+
+/** A section id from a group title ("Public content" → "public-content"). */
+const sectionId = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function FeatureChoice({ featureKey, checked, onChange, error }) {
   const id = useId();
@@ -144,6 +152,18 @@ export default function AdminFeatureSettings() {
     if (error) errorRef.current?.focus();
   }, [error]);
 
+  // Each switch that differs from what this page last loaded or saved.
+  const changedKeys = VISIBLE_KEYS.filter((key) => form[key] !== baseline.current.form[key]);
+  const leaveGuard = useUnsavedNavigation(changedKeys.length > 0, { blocked: saving });
+
+  // Put back the switches as this page last loaded or saved them.
+  function discard() {
+    setForm(baseline.current.form);
+    setError(null);
+    setStatus('');
+    showToast('Changes discarded.');
+  }
+
   const fieldErrors = useMemo(() => {
     const map = new Map();
     for (const segment of error?.fieldErrors ?? []) {
@@ -189,60 +209,76 @@ export default function AdminFeatureSettings() {
     }
   }
 
+  const sections = VISIBLE_GROUPS.map((group) => ({
+    id: sectionId(group.title),
+    label: group.title,
+    changed: group.keys.some((key) => changedKeys.includes(key)),
+  }));
+  const onCount = VISIBLE_KEYS.filter((key) => form[key]).length;
+
   return (
-    <form className="flex flex-col gap-md" onSubmit={submit}>
+    <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Features"
         description="Choose what visitors can use on your event site."
-        actions={
-          <button type="submit" className={primaryButtonClass} aria-disabled={saving || unconfirmedSave || undefined} aria-busy={saving || undefined}>
-            <BusyLabel busy={saving} pending="Saving features…">Save</BusyLabel>
-          </button>
-        }
       />
 
-      <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} />
-      {status ? <SaveStatus message={status} /> : null}
-      {form.customBadges && !badgeReportContact(eventConfig?.legal) ? (
-        <Notice
-          tone="caution"
-          message="Custom badges are on, but Event settings has no code of conduct email or support email. Attendee profiles show no address for badge reports. Add one in Event settings."
-        />
-      ) : null}
+      <SettingsLayout label="Feature groups" sections={sections}>
+        {/* One sentence from the first frame, so a save result never moves the cards. */}
+        <p className="admin-settings-status" role="status">
+          {onCount} of {VISIBLE_KEYS.length} features on.{' '}
+          {status || 'Changes take effect after you save.'}
+        </p>
+        <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} />
+        {form.customBadges && !badgeReportContact(eventConfig?.legal) ? (
+          <Notice
+            tone="caution"
+            message="Custom badges are on, but Event settings has no code of conduct email or support email. Attendee profiles show no address for badge reports. Add one in Event settings."
+          />
+        ) : null}
 
-      <p className="text-admin-sm text-admin-ink-secondary">
-        {VISIBLE_KEYS.filter((key) => form[key]).length} of {VISIBLE_KEYS.length} features on.
-        {' '}Changes take effect after you save.
-      </p>
-
-      <div className="admin-feature-groups">
         {VISIBLE_GROUPS.map((group) => (
-          <Panel
-            key={group.title}
-            title={group.title}
-            description={group.description}
-            className="admin-feature-group"
-            actions={
-              <StatusBadge>
-                {group.keys.filter((key) => form[key]).length} of {group.keys.length} on
-              </StatusBadge>
-            }
-          >
-            <div className="admin-feature-grid">
-              {group.keys.map((key) => (
-                <FeatureChoice
-                  key={key}
-                  featureKey={key}
-                  checked={form[key]}
-                  onChange={(checked) => setForm((current) => ({ ...current, [key]: checked }))}
-                  error={fieldErrors.get(`features.${key}`)}
-                />
-              ))}
-            </div>
-          </Panel>
+          <SettingsSection key={group.title} id={sectionId(group.title)} label={group.title}>
+            <Panel
+              title={group.title}
+              description={group.description}
+              className="admin-feature-group"
+              actions={
+                <StatusBadge>
+                  {group.keys.filter((key) => form[key]).length} of {group.keys.length} on
+                </StatusBadge>
+              }
+            >
+              <div className="admin-feature-grid">
+                {group.keys.map((key) => (
+                  <FeatureChoice
+                    key={key}
+                    featureKey={key}
+                    checked={form[key]}
+                    onChange={(checked) => setForm((current) => ({ ...current, [key]: checked }))}
+                    error={fieldErrors.get(`features.${key}`)}
+                  />
+                ))}
+              </div>
+            </Panel>
+          </SettingsSection>
         ))}
-      </div>
+      </SettingsLayout>
+
+      {/* A save whose answer was lost holds the draft (AdminPendingSave says
+          how to check), so the bar goes, as the old Save button was held. */}
+      <SaveBar
+        count={unconfirmedSave ? 0 : changedKeys.length}
+        where="in features"
+        form={FORM_ID}
+        onDiscard={discard}
+        busy={saving}
+      />
+      {leaveGuard.pending ? createPortal(
+        <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
+        document.body,
+      ) : null}
     </form>
   );
 }
