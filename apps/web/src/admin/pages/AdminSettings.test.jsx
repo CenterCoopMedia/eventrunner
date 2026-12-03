@@ -551,8 +551,17 @@ describe('event settings', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Percentages go over the wire as numbers, which is what the shared
     // validator and the public renderer both expect.
-    expect(bodyOf(0).event.changes.venue.map).toEqual({
+    // A map edit goes whole, with the whole stored map expected.
+    expect(bodyOf(0).event.changes.venue.map).toMatchObject({
+      image: 'cms-images/a/plan.png',
+      alt: 'A plan.',
       markers: [{ placeId: 'main-hall', x: 25, y: 75 }],
+    });
+    expect(bodyOf(0).event.expected.venue.map).toMatchObject({
+      image: 'cms-images/a/plan.png',
+      alt: 'A plan.',
+      markers: [],
+      $present: true,
     });
   });
 

@@ -158,11 +158,11 @@ function mergeLiveForm(current, base, live, path = '') {
 }
 
 /** Each form field that differs from its baseline, shaped as a save's changes. */
-function editedFields(current, base) {
-  if (isPlain(current) && isPlain(base)) {
+function editedFields(current, base, path = '') {
+  if (!MERGE_UNITS.has(path) && isPlain(current) && isPlain(base)) {
     const out = {};
     for (const key of Object.keys(current)) {
-      const nested = editedFields(current[key], base[key]);
+      const nested = editedFields(current[key], base[key], path ? `${path}.${key}` : key);
       if (nested !== undefined) out[key] = nested;
     }
     return Object.keys(out).length ? out : undefined;
@@ -703,6 +703,16 @@ export default function AdminEventSettings() {
     const mapText = replaced ? Object.fromEntries(Object.entries(replaced).map(([key, value]) => [key, value ?? ''])) : null;
     const sentForm = mapText ? { ...form, venue: { ...form.venue, map: { ...form.venue.map, ...mapText } } } : form;
     const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
+    // A map edit goes whole, with the whole stored map expected, so text or
+    // markers written for one picture never land on another a teammate
+    // put there meanwhile: the server then refuses the save.
+    if (isPlain(edit.changes.venue?.map) && isPlain(next.venue?.map) && isPlain(storedMap)) {
+      edit.changes.venue.map = next.venue.map;
+      edit.expected.venue.map = {
+        ...Object.fromEntries(Object.keys(next.venue.map).map((key) => [key, storedMap[key] ?? null])),
+        $present: true,
+      };
+    }
     try {
       await call('updateEventConfig', { event: edit });
       {

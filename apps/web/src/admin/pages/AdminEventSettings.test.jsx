@@ -483,6 +483,24 @@ describe('AdminEventSettings: a map draft and a live map removal', () => {
   });
 });
 
+describe('AdminEventSettings: a map edit and a live image replacement', () => {
+  it('sends the whole map and expects the picture the edit began on', async () => {
+    const venue = { name: 'Hall', places: [{ id: 'main-hall', name: 'Main hall' }], movements: [] };
+    eventConfig = storedEvent({ venue: { ...venue, map: { image: 'cms-images/a/plan.png', alt: 'A plan.', markers: [] } } });
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText('Map alt text'), { target: { value: 'The ground floor plan.' } });
+    eventConfig = storedEvent({ venue: { ...venue, map: { image: 'cms-images/b/new.png', alt: 'A plan.', markers: [] } } });
+    view.rerender(page());
+    save();
+    await waitFor(() => expect(sentEvent()).toBeTruthy());
+    const body = callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event;
+    expect(body.changes.venue.map.alt).toBe('The ground floor plan.');
+    expect(body.changes.venue.map.image).toBe('cms-images/a/plan.png');
+    expect(body.expected.venue.map.image).toBe('cms-images/a/plan.png');
+    expect(body.expected.venue.map.$present).toBe(true);
+  });
+});
+
 describe('AdminEventSettings: conflict expectations for a cleared map', () => {
   it('keeps the whole stored map when the map is cleared and a marker arrives live', () => {
     const oldStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [] } } };
