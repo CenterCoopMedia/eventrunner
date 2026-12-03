@@ -179,7 +179,7 @@ const DIGEST_ROWS = 50;
 const WRITE_BATCH = 400;
 
 /** One operator email listing owed misses by errorId and counts, with no reporter details. */
-function missDigest(owed, now) {
+function missDigest(owed, later, now) {
   const counts = new Map();
   for (const { miss } of owed) counts.set(miss.email, (counts.get(miss.email) || 0) + 1);
   const fields = Object.fromEntries(owed.slice(0, DIGEST_ROWS).map(({ miss }) => [miss.errorId, `${miss.email} (${miss.state})`]));
@@ -187,7 +187,8 @@ function missDigest(owed, now) {
   return {
     kind: 'email-miss',
     title: owed.length === 1 ? '1 email did not go out' : `${owed.length} emails did not go out`,
-    summary: `No accepted email ${GRACE_MS / 60000} minutes after the record: ${[...counts].map(([email, n]) => `${n} ${email}`).join(', ')}.`,
+    summary: `No accepted email ${GRACE_MS / 60000} minutes after the record: ${[...counts].map(([email, n]) => `${n} ${email}`).join(', ')}.`
+      + (later ? ` ${later} more owed misses go in the next digest.` : ''),
     fields,
     deployment: 'console',
     timestamp: new Date(now()).toISOString(),
@@ -228,40 +229,33 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
   const order = [...records.values()].sort((a, b) => (toMillis(a.triedAt) || 0) - (toMillis(b.triedAt) || 0));
   const sentTo = new Map(order.map((record) => [record.miss.errorId, { ...record.sentTo }]));
   const sentNow = new Set();
-  /** One batched write of each record's sentTo, with this operator's entry set or removed. */
-  const record = async (owed, to, value) => {
-    const batch = db.batch();
-    for (const item of owed) {
-      const id = item.miss.errorId;
-      const entry = sentTo.get(id);
-      if (value === undefined) delete entry[to];
-      else entry[to] = value;
-      const pending = operators.some((operator) => !entry[operator]);
-      batch.set(db.collection(ALERTS).doc(id), { ...item, sentTo: entry, pending, triedAt: new Date(now()) });
-    }
-    await batch.commit();
-  };
-  // One digest per operator for what is owed to them, at most one write batch of misses per run.
-  // Delivery is at most once: the misses are marked as sending before the email, the mark is
-  // removed when the email is refused, and a mark left by a failed final write counts as sent.
+  // One digest per operator for what is owed to them, at most one write batch of misses per run;
+  // the rest stay pending and go in the next run's digest.
   for (const to of operators) {
-    const owed = order.filter((item) => !sentTo.get(item.miss.errorId)[to]).slice(0, WRITE_BATCH);
+    const owedAll = order.filter((item) => !sentTo.get(item.miss.errorId)[to]);
+    const owed = owedAll.slice(0, WRITE_BATCH);
     if (!owed.length) continue;
     // The budget holds between operators; the rest stays pending for the next run.
     if (late()) break;
-    await record(owed, to, `sending:${new Date(now()).toISOString()}`);
     let messageId;
     try {
-      ({ messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, now) }));
+      ({ messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, owedAll.length - owed.length, now) }));
     } catch (err) {
       log.error('email reconcile digest failed', owed.length, String(err?.message).replace(/\S+@\S+/g, '[address]'));
     }
-    if (!messageId) {
-      await record(owed, to, undefined);
-      continue;
+    if (!messageId) continue;
+    // At least once, by decision: if this write fails after Postmark accepted the digest, the run
+    // fails and the next run sends the same digest again. A duplicate operator digest is harmless;
+    // a lost alert is the harm (coordinator, Dec. 3, 2026; #1629).
+    const batch = db.batch();
+    for (const item of owed) {
+      const id = item.miss.errorId;
+      sentTo.get(id)[to] = messageId;
+      sentNow.add(id);
+      const pending = operators.some((operator) => !sentTo.get(id)[operator]);
+      batch.set(db.collection(ALERTS).doc(id), { ...item, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
     }
-    for (const item of owed) sentNow.add(item.miss.errorId);
-    await record(owed, to, messageId);
+    await batch.commit();
   }
   for (const record of order) {
     const id = record.miss.errorId;

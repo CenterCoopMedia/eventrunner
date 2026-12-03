@@ -121,10 +121,10 @@ after the attempt even when its issue has since been reopened.
 Each live run sends every Console operator one digest email for all the
 misses still owed to them: a count per email type and each errorId with its
 state (at most 50 rows, then how many more). It holds no reporter contact
-details. One digest covers at most 400 misses; the rest go in the next run's
-digest. Delivery is at most once: the misses are marked as sending before
-the email, the mark is removed when the email is refused, and a mark left
-by a failed write after the email counts as sent.
+details. One digest covers at most 400 misses; the summary says how many
+more go in the next run's digest, and none are dropped. Delivery is at
+least once: when the record write after an accepted digest fails, the run
+fails and the next run sends the same digest again.
 
 A manual run with the `dry_run` input lists every miss and the errorIds
 that would alert (`wouldAlert`), and sends no alert, writes no alert record

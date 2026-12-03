@@ -422,9 +422,7 @@ test('each operator digest is recorded before the next is sent', async () => {
     },
   };
   const result = await reconcileEmails(deps, { closedIssues: [] });
-  assert.equal(seenAtSecond.length, 1);
-  assert.equal(seenAtSecond[0]['ops@example.org'], 'pm-ops@example.org', 'the first digest is recorded');
-  assert.match(seenAtSecond[0]['lead@example.org'], /^sending:/, 'the second is marked before it goes out');
+  assert.deepEqual(seenAtSecond, [{ 'ops@example.org': 'pm-ops@example.org' }], 'the first digest is recorded before the second is sent');
   assert.deepEqual(result.unsent, []);
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false);
 });
@@ -444,27 +442,28 @@ test('a recent startFrom stays the floor on later runs, for receipts and older o
   assert.equal(db.read('email_reconcile_state/cursor').from.getTime(), NOW - 60 * MIN, 'later runs keep the floor');
 });
 
-test('a digest whose final write fails is not sent again', async () => {
+test('a digest whose write fails fails the run and goes out again next run (at least once)', async () => {
   const { db, deps, alerts } = setup({ [`problem_report_receipts/${id('b')}`]: receipt(30) });
   const realBatch = db.batch.bind(db);
-  let commits = 0;
   db.batch = () => {
     const batch = realBatch();
-    const commit = batch.commit.bind(batch);
-    batch.commit = async () => { commits += 1; if (commits === 2) throw new Error('Firestore unavailable'); return commit(); };
+    batch.commit = async () => { throw new Error('Firestore unavailable'); };
     return batch;
   };
   await assert.rejects(reconcileEmails(deps, { closedIssues: [] }), /Firestore unavailable/);
   assert.equal(alerts.length, 1);
-  assert.match(db.read(`email_reconcile_alerts/report-received:${id('b')}`).sentTo['ops@example.org'], /^sending:/);
   db.batch = realBatch;
   const again = await reconcileEmails(deps, { closedIssues: [] });
-  assert.deepEqual([alerts.length, again.unsent], [1, []], 'the sending mark counts as delivered');
+  assert.deepEqual([alerts.length, again.unsent], [2, []], 'the same digest is sent again and recorded');
 });
 
-test('a refused digest clears its sending mark so the next run sends it', async () => {
-  const { db, deps } = setup({ [`problem_report_receipts/${id('b')}`]: receipt(30) }, { failAlert: true });
+test('a digest covers at most 400 misses and says how many go in the next one', async () => {
+  const seed = {};
+  for (let i = 0; i < 410; i += 1) seed[`problem_report_receipts/${i.toString(16).padStart(32, '0')}`] = receipt(30);
+  const { deps, alerts } = setup(seed);
   const first = await reconcileEmails(deps, { closedIssues: [] });
-  assert.deepEqual(first.unsent, [`report-received:${id('b')}`]);
-  assert.deepEqual(db.read(`email_reconcile_alerts/report-received:${id('b')}`).sentTo, {});
+  assert.deepEqual([first.alerted.length, first.unsent.length], [400, 10]);
+  assert.match(alerts[0].message.summary, / 10 more owed misses go in the next digest\.$/);
+  const second = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([second.alerted.length, second.unsent.length, alerts.length], [10, 0, 2]);
 });
