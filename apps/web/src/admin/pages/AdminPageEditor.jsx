@@ -332,13 +332,14 @@ function PageEditor({ mode }) {
   // Home's History section draws the timeline even without a timeline block.
   const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
-  // A background read that failed says nothing here: no notice in the
-  // editor or preview about our own background failures, only about the
-  // person's own save, publish or page load, with what to do (Joe's ruling
-  // for the redesign, relayed by the coordinator on Dec. 2, 2026). The
-  // listeners retry by themselves; a missing timeline is drawn as empty
-  // until its read succeeds.
-  if (previewHasTimeline && liveTimeline === null && !timelineError) {
+  // Until a fresh timeline snapshot arrives, the preview says the timeline
+  // is still loading, so an empty or older timeline is never shown as the
+  // published one. A failed read keeps that loading line and names no
+  // failure: no notice in the editor or preview about our own background
+  // failures, only about the person's own save, publish or page load (Joe's
+  // ruling for the redesign, relayed by the coordinator on Dec. 2, 2026).
+  // The listener retries by itself and clears timelineError on success.
+  if (previewHasTimeline && (liveTimeline === null || timelineError)) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
   // The pages a link can lead to once this page is published: the

@@ -493,6 +493,19 @@ describe('page editor', () => {
     expect(within(pane).queryByRole('alert')).toBeNull();
   });
 
+  it('keeps the timeline marked as loading in the preview while a failed read retries', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, id: 'home', label: 'Home page', systemPage: true }];
+    await renderAt('/admin/pages/home');
+    await screen.findByRole('region', { name: 'Home page page preview' });
+    const pane = document.querySelector('.admin-page-workspace__preview');
+    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
+    expect(within(pane).getByText(/The timeline is still loading/)).toBeInTheDocument();
+    expect(within(pane).queryByText(/could not/)).toBeNull();
+    act(() => adminSubscriptions.get('cmsTimeline')([], { fromCache: false }));
+    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+  });
+
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Old live label', status: undefined, revision: 2 }];
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, label: 'Unpublished label' }];
