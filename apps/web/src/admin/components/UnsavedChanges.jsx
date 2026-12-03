@@ -40,7 +40,9 @@ export function UnsavedChangesDialog({ onStay, onDiscard, canDiscard = true }) {
         </h2>
         <p id={descriptionId} className="text-admin-sm text-admin-ink-secondary">
           {canDiscard
-            ? 'These edits are only in this browser. Save a draft to keep them.'
+            // Pages save as a draft or straight to the site, so the wording
+            // names neither.
+            ? 'These edits are only in this browser. Save them to keep them.'
             : 'A save is still running. Stay on this page until it finishes.'}
         </p>
         <div className="flex flex-wrap gap-xs">
