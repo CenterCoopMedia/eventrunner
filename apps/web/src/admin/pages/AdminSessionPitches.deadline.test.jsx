@@ -280,10 +280,10 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByRole('link', { name: 'Call settings' })).toBeNull();
   });
 
-  it('aligns the filter and search fields on their inputs at wide widths', () => {
+  it('states the call in one line above the queue and keeps its form on its own page (issue 1582)', () => {
     render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
-    const row = screen.getByLabelText('Decision').closest('.grid');
-    expect(row).toContainElement(screen.getByLabelText('Search'));
-    expect(row.className).toMatch(/\bsm:items-end\b/);
+    expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change call settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.queryByRole('button', { name: 'Save call settings' })).toBeNull();
   });
 });

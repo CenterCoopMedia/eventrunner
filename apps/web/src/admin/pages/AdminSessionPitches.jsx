@@ -1,20 +1,20 @@
 import '../plannerFields.css';
-// /admin/pitches: the session pitch queue (ADR 0008, admin review). It
-// holds the queue alone, in the rail's list idiom: the title band with the
-// count and the page actions, then one ruled row per pitch with its title,
-// its badges, a line of detail in the data face, and a Review link.
+// /admin/pitches: the session pitch queue (ADR 0008, admin review) on the
+// shared RecordList. A pitch opens in a side panel over the queue
+// (/admin/pitches/:pitchId renders this page, which opens the panel), so the
+// queue keeps its search, filter and place.
 //
-// The pitch itself is /admin/pitches/:pitchId; the call, the form choices
-// and the emails are /admin/pitches/settings; CSV imports are
-// /admin/pitches/import. Export writes the rows the filter shows.
-import PitchCallSettings from '../components/PitchCallSettings.jsx';
+// The call for sessions shows as one line of fixed height above the queue;
+// its form lives on its own page, /admin/pitches/settings (issue #1582), so
+// a form whose height depends on saved values never opens above a list that
+// loads separately. CSV imports are /admin/pitches/import. Downloads hold
+// contact details, never private notes.
 import { subscribePitchCall } from '../../lib/pitchSource.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
-import { useAdminApi } from '../adminApi.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { readPresenters } from 'shared/pitchForm';
+import { readPitchFormUrl } from 'shared/pitch';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { subscribeAdminCollection } from '../adminSource.js';
 import { saveTextFile } from '../downloadFile.js';
@@ -23,15 +23,14 @@ import { pitchQueueCsv } from '../pitchCsv.js';
 import { PITCH_STATUS_LABELS, PITCH_STATUS_OPTIONS, PITCH_STATUS_TONES, pitchRow } from '../pitchStatus.js';
 import PitchSourceMarkers from './PitchSourceMarkers.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
-import {
-  Notice, Panel, SelectField, TextField, linkButtonClass, rowClass, rowMetaClass, rowTitleLinkClass, secondaryButtonClass,
-} from '../components/formControls.jsx';
+import RecordList from '../components/RecordList.jsx';
+import { Notice, rowTitleLinkClass, secondaryButtonClass } from '../components/formControls.jsx';
+import { SessionPitchPanel } from './AdminSessionPitch.jsx';
 
-/** The row's detail line: who, what, and how many presenters. */
+/** The row's detail line: what, how long, which track and how many presenters. */
 function detailOf(row) {
   const presenters = readPresenters(row).length;
   return [
-    row.email,
     row.format,
     row.lengthMinutes ? `${row.lengthMinutes} min` : null,
     row.track,
@@ -39,78 +38,128 @@ function detailOf(row) {
   ].filter(Boolean).join(' · ');
 }
 
+const newestFirst = (a, b) => (toMillis(b.createdAt) ?? -Infinity) - (toMillis(a.createdAt) ?? -Infinity) || a.id.localeCompare(b.id);
+
+/** The call for sessions in one sentence. */
+export function callSentence(settings, timeZone, now = Date.now()) {
+  if (!settings) return '';
+  const where = readPitchFormUrl(settings.externalFormUrl) ? ' on an external form' : ' on this site’s form';
+  if (settings.enabled !== true) return 'Not accepting pitches.';
+  if (!settings.closesAt) return `Accepting pitches${where} until you close the call.`;
+  const closes = new Date(settings.closesAt);
+  if (!Number.isFinite(closes.getTime())) return `Accepting pitches${where}.`;
+  // dateStyle cannot be combined with timeZoneName, so the parts are named.
+  const when = closes.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timeZone || undefined, timeZoneName: 'short' });
+  return closes.getTime() <= now ? `The call closed ${when}.` : `Accepting pitches${where} until ${when}.`;
+}
+
 export default function AdminSessionPitches() {
   const { isOperator } = useAuth();
   const { eventConfig } = useEventConfig();
-  const call = useAdminApi();
+  const { pitchId: openId = null } = useParams();
+  const navigate = useNavigate();
   const [settings, setSettings] = useState(null);
-  useEffect(() => subscribePitchCall(setSettings, () => {}), []);
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  useEffect(() => subscribePitchCall((next) => { setSettings(next); setSettingsFailed(false); }, () => setSettingsFailed(true)), []);
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
-  const [filter, setFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  useEffect(() => subscribeAdminCollection('session_pitches', (docs) => { setRows(docs.map(pitchRow)); setListError(null); }, setListError), []);
-
-  const needle = search.trim().toLowerCase();
-  const shown = (rows || [])
-    .filter((row) => (filter === 'all' || row.status === filter)
-      && `${row.title} ${row.email} ${row.organization || ''} ${readPresenters(row).map((p) => p.name || '').join(' ')}`.toLowerCase().includes(needle))
-    .sort((a, b) => (toMillis(b.createdAt) ?? -Infinity) - (toMillis(a.createdAt) ?? -Infinity) || a.id.localeCompare(b.id));
+  const [notice, setNotice] = useState('');
+  useEffect(() => subscribeAdminCollection('session_pitches', (docs) => {
+    setRows(docs.map(pitchRow).sort(newestFirst));
+    setListError(null);
+  }, setListError), []);
   const total = rows?.length ?? 0;
+  const download = (list, name) => saveTextFile(name, pitchQueueCsv(list));
+  const presenterNames = (row) => readPresenters(row).map((presenter) => presenter.name || '').join(' ');
+  const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
+
+  const titleCell = (row) => (
+    <span className="flex min-w-0 flex-col">
+      <b className="text-admin-base">{row.title}</b>
+      <span className="text-admin-sm text-admin-ink-secondary">{[row.email, row.organization].filter(Boolean).join(' · ')}</span>
+    </span>
+  );
+  const decisionCell = (row) => (
+    <span className="flex flex-col items-start gap-3xs">
+      <span className="flex flex-wrap gap-3xs">
+        <StatusBadge tone={PITCH_STATUS_TONES[row.status]}>{PITCH_STATUS_LABELS[row.status]}</StatusBadge>
+        {row.submitted ? <StatusBadge tone="neutral">Edited by staff</StatusBadge> : null}
+        {row.conversion ? <StatusBadge tone="neutral">Drafts created</StatusBadge> : null}
+      </span>
+      <PitchSourceMarkers row={row} />
+    </span>
+  );
+  const receivedCell = (row) => {
+    const ms = toMillis(row.createdAt);
+    return ms === null
+      ? <span className="text-admin-ink-secondary">Not recorded</span>
+      : <span className="whitespace-nowrap tabular-nums">{new Date(ms).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: eventConfig?.timezone || undefined })}</span>;
+  };
 
   return (
     <div className="flex flex-col gap-md [overflow-wrap:anywhere]">
-      <AdminPageHeader help="Review proposals and choose sessions for your program. Decisions do not send email."
+      <AdminPageHeader
         title="Session pitches"
-        identifiers={rows ? `${total} pitch${total === 1 ? '' : 'es'}` : null}
+        identifiers={rows ? `${total} pitch${total === 1 ? '' : 'es'}` : 'Counting pitches…'}
         description="Review proposals and choose sessions for your program. Decisions do not send email."
-        actions={
-          <>
-            {isOperator ? <Link to="settings" className={secondaryButtonClass}>Call settings</Link> : null}
-            <Link to="import" className={secondaryButtonClass}>Import pitches</Link>
-            <AdminIconControl label="Download pitches" icon="download" className={secondaryButtonClass} disabled={!rows || Boolean(listError)} onClick={() => saveTextFile('session-pitches.csv', pitchQueueCsv(shown))} />
-          </>
-        }
+        actions={<Link to="import" className={secondaryButtonClass}>Import pitches</Link>}
+        more={[
+          ...(isOperator ? [{ label: 'Call settings', to: 'settings' }] : []),
+          { label: 'Download all pitches', onSelect: () => (rows && !listError ? download(rows, 'session-pitches.csv') : setNotice('The pitches have not loaded yet, so there is nothing to download.')) },
+        ]}
       />
-      {isOperator && settings ? <PitchCallSettings settings={settings} call={call} timeZone={eventConfig?.timezone} /> : null}
-      <p className="text-admin-sm text-admin-ink-secondary">
-        <Link to="/pitch" className={rowTitleLinkClass}>Open the public pitch form</Link>. The export holds contact details: keep the file private. Private notes are left out.
+      {/* One line of fixed height: the call's state, and where to change it. */}
+      <p className="admin-pitch-call flex min-h-admin-control flex-wrap items-center gap-x-xs text-admin-base" role="status">
+        <span>{settings ? callSentence(settings, eventConfig?.timezone) : settingsFailed ? 'The call settings did not load. Trying again…' : 'Checking the call for sessions…'}</span>
+        {isOperator ? <Link to="settings" className={rowTitleLinkClass}>Change call settings</Link> : null}
+        <Link to="/pitch" className={rowTitleLinkClass}>Open the public pitch form</Link>
       </p>
-      <div className="planner-fields grid gap-sm sm:grid-cols-2 sm:items-end">
-        <SelectField help="Filter proposals by their current review decision." label="Decision" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All pitches' }, ...PITCH_STATUS_OPTIONS]} />
-        <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Search" value={search} onChange={setSearch} type="search" placeholder="Title, email, organization or presenter" />
-      </div>
+      <p className="text-admin-sm text-admin-ink-secondary">Downloads hold contact details: keep the file private. Private notes are left out.</p>
+      {notice ? <Notice message={notice} /> : null}
       {listError ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
-      {rows === null ? <AdminLoadingState label="Loading session pitches…" /> : (
-        <>
-          <p role="status" className="text-admin-sm text-admin-ink-secondary">Showing {shown.length} of {total}.</p>
-          {shown.length === 0 ? (
-            <AdminEmptyState title={total ? 'No pitches in this view' : 'No pitches yet'} description={total ? 'Try another decision or search.' : 'Import proposals to start your review.'} action={total ? <button type="button" className={secondaryButtonClass} onClick={() => { setFilter('all'); setSearch(''); }}>Clear filters</button> : <Link to="import" className={secondaryButtonClass}>Import pitches</Link>} />
-          ) : (
-            <Panel flush>
-              <ul aria-label="Session pitches">
-                {shown.map((row) => (
-                  <li key={row.id} className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0">
-                    <div className={rowClass}>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-                          <Link to={row.id} className={rowTitleLinkClass}>{row.title}</Link>
-                          <StatusBadge tone={PITCH_STATUS_TONES[row.status]}>{PITCH_STATUS_LABELS[row.status]}</StatusBadge>
-                          {row.submitted ? <StatusBadge tone="neutral">Edited by staff</StatusBadge> : null}
-                          {row.conversion ? <StatusBadge tone="neutral">Drafts created</StatusBadge> : null}
-                        </div>
-                        <p className={`mt-3xs ${rowMetaClass}`}>{detailOf(row) || '—'}</p>
-                        <PitchSourceMarkers row={row} />
-                      </div>
-                      <Link to={row.id} className={linkButtonClass} aria-label={`Review ${row.title}`}>Review</Link>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
+      {rows === null ? <AdminLoadingState label="Loading session pitches…" rows={4} /> : (
+        <RecordList
+          noun={{ one: 'pitch', other: 'pitches' }}
+          items={rows}
+          getKey={(row) => row.id}
+          itemName={(row) => row.title}
+          columns={[
+            { id: 'title', header: 'Pitch', sort: (a, b) => String(a.title).localeCompare(String(b.title)), cell: titleCell },
+            { id: 'details', header: 'Details', cell: (row) => detailOf(row) || <span className="text-admin-ink-secondary">No details</span> },
+            { id: 'decision', header: 'Decision', cell: decisionCell },
+            { id: 'received', header: 'Received', sortWords: ['Oldest first', 'Newest first'], sort: (a, b) => -newestFirst(a, b), cell: receivedCell },
+          ]}
+          search={{ placeholder: 'Title, email, organization or presenter', text: (row) => `${row.title} ${row.email} ${row.organization || ''} ${presenterNames(row)}` }}
+          filters={PITCH_STATUS_OPTIONS.map((option) => ({ id: option.value, label: option.label, match: (row) => row.status === option.value }))}
+          describe={({ shown, total: all, filter }) => {
+            const of = shown === all ? `${all} ${all === 1 ? 'pitch' : 'pitches'}` : `${shown} of ${all} pitches`;
+            return filter === 'all' ? of : `${of}: ${PITCH_STATUS_LABELS[filter].toLowerCase()}`;
+          }}
+          onOpen={open}
+          openKey={openId}
+          bulkActions={(selected) => (
+            <button
+              type="button"
+              onClick={() => (selected.length
+                ? download(selected, 'session-pitches-selected.csv')
+                : setNotice('Select the pitches to download first, or use Download all pitches in the more menu.'))}
+            >
+              Download selected
+            </button>
           )}
-        </>
+          card={(row) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              {titleCell(row)}
+              {detailOf(row) ? <span className="text-admin-sm">{detailOf(row)}</span> : null}
+              {decisionCell(row)}
+            </span>
+          )}
+          empty={(
+            <AdminEmptyState title="No pitches yet" description="Import proposals to start your review." action={<Link to="import" className={secondaryButtonClass}>Import pitches</Link>} />
+          )}
+        />
       )}
+      {openId ? <SessionPitchPanel key={openId} pitchId={openId} /> : null}
     </div>
   );
 }
