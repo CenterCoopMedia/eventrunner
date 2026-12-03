@@ -31,6 +31,7 @@ const AdminIconControl = forwardRef(function AdminIconControl({
             event.preventDefault();
             event.stopPropagation();
           }
+          hint.controlProps.onKeyDown(event);
           onKeyDown?.(event);
         }}
         onClick={(event) => { if (tooltip) hint.open(); else hint.close(); onClick?.(event); }}

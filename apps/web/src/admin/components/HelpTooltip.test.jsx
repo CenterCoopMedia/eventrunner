@@ -115,8 +115,14 @@ describe('staff help tooltips', () => {
     fireEvent.focus(help);
     fireEvent.scroll(region);
     expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument();
+    // The pointer is on the tooltip when the scroll removes it, with no pointer leave.
+    fireEvent.pointerEnter(screen.getByRole('tooltip', { hidden: true }));
     controlTop = 300;
     fireEvent.scroll(region);
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
+    controlTop = 40;
+    fireEvent.focus(help);
+    fireEvent.blur(help);
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
   });
 
@@ -133,19 +139,35 @@ describe('staff help tooltips', () => {
     expect(tooltip).not.toHaveAttribute('data-pass-through');
   });
 
-  it('lets help over other controls take the pointer once it crosses the bridge, and only until it leaves', () => {
-    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><button type="button">Other</button></>);
+  it('keeps help over other controls hoverable and closes it on a press, while a name lets the pointer through', () => {
+    render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><AdminIconControl label="Refresh" icon="refresh" /><button type="button">Other</button></>);
     const help = screen.getByRole('button', { name: 'Help with Seats' });
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
     const other = screen.getByRole('button', { name: 'Other' });
-    layout((element) => (element === help ? [100, 100, 16, 16] : element === other ? [0, 0, 1024, 768]
+    layout((element) => (element === help || element === refresh ? [100, 100, 16, 16] : element === other ? [0, 0, 1024, 768]
       : element.getAttribute('role') === 'tooltip' ? [0, 0, 200, 100] : null));
+    fireEvent.focus(refresh);
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-pass-through');
+    fireEvent.blur(refresh);
     fireEvent.focus(help);
     const tooltip = screen.getByRole('tooltip', { hidden: true });
-    expect(tooltip).toHaveAttribute('data-pass-through');
-    fireEvent.pointerEnter(tooltip);
     expect(tooltip).not.toHaveAttribute('data-pass-through');
-    fireEvent.pointerLeave(tooltip);
-    expect(tooltip).toHaveAttribute('data-pass-through');
+    fireEvent.pointerDown(tooltip);
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('scrolls capped help text with the arrow and Page keys from its control', () => {
+    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    fireEvent.focus(help);
+    const text = screen.getByRole('tooltip', { hidden: true }).firstElementChild;
+    Object.defineProperty(text, 'scrollHeight', { configurable: true, value: 300 });
+    Object.defineProperty(text, 'clientHeight', { configurable: true, value: 100 });
+    expect(fireEvent.keyDown(help, { key: 'ArrowDown' })).toBe(false);
+    expect(text.scrollTop).toBe(40);
+    fireEvent.keyDown(help, { key: 'PageDown' });
+    expect(text.scrollTop).toBe(140);
+    expect(fireEvent.keyDown(help, { key: 'Tab' })).toBe(true);
   });
 
   it('starts the bridge at the help trigger\'s extended pointer target', () => {

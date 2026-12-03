@@ -129,9 +129,6 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
   const tooltipId = useId();
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState({ side: 'below', left: 0, top: 0, bridge: { x: 0, y: 0, w: 0, h: 0 } });
-  // A pass-through tooltip keeps its bridge; a pointer that crosses it from
-  // the control holds the tooltip, which takes the pointer until it leaves.
-  const [held, setHeld] = useState(false);
   const closeTimer = useRef(null);
   const focused = useRef(false);
   const hovered = useRef(false);
@@ -145,12 +142,10 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
   const close = () => {
     clearTimeout(closeTimer.current);
     hovered.current = false;
-    setHeld(false);
     setVisible(false);
   };
   const leave = () => {
     hovered.current = false;
-    setHeld(false);
     // A help text stays while its control has focus; a name stays while its
     // control shows a keyboard focus ring.
     if (help ? focused.current : controlRef.current?.matches(':focus-visible')) return;
@@ -177,6 +172,10 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       const reach = hitTarget(control);
       const placed = placeTooltip(anchor, hint, document.documentElement.clientWidth, window.innerHeight, placement,
         (place, shown = hint) => coversAnotherControl(place, shown, reach, control, tooltip));
+      // Help must stay hoverable (WCAG 1.4.13), so it never lets the pointer
+      // through; a press on it closes it, and the next press reaches the
+      // control under it.
+      if (help) delete placed.passThrough;
       setPosition({ ...placed, bridge: bridgeOver(reach, placed, { ...hint, height: placed.maxHeight ?? hint.height }) });
     };
     // After a scroll or resize, follow the control, or close once it has
@@ -190,7 +189,7 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
         || anchor.right <= bounds.left || anchor.left >= bounds.right;
       if (!anchor || outside({ top: 0, left: 0, bottom: window.innerHeight, right: document.documentElement.clientWidth })
         || (region && outside(region))) {
-        setVisible(false);
+        close();
         return;
       }
       update();
@@ -202,7 +201,7 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       window.removeEventListener('scroll', moved, true);
       window.removeEventListener('resize', moved);
     };
-  }, [visible, content, placement]);
+  }, [visible, content, placement, help]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -238,20 +237,31 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       onBlur: () => { focused.current = false; if (!hovered.current) close(); },
       onPointerEnter: enter,
       onPointerLeave: leave,
+      // Help capped by a small window scrolls its text with the arrow and
+      // Page keys while its control has focus, so the keyboard reaches it.
+      onKeyDown: (event) => {
+        const text = tooltipRef.current?.firstElementChild;
+        if (!visible || !text || text.scrollHeight <= text.clientHeight) return;
+        const step = { ArrowDown: 40, ArrowUp: -40, PageDown: text.clientHeight, PageUp: -text.clientHeight }[event.key];
+        if (step === undefined) return;
+        event.preventDefault();
+        text.scrollTop += step;
+      },
     },
     tooltipProps: {
       ref: tooltipRef,
       id: tooltipId,
       role: 'tooltip',
       'data-side': position.side,
-      'data-pass-through': position.passThrough && !held ? '' : undefined,
+      'data-pass-through': position.passThrough ? '' : undefined,
       style: {
         left: position.left, top: position.top, maxHeight: position.maxHeight,
         '--bridge-x': `${position.bridge.x}px`, '--bridge-y': `${position.bridge.y}px`,
         '--bridge-w': `${position.bridge.w}px`, '--bridge-h': `${position.bridge.h}px`,
       },
-      onPointerEnter: () => { setHeld(true); enter(); },
+      onPointerEnter: enter,
       onPointerLeave: leave,
+      onPointerDown: help ? close : undefined,
     },
   };
 }
