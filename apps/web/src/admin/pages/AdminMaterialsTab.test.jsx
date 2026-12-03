@@ -96,14 +96,20 @@ function renderTab() {
 
 async function renderLoaded() {
   renderTab();
-  await screen.findByText('Slides.pdf');
+  await screen.findByRole('region', { name: 'Materials' });
 }
 
 const callsTo = (name) => calls.filter((call) => call.name === name);
-const tableRows = () => within(screen.getByRole('region', { name: 'Materials' })).getAllByRole('row').slice(1);
-const rowNames = () => tableRows().map((row) => row.querySelector('td p').textContent);
-const rowOf = (filename) => screen.getByText(filename, { selector: 'td p' }).closest('tr');
-const countLine = () => screen.getByText(/files? selected$/);
+const table = () => within(screen.getByRole('region', { name: 'Materials' })).getByRole('table', { name: 'Materials' });
+const tableRows = () => within(table()).getAllByRole('row').slice(1);
+const rowNames = () => tableRows().map((row) => row.querySelector('[data-material-name]').textContent);
+const rowOf = (filename) => screen.getByText(filename, { selector: 'td [data-material-name]' }).closest('tr');
+const box = (name) => within(table()).getByRole('checkbox', { name });
+const openPanel = (filename) => {
+  fireEvent.click(rowOf(filename).querySelector('.admin-record-list__open'));
+  return screen.getByRole('dialog', { name: filename });
+};
+const countLine = () => screen.getByText(/ selected$/);
 
 beforeEach(() => {
   subscriptions.clear();
@@ -169,7 +175,7 @@ describe('AdminMaterialsTab: the list', () => {
     expect(screen.getByLabelText('Link')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Session'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Review'), { target: { value: 'approved' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Approved/ }));
     expect(rowNames()).toEqual(['Deck', 'Workshop.zip']);
   });
 
@@ -177,7 +183,6 @@ describe('AdminMaterialsTab: the list', () => {
     await renderLoaded();
     const sessionHead = screen.getByRole('columnheader', { name: /Session/ });
     expect(sessionHead).toHaveAttribute('aria-sort', 'ascending');
-    expect(within(sessionHead).getByRole('button')).toHaveTextContent('SessionSchedule order');
 
     fireEvent.click(screen.getByRole('button', { name: 'Material' }));
     const materialHead = screen.getByRole('columnheader', { name: /Material/ });
@@ -192,12 +197,12 @@ describe('AdminMaterialsTab: the list', () => {
     expect(rowNames()).toEqual(['Workshop.zip', 'Slides.pdf', 'Handout.pdf', 'Deck', 'Bad']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Changed' }));
-    expect(screen.getByRole('columnheader', { name: /Changed/ })).toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByRole('button', { name: 'Changed Newest first' })).toBeInTheDocument();
-    expect(rowNames()).toEqual(['Workshop.zip', 'Slides.pdf', 'Handout.pdf', 'Deck', 'Bad']);
-    fireEvent.click(screen.getByRole('button', { name: 'Changed Newest first' }));
+    expect(screen.getByRole('columnheader', { name: /Changed/ })).toHaveAttribute('aria-sort', 'ascending');
     expect(screen.getByRole('button', { name: 'Changed Oldest first' })).toBeInTheDocument();
     expect(rowNames()).toEqual(['Bad', 'Deck', 'Handout.pdf', 'Slides.pdf', 'Workshop.zip']);
+    fireEvent.click(screen.getByRole('button', { name: 'Changed Oldest first' }));
+    expect(screen.getByRole('button', { name: 'Changed Newest first' })).toBeInTheDocument();
+    expect(rowNames()).toEqual(['Workshop.zip', 'Slides.pdf', 'Handout.pdf', 'Deck', 'Bad']);
   });
 
   it('gives link rows no checkbox, names the new tab on Open link, and draws no link for a javascript: address', async () => {
@@ -235,51 +240,51 @@ describe('AdminMaterialsTab: the list', () => {
 });
 
 describe('AdminMaterialsTab: selection and the archive', () => {
-  it('the count line follows the selection, and a selected row takes the soft ground as a second signal', async () => {
+  it('the count line follows the selection, and a selected row says so', async () => {
     await renderLoaded();
-    expect(countLine()).toHaveTextContent('No files selected');
+    expect(countLine()).toHaveTextContent('No materials selected');
     expect(countLine()).toHaveAttribute('role', 'status');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
-    expect(countLine()).toHaveTextContent('1 file selected');
-    expect(rowOf('Slides.pdf')).toHaveClass('bg-admin-action-soft');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Handout.pdf' }));
-    expect(countLine()).toHaveTextContent('2 files selected');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
-    expect(countLine()).toHaveTextContent('1 file selected');
-    expect(rowOf('Slides.pdf')).not.toHaveClass('bg-admin-action-soft');
+    fireEvent.click(box('Select Slides.pdf'));
+    expect(countLine()).toHaveTextContent('1 selected');
+    expect(rowOf('Slides.pdf')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(box('Select Handout.pdf'));
+    expect(countLine()).toHaveTextContent('2 selected');
+    fireEvent.click(box('Select Slides.pdf'));
+    expect(countLine()).toHaveTextContent('1 selected');
+    expect(rowOf('Slides.pdf')).toHaveAttribute('aria-selected', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
-    expect(countLine()).toHaveTextContent('No files selected');
+    expect(countLine()).toHaveTextContent('No materials selected');
   });
 
   it('select all takes only the file rows shown, and is indeterminate part way', async () => {
     await renderLoaded();
-    const all = screen.getByRole('checkbox', { name: 'Select all files shown' });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
+    const all = box(/^Select all/);
+    fireEvent.click(box('Select Slides.pdf'));
     expect(all.indeterminate).toBe(true);
     expect(all).not.toBeChecked();
 
     fireEvent.click(all);
-    expect(countLine()).toHaveTextContent('3 files selected');
+    expect(countLine()).toHaveTextContent('3 selected');
     expect(all).toBeChecked();
     expect(all.indeterminate).toBe(false);
 
     fireEvent.click(all);
-    expect(countLine()).toHaveTextContent('No files selected');
+    expect(countLine()).toHaveTextContent('No materials selected');
 
     fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's2' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all files shown' }));
-    expect(countLine()).toHaveTextContent('1 file selected');
-    expect(screen.getByRole('checkbox', { name: 'Select Handout.pdf' })).toBeChecked();
+    fireEvent.click(box(/^Select all/));
+    expect(countLine()).toHaveTextContent('1 selected');
+    expect(box('Select Handout.pdf')).toBeChecked();
   });
 
   it('a filter change clears the selection', async () => {
     await renderLoaded();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workshop.zip' }));
-    expect(countLine()).toHaveTextContent('2 files selected');
-    fireEvent.change(screen.getByLabelText('Review'), { target: { value: 'approved' } });
-    expect(countLine()).toHaveTextContent('No files selected');
-    expect(screen.getByRole('checkbox', { name: 'Select Workshop.zip' })).not.toBeChecked();
+    fireEvent.click(box('Select Slides.pdf'));
+    fireEvent.click(box('Select Workshop.zip'));
+    expect(countLine()).toHaveTextContent('2 selected');
+    fireEvent.click(screen.getByRole('button', { name: /^Approved/ }));
+    expect(countLine()).toHaveTextContent('No materials selected');
+    expect(box('Select Workshop.zip')).not.toBeChecked();
   });
 
   it('says what delete does for a link, a browser upload, and a shared file', async () => {
@@ -293,11 +298,13 @@ describe('AdminMaterialsTab: selection and the archive', () => {
       truncated: false,
     });
     renderTab();
-    await screen.findByText('Upload.pdf', { selector: 'td p' });
+    await screen.findByText('Upload.pdf', { selector: 'td [data-material-name]' });
 
     const open = (name) => {
-      fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Delete' }));
-      return within(rowOf(name));
+      fireEvent.click(screen.queryByRole('button', { name: 'Close' }) ?? document.body);
+      const panel = within(openPanel(name));
+      fireEvent.click(panel.getByRole('button', { name: 'Delete' }));
+      return panel;
     };
     expect(open('Deck').getByText(/the page at that address stays/)).toBeTruthy();
     expect(open('Upload.pdf').getByText(/its stored file is deleted/)).toBeTruthy();
@@ -307,18 +314,18 @@ describe('AdminMaterialsTab: selection and the archive', () => {
 
   it('a deleted material leaves the selection after the reload', async () => {
     await renderLoaded();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workshop.zip' }));
-    expect(countLine()).toHaveTextContent('2 files selected');
+    fireEvent.click(box('Select Slides.pdf'));
+    fireEvent.click(box('Select Workshop.zip'));
+    expect(countLine()).toHaveTextContent('2 selected');
 
     handlers.deleteSessionMaterial = () => ok({ sessionId: 's1' });
     handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS.filter((m) => m.id !== 'm1'), truncated: false });
-    fireEvent.click(within(rowOf('Slides.pdf')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(openPanel('Slides.pdf')).getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this material' }));
 
-    await waitFor(() => expect(screen.queryByText('Slides.pdf', { selector: 'td p' })).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Slides.pdf', { selector: 'td [data-material-name]' })).toBeNull());
     expect(callsTo('deleteSessionMaterial')[0].body).toEqual({ materialId: 'm1' });
-    expect(countLine()).toHaveTextContent('1 file selected');
+    expect(countLine()).toHaveTextContent('1 selected');
   });
 
   // Codex review on #277: a selected file that leaves the list on one load
@@ -326,21 +333,21 @@ describe('AdminMaterialsTab: selection and the archive', () => {
   // later load that brings it back cannot put it in an archive unasked.
   it('a selected file that leaves the list and comes back is not selected again', async () => {
     await renderLoaded();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workshop.zip' }));
-    expect(countLine()).toHaveTextContent('2 files selected');
+    fireEvent.click(box('Select Slides.pdf'));
+    fireEvent.click(box('Select Workshop.zip'));
+    expect(countLine()).toHaveTextContent('2 selected');
 
     handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS.filter((m) => m.id !== 'm1'), truncated: true });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => expect(screen.queryByText('Slides.pdf', { selector: 'td p' })).toBeNull());
-    expect(countLine()).toHaveTextContent('1 file selected');
+    await waitFor(() => expect(screen.queryByText('Slides.pdf', { selector: 'td [data-material-name]' })).toBeNull());
+    expect(countLine()).toHaveTextContent('1 selected');
 
     handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS, truncated: false });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await screen.findByText('Slides.pdf', { selector: 'td p' });
-    expect(screen.getByRole('checkbox', { name: 'Select Slides.pdf' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Select Workshop.zip' })).toBeChecked();
-    expect(countLine()).toHaveTextContent('1 file selected');
+    await screen.findByText('Slides.pdf', { selector: 'td [data-material-name]' });
+    expect(box('Select Slides.pdf')).not.toBeChecked();
+    expect(box('Select Workshop.zip')).toBeChecked();
+    expect(countLine()).toHaveTextContent('1 selected');
   });
 
   it('posts the selected ids, keeps focus on the busy button, then states the result', async () => {
@@ -354,8 +361,8 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     });
 
     await renderLoaded();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Workshop.zip' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
+    fireEvent.click(box('Select Workshop.zip'));
+    fireEvent.click(box('Select Slides.pdf'));
     const button = screen.getByRole('button', { name: 'Download as archive' });
     button.focus();
     fireEvent.click(button);
@@ -387,13 +394,13 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     const many = Array.from({ length: 51 }, (_, index) => file(`f${index}`, 's1', `file-${String(index).padStart(2, '0')}.pdf`, 'pending'));
     handlers.listAllSessionMaterials = () => ok({ materials: many, truncated: false });
     renderTab();
-    await screen.findByText('file-00.pdf');
+    await screen.findByRole('region', { name: 'Materials' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
     expect(screen.getByText('Select at least one file.')).toHaveAttribute('role', 'status');
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all files shown' }));
-    expect(countLine()).toHaveTextContent('51 files selected');
+    fireEvent.click(box(/^Select all/));
+    expect(countLine()).toHaveTextContent('51 selected');
     fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
     expect(screen.getByText('An archive holds at most 50 files. 51 are selected.')).toBeInTheDocument();
     expect(callsTo('downloadSessionMaterialsArchive')).toHaveLength(0);
@@ -403,9 +410,42 @@ describe('AdminMaterialsTab: selection and the archive', () => {
     const message = 'materialIds: the selected files come to 12.3 MB. An archive holds at most 9 MB. Select fewer files.';
     handlers.downloadSessionMaterialsArchive = () => refusal(413, 'too-large', message);
     await renderLoaded();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Slides.pdf' }));
+    fireEvent.click(box('Select Slides.pdf'));
     fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('a file that a review takes out of the filter is not ticked when it comes back', async () => {
+    let status = 'pending';
+    handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS.map((m) => (m.id === 'm1' ? { ...m, reviewStatus: status } : { ...m, reviewStatus: 'pending' })), truncated: false });
+    handlers.setMaterialReviewStatus = () => ok({});
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: /^Pending review/ }));
+    fireEvent.click(box('Select Slides.pdf'));
+    expect(countLine()).toHaveTextContent('1 selected');
+    status = 'rejected';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Slides.pdf' })).toBeNull());
+    status = 'pending';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Slides.pdf', { selector: 'td [data-material-name]' });
+    expect(box('Select Slides.pdf')).not.toBeChecked();
+    expect(countLine()).toHaveTextContent('No materials selected');
+  });
+
+  it('an archive that fails while no row matches says so when the list comes back', async () => {
+    let finish;
+    handlers.downloadSessionMaterialsArchive = () => new Promise((resolve) => { finish = resolve; });
+    await renderLoaded();
+    fireEvent.click(box('Select Slides.pdf'));
+    fireEvent.click(screen.getByRole('button', { name: 'Download as archive' }));
+    await waitFor(() => expect(callsTo('downloadSessionMaterialsArchive')).toHaveLength(1));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no such file' } });
+    expect(screen.queryByRole('button', { name: 'Preparing archive…' })).toBeNull();
+    await act(async () => { finish(refusal(413, 'too-large', 'materialIds: the archive is too large.')); });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('the archive is too large.');
+    expect(screen.getByRole('button', { name: 'Download as archive' })).not.toHaveAttribute('aria-busy');
   });
 });
 
@@ -461,7 +501,7 @@ describe('AdminMaterialsTab: coverage', () => {
 
     // An empty filter result is not a claim that nothing exists.
     fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's4' } });
-    expect(screen.getByRole('heading', { name: 'No materials match these filters.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No materials match this session.' })).toBeInTheDocument();
     expect(screen.getByText(TRUNCATED)).toBeInTheDocument();
   });
 
@@ -497,7 +537,7 @@ describe('AdminMaterialsTab: page states', () => {
   it('says when no material matches the filters, and shows them all again', async () => {
     await renderLoaded();
     fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's4' } });
-    expect(screen.getByRole('heading', { name: 'No materials match these filters.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No materials match this session.' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show all materials' }));
     expect(rowNames()).toHaveLength(5);
     expect(screen.getByLabelText('Session')).toHaveValue('');
@@ -511,7 +551,7 @@ describe('AdminMaterialsTab: page states', () => {
     expect(alert).toHaveTextContent('Materials could not be listed.');
     handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS, truncated: false });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Slides.pdf')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Materials' })).toBeInTheDocument();
   });
 
   it('Try again stays in place and busy through the retry, a repeat failure mounts a fresh alert, and success moves focus to the table', async () => {
@@ -542,7 +582,7 @@ describe('AdminMaterialsTab: page states', () => {
 
     handlers.listAllSessionMaterials = () => ok({ materials: MATERIALS, truncated: false });
     fireEvent.click(retry);
-    await screen.findByText('Slides.pdf');
+    await screen.findByRole('region', { name: 'Materials' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Materials' })));
   });
 
@@ -617,7 +657,7 @@ describe('AdminMaterialsTab: row actions', () => {
     fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'https://x.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
 
-    expect(await screen.findByText('External link', { selector: 'td p' })).toBeInTheDocument();
+    expect(await screen.findByText('External link', { selector: 'td [data-material-name]' })).toBeInTheDocument();
     expect(callsTo('addSessionMaterialLink')[0].body).toEqual({ sessionId: 's4', url: 'https://x.org', label: '' });
     expect(callsTo('listAllSessionMaterials')).toHaveLength(2);
   });
@@ -634,6 +674,24 @@ describe('AdminMaterialsTab: row actions', () => {
     expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm1', reviewStatus: 'approved' });
   });
 
+  it('shows a saved review and a delete even when the list then fails to load', async () => {
+    handlers.setMaterialReviewStatus = () => ok({});
+    handlers.deleteSessionMaterial = () => ok({ sessionId: 's1' });
+    await renderLoaded();
+    handlers.listAllSessionMaterials = () => refusal(500, 'internal', 'The list is not available.');
+    const panel = openPanel('Slides.pdf');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Approve' }));
+    expect(await within(panel).findByText('Approved')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Approve' })).toBeNull();
+    await waitFor(() => expect(callsTo('listAllSessionMaterials')).toHaveLength(2));
+
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Delete' })).toBeEnabled());
+    fireEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this material' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Slides.pdf' })).toBeNull());
+    expect(screen.queryByText('Slides.pdf', { selector: 'td [data-material-name]' })).toBeNull();
+  });
+
   it('ignores a stale list response that lands after a newer one', async () => {
     let finishFirst;
     handlers.listAllSessionMaterials = () => new Promise((resolve) => { finishFirst = resolve; });
@@ -647,12 +705,12 @@ describe('AdminMaterialsTab: row actions', () => {
     fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'https://x.org' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
     fireEvent.change(screen.getByLabelText('Session'), { target: { value: '' } });
-    expect(await screen.findByText('Newer list.pdf')).toBeInTheDocument();
+    expect(await screen.findByText('Newer list.pdf', { selector: 'td [data-material-name]' })).toBeInTheDocument();
 
     await act(async () => {
       finishFirst(ok({ materials: [file('a1', 's1', 'Stale list.pdf', 'pending')], truncated: false }));
     });
     expect(screen.queryByText('Stale list.pdf')).toBeNull();
-    expect(screen.getByText('Newer list.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Newer list.pdf', { selector: 'td [data-material-name]' })).toBeInTheDocument();
   });
 });

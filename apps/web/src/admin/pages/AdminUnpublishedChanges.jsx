@@ -15,9 +15,9 @@
 // beside its collection or run, and a toast repeats it without a second
 // announcement.
 //
-// The design record's ruled table (§3.4), without its sort and bulk row:
-// the order that matters is newest first, and the panel's own action is the
-// bulk action.
+// Each collection is the shared RecordList without its search or sort: the
+// order that matters is newest first, and the panel's own action publishes
+// the whole collection.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -53,9 +53,9 @@ import AdminPageHeader, {
   AdminLoadingState,
   RecordState,
   StatusBadge,
-  proofRowClass,
 } from '../components/adminChrome.jsx';
-import AdminTableScroll from '../components/AdminTableScroll.jsx';
+import RecordList from '../components/RecordList.jsx';
+import '../components/draftRows.css';
 import RunRow from '../components/PublishRunRow.jsx';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
 
@@ -80,18 +80,6 @@ function errorText(err) {
   return 'The changes could not be published. Try again.';
 }
 
-/** The galley head the ticketing tables draw, copied: sticky in its own box. */
-function Head({ children }) {
-  return (
-    <th
-      scope="col"
-      className="sticky top-0 z-10 border-b-admin-strong border-admin-rule-strong bg-admin-ground-soft px-sm py-xs text-start text-admin-xs font-semibold text-admin-ink-secondary"
-    >
-      {children}
-    </th>
-  );
-}
-
 function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun }) {
   const { choice, rows } = group;
   const key = `collection:${choice.id}`;
@@ -99,8 +87,20 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
   // a removed control would leave the reader to guess.
   const tooMany = rows.length > MAX_COLLECTION_IDS;
   const whyId = useId();
+  const recordName = (row) => {
+    const href = editorPathFor(choice.id, row, pages);
+    return href
+      ? <Link to={href} className={rowTitleLinkClass}>{row.name}</Link>
+      : <b className="text-admin-base wrap-anywhere">{row.name}</b>;
+  };
+  const recordState = (row) => (
+    <span className="flex flex-wrap items-center gap-2xs">
+      <RecordState state={row.state} />
+      {row.hidden ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
+    </span>
+  );
   return (
-    <Panel help="Review saved drafts in this group and publish the ones ready for the site."
+    <Panel
       flush
       title={choice.label}
       actions={rows.length > 0 ? (
@@ -122,61 +122,33 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
           Use Publish all to publish more than 2,000 changes at once.
         </p>
       ) : null}
-      {/* A scrolling box has to take a tab stop to be scrolled by keyboard;
-          the room's ring draws its focus. */}
-      {rows.length > 0 ? <AdminTableScroll role="region" aria-label={choice.label} tabIndex={0} className="max-h-[32rem] overflow-auto">
-        <table className="w-full border-collapse break-words sm:min-w-[40rem] text-admin-sm" data-collection={choice.id}>
-          <caption className="sr-only">{`${choice.label} with unpublished changes, newest first`}</caption>
-          <thead>
-            <tr>
-              <Head>Record</Head>
-              <Head>State</Head>
-              <Head>Saved</Head>
-              <Head>By</Head>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const href = editorPathFor(choice.id, row, pages);
-              // The proof tint rides on each cell, not the row: its layer is
-              // a positioned pseudo-element, and Chromium lays one out on a
-              // <tr> as an extra cell, pushing every cell one column over.
-              // The layer paints over bare text, so every cell's content
-              // sits in an element (the tint lifts element children only).
-              const cell = `px-sm py-xs align-top ${proofRowClass(row.state.id)}`;
-              return (
-                <tr key={row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
-                  {/* The name alone wraps anywhere, so one long unbroken title
-                      cannot widen the table; the other cells keep word widths. */}
-                  <td className={`${cell} wrap-anywhere`}>
-                    {href ? (
-                      <Link to={href} className={rowTitleLinkClass}>
-                        {row.name}
-                      </Link>
-                    ) : (
-                      <span className="text-admin-base font-bold text-admin-ink">
-                        {row.name}
-                      </span>
-                    )}
-                  </td>
-                  <td className={cell}>
-                    <div className="flex flex-wrap items-center gap-2xs">
-                      <RecordState state={row.state} />
-                      {row.hidden ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
-                    </div>
-                  </td>
-                  <td className={`${cell} font-admin-data text-admin-ink-data`}>
-                    <span>{formatPublishedAt(row.savedAt, timeZone) ?? '—'}</span>
-                  </td>
-                  <td className={`${cell} break-all font-admin-data text-admin-ink-data`}>
-                    <span>{row.savedBy ? versionAuthor(row.savedBy) : '—'}</span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </AdminTableScroll> : null}
+      {rows.length > 0 ? (
+        <div role="region" aria-label={`${choice.label} with unpublished changes, newest first`} className="px-md pb-md" data-collection={choice.id}>
+          <RecordList
+            name={`${choice.label} with unpublished changes, newest first`}
+            noun={{ one: choice.singular, other: choice.plural }}
+            items={rows}
+            getKey={(row) => row.id}
+            itemName={(row) => row.name}
+            columns={[
+              { id: 'record', header: 'Record', cell: recordName },
+              { id: 'state', header: 'State', cell: recordState },
+              { id: 'saved', header: 'Saved', cell: (row) => <span className="tabular-nums">{formatPublishedAt(row.savedAt, timeZone) ?? '—'}</span> },
+              { id: 'by', header: 'By', cell: (row) => <span className="wrap-anywhere">{row.savedBy ? versionAuthor(row.savedBy) : '—'}</span> },
+            ]}
+            card={(row) => (
+              <span className="flex min-w-0 flex-col items-start gap-3xs">
+                {recordName(row)}
+                {recordState(row)}
+                <span className="text-admin-sm tabular-nums text-admin-ink-secondary wrap-anywhere">
+                  {[formatPublishedAt(row.savedAt, timeZone), row.savedBy ? versionAuthor(row.savedBy) : null].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+            )}
+            empty={null}
+          />
+        </div>
+      ) : null}
     </Panel>
   );
 }
@@ -346,7 +318,7 @@ export default function AdminUnpublishedChanges() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Pages, content blocks, sessions, organizations, updates, and timeline entries that are saved but not yet on the site. Publish here or in each editor."
+      <AdminPageHeader
         title="Unpublished changes"
         description="Pages, content blocks, sessions, organizations, updates, and timeline entries that are saved but not yet on the site. Publish here or in each editor."
         actions={
@@ -409,7 +381,7 @@ export default function AdminUnpublishedChanges() {
         </>
       )}
 
-      <Panel help="Review recent publishes and resume any that stopped before they finished."
+      <Panel
         title="Recent publishes"
         description="Review recent publishes and resume any that stopped before they finished."
       >

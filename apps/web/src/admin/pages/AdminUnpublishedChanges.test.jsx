@@ -255,18 +255,8 @@ describe('the Unpublished changes page', () => {
     expect(row).not.toHaveTextContent('hero__subtitle');
     expect(row).toHaveTextContent('Live with unpublished changes');
     expect(row).toHaveTextContent('admin@example.org');
-    // The proof ground is on every cell of the row (a pseudo-element layer
-    // on a <tr> is laid out as an extra cell).
-    expect(row.className).not.toContain('admin-proof-row');
-    // The tint's layer is lifted off element children only, so no cell
-    // may hold bare text: it would sit under the tint.
-    for (const cell of within(row).getAllByRole('cell')) {
-      expect(cell.className).toContain('admin-proof-row');
-      expect([...cell.childNodes].every((node) => node.nodeType === Node.ELEMENT_NODE)).toBe(true);
-    }
     expect(within(row).getAllByRole('cell')).toHaveLength(4);
     expect(row).toHaveTextContent('Sep 23, 2026');
-    expect(screen.getByRole('region', { name: 'Content blocks' })).toHaveAttribute('tabindex', '0');
     expectPageAgrees();
   });
 
@@ -289,7 +279,7 @@ describe('the Unpublished changes page', () => {
     // The control is still here until the listener says the draft is clean.
     expect(document.activeElement).toBe(button);
     act(() => drafts.get('cmsContent').onNext([]));
-    expect(screen.queryByRole('table', { name: /^Content blocks/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Content blocks with/ })).toBeNull();
     expect(figure()).toHaveAttribute('data-pending-total', '1');
     expectPageAgrees();
     // The pressed control left with its panel; focus is on the result.

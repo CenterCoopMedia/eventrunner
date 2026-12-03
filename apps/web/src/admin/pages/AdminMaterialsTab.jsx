@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError, plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
@@ -34,13 +33,19 @@ import { downloadSessionMaterialFile } from '../../lib/materialsSource.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import MaterialsTable, { MaterialRowView, MaterialsFilters, REVIEW_LABEL, SORTS, DEFAULT_SORT, fileCount, filterMaterials } from '../components/MaterialsTable.jsx';
+import { DEFAULT_SORT, REVIEW_LABEL, filterMaterials } from '../components/MaterialsTable.jsx';
+import {
+  ArchiveAction, MaterialActions, MaterialPanel, ReviewBadge, materialChanged, materialKind, materialName, useMaterialsArchive,
+} from '../components/MaterialRecord.jsx';
+import RecordList from '../components/RecordList.jsx';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import { liveSessions, materialsCoverage } from '../materialsCoverage.js';
 import { MAX_ARCHIVE_FILES, downloadMaterialsArchive } from '../materialsArchive.js';
 import {
+  FieldError,
   Panel,
+  SelectField,
   ServerErrorSummary,
   TextField,
   Notice,
@@ -103,8 +108,8 @@ function AddLinkForm({ sessionId, onAdded }) {
   return (
     <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
       <ServerErrorSummary error={error} />
-      <TextField help="Add the full address of the material attendees should open." label="Link" value={url} onChange={setUrl} type="url" required />
-      <TextField help="Optional. Leave empty to show “External link”."
+      <TextField hint="Add the full address of the material attendees should open." label="Link" value={url} onChange={setUrl} type="url" required />
+      <TextField hint="Optional. Leave empty to show “External link”."
         label="Link text"
         value={label}
         onChange={setLabel}
@@ -122,68 +127,6 @@ function AddLinkForm({ sessionId, onAdded }) {
       </div>
     </form>
   );
-}
-
-function MaterialRow({ material, sessionTitle, selected, onToggle, onChanged }) {
-  const call = useAdminApi();
-  const { user } = useAuth();
-  const { showToast } = useToast();
-  const [busy, setBusy] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState(null);
-  const [actionError, setActionError] = useState(null);
-  const downloadingRef = useRef(false);
-  const filename = material.filename || 'Untitled';
-
-  async function review(reviewStatus) {
-    setActionError(null);
-    setBusy(true);
-    try {
-      await call('setMaterialReviewStatus', { materialId: material.id, reviewStatus });
-      showToast(`Marked ${REVIEW_LABEL[reviewStatus].toLowerCase()}.`);
-      onChanged();
-    } catch (err) {
-      setActionError(plannerMessage(err.message || 'The review status was not updated. Try again.'));
-      showToast(plannerMessage(err.message || 'Could not update the review status.'), { tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    setActionError(null);
-    setBusy(true);
-    try {
-      await call('deleteSessionMaterial', { materialId: material.id });
-      showToast('Material deleted.');
-      onChanged();
-    } catch (err) {
-      setActionError(plannerMessage(err.message || 'The material was not deleted. Try again.'));
-      showToast(plannerMessage(err.message || 'Could not delete the material.'), { tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function download() {
-    if (downloadingRef.current) return;
-    downloadingRef.current = true;
-    setDownloading(true);
-    setDownloadError(null);
-    try {
-      await downloadSessionMaterialFile({ user, materialId: material.id, filename });
-    } catch (err) {
-      setDownloadError(plannerMessage(err.message || 'The file did not download. Try again.'));
-    } finally {
-      downloadingRef.current = false;
-      setDownloading(false);
-    }
-  }
-
-
-  return <MaterialRowView material={material} sessionTitle={sessionTitle} selected={selected} onToggle={onToggle}
-    busy={busy} downloading={downloading} downloadError={downloadError} actionError={actionError}
-    onReview={review} onRemove={remove} onDownload={download} />;
 }
 
 /** A figure in the coverage sentence: the data face, bold. */
@@ -236,8 +179,8 @@ function CoveragePanel({ materials, truncated, readAt, sessions, sessionsState, 
           </p>
         ) : (
           <section aria-labelledby={`${headingId}-sessions`} className="flex flex-col gap-2xs">
-            <div className="flex items-center gap-2xs"><h3 id={`${headingId}-sessions`} className="text-admin-base font-bold text-admin-ink">
-              Sessions with no materials</h3><HelpTooltip label="Sessions with no materials">Review sessions that still need slides, handouts or other materials.</HelpTooltip></div>
+            <h3 id={`${headingId}-sessions`} className="text-admin-base font-bold text-admin-ink">
+              Sessions with no materials</h3>
             <ul className="flex flex-col">
               {coverage.uncoveredSessions.map((session) => (
                 <li key={session.id} className={RULED_ITEM_CLASS}>
@@ -254,8 +197,8 @@ function CoveragePanel({ materials, truncated, readAt, sessions, sessionsState, 
         )}
         {coverage.uncoveredSpeakers.length > 0 ? (
           <section aria-labelledby={`${headingId}-speakers`} className="flex flex-col gap-2xs">
-            <div className="flex items-center gap-2xs"><h3 id={`${headingId}-speakers`} className="text-admin-base font-bold text-admin-ink">
-              Speakers with no materials</h3><HelpTooltip label="Speakers with no materials">Review speakers who have not yet supplied materials for their sessions.</HelpTooltip></div>
+            <h3 id={`${headingId}-speakers`} className="text-admin-base font-bold text-admin-ink">
+              Speakers with no materials</h3>
             <ul className="flex flex-col">
               {coverage.uncoveredSpeakers.map((speaker) => (
                 <li key={speaker.id} className={RULED_ITEM_CLASS}>
@@ -279,7 +222,7 @@ function CoveragePanel({ materials, truncated, readAt, sessions, sessionsState, 
   }
 
   return (
-    <Panel help="Find sessions or speakers that still need materials. Pending or approved files count as supplied; rejected files do not."
+    <Panel
       title="Coverage"
       description="A pending or approved material counts. A rejected one does not. Sessions with no speaker are left out."
     >
@@ -299,12 +242,11 @@ export default function AdminMaterialsTab() {
   const [result, setResult] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [sessionFilter, setSessionFilter] = useState('');
-  const [reviewFilter, setReviewFilter] = useState('');
-  const [sort, setSort] = useState(DEFAULT_SORT);
-  const [selected, setSelected] = useState(() => new Set());
-  const [archiveBusy, setArchiveBusy] = useState(false);
-  const [archiveResult, setArchiveResult] = useState(null);
-  const archiveBusyRef = useRef(false);
+  const [openId, setOpenId] = useState(null);
+  // What each material is doing now, and its last failure, by id. The row,
+  // the phone card and the side panel all read it.
+  const [work, setWork] = useState({});
+  const { showToast } = useToast();
   // A list request is out. Refresh and Try again state it and ignore a
   // press while it lasts; the ref answers a press in the same tick.
   const [listing, setListing] = useState(false);
@@ -314,11 +256,13 @@ export default function AdminMaterialsTab() {
   const [retryShown, setRetryShown] = useState(false);
   const focusListRef = useRef(false);
   const listBodyRef = useRef(null);
+  const listRef = useRef(null);
   // Guards against an out-of-order response: every row action and every
   // Refresh calls load() again while an earlier request may still be in
   // flight. Each call bumps this ref and keeps its own value; a response
   // applies only if it is still the newest request when it lands.
   const requestIdRef = useRef(0);
+  const downloadingRef = useRef(new Set());
 
   const load = useCallback(async () => {
     const requestId = (requestIdRef.current += 1);
@@ -378,99 +322,70 @@ export default function AdminMaterialsTab() {
 
   const materials = useMemo(() => result?.materials ?? [], [result]);
   const shown = useMemo(
-    () => filterMaterials(materials, { sessionFilter, reviewFilter, sort, sessionById }),
-    [materials, sessionFilter, reviewFilter, sort, sessionById],
+    () => filterMaterials(materials, { sessionFilter, reviewFilter: '', sort: DEFAULT_SORT, sessionById }),
+    [materials, sessionFilter, sessionById],
   );
+  const sessionTitleOf = (material) => sessionById.get(material.sessionId)?.title ?? null;
+  const openMaterial = materials.find((material) => material.id === openId) ?? null;
 
-  const shownFiles = useMemo(() => shown.filter((material) => material.type === 'file'), [shown]);
-  // The selection is read against the file rows on screen, in table order,
-  // so a file a reload removed, or a review change filtered out, leaves it.
-  const selectedIds = useMemo(
-    () => shownFiles.filter((material) => selected.has(material.id)).map((material) => material.id),
-    [shownFiles, selected],
-  );
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  // A file that leaves the rows on screen leaves the selection for good, so
-  // a later list that brings it back cannot put it in an archive unasked.
-  useEffect(() => {
-    setSelected((current) => (current.size === selectedIds.length ? current : new Set(selectedIds)));
-  }, [selectedIds]);
-  const allShownSelected = shownFiles.length > 0 && selectedIds.length === shownFiles.length;
-  const someShownSelected = selectedIds.length > 0 && !allShownSelected;
+  const note = (id, change) => setWork((current) => ({ ...current, [id]: { ...current[id], ...change } }));
 
-  function changeSelection(next) {
-    setSelected(next);
-    setArchiveResult(null);
-  }
-
-  function toggle(id) {
-    const next = new Set(selectedIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    changeSelection(next);
-  }
-
-  function toggleAll() {
-    changeSelection(allShownSelected ? new Set() : new Set(shownFiles.map((material) => material.id)));
-  }
-
-  function changeSessionFilter(value) {
-    setSessionFilter(value);
-    changeSelection(new Set());
-  }
-
-  function changeReviewFilter(value) {
-    setReviewFilter(value);
-    changeSelection(new Set());
-  }
-
-  function showAll() {
-    setSessionFilter('');
-    setReviewFilter('');
-    changeSelection(new Set());
-  }
-
-  function onSort(column) {
-    setSort((current) =>
-      current.column === column
-        ? { column, direction: current.direction === 'ascending' ? 'descending' : 'ascending' }
-        : { column, direction: SORTS[column].first },
-    );
-  }
-
-  async function downloadArchive() {
-    if (archiveBusyRef.current) return;
-    const ids = selectedIds;
-    if (ids.length === 0) {
-      setArchiveResult({ tone: 'caution', message: 'Select at least one file.' });
-      return;
+  /**
+   * One write on one material, then the list again. `apply` puts the saved
+   * change in the rows first, so a list that then fails to load does not
+   * leave the old state, or a deleted material, in the open panel.
+   */
+  async function change(material, name, body, apply, done, failed) {
+    note(material.id, { busy: true, error: null });
+    try {
+      await call(name, { materialId: material.id, ...body });
+      showToast(done);
+      setResult((current) => (current ? { ...current, materials: apply(current.materials) } : current));
+      load();
+    } catch (err) {
+      const message = plannerMessage(err.message || failed);
+      note(material.id, { error: message });
+      showToast(message, { tone: 'error', announce: false });
+    } finally {
+      note(material.id, { busy: false });
     }
-    if (ids.length > MAX_ARCHIVE_FILES) {
-      setArchiveResult({
-        tone: 'caution',
-        message: `An archive holds at most ${MAX_ARCHIVE_FILES} files. ${ids.length} are selected.`,
-      });
-      return;
+  }
+  const review = (material, reviewStatus) => change(material, 'setMaterialReviewStatus', { reviewStatus },
+    (rows) => rows.map((row) => (row.id === material.id ? { ...row, reviewStatus } : row)),
+    `Marked ${REVIEW_LABEL[reviewStatus].toLowerCase()}.`, 'The review status was not updated. Try again.');
+  const remove = (material) => change(material, 'deleteSessionMaterial', {},
+    (rows) => rows.filter((row) => row.id !== material.id), 'Material deleted.', 'The material was not deleted. Try again.');
+
+  async function download(material) {
+    if (downloadingRef.current.has(material.id)) return;
+    downloadingRef.current.add(material.id);
+    note(material.id, { downloading: true, error: null });
+    try {
+      await downloadSessionMaterialFile({ user, materialId: material.id, filename: materialName(material) });
+    } catch (err) {
+      note(material.id, { error: plannerMessage(err.message || 'The file did not download. Try again.') });
+    } finally {
+      downloadingRef.current.delete(material.id);
+      note(material.id, { downloading: false });
     }
-    archiveBusyRef.current = true;
-    setArchiveBusy(true);
-    setArchiveResult(null);
+  }
+
+  /** Resolves to the failure in words, or null. */
+  async function downloadArchive(materialIds) {
     try {
       await downloadMaterialsArchive({
         getIdToken: () =>
           user && typeof user.getIdToken === 'function'
             ? user.getIdToken()
             : Promise.reject(new Error('not signed in')),
-        materialIds: ids,
+        materialIds,
       });
-      setArchiveResult({ tone: 'ok', message: `Downloaded an archive of ${fileCount(ids.length)}.` });
+      return null;
     } catch (err) {
-      setArchiveResult({ tone: 'error', message: plannerMessage(err.message) });
-    } finally {
-      archiveBusyRef.current = false;
-      setArchiveBusy(false);
+      return plannerMessage(err.message);
     }
   }
+  const archive = useMaterialsArchive({ maxFiles: MAX_ARCHIVE_FILES, download: downloadArchive });
 
   // SelectField forwards no ref, so the wrapper finds its select.
   function chooseSession() {
@@ -529,9 +444,9 @@ export default function AdminMaterialsTab() {
     tableBody = (
       <div className="px-md pb-md">
         <AdminEmptyState
-          title="No materials match these filters."
+          title="No materials match this session."
           action={
-            <button type="button" className={secondaryButtonClass} onClick={showAll}>
+            <button type="button" className={secondaryButtonClass} onClick={() => setSessionFilter('')}>
               Show all materials
             </button>
           }
@@ -539,35 +454,83 @@ export default function AdminMaterialsTab() {
       </div>
     );
   } else {
+    const reviewCell = (material) => (
+      <span className="flex flex-col items-start gap-3xs">
+        <ReviewBadge material={material} />
+        {openId === material.id ? null : <FieldError role="alert" message={work[material.id]?.error} />}
+      </span>
+    );
     tableBody = (
-      <MaterialsTable shown={shown} sort={sort} onSort={onSort}
-        selectedIds={selectedIds} shownFiles={shownFiles} allShownSelected={allShownSelected} someShownSelected={someShownSelected}
-        archiveBusy={archiveBusy} archiveResult={archiveResult} onArchive={downloadArchive}
-        onClear={() => changeSelection(new Set())} onToggleAll={toggleAll}
-        renderRow={(material) => <MaterialRow key={material.id} material={material}
-          sessionTitle={sessionById.get(material.sessionId)?.title ?? null} selected={selectedSet.has(material.id)}
-          onToggle={toggle} onChanged={load} />} />
+      <RecordList
+        name="Materials"
+        noun={{ one: 'material', other: 'materials' }}
+        items={shown}
+        getKey={(material) => material.id}
+        itemName={materialName}
+        columns={[
+          {
+            id: 'material', header: 'Material', sort: (a, b) => materialName(a).localeCompare(materialName(b)),
+            cell: (material) => (
+              <span className="flex flex-col">
+                <b className="text-admin-base wrap-anywhere" data-material-name="">{materialName(material)}</b>
+                <span className="text-admin-xs text-admin-ink-secondary">{materialKind(material)}</span>
+              </span>
+            ),
+          },
+          {
+            id: 'session', header: 'Session', sortWords: ['Schedule order', 'Reverse schedule order'],
+            sort: (a, b) => (sessionById.get(a.sessionId)?.index ?? Infinity) - (sessionById.get(b.sessionId)?.index ?? Infinity) || 0,
+            cell: (material) => <span className="wrap-anywhere">{sessionTitleOf(material) ?? 'Session unavailable'}</span>,
+          },
+          { id: 'review', header: 'Review', cell: reviewCell },
+          {
+            id: 'changed', header: 'Changed', sortWords: ['Oldest first', 'Newest first'],
+            sort: (a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0),
+            cell: (material) => <span className="tabular-nums">{materialChanged(material)}</span>,
+          },
+        ]}
+        sortedBy={{ column: 'session', direction: 'ascending' }}
+        search={{ placeholder: 'Search by name or session', text: (material) => `${materialName(material)} ${sessionTitleOf(material) ?? ''}` }}
+        filters={Object.entries(REVIEW_LABEL).map(([id, label]) => ({ id, label, match: (material) => material.reviewStatus === id }))}
+        onOpen={(material) => setOpenId(material.id)}
+        openKey={openId}
+        canSelect={(material) => material.type === 'file'}
+        rowActions={(material) => <MaterialActions material={material} work={work[material.id]} onDownload={download} onReview={review} />}
+        bulkActions={(files, clear) => (
+          <ArchiveAction files={files} clear={clear} scope={sessionFilter} archive={archive} />
+        )}
+        card={(material) => (
+          <span className="flex min-w-0 flex-col items-start gap-3xs">
+            <b className="wrap-anywhere">{materialName(material)}</b>
+            <span className="text-admin-sm text-admin-ink-secondary wrap-anywhere">{materialKind(material)} · {sessionTitleOf(material) ?? 'Session unavailable'}</span>
+            <span className="text-admin-sm tabular-nums text-admin-ink-secondary">Changed {materialChanged(material)}</span>
+            {reviewCell(material)}
+          </span>
+        )}
+        empty={null}
+      />
     );
   }
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Every session’s files and links. Download files one at a time or together as one archive, and see which sessions have nothing yet."
+      <AdminPageHeader
         title="Materials"
         description="Every session’s files and links. Download files one at a time or together as one archive, and see which sessions have nothing yet."
       />
       <PlannerFeatureControls choices={[{ key: 'sessionMaterials', label: 'Session materials' }]} />
 
-      <MaterialsFilters sessionFilter={sessionFilter} reviewFilter={reviewFilter} sessionOptions={sessionOptions}
-        changeSessionFilter={changeSessionFilter} changeReviewFilter={changeReviewFilter} sessionFieldRef={sessionFieldRef} />
+      <div ref={sessionFieldRef} className="max-w-[36rem]">
+        <SelectField label="Session" value={sessionFilter} onChange={setSessionFilter} options={sessionOptions} />
+      </div>
 
       {sessionFilter ? (
-        <Panel help="Share an external resource with attendees of the selected session." title="Add a link">
+        <Panel title="Add a link" description="Share an external resource with attendees of the selected session.">
           <AddLinkForm sessionId={sessionFilter} onAdded={load} />
         </Panel>
       ) : null}
 
-      <Panel help="Review uploaded files and links before making them available to attendees."
+      <Panel
         title="Materials"
         flush
         actions={
@@ -595,8 +558,17 @@ export default function AdminMaterialsTab() {
             <ServerErrorSummary error={loadError} title="The materials did not load" />
           </div>
         ) : null}
-        <div ref={listBodyRef}>{tableBody}</div>
+        <div ref={listBodyRef}>
+          {result && !refused && shown.length > 0
+            ? <div ref={listRef} role="region" aria-label="Materials" tabIndex={-1} className="px-md pb-md">{tableBody}</div>
+            : tableBody}
+        </div>
       </Panel>
+
+      {openMaterial ? (
+        <MaterialPanel material={openMaterial} sessionTitle={sessionTitleOf(openMaterial)} work={work[openMaterial.id]}
+          onDownload={download} onReview={review} onRemove={remove} onClose={() => setOpenId(null)} returnFocusRef={listRef} />
+      ) : null}
 
       {result && !refused ? (
         <CoveragePanel

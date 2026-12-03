@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import AssetModal from './AssetModal.jsx';
 import UploadModal from './UploadModal.jsx';
 import { subscribeAdminDoc } from '../../adminSource.js';
@@ -66,7 +66,7 @@ describe('media action feedback', () => {
     const updateMetadata = vi.fn(() => request.promise);
     render(<AssetModal asset={asset} operator onClose={vi.fn()} scanUsage={vi.fn().mockResolvedValue({ [asset.path]: [] })} updateMetadata={updateMetadata} remove={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Image description'), { target: { value: 'A bright meeting room' } });
-    const form = screen.getByRole('button', { name: 'Save' }).closest('form');
+    const form = screen.getByRole('button', { name: 'Save' }).form;
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(screen.getByLabelText('Image description')).toBeDisabled();
@@ -75,6 +75,20 @@ describe('media action feedback', () => {
     expect(await screen.findByText('Description saved.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Image description'), { target: { value: 'Another description' } });
     expect(screen.queryByText('Description saved.')).not.toBeInTheDocument();
+  });
+
+  it('asks before it closes over unsaved words, and closes at once without them', async () => {
+    const onClose = vi.fn();
+    render(<AssetModal asset={asset} operator onClose={onClose} scanUsage={vi.fn().mockResolvedValue({ [asset.path]: [] })} updateMetadata={vi.fn()} remove={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Image description'), { target: { value: 'Typed, not saved' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const question = screen.getByRole('alertdialog', { name: 'Unsaved changes' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole('button', { name: 'Stay' }));
+    expect(screen.getByLabelText('Image description')).toHaveValue('Typed, not saved');
+    fireEvent.change(screen.getByLabelText('Image description'), { target: { value: asset.alt ?? '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('lets the editor review both revisions and retry the same replacement after a partial result', async () => {

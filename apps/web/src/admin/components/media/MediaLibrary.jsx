@@ -135,6 +135,12 @@ export default function MediaLibrary({
         />
       ) : null}
 
+      {!choosing && visible.length > 0 ? (
+        <p role="status" className="text-admin-sm text-admin-ink-secondary">
+          {visible.length === assets.length ? assets.length : `${visible.length} of ${assets.length}`} {assets.length === 1 ? 'file' : 'files'}
+        </p>
+      ) : null}
+
       <ul className="grid grid-cols-2 gap-sm sm:grid-cols-3 lg:grid-cols-4">
         {visible.map((asset) => {
           // selectedPaths: a chooser that keeps several pictures (a gallery).
@@ -220,12 +226,6 @@ export default function MediaLibrary({
           }}
           onClose={() => setDetail(null)}
         />
-      ) : null}
-
-      {!choosing && visible.length > 0 ? (
-        <p className={rowMetaClass}>
-          {visible.length} of {assets.length} {assets.length === 1 ? 'file' : 'files'} shown.
-        </p>
       ) : null}
 
       {choosing && selectedPath ? (
