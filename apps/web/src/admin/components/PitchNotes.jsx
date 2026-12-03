@@ -5,6 +5,7 @@
 // change the pitch revision, so it never blocks a decision.
 import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useRef, useState } from 'react';
+import { useReportUnsaved } from '../pitchUnsaved.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   SaveStatus, ServerErrorSummary, TextAreaField, ghostButtonClass, linkButtonClass, secondaryButtonClass,
@@ -24,8 +25,9 @@ function when(value) {
   return date ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
-function NoteEntry({ note, mine, busy, saving, onSave, feedback }) {
+function NoteEntry({ note, mine, busy, saving, onSave, feedback, onUnsaved }) {
   const [draft, setDraft] = useState(null);
+  useReportUnsaved(onUnsaved, `note-${note.id}`, draft !== null && draft !== note.text);
   // The text the edit started from; the server refuses the save if it changed.
   const [base, setBase] = useState('');
   if (draft !== null) {
@@ -63,9 +65,10 @@ function NoteEntry({ note, mine, busy, saving, onSave, feedback }) {
 /**
  * @param {{ pitch: object, call: Function }} props pitch is the live row
  */
-export default function PitchNotes({ pitch, call }) {
+export default function PitchNotes({ pitch, call, onUnsaved }) {
   const { user } = useAuth();
   const [text, setText] = useState('');
+  useReportUnsaved(onUnsaved, 'note-new', text.trim() !== '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
@@ -120,7 +123,7 @@ export default function PitchNotes({ pitch, call }) {
             </li>
           ) : null}
           {notes.map((note) => (
-            <NoteEntry key={note.id} note={note} mine={Boolean(user?.uid) && note.uid === user.uid} busy={busy} saving={busy && where === note.id}
+            <NoteEntry key={note.id} onUnsaved={onUnsaved} note={note} mine={Boolean(user?.uid) && note.uid === user.uid} busy={busy} saving={busy && where === note.id}
               feedback={where === note.id ? feedback : null}
               onSave={(noteId, draft, baseText) => save({ action: 'edit', noteId, text: draft, baseText }, 'Note updated.')} />
           ))}

@@ -21,7 +21,11 @@ import '../plannerFields.css';
 // notice offers the current version. Notes (PitchNotes) do not move the
 // revision, so they never cause a conflict.
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
+import { useReportUnsaved } from '../pitchUnsaved.js';
 import { Link, useNavigate } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { subscribePitchCall } from '../../lib/pitchSource.js';
@@ -68,7 +72,7 @@ const DECISIONS = Object.freeze([
   { status: 'in_review', label: 'Mark in review' },
 ]);
 
-function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
+function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved }) {
   const { eventConfig: event } = useEventConfig();
   const { speakers, loading: speakersLoading } = useAdminSpeakers();
   const candidates = speakerCandidates(pitch);
@@ -80,6 +84,8 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [startNames] = useState(names);
+  useReportUnsaved(onUnsaved, 'convert', Boolean(dayId || startTime || endTime || confirmed) || JSON.stringify(names) !== JSON.stringify(startNames));
   // The server links a presenter whose email is already on a speaker.
   const known = (presenter) => (presenter.email ? speakers.find((speaker) => speaker.email === presenter.email.toLowerCase()) : null) ?? null;
   const setName = (index, part, value) => setNames((previous) => previous.map((pair, i) => (i === index ? (part === 0 ? [value, pair[1]] : [pair[0], value]) : pair)));
@@ -132,8 +138,13 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
   );
 }
 
-function PitchReview({ initial, current, call, settings, onClose }) {
+function PitchReview({ initial, current, call, settings }) {
   const { eventConfig: event } = useEventConfig();
+  // Each form in the panel reports unsaved text; closing the panel, or any
+  // other way out, asks first while one does.
+  const [unsavedForms, setUnsavedForms] = useState({});
+  const reportUnsaved = useCallback((key, value) => setUnsavedForms((forms) => (Boolean(forms[key]) === value ? forms : { ...forms, [key]: value })), []);
+  const unsaved = Object.values(unsavedForms).some(Boolean);
   const [baseline, setBaseline] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -148,6 +159,8 @@ function PitchReview({ initial, current, call, settings, onClose }) {
   const errorRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const conflict = !current || pitchRevision(current) !== pitchRevision(baseline) || current.status !== baseline.status;
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy });
+  const onClose = () => leaveGuard.leave(QUEUE, { state: { keepScroll: true } });
 
   async function review(status, message) {
     if (busy || conflict) return;
@@ -213,6 +226,10 @@ function PitchReview({ initial, current, call, settings, onClose }) {
       )}
     >
       <div className="flex flex-col gap-md">
+        {leaveGuard.pending ? createPortal(
+          <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
+          document.body,
+        ) : null}
         {conflict ? (
           <div className="flex flex-col gap-xs">
             <Notice tone="caution" message="Someone else changed this pitch while you had it open. Load the current version to continue." />
@@ -229,7 +246,7 @@ function PitchReview({ initial, current, call, settings, onClose }) {
           actions={editing ? null : <AdminIconControl label="Edit pitch" icon="edit" className={secondaryButtonClass} onClick={() => { setEditing(true); setEditError(null); }} disabled={busy || conflict} />}
         >
           {editing ? (
-            <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} />
+            <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} onUnsaved={reportUnsaved} />
           ) : (
             <div className="flex flex-col gap-sm">
               <PitchDetails pitch={shown} />
@@ -241,13 +258,11 @@ function PitchReview({ initial, current, call, settings, onClose }) {
         </Section>
 
         <Section id="pitch-notes" title="Private notes" description="Staff only. Each note shows who wrote it. You can edit your own notes. Notes never go to the submitter or into public drafts.">
-          <PitchNotes pitch={current ?? baseline} call={call} />
+          <PitchNotes pitch={current ?? baseline} call={call} onUnsaved={reportUnsaved} />
         </Section>
 
-        {/* The delivery block names itself ("Emails to the submitter"). */}
-        <section className="border-t-admin-hairline border-admin-rule-hairline pt-md">
-          <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} />
-        </section>
+        {/* The delivery block names itself ("Emails to the submitter") and draws its own rule. */}
+        <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} onUnsaved={reportUnsaved} />
 
         {created ? (
           <Section id="pitch-drafts" title="Drafts from this pitch">
@@ -269,6 +284,7 @@ function PitchReview({ initial, current, call, settings, onClose }) {
               pitch={shown}
               call={call}
               disabled={conflict}
+              onUnsaved={reportUnsaved}
               onConverted={(response) => {
                 setBaseline((previous) => ({ ...previous, conversion: response, reviewRevision: response.revision }));
                 setResult(conversionMessage(response));
@@ -333,5 +349,5 @@ export function SessionPitchPanel({ pitchId }) {
       </SidePanel>
     );
   }
-  return <PitchReview key={current.id} initial={current} current={current} call={call} settings={settings} onClose={close} />;
+  return <PitchReview key={current.id} initial={current} current={current} call={call} settings={settings} />;
 }

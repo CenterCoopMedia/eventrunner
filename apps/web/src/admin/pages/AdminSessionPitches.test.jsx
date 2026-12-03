@@ -442,6 +442,26 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     expect(screen.getByRole('checkbox', { name: /I reviewed the proposal/ })).not.toBeChecked();
   });
 
+  it('asks before closing the panel over an unsaved note, and closes once the note is discarded', () => {
+    openPitch({ ...PITCH, status: 'new' });
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Half a thought' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    expect(screen.getByLabelText('Add a note')).toHaveValue('Half a thought');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('dialog', { name: PITCH.title })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Session pitches' })).toBeInTheDocument();
+  });
+
+  it('closes at once when nothing in the panel is unsaved', () => {
+    openPitch({ ...PITCH, status: 'new' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit pitch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says so for an address with no pitch', () => {
     collections.session_pitches = [];
     renderAt('/admin/pitches/no-such-pitch');

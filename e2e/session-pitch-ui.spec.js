@@ -127,7 +127,8 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     await page.goto('/admin/pitches');
     await expect(page.getByRole('heading', { name: 'Session pitches', exact: true })).toBeVisible();
     if (await page.getByRole('button', { name: 'End tour', exact: true }).isVisible()) await page.getByRole('button', { name: 'End tour', exact: true }).click();
-    await expect(page.getByText('1 pitch', { exact: true })).toBeVisible();
+    // The title band's count; the list's result sentence says the same.
+    await expect(page.locator('.admin-job-line').getByText('1 pitch', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: fixture.title, exact: false }).first().click();
     await expect(page).toHaveURL(new RegExp(`/admin/pitches/${id}$`));
     await expect(page.getByRole('dialog')).toBeVisible();
