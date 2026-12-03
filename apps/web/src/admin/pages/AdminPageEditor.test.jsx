@@ -444,6 +444,8 @@ describe('page editor', () => {
     const details = screen.getByRole('button', { name: 'Details 0 blocks' });
     fireEvent.click(intro);
     expect(intro.closest('li')).toHaveAttribute('data-selected', 'true');
+    // Fields repeat their words in every section; the group names the section.
+    expect(screen.getByRole('group', { name: 'Intro' })).toContainElement(sectionField(1, 'Section name'));
 
     // The preview's section boxes are measured from the frame's document;
     // a test document lays nothing out, so draw the box the click lands on.

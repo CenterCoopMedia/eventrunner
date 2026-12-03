@@ -332,9 +332,12 @@ function PageEditor({ mode }) {
   // Home's History section draws the timeline even without a timeline block.
   const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
-  // A background read that failed says nothing here (Joe, Dec. 2, 2026):
-  // a notice belongs only to the person's own save, publish or page load.
-  // The listeners retry by themselves.
+  // A background read that failed says nothing here: no notice in the
+  // editor or preview about our own background failures, only about the
+  // person's own save, publish or page load, with what to do (Joe's ruling
+  // for the redesign, relayed by the coordinator on Dec. 2, 2026). The
+  // listeners retry by themselves; a missing timeline is drawn as empty
+  // until its read succeeds.
   if (previewHasTimeline && liveTimeline === null && !timelineError) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
@@ -1037,7 +1040,7 @@ function PageEditor({ mode }) {
                       >
                         <AdminIcon name="expand" className="admin-page-outline__chevron" />
                         <span className="admin-page-outline__label">
-                          <span className="admin-page-outline__name">{section.label || `Section ${sectionIndex + 1}`}</span>
+                          <span id={`admin-page-outline-name-${key}`} className="admin-page-outline__name">{section.label || `Section ${sectionIndex + 1}`}</span>
                           <span className="admin-page-outline__meta">{sectionBlockCount(section)}</span>
                         </span>
                       </button>
@@ -1050,7 +1053,15 @@ function PageEditor({ mode }) {
                       onMove={moveSections}
                     />
                   </div>
-                  <div id={`admin-page-outline-section-${key}`} hidden={!open} className="admin-page-outline__body">
+                  {/* Every open section repeats the same field words, so its
+                      group carries the section's name for screen readers. */}
+                  <div
+                    id={`admin-page-outline-section-${key}`}
+                    role="group"
+                    aria-labelledby={`admin-page-outline-name-${key}`}
+                    hidden={!open}
+                    className="admin-page-outline__body"
+                  >
                     {/* What this section SAYS: its stored blocks. The page
                         document's starter list only seeds a brand-new site
                         (scripts/init-event.cjs), so it is not offered here.
