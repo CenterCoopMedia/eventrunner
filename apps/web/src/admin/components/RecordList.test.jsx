@@ -116,6 +116,16 @@ describe('RecordList', () => {
     expectNoSelection();
   });
 
+  it('forgets a selected row that an update moves out of the filter, so it comes back unselected', () => {
+    const { rerender } = render(list({ bulkActions: () => null }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
+    rerender(list({ bulkActions: () => null, items: speakers.map((item) => ({ ...item, hidden: false })) }));
+    rerender(list({ bulkActions: () => null }));
+    expect(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' })).not.toBeChecked();
+    expectNoSelection();
+  });
+
   it('gives phone cards the selection and sort the hidden table head carries', () => {
     render(list({ bulkActions: () => null }));
     const cards = screen.getByRole('list');

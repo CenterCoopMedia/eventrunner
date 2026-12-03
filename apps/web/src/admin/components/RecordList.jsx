@@ -83,16 +83,18 @@ export default function RecordList({
     onShownChange?.(shown, { filter, searched });
   });
 
-  // A key whose row leaves `items` leaves the selection too, so a row that
-  // comes back later, such as one restored from the archive, starts unselected.
-  const itemKeys = JSON.stringify(items.map(getKey));
+  // A key whose row leaves the shown rows leaves the selection too, whether
+  // the record left `items` or an update moved it out of the filter, so a row
+  // that comes back later starts unselected and no bulk action reaches it
+  // unasked.
+  const shownKeys = JSON.stringify(shown.map(getKey));
   useEffect(() => {
-    const present = new Set(JSON.parse(itemKeys));
+    const present = new Set(JSON.parse(shownKeys));
     setSelected((current) => {
       const kept = [...current].filter((key) => present.has(key));
       return kept.length === current.size ? current : new Set(kept);
     });
-  }, [itemKeys]);
+  }, [shownKeys]);
 
   // Only rows on screen count as chosen, so a row an update hides drops out
   // of every bulk action even while its key stays in `selected`.
