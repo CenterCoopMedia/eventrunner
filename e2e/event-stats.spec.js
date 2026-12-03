@@ -270,7 +270,7 @@ test.describe.serial('the event statistics endpoint', () => {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(stored.name);
     };
     const saveEventPage = async () => {
-      await page.getByRole('button', { name: 'Save event settings' }).click();
+      await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
       await expect(page.getByText('Saved. The site picks the change up live.')).toBeVisible();
     };
     try {
