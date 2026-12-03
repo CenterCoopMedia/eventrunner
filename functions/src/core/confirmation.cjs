@@ -59,8 +59,9 @@ class EditConflict extends ConfirmationConflict {
     const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
     // updatedBy names the last save of the record, which may not be the
     // save that changed these fields.
-    this.message = `${fields.join(', ')}: changed since you opened it.${by ? ` Last saved by ${by}.` : ''} ` +
-      'Your edits are not saved. Review the latest version, then save again.';
+    // Plain words only; the editor maps details.fields to its own labels.
+    this.message = `Someone else changed this after you opened it, so your changes were not saved.${by ? ` ${by} saved it last.` : ''} ` +
+      'Your changes are still on this screen. Look at their version, then save again.';
     this.code = 'edit-conflict';
     this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
   }
