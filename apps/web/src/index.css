@@ -1893,15 +1893,19 @@
     max-inline-size: 100%;
   }
   /* An uploaded logo is often a wordmark with a small second line, so it
-     runs taller than the header controls, where that line can be read. */
+     runs up to 3.5rem tall, where that line can be read. Both sizes are
+     auto with limits, so the box keeps the image's proportions when the
+     width limit applies; the minimum scales a small file up. */
   .site-logo {
-    block-size: 3.5rem;
+    block-size: auto;
     inline-size: auto;
+    min-block-size: 2.75rem;
+    max-block-size: 3.5rem;
     max-inline-size: 16rem;
     object-fit: contain;
   }
   .site-logo--masthead {
-    block-size: 4rem;
+    max-block-size: 4rem;
     max-inline-size: 20rem;
   }
   .historical-demo-logo {
@@ -1933,9 +1937,11 @@
   .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-end; }
   .site-header-cta { display: flex; justify-content: flex-end; min-inline-size: 0; }
   .site-header-dateline { margin-block-start: var(--space-3xs); }
-  /* The compact nameplate keeps its lockup but not its own rules: the
+  /* The compact nameplate keeps its lockup but not its own rules (borders,
+     the double rule drawn as a background, the title-page frame): the
      header's hairline is the only rule in the header. */
-  .site-header-bar > .nameplate { padding: 0; border: 0; }
+  .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
+  .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
   @media (max-width: 1023px) {
     .site-header-bar {

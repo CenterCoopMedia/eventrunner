@@ -299,7 +299,9 @@ async function measurePage(page) {
       hero: box(doc.querySelector('.event-hero')),
       previewControls: box(doc.querySelector('[aria-label="Preview controls"]')),
       exitPreviewPosition: exit ? globalThis.getComputedStyle(exit).position : null,
-      masthead: box(doc.querySelector('.site-masthead__bar')),
+      // The header's bar: the first block of the treatment, in the base
+      // snapshot's markup and in the current one.
+      masthead: box(doc.querySelector('.site-header-treatment > div:first-child')),
       menu: box(doc.querySelector('.site-header-menu')),
       search: box(doc.querySelector('input[type="search"]')),
       searchValue: doc.querySelector('input[type="search"]')?.value || '',

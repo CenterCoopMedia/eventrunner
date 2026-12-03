@@ -169,11 +169,11 @@ function pageHeaderTreatment(stated) {
 
 // The mark is bigger under a masthead than in a running header. Each entry
 // pairs the class that draws the box with the pixel size, so the <img>
-// attributes and the CSS can never state different sizes. `logoPx` is the
-// uploaded logo's height, the block-size of .site-logo in index.css.
+// attributes and the CSS can never state different sizes. An uploaded
+// logo takes its size from .site-logo in index.css instead.
 const MARK_SIZE = {
-  masthead: { className: 'h-10 w-10', px: 40, logoPx: 64 },
-  running: { className: 'h-6 w-6', px: 24, logoPx: 56 },
+  masthead: { className: 'h-10 w-10', px: 40 },
+  running: { className: 'h-6 w-6', px: 24 },
 };
 
 function navClass({ isActive }) {
@@ -650,7 +650,6 @@ export default function Layout() {
                   src={uploadedPrimary}
                   alt=""
                   className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${bannerLogo === uploadedPrimary ? ' site-logo--banner' : ''}`}
-                  height={markSize.logoPx}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     setBannerLogo(naturalHeight > 0 && naturalWidth >= 2 * naturalHeight ? uploadedPrimary : null);
