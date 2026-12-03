@@ -193,24 +193,6 @@ describe('reportClientError', () => {
     }
     expect(fetchImpl.calls).toHaveLength(MAX_REPORTS_PER_SESSION);
   });
-
-  it('counts only delivered reports toward the session cap, and still dedupes failed ones', async () => {
-    const down = fakeFetch(() => ({ ok: false, status: 503 }));
-    let nowMs = 0;
-    for (let i = 0; i < MAX_REPORTS_PER_SESSION + 5; i += 1) {
-      await reportClientError({ message: `err ${i}` }, { env: ENV, fetchImpl: down, now: () => nowMs });
-      nowMs += DEDUPE_WINDOW_MS + 1;
-    }
-    expect(down.calls).toHaveLength(MAX_REPORTS_PER_SESSION + 5);
-    // A refused report keeps its time: the same message waits out the window.
-    await expect(reportClientError({ message: 'again' }, { env: ENV, fetchImpl: down, now: () => nowMs })).resolves.toBe(false);
-    await expect(reportClientError({ message: 'again' }, { env: ENV, fetchImpl: down, now: () => nowMs + 1 })).resolves.toBe(false);
-    expect(down.calls).toHaveLength(MAX_REPORTS_PER_SESSION + 6);
-    // After the endpoint recovers, reports are delivered.
-    const up = fakeFetch();
-    await expect(reportClientError({ message: 'recovered' }, { env: ENV, fetchImpl: up, now: () => nowMs })).resolves.toBe(true);
-    expect(up.calls).toHaveLength(1);
-  });
 });
 
 // --- window/rejection event adapters ------------------------------------------------

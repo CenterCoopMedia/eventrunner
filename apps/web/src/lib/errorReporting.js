@@ -67,9 +67,6 @@ export function isBenignClientError(report = {}) {
 export const MAX_REPORTS_PER_SESSION = 20;
 export const DEDUPE_WINDOW_MS = 30_000;
 
-// The session cap counts delivered reports. A send that was not accepted
-// gives its place back but keeps its time in recentReports, so a failing
-// endpoint still gets at most one try per message in each dedupe window.
 let sentCount = 0;
 /** @type {Map<string, number>} report key -> last-sent ms */
 const recentReports = new Map();
@@ -130,7 +127,6 @@ export function isClientErrorReportingEnabled(env = import.meta.env) {
  */
 export async function reportClientError(report, deps = {}) {
   const { env, fetchImpl = typeof fetch === 'function' ? fetch : null, now = Date.now } = deps;
-  let counted = false;
   try {
     // Backstop for any direct caller: initErrorReporting already declines to
     // install its listeners in the demo, but the sender itself must never be
@@ -148,7 +144,6 @@ export async function reportClientError(report, deps = {}) {
     if (shouldThrottle(key, nowMs)) return false;
     recentReports.set(key, nowMs);
     sentCount += 1;
-    counted = true;
 
     const response = await fetchImpl(`${origin}/logClientError`, {
       method: 'POST',
@@ -158,12 +153,9 @@ export async function reportClientError(report, deps = {}) {
       keepalive: true,
       body: JSON.stringify(report),
     });
-    if (response?.ok) return true;
-    sentCount -= 1;
-    return false;
+    return Boolean(response?.ok);
   } catch {
     // Reporting must never become a second uncaught error.
-    if (counted) sentCount -= 1;
     return false;
   }
 }
