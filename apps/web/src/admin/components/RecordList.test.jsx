@@ -118,6 +118,32 @@ describe('RecordList', () => {
     expect(screen.getByRole('columnheader', { name: 'Name Z to A' })).toHaveAttribute('aria-sort', 'descending');
   });
 
+  it('leaves a row that cannot be selected without a tick box, and select all takes only the others', () => {
+    const send = vi.fn();
+    const { container } = render(list({
+      canSelect: (item) => item.id !== 'b',
+      bulkActions: (selected) => <button type="button" onClick={() => send(selected.map((item) => item.id))}>Send reminder</button>,
+    }));
+    const table = screen.getByRole('table');
+    expect(within(table).queryByRole('checkbox', { name: 'Select Beth Soja' })).not.toBeInTheDocument();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows[1].querySelector('.admin-record-list__check .admin-record-list__tick')).toHaveAttribute('aria-hidden', 'true');
+    expect(rows[1]).not.toHaveAttribute('aria-selected');
+    expect(container.querySelectorAll('.admin-record-list__cards li')[1].firstElementChild).toHaveClass('admin-record-list__tick');
+    const all = within(table).getByRole('checkbox', { name: 'Select all 2 shown' });
+    fireEvent.click(all);
+    expect(all).toBeChecked();
+    expect(all).toHaveProperty('indeterminate', false);
+    fireEvent.click(screen.getByRole('button', { name: 'Send reminder' }));
+    expect(send).toHaveBeenCalledWith(['a', 'c']);
+  });
+
+  it('disables select all when no shown row can be selected', () => {
+    render(list({ canSelect: () => false, bulkActions: () => <button type="button">Send reminder</button> }));
+    expect(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select all 0 shown' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled();
+  });
+
   it('shows the empty state when there are no records', () => {
     render(list({ items: [] }));
     expect(screen.getByText('No speakers yet.')).toBeInTheDocument();

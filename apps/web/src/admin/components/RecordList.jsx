@@ -14,7 +14,9 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  * `bulkActions` also renders with nothing selected, and its actions stay enabled
  * and say why. On phones the rows
  * become cards drawn by `card(item)`, and a bar above them carries what the
- * hidden table head did: select all and the sort order.
+ * hidden table head did: select all and the sort order. `canSelect(item)`
+ * false leaves a row without a tick box, keeping its cell's width, and select
+ * all takes only the rows that can be selected.
  *
  * @param {{
  *   noun: { one: string, other: string },
@@ -31,13 +33,14 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  *   openKey?: string | null,
  *   rowActions?: (item: object) => import('react').ReactNode,
  *   bulkActions?: (selected: object[], clear: () => void) => import('react').ReactNode,
+ *   canSelect?: (item: object) => boolean,
  *   card: (item: object) => import('react').ReactNode,
  *   empty: import('react').ReactNode,
  * }} props
  */
 export default function RecordList({
   noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
-  rowActions, bulkActions, card, empty,
+  rowActions, bulkActions, canSelect = () => true, card, empty,
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -53,10 +56,11 @@ export default function RecordList({
 
   // Only rows on screen count as chosen, so a row an update hides drops out
   // of every bulk action even while its key stays in `selected`.
-  const chosen = shown.filter((item) => selected.has(getKey(item)));
+  const selectable = shown.filter((item) => canSelect(item));
+  const chosen = selectable.filter((item) => selected.has(getKey(item)));
   const shownChosen = chosen.length;
   useEffect(() => {
-    for (const box of allBoxes.current) if (box) box.indeterminate = shownChosen > 0 && shownChosen < shown.length;
+    for (const box of allBoxes.current) if (box) box.indeterminate = shownChosen > 0 && shownChosen < selectable.length;
   });
 
   if (items.length === 0) return empty;
@@ -74,8 +78,8 @@ export default function RecordList({
   });
   const toggleShown = () => setSelected((current) => {
     const next = new Set(current);
-    const all = shownChosen === shown.length;
-    for (const item of shown) if (all) next.delete(getKey(item)); else next.add(getKey(item));
+    const all = shownChosen === selectable.length;
+    for (const item of selectable) if (all) next.delete(getKey(item)); else next.add(getKey(item));
     return next;
   });
   const sortBy = (id) => setSort((current) => ({
@@ -93,15 +97,15 @@ export default function RecordList({
       : `${shown.length} of ${items.length} ${noun.other}`;
   const sortable = columns.filter((column) => column.sort);
   const selectAll = (index) => (
-    <input ref={(box) => { allBoxes.current[index] = box; }} type="checkbox" aria-label={`Select all ${shown.length} shown`}
-      checked={shownChosen > 0 && shownChosen === shown.length} onChange={toggleShown} />
+    <input ref={(box) => { allBoxes.current[index] = box; }} type="checkbox" aria-label={`Select all ${selectable.length} shown`}
+      checked={shownChosen > 0 && shownChosen === selectable.length} disabled={selectable.length === 0} onChange={toggleShown} />
   );
-  const tick = (item) => (
+  const tick = (item) => (!canSelect(item) ? <span className="admin-record-list__tick" aria-hidden="true" /> : (
     <label className="admin-record-list__tick">
       <input type="checkbox" checked={selected.has(getKey(item))} onChange={() => toggle(getKey(item))}
         aria-label={`Select ${itemName(item)}`} />
     </label>
-  );
+  ));
   const first = columns[0];
   const opener = (item) => (onOpen
     ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{first.cell(item)}</button>
@@ -174,7 +178,7 @@ export default function RecordList({
               {shown.map((item) => {
                 const key = getKey(item);
                 return (
-                  <tr key={key} aria-selected={bulkActions ? selected.has(key) : undefined}
+                  <tr key={key} aria-selected={bulkActions && canSelect(item) ? selected.has(key) : undefined}
                     data-open={openKey === key || undefined} onClick={(event) => openRow(event, item)}>
                     {bulkActions ? (
                       <td className="admin-record-list__check">{tick(item)}</td>
@@ -211,7 +215,7 @@ export default function RecordList({
           <ul className="admin-record-list__cards">
             {shown.map((item) => (
               <li key={getKey(item)} data-open={openKey === getKey(item) || undefined}
-                data-selected={(bulkActions && selected.has(getKey(item))) || undefined}>
+                data-selected={(bulkActions && canSelect(item) && selected.has(getKey(item))) || undefined}>
                 {bulkActions ? tick(item) : null}
                 {onOpen
                   ? <button type="button" className="admin-record-list__open" onClick={() => onOpen(item)}>{card(item)}</button>
