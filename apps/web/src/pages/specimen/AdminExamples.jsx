@@ -18,7 +18,7 @@ const STATES = ['ready', 'loading', 'empty', 'error', 'busy', 'result'];
 const RICH_TEXT = '<p>An example <strong>reporting workshop</strong> with a short introduction.</p>';
 const sessionById = new Map(EXAMPLE_SESSIONS.map((session, index) => [session.id, { ...session, index }]));
 
-function Example({ id, title, files, children }) {
+export function Example({ id, title, files, children }) {
   return (
     <section aria-labelledby={`admin-example-${id}`} data-admin-specimen={id} className="flex min-w-0 flex-col gap-md border-t-admin-strong border-admin-rule-strong pt-lg">
       <h2 id={`admin-example-${id}`} className="font-admin-ui text-admin-xl font-bold text-admin-ink">{title}</h2>
