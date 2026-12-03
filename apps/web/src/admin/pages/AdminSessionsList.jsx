@@ -6,7 +6,7 @@
 // panel, so both read one copy. A badge marks only the exception: a live,
 // visible session with no clash shows no word (direction: words).
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
@@ -35,6 +35,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import RecordList from '../components/RecordList.jsx';
 import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
+import SessionScheduleGrid from '../components/SessionScheduleGrid.jsx';
 import AdminSessionEditor from './AdminSessionEditor.jsx';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
@@ -51,6 +52,11 @@ export default function AdminSessionsList({ creating = false }) {
   const speakerState = useAdminSpeakers();
   const { findSpeaker } = speakerState;
   const { sessionId: openId = null } = useParams();
+  // The list or the day-by-room grid; the address keeps the choice, so a
+  // panel opened from the grid closes back to it.
+  const [searchParams] = useSearchParams();
+  const view = searchParams.get('view') === 'schedule' ? 'schedule' : 'list';
+  const viewSearch = view === 'schedule' ? '?view=schedule' : '';
   const navigate = useNavigate();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
@@ -214,7 +220,8 @@ export default function AdminSessionsList({ creating = false }) {
     </span>
   );
 
-  const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
+  const open = (row) => navigate(`${encodeURIComponent(row.id)}${viewSearch}`, { state: { keepScroll: true } });
+  const chooseView = (next) => navigate(next === 'schedule' ? '?view=schedule' : '.', { replace: true, state: { keepScroll: true } });
 
   return (
     <div className="flex flex-col gap-md">
@@ -245,7 +252,7 @@ export default function AdminSessionsList({ creating = false }) {
                 {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
               </button>
             ) : null}
-            <Link to={NEW_SESSION} state={{ keepScroll: true }} className={primaryButtonClass}>
+            <Link to={`${NEW_SESSION}${viewSearch}`} state={{ keepScroll: true }} className={primaryButtonClass}>
               Add session
             </Link>
           </>
@@ -274,8 +281,24 @@ export default function AdminSessionsList({ creating = false }) {
         />
       ) : null}
 
+      {rows.length > 0 || loading ? (
+        <div role="group" aria-label="View" className="admin-chipset self-start">
+          {[['list', 'List'], ['schedule', 'Schedule']].map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}>{label}</button>
+          ))}
+        </div>
+      ) : null}
+
       {loading ? (
         <AdminLoadingState recover label="Loading sessions…" rows={4} />
+      ) : view === 'schedule' && rows.length > 0 ? (
+        <SessionScheduleGrid
+          groups={groups}
+          eventConfig={eventConfig}
+          clashesOf={(row) => facts.get(row.id)?.clashes ?? { room: [], speaker: [] }}
+          onOpen={open}
+          openKey={openId}
+        />
       ) : (
         <RecordList
           name="Sessions"

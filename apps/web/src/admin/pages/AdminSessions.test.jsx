@@ -846,6 +846,42 @@ describe('admin Sessions workspace', () => {
     expect(within(panel).getByText(/Ada Lovelace’s page/)).toBeInTheDocument();
   });
 
+  it('shows a day-by-room grid, and a session opened from it closes back to the grid', async () => {
+    await renderAt('/admin/sessions');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    act(() => configSubscriptions.get('event')({
+      days: [
+        { id: 'day-1', label: 'Day one', date: '2026-03-27' },
+        { id: 'day-2', label: 'Day two', date: '2026-03-28' },
+      ],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    const base = { description: 'About it.', visible: true };
+    await pushSessions([
+      { ...base, id: 'opening', dayId: 'day-1', title: 'Opening', startTime: '09:00', endTime: '10:00', placeId: 'hall' },
+      { ...base, id: 'clash', dayId: 'day-1', title: 'Clash', startTime: '09:30', endTime: '10:30', placeId: 'hall' },
+      { ...base, id: 'loft-talk', dayId: 'day-1', title: 'Loft talk', startTime: '09:00', endTime: '10:00', placeId: 'loft' },
+      { ...base, id: 'close', dayId: 'day-2', title: 'Closing', startTime: '16:00', endTime: '17:00' },
+    ], []);
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
+    const grid = await screen.findByRole('list', { name: 'Day one, by room' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('3 sessions on Day one, 2 with a clash')).toBeInTheDocument();
+    const opening = within(grid).getByRole('button', { name: /Opening/ });
+    expect(opening).toHaveTextContent('9:00–10:00 AM');
+    expect(opening).toHaveTextContent('Room clash');
+    expect(within(grid).getByRole('button', { name: /Loft talk/ })).not.toHaveTextContent('clash');
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /Day two/ }));
+    expect(await screen.findByRole('list', { name: 'Day two, by room' })).toHaveTextContent('Closing');
+    fireEvent.click(within(screen.getByRole('list', { name: 'Day two, by room' })).getByRole('button', { name: /Closing/ }));
+    expect(await screen.findByRole('dialog', { name: 'Closing' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Schedule', pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
     // A new tab is a change of context. A reader who can see the page reads
     // it off the tab strip; a reader using a screen reader gets no signal

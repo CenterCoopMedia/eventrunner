@@ -1,0 +1,197 @@
+// The sessions page's day-by-room grid (direction: sessions). One day at a
+// time: rooms run across, time runs down in quarter hours, and each session
+// is a block that opens its side panel. Sessions that share a room at the
+// same time sit side by side and carry the clash word, so a clash is seen,
+// never hidden under another block. A session with no room has its own
+// column; one with no start time is listed under the grid.
+//
+// On a phone the grid becomes the day's sessions in time order, each block
+// naming its room, so nothing scrolls sideways.
+import { useState } from 'react';
+import { sessionClockMinutes } from 'shared/time';
+import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { RecordState, StatusBadge } from './adminChrome.jsx';
+import './sessionScheduleGrid.css';
+
+const SLOT = 15;
+const NO_ROOM = '__no-room__';
+
+/** A session's minutes on the day, or null when it has no usable start. */
+function spanOf(session) {
+  const start = sessionClockMinutes(session.startTime);
+  if (start === null) return null;
+  const end = sessionClockMinutes(session.endTime);
+  return { start, end: end !== null && end > start ? end : start + 30, open: end === null || end <= start };
+}
+
+/**
+ * Columns, placed blocks and the time range for one day's rows.
+ *
+ * @param {Array<object>} dayRows the day's session rows in schedule order
+ * @param {Array<{ id: string, name: string }>} places config/event venue places
+ */
+export function layoutDay(dayRows, places) {
+  const known = new Set(places.map((place) => place.id));
+  const roomOf = (row) => (known.has(row.current.placeId) ? row.current.placeId : NO_ROOM);
+  const timed = [];
+  const untimed = [];
+  for (const row of dayRows) {
+    const span = spanOf(row.current);
+    if (span) timed.push({ row, span, room: roomOf(row) }); else untimed.push(row);
+  }
+  const used = new Set(timed.map((block) => block.room));
+  const columns = [
+    ...(used.has(NO_ROOM) ? [{ id: NO_ROOM, name: 'No room' }] : []),
+    ...places.filter((place) => used.has(place.id)),
+  ];
+  if (timed.length === 0) return { columns, blocks: [], untimed, from: 0, slots: 0 };
+  const from = Math.floor(Math.min(...timed.map((block) => block.span.start)) / 60) * 60;
+  const to = Math.ceil(Math.max(...timed.map((block) => block.span.end)) / 60) * 60;
+  // Lanes: within a column, blocks that overlap one another form a cluster.
+  // Each block takes the first lane in its cluster that is free at its
+  // start, and the cluster's blocks split the width by its lane count, so a
+  // session with no clash keeps the whole column.
+  const clusterOf = new Map(); // room -> the open cluster { end, ends }
+  const blocks = [...timed]
+    .sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end)
+    .map((block) => {
+      let cluster = clusterOf.get(block.room);
+      if (!cluster || cluster.end <= block.span.start) {
+        cluster = { end: 0, ends: [] };
+        clusterOf.set(block.room, cluster);
+      }
+      let lane = cluster.ends.findIndex((end) => end <= block.span.start);
+      if (lane === -1) lane = cluster.ends.length;
+      cluster.ends[lane] = block.span.end;
+      cluster.end = Math.max(cluster.end, block.span.end);
+      return { ...block, lane, cluster, column: columns.findIndex((column) => column.id === block.room) };
+    });
+  for (const block of blocks) {
+    block.lanes = block.cluster.ends.length;
+    delete block.cluster;
+  }
+  blocks.sort((a, b) => a.span.start - b.span.start || a.column - b.column || a.lane - b.lane);
+  return { columns, blocks, untimed, from, slots: (to - from) / SLOT };
+}
+
+/**
+ * @param {{
+ *   groups: Array<{ dayId: string, label: string, rows: object[] }>,
+ *   eventConfig: object,
+ *   clashesOf: (row: object) => { room: object[], speaker: object[] },
+ *   onOpen: (row: object) => void,
+ *   openKey?: string | null,
+ * }} props
+ */
+export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, onOpen, openKey = null }) {
+  const [chosen, setChosen] = useState(null);
+  const group = groups.find((candidate) => candidate.dayId === chosen) ?? groups[0];
+  if (!group) return null;
+  const places = eventConfig.venue?.places ?? [];
+  const { columns, blocks, untimed, from, slots } = layoutDay(group.rows, places);
+  const clock = (minutes) => {
+    const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    return formatSessionTimeRange(eventConfig, { dayId: group.dayId, startTime: time, endTime: null })?.startLabel ?? time;
+  };
+  const timeOf = (row) => {
+    const range = formatSessionTimeRange(eventConfig, row.current);
+    return range ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}` : row.current.startTime || 'Time not set';
+  };
+  const clashTotal = group.rows.filter((row) => {
+    const clashes = clashesOf(row);
+    return clashes.room.length + clashes.speaker.length > 0;
+  }).length;
+  const hours = [];
+  for (let minutes = from; minutes < from + slots * SLOT; minutes += 60) hours.push(minutes);
+
+  const words = (row) => {
+    const clashes = clashesOf(row);
+    return (
+      <>
+        {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
+        {row.current.visible === false ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+        {clashes.room.length ? <StatusBadge tone="caution">Room clash</StatusBadge> : null}
+        {clashes.speaker.length ? <StatusBadge tone="caution">Speaker clash</StatusBadge> : null}
+      </>
+    );
+  };
+
+  return (
+    <section className="admin-schedule flex min-w-0 flex-col gap-sm" aria-label="Schedule by day and room">
+      {groups.length > 1 ? (
+        <div role="group" aria-label="Day" className="admin-chipset self-start">
+          {groups.map((day) => (
+            <button key={day.dayId} type="button" aria-pressed={day.dayId === group.dayId} onClick={() => setChosen(day.dayId)}>
+              {day.label}
+              <span className="admin-chipset__count">{day.rows.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <p role="status" className="text-admin-sm text-admin-ink-secondary">
+        {group.rows.length} {group.rows.length === 1 ? 'session' : 'sessions'} on {group.label}
+        {clashTotal ? `, ${clashTotal} with a clash` : ''}
+      </p>
+      {blocks.length ? (
+        <div className="admin-schedule__scroll">
+          <ul
+            className="admin-schedule__grid"
+            aria-label={`${group.label}, by room`}
+            style={{ '--admin-schedule-columns': columns.length, '--admin-schedule-slots': slots }}
+          >
+            {columns.map((column, index) => (
+              <li key={column.id} aria-hidden="true" className="admin-schedule__room" style={{ gridColumn: index + 2 }}>{column.name}</li>
+            ))}
+            {hours.map((minutes) => (
+              <li key={minutes} aria-hidden="true" className="admin-schedule__hour tabular-nums"
+                style={{ gridRow: `${(minutes - from) / SLOT + 2} / span ${60 / SLOT}` }}>
+                {clock(minutes)}
+              </li>
+            ))}
+            {blocks.map(({ row, span, column, lane, lanes }) => {
+              const clashes = clashesOf(row);
+              return (
+                <li
+                  key={row.id}
+                  className="admin-schedule__block"
+                  data-clash={clashes.room.length + clashes.speaker.length > 0 || undefined}
+                  data-open={openKey === row.id || undefined}
+                  data-state={row.state.id}
+                  data-short={span.end - span.start < 45 || undefined}
+                  style={{
+                    gridColumn: column + 2,
+                    gridRow: `${(span.start - from) / SLOT + 2} / ${Math.ceil((span.end - from) / SLOT) + 2}`,
+                    '--admin-schedule-lane': lane,
+                    '--admin-schedule-lanes': lanes,
+                  }}
+                >
+                  <button type="button" onClick={() => onOpen(row)}>
+                    <span className="admin-schedule__time tabular-nums">{timeOf(row)}{span.open ? ', no end time' : ''}</span>
+                    <b className="admin-schedule__title">{row.current.title || 'Untitled session'}</b>
+                    <span className="admin-schedule__where">{columns[column].name}</span>
+                    <span className="admin-schedule__words">{words(row)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {untimed.length ? (
+        <div className="flex flex-col gap-xs">
+          <h2 className="text-admin-base font-bold text-admin-ink">Not on the grid: no start time</h2>
+          <ul className="flex flex-col gap-3xs">
+            {untimed.map((row) => (
+              <li key={row.id} className="admin-schedule__block admin-schedule__block--loose">
+                <button type="button" onClick={() => onOpen(row)}>
+                  <b className="admin-schedule__title">{row.current.title || 'Untitled session'}</b>
+                  <span className="admin-schedule__words">{words(row)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}

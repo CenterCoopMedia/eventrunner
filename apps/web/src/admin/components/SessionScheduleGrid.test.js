@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { layoutDay } from './SessionScheduleGrid.jsx';
+
+const places = [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }, { id: 'yard', name: 'Yard' }];
+const row = (id, current) => ({ id, current: { title: id, ...current }, state: { id: 'live' } });
+
+describe('layoutDay', () => {
+  it('makes a column for each room in use, in venue order, with No room first', () => {
+    const { columns } = layoutDay([
+      row('a', { startTime: '09:00', endTime: '10:00', placeId: 'loft' }),
+      row('b', { startTime: '09:00', endTime: '10:00', placeId: 'hall' }),
+      row('c', { startTime: '09:00', endTime: '10:00', placeId: 'gone' }),
+    ], places);
+    expect(columns.map((column) => column.name)).toEqual(['No room', 'Hall', 'Loft']);
+  });
+
+  it('runs the time range from the hour at or before the first start to the hour at or after the last end', () => {
+    const { from, slots, blocks } = layoutDay([
+      row('a', { startTime: '09:30', endTime: '10:15', placeId: 'hall' }),
+      row('b', { startTime: '13:00', endTime: '14:00', placeId: 'hall' }),
+    ], places);
+    expect(from).toBe(9 * 60);
+    expect(slots).toBe(((14 * 60) - (9 * 60)) / 15);
+    expect(blocks.map((block) => [block.row.id, block.span.start, block.span.end])).toEqual([['a', 570, 615], ['b', 780, 840]]);
+  });
+
+  it('splits a room only while its sessions overlap, so others keep the whole column', () => {
+    const { blocks } = layoutDay([
+      row('morning', { startTime: '09:00', endTime: '10:00', placeId: 'hall' }),
+      row('one', { startTime: '13:00', endTime: '14:00', placeId: 'hall' }),
+      row('two', { startTime: '13:30', endTime: '14:30', placeId: 'hall' }),
+      row('three', { startTime: '14:00', endTime: '15:00', placeId: 'hall' }),
+    ], places);
+    const byId = Object.fromEntries(blocks.map((block) => [block.row.id, [block.lane, block.lanes]]));
+    expect(byId).toEqual({ morning: [0, 1], one: [0, 2], two: [1, 2], three: [0, 2] });
+  });
+
+  it('gives a session with no end half an hour and lists one with no start under the grid', () => {
+    const { blocks, untimed } = layoutDay([
+      row('open', { startTime: '09:00', endTime: '', placeId: 'hall' }),
+      row('loose', { startTime: '', placeId: 'hall' }),
+    ], places);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].span).toEqual({ start: 540, end: 570, open: true });
+    expect(untimed.map((item) => item.id)).toEqual(['loose']);
+  });
+
+  it('places nothing for a day with no timed session', () => {
+    expect(layoutDay([row('loose', {})], places)).toMatchObject({ blocks: [], slots: 0, untimed: [{ id: 'loose' }] });
+  });
+});
