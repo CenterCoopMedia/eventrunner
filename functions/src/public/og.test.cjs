@@ -995,6 +995,27 @@ test('routeMeta: the served HTML carries a parseable Event block that cannot clo
   assert.ok(!res.sent.includes('<script>alert(1)</script>'));
 });
 
+test('routeMeta and updatesMeta serve the saved favicon in place of the shell placeholder', async () => {
+  const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../apps/web/index.html'), 'utf8');
+  const fromShell = async () => shell;
+  const logos = (favicon) => ({ theme: { logos: { ogDefault: 'branding/og-default.svg', favicon } } });
+  const uploaded = logos('branding/a1b2c3/summit-icon.png');
+  const served = '<link rel="icon" type="image/png" href="https://firebasestorage.googleapis.com/v0/b/fixture-bucket.appspot.com/o/branding%2Fa1b2c3%2Fsummit-icon.png?alt=media" />';
+
+  const route = createRouteMetaHandler({ db: makeFakeDb(SITE_DOCS), getConfig: async () => siteConfig(uploaded), fetchTemplateFn: fromShell });
+  const page = (await getRoute(route, '/travel')).sent;
+  assert.ok(page.includes(served));
+  assert.ok(!page.includes('/branding/favicon.svg'));
+
+  const updates = createUpdatesMetaHandler({ db: makeFakeDb({}), getConfig: async () => siteConfig({ ...uploaded, features: { updates: true } }), fetchTemplateFn: fromShell });
+  const res = fakeRes();
+  await updates({ method: 'GET', path: '/updates', query: {} }, res);
+  assert.ok(res.sent.includes(served));
+
+  const unset = createRouteMetaHandler({ db: makeFakeDb(SITE_DOCS), getConfig: async () => siteConfig(logos('')), fetchTemplateFn: fromShell });
+  assert.ok((await getRoute(unset, '/travel')).sent.includes('<link rel="icon" type="image/svg+xml" href="/branding/favicon.svg" />'));
+});
+
 test('zoneOffset: reads the offset in force on that day, on both sides of a daylight change', () => {
   assert.equal(zoneOffset('2026-10-14', '09:00', 'America/New_York'), '-04:00');
   assert.equal(zoneOffset('2026-01-14', '09:00', 'America/New_York'), '-05:00');
