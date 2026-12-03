@@ -28,7 +28,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
 
 vi.mock('../adminSource.js', () => ({ subscribeAdminCollection: () => () => {} }));
 
-import AdminEventSettings from './AdminEventSettings.jsx';
+import AdminEventSettings, { keepEditedStored, unionChanges } from './AdminEventSettings.jsx';
 
 const ZONE = 'America/New_York';
 
@@ -467,5 +467,17 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
     expect(document.activeElement).toBe(day);
     expect(day.isConnected).toBe(true);
+  });
+});
+
+describe('AdminEventSettings: conflict expectations for a cleared map', () => {
+  it('keeps the whole stored map when the map is cleared and a marker arrives live', () => {
+    const oldStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [] } } };
+    const liveStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [{ placeId: 'a', x: 1, y: 2 }] } } };
+    // The payload clears the map; the raw form names nested map fields.
+    const edited = unionChanges({ venue: { map: null } }, { venue: { map: { image: '', alt: '' } } });
+    expect(edited).toEqual({ venue: { map: null } });
+    const expected = keepEditedStored(liveStored, oldStored, edited);
+    expect(expected.venue.map).toEqual(oldStored.venue.map);
   });
 });

@@ -167,9 +167,16 @@ function editedFields(current, base) {
   return same(current, base) ? undefined : current;
 }
 
-/** Two change shapes as one: every path either names. */
-function unionChanges(a, b) {
-  if (!isPlain(a) || !isPlain(b)) return isPlain(a) ? a : (isPlain(b) ? b : (a ?? b));
+/**
+ * Two change shapes as one: every path either names. A whole-value change
+ * on either side (a cleared map is null) covers its path whole, so the
+ * conflict check keeps the whole stored value there.
+ */
+export function unionChanges(a, b) {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  if (!isPlain(a)) return a;
+  if (!isPlain(b)) return b;
   const out = { ...a };
   for (const [key, value] of Object.entries(b)) out[key] = key in out ? unionChanges(out[key], value) : value;
   return out;
@@ -180,7 +187,7 @@ function unionChanges(a, b) {
  * one, except at each edited path (`edited`, shaped as the save's changes),
  * which keeps the value stored when the edit began.
  */
-function keepEditedStored(liveStored, oldStored, edited) {
+export function keepEditedStored(liveStored, oldStored, edited) {
   const next = { ...(liveStored ?? {}) };
   for (const [key, value] of Object.entries(edited)) {
     if (isPlain(value) && isPlain(oldStored?.[key])) next[key] = keepEditedStored(liveStored?.[key], oldStored[key], value);
