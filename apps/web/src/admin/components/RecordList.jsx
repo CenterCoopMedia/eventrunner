@@ -69,6 +69,17 @@ export default function RecordList({
     latest.current.onShownChange?.(latest.current.shown, JSON.parse(shownSignature)[1]);
   }, [shownSignature]);
 
+  // A key whose row leaves `items` leaves the selection too, so a row that
+  // comes back later, such as one restored from the archive, starts unselected.
+  const itemKeys = JSON.stringify(items.map(getKey));
+  useEffect(() => {
+    const present = new Set(JSON.parse(itemKeys));
+    setSelected((current) => {
+      const kept = [...current].filter((key) => present.has(key));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [itemKeys]);
+
   // Only rows on screen count as chosen, so a row an update hides drops out
   // of every bulk action even while its key stays in `selected`.
   const selectable = shown.filter((item) => canSelect(item));
