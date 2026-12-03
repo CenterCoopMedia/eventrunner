@@ -77,11 +77,11 @@ function outcomeErrorId(id, outcome, issue) {
   return `report-outcome:${id}:${outcome}:${issue}`;
 }
 
-/** A miss for each outcome email on this receipt attempted over 10 minutes ago and not sent. */
-function outcomeAttempts(doc, until, misses) {
+/** A miss for each outcome email on this receipt attempted from `floor` to over 10 minutes ago and not sent. */
+function outcomeAttempts(doc, { floor, until }, misses) {
   for (const outcome of ['fixed', 'closed']) {
     const update = doc.data().reporterUpdates?.[outcome];
-    if (!update || update.state === 'sent' || !(toMillis(update.at) <= until)) continue;
+    if (!update || update.state === 'sent' || !(toMillis(update.at) <= until) || toMillis(update.at) < floor) continue;
     misses.push({
       errorId: outcomeErrorId(doc.id, outcome, update.issue), email: `report outcome (${outcome})`,
       record: `${RECEIPTS}/${doc.id}`, issue: update.issue, state: update.state,
@@ -132,7 +132,7 @@ async function orderMisses({ db, fetch, extraProjects = [] }, orderCheckToken, d
 }
 
 /** The misses and skips for the receipts and closes created or closed from `since` to `until`. */
-async function findMisses({ db }, closedIssues, { since, until }) {
+async function findMisses({ db }, closedIssues, { since, until, floor }) {
   const misses = [];
   const skipped = [];
   const recent = await db.collection(RECEIPTS)
@@ -151,7 +151,7 @@ async function findMisses({ db }, closedIssues, { since, until }) {
   // Every receipt still kept: they last RECEIPT_TTL_MS. expiresAt is the TTL
   // field and has no query index (console/firestore.indexes.json).
   const kept = await db.collection(RECEIPTS).where('createdAt', '>=', new Date(until + GRACE_MS - RECEIPT_TTL_MS)).get();
-  for (const doc of kept.docs) outcomeAttempts(doc, until, misses);
+  for (const doc of kept.docs) outcomeAttempts(doc, { floor, until }, misses);
   const closes = reportCloses(closedIssues).filter((close) => close.closedAt <= until && close.closedAt >= since);
   // One batched read for every close, however many the workflow sends.
   const receipts = closes.length ? await db.getAll(...closes.map((close) => db.collection(RECEIPTS).doc(close.id))) : [];
@@ -175,6 +175,8 @@ async function findMisses({ db }, closedIssues, { since, until }) {
 }
 
 const DIGEST_ROWS = 50;
+// Firestore allows 500 writes per batch.
+const WRITE_BATCH = 400;
 
 /** One operator email listing owed misses by errorId and counts, with no reporter details. */
 function missDigest(owed, now) {
@@ -240,12 +242,17 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
     }
     if (!messageId) continue;
     // Record this digest before the next operator's, so a failed write cannot resend it to everyone.
-    for (const record of owed) {
-      const id = record.miss.errorId;
-      sentTo.get(id)[to] = messageId;
-      sentNow.add(id);
-      const pending = operators.some((operator) => !sentTo.get(id)[operator]);
-      await db.collection(ALERTS).doc(id).set({ ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
+    // Batches keep a large backlog to a few round trips.
+    for (let i = 0; i < owed.length; i += WRITE_BATCH) {
+      const batch = db.batch();
+      for (const record of owed.slice(i, i + WRITE_BATCH)) {
+        const id = record.miss.errorId;
+        sentTo.get(id)[to] = messageId;
+        sentNow.add(id);
+        const pending = operators.some((operator) => !sentTo.get(id)[operator]);
+        batch.set(db.collection(ALERTS).doc(id), { ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
+      }
+      await batch.commit();
     }
   }
   for (const record of order) {
@@ -257,15 +264,21 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
   return { misses: [...misses.values()], alerted, unsent };
 }
 
-/** The cursor's time, or undefined before an operator has set one. */
+/**
+ * The cursor: `checkedThrough` and `from`, the start an operator chose,
+ * before which no run looks. Undefined before an operator has set one.
+ */
 async function readCursor(db) {
-  const checkedThrough = toMillis((await db.collection(CURSOR[0]).doc(CURSOR[1]).get()).data()?.checkedThrough);
-  return Number.isFinite(checkedThrough) ? checkedThrough : undefined;
+  const data = (await db.collection(CURSOR[0]).doc(CURSOR[1]).get()).data();
+  const checkedThrough = toMillis(data?.checkedThrough);
+  if (!Number.isFinite(checkedThrough)) return undefined;
+  const from = toMillis(data.from);
+  return { checkedThrough, from: Number.isFinite(from) ? from : -Infinity };
 }
 
-/** The start of this run's window: the earlier of the cursor and two days ago, never before the receipt TTL. */
+/** The start of this run's window: the earlier of the cursor and two days ago, never before `from` or the receipt TTL. */
 function windowStart(cursor, started) {
-  return Math.max(started - RECEIPT_TTL_MS, Math.min(cursor ?? -Infinity, started - WINDOW_MS));
+  return Math.max(started - RECEIPT_TTL_MS, cursor?.from ?? -Infinity, Math.min(cursor?.checkedThrough ?? -Infinity, started - WINDOW_MS));
 }
 
 /** A `startFrom` the run can use: an ISO time within the receipt TTL and not after `until`. */
@@ -294,12 +307,12 @@ async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = f
   let cursor = await readCursor(deps.db);
   const start = cursor === undefined && !dryRun ? parseStartFrom(startFrom, started, until) : undefined;
   if (start !== undefined) {
-    await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(start) });
-    cursor = start;
+    await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(start), from: new Date(start) });
+    cursor = { checkedThrough: start, from: start };
   }
   const noCursor = cursor === undefined;
   const since = windowStart(cursor, started);
-  const found = await findMisses(deps, closedIssues, { since, until });
+  const found = await findMisses(deps, closedIssues, { since, until, floor: cursor?.from ?? -Infinity });
   const all = [...found.misses, ...await orderMisses(deps, orderCheckToken, dryRun || noCursor)];
   if (dryRun || noCursor) {
     return {
@@ -309,7 +322,7 @@ async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = f
   }
   const { misses, alerted, unsent } = await alertMisses(deps, all, started);
   // A miss not yet stored is owed and in unsent, so the cursor waits for it.
-  if (!unsent.length) await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(until) });
+  if (!unsent.length) await deps.db.collection(CURSOR[0]).doc(CURSOR[1]).set({ checkedThrough: new Date(until) }, { merge: true });
   return { misses, skipped: found.skipped, alerted, unsent };
 }
 

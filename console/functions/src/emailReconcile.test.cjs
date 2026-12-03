@@ -426,3 +426,18 @@ test('each operator digest is recorded before the next is sent', async () => {
   assert.deepEqual(result.unsent, []);
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false);
 });
+
+test('a recent startFrom stays the floor on later runs, for receipts and older outcome attempts', async () => {
+  const seed = {
+    [`problem_report_receipts/${id('a')}`]: receipt(24 * 60),
+    [`problem_report_receipts/${id('b')}`]: receipt(5 * 24 * 60, { received: sent(), fixed: { state: 'failed', issue: 9, at: new Date(NOW - 2 * 60 * MIN) } }),
+    [`problem_report_receipts/${id('c')}`]: receipt(30),
+  };
+  const { deps, db } = setup(seed, { cursor: false });
+  const first = await reconcileEmails(deps, { closedIssues: [], startFrom: new Date(NOW - 60 * MIN).toISOString() });
+  assert.deepEqual(first.misses.map((m) => m.errorId), [`report-received:${id('c')}`], 'a day-old receipt and an earlier attempt are before the start');
+  assert.equal(db.read('email_reconcile_state/cursor').from.getTime(), NOW - 60 * MIN);
+  const next = await reconcileEmails({ ...deps, now: () => NOW + 30 * MIN }, { closedIssues: [] });
+  assert.deepEqual(next.misses.map((m) => m.errorId), [`report-received:${id('c')}`]);
+  assert.equal(db.read('email_reconcile_state/cursor').from.getTime(), NOW - 60 * MIN, 'later runs keep the floor');
+});

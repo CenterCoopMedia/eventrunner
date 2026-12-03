@@ -116,8 +116,13 @@ jobs:
           if [ "$(jq -r '.dryRun // false' result.json)" = true ]; then
             jq '{since, noCursor, wouldAlert, misses: [.misses[] | {errorId, email, record, state}], skipped}' result.json
             line=$(jq -r '"dry run\(if .noCursor then ", no cursor" else "" end), \(.wouldAlert | length) misses would alert"' result.json)
-            echo "::warning::$line. Set start_from to start live checks."
             echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
+            # Without a cursor nobody is alerted, so misses fail the run until an operator sets start_from.
+            if [ "$(jq -r '(.noCursor // false) and (.wouldAlert | length > 0)' result.json)" = true ]; then
+              echo "::error::$line. Run this workflow with start_from to start live checks."
+              exit 1
+            fi
+            echo "::warning::$line."
             exit 0
           fi
           jq -c '{misses: [.misses[] | {errorId, state}], skipped, alerted, unsent}' result.json

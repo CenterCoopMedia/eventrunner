@@ -104,10 +104,11 @@ older than 10 minutes, back to the earlier of two days ago and the end of
 the last run that left no alert owed (`email_reconcile_state/cursor`).
 Runs that never started are covered by the next one. Until the cursor
 exists every run is a dry run over every receipt still kept (30 days): it
-alerts nobody and ends with a warning and a job summary ("dry run, no
-cursor, N misses would alert"). A manual run with `start_from` (an ISO
-time) creates the cursor at that time and runs live from it; once a cursor
-exists `start_from` is ignored. An alert already sent to every operator is
+alerts nobody, writes a job summary ("dry run, no cursor, N misses would
+alert") and fails when N is above zero. A manual run with `start_from` (an
+ISO time) creates the cursor at that time and runs live from it; no run
+then looks at receipts, closes or outcome attempts from before that time.
+Once a cursor exists `start_from` is ignored. An alert already sent to every operator is
 never sent again:
 
 - every receipt needs a sent "received" email;
