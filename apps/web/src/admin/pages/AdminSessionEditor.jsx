@@ -56,7 +56,6 @@ import {
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useCommandRecent } from '../commandMenuRecents.js';
-import { sessionClockMinutes } from 'shared/time';
 
 const EMPTY = {
   id: '',
@@ -324,13 +323,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
-  // The editor refuses an end at or before the start, so such a form is not
-  // checked for clashes; a stored session that ends after midnight still is.
-  // Compared as clock minutes: a stored legacy "9:00 AM" sorts after
-  // "10:00 AM" as text.
-  const [startMinutes, endMinutes] = [sessionClockMinutes(form.startTime), sessionClockMinutes(form.endTime)];
-  const endsBeforeStart = startMinutes !== null && endMinutes !== null && endMinutes <= startMinutes;
-  const clashForm = { ...form, id: currentId ?? form.id, ...(endsBeforeStart ? { endTime: '' } : {}) };
+  const clashForm = { ...form, id: currentId ?? form.id };
   const places = eventConfig.venue?.places ?? [];
   const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, places, span: spanText });
   const placeClashes = ready ? roomClashes(clashForm, rows, places) : [];
