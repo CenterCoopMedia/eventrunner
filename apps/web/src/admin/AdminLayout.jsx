@@ -728,14 +728,8 @@ function AdminDesk() {
           >
             {eventConfig.shortName}
           </p>
-          {/* The unpublished count: beside the event name on a wide screen,
-              and beside Menu in the phone's top bar. */}
-          <PendingChangesCount onNavigate={() => {
-            // The phone's menu sheet closes, as it does for its own links.
-            if (!wide && mobileDocketOpen) mobileMenuRef.current?.focus();
-            setMobileDocketOpen(false);
-          }}
-          />
+          {/* The unpublished count beside the event name on a wide screen. */}
+          {wide ? <PendingChangesCount /> : null}
           {wide ? (
             <AdminIconControl
               ref={railToggleRef}
@@ -750,6 +744,17 @@ function AdminDesk() {
         </div>
 
         {railHidden ? <CollapsedDocket docket={docket} activeGroup={activeGroup} pathname={pathname} /> : null}
+
+        {/* On a phone the count sits beside Menu, out of the event name's
+            row, so a long name keeps its width. Its link closes the menu
+            sheet, as the sheet's own links do. */}
+        {wide ? null : (
+          <PendingChangesCount onNavigate={() => {
+            if (mobileDocketOpen) mobileMenuRef.current?.focus();
+            setMobileDocketOpen(false);
+          }}
+          />
+        )}
 
         <details
           className="admin-mobile-docket max-w-[65%] shrink-0 self-center lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto"

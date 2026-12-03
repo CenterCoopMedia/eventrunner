@@ -13,7 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { ADMIN_EMAIL, adminDb, adminIdToken, callFunction, signIn } from './helpers.mjs';
 
-const count = (page) => page.locator('.admin-rail__job a[data-pending-total]');
+const count = (page) => page.locator('.admin-rail a[data-pending-total]');
 const figure = (page) => page.locator('main p[data-pending-total]');
 
 /** The page that lists section `hero`, read the way the block editor finds it. */

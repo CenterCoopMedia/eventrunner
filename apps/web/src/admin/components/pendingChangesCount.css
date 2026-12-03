@@ -1,13 +1,14 @@
 /* PendingChangesCount.jsx: the unpublished-changes mark in the rail head
    and the phone's top bar. The slot keeps one touch target's size whether
-   or not the mark shows, so its arrival moves nothing. */
+   or not the mark shows, so its arrival moves nothing. The target is 44px
+   at any root size, so a large text setting does not swell the bar. */
 .admin-pending-count {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  min-inline-size: 2.75rem;
-  block-size: 2.75rem;
+  min-inline-size: 44px;
+  block-size: 44px;
   align-self: center;
 }
 
@@ -15,8 +16,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 2.75rem;
-  block-size: 2.75rem;
+  min-inline-size: 44px;
+  block-size: 44px;
   border-radius: var(--admin-radius);
   text-decoration: none;
 }
@@ -51,6 +52,11 @@
 @media (min-width: 1024px) {
   .admin-rail .admin-rail__job { column-gap: var(--space-2xs); padding-inline: var(--space-sm); }
 }
+
+/* A phone bar that stacks the event name on its own row puts the count
+   and Menu together at the end of the next row. */
+.admin-rail[data-phone-reflow='stacked'] > .admin-pending-count { margin-inline-start: auto; }
+.admin-rail[data-phone-reflow='stacked'] > .admin-pending-count ~ .admin-mobile-docket { margin-inline-start: 0; }
 
 @media (hover: hover) and (pointer: fine) {
   .admin-pending-count__link:hover .admin-pending-count__mark { border-color: rgb(var(--admin-rail-ink-rgb)); }

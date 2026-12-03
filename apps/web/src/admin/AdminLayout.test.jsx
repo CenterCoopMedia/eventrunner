@@ -670,7 +670,7 @@ describe('the admin shell', () => {
   // The unpublished count (issue #196) is a mark in the rail head that opens
   // the list. Its slot keeps its size at zero, and nothing sits above the
   // stone in main any more.
-  it('shows the unpublished count in the rail head, linked to the list', async () => {
+  it('shows the unpublished count in the shell bar, linked to the list', async () => {
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
@@ -680,7 +680,9 @@ describe('the admin shell', () => {
       const count = await screen.findByRole('link', { name: '1 unpublished change' });
       expect(count).toHaveAttribute('href', '/admin/unpublished');
       expect(count).toHaveAttribute('data-pending-total', '1');
-      expect(count.closest('.admin-rail__job')).not.toBeNull();
+      // A phone in this test: the mark sits in the top bar beside Menu.
+      expect(count.closest('.admin-rail')).not.toBeNull();
+      expect(count.closest('.admin-rail__job')).toBeNull();
       expect(screen.queryByRole('complementary', { name: 'Unpublished changes' })).toBeNull();
       const main = container.querySelector('main#admin-content');
       expect(main.querySelector('.admin-pending-count')).toBeNull();
@@ -703,12 +705,12 @@ describe('the admin shell', () => {
     });
     try {
       const { container } = await renderAdmin('/admin/pages');
-      const slot = container.querySelector('.admin-rail__job .admin-pending-count');
+      const slot = container.querySelector('.admin-rail > .admin-pending-count');
       expect(slot).not.toBeNull();
       expect(within(slot).queryByRole('link')).toBeNull();
       act(() => push({ cmsContent: 2, cmsPages: 1, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 }));
       expect(await screen.findByRole('link', { name: '3 unpublished changes' })).toBeInTheDocument();
-      expect(container.querySelector('.admin-rail__job [aria-live="polite"]')).toHaveTextContent('3 unpublished changes.');
+      expect(container.querySelector('.admin-rail > [aria-live="polite"]')).toHaveTextContent('3 unpublished changes.');
     } finally {
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
