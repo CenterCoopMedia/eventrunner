@@ -129,6 +129,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * value, and its baseline keeps the value that was live when the edit
  * began, so the save's conflict check still catches a teammate's change.
  */
+/** A value without the form-only row keys (`key`) days and tracks carry. */
+function withoutRowKeys(value) {
+  if (Array.isArray(value)) return value.map(withoutRowKeys);
+  if (!isPlain(value)) return value;
+  const { key: _rowKey, ...rest } = value;
+  return Object.fromEntries(Object.entries(rest).map(([name, entry]) => [name, withoutRowKeys(entry)]));
+}
+
 function mergeLiveForm(current, base, live) {
   if (isPlain(current) && isPlain(base) && isPlain(live)) {
     const form = {};
@@ -140,7 +148,31 @@ function mergeLiveForm(current, base, live) {
     }
     return { form, base: baseForm };
   }
-  return same(current, base) ? { form: live, base: live } : { form: current, base };
+  if (!same(current, base)) return { form: current, base };
+  // An unchanged row list keeps its rows, so a focused field stays mounted.
+  if (same(withoutRowKeys(live), withoutRowKeys(base))) return { form: current, base };
+  return { form: live, base: live };
+}
+
+/** Each form field that differs from its baseline, shaped as a save's changes. */
+function editedFields(current, base) {
+  if (isPlain(current) && isPlain(base)) {
+    const out = {};
+    for (const key of Object.keys(current)) {
+      const nested = editedFields(current[key], base[key]);
+      if (nested !== undefined) out[key] = nested;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+  return same(current, base) ? undefined : current;
+}
+
+/** Two change shapes as one: every path either names. */
+function unionChanges(a, b) {
+  if (!isPlain(a) || !isPlain(b)) return isPlain(a) ? a : (isPlain(b) ? b : (a ?? b));
+  const out = { ...a };
+  for (const [key, value] of Object.entries(b)) out[key] = key in out ? unionChanges(out[key], value) : value;
+  return out;
 }
 
 /**
@@ -434,7 +466,12 @@ export default function AdminEventSettings() {
     mergedLive.current = liveStored;
     const current = formNow.current;
     const loaded = baseline.current;
-    const edited = settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes;
+    // A field counts as edited when its saved value or its typed value
+    // differs ("A " for "A"), so its conflict expectation always stays.
+    const edited = unionChanges(
+      settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes,
+      editedFields(current, loaded.form) ?? {},
+    );
     const liveForm = toForm(eventConfig);
     const merged = mergeLiveForm(current, loaded.form, liveForm);
     // A date typed without its time lives in its field, not in the form:

@@ -442,4 +442,30 @@ describe('AdminEventSettings: live changes while editing', () => {
     expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
     expect(dateTimeInputs('Announced').date.value).toBe('2026-11-01');
   });
+
+  it('keeps the conflict expectation of a field edited only in its spaces', async () => {
+    eventConfig = storedEvent({ tagline: 'A' });
+    const view = render(page());
+    const tagline = screen.getByLabelText(/^One-line description/);
+    fireEvent.change(tagline, { target: { value: 'A ' } });
+    eventConfig = storedEvent({ tagline: 'B' });
+    view.rerender(page());
+    fireEvent.change(screen.getByLabelText(/^One-line description/), { target: { value: 'C' } });
+    save();
+    await waitFor(() => expect(sentEvent()).toBeTruthy());
+    const body = callMock.mock.calls.find(([name]) => name === 'updateEventConfig')[1].event;
+    expect(body.changes.tagline).toBe('C');
+    expect(body.expected.tagline).toBe('A');
+  });
+
+  it('keeps a focused day field mounted when an unrelated live setting changes', () => {
+    const view = render(page());
+    const day = screen.getByLabelText('Day 1 label');
+    day.focus();
+    eventConfig = storedEvent({ shortName: 'THEIRS' });
+    view.rerender(page());
+    expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
+    expect(document.activeElement).toBe(day);
+    expect(day.isConnected).toBe(true);
+  });
 });
