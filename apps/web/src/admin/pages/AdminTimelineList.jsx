@@ -30,6 +30,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
+import '../components/draftRows.css';
 import AdminTimelineEditor from './AdminTimelineEditor.jsx';
 
 const COLLECTION = 'cmsTimeline';
@@ -175,7 +176,9 @@ export default function AdminTimelineList({ creating = false }) {
         />
       ) : null}
 
-      {!ready ? (
+      {/* One listener can fail while the other has rows: those stay readable
+          under the notice. Nothing publishes until both have arrived. */}
+      {!ready && !(error && rows.length) ? (
         error ? null : <AdminLoadingState recover label="Loading timeline…" rows={4} />
       ) : (
         <RecordList

@@ -45,6 +45,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import { ActionFeedback } from '../components/ActionFeedback.jsx';
 import RecordList from '../components/RecordList.jsx';
+import '../components/draftRows.css';
 import AdminUpdateEditor from './AdminUpdateEditor.jsx';
 
 const titleOf = (row) => row.current?.title || 'Untitled update';
@@ -189,7 +190,9 @@ export default function AdminUpdatesList({ creating = false }) {
         />
       ) : null}
 
-      {!ready ? (
+      {/* One listener can fail while the other has rows: those stay readable
+          under the notice. Nothing publishes until both have arrived. */}
+      {!ready && !(error && rows.length) ? (
         error ? null : <AdminLoadingState recover label="Loading updates…" rows={4} />
       ) : (
         <RecordList

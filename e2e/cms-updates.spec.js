@@ -85,12 +85,15 @@ test.describe.serial('the updates editor', () => {
     expect(draft.data()).toMatchObject({ title, status: 'dirty', pinned: false, visible: true });
     expect((await adminDb().collection('cmsUpdates').doc(updateId).get()).exists).toBe(false);
 
-    // The list shows the draft, each word under its own head, and Enter on
+    // The list shows the draft on the proof ground, each word under its own head, and Enter on
     // its title opens the editor again.
     await page.goto('/admin/updates');
     const row = page.locator('tbody tr', { has: page.getByRole('button', { name: title }) });
     await expect(row.getByRole('cell').nth(1)).toHaveText(`October 15, ${nextYear}`);
     await expect(row.getByRole('cell').nth(4)).toHaveText('Draft');
+    // The proof ground is the second signal, on every cell of the row.
+    await expect.poll(() => row.getByRole('cell').evaluateAll((cells) => cells.map((cell) => globalThis.getComputedStyle(cell, '::before').opacity)))
+      .toEqual(['1', '1', '1', '1', '1']);
     for (const [index, head] of ['Title', 'Date', 'Category', 'Placement', 'Status'].entries()) {
       const headBox = await page.getByRole('columnheader', { name: head, exact: true }).boundingBox();
       const cellBox = await row.getByRole('cell').nth(index).boundingBox();

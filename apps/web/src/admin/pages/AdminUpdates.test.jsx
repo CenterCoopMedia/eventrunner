@@ -201,6 +201,18 @@ describe('the updates list', () => {
     expect(bodyOf(callsTo('cmsPublish')[1])).toEqual({ queueId: 'queue-9' });
   });
 
+  it('keeps the rows that arrived readable when the other listener fails first', async () => {
+    await renderAt('/admin/updates');
+    await screen.findByRole('heading', { level: 1, name: 'Updates' });
+    await waitFor(() => expect(adminSubscriptions.has('cmsUpdates_drafts')).toBe(true));
+    act(() => {
+      adminSubscriptions.get('cmsUpdates')([PUBLISHED]);
+      adminErrors.get('cmsUpdates_drafts')(new Error('unavailable'));
+    });
+    expect(screen.getByText('The update list could not refresh. Check your connection.')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: PUBLISHED.title })).toBeInTheDocument();
+  });
+
   it('says so while updates are off, since the site does not show them', async () => {
     await renderAt('/admin/updates');
     pushConfig('features', { updates: false });

@@ -284,6 +284,18 @@ describe('the timeline list', () => {
     expect(bodyOf(1)).toEqual({ queueId: 'queue-7' });
   });
 
+  it('keeps the rows that arrived readable when the other listener fails first', async () => {
+    holdAdminCollections = true;
+    await renderAt('/admin/timeline');
+    await screen.findByRole('heading', { level: 1, name: 'Timeline' });
+    act(() => {
+      adminSubscriptions.get('cmsTimeline')(LIVE, { fromCache: false });
+      adminErrors.get('cmsTimeline_drafts')(new Error('unavailable'));
+    });
+    expect(screen.getByText('The timeline could not refresh. Check your connection.')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'The first meeting' })).toBeInTheDocument();
+  });
+
   // Codex review on #288: one listener's delivery must not clear the other's
   // failure.
   it('keeps the drafts listener’s failure while the live listener reports', async () => {
