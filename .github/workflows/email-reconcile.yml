@@ -119,7 +119,7 @@ jobs:
             echo "Email reconcile: $line (window from $(jq -r .since result.json))." >> "$GITHUB_STEP_SUMMARY"
             # A start_from the console could not use (not an ISO time, in the future, under 10 minutes
             # old or past the 30-day receipt lifetime) leaves no cursor, so that run fails.
-            if [ -n "$START_FROM" ] && [ "$(jq -r '.noCursor // false' result.json)" = true ]; then
+            if [ -n "$START_FROM" ] && [ "$DRY_RUN" != true ] && [ "$(jq -r '.noCursor // false' result.json)" = true ]; then
               echo "::error::start_from $START_FROM was not used: give an ISO time between 30 days and 10 minutes ago."
               exit 1
             fi
