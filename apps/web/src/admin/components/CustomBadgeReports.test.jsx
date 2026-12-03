@@ -54,9 +54,19 @@ describe('CustomBadgeReports', () => {
     loadMock.mockResolvedValue([report(), report({ id: 'b'.repeat(64), status: 'kept' })]);
     render(<CustomBadgeReports rows={rows} call={call} isOperator={false} />);
     expect(screen.getByText('Checking for reports…')).toBeInTheDocument();
-    // A full page (the mocked limit is 2) may have more behind it.
-    expect(await screen.findByText('At least 1 open report')).toBeInTheDocument();
+    // A full page (the mocked limit is 2) may have more behind it, so the
+    // line names the page it counts.
+    expect(await screen.findByText('1 open report in the newest 2')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says which page it counts after paging to older reports', async () => {
+    loadMock.mockResolvedValueOnce([report({ status: 'kept' }), report({ id: 'b'.repeat(64), status: 'kept' })]);
+    loadMock.mockResolvedValueOnce([report({ id: 'c'.repeat(64) })]);
+    renderPanel();
+    expect(await screen.findByText('No open reports in the newest 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Older reports' }));
+    expect(await screen.findByText('1 open report on this page of older reports')).toBeInTheDocument();
   });
 
   it('lists each report with its target and status, and never loads the reporter', async () => {

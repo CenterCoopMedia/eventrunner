@@ -251,13 +251,16 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
 
   const last = reports?.length === BADGE_REPORT_LIMIT ? reports[reports.length - 1] : null;
   const openCount = reports?.filter((report) => report.status === 'open').length ?? 0;
+  // The count covers only the page on screen, so when more reports may
+  // exist the line says which page it counts.
+  const scope = cursor ? ' on this page of older reports' : last ? ` in the newest ${reports.length}` : '';
   const summary = error
     ? 'The reports could not be read.'
     : reports === null
       ? 'Checking for reports…'
       : openCount
-        ? `${last ? 'At least ' : ''}${openCount} open ${openCount === 1 ? 'report' : 'reports'}`
-        : 'No open reports';
+        ? `${openCount} open ${openCount === 1 ? 'report' : 'reports'}${scope}`
+        : `No open reports${scope}`;
   return (
     <>
       {/* Two lines at every width, title over its count, so the count's
