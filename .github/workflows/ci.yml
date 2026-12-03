@@ -531,7 +531,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-debs/*.deb
-          key: webkit-debs-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}-
+          key: webkit-debs-${{ runner.os }}-
           restore-keys: webkit-debs-${{ runner.os }}-
       - name: Install WebKit system packages
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
