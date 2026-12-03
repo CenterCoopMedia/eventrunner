@@ -73,7 +73,6 @@ export default function AdminSpeakersList({ creating = false }) {
   const { speakerId: openId = null } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [arrivedId, setArrivedId] = useState(null); // the open speaker, once its record has been seen
   const call = useAdminApi();
 
   const [invites, setInvites] = useState(null); // speakerId → newest invite row
@@ -243,11 +242,16 @@ export default function AdminSpeakersList({ creating = false }) {
   const role = (speaker) => [speaker.jobTitle, speaker.organization].filter(Boolean).join(', ');
   // A speaker just created arrives on the listener after the create call
   // returns; until that record is first seen, the editor waits rather than
-  // saying there is no such speaker. Once seen, a later removal shows the
-  // missing-record view as usual.
+  // saying there is no such speaker. The first sighting clears the marker
+  // from this history entry, so a later removal, or a return to the entry,
+  // shows the missing-record view as usual.
   const openSpeaker = openId ? findSpeaker(openId) : null;
-  if (openSpeaker && arrivedId !== openId) setArrivedId(openId);
-  const openLoading = loading || Boolean(location.state?.created && openId && !openSpeaker && arrivedId !== openId);
+  const awaitingCreated = Boolean(location.state?.created && openId && !openSpeaker);
+  const openLoading = loading || awaitingCreated;
+  const createdSeen = Boolean(location.state?.created && openSpeaker);
+  useEffect(() => {
+    if (createdSeen) navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, created: false } });
+  }, [createdSeen, location, navigate]);
 
   return (
     <div className="flex flex-col gap-md">

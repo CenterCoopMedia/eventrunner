@@ -11,7 +11,7 @@
 //   • Server 400 → surfaced VERBATIM, including each `field: reason`.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { Link, MemoryRouter } from 'react-router';
+import { Link, MemoryRouter, useLocation } from 'react-router';
 
 vi.mock('../../lib/configSource.js', () => ({ subscribeConfigDoc: () => () => {} }));
 vi.mock('../../lib/contentSource.js', () => ({
@@ -542,7 +542,10 @@ describe('speaker editor', () => {
   it('waits for a created speaker the listener has not delivered yet', async () => {
     speakerDocs = [];
     api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
-    await renderAt('/admin/speakers/new');
+    function EntryState() {
+      return <output data-testid="entry-state">{JSON.stringify(useLocation().state)}</output>;
+    }
+    await renderAt('/admin/speakers/new', <EntryState />);
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
     fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
     await act(async () => {
@@ -553,6 +556,9 @@ describe('speaker editor', () => {
     act(() => pushSpeakers([RAE]));
     expect(await screen.findByRole('button', { name: 'Delete this speaker' })).toBeInTheDocument();
     expect(screen.getByText('Speaker added. Add a headshot now that the record exists.')).toBeInTheDocument();
+    // The first sighting clears the marker from the history entry, so a
+    // return to this entry never waits again.
+    expect(JSON.parse(screen.getByTestId('entry-state').textContent)).toMatchObject({ created: false });
     // Once seen, a removed record reads as missing, not as still loading.
     act(() => pushSpeakers([]));
     expect(await screen.findAllByText('No such speaker')).not.toHaveLength(0);
