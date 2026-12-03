@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation } from 'react-router';
 import AdminIcon from './AdminIcon.jsx';
-import useControlTooltip, { below } from './useControlTooltip.js';
+import useControlTooltip, { BELOW } from './useControlTooltip.js';
 import { usePendingChanges } from '../PendingChangesContext.jsx';
 import './pendingChangesCount.css';
 
@@ -52,7 +52,7 @@ function decodePathname(pathname) {
 export function PendingChangesCountView({ total }) {
   const shown = total > 0;
   const words = pendingCountWords(total);
-  const hint = useControlTooltip({ place: below, content: words });
+  const hint = useControlTooltip({ placement: BELOW, content: words });
 
   return (
     <span className="admin-pending-count">

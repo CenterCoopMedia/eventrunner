@@ -45,6 +45,16 @@ describe('staff help tooltips', () => {
     }
   });
 
+  it('keeps a label tooltip the pointer is on when focus moves on', () => {
+    render(<AdminIconControl label="Refresh" icon="refresh" />);
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.focus(button);
+    fireEvent.pointerEnter(screen.getByRole('tooltip'));
+    fireEvent.blur(button);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh');
+    fireEvent.pointerLeave(screen.getByRole('tooltip'));
+  });
+
   it('describes the help button while closed, then opens on focus and dismisses with Escape', () => {
     render(<HelpTooltip label="Track">Choose a program topic.</HelpTooltip>);
     const help = screen.getByRole('button', { name: 'Help with Track' });

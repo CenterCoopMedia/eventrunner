@@ -10,39 +10,62 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 const CLOSE_DELAY_MS = 150;
 
-// Under the control, or above it when the window has no room below. A
-// tooltip can be hovered, so it does not sit over its own control, where it
-// would take the click meant for it. When neither side has room (a small or
-// magnified window), it goes on the roomier side, held inside the window so
-// it stays readable; if that puts it over the control, it lets the pointer
-// through (overControl) and cannot be hovered there.
-function underOrAbove(anchor, hint, width, height, gap) {
+/** The sides a tooltip may take, in order of preference, and its gap. */
+export const BESIDE = Object.freeze({ sides: ['beside', 'below', 'above'], gap: 8 });
+export const BELOW = Object.freeze({ sides: ['below', 'above'], gap: 6 });
+
+function candidate(side, anchor, hint, width, height, gap) {
+  if (side === 'beside') {
+    return { side, left: anchor.right + gap,
+      top: Math.max(8, Math.min(anchor.top + (anchor.height - hint.height) / 2, height - hint.height - 8)) };
+  }
   const left = Math.max(8, Math.min(anchor.left, width - hint.width - 8));
+  return { side, left, top: side === 'below' ? anchor.bottom + gap : anchor.top - gap - hint.height };
+}
+
+const fits = ({ left, top }, hint, width, height) => left >= 8 && top >= 8
+  && left + hint.width <= width - 8 && top + hint.height <= height - 8;
+
+/**
+ * Where the tooltip goes. A tooltip can be hovered, so it must not sit over
+ * a control and take the click meant for it: the first side in order that
+ * fits the window and covers no other control wins (covers says whether a
+ * place would). It never sits over its own control while a side has room.
+ * If every side that fits covers another control, it takes the first and
+ * lets the pointer through (passThrough). If no side fits (a small or
+ * magnified window), it goes on the roomier side, held inside the window so
+ * it stays readable, and lets the pointer through if it then covers its own
+ * or another control.
+ */
+export function placeTooltip(anchor, hint, width, height, { sides, gap }, covers = () => false) {
+  const open = sides.map((side) => candidate(side, anchor, hint, width, height, gap))
+    .filter((place) => fits(place, hint, width, height));
+  const free = open.find((place) => !covers(place));
+  if (free) return free;
+  if (open.length) return { ...open[0], passThrough: true };
   const roomBelow = height - 8 - (anchor.bottom + gap);
   const roomAbove = anchor.top - gap - 8;
-  if (hint.height <= roomBelow) return { side: 'below', left, top: anchor.bottom + gap };
-  if (hint.height <= roomAbove) return { side: 'above', left, top: anchor.top - gap - hint.height };
-  const side = roomBelow >= roomAbove ? 'below' : 'above';
-  const wanted = side === 'below' ? anchor.bottom + gap : anchor.top - gap - hint.height;
-  const top = Math.max(8, Math.min(wanted, height - hint.height - 8));
-  const overControl = top < anchor.bottom && top + hint.height > anchor.top
-    && left < anchor.right && left + hint.width > anchor.left;
-  return { side, left, top, ...(overControl ? { overControl } : {}) };
+  const wanted = candidate(roomBelow >= roomAbove ? 'below' : 'above', anchor, hint, width, height, gap);
+  const place = { ...wanted, top: Math.max(8, Math.min(wanted.top, height - hint.height - 8)) };
+  const overControl = place.top < anchor.bottom && place.top + hint.height > anchor.top
+    && place.left < anchor.right && place.left + hint.width > anchor.left;
+  return overControl || covers(place) ? { ...place, passThrough: true } : place;
 }
 
-/** Beside the control when it fits, otherwise under or above it. */
-export function besideOrBelow(anchor, hint, width, height) {
-  if (anchor.right + 8 + hint.width > width - 8) return underOrAbove(anchor, hint, width, height, 8);
-  return {
-    side: 'beside',
-    left: anchor.right + 8,
-    top: Math.max(8, Math.min(anchor.top + (anchor.height - hint.height) / 2, height - hint.height - 8)),
-  };
-}
+const CONTROLS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
-/** Under the control, or above it when the window has no room below. */
-export function below(anchor, hint, width, height) {
-  return underOrAbove(anchor, hint, width, height, 6);
+/** Whether a tooltip at this place would cover a control other than its own. */
+function coversAnotherControl({ left, top }, hint, control, tooltip) {
+  if (typeof document.elementsFromPoint !== 'function') return false;
+  const right = left + hint.width;
+  const bottom = top + hint.height;
+  const points = [[left + 1, top + 1], [right - 1, top + 1], [left + 1, bottom - 1], [right - 1, bottom - 1],
+    [(left + right) / 2, (top + bottom) / 2]];
+  return points.some(([x, y]) => document.elementsFromPoint(x, y).some((element) => {
+    if (tooltip.contains(element)) return false;
+    const other = element.closest(CONTROLS);
+    return Boolean(other) && !other.contains(control) && !control.contains(other);
+  }));
 }
 
 /**
@@ -66,11 +89,11 @@ export function bridgeOver(anchor, { side, left, top }, hint) {
 }
 
 /**
- * @param {{ help?: boolean, place?: typeof besideOrBelow, content?: unknown }} options
+ * @param {{ help?: boolean, placement?: typeof BESIDE, content?: unknown }} options
  *   help: a help text stays while its control has focus, even after the
  *   pointer leaves. content: what the tooltip shows, to re-place it.
  */
-export default function useControlTooltip({ help = false, place = besideOrBelow, content } = {}) {
+export default function useControlTooltip({ help = false, placement = BESIDE, content } = {}) {
   const controlRef = useRef(null);
   const tooltipRef = useRef(null);
   const tooltipId = useId();
@@ -105,7 +128,10 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       const anchor = controlRef.current?.getBoundingClientRect();
       if (!anchor || !tooltipRef.current) return;
       const hint = tooltipRef.current.getBoundingClientRect();
-      const placed = place(anchor, hint, document.documentElement.clientWidth, window.innerHeight);
+      const control = controlRef.current;
+      const tooltip = tooltipRef.current;
+      const placed = placeTooltip(anchor, hint, document.documentElement.clientWidth, window.innerHeight, placement,
+        (place) => coversAnotherControl(place, hint, control, tooltip));
       setPosition({ ...placed, bridge: bridgeOver(anchor, placed, hint) });
     };
     // After a scroll or resize, follow the control, or close once it has
@@ -127,7 +153,7 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       window.removeEventListener('scroll', moved, true);
       window.removeEventListener('resize', moved);
     };
-  }, [visible, content, place]);
+  }, [visible, content, placement]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -158,7 +184,9 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
     tooltipId,
     controlProps: {
       onFocus: () => { focused.current = true; keepOpen(); },
-      onBlur: () => { focused.current = false; if (!help || !hovered.current) close(); },
+      // Focus moving on keeps the tooltip while the pointer is on the control
+      // or on the tooltip.
+      onBlur: () => { focused.current = false; if (!hovered.current) close(); },
       onPointerEnter: enter,
       onPointerLeave: leave,
     },
@@ -167,7 +195,7 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       id: tooltipId,
       role: 'tooltip',
       'data-side': position.side,
-      'data-over-control': position.overControl ? '' : undefined,
+      'data-pass-through': position.passThrough ? '' : undefined,
       style: {
         left: position.left, top: position.top,
         '--bridge-x': `${position.bridge.x}px`, '--bridge-y': `${position.bridge.y}px`,
