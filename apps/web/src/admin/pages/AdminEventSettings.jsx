@@ -31,7 +31,6 @@ import { useSavedMessage } from '../useSavedMessage.js';
 import {
   FieldError,
   Panel,
-  SaveStatus,
   ServerErrorSummary,
   TextAreaField,
   TextField,
@@ -647,9 +646,11 @@ export default function AdminEventSettings() {
       />
 
       <SettingsLayout label="Event settings sections" sections={sections}>
-        <div className="admin-settings-status" aria-live="polite">
-          {status ? <SaveStatus message={status} /> : null}
-        </div>
+        {/* One sentence from the first frame: the result of the last save,
+            or what saving does, so a result never moves the cards. */}
+        <p className="admin-settings-status" role="status">
+          {status || 'Changes show on the site as soon as you save them.'}
+        </p>
         <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} />
         <SettingsErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />

@@ -7,6 +7,8 @@
 }
 .admin-settings-work { display: grid; gap: var(--space-lg); min-width: 0; }
 .admin-settings-section { display: grid; gap: var(--space-md); min-width: 0; }
+/* Each card sizes its fields to its own width (adminWorkspace.css admin-card). */
+.admin-settings-section > .admin-panel { container: admin-card / inline-size; }
 
 .admin-settings-index {
   position: sticky;
@@ -20,17 +22,19 @@
   gap: var(--space-xs);
   min-block-size: var(--admin-control-height);
   padding: 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-inline-start-width: 3px;
   border-radius: var(--admin-radius);
   color: rgb(var(--admin-ink-secondary-rgb));
   font-size: var(--admin-text-sm);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 .admin-settings-index a[aria-current='true'] {
+  border-color: rgb(var(--admin-rule-hairline-rgb));
+  border-inline-start-color: rgb(var(--admin-action-rgb));
   background: rgb(var(--admin-ground-raised-rgb));
   color: rgb(var(--admin-ink-rgb));
-  box-shadow: inset 3px 0 0 rgb(var(--admin-action-rgb)), 0 0 0 1px rgb(var(--admin-rule-hairline-rgb));
 }
 .admin-settings-index__changed {
   color: rgb(var(--admin-state-caution-rgb));
@@ -125,9 +129,5 @@
 }
 .admin-settings-readonly b { overflow-wrap: anywhere; }
 
-/* The page's one status line holds its height from the first frame. */
-.admin-settings-status { min-block-size: 1.25rem; }
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-settings-index a { transition: none; }
-}
+/* The page's one status line: always one sentence, so it never moves the cards. */
+.admin-settings-status { margin: 0; min-block-size: 1.25rem; font-size: var(--admin-text-sm); color: rgb(var(--admin-ink-secondary-rgb)); }
