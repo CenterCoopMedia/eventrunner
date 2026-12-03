@@ -29,6 +29,20 @@ describe('the bridge to a control tooltip', () => {
     expect(placed.left + bridge.x + bridge.w).toBe(Math.max(control.right, placed.left + hint.width));
   });
 
+  it('goes above a control near the window corner instead of over it, and bridges that gap', () => {
+    const control = rect(960, 720, 36, 36);
+    const hint = rect(0, 0, 120, 28);
+    for (const place of [besideOrBelow, below]) {
+      const placed = place(control, hint, 1024, 768);
+      expect(placed.side).toBe('above');
+      // The tooltip ends above the control: it covers no part of it.
+      expect(placed.top + hint.height).toBeLessThan(control.top);
+      const bridge = bridgeOver(control, placed, hint);
+      expect(placed.top + bridge.y).toBe(placed.top + hint.height);
+      expect(placed.top + bridge.y + bridge.h).toBe(control.top);
+    }
+  });
+
   it('has no size when the tooltip touches or overlaps its control', () => {
     const control = rect(100, 200, 44, 44);
     expect(bridgeOver(control, { side: 'below', left: 100, top: 240 }, rect(0, 0, 80, 24)).h).toBe(0);

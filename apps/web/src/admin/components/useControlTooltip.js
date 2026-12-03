@@ -10,23 +10,30 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 const CLOSE_DELAY_MS = 150;
 
-/** Beside the control when it fits, otherwise under it. */
+// Under the control, or above it when the window has no room below. A
+// tooltip can be hovered, so it never sits over its own control: one
+// clamped onto the control would take the click meant for it.
+function underOrAbove(anchor, hint, width, height, gap) {
+  const left = Math.max(8, Math.min(anchor.left, width - hint.width - 8));
+  if (anchor.bottom + gap + hint.height <= height - 8 || anchor.top - gap - hint.height < 8) {
+    return { side: 'below', left, top: anchor.bottom + gap };
+  }
+  return { side: 'above', left, top: anchor.top - gap - hint.height };
+}
+
+/** Beside the control when it fits, otherwise under or above it. */
 export function besideOrBelow(anchor, hint, width, height) {
-  const beside = anchor.right + 8 + hint.width <= width - 8;
+  if (anchor.right + 8 + hint.width > width - 8) return underOrAbove(anchor, hint, width, height, 8);
   return {
-    side: beside ? 'beside' : 'below',
-    left: Math.max(8, Math.min(beside ? anchor.right + 8 : anchor.left, width - hint.width - 8)),
-    top: Math.max(8, Math.min(beside ? anchor.top + (anchor.height - hint.height) / 2 : anchor.bottom + 8, height - hint.height - 8)),
+    side: 'beside',
+    left: anchor.right + 8,
+    top: Math.max(8, Math.min(anchor.top + (anchor.height - hint.height) / 2, height - hint.height - 8)),
   };
 }
 
-/** Under the control, held inside the window. */
+/** Under the control, or above it when the window has no room below. */
 export function below(anchor, hint, width, height) {
-  return {
-    side: 'below',
-    left: Math.max(8, Math.min(anchor.left, width - hint.width - 8)),
-    top: Math.min(anchor.bottom + 6, height - hint.height - 8),
-  };
+  return underOrAbove(anchor, hint, width, height, 6);
 }
 
 /**
@@ -42,8 +49,11 @@ export function bridgeOver(anchor, { side, left, top }, hint) {
       h: Math.max(anchor.bottom, top + hint.height) - from };
   }
   const from = Math.min(anchor.left, left);
-  return { x: from - left, y: anchor.bottom - top, w: Math.max(anchor.right, left + hint.width) - from,
-    h: Math.max(0, top - anchor.bottom) };
+  const w = Math.max(anchor.right, left + hint.width) - from;
+  if (side === 'above') {
+    return { x: from - left, y: hint.height, w, h: Math.max(0, anchor.top - (top + hint.height)) };
+  }
+  return { x: from - left, y: anchor.bottom - top, w, h: Math.max(0, top - anchor.bottom) };
 }
 
 /**
