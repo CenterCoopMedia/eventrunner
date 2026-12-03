@@ -320,9 +320,15 @@ export default function AdminSpeakerMail() {
       const data = await call(ENDPOINT, { action: 'templates' });
       setState({ status: 'ready', templates: data.templates ?? [], error: null });
     } catch (err) {
-      setState({ status: 'error', templates: [], error: err?.code === 'permission-denied' || err?.status === 403
-        ? 'Your access could not be confirmed, so the wording is hidden. Reload the page or sign in again.'
-        : 'The email wording did not load. Reload the page in a minute.' });
+      // A lost sign-in needs a new sign-in, refused access needs an
+      // operator, and anything else may pass by itself.
+      const signedOut = err?.code === 'unauthenticated' || err?.status === 401;
+      const refused = err?.code === 'permission-denied' || err?.status === 403;
+      setState({ status: 'error', templates: [], error: signedOut
+        ? 'Your sign-in has expired, so the wording is hidden. Sign in again to see it.'
+        : refused
+          ? 'Your access could not be confirmed, so the wording is hidden. Reload the page or sign in again.'
+          : 'The email wording did not load. Reload the page in a minute.' });
     }
   }, [call]);
 
