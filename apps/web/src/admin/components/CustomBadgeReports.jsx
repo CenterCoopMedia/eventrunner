@@ -77,9 +77,9 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
 
   // The list outlives this row, so the status and outcome always reach it;
   // only this row's own state waits for it to be on screen.
-  function settle({ status, error: nextError = null, result: nextResult = '' }) {
+  function settle({ status, error: nextError = null, result: nextResult = '', unconfirmed = false }) {
     if (status) onStatus(report.id, status);
-    onOutcome(report.id, { error: nextError, result: nextResult });
+    onOutcome(report.id, { error: nextError, result: nextResult, unconfirmed });
     if (!mounted.current) return;
     setError(nextError);
     setResult(nextResult);
@@ -117,7 +117,7 @@ function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStat
       } else if (stored) {
         settle({ error: `${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.` });
       } else {
-        settle({ error: `${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.` });
+        settle({ error: `${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.`, unconfirmed: true });
       }
     } finally {
       onBusy(-1);
@@ -222,10 +222,13 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   // started before a decision's seq keeps that decision's status.
   const decisions = useRef(new Map());
   const seq = useRef(0);
-  // Each row's last result or warning: id -> { error, result }.
+  // Each row's last result or warning: id -> { error, result, unconfirmed, seq }.
   const outcomes = useRef(new Map());
+  // Bumped when a read clears a row's warning, so only that row remounts.
+  const remounts = useRef(new Map());
   const setOutcome = useCallback((id, value) => {
-    if (value) outcomes.current.set(id, value);
+    seq.current += 1;
+    if (value) outcomes.current.set(id, { ...value, seq: seq.current });
     else outcomes.current.delete(id);
   }, []);
 
@@ -240,6 +243,15 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
     const startedAt = seq.current;
     loadCustomBadgeReports(cursor).then((next) => {
       if (!live || denied.current) return;
+      // A read that started after an unconfirmed warning has the stored
+      // status, so the warning goes. A row with a decision in flight has no
+      // outcome (run clears it first), so no busy row remounts.
+      for (const entry of next) {
+        const outcome = outcomes.current.get(entry.id);
+        if (!outcome?.unconfirmed || outcome.seq > startedAt) continue;
+        outcomes.current.delete(entry.id);
+        remounts.current.set(entry.id, (remounts.current.get(entry.id) ?? 0) + 1);
+      }
       setReports(next.map((entry) => {
         const local = decisions.current.get(entry.id);
         return local && local.seq > startedAt ? { ...entry, status: local.status } : entry;
@@ -318,7 +330,7 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         <ul aria-label="Custom badge reports">
           {reports.map((report) => (
             <BadgeReport
-              key={report.id}
+              key={`${report.id}:${remounts.current.get(report.id) ?? 0}`}
               report={report}
               row={rowsById.get(report.targetUid)}
               isOperator={isOperator}
