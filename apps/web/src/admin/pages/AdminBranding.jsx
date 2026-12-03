@@ -749,7 +749,7 @@ export default function AdminBranding() {
         labels={CONFLICT_LABELS}
         timeZone={eventConfig?.timezone}
         busy={saving}
-        onSaveMine={() => { adoptTheme(storedTheme); publish(); }}
+        onSaveMine={() => { edit.overrule(storedTheme); publish(); }}
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
       <ServerErrorSummary error={error} errorRef={errorRef} title="The theme was not published" />

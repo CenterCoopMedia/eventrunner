@@ -270,7 +270,7 @@ export default function AdminAnnouncements() {
               labels={FIELD_LABELS}
               format={shownField}
               busy={saving}
-              onSaveMine={() => { edit.adopt(latest); save(); }}
+              onSaveMine={() => { edit.overrule(latest); save(); }}
               onDiscardMine={() => { if (latestRow) setForm(formOf(latestRow)); edit.adopt(latest); }}
             />
             <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />

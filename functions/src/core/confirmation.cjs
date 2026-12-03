@@ -54,14 +54,16 @@ function storedTime(value) {
 
 /** Another editor saved a field this editor also changed. */
 class EditConflict extends ConfirmationConflict {
-  constructor(fields, stored) {
+  constructor(fields, stored, { deleted = false } = {}) {
     super();
     const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
     // updatedBy names the last save of the record, which may not be the
     // save that changed these fields.
     // Plain words only; the editor maps details.fields to its own labels.
-    this.message = `Someone else changed this after you opened it, so your changes were not saved.${by ? ` ${by} saved it last.` : ''} ` +
-      'Your changes are still on this screen. Look at their version, then save again.';
+    this.message = deleted
+      ? 'Someone deleted this after you opened it, so your changes were not saved. Your changes are still on this screen.'
+      : `Someone else changed this after you opened it, so your changes were not saved.${by ? ` ${by} saved it last.` : ''} ` +
+        'Your changes are still on this screen. Look at their version, then save again.';
     this.code = 'edit-conflict';
     this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
   }
@@ -80,8 +82,10 @@ class EditConflict extends ConfirmationConflict {
  * `view(record)` gives a stored record as its editor shows it (defaults
  * filled, derived values left out). It is applied to the opened record and
  * to the stored one alike, so both sides compare in the editor's terms.
- * A record that no longer exists, or never did, holds no other editor's
- * change, so the sent fields are written as they are.
+ * A record that no longer exists was deleted after the editor opened it, so
+ * the save is refused with EditConflict rather than writing it back. A
+ * caller whose record may not exist yet (a first save, a restore) passes
+ * `missing: 'create'`, and then the sent fields are written as they are.
  * `comparable(value)` maps two encodings of one value to the same value
  * before each comparison (a deletion marker and an absent field, say); the
  * value written is the one sent or stored.
@@ -89,10 +93,13 @@ class EditConflict extends ConfirmationConflict {
  * stored keys the save owns itself (stamps, derived values).
  */
 function mergeOpenedFields({
-  sent, expected, stored, view = (record) => record, comparable = (value) => value, replace = false, ignore = [],
+  sent, expected, stored, view = (record) => record, comparable = (value) => value, replace = false, ignore = [], missing = 'refuse',
 }) {
   if (expected === undefined) return { ...sent };
-  if (stored == null) return Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined));
+  if (stored == null) {
+    if (missing !== 'create') throw new EditConflict(Object.keys(sent), null, { deleted: true });
+    return Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined));
+  }
   const opened = view(expected);
   const current = view(stored);
   // A save that replaces the whole record writes every key, sent or not, so

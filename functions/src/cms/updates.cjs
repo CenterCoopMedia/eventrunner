@@ -192,6 +192,8 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
               sent,
               expected: expectedFields,
               stored,
+              // A restore writes an update whose draft and live docs are gone.
+              missing: restore === true ? 'create' : 'refuse',
               view: (raw) => ({
                 ...raw,
                 category: typeof raw.category === 'string' ? raw.category.trim() : null,

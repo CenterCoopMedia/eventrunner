@@ -178,12 +178,14 @@ describe('SpeakerSessionMaterials', () => {
   });
 
   it('sends the values it opened, keeps the typing after a refused save, and saves on purpose the second time', async () => {
-    listMaterials.mockResolvedValue([{
+    const mine = {
       id: 'pending-own', type: 'link', filename: 'Draft deck', url: 'https://example.org/draft',
       reviewStatus: 'pending', submittedBySpeakerId: 'speaker-one',
-    }]);
+    };
+    listMaterials.mockResolvedValueOnce([mine])
+      .mockResolvedValue([{ ...mine, filename: 'Their deck', url: 'https://example.org/theirs' }]);
     updateMaterial
-      .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 409, code: 'edit-conflict' }))
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 409, code: 'edit-conflict', conflict: { fields: ['filename'] } }))
       .mockResolvedValueOnce({});
     render(<SpeakerSessionMaterials sessionId="session-one" speakerId="speaker-one" />);
     await screen.findByText('Draft deck');
@@ -199,7 +201,11 @@ describe('SpeakerSessionMaterials', () => {
     expect(name).toHaveValue('Updated deck');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(updateMaterial).toHaveBeenCalledTimes(2));
-    expect(updateMaterial.mock.calls[1][0]).toMatchObject({ filename: 'Updated deck', expected: undefined });
+    // Only the refused name takes their value; the link this speaker left alone keeps its opened value.
+    expect(updateMaterial.mock.calls[1][0]).toMatchObject({
+      filename: 'Updated deck',
+      expected: { filename: 'Their deck', url: 'https://example.org/draft' },
+    });
   });
 
   it('discards a stale material list when the account and session change', async () => {

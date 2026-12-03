@@ -867,6 +867,34 @@ describe('content editing workspace', () => {
     expect(JSON.parse(creates[1][1].body).fields.label).toBe('Join us');
   });
 
+  it('on the creation route, a conflict after the first save uses the saved block', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
+    fetch.mockImplementationOnce(() => Promise.resolve(okResponse({ docId: 'hero__join-us' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    const saved = { id: 'hero__join-us', section: 'hero', field: 'join-us', blockType: 'cta', url: 'https://example.org/join', order: 3, visible: true };
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([...contentLive, { ...saved, label: 'Their label' }]);
+    });
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us now' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fireEvent.click(screen.getByText('See their version'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save mine anyway' }));
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).includes('cmsUpdateContent'))).toHaveLength(2));
+    const retry = JSON.parse(fetch.mock.calls.filter(([url]) => String(url).includes('cmsUpdateContent'))[1][1].body);
+    expect(retry.fields.label).toBe('Join us now');
+    expect(retry.expected).toMatchObject({ label: 'Their label', url: 'https://example.org/join' });
+  });
+
   it('gives a recovery message without exposing a setting people cannot change', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fetch.mockImplementation((url) => Promise.resolve(String(url).includes('cmsUpdateContent')

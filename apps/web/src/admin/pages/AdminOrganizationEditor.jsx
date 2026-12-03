@@ -412,7 +412,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           labels={CONFLICT_LABELS}
           busy={saving}
           onSaveMine={() => {
-            adopt(row?.current);
+            editConflict.overrule(row?.current);
             save({ publish: lastPublishRef.current });
           }}
           onDiscardMine={() => {

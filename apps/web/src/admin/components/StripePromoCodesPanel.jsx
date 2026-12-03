@@ -70,8 +70,8 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  // The promo last sent, so "Save mine anyway" can send it again.
-  const sentRef = useRef(null);
+  // The open editor's form, so "Save mine anyway" submits what it shows now.
+  const formRef = useRef(null);
   const edit = useEditConflict();
   const currency = catalog?.currency || 'usd';
 
@@ -94,7 +94,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
       done?.();
     } catch (err) {
       // The list has no live source, so it is read again to show their version.
-      if (edit.capture(err)) { load(); return; }
+      if (edit.capture(err)) { readLatest(body.promo?.code); return; }
       setNotice({ tone: 'error', message: plannerMessage(err.message) });
     } finally {
       busyRef.current = false;
@@ -102,8 +102,13 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
     }
   }
 
+  function readLatest(code) {
+    edit.readLatest(() => call('ticketingCommerceAdmin', { action: 'promoCodes' }).then((result) => {
+      setCodes(result.codes);
+      return result.codes.find((item) => item.code === code) ?? null;
+    }));
+  }
   const save = (promo) => {
-    sentRef.current = promo;
     return run({
       action: 'savePromoCode', create: editing.creating, promo,
       ...(editing.creating ? {} : { expected: edit.expected(PROMO_KEYS) }),
@@ -113,7 +118,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
       setNotice({ tone: 'ok', message: 'Promo code saved.' });
     });
   };
-  const latest = editing && !editing.creating ? codes?.find((code) => code.code === editing.promo.code) ?? null : null;
+  const { latest } = edit.read;
   function openEditor(next) {
     setNotice(null);
     setEditing(next);
@@ -172,18 +177,18 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
         ) : null}
         <EditConflictNotice
           conflict={edit.conflict}
-          latest={latest}
+          read={edit.read}
           labels={PROMO_LABELS}
           format={shownPromo}
           timeZone={timezone}
           busy={busy}
-          onSaveMine={() => { edit.adopt(latest && editable(latest)); save(sentRef.current); }}
+          onSaveMine={() => { edit.overrule(latest && editable(latest)); formRef.current?.requestSubmit(); }}
           onDiscardMine={() => { if (latest) openEditor({ creating: false, promo: editable(latest), round: editing.round + 1 }); }}
         />
         {editing ? (
           <StripePromoCodeEditor
             key={editing.creating ? 'new' : `${editing.promo.code}-${editing.round}`}
-            promo={editing.promo} creating={editing.creating} catalog={catalog} timezone={timezone} busy={busy}
+            formRef={formRef} promo={editing.promo} creating={editing.creating} catalog={catalog} timezone={timezone} busy={busy}
             onSave={save} onCancel={() => { setEditing(null); edit.adopt(null); }}
           />
         ) : codes !== null ? (

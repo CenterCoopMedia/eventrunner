@@ -328,7 +328,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
           labels={FIELD_LABELS}
           busy={saving}
           onSaveMine={() => {
-            adopt(row?.current);
+            editConflict.overrule(row?.current);
             save({ publish: lastPublishRef.current });
           }}
           onDiscardMine={() => {

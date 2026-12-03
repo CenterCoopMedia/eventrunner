@@ -32,11 +32,18 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const ENDPOINT = 'speakerMailTemplates';
-const WORDING_KEYS = ['subject', 'html', 'text'];
 
-/** The wording an editor opened, as the server compares it: the saved wording, or the shipped one. */
+/**
+ * The wording an editor opened, as the server compares it: its plain fields,
+ * which a refusal names. A message without them cannot be saved here.
+ */
 function openedWording(entry) {
-  return entry.saved ?? entry.shipped;
+  return entry?.editor?.kind === 'plain' ? entry.editor.fields : null;
+}
+
+/** Their wording as the conflict notice shows it. */
+function shownWording(data) {
+  return data?.editor?.fields ? { ...data.editor.fields, updatedBy: data.saved?.updatedBy } : null;
 }
 
 const MESSAGES = {
@@ -168,8 +175,6 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
-  // The message as read again after another editor's save refused this one.
-  const [latest, setLatest] = useState(null);
   const conflict = useEditConflict();
   const adoptOpened = conflict.adopt;
   useEffect(() => { adoptOpened(openedWording(entry)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the wording first shown
@@ -195,8 +200,8 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     } catch (err) {
       if (kind === 'save' && conflict.capture(err)) {
         // No listener here, so their version is read again for the notice.
-        call(ENDPOINT, { action: 'templates' })
-          .then((data) => setLatest(data.templates?.find((template) => template.id === id) ?? null), () => {});
+        conflict.readLatest(() => call(ENDPOINT, { action: 'templates' })
+          .then((data) => data.templates?.find((template) => template.id === id) ?? null));
         return;
       }
       setResult({ tone: 'error', message: err.message });
@@ -211,13 +216,13 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   function adoptTemplate(template) {
     onChange(template);
     adoptOpened(openedWording(template));
-    setLatest(null);
   }
 
   function save(event) {
     event?.preventDefault();
     if (!supported) return;
-    run('save', { action: 'saveTemplate', fields: draft, expected: conflict.expected(WORDING_KEYS) }, (data) => {
+    const opened = conflict.expectedWhole(draft);
+    run('save', { action: 'saveTemplate', fields: draft, expected: opened && { fields: opened } }, (data) => {
       adoptTemplate(data.template);
       setDraft(data.template.editor.fields);
       setPreview(null);
@@ -296,12 +301,13 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
         {result ? <Notice tone={result.tone} message={result.message} /> : null}
         <EditConflictNotice
           conflict={conflict.conflict}
-          latest={latest?.editor?.fields ? { ...latest.editor.fields, updatedBy: latest.saved?.updatedBy } : null}
+          read={{ ...conflict.read, latest: shownWording(conflict.read.latest) }}
           labels={Object.fromEntries(fields.map(({ name, label }) => [name, label]))}
           timeZone={timeZone}
           busy={Boolean(busy)}
-          onSaveMine={() => { if (latest) adoptOpened(openedWording(latest)); save(); }}
+          onSaveMine={() => { conflict.overrule(openedWording(conflict.read.latest)); save(); }}
           onDiscardMine={() => {
+            const { latest } = conflict.read;
             if (!latest) return;
             adoptTemplate(latest);
             if (latest.editor?.fields) setDraft(latest.editor.fields);

@@ -754,6 +754,29 @@ describe('AnnouncementEmailComposer saved messages', () => {
     await waitFor(() => expect(within(savedRow('Last week')).getByRole('button', { name: 'Rename' })).toHaveFocus());
   });
 
+  it('after an update, shows the stored message with a change someone else made to another field', async () => {
+    const store = savedStore();
+    let saved = false;
+    respond({
+      listAnnouncementSends: listResponse([]),
+      announcementMessages: (body) => {
+        if (body.action === 'save') saved = true;
+        if (body.action === 'load' && saved) {
+          return { message: { ...LOADED, name: 'Weekly note, renamed', draft: { ...LOADED.draft, subject: 'Their subject' } } };
+        }
+        return store(body);
+      },
+    });
+    await renderLoaded();
+    await within(savedPanel()).findByText('This week');
+    await act(async () => { fireEvent.click(within(savedRow('This week')).getByRole('button', { name: 'Load' })); });
+    fireEvent.change(screen.getByLabelText('Name for this message'), { target: { value: 'Weekly note, renamed' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    expect(actionsOf('load').at(-1)[1]).toEqual({ action: 'load', id: 'msg-aaaa-1111' });
+    expect(screen.getByLabelText('Subject')).toHaveValue('Their subject');
+    expect(showToast).toHaveBeenCalledWith('Saved "Weekly note, renamed".');
+  });
+
   it('removes a saved message after a confirmation, and the loaded copy stays in the form', async () => {
     respond({ listAnnouncementSends: listResponse([]), announcementMessages: savedStore() });
     await renderLoaded();

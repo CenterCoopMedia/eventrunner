@@ -111,7 +111,6 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
   }).filter((pick) => pick.addOn && !removedTicketIds.includes(pick.ticketId));
   const addOnRequest = addOnPicks.length ? { addOns: addOnPicks.map(({ ticketId, addOnId }) => ({ ticketId, addOnId })) } : {};
   const clearSelection = () => { setSelected([]); setSelectedAddOns([]); };
-  const latestTicket = edit ? tickets.find((ticket) => (ticket.externalId || ticket.id) === edit.ticketId) ?? null : null;
 
   async function run(body, message) {
     if (busyRef.current) return;
@@ -137,7 +136,13 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       onChanged();
     } catch (err) {
       // The order is read again so the notice can show their version.
-      if (body.action === 'updateAttendee' && opened.capture(err)) { setRefresh((value) => value + 1); return; }
+      if (body.action === 'updateAttendee' && opened.capture(err)) {
+        opened.readLatest(() => call('ticketingCommerceAdmin', { action: 'order', orderId }).then((result) => {
+          setData(result);
+          return (result.tickets || []).find((ticket) => (ticket.externalId || ticket.id) === body.ticketId) ?? null;
+        }));
+        return;
+      }
       if (resend) {
         resend.unconfirmed = true;
         setNotice({ tone: 'caution', message: 'Delivery is unconfirmed. Retrying keeps this request. Review the email log before another send.' });
@@ -287,11 +292,11 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       </> : confirm === 'edit' ? <>
         <EditConflictNotice
           conflict={opened.conflict}
-          latest={latestTicket}
+          read={opened.read}
           labels={ATTENDEE_LABELS}
           busy={busy}
-          onSaveMine={() => { opened.adopt(latestTicket); performConfirmed(); }}
-          onDiscardMine={() => { setEdit((previous) => ({ ...previous, ...attendeeOf(latestTicket) })); opened.adopt(latestTicket); }}
+          onSaveMine={() => { opened.overrule(opened.read.latest); performConfirmed(); }}
+          onDiscardMine={() => { if (!opened.read.latest) return; setEdit((previous) => ({ ...previous, ...attendeeOf(opened.read.latest) })); opened.adopt(opened.read.latest); }}
         />
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected first name" value={edit.firstName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, firstName: value }))} />
         <TextField data-help-skip="The label directly names the requested detail; no further explanation needed." label="Corrected last name" value={edit.lastName} maxLength={100} onChange={(value) => setEdit((previous) => ({ ...previous, lastName: value }))} />

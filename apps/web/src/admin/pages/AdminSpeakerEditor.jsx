@@ -281,7 +281,9 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
 
   const set = (patch) => setEditor((current) => ({ ...current, form: { ...current.form, ...patch } }));
 
-  async function submit(event) {
+  // `baseline` replaces savedForm for a save over a conflict, made before
+  // the state update lands.
+  async function submit(event, baseline = savedForm) {
     event?.preventDefault();
     if (!beginSave('draft')) return;
     setError(null);
@@ -294,7 +296,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         });
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
-        const body = editPayload(form, savedForm);
+        const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
           await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
           merge(body.speaker);
@@ -302,7 +304,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         conflict.clear();
         // Only what was sent becomes the baseline. A listener value that
         // arrived during the save stays visible as the stored one.
-        const sent = Object.keys(EMPTY).filter((field) => form[field] !== savedForm[field]);
+        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field]);
         setEditor((current) => {
           const baseline = { ...current.savedForm };
           for (const field of sent) baseline[field] = form[field];
@@ -400,7 +402,14 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
           labels={FIELD_LABELS}
           timeZone={eventTimeZone}
           busy={saving}
-          onSaveMine={() => { adopt(speaker); submit(); }}
+          onSaveMine={() => {
+            conflict.overrule(speaker);
+            // The status pick now replaces the current status on purpose, so
+            // the status precondition moves to it too.
+            const baseline = { ...savedForm, status: toForm(speaker).status };
+            setEditor((current) => ({ ...current, savedForm: { ...current.savedForm, status: baseline.status } }));
+            submit(undefined, baseline);
+          }}
           onDiscardMine={loadLatest}
         />
         {leaveGuard.pending ? createPortal(

@@ -35,7 +35,7 @@ function readValue(kind, text, currency) {
  * @param {{ promo: object, creating: boolean, catalog: object, timezone: string,
  *   busy: boolean, onSave: (promo: object) => void, onCancel: () => void }} props
  */
-export default function StripePromoCodeEditor({ promo, creating, catalog, timezone, busy, onSave, onCancel }) {
+export default function StripePromoCodeEditor({ formRef, promo, creating, catalog, timezone, busy, onSave, onCancel }) {
   const currency = catalog?.currency || 'usd';
   const [draft, setDraft] = useState(() => ({ ...EMPTY_PROMO, ...promo }));
   const [texts, setTexts] = useState(() => ({
@@ -72,7 +72,7 @@ export default function StripePromoCodeEditor({ promo, creating, catalog, timezo
 
   const valueLabel = draft.kind === 'percent' ? 'Percent off' : `Amount off each ticket (${currency.toUpperCase()})`;
   return (
-    <form className="space-y-md" onSubmit={submit} noValidate aria-label={creating ? 'New promo code' : `Edit ${draft.code}`}>
+    <form ref={formRef} className="space-y-md" onSubmit={submit} noValidate aria-label={creating ? 'New promo code' : `Edit ${draft.code}`}>
       <div className="planner-fields grid gap-md sm:grid-cols-2">
         {creating ? <TextField help="Attendees enter this at checkout." label="Code" value={draft.code} onChange={(value) => change('code', value)} error={errors.code}
           maxLength={32} autoCapitalize="characters"  /> : <p className="text-admin-base font-semibold">{draft.code}</p>}

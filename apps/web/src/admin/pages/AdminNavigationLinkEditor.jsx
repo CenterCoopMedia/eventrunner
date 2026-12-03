@@ -147,7 +147,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
           labels={CONFLICT_LABELS}
           busy={busy !== null || unconfirmedSave}
           onSaveMine={() => {
-            adopt(openedLink(latest));
+            editConflict.overrule(openedLink(latest));
             save();
           }}
           onDiscardMine={() => {

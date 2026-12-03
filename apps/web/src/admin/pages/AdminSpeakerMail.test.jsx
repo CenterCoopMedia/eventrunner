@@ -129,7 +129,7 @@ describe('speaker email wording', () => {
       action: 'saveTemplate',
       templateId: 'speaker.invite',
       fields: { ...INVITE.editor.fields, invitation: 'Join us at {{event_name}} {{nope}}' },
-      expected: INVITE.shipped,
+      expected: { fields: INVITE.editor.fields },
     });
   });
 
@@ -145,11 +145,43 @@ describe('speaker email wording', () => {
     fireEvent.change(invite.getByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
     fireEvent.click(invite.getByRole('button', { name: 'Save wording' }));
     expect(await invite.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
-    expect(callMock.mock.calls.find(([, body]) => body.action === 'saveTemplate')[1].expected).toEqual(INVITE.shipped);
+    expect(callMock.mock.calls.find(([, body]) => body.action === 'saveTemplate')[1].expected).toEqual({ fields: INVITE.editor.fields });
     expect(invite.getByLabelText('Greeting')).toHaveValue('Dear {{speaker_name}},');
     await waitFor(() => expect(reads).toBe(2));
     fireEvent.click(invite.getByRole('button', { name: 'Discard mine and load theirs' }));
     expect(invite.getByLabelText('Greeting')).toHaveValue('Hello {{speaker_name}},');
+  });
+
+  it('retries a failed read of their wording, then saves mine over only the refused field', async () => {
+    const theirs = saved(INVITE, { greeting: 'Hello {{speaker_name}},', subject: 'Their subject' });
+    let reads = 0;
+    let saves = 0;
+    serve({
+      saveTemplate: (body) => {
+        saves += 1;
+        if (saves === 1) throw new AdminApiError({ code: 'edit-conflict', status: 409, message: 'Someone else changed this.', conflict: { fields: ['greeting'] } });
+        return { template: saved(INVITE, body.fields) };
+      },
+      templates: () => {
+        reads += 1;
+        if (reads === 2) throw new Error('offline');
+        return { templates: [reads === 1 ? INVITE : theirs, ACCEPTED] };
+      },
+    });
+    renderPage();
+    const invite = await invitationForm();
+    fireEvent.change(invite.getByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
+    fireEvent.click(invite.getByRole('button', { name: 'Save wording' }));
+    await invite.findByText(/Their version could not be read/);
+    expect(invite.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    fireEvent.click(invite.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(invite.getByText('See their version'));
+    await waitFor(() => expect(invite.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled());
+    await act(async () => { fireEvent.click(invite.getByRole('button', { name: 'Save mine anyway' })); });
+    const retry = callMock.mock.calls.filter(([, body]) => body.action === 'saveTemplate')[1][1];
+    expect(retry.fields.greeting).toBe('Dear {{speaker_name}},');
+    // The refused field is compared with theirs; the subject this editor left alone keeps its opened value.
+    expect(retry.expected.fields).toEqual({ ...INVITE.editor.fields, greeting: 'Hello {{speaker_name}},' });
   });
 
   it('saves the wording, says the next email uses it, and offers the shipped wording back', async () => {

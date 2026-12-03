@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EditConflictNotice, openedValues, useEditConflict } from './editConflict.jsx';
 
@@ -41,6 +41,27 @@ describe('useEditConflict', () => {
     expect(result.current.expected(['title'])).toEqual({ title: 'Saved' });
     expect(result.current.conflict).not.toBeNull();
   });
+
+  it('overrule takes only the refused fields as opened, so a field left alone still keeps a newer value', () => {
+    const { result } = renderHook(() => useEditConflict());
+    act(() => result.current.adopt({ title: 'Opened', body: 'Opened body', draft: { subject: 'S0', message: 'M0' } }));
+    act(() => { result.current.capture({ ...conflictError, conflict: { fields: ['title', 'draft.subject'] } }); });
+    act(() => result.current.overrule({ title: 'Theirs', body: 'Their body', draft: { subject: 'S1', message: 'M1' } }));
+    expect(result.current.conflict).toBeNull();
+    expect(result.current.expected(['title', 'body', 'draft'])).toEqual({
+      title: 'Theirs', body: 'Opened body', draft: { subject: 'S1', message: 'M0' },
+    });
+  });
+
+  it('reads the latest record again and offers a retry when that read fails', async () => {
+    const { result } = renderHook(() => useEditConflict());
+    const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ title: 'Theirs' });
+    act(() => result.current.readLatest(load));
+    expect(result.current.read.status).toBe('reading');
+    await waitFor(() => expect(result.current.read.status).toBe('failed'));
+    act(() => result.current.read.retry());
+    await waitFor(() => expect(result.current.read).toMatchObject({ status: 'ready', latest: { title: 'Theirs' } }));
+  });
 });
 
 describe('EditConflictNotice', () => {
@@ -77,6 +98,18 @@ describe('EditConflictNotice', () => {
     render(<EditConflictNotice conflict={{ message: 'Plain words.', fields: ['speakerBio'] }} latest={{ speakerBio: 'x' }} />);
     expect(screen.getByRole('alert')).not.toHaveTextContent('speakerBio');
     expect(screen.getByText('Plain words.')).toBeInTheDocument();
+  });
+
+  it('holds both choices until the latest record is read, and offers a retry after a failed read', () => {
+    const retry = vi.fn();
+    const props = { conflict: { message: 'm', fields: [] }, onSaveMine: vi.fn(), onDiscardMine: vi.fn() };
+    const { rerender } = render(<EditConflictNotice {...props} read={{ status: 'reading', latest: null, retry }} />);
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    rerender(<EditConflictNotice {...props} read={{ status: 'failed', latest: null, retry }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    rerender(<EditConflictNotice {...props} read={{ status: 'ready', latest: {}, retry }} />);
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
   });
 
   it('renders nothing without a conflict', () => {

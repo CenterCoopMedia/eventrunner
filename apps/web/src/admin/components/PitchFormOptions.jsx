@@ -164,7 +164,7 @@ export default function PitchFormOptions({ settings, call, control }) {
           latest={saved}
           labels={OPTION_LABELS}
           busy={busy}
-          onSaveMine={() => { opened.adopt(saved); save(); }}
+          onSaveMine={() => { opened.overrule(saved); save(); }}
           onDiscardMine={loadLatest}
         />
         {/* A list clears its box itself on Enter or on leaving it, even for a

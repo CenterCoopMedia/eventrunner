@@ -16,8 +16,10 @@ test('mergeOpenedFields reads the opened and stored records through view, so a f
   assert.deepEqual(fields, { message: 'Hi', audience: 'speakers' });
 });
 
-test('mergeOpenedFields writes the sent fields, without undefined ones, when the stored record is missing', () => {
-  const fields = mergeOpenedFields({ sent: { title: 'New', note: undefined }, expected: { title: 'Old' }, stored: null });
+test('mergeOpenedFields with missing create writes the sent fields, without undefined ones, when the stored record is missing', () => {
+  const fields = mergeOpenedFields({
+    sent: { title: 'New', note: undefined }, expected: { title: 'Old' }, stored: null, missing: 'create',
+  });
   assert.deepEqual(fields, { title: 'New' });
   assert.ok(!('note' in fields));
 });

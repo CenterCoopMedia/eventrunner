@@ -231,7 +231,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         timeZone={eventConfig?.timezone}
         busy={busy || unconfirmed}
         onSaveMine={() => {
-          adopt(image?.current);
+          editConflict.overrule(image?.current);
           save(lastPublish.current);
         }}
         onDiscardMine={() => {

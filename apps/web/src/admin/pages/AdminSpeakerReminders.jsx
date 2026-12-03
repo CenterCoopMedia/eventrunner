@@ -63,7 +63,13 @@ import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
-const WORDING_KEYS = ['subject', 'html', 'text'];
+// The wording as the server compares it: its plain fields, which a refusal names.
+const openedWording = (data) => (data?.editor?.kind === 'plain' ? data.editor.fields : null);
+
+/** Their wording as the conflict notice shows it. */
+function shownWording(data) {
+  return data?.editor?.fields ? { ...data.editor.fields, updatedBy: data.saved?.updatedBy } : null;
+}
 
 const STATUS_WORDS = { accepted: 'Accepted', approved: 'Approved' };
 const REMINDER_WORDING_FIELDS = [
@@ -225,17 +231,13 @@ function WordingEditor({ call, timeZone, hold = false }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
-  // The wording as read again after another editor's save refused this one.
-  const [latest, setLatest] = useState(null);
   const conflict = useEditConflict();
   const adoptOpened = conflict.adopt;
 
   useFocusFirstError(formRef, focusRequest);
 
-  // The server compares a save with the saved wording the editor opened, or the shipped one.
   const opened = useCallback((data) => {
-    adoptOpened(data.saved ?? data.shipped);
-    setLatest(null);
+    adoptOpened(openedWording(data));
   }, [adoptOpened]);
 
   const load = useCallback(async () => {
@@ -260,7 +262,8 @@ function WordingEditor({ call, timeZone, hold = false }) {
     setResult(null);
     setFieldErrors({});
     try {
-      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft, expected: conflict.expected(WORDING_KEYS) });
+      const openedFields = conflict.expectedWhole(draft);
+      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft, expected: openedFields && { fields: openedFields } });
       opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
@@ -268,7 +271,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
     } catch (err) {
       if (conflict.capture(err)) {
         // No listener here, so their version is read again for the notice.
-        call('speakerReminders', { action: 'template' }).then(setLatest, () => {});
+        conflict.readLatest(() => call('speakerReminders', { action: 'template' }));
         return;
       }
       setResult({ tone: 'error', message: err.message });
@@ -354,12 +357,13 @@ function WordingEditor({ call, timeZone, hold = false }) {
         {result ? <Notice tone={result.tone} message={result.message} /> : null}
         <EditConflictNotice
           conflict={conflict.conflict}
-          latest={latest?.editor?.fields ? { ...latest.editor.fields, updatedBy: latest.saved?.updatedBy } : null}
+          read={{ ...conflict.read, latest: shownWording(conflict.read.latest) }}
           labels={Object.fromEntries(REMINDER_WORDING_FIELDS.map(({ name, label }) => [name, label]))}
           timeZone={timeZone}
           busy={Boolean(busy)}
-          onSaveMine={() => { if (latest) adoptOpened(latest.saved ?? latest.shipped); save(); }}
+          onSaveMine={() => { const { latest } = conflict.read; conflict.overrule(openedWording(latest)); save(); }}
           onDiscardMine={() => {
+            const { latest } = conflict.read;
             if (!latest) return;
             opened(latest);
             setState({ status: 'ready', data: latest, error: null });

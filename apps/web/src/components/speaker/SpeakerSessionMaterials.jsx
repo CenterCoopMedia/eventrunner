@@ -34,14 +34,20 @@ function ReviewStatus({ value }) {
   );
 }
 
-function MaterialEditor({ material, user, onSaved, onCancel }) {
+function openedOf(material) {
+  return { filename: material.filename, ...(material.type === 'link' ? { url: material.url } : {}) };
+}
+
+function MaterialEditor({ material, sessionId, user, onSaved, onCancel }) {
   const [filename, setFilename] = useState(material.filename ?? '');
   const [url, setUrl] = useState(material.url ?? '');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   // The values this editor opened, sent as `expected` (#1645). After an
-  // organizer's change is refused, a second save is a deliberate one.
-  const opened = useRef({ filename: material.filename, ...(material.type === 'link' ? { url: material.url } : {}) });
+  // organizer's change is refused, only the refused fields take their
+  // version, so a second save replaces those on purpose and still meets a
+  // later change.
+  const opened = useRef(openedOf(material));
   const [conflicted, setConflicted] = useState(false);
 
   async function save(event) {
@@ -55,14 +61,25 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
         materialId: material.id,
         filename: filename.trim(),
         url: material.type === 'link' ? url.trim() : null,
-        expected: opened.current ?? undefined,
+        expected: opened.current,
       });
       onSaved();
     } catch (nextError) {
       if (isEditConflict(nextError)) {
-        opened.current = null;
         setConflicted(true);
-        setError('Someone else changed this item after you opened it. Your edits are still here. Save again to replace their version with yours, or cancel to see theirs.');
+        const refused = nextError.conflict?.fields ?? [];
+        try {
+          const latest = (await listSpeakerSessionMaterials({ user, sessionId })).find((item) => item.id === material.id);
+          if (!latest) throw new Error('missing');
+          const theirs = openedOf({ ...latest, type: material.type });
+          opened.current = refused.length === 0 ? theirs : {
+            ...opened.current,
+            ...Object.fromEntries(refused.filter((field) => field in theirs).map((field) => [field, theirs[field]])),
+          };
+          setError('Someone else changed this item after you opened it. Your edits are still here. Save again to replace their version with yours, or cancel to see theirs.');
+        } catch {
+          setError('Someone else changed this item after you opened it, and their version could not be read. Your edits are still here. Save again to try again, or cancel to see theirs.');
+        }
         return;
       }
       setError(errorMessage(nextError, 'The material could not be updated.'));
@@ -95,7 +112,7 @@ function MaterialEditor({ material, user, onSaved, onCancel }) {
   );
 }
 
-function MaterialRow({ material, speakerId, user, onSaved, onReload }) {
+function MaterialRow({ material, sessionId, speakerId, user, onSaved, onReload }) {
   const [editing, setEditing] = useState(false);
   const ownMaterial = material.submittedBySpeakerId === speakerId;
   const editable = ownMaterial && material.reviewStatus === 'pending';
@@ -131,6 +148,7 @@ function MaterialRow({ material, speakerId, user, onSaved, onReload }) {
       {editing ? (
         <MaterialEditor
           material={material}
+          sessionId={sessionId}
           user={user}
           onSaved={onSaved}
           onCancel={(stale) => { setEditing(false); if (stale) onReload(); }}
@@ -277,6 +295,7 @@ export default function SpeakerSessionMaterials({ sessionId, speakerId, onMateri
                 <MaterialRow
                   key={material.id}
                   material={material}
+                  sessionId={sessionId}
                   speakerId={speakerId}
                   user={user}
                   onSaved={() => refresh('Material updated.', scopeKey)}

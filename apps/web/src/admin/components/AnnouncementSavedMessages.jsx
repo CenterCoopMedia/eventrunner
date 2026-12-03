@@ -36,6 +36,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const MAX_NAME_LENGTH = 80;
+const CONTENT_FIELDS = ['subject', 'message', 'linkUrl', 'linkLabel'];
 const FIELD_LABELS = {
   name: 'Name for this message',
   subject: 'Subject',
@@ -93,10 +94,9 @@ export default function AnnouncementSavedMessages({
   const renameRef = useRef(null);
   const controls = useRef(new Map());
   const listRead = useRef(0);
-  // The saved message as this editor opened it, in the save body's shape.
+  // The saved message as this editor opened it, in the stored fields' flat
+  // shape, so a refusal's field names find their values.
   const edit = useEditConflict();
-  // The stored message, read again when a save meets someone else's change.
-  const [latest, setLatest] = useState(null);
 
   const loadList = useCallback(async () => {
     const id = ++listRead.current;
@@ -149,17 +149,29 @@ export default function AnnouncementSavedMessages({
         ...(id ? { id } : {}),
         name,
         draft: draftBody(draft),
-        ...(id ? { expected: edit.expected(['name', 'draft']) } : {}),
+        ...(id ? { expected: openedExpected() } : {}),
       });
       const saved = response.message;
-      edit.adopt({ name: saved.name, draft: draftBody(draft) });
-      setName(saved.name);
-      onSaved({ id: saved.id, name: saved.name });
-      showToast(`Saved "${saved.name}".`);
+      const sent = flat(saved.name, draftBody(draft));
+      // An update keeps someone else's change to a field this editor left
+      // alone, so the stored message is read back and shown.
+      const stored = id ? await call('announcementMessages', { action: 'load', id: saved.id })
+        .then((loadedBack) => loadedBack.message, () => null) : null;
+      if (stored && JSON.stringify(flat(stored.name, stored.draft)) !== JSON.stringify(sent)) {
+        setName(stored.name);
+        onLoad(stored);
+        adoptMessage(stored);
+      } else {
+        edit.adopt(sent);
+        setName(saved.name);
+        onSaved({ id: saved.id, name: saved.name });
+      }
+      showToast(id && !stored ? `Saved "${saved.name}". Load it again to see the saved version.` : `Saved "${saved.name}".`);
       loadList();
     } catch (err) {
       if (edit.capture(err)) {
-        readLatest(id);
+        edit.readLatest(() => call('announcementMessages', { action: 'load', id })
+          .then(({ message }) => ({ ...message, ...flat(message.name, message.draft) })));
         return;
       }
       if (captureUnconfirmed(err)) return;
@@ -169,21 +181,21 @@ export default function AnnouncementSavedMessages({
     }
   }
 
-  async function readLatest(id) {
-    setLatest(null);
-    try {
-      const response = await call('announcementMessages', { action: 'load', id });
-      setLatest(response.message);
-    } catch {
-      // The notice still offers both choices; their version is shown once read.
-    }
+  function flat(messageName, content) {
+    return { name: messageName, ...Object.fromEntries(CONTENT_FIELDS.map((field) => [field, content?.[field] ?? ''])) };
+  }
+
+  function openedExpected() {
+    const opened = edit.expected(['name', ...CONTENT_FIELDS]);
+    return opened && { name: opened.name, draft: draftBody(opened) };
   }
 
   function adoptMessage(message) {
-    edit.adopt(message ? { name: message.name, draft: draftBody(message.draft) } : null);
+    edit.adopt(message ? flat(message.name, draftBody(message.draft)) : null);
   }
 
   function discardMine() {
+    const { latest } = edit.read;
     if (!latest) return;
     setName(latest.name);
     onLoad(latest);
@@ -237,9 +249,8 @@ export default function AnnouncementSavedMessages({
         ...current,
         messages: current.messages.map((m) => (m.id === id ? { ...m, ...renamed } : m)),
       }));
-      const opened = edit.expected(['name', 'draft']);
       if (loaded?.id === id) setName(renamed.name);
-      if (loaded?.id === id && opened) edit.adopt({ ...opened, name: renamed.name });
+      if (loaded?.id === id && edit.expected(['name'])) edit.merge({ name: renamed.name });
       onRenamed({ id, name: renamed.name });
       setQuestion(null);
       setFocus({ id, control: 'rename' });
@@ -284,10 +295,10 @@ export default function AnnouncementSavedMessages({
           <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
           <EditConflictNotice
             conflict={edit.conflict}
-            latest={latest ? { name: latest.name, ...latest.draft } : null}
+            read={edit.read}
             labels={FIELD_LABELS}
-            busy={Boolean(busy) || !latest}
-            onSaveMine={() => { adoptMessage(latest); save(loaded?.id ?? latest.id); }}
+            busy={Boolean(busy)}
+            onSaveMine={() => { const { latest } = edit.read; edit.overrule(latest); save(loaded?.id ?? latest.id); }}
             onDiscardMine={discardMine}
           />
           <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} title="This message was not saved" />

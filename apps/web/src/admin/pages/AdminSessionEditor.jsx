@@ -625,7 +625,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
           timeZone={eventConfig.timezone}
           busy={saving}
           onSaveMine={() => {
-            adopt(row?.current);
+            editConflict.overrule(row?.current);
             save({ publish: lastPublishRef.current });
           }}
           onDiscardMine={discardMine}

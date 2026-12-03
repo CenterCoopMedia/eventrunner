@@ -718,6 +718,33 @@ describe('the update editor', () => {
     expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
+  it('saves mine over only the refused field, and resumes the publish that met the conflict', async () => {
+    await renderAt('/admin/updates/published');
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed title' } });
+    // Someone else changes the title and the text; this editor changed only the title.
+    await pushUpdates([PUBLISHED], [{ ...PUBLISHED_CLEAN, title: 'Their title', body: 'Their text.', status: 'dirty' }]);
+
+    fetch.mockResolvedValueOnce(response({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }, 409));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fetch.mockImplementation(async (url, init) => {
+      const { id, docIds } = JSON.parse(init.body);
+      if (String(url).endsWith('/cmsSaveUpdate')) return response({ id, status: 'dirty' });
+      return response({ results: { cmsUpdates: { published: docIds, skipped: [] } } });
+    });
+    const details = screen.getByText('See their version').closest('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+
+    await waitFor(() => expect(callsTo('cmsPublish')).toHaveLength(1));
+    const retry = bodyOf(callsTo('cmsSaveUpdate')[1]);
+    expect(retry.update.title).toBe('Typed title');
+    expect(retry.expected).toMatchObject({ title: 'Their title', body: PUBLISHED.body });
+  });
+
   it('says an unknown update does not exist', async () => {
     await renderAt('/admin/updates/ghost');
     expect(await screen.findByRole('heading', { name: 'No such update' })).toBeInTheDocument();

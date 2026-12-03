@@ -155,6 +155,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const formRef = useRef(null);
   const editConflict = useEditConflict();
   const { adopt } = editConflict;
+  // The action the last save was for, so "Save mine anyway" resumes a publish.
+  const lastPublishRef = useRef(false);
 
   useEffect(() => {
     if (mode !== 'edit' || !ready || !row) return;
@@ -219,6 +221,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -351,8 +354,8 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
           timeZone={timeZone}
           busy={saving}
           onSaveMine={() => {
-            adopt(latest);
-            save();
+            editConflict.overrule(latest);
+            save({ publish: lastPublishRef.current });
           }}
           onDiscardMine={discardMine}
         />

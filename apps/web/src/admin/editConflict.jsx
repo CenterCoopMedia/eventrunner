@@ -22,14 +22,24 @@ export function openedValues(record, keys) {
   return Object.fromEntries(keys.map((key) => [key, plain(record?.[key])]));
 }
 
+// A conflict names server keys; an attendee schedule's are dotted ('draft.subject').
+function valueAt(record, path) {
+  return path.split('.').reduce((value, key) => value?.[key], record);
+}
+
+function withValue(record, path, value) {
+  const [key, ...rest] = path.split('.');
+  return { ...record, [key]: rest.length === 0 ? value : withValue(record?.[key] ?? {}, rest.join('.'), value) };
+}
+
 export function isEditConflict(error) {
   return error?.status === 409 && error?.code === 'edit-conflict';
 }
 
 /**
  * Holds the record an editor opened and the conflict its last save met.
- * Call adopt(record) when the form is filled from a record, and again with
- * the latest record before a deliberate save over another editor's change.
+ * Call adopt(record) when the form is filled from a record, and overrule(latest)
+ * before a deliberate save over another editor's change.
  */
 export function useEditConflict() {
   const opened = useRef(null);
@@ -60,7 +70,32 @@ export function useEditConflict() {
     return true;
   }, []);
   const clear = useCallback(() => setConflict(null), []);
-  return { conflict, adopt, merge, expected, expectedWhole, capture, clear };
+  // "Save mine anyway": only the fields the refusal named take their latest
+  // value as opened. Every other field keeps what this editor opened, so a
+  // field the person left alone does not overwrite a newer one.
+  const overrule = useCallback((latest) => {
+    const fields = conflict?.fields ?? [];
+    if (fields.length === 0) opened.current = latest ?? null;
+    else opened.current = fields.reduce((record, field) => withValue(record, field, valueAt(latest, field)), opened.current ?? {});
+    setConflict(null);
+  }, [conflict]);
+  // An editor with no listener reads the record again after a refusal. Until
+  // that read succeeds, the notice cannot offer either choice.
+  const [read, setRead] = useState({ status: 'idle', latest: null });
+  const reader = useRef(null);
+  const readLatest = useCallback((load) => {
+    reader.current = load;
+    setRead({ status: 'reading', latest: null });
+    Promise.resolve().then(load).then(
+      (latest) => { if (reader.current === load) setRead({ status: 'ready', latest: latest ?? null }); },
+      () => { if (reader.current === load) setRead({ status: 'failed', latest: null }); },
+    );
+  }, []);
+  const retryRead = useCallback(() => { if (reader.current) readLatest(reader.current); }, [readLatest]);
+  return {
+    conflict, adopt, merge, expected, expectedWhole, capture, clear, overrule,
+    read: { ...read, retry: retryRead }, readLatest,
+  };
 }
 
 function shownValue(value) {
@@ -82,10 +117,13 @@ function savedWhen(updatedAt, timeZone) {
  * listener has it now; `format(field, value)` may show a value in the
  * editor's own words.
  */
-export function EditConflictNotice({ conflict, latest, labels = {}, format, timeZone, busy = false, onSaveMine, onDiscardMine }) {
+export function EditConflictNotice({ conflict, latest: given, read, labels = {}, format, timeZone, busy = false, onSaveMine, onDiscardMine }) {
   const headingId = useId();
   const [looked, setLooked] = useState(false);
   if (!conflict) return null;
+  // `read` is the hook's read of the latest record, for an editor with no listener.
+  const latest = read ? read.latest : given;
+  const waiting = read ? read.status !== 'ready' : false;
   const who = conflict.updatedBy ?? (typeof latest?.updatedBy === 'string' ? latest.updatedBy : null);
   const when = savedWhen(conflict.updatedAt, timeZone);
   // A field key is never shown; a field without a form label falls back to the plain message.
@@ -101,6 +139,13 @@ export function EditConflictNotice({ conflict, latest, labels = {}, format, time
       <p className="admin-prose">
         {saved} Your edits are still in the form and are not saved yet.
       </p>
+      {read?.status === 'reading' && <p className="admin-prose" role="status">Reading their version…</p>}
+      {read?.status === 'failed' && (
+        <p className="admin-prose">
+          Their version could not be read, so neither choice is ready.{' '}
+          <button type="button" className={secondaryButtonClass} onClick={read.retry}>Try again</button>
+        </p>
+      )}
       <details onToggle={(event) => setLooked(event.currentTarget.open)}>
         <summary className="admin-target cursor-pointer font-semibold">See their version</summary>
         {shown.length > 0 ? (
@@ -116,12 +161,12 @@ export function EditConflictNotice({ conflict, latest, labels = {}, format, time
           <p className="admin-prose">{conflict.message}</p>
         )}
         {looked && (
-          <button type="button" className={primaryButtonClass} disabled={busy} onClick={onSaveMine}>
+          <button type="button" className={primaryButtonClass} disabled={busy || waiting} onClick={onSaveMine}>
             Save mine anyway
           </button>
         )}
       </details>
-      <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onDiscardMine}>
+      <button type="button" className={secondaryButtonClass} disabled={busy || waiting} onClick={onDiscardMine}>
         Discard mine and load theirs
       </button>
     </section>

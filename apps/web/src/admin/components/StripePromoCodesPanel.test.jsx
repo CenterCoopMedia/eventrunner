@@ -175,4 +175,31 @@ describe('promo codes panel', () => {
     expect(screen.getByLabelText('Percent off')).toHaveValue('30');
     expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
+
+  it('saves the form as it is now when the person saves theirs over a conflict', async () => {
+    const { call } = setup([EARLY]);
+    const early = await screen.findByRole('listitem', { name: 'EARLY' });
+    fireEvent.click(within(early).getByRole('button', { name: 'Edit EARLY' }));
+    const base = call.getMockImplementation();
+    let refused = false;
+    call.mockImplementation(async (name, body) => {
+      if (body.action === 'promoCodes') return { codes: [{ ...EARLY, value: 30 }] };
+      if (body.action === 'savePromoCode' && !refused) {
+        refused = true;
+        throw Object.assign(new Error('Someone else changed this.'), { status: 409, code: 'edit-conflict', conflict: { fields: ['value'] } });
+      }
+      return base(name, body);
+    });
+    fireEvent.change(screen.getByLabelText('Percent off'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo code' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fireEvent.change(screen.getByLabelText('Percent off'), { target: { value: '35' } });
+    fireEvent.click(screen.getByText('See their version'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+    await screen.findByText('Promo code saved.');
+    const retry = call.mock.calls.filter(([, body]) => body.action === 'savePromoCode')[1][1];
+    expect(retry.promo.value).toBe(35);
+    expect(retry.expected).toMatchObject({ value: 30, maxUses: 10 });
+  });
 });

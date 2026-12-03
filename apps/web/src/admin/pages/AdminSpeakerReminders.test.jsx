@@ -413,7 +413,7 @@ describe('reminder wording', () => {
     expect(callsFor('saveTemplate').at(-1)).toEqual({
       action: 'saveTemplate',
       fields: { ...TEMPLATE.editor.fields, materialsItem: 'Send {{materials_sessions}}.' },
-      expected: TEMPLATE.shipped,
+      expected: { fields: TEMPLATE.editor.fields },
     });
     expect(screen.getByRole('button', { name: 'Use the shipped wording' })).toBeInTheDocument();
   });
@@ -429,7 +429,7 @@ describe('reminder wording', () => {
     fireEvent.change(await screen.findByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
     expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
-    expect(callsFor('saveTemplate')[0].expected).toEqual(TEMPLATE.shipped);
+    expect(callsFor('saveTemplate')[0].expected).toEqual({ fields: TEMPLATE.editor.fields });
     expect(screen.getByLabelText('Greeting')).toHaveValue('Dear {{speaker_name}},');
     await waitFor(() => expect(reads).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));

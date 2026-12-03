@@ -277,7 +277,7 @@ export default function AssetModal({
             latest={latest}
             labels={TEXT_LABELS}
             busy={busy}
-            onSaveMine={() => { adoptOpened(latest); save(); }}
+            onSaveMine={() => { opened.overrule(latest); save(); }}
             onDiscardMine={loadLatest}
           />
         </form>

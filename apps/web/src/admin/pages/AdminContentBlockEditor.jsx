@@ -636,6 +636,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
+  // On the creation route after the first save, the block is found by its saved id.
+  const currentRow = existingRow ?? (savedDocId ? contentRows.find((row) => row.id === savedDocId) ?? null : null);
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -1049,15 +1051,15 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
       <EditConflictNotice
         conflict={editConflict.conflict}
-        latest={existingRow?.current}
+        latest={currentRow?.current}
         labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
         timeZone={eventConfig?.timezone}
         busy={unconfirmedSave || busy !== null}
         onSaveMine={() => {
-          adopt(existingRow?.current ?? null);
+          editConflict.overrule(currentRow?.current ?? null);
           save({ publish: lastPublishRef.current });
         }}
-        onDiscardMine={() => fillFrom(existingRow?.current ?? null)}
+        onDiscardMine={() => fillFrom(currentRow?.current ?? null)}
       />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog

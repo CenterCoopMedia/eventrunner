@@ -622,6 +622,8 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
           stored: snap.data(),
           replace: true,
           ignore: STAMP_FIELDS,
+          // A config doc that was never saved is created by its first save.
+          missing: 'create',
           // A preset theme's colors are written from the preset below
           // (materializeThemeColors), so they are not an edit to compare.
           view: (doc) => (docId === 'theme' && themePresetId(doc) ? withoutColors(doc) : doc),

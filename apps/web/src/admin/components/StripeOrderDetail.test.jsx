@@ -405,4 +405,28 @@ describe('attendee correction', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Discard mine and load theirs' }));
     expect(within(dialog).getByLabelText('Corrected first name')).toHaveValue('Theirs');
   });
+
+  it('offers neither choice until the order is read again, and retries a failed read', async () => {
+    let reads = 0;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'order') {
+        reads += 1;
+        if (reads === 2) throw new Error('offline');
+        return { ...DETAIL, tickets: [reads > 2 ? { ...UNUSED_TICKET, firstName: 'Theirs' } : UNUSED_TICKET] };
+      }
+      throw Object.assign(new Error('Someone else changed this.'), { status: 409, code: 'edit-conflict', conflict: { fields: ['firstName'] } });
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Correct attendee' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Corrected first name'), { target: { value: 'Mine' } });
+    fireEvent.change(within(dialog).getByLabelText('Reason for this action'), { target: { value: 'Typo.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save attendee correction' }));
+    await within(dialog).findByText(/Their version could not be read/);
+    expect(within(dialog).getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(within(dialog).getByLabelText('Corrected first name')).toHaveValue('Theirs');
+  });
 });

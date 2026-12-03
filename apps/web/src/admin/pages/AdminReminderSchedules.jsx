@@ -164,8 +164,6 @@ function SpeakerSchedule({ call, onSettled }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
-  // The schedule as read again after another editor's save refused this one.
-  const [latest, setLatest] = useState(null);
   const edit = useEditConflict();
   const adoptOpened = edit.adopt;
 
@@ -176,7 +174,6 @@ function SpeakerSchedule({ call, onSettled }) {
   const apply = useCallback((next) => {
     formRevision.current += 1;
     adoptOpened(next.settings);
-    setLatest(null);
     setData(next);
     setForm({ ...formFrom(next), loadedVersion: formRevision.current });
     setDueProblem(null);
@@ -250,7 +247,7 @@ function SpeakerSchedule({ call, onSettled }) {
       if (edit.capture(err)) {
         // No listener here, so their version is read again for the notice.
         setResult(null);
-        call('reminderSchedules', { action: 'get', schedule: 'speakers' }).then(setLatest, () => {});
+        edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'speakers' }));
         return;
       }
       show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
@@ -424,13 +421,13 @@ function SpeakerSchedule({ call, onSettled }) {
           </fieldset>
           <EditConflictNotice
             conflict={edit.conflict}
-            latest={settingsOf(latest)}
+            read={{ ...edit.read, latest: settingsOf(edit.read.latest) }}
             labels={SETTING_LABELS}
             format={shownSetting}
             timeZone={timeZone}
             busy={Boolean(busy)}
-            onSaveMine={() => { if (latest) adoptOpened(latest.settings); save(); }}
-            onDiscardMine={() => { if (latest) apply(latest); }}
+            onSaveMine={() => { edit.overrule(edit.read.latest.settings); save(); }}
+            onDiscardMine={() => apply(edit.read.latest)}
           />
           <div className="flex flex-wrap items-center gap-xs">
             <button type="submit" className={primaryButtonClass} aria-disabled={Boolean(busy) || undefined} aria-busy={busy === 'save'}>

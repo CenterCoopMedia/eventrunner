@@ -239,7 +239,7 @@ export default function AdminBadgeSettings() {
         labels={CONFLICT_LABELS}
         format={shownField}
         busy={saving}
-        onSaveMine={() => { edit.adopt(badges); save(); }}
+        onSaveMine={() => { edit.overrule(badges); save(); }}
         onDiscardMine={() => {
           const latest = toForm(badges);
           setSaved(latest);

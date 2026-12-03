@@ -266,7 +266,7 @@ export default function AdminLiveUpdates() {
             format={shownField}
             timeZone={eventConfig?.timezone}
             busy={saving}
-            onSaveMine={() => { edit.adopt(latest); save(); }}
+            onSaveMine={() => { edit.overrule(latest); save(); }}
             onDiscardMine={() => { if (latest) setForm(formOf(latest)); edit.adopt(latest); }}
           />
           <ServerErrorSummary error={error} errorRef={errorRef} />
