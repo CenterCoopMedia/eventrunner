@@ -56,7 +56,8 @@ describe('PitchFormOptions', () => {
   });
 
   it('shows the saved lists and saves the checked lists', async () => {
-    const call = vi.fn().mockResolvedValue({});
+    let answer;
+    const call = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
     render(<OnPage settings={SETTINGS} call={call} />);
     expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Panel')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Lengths in minutes list' })).getByText('60')).toBeInTheDocument();
@@ -64,6 +65,8 @@ describe('PitchFormOptions', () => {
     addItem('Lengths in minutes', '30');
     fireEvent.change(screen.getByLabelText('Co-presenters per pitch'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByLabelText('Co-presenters per pitch')).toBeDisabled());
+    answer({});
     await screen.findByText('Pitch form options saved.');
     expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
       formOptions: { formats: ['Panel', 'Workshop'], lengths: [30, 60], tracks: [], maxCoPresenters: 2 },

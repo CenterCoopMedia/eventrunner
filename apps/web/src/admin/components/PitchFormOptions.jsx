@@ -141,7 +141,9 @@ export default function PitchFormOptions({ settings, call, control }) {
           <AddOneListField label="Lengths in minutes" itemName="length" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
           <AddOneListField label="Tracks" itemName="track" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />
         </fieldset>
-        <SelectField label="Co-presenters per pitch" value={form.maxCoPresenters} onChange={edit('maxCoPresenters')} options={CO_PRESENTER_CHOICES} hint="The person who pitches is always the lead presenter." />
+        {/* Held during a save, as the lists are, so the saved values cannot
+            replace a choice made while the request runs. */}
+        <SelectField label="Co-presenters per pitch" value={form.maxCoPresenters} onChange={edit('maxCoPresenters')} options={CO_PRESENTER_CHOICES} disabled={busy} hint="The person who pitches is always the lead presenter." />
         {result ? <SaveStatus message={result} /> : null}
       </form>
     </Panel>
