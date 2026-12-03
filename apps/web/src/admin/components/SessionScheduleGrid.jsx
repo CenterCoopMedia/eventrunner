@@ -3,14 +3,15 @@
 // is a block that opens its side panel. Sessions that share a room at the
 // same time sit side by side and carry the clash word, so a clash is seen,
 // never hidden under another block. A session with no room has its own
-// column; one with no start time is listed under the grid.
+// column; one with no start time, or one the grid cannot read, is listed
+// under the grid with its stored time and room.
 //
 // On a phone the grid becomes the day's sessions in time order, each block
 // naming its room, so nothing scrolls sideways.
 import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
-import { sessionTimeText } from '../sessionDoc.js';
+import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
@@ -20,18 +21,34 @@ const SLOT = 15;
 // drawn over the next one in its room sits beside it, not on it.
 const SHOWN_MIN = 45;
 const NO_ROOM = '__no-room__';
+const DAY = 24 * 60;
+
+/**
+ * A session's column: its venue place, else the location attendees see,
+ * else No room.
+ */
+function roomOf(session, places) {
+  const place = places.find((candidate) => candidate.id === session.placeId);
+  if (place) return { id: place.id, name: place.name };
+  const location = String(session.location ?? '').trim();
+  return location ? { id: `location:${location}`, name: location } : { id: NO_ROOM, name: 'No room' };
+}
 
 /** A session's minutes on the day, or null when it has no usable start. */
 function spanOf(session) {
   const start = sessionClockMinutes(session.startTime);
   if (start === null) return null;
   const stored = sessionClockMinutes(session.endTime);
-  const end = stored !== null && stored > start ? stored : start + 30;
+  // An end before the start is on the next day, as the public schedule
+  // reads it ("23:30"–"00:15"); only a missing end or one equal to the start
+  // is drawn as half an hour.
+  const open = stored === null || stored === start;
+  const end = open ? start + 30 : stored > start ? stored : stored + DAY;
   // The drawn span sits on whole quarter-hour lines; lanes and rows both use
   // it, so two blocks that share a drawn row always get separate lanes.
   const shownStart = Math.floor(start / SLOT) * SLOT;
   const shownEnd = Math.ceil(Math.max(end, start + SHOWN_MIN) / SLOT) * SLOT;
-  return { start, end, shownStart, shownEnd, open: stored === null || stored <= start };
+  return { start, end, shownStart, shownEnd, open };
 }
 
 /**
@@ -41,20 +58,11 @@ function spanOf(session) {
  * @param {Array<{ id: string, name: string }>} places config/event venue places
  */
 export function layoutDay(dayRows, places) {
-  const known = new Set(places.map((place) => place.id));
-  // A session with no venue place but a location attendees see gets a
-  // column named by that location; only one with neither is No room.
-  const locationKey = (text) => `location:${text}`;
-  const roomOf = (row) => {
-    if (known.has(row.current.placeId)) return row.current.placeId;
-    const location = String(row.current.location ?? '').trim();
-    return location ? locationKey(location) : NO_ROOM;
-  };
   const timed = [];
   const untimed = [];
   for (const row of dayRows) {
     const span = spanOf(row.current);
-    if (span) timed.push({ row, span, room: roomOf(row) }); else untimed.push(row);
+    if (span) timed.push({ row, span, room: roomOf(row.current, places).id }); else untimed.push(row);
   }
   const used = new Set(timed.map((block) => block.room));
   const locations = [...used].filter((id) => id.startsWith('location:')).sort()
@@ -115,7 +123,9 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
   const places = eventConfig.venue?.places ?? [];
   const { columns, blocks, untimed, from, slots } = layoutDay(group.rows, places);
   const clock = (minutes) => {
-    const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    // An hour past midnight is labeled by its wall clock.
+    const wall = minutes % DAY;
+    const time = `${String(Math.floor(wall / 60)).padStart(2, '0')}:${String(wall % 60).padStart(2, '0')}`;
     return formatSessionTimeRange(eventConfig, { dayId: group.dayId, startTime: time, endTime: null })?.startLabel ?? time;
   };
   const timeOf = (row) => sessionTimeText(eventConfig, row.current);
@@ -131,7 +141,7 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
     return (
       <>
         {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
-        {row.current.visible === false ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+        {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
         {clashes.room.length ? <StatusBadge tone="caution">Room clash</StatusBadge> : null}
         {clashes.speaker.length ? <StatusBadge tone="caution">Speaker clash</StatusBadge> : null}
       </>
@@ -211,12 +221,16 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
       ) : null}
       {untimed.length ? (
         <div className="flex flex-col gap-xs">
-          <h2 className="text-admin-base font-bold text-admin-ink">Not on the grid: no start time</h2>
+          <h2 className="text-admin-base font-bold text-admin-ink">Not on the grid</h2>
           <ul className="flex flex-col gap-3xs">
             {untimed.map((row) => (
               <li key={row.id} className="admin-schedule__block admin-schedule__block--loose">
                 <button type="button" onClick={() => onOpen(row)}>
+                  <span className="admin-schedule__time tabular-nums">
+                    {row.current.startTime ? `${timeOf(row)}, a start time the grid cannot read` : 'No start time'}
+                  </span>
                   <b className="admin-schedule__title">{row.current.title || 'Untitled session'}</b>
+                  <span className="admin-schedule__where">{roomOf(row.current, places).name}</span>
                   <span className="admin-schedule__words">{words(row)}</span>
                 </button>
               </li>

@@ -32,6 +32,15 @@ export function sessionTimeText(eventConfig, session) {
   return end ? `${start}–${end}` : start;
 }
 
+/**
+ * The public schedule lists only a session stored with visible true. A
+ * published session is read from its published revision, since a draft
+ * changes nothing on the site until it is published.
+ *
+ * @param {{ live: object|null, current: object }} row
+ */
+export const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
+
 export const UNKNOWN_DAY_LABEL = 'Not on a configured day';
 
 /**

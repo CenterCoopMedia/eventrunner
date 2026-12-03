@@ -15,7 +15,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
-import { publishSetForSession, sessionTimeText } from '../sessionDoc.js';
+import { hiddenFromSite, publishSetForSession, sessionTimeText } from '../sessionDoc.js';
 import { rowClashes } from '../sessionWarnings.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
@@ -39,10 +39,6 @@ import SessionScheduleGrid from '../components/SessionScheduleGrid.jsx';
 import AdminSessionEditor from './AdminSessionEditor.jsx';
 
 const titleOf = (row) => row.current.title || 'Untitled session';
-// The public schedule lists only a session stored with visible true.
-// A published session is read from its published revision, since a draft
-// changes nothing on the site until it is published.
-const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
 const NEW_SESSION = 'new/session';
 
 export default function AdminSessionsList({ creating = false }) {
@@ -320,7 +316,7 @@ export default function AdminSessionsList({ creating = false }) {
           filters={[
             { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
             { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
-            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+            { id: 'hidden', label: 'Hidden', match: (row) => hiddenFromSite(row) },
           ]}
           describe={({ shown, total, filter }) => {
             const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;

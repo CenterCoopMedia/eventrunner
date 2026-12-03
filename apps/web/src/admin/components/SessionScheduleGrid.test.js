@@ -56,6 +56,12 @@ describe('layoutDay', () => {
     expect(untimed.map((item) => item.id)).toEqual(['loose']);
   });
 
+  it('runs a session that ends after midnight into the next day', () => {
+    const { blocks, slots, from } = layoutDay([row('late', { startTime: '23:30', endTime: '00:15', placeId: 'hall' })], places);
+    expect(blocks[0].span).toEqual({ start: 1410, end: 1455, shownStart: 1410, shownEnd: 1455, open: false });
+    expect(from + slots * 15).toBe(1500);
+  });
+
   it('draws a short session tall enough to read and sets it beside the next one in its room', () => {
     const { blocks } = layoutDay([
       row('quick', { startTime: '09:00', endTime: '09:15', placeId: 'hall' }),
