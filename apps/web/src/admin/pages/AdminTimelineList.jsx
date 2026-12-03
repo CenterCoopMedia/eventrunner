@@ -199,7 +199,7 @@ export default function AdminTimelineList({ creating = false }) {
           ]}
           search={{ placeholder: 'Search by title or year', text: (row) => `${titleOf(row)} ${yearOf(row) ?? ''}` }}
           filters={[
-            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+            { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
             { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
           ]}
           onOpen={(row) => navigate(`/admin/timeline/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}

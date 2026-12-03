@@ -58,7 +58,7 @@ export default function DraftRecordPanel({
         <>
           {status || error
             ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
-            : <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish shows it on the site.</span>}
+            : <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish makes it the live version.</span>}
           <span className="ms-auto flex gap-xs self-end">
             <button type="submit" form={formId} className={secondaryButtonClass} disabled={saving} aria-busy={action === 'draft' || undefined}>
               <BusyLabel busy={action === 'draft'} pending="Saving draft…">Save</BusyLabel>

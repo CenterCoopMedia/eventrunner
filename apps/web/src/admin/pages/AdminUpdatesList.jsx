@@ -218,7 +218,7 @@ export default function AdminUpdatesList({ creating = false }) {
           ]}
           search={{ placeholder: 'Search by title or category', text: (row) => [titleOf(row), categoryOf(row.current)].filter(Boolean).join(' ') }}
           filters={[
-            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+            { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
             { id: 'top', label: 'Pinned or featured', match: (row) => row.current?.pinned === true || row.current?.featured === true },
             { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
           ]}

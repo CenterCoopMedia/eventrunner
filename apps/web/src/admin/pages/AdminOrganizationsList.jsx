@@ -230,7 +230,7 @@ export default function AdminOrganizationsList({ creating = false }) {
           search={{ placeholder: 'Search by name, tier or website', text: (row) => [nameOf(row), tierOf(row), text(row.current?.url)].filter(Boolean).join(' ') }}
           filters={[
             { id: 'needs', label: 'Needs something', match: (row) => stillNeeded(row).length > 0 },
-            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+            { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
             { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
             { id: 'review', label: 'To review', match: (row) => hasRequest(row.id) },
           ]}
