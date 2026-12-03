@@ -91,10 +91,15 @@ export default function AdminFeedback() {
   const [sharing, setSharing] = useState(false);
   const [listError, setListError] = useState(null);
   const [filter, setFilter] = useState(() => requestId ? 'all' : 'open');
-  // The filter as rendered last, read by a write that settles later: a
-  // person who changed the filter meanwhile keeps the focus where they put it.
-  const filterNow = useRef(filter);
-  filterNow.current = filter;
+  // Counts filter choices, read by a write that settles later: a person who
+  // chose a filter meanwhile (even back to the same one) keeps the focus
+  // where they put it.
+  const filterChoices = useRef(0);
+  const chooseFilter = (next) => {
+    filterChoices.current += 1;
+    focusAfterRef.current = null;
+    setFilter(next);
+  };
   useRequestAnchor(requestId, rows);
   const [updating, setUpdating] = useState(null);
   const writeRef = useRef(false);
@@ -152,7 +157,7 @@ export default function AdminFeedback() {
     const index = ordered.findIndex((row) => row.id === id);
     const neighbours = [...ordered.slice(index + 1), ...ordered.slice(0, index).reverse()]
       .map((row) => row.id);
-    const startFilter = filterNow.current;
+    const startChoices = filterChoices.current;
     setUpdating({ id, status });
     setStatusError(null);
     setStatusResult(null);
@@ -162,7 +167,7 @@ export default function AdminFeedback() {
       const message = status === 'archived'
         ? 'Feedback archived.'
         : status === 'reviewed' ? 'Feedback marked reviewed.' : 'Feedback restored.';
-      if (filterNow.current === startFilter) focusAfterRef.current = { id, status, neighbours };
+      if (filterChoices.current === startChoices) focusAfterRef.current = { id, status, neighbours };
       setStatusResult({ id, neighbours, message });
       showToast(message, { announce: false });
     } catch (err) {
@@ -206,10 +211,7 @@ export default function AdminFeedback() {
               filters={STATUS_FILTERS}
               value={filter}
               items={rows}
-              onChange={(next) => {
-                focusAfterRef.current = null;
-                setFilter(next);
-              }}
+              onChange={chooseFilter}
             />
             <p role="status" className="text-admin-sm tabular-nums text-admin-ink-secondary">
               {`${ordered.length} of ${rows.length} ${rows.length === 1 ? 'message' : 'messages'}${filterWord ? ` shown:${filterWord}` : ''}`}
@@ -224,7 +226,7 @@ export default function AdminFeedback() {
             <Notice tone="error" message={`A status change did not save. ${statusError.message}`} />
           ) : null}
           {ordered.length === 0 ? (
-            <AdminEmptyState title="No feedback here" description="Show all feedback to check other messages." action={<button type="button" className={secondaryButtonClass} onClick={() => setFilter('all')}>Show all feedback</button>} />
+            <AdminEmptyState title="No feedback here" description="Show all feedback to check other messages." action={<button type="button" className={secondaryButtonClass} onClick={() => chooseFilter('all')}>Show all feedback</button>} />
           ) : (
             <Panel flush>
               <ul aria-label="Feedback messages">

@@ -227,12 +227,16 @@ describe('AdminFeedback', () => {
     ];
     pushRows(rows);
     fireEvent.click(within(screen.getByText('Newest report').closest('li')).getByRole('button', { name: 'Archive' }));
-    const all = within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^All/ });
-    all.focus();
+    const tabs = within(screen.getByRole('group', { name: 'Show' }));
+    const all = tabs.getByRole('button', { name: /^All/ });
+    const open = tabs.getByRole('button', { name: /^Open/ });
+    // There and back: the filter ends where it started, but it was chosen.
     fireEvent.click(all);
+    open.focus();
+    fireEvent.click(open);
     pushRows([{ ...rows[0], status: 'archived' }, rows[1]]);
     await act(async () => { finish({ id: 'f1', status: 'archived' }); });
-    expect(all).toHaveFocus();
+    expect(open).toHaveFocus();
   });
 
   it('keeps a failed status change in view when the filter hides its row', async () => {
