@@ -9,24 +9,24 @@ import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorRe
 // A count that keeps failing is ours to fix, not the organizer's: the page
 // shows nothing for it and reports it once per browser session. One failure
 // can be a blip the retry heals, so the report waits for a second one in a
-// row with no count between them. A report that fails to arrive is not
-// retried: the product owner decided on Dec. 2, 2026 that one report per
-// session is enough for a counter and a retry queue is not worth its code.
-let reportedThisSession = false;
+// row with no count between them. A report that does not arrive leaves the
+// session free to report the next lasting failure; one in flight holds back
+// a second.
+let reportState = 'idle'; // 'idle' | 'sending' | 'sent'
 
 /** For tests: forget that this session already reported. */
 export function resetPendingCountReportForTest() {
-  reportedThisSession = false;
+  reportState = 'idle';
 }
 
 function reportLastingFailure(error) {
-  if (reportedThisSession || !isClientErrorReportingEnabled()) return;
-  reportedThisSession = true;
+  if (reportState !== 'idle' || !isClientErrorReportingEnabled()) return;
+  reportState = 'sending';
   void reportClientError({
     message: 'The unpublished changes count keeps failing to load.',
     url: globalThis.location?.pathname ?? null,
     context: { source: 'pending-count', code: typeof error?.code === 'string' ? error.code : null },
-  });
+  }).then((delivered) => { reportState = delivered ? 'sent' : 'idle'; });
 }
 
 const PendingChangesContext = createContext(null);

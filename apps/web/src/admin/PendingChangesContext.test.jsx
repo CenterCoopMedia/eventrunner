@@ -9,7 +9,7 @@ import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorRe
 
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: vi.fn(() => true),
-  reportClientError: vi.fn(async () => {}),
+  reportClientError: vi.fn(async () => true),
 }));
 
 const { call } = vi.hoisted(() => ({ call: vi.fn(async () => ({ ok: true })) }));
@@ -83,6 +83,28 @@ describe('the shell count', () => {
     act(() => listener.onError(failure));
     act(() => listener.onError(failure));
     expect(reportClientError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the next lasting failure when a report did not arrive, and not one in flight', async () => {
+    let deliver;
+    vi.mocked(reportClientError)
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(() => new Promise((resolve) => { deliver = resolve; }));
+    render(<PendingChangesProvider><Probe /></PendingChangesProvider>);
+    const failure = new Error('unavailable');
+    act(() => listener.onError(failure));
+    act(() => listener.onError(failure));
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    // The report was not delivered: the next failure in the run reports again.
+    await act(async () => {});
+    act(() => listener.onError(failure));
+    expect(reportClientError).toHaveBeenCalledTimes(2);
+    // While that report is in flight, and after it arrives, nothing more is sent.
+    act(() => listener.onError(failure));
+    expect(reportClientError).toHaveBeenCalledTimes(2);
+    await act(async () => { deliver(true); });
+    act(() => listener.onError(failure));
+    expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 
   it('starts counting failures again after a count arrives', () => {
