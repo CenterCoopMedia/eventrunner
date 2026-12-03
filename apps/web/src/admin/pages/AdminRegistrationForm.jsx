@@ -13,6 +13,7 @@ import '../plannerFields.css';
 // else saved first, the server refuses it and the page offers the current
 // version; the unsaved edits stay on the page until then.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LIMITS, MAX_CUSTOM_QUESTIONS, STANDARD_IDS, STANDARD_QUESTIONS, questionOrder, readRegistrationForm, validateRegistrationForm,
 } from 'shared/registrationForm';
@@ -22,9 +23,13 @@ import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.js
 import RegistrationFormPreview from '../components/RegistrationFormPreview.jsx';
 import RegistrationQuestionEditor, { isChoiceKind, newQuestion } from '../components/RegistrationQuestionEditor.jsx';
 import {
-  CheckboxField, Notice, Panel, SaveStatus, ServerErrorSummary, TextField, fieldHintClass, primaryButtonClass, secondaryButtonClass,
+  CheckboxField, Notice, Panel, ServerErrorSummary, TextField, fieldHintClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
+import SaveBar from '../components/SaveBar.jsx';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import '../components/settingsLayout.css';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from '../components/ReorderControls.jsx';
 
 const FORM_ID = 'registration-form-editor';
@@ -67,9 +72,27 @@ function toForm(draft) {
  * The form as the server would store it, so spaces the check trims or empty
  * wording never count as an unsaved change (and never cause another save).
  */
-function comparable(form) {
+function stored(form) {
   const checked = validateRegistrationForm(form);
-  return JSON.stringify(checked.ok ? checked.form : form);
+  return checked.ok ? checked.form : form;
+}
+
+/**
+ * How many questions differ from the saved form: each standard or own
+ * question that changed, was added or was removed, and the order once when
+ * only the order moved.
+ */
+function changeCount(form, saved) {
+  const a = stored(form);
+  const b = stored(saved);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  let count = STANDARD_IDS.filter((id) => !same(a.standard?.[id], b.standard?.[id])).length;
+  const ids = new Set([...(a.custom ?? []), ...(b.custom ?? [])].map((question) => question.id));
+  for (const id of ids) {
+    if (!same(a.custom?.find((question) => question.id === id), b.custom?.find((question) => question.id === id))) count += 1;
+  }
+  if (count === 0 && !same(a.order, b.order)) count = 1;
+  return count;
 }
 
 /** `field: reason` segments, as the admin error summary reads them. */
@@ -101,10 +124,18 @@ export default function AdminRegistrationForm() {
   const [previewKey, setPreviewKey] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const errorRef = useRef(null);
+  const conflictRef = useRef(null);
+  const pendingRef = useRef(null);
+  const { showToast } = useToast();
   useEffect(() => subscribeRegistrationForm((data) => { setLive(data); setListError(null); }, setListError), []);
   // The first snapshot seeds the editor; later ones only raise the notice.
   useEffect(() => { if (live !== undefined && draft === null) setDraft(toDraft(live)); }, [live, draft]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  // The save bar goes while a save's answer is lost; the focus goes to the
+  // notice that says how to check.
+  useEffect(() => { if (unconfirmedSave) pendingRef.current?.focus(); }, [unconfirmedSave]);
+  const changes = live !== undefined && draft !== null ? changeCount(toForm(draft), toForm(toDraft(live))) : 0;
+  const leaveGuard = useUnsavedNavigation(changes > 0, { blocked: busy });
 
   const fieldErrors = useMemo(() => {
     const map = new Map();
@@ -121,7 +152,6 @@ export default function AdminRegistrationForm() {
   const liveRevision = readRegistrationForm(live).revision;
   const conflict = liveRevision !== draft.revision;
   const form = toForm(draft);
-  const dirty = comparable(form) !== comparable(toForm(toDraft(live)));
 
   const edit = (patch) => { setDraft((previous) => ({ ...previous, ...patch })); setResult(''); };
   const setStandard = (id, patch) => edit({ standard: { ...draft.standard, [id]: { ...draft.standard[id], ...patch } } });
@@ -158,17 +188,24 @@ export default function AdminRegistrationForm() {
     setAnnouncement(`${askedName(id)} moved to position ${to + 1} of ${asked.length}.`);
   };
 
-  function loadCurrent() {
+  function loadCurrent(message = 'Current version loaded.') {
     if (busy) return;
     setDraft(toDraft(live));
     setError(null);
-    setResult('Current version loaded.');
+    setResult(message);
     setPreviewKey((key) => key + 1);
+  }
+
+  function discard() {
+    loadCurrent('');
+    showToast('Changes discarded.');
   }
 
   async function save(event) {
     event.preventDefault();
-    if (busy || conflict) return;
+    if (busy) return;
+    // Someone saved first: the notice says how to go on, and takes the focus.
+    if (conflict) { conflictRef.current?.focus(); return; }
     const checked = validateRegistrationForm(form);
     if (!checked.ok) { setError(clientError(checked.errors)); return; }
     if (!beginSave(true)) return;
@@ -190,21 +227,23 @@ export default function AdminRegistrationForm() {
       <AdminPageHeader
         title="Registration form"
         description="The questions each attendee answers when they register. Phone numbers, diet and access answers are private to staff."
-        // The editor form is named here: the preview sits outside it, so Enter
-        // in a preview answer can never save the form.
-        actions={<button type="submit" form={FORM_ID} className={primaryButtonClass} disabled={busy || unconfirmedSave || conflict || !dirty}><BusyLabel busy={busy} pending="Saving the registration form…">Save</BusyLabel></button>}
       />
       <p className={fieldHintClass}>For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
       {listError ? <Notice tone="caution" message="The saved form did not load. Trying again…" /> : null}
       {conflict ? (
-        <div className="flex flex-col gap-xs">
+        <div ref={conflictRef} tabIndex={-1} className="flex flex-col gap-xs focus:outline-none">
           <Notice tone="caution" message="Someone saved the registration form after you opened it. Your unsaved changes are still below. Load the current version to continue." />
-          <div><button type="button" className={secondaryButtonClass} onClick={loadCurrent} disabled={busy}>Load the current version</button></div>
+          <div><button type="button" className={secondaryButtonClass} onClick={() => loadCurrent()} disabled={busy}>Load the current version</button></div>
         </div>
       ) : null}
-      <AdminPendingSave busy={busy} unconfirmed={unconfirmedSave} offline={offline} />
+      {/* One sentence from the first frame, so a save result never moves the work. */}
+      <p className="admin-settings-status" role="status">
+        {result || 'New registrations use the form as you last saved it.'}
+      </p>
+      <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
+        <AdminPendingSave busy={busy} unconfirmed={unconfirmedSave} offline={offline} />
+      </div>
       <ServerErrorSummary error={error} errorRef={errorRef} title="The form could not be saved" />
-      {result ? <SaveStatus message={result} /> : null}
 
       <div className="grid items-start gap-md xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <form id={FORM_ID} onSubmit={save} noValidate className="min-w-0">
@@ -286,6 +325,21 @@ export default function AdminRegistrationForm() {
           <RegistrationFormPreview key={previewKey} form={form} />
         </Panel>
       </div>
+
+      {/* The bar submits the editor form by its id: the preview sits outside
+          it, so Enter in a preview answer can never save the form. A save
+          whose answer was lost holds the draft, so the bar goes. */}
+      <SaveBar
+        count={unconfirmedSave ? 0 : changes}
+        where="in the registration form"
+        form={FORM_ID}
+        onDiscard={discard}
+        busy={busy}
+      />
+      {leaveGuard.pending ? createPortal(
+        <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
+        document.body,
+      ) : null}
     </div>
   );
 }
