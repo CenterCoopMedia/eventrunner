@@ -580,16 +580,42 @@ describe('AdminTicketing', () => {
     expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { email: 'a@example.com', cursor: 'cursor-1' });
   });
 
-  it('asks the server for one status when a status tab is chosen', async () => {
+  it('asks the server for one status with the submitted email, not one being typed', async () => {
     render(<AdminTicketing />);
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({ tickets: [], nextCursor: null }));
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await flush();
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'b@' } });
     callMock.mockImplementationOnce(() => Promise.resolve({ tickets: [], nextCursor: null }));
     const tabs = screen.getByRole('group', { name: 'Show tickets' });
     fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
     await flush();
 
-    expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { status: 'refunded' });
+    expect(callMock).toHaveBeenLastCalledWith('ticketingListTickets', { email: 'a@example.com', status: 'refunded' });
     expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the shown tab and its next page when a status request fails', async () => {
+    render(<AdminTicketing />);
+    await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    callMock.mockImplementationOnce(() => Promise.resolve({
+      tickets: [{ id: 'tkt-1', email: 'a@example.com', status: 'valid', claimedByUid: null }],
+      nextCursor: 'cursor-1',
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('button', { name: 'Load more' });
+
+    callMock.mockImplementationOnce(() => Promise.reject(new Error('The ticket list could not be loaded.')));
+    const tabs = screen.getByRole('group', { name: 'Show tickets' });
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Refunded' }));
+    await flush();
+
+    expect(within(tabs).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: 'Refunded' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
   });
 });
 

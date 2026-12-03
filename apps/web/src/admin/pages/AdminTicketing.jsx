@@ -575,7 +575,6 @@ function statusBadge(t) {
 
 function TicketList({ call, refreshToken }) {
   const [email, setEmail] = useState('');
-  const [status, setStatus] = useState('');
   const [tickets, setTickets] = useState(null);
   const [cursor, setCursor] = useState(null);
   // The filter that produced the list on screen. Load more pages that list,
@@ -584,6 +583,7 @@ function TicketList({ call, refreshToken }) {
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const pendingAppend = useRef(false);
+  const pendingFilter = useRef(null);
   const [error, setError] = useState(null);
   const [accountResult, setAccountResult] = useState(null);
   const accountResultRef = useRef(null);
@@ -600,18 +600,22 @@ function TicketList({ call, refreshToken }) {
   }, []);
 
   const search = useCallback(
-    async (append = false, nextStatus = status) => {
+    // A status tab passes its filter whole: it keeps the submitted email,
+    // not one still being typed. The tab, cursor and rows change only when
+    // the answer arrives, so a failed request leaves the list it had.
+    async (append = false, nextFilter = null) => {
       const id = ++request.current;
       pendingAppend.current = append;
+      pendingFilter.current = nextFilter;
       setLoading(true);
       setError(null);
       setAccountResult(null);
       try {
-        let filter = applied;
-        if (!append) {
+        let filter = append ? applied : nextFilter;
+        if (!filter) {
           filter = {};
           if (email.trim()) filter.email = email.trim();
-          if (nextStatus) filter.status = nextStatus;
+          if (applied.status) filter.status = applied.status;
         }
         const body = append && cursor ? { ...filter, cursor } : filter;
         const result = await call('ticketingListTickets', body);
@@ -625,7 +629,7 @@ function TicketList({ call, refreshToken }) {
         if (request.current === id) setLoading(false);
       }
     },
-    [call, email, status, cursor, applied],
+    [call, email, cursor, applied],
   );
 
   useEffect(() => {
@@ -646,7 +650,6 @@ function TicketList({ call, refreshToken }) {
           className="flex min-w-0 grow basis-80 items-center gap-xs sm:max-w-xl"
           onSubmit={(event) => {
             event.preventDefault();
-            setCursor(null);
             search(false);
           }}
         >
@@ -670,12 +673,12 @@ function TicketList({ call, refreshToken }) {
             <button
               key={tab.value || 'all'}
               type="button"
-              aria-pressed={status === tab.value}
+              aria-pressed={(applied.status ?? '') === tab.value}
               disabled={loading}
               onClick={() => {
-                setStatus(tab.value);
-                setCursor(null);
-                search(false, tab.value);
+                const next = applied.email ? { email: applied.email } : {};
+                if (tab.value) next.status = tab.value;
+                search(false, next);
               }}
             >
               {tab.label}
@@ -691,7 +694,7 @@ function TicketList({ call, refreshToken }) {
         </div>
       ) : null}
 
-      {loading ? <AdminLoadingState label="Loading tickets…" quiet={tickets !== null} onRetry={() => search(pendingAppend.current)} /> : null}
+      {loading ? <AdminLoadingState label="Loading tickets…" quiet={tickets !== null} onRetry={() => search(pendingAppend.current, pendingFilter.current)} /> : null}
       {tickets === null ? null : tickets.length === 0 ? (
         <AdminEmptyState title="No tickets found" description="Import a CSV above, or adjust your search." />
       ) : (
