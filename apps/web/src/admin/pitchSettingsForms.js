@@ -4,11 +4,16 @@
 // whether it is saving, and how to save or discard itself.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+/** The form that can open intake; the save bar saves it after the others. */
+const CALL = 'call';
+
 /**
  * The page side: the forms' reports, their total, and Save or Discard for
- * every changed form. Saving runs the changed forms in page order and stops
- * at the first one that refuses, and moves the focus to that form, so its
- * message is brought into view even when the bar was pressed far from it.
+ * every changed form. Saving runs the changed forms in page order, except
+ * the call form, which runs last: it can open intake, and intake must not
+ * open while the options or emails it shows can still fail to save. Saving
+ * stops at the first form that refuses and moves the focus to that form, so
+ * its message is brought into view even when the bar was pressed far from it.
  */
 export function usePitchSettingsForms() {
   const forms = useRef(new Map()); // key -> { save, discard, focus, reveal }
@@ -36,16 +41,18 @@ export function usePitchSettingsForms() {
   // with it, so the focus moves to the first saved form, where its result
   // shows.
   const saveAll = useCallback(async () => {
-    let first = null;
-    for (const [key, api] of [...forms.current]) {
+    const pageOrder = [...forms.current];
+    const saveOrder = [...pageOrder.filter(([key]) => key !== CALL), ...pageOrder.filter(([key]) => key === CALL)];
+    const saved = new Set();
+    for (const [key, api] of saveOrder) {
       if (!changed(key)) continue;
       if (!(await api.save())) {
         api.reveal();
         return false;
       }
-      first ??= api;
+      saved.add(key);
     }
-    first?.focus();
+    pageOrder.find(([key]) => saved.has(key))?.[1].focus();
     return true;
   }, []);
   const discardAll = useCallback(() => {
