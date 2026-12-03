@@ -80,6 +80,13 @@ test('a slot with no usable upload redirects to the build file, relative so a mo
   }
 });
 
+test('requests that arrive while the icons are being made share one download', async () => {
+  const { handler, calls } = handlerFor(MARK);
+  const responses = await Promise.all(Array.from({ length: 10 }, () => get(handler, '/app-icon-192.png')));
+  assert.ok(responses.every((res) => res.statusCode === 200));
+  assert.equal(calls.length, 1);
+});
+
 test('a failed download redirects and is tried again on the next request', async () => {
   let attempts = 0;
   const handler = createAppIconHandler({

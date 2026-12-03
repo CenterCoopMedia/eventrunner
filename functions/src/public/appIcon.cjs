@@ -16,15 +16,16 @@ const { methodNotAllowed, notFound } = require('../core/errors.cjs');
  * relative, so it stays under a mounted site's prefix.
  *
  * An upload's path names one asset id and never changes content, so the
- * resized icons are held per container for the current mark. A failure is
- * not held: the next request tries again.
+ * resized icons are held per container for the current mark. The work in
+ * progress is held too, so a burst of requests costs one download and one
+ * resize. A failure is not held: the next request tries again.
  */
 
 /** Short enough that a new upload shows within minutes everywhere. */
 const ICON_CACHE_CONTROL = 'public, max-age=300, s-maxage=300';
 
 function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = console }) {
-  let held = null; // { mark, files }
+  let held = null; // { mark, pending: Promise<{ files } | { reason }> }
 
   return async function appIcon(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, ['GET', 'HEAD']);
@@ -44,21 +45,31 @@ function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = c
     }
     const mark = typeof config?.theme?.logos?.mark === 'string' ? config.theme.logos.mark.trim() : '';
     if (held?.mark !== mark) {
-      const icons = await iconsForMark({ mark, bucket: config?.tierA?.storageBucket, fetchImpl });
-      if (!icons.files) {
-        // Saving the slot starts no deploy, so this line is the only record of
-        // why an upload was not used. A slot naming no upload (empty, or the
-        // seeded flat `branding/mark.svg`) is the normal case and stays quiet.
-        const quiet = icons.reason === REASONS.placeholder || icons.reason === REASONS.notUploaded;
-        if (!quiet) log.warn(`appIcon: deployed icon served: ${icons.reason}`);
-        return fallback();
-      }
-      held = icons;
+      held = { mark, pending: iconsForMark({ mark, bucket: config?.tierA?.storageBucket, fetchImpl }) };
+    }
+    const entry = held;
+    let icons;
+    try {
+      icons = await entry.pending;
+    } catch (err) {
+      if (held === entry) held = null;
+      throw err;
+    }
+    if (!icons.files) {
+      // Only the request that clears the entry logs, once per failure.
+      if (held !== entry) return fallback();
+      held = null;
+      // Saving the slot starts no deploy, so this line is the only record of
+      // why an upload was not used. A slot naming no upload (empty, or the
+      // seeded flat `branding/mark.svg`) is the normal case and stays quiet.
+      const quiet = icons.reason === REASONS.placeholder || icons.reason === REASONS.notUploaded;
+      if (!quiet) log.warn(`appIcon: deployed icon served: ${icons.reason}`);
+      return fallback();
     }
     res.status(200);
     res.set('Content-Type', 'image/png');
     res.set('Cache-Control', ICON_CACHE_CONTROL);
-    return res.send(held.files.find((file) => file.size === size).bytes);
+    return res.send(icons.files.find((file) => file.size === size).bytes);
   };
 }
 
