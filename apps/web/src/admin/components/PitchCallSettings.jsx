@@ -119,8 +119,8 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
     + Number(intake !== savedIntake
       || (intake === 'external' && changedCallSettings({ externalFormUrl: formUrl.trim() }, { externalFormUrl: baseline.externalFormUrl }) > 0));
   // A call left open saves after the options and emails, so it cannot open with settings that then fail
-  // to save; a closure saves first.
-  usePitchSettingsForm(control, 'call', { count: changedCount, busy, saveLast: enabled === true, save, discard: () => load(baseline), formRef });
+  // to save; a closure saves before them, so their refusal cannot keep the call open.
+  usePitchSettingsForm(control, 'call', { count: changedCount, busy, phase: enabled === true ? 'last' : 'first', save, discard: () => load(baseline), formRef });
   return <Panel title="Call settings" description="Choose when and where people can submit proposals.">
     <form ref={formRef} tabIndex={-1} aria-label="Call settings" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm">
       <ServerErrorSummary error={error} errorRef={errorRef} />
