@@ -26,4 +26,26 @@ describe('AdminLoadingState', () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it.each([false, true])('keeps the keyboard focus in the loading state after Try again (quiet %s)', (quiet) => {
+    const onRetry = vi.fn();
+    render(<AdminLoadingState label="Loading event figures…" quiet={quiet} onRetry={onRetry} />);
+    act(() => vi.advanceTimersByTime(10000));
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    act(() => retry.click());
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toHaveTextContent('Loading event figures…');
+  });
+
+  it('leaves the focus alone when Try again is pressed without it', () => {
+    render(<><button type="button">Elsewhere</button><AdminLoadingState label="Loading event figures…" onRetry={() => {}} /></>);
+    act(() => vi.advanceTimersByTime(10000));
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    act(() => screen.getByRole('button', { name: 'Try again' }).click());
+    expect(document.activeElement).toBe(elsewhere);
+  });
 });
