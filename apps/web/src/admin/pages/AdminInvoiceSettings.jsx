@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { INVOICE_LIMITS, formatInvoiceNumber, validateInvoiceSettings } from 'shared/invoice';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import { CURRENCY_CHOICES, INVOICES_ROOT, messageOf } from '../invoiceDoc.js';
@@ -84,9 +84,7 @@ export default function AdminInvoiceSettings() {
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   if (loadError) return <div className="flex flex-col gap-sm"><ServerErrorSummary error={loadError} title="The invoice settings could not be loaded" /><button type="button" className={secondaryButtonClass} onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Try again</button></div>;
   if (!data) return <AdminLoadingState label="Loading invoice settings…" />;

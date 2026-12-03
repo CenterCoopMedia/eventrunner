@@ -27,7 +27,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
 import { downloadInvoicePdf } from '../invoicePdf.js';
 import InvoiceRecord from './InvoiceRecord.jsx';
@@ -158,9 +158,7 @@ export default function AdminInvoiceEditor({ mode }) {
     duplicateIdRef.current = null;
   }, [invoiceId]);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   // Focus follows a row change: a new row's first field, or the row before
   // a removed one, or the add control when no row is left.

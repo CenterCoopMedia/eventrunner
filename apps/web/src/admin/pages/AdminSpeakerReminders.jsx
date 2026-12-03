@@ -31,7 +31,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { saveTextFile } from '../downloadFile.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   REMINDER_GROUPS,
   describeMissing,
@@ -223,9 +223,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const load = useCallback(async () => {
     setState((current) => ({ ...current, status: 'loading', error: null }));
