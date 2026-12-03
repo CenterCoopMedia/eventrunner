@@ -127,16 +127,17 @@ describe('the invoice list', () => {
     expect(within(table).getByRole('link', { name: 'INV-0004' })).toBeInTheDocument();
     expect(within(table).getByText('Paid')).toHaveAttribute('data-invoice-status', 'paid');
     expect(within(table).getAllByText('$4,500.00')).toHaveLength(2);
-    expect(screen.getByRole('status')).toHaveTextContent('Showing 2 invoices.');
+    expect(screen.getByText('Showing 2 invoices.')).toHaveAttribute('role', 'status');
     expect(screen.getByRole('link', { name: 'Invoices' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('filters by status and searches on the server', async () => {
     await renderAt('/admin/invoices');
     expect(await screen.findByRole('heading', { name: 'No invoices yet' }, { timeout: 5000 })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'paid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'list', limit: 25, status: 'paid' }));
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'press' } });
+    expect(screen.getByRole('button', { name: 'Paid' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText('Search invoices'), { target: { value: 'press' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'list', limit: 25, status: 'paid', search: 'press' }));
     expect(await screen.findByText('There are no Paid invoices that match “press”.')).toBeInTheDocument();
@@ -162,14 +163,15 @@ describe('the invoice list pages', () => {
       return response({ invoices: [row(1)], nextCursor: 'old-cursor' });
     };
     await renderAt('/admin/invoices');
-    await screen.findByRole('link', { name: 'Draft for Sponsor 1' }, { timeout: 5000 });
+    // The list draws a table and phone cards, so each link is found in the table.
+    await within(await screen.findByRole('table', {}, { timeout: 5000 })).findByRole('link', { name: 'Draft for Sponsor 1' });
     fireEvent.click(screen.getByRole('button', { name: 'Show more invoices' }));
     await waitFor(() => expect(invoiceCalls().some((body) => body.cursor === 'old-cursor')).toBe(true));
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'paid' } });
-    expect(await screen.findByRole('link', { name: 'INV-0005' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    await waitFor(() => expect(within(screen.getByRole('table')).getByRole('link', { name: 'INV-0005' })).toBeInTheDocument());
     await act(async () => releaseOld());
-    expect(screen.queryByRole('link', { name: 'Draft for Sponsor 9' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Draft for Sponsor 1' })).toBeNull();
+    expect(screen.queryAllByRole('link', { name: 'Draft for Sponsor 9' })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: 'Draft for Sponsor 1' })).toHaveLength(0);
     // The new filter has no further page, and the old answer's cursor is not taken.
     expect(screen.queryByRole('button', { name: /Show more|Show older/ })).toBeNull();
   });
@@ -181,7 +183,7 @@ describe('the invoice list pages', () => {
     await renderAt('/admin/invoices?q=sponsor');
     expect(await screen.findByText(/No matches in the newest 250 invoices/, {}, { timeout: 5000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show older invoices' }));
-    expect(await screen.findByRole('link', { name: 'Draft for Sponsor 2' })).toBeInTheDocument();
+    expect(await within(await screen.findByRole('table')).findByRole('link', { name: 'Draft for Sponsor 2' })).toBeInTheDocument();
     expect(invoiceCalls().at(-1)).toEqual({ action: 'list', limit: 25, search: 'sponsor', cursor: 'older' });
   });
 });
