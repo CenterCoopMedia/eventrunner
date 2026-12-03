@@ -107,6 +107,26 @@ test('a failed download redirects and is tried again on the next request', async
   assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 200);
 });
 
+test('held icons are fetched again after ten minutes, so a deleted upload stops showing', async () => {
+  let clock = 0;
+  const calls = [];
+  const handler = createAppIconHandler({
+    getConfig: async () => ({ theme: { logos: { mark: MARK } }, tierA: { storageBucket: BUCKET } }),
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return calls.length === 1 ? new Response(UPLOAD, { status: 200 }) : new Response('gone', { status: 404 });
+    },
+    log: { error() {}, warn() {} },
+    now: () => clock,
+  });
+  assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 200);
+  clock = 10 * 60 * 1000;
+  assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 200);
+  clock += 1;
+  assert.equal((await get(handler, '/app-icon-192.png')).statusCode, 302);
+  assert.equal(calls.length, 2);
+});
+
 test('another size or path is not found', async () => {
   const { handler } = handlerFor(MARK);
   assert.equal((await get(handler, '/app-icon-64.png')).statusCode, 404);

@@ -16,16 +16,28 @@ const { methodNotAllowed, notFound } = require('../core/errors.cjs');
  * relative, so it stays under a mounted site's prefix.
  *
  * An upload's path names one asset id and never changes content, so the
- * resized icons are held per container for the current mark. The work in
- * progress is held too, so a burst of requests costs one download and one
- * resize. A failure is not held: the next request tries again.
+ * resized icons are held per container for the current mark, for at most
+ * HOLD_MS: an admin can force-delete a referenced upload without changing
+ * the slot. The work in progress is held too, so a burst of requests costs
+ * one download and one resize. A failure is not held: the next request
+ * tries again.
  */
 
 /** Short enough that a new upload shows within minutes everywhere. */
 const ICON_CACHE_CONTROL = 'public, max-age=300, s-maxage=300';
 
-function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = console }) {
-  let held = null; // { mark, pending: Promise<{ files } | { reason }> }
+/** How long resized icons are reused before the upload is fetched again. */
+const HOLD_MS = 10 * 60 * 1000;
+
+/**
+ * The mounted-site router (console clientHostRouter) gives the whole
+ * upstream request 10 seconds, so a slow download must leave time for the
+ * fallback redirect and the file it points to.
+ */
+const DOWNLOAD_TIMEOUT_MS = 4000;
+
+function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = console, now = Date.now }) {
+  let held = null; // { mark, at, pending: Promise<{ files } | { reason }> }
 
   return async function appIcon(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, ['GET', 'HEAD']);
@@ -44,8 +56,9 @@ function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = c
       return fallback();
     }
     const mark = typeof config?.theme?.logos?.mark === 'string' ? config.theme.logos.mark.trim() : '';
-    if (held?.mark !== mark) {
-      held = { mark, pending: iconsForMark({ mark, bucket: config?.tierA?.storageBucket, fetchImpl }) };
+    if (held?.mark !== mark || now() - held.at > HOLD_MS) {
+      const bucket = config?.tierA?.storageBucket;
+      held = { mark, at: now(), pending: iconsForMark({ mark, bucket, fetchImpl, timeoutMs: DOWNLOAD_TIMEOUT_MS }) };
     }
     const entry = held;
     let icons;
