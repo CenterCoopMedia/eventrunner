@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import RecordList from './RecordList.jsx';
@@ -127,6 +130,26 @@ describe('RecordList', () => {
     rerender(list({ bulkActions: () => null }));
     expect(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' })).not.toBeChecked();
     expectNoSelection();
+  });
+
+  it('keeps rows with no value last in either order', () => {
+    const orgSort = { id: 'org', header: 'Organization', cell: (item) => item.org ?? '', sort: (a, b) => a.org.localeCompare(b.org), blank: (item) => !item.org };
+    const items = [{ ...speakers[0], org: null }, ...speakers.slice(1)];
+    render(list({ items, columns: [{ id: 'name', header: 'Name', cell: (item) => item.name }, orgSort] }));
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('button', { name: 'Organization' }));
+    expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
+    fireEvent.click(within(table).getByRole('button', { name: /Organization/ }));
+    expect(rowNames()).toEqual(['Beth Soja', 'Chris Rudisill', 'Alicia Bell']);
+  });
+
+  it('tints a row with a draft or unpublished changes and not a clean one', () => {
+    const draftRowsCss = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'draftRows.css'), 'utf8');
+    const tinted = draftRowsCss.match(/([^{}]+)\{\s*opacity: 1;/)[1].split(',\n')[0].trim().replace(/ td::before$/, '');
+    const states = { a: 'draft', b: 'dirty', c: 'live' };
+    render(list({ columns: [{ id: 'name', header: 'Name', cell: (item) => <span data-record-state={states[item.id]}>{item.name}</span> }] }));
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.matches(tinted))).toEqual([true, true, false]);
   });
 
   it('gives phone cards the selection and sort the hidden table head carries', () => {

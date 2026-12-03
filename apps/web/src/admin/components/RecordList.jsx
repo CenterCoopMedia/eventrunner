@@ -41,6 +41,7 @@ function sameRows(before, after) {
  *   itemName: (item: object) => string,
  *   columns: Array<{ id: string, header: string, cell: (item: object) => import('react').ReactNode,
  *                    sort?: (a: object, b: object) => number, sortWords?: [string, string],
+ *                    blank?: (item: object) => boolean,
                     className?: string }>,
  *   search?: { placeholder: string, text: (item: object) => string },
  *   filters?: Array<{ id: string, label: string, match: (item: object) => boolean }>,
@@ -70,7 +71,15 @@ export default function RecordList({
   const filterMatch = filters?.find((item) => item.id === filter)?.match ?? (() => true);
   const shown = items.filter((item) => filterMatch(item) && (!needle || search.text(item).toLowerCase().includes(needle)));
   const sortColumn = columns.find((column) => column.id === sort?.column);
-  if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
+  // A descending sort reverses the comparator, so rows with no value would
+  // jump to the top; `blank` keeps them last in either order, and `sort`
+  // only ever compares two rows that have a value.
+  if (sortColumn) shown.sort((a, b) => {
+    const blankA = Boolean(sortColumn.blank?.(a));
+    const blankB = Boolean(sortColumn.blank?.(b));
+    if (blankA || blankB) return Number(blankA) - Number(blankB);
+    return (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b);
+  });
   const ariaSort = sortColumn ? sort : sortedBy;
 
   // The caller hears the shown rows when a row, their order, the filter or

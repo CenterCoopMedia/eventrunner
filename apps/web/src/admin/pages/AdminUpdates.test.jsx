@@ -160,6 +160,9 @@ describe('the updates list', () => {
     ]);
     // A live update with nothing waiting shows no badge.
     expect(bodyRows[1].querySelector('.admin-status-badge')).toBeNull();
+    // The row tint (draftRows.css, pinned in RecordList.test.jsx) keys on these
+    // states: the edited live update and the draft are tinted, the clean one is not.
+    expect(bodyRows.map((tr) => tr.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['dirty', null, 'draft']);
     // Each title opens its editor over the list.
     fireEvent.click(within(table).getByRole('button', { name: 'New wording' }));
     expect(currentPath).toBe('/admin/updates/edited');

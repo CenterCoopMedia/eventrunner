@@ -242,6 +242,8 @@ describe('the timeline list', () => {
     expect(within(rows[3]).getByText('Live with unpublished changes')).toBeInTheDocument();
     // A live entry with nothing waiting shows no badge.
     expect(rows[2].querySelector('.admin-status-badge')).toBeNull();
+    // The row tint (draftRows.css, pinned in RecordList.test.jsx) keys on these states.
+    expect(rows.map((row) => row.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['draft', null, null, 'dirty']);
     fireEvent.click(titles[2]);
     expect(screen.getByRole('dialog', { name: 'The first meeting' })).toBeInTheDocument();
   });
