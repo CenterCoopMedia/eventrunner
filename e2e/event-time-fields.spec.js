@@ -121,18 +121,13 @@ test.describe.serial('event-time fields', () => {
     expect(await fits(page), 'pitch call settings fit at 200% zoom').toBe(true);
     await page.setViewportSize(VIEWPORTS[0][1]);
 
-    // The queue (ADR 0008, admin review): the filter and search on one
-    // baseline when wide, stacked at full width when narrow.
+    // The queue (ADR 0008, admin review) states the call in one line on the
+    // event's clock, and fits a phone.
     await page.goto('/admin/pitches');
     await expect(page.getByRole('heading', { name: 'Session pitches', exact: true })).toBeVisible();
-    const filter = await page.getByLabel('Decision', { exact: true }).boundingBox();
-    const search = await page.getByLabel('Search', { exact: true }).boundingBox();
-    expect(Math.abs((filter.y + filter.height) - (search.y + search.height))).toBeLessThanOrEqual(1);
+    await expect(page.getByText(/^Accepting pitches on this site’s form until .* (EST|EDT)\.$/)).toBeVisible();
     await page.setViewportSize(VIEWPORTS[1][1]);
-    const filterNarrow = await page.getByLabel('Decision', { exact: true }).boundingBox();
-    const searchNarrow = await page.getByLabel('Search', { exact: true }).boundingBox();
-    expect(searchNarrow.y).toBeGreaterThan(filterNarrow.y + filterNarrow.height);
-    expect(Math.abs(searchNarrow.width - filterNarrow.width)).toBeLessThanOrEqual(1);
+    expect(await fits(page), 'pitch queue fits on a phone').toBe(true);
     await page.setViewportSize(VIEWPORTS[0][1]);
     await page.goto('/admin/pitches/settings');
     await expect(page.getByRole('heading', { name: 'Pitch call settings', exact: true })).toBeVisible();
