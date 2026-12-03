@@ -319,8 +319,12 @@ test('form kit, record list, side panel and feedback examples keep their real co
   const sales = form.getByRole('switch', { name: 'Ticket sales' });
   await sales.uncheck();
   await expect(sales).not.toBeChecked();
-  await form.getByRole('button', { name: 'Remove day two' }).click();
+  await form.getByRole('button', { name: 'Remove day two' }).focus();
+  await page.keyboard.press('Enter');
   await expect(form.getByText('Day two', { exact: true })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'Remove day one' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form.getByRole('button', { name: 'Add day' })).toBeFocused();
 
   const list = page.locator('[data-admin-specimen="record-list"]');
   await list.getByRole('searchbox').fill('Radio');
@@ -348,6 +352,19 @@ test('form kit, record list, side panel and feedback examples keep their real co
   await toasts.getByRole('button', { name: 'Dismiss' }).click();
   await expect(toasts.getByText('Example speaker hidden.')).toHaveCount(0);
   await expect(feedback.getByRole('link', { name: 'Go to the overview' })).toBeVisible();
+});
+
+test('the phone save bar leaves the end of the specimen clear', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSpecimen(page, '/specimen/admin');
+  await page.locator('[data-admin-specimen="feedback"]').getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toBeVisible();
+  const content = page.locator('#admin-content');
+  await content.evaluate((node) => node.ownerDocument.defaultView.scrollTo(0, node.ownerDocument.documentElement.scrollHeight));
+  const barTop = (await bar.boundingBox()).y;
+  const lastBottom = await content.evaluate((node) => node.getBoundingClientRect().bottom);
+  expect(lastBottom).toBeLessThanOrEqual(barTop + 1);
 });
 
 test('the public book contains an interactive separate document and keeps its own style', async ({ page }) => {

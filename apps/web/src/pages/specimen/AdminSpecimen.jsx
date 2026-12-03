@@ -45,7 +45,9 @@ export default function AdminSpecimen() {
 
   return (
     <main className="admin-room min-h-screen bg-admin-ground font-admin-ui text-admin-ink" onClickCapture={holdExampleNavigation}>
-      <div className="admin-stone mx-auto flex flex-col gap-md px-md py-lg lg:px-lg">
+      {/* The admin's content id, so the save bar lines up with this column and
+          keeps its height free below it on phones (saveBar.css). */}
+      <div id="admin-content" className="admin-stone mx-auto flex flex-col gap-md px-md py-lg lg:px-lg">
         <AdminPageHeader title="Admin devices" description={longDescription ? LONG_DESCRIPTION : SHORT_DESCRIPTION}
           state={<div className="flex flex-wrap gap-xs"><RecordState state={{ id: 'live', label: 'Live' }} /><RecordState state={{ id: 'draft', label: 'Draft' }} /><RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} /></div>}
           actions={<div className="flex flex-wrap gap-xs">{['light', 'dark'].map((value) => (

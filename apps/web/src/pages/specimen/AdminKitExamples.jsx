@@ -6,7 +6,7 @@ import SidePanel from '../../admin/components/SidePanel.jsx';
 import Switch from '../../admin/components/Switch.jsx';
 import { AdminErrorState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
 import { AdminForm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
-import { AddItemButton, RemoveItemButton } from '../../admin/components/listItemControls.jsx';
+import { AddItemButton, RemoveItemButton, afterRender } from '../../admin/components/listItemControls.jsx';
 import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
 import { EXAMPLE_TIME } from './adminExampleData.js';
 import { Example } from './AdminExamples.jsx';
@@ -24,6 +24,18 @@ function FormKitExample() {
   const [sales, setSales] = useState(true);
   const [days, setDays] = useState([{ id: 1, label: 'Day one' }, { id: 2, label: 'Day two' }]);
   const nextDay = useRef(3);
+  const addRef = useRef(null);
+  const removeRefs = useRef(new Map());
+  // As in EventDaysEditor: focus goes to the remove control now at that
+  // place, else the one before it, else Add day.
+  const removeDay = (index) => {
+    const next = days.filter((_, i) => i !== index);
+    setDays(next);
+    afterRender(() => {
+      const id = (next[index] ?? next[index - 1])?.id;
+      ((id ? removeRefs.current.get(id) : null) ?? addRef.current)?.focus();
+    });
+  };
   const [saved, setSaved] = useState(false);
   return (
     <Example id="form-kit" title="Form kit" files={['admin/components/formControls.jsx', 'admin/components/Switch.jsx', 'admin/components/listItemControls.jsx']}>
@@ -32,15 +44,16 @@ function FormKitExample() {
         <TextField label="Short name" optional width="md" value={shortName} onChange={setShortName} hint="Used where space is tight, like phone menus." />
         <Switch label="Ticket sales" checked={sales} onChange={setSales} hint="Attendees can buy tickets." />
         <ul className="flex flex-col gap-xs">
-          {days.map((day) => (
+          {days.map((day, index) => (
             <li key={day.id} className="flex items-center gap-sm">
               <span className="text-admin-base">{day.label}</span>
-              <RemoveItemButton name={`Remove ${day.label.toLowerCase()}`} onClick={() => setDays((list) => list.filter((item) => item.id !== day.id))} />
+              <RemoveItemButton ref={(node) => { if (node) removeRefs.current.set(day.id, node); else removeRefs.current.delete(day.id); }}
+                name={`Remove ${day.label.toLowerCase()}`} onClick={() => removeDay(index)} />
             </li>
           ))}
         </ul>
         <div className="flex flex-wrap items-center gap-sm">
-          <AddItemButton onClick={() => { const id = nextDay.current++; setDays((list) => [...list, { id, label: `Day ${id}` }]); }}>Add day</AddItemButton>
+          <AddItemButton ref={addRef} onClick={() => { const id = nextDay.current++; setDays((list) => [...list, { id, label: `Day ${id}` }]); }}>Add day</AddItemButton>
           <button type="submit" className={primaryButtonClass}>Save changes</button>
           {saved ? <p role="status" className="text-admin-sm">Example saved. Nothing was stored.</p> : null}
         </div>
