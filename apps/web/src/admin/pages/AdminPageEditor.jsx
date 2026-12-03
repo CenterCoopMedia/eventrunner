@@ -35,7 +35,9 @@ import { useAdminContent } from '../useAdminContent.js';
 import { useAdminPages } from '../useAdminPages.js';
 import SectionBlocks from '../components/SectionBlocks.jsx';
 import SectionLayoutChoice from '../components/SectionLayoutChoice.jsx';
-import PagePreviewDialog from '../components/PagePreviewDialog.jsx';
+import PageLivePreview from '../components/PageLivePreview.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
+import './pageEditor.css';
 import { featureLabel } from '../featureChoices.js';
 import { pagePreviewContent } from '../pagePreviewContent.js';
 import { withoutSwitchedOffLinks } from '../../lib/linkTargets.js';
@@ -82,7 +84,6 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import EditorDisclosure from '../components/EditorDisclosure.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from '../components/ReorderControls.jsx';
 import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
@@ -310,20 +311,19 @@ function PageEditor({ mode }) {
     () => (contentContext ? { ...contentContext, timeline: publishedTimeline } : null),
     [contentContext, publishedTimeline],
   );
-  // The whole-page preview (#1451): this form as it stands, unsaved, with
-  // each block's newest saved draft. It opens only at an address the page
-  // could save under.
-  const [pagePreviewOpen, setPagePreviewOpen] = useState(false);
-  const pagePreviewButtonRef = useRef(null);
-  const canPreviewPage = Boolean(previewContent) && contentReady && !isNavigationLink(page)
+  // The whole-page preview (#1451) beside the outline: this form as it
+  // stands, unsaved, with each block's newest saved draft. It draws only at
+  // an address the page could save under.
+  const hasPreview = !isNavigationLink(page);
+  const canPreviewPage = Boolean(previewContent) && contentReady && hasPreview
     && !addressError(address, page.systemPage);
   const pagePreview = useMemo(
-    () => (pagePreviewOpen && canPreviewPage
+    () => (canPreviewPage
       ? pagePreviewContent(previewContent, { page, path: address, contentRows })
       : null),
-    [pagePreviewOpen, canPreviewPage, previewContent, page, address, contentRows],
+    [canPreviewPage, previewContent, page, address, contentRows],
   );
-  // What the preview cannot show as visitors will, said in the dialog.
+  // What the preview cannot show as visitors will, said above the frame.
   const pagePreviewNotes = [];
   const previewGate = pageFeatureGate(page);
   if (previewGate && features?.[previewGate] !== true) {
@@ -332,9 +332,13 @@ function PageEditor({ mode }) {
   // Home's History section draws the timeline even without a timeline block.
   const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
-  if (previewHasTimeline && timelineError) {
-    pagePreviewNotes.push('The timeline could not be read, so its entries here may be missing or out of date.');
-  } else if (previewHasTimeline && liveTimeline === null) {
+  // Words only while the timeline has never loaded, so an empty timeline is
+  // not taken for the published one. A read that fails after a good
+  // snapshot keeps those entries and shows no text: nothing about our own
+  // background reads blocks or alarms the person (Joe's ruling for the
+  // redesign, relayed by the coordinator on Dec. 2 and 3, 2026). The
+  // listener reports the failure once to the console and retries.
+  if (previewHasTimeline && liveTimeline === null) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
   // The pages a link can lead to once this page is published: the
@@ -505,7 +509,7 @@ function PageEditor({ mode }) {
     if (!node) return;
     scrolledSectionRef.current = requestedSectionId;
     node.scrollIntoView?.({ block: 'start' });
-  });
+  }, [requestedSectionId, page.sections]);
 
   useEffect(() => {
     if (!error) return;
@@ -531,6 +535,51 @@ function PageEditor({ mode }) {
   }, [error]);
   const errorFor = (field) => fieldErrors.get(field);
 
+  // The outline (redesign slice A1). Which sections are open, which one is
+  // selected (it is marked in the preview), and whether each open section
+  // shows its structure settings. Keys are the editor's section keys, so a
+  // reorder keeps them with their section.
+  const [openSections, setOpenSections] = useState(() => new Set());
+  const [openSectionSettings, setOpenSectionSettings] = useState(() => new Set());
+  const [selectedSectionKey, setSelectedSectionKey] = useState(null);
+  // Changes when the outline selects a section, so the preview scrolls to it.
+  const [previewRevealRequest, setPreviewRevealRequest] = useState(0);
+  const [pageSettingsOpen, setPageSettingsOpen] = useState(mode === 'create');
+  // Phones show one pane at a time: the outline or the preview.
+  const [pane, setPane] = useState('edit');
+  // A link to one section (?section=) opens and selects it in the render
+  // that first has it, so anything inside it (a deleted block's Undo) can
+  // take focus as it mounts.
+  const requestedKey = requestedSectionId
+    ? page.sections.find((section) => section.id === requestedSectionId)?.[EDITOR_SECTION_KEY]
+    : undefined;
+  const [revealedRequest, setRevealedRequest] = useState(null);
+  const requestToken = requestedKey === undefined ? null : `${requestedSectionId}:${requestedKey}`;
+  if (requestToken !== null && requestToken !== revealedRequest) {
+    setRevealedRequest(requestToken);
+    setOpenSections((current) => new Set([...current, requestedKey]));
+    setSelectedSectionKey(requestedKey);
+    setPreviewRevealRequest((count) => count + 1);
+  }
+  // A save error opens what holds the refused fields, in the same render
+  // that brings the error, so no frame shows the error with its field shut
+  // and focusFirstError can reach the field.
+  const [revealedError, setRevealedError] = useState(null);
+  if (error !== revealedError) {
+    setRevealedError(error);
+    const fields = [...fieldErrors.keys()];
+    const refused = (page.sections ?? [])
+      .filter((_, index) => fields.some((field) => field.startsWith(`sections[${index}].`)))
+      .map((section) => section[EDITOR_SECTION_KEY]);
+    if (refused.length > 0) {
+      setOpenSections((current) => new Set([...current, ...refused]));
+      setOpenSectionSettings((current) => new Set([...current, ...refused]));
+    }
+    if (fields.some((field) => !field.startsWith('sections['))) setPageSettingsOpen(true);
+    // A phone may be showing the preview: the refused field is in the outline.
+    if (fields.length > 0) setPane('edit');
+  }
+
   useEffect(() => {
     if ([...fieldErrors.keys()].some((field) => field.startsWith('layout.'))) setLayoutOpen(true);
   }, [fieldErrors]);
@@ -541,7 +590,7 @@ function PageEditor({ mode }) {
     pendingItemFocus.current = null;
     const section = formRef.current?.querySelector(`[data-editor-section="${request.sectionKey}"]`);
     const target = request.kind === 'section-toggle'
-      ? section?.querySelector('.admin-editor-disclosure__toggle')
+      ? section?.querySelector('.admin-page-outline__toggle')
       : section?.querySelector('input:not([readonly]), select');
     (target ?? formRef.current?.querySelector('[data-add-section]'))?.focus();
   }, [page.sections]);
@@ -595,7 +644,47 @@ function PageEditor({ mode }) {
   function addSection() {
     const key = nextSectionKey.current++;
     pendingItemFocus.current = { kind: 'section', sectionKey: key };
+    setOpenSections((current) => new Set([...current, key]));
+    setSelectedSectionKey(key);
     update({ sections: [...page.sections, { ...blankSection(), [EDITOR_SECTION_KEY]: key }] });
+  }
+
+  function toggleSection(key) {
+    const opening = !openSections.has(key);
+    setOpenSections((current) => {
+      const next = new Set(current);
+      if (opening) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+    if (opening) {
+      setSelectedSectionKey(key);
+      setPreviewRevealRequest((count) => count + 1);
+    }
+  }
+
+  function toggleSectionSettings(key) {
+    setOpenSectionSettings((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  // A click on a section in the preview opens it here and brings it into view.
+  function selectFromPreview(previewId) {
+    const index = page.sections.findIndex((section, at) => (section.id || `preview:${at + 1}`) === previewId);
+    if (index === -1) return;
+    const key = page.sections[index][EDITOR_SECTION_KEY];
+    setOpenSections((current) => new Set([...current, key]));
+    setSelectedSectionKey(key);
+    setPane('edit');
+    requestAnimationFrame(() => {
+      const row = formRef.current?.querySelector(`[data-editor-section="${key}"]`);
+      row?.scrollIntoView?.({ block: 'nearest', behavior: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      row?.querySelector('.admin-page-outline__toggle')?.focus({ preventScroll: true });
+    });
   }
 
   function removeSection(index) {
@@ -791,6 +880,11 @@ function PageEditor({ mode }) {
   // "Existing" = a document the server has already written: an edited page,
   // or one this form just created.
   const isExisting = mode === 'edit' || savedId !== null;
+  // The selected section in the preview's ids (pagePreviewContent).
+  const selectedIndex = page.sections.findIndex((section) => section[EDITOR_SECTION_KEY] === selectedSectionKey);
+  const selectedPreviewId = selectedIndex === -1
+    ? null
+    : page.sections[selectedIndex].id || `preview:${selectedIndex + 1}`;
 
   return (
     <form
@@ -822,17 +916,6 @@ function PageEditor({ mode }) {
             <Link to=".." relative="path" className={linkButtonClass}>
               Back to pages
             </Link>
-            {!isNavigationLink(page) ? (
-              <button
-                ref={pagePreviewButtonRef}
-                type="button"
-                className={secondaryButtonClass}
-                disabled={!canPreviewPage}
-                onClick={() => setPagePreviewOpen(true)}
-              >
-                Preview
-              </button>
-            ) : null}
             <button type="submit" className={secondaryButtonClass} disabled={unconfirmedSave || busy !== null || Boolean(localDraft.recovery) || revisionConflict} aria-busy={busy === 'draft' || undefined}>
               <BusyLabel busy={busy === 'draft'} pending="Saving the page draft…">Save draft</BusyLabel>
             </button>
@@ -849,19 +932,22 @@ function PageEditor({ mode }) {
         }
       />
 
-      {pagePreview ? (
-        <PagePreviewDialog
-          content={pagePreview}
-          featureGate={previewGate}
-          notes={pagePreviewNotes}
-          path={address}
-          label={page.label}
-          onClose={() => setPagePreviewOpen(false)}
-          returnFocusRef={pagePreviewButtonRef}
-        />
-      ) : null}
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} /> : null}
+      {/* Beside the error that names it, above both panes, so a phone
+          showing the preview still has the way to finish the publish. */}
+      {resumeQueueId ? (
+        <div>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy !== null}
+            onClick={resumePublish}
+          >
+            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+          </button>
+        </div>
+      ) : null}
       {revisionConflict ? (
         <div>
           <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={loadNewerPage}>
@@ -913,206 +999,27 @@ function PageEditor({ mode }) {
         document.body,
       ) : null}
 
-      <fieldset disabled={Boolean(localDraft.recovery)} className="min-w-0 border-0 p-0 flex flex-col gap-md">
-      <div className="admin-page-basics">
-      <Panel help="How the page is identified and linked." title="Page" description="How the page is identified and linked." className="admin-page-identity">
-        <div className="admin-page-fields">
-          <TextField help="Shown in the header navigation and the footer page list. Keep it short — every page shares one row."
-            label="Navigation label"
-            value={page.label}
-            onChange={(value) => update({ label: value })}
-            error={errorFor('label')}
-            
-          />
-          {/* Optional, and empty is the normal answer: a page with no
-              heading of its own is headed by its navigation label. The
-              field exists for the pages whose short label reads oddly as a
-              heading — a nav that says FAQ over a page headed "Frequently
-              asked questions".
-
-              A SYSTEM PAGE IS NOT ONE OF THEM, so it is not offered the
-              field. A content page's heading is drawn from this document
-              (ContentPage.jsx renders shared/page pageHeading), but a
-              system page writes its own: Schedule.jsx puts "Schedule" in
-              its <h1> and the home page draws its hero title. A heading
-              typed here would move that page's browser tab and its link
-              card and leave the heading on the page where it was — a
-              control that does not do what its label says. pageHeading
-              ignores a stored title on a system page for the same reason,
-              so the tab and the card keep agreeing with the <h1>. */}
-          {isSystemPage ? (
-            <div className="admin-field flex flex-col gap-3xs">
-              <p className={`${fieldLabelClass} admin-field__label`}>Page heading</p>
-              <p className={`${fieldHintClass} admin-field__hint`}>This built-in page sets its own heading.</p>
-            </div>
-          ) : (
-            <TextField help="Set the heading at the top of this page when it differs from the navigation label. Leave blank to use the navigation label."
-              label="Page heading"
-              value={page.title}
-              onChange={(value) => update({ title: value })}
-              error={errorFor('title')}
-              
-            />
-          )}
-          {/* A system page's path names a route that is declared in the
-              app's code, not in this document — the document only
-              describes it. Editing it here would not move the page, it
-              would strand the document, so the field states the address
-              and does not offer to change it. The server refuses the
-              change too (functions/src/cms/pages.cjs). */}
-          <TextField
-            label="Path"
-            value={address}
-            onChange={(value) => update({ path: value })}
-            error={pathError}
-            errorRole={addressOnlyError ? 'alert' : undefined}
-            readOnly={isSystemPage}
-            help={pathHelp}
-            hint={pathHelp}
-          />
-          <ContentTranslations kind="page" record={page} onChange={(translations) => update({ translations })}
-            labels={{ label: 'navigation label', title: 'page heading' }} errorFor={errorFor} />
-          <div className="flex flex-col justify-center gap-xs">
-            <CheckboxField help="Include this content on the public site after publishing."
-              label="Visible"
-              checked={page.visible}
-              onChange={(checked) => update({ visible: checked })}
-              hint="Hidden pages stay out of the public site even once published."
-            />
-            {isSystemPage ? (
-              <p className="text-admin-sm text-admin-ink-secondary">
-                This is a built-in page. You can edit its content, but you cannot delete it.
-              </p>
-            ) : null}
-          </div>
+      {hasPreview ? (
+        <div className="admin-page-panes" role="group" aria-label="Show">
+          {[['edit', 'Edit'], ['preview', 'Preview']].map(([value, word]) => (
+            <button
+              key={value}
+              type="button"
+              className="admin-page-panes__choice"
+              aria-pressed={pane === value}
+              onClick={() => setPane(value)}
+            >
+              {word}
+            </button>
+          ))}
         </div>
-      </Panel>
-
-      <Panel help="Choose the page’s starting layout and adjust its presentation."
-        title="Page template"
-        className="admin-page-template"
-        description={
-          isSystemPage
-            ? 'What kind of page this is. The page keeps its built-in feature; the template shapes everything around it.'
-            : 'What kind of page this is.'
-        }
-      >
-        <SelectField help="Choose a prepared page layout. Review how it changes the page before saving."
-          label="Template"
-          value={page.template ?? CUSTOM_TEMPLATE}
-          options={[
-            ...PAGE_TEMPLATE_IDS.map((id) => ({ value: id, label: PAGE_TEMPLATES[id].label })),
-            { value: CUSTOM_TEMPLATE, label: 'Custom — set by hand below' },
-          ]}
-          onChange={(value) => {
-            // Picking a task sets every value that task has an opinion
-            // about, in one move. Picking "Custom" changes no value at
-            // all — it only records that no task is claimed, so the page
-            // stops being described by a template it no longer matches.
-            const bundle = templateLayout(value);
-            update(
-              bundle
-                ? { template: value, layout: { ...page.layout, ...bundle } }
-                : { template: null },
-            );
-          }}
-          error={errorFor('template')}
-          hint={
-            page.template
-              ? PAGE_TEMPLATES[page.template].description
-              : 'This page sets its shape by hand. Pick a template to take the house’s answers instead.'
-          }
-        />
-        <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            aria-expanded={layoutOpen}
-            aria-controls="admin-page-layout-advanced"
-            onClick={() => setLayoutOpen((open) => !open)}
-          >
-            {layoutOpen ? 'Hide the individual settings' : 'Change the individual settings'}
-          </button>
-          <div id="admin-page-layout-advanced" hidden={!layoutOpen} className="mt-sm">
-            <p className="mb-sm text-admin-sm text-admin-ink-secondary">
-              The parts a template sets. Change one and the page stops following
-              its template — the template above reads “Custom” from then on, and
-              picking a template again sets all three back.
-            </p>
-            <div className="grid gap-sm sm:grid-cols-2">
-              {EDITABLE_LAYOUT_KEYS.map((key) => (
-                <SelectField help="Choose how this part of the page is arranged. Leave the default to follow the page template."
-                  key={key}
-                  label={LAYOUT_LABELS[key]}
-                  value={page.layout?.[key] ?? PAGE_LAYOUT_DEFAULTS[key]}
-                  options={PAGE_LAYOUT_VALUES[key].map((value) => ({
-                    value,
-                    label: LAYOUT_VALUE_LABELS[value] ?? value,
-                  }))}
-                  onChange={(value) =>
-                    update({ template: null, layout: { ...page.layout, [key]: value } })
-                  }
-                  error={errorFor(`layout.${key}`)}
-                  hint={LAYOUT_HINTS[key]}
-                />
-              ))}
-            </div>
-            <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-              <SelectField help="The site sets this once for every page, on the Branding tab. Change it here only for a page that genuinely needs to differ — the template above is unaffected either way."
-                label="Navigation on this page"
-                value={page.layout?.navPlacement ?? SITE_NAV_PLACEMENT}
-                options={[
-                  {
-                    value: SITE_NAV_PLACEMENT,
-                    label: `Follow the site setting — ${NAV_PLACEMENT_LABELS[siteNavPlacement]}`,
-                  },
-                  ...PAGE_LAYOUT_VALUES.navPlacement.map((value) => ({
-                    value,
-                    label: `Only this page: ${NAV_PLACEMENT_LABELS[value]}`,
-                  })),
-                ]}
-                onChange={(value) => {
-                  // "Follow the site" is the absence of a page-level value,
-                  // so it DELETES the key rather than storing a word
-                  // meaning "nothing". A page that says nothing and a page
-                  // that says "top" are different facts, and only the
-                  // second survives a later change to the site setting.
-                  const { navPlacement: _dropped, ...rest } = page.layout ?? {};
-                  update({
-                    layout: value === SITE_NAV_PLACEMENT ? rest : { ...rest, navPlacement: value },
-                  });
-                }}
-                error={errorFor('layout.navPlacement')}
-                
-              />
-            </div>
-          </div>
-        </div>
-      </Panel>
-
-      </div>
-
-      {/* The Dates cell of the home page's summary row is not a section:
-          it lists config/event's days, so its words are edited in Event
-          settings. Only whether it shows is the page's (issue #1574). */}
-      {page.id === 'home' ? (
-        <Panel help="The dates beside the key facts on the home page come from the event days in Event settings."
-          title="Dates"
-          description="The home page lists each event day, with its date and hours, beside the key facts."
-          actions={<Link to="/admin/settings" className={linkButtonClass}>Edit event days</Link>}
-        >
-          <CheckboxField help="Turn this off to take the dates off the home page. The event days, the schedule and the date under the event name stay. The change goes live when you publish the page."
-            label="Show the dates on the home page"
-            checked={page.hideDates !== true}
-            onChange={(checked) => update({ hideDates: !checked })}
-          />
-        </Panel>
       ) : null}
-
-      <Panel help="Open a section to edit its blocks, its name or where it sits on the page."
-        title="Sections"
-        description="Open a section to edit its blocks, its name or where it sits on the page."
-        actions={
+      <div className="admin-page-workspace" data-pane={pane} data-preview={hasPreview || undefined}>
+      <div className="admin-page-workspace__edit">
+      <fieldset disabled={Boolean(localDraft.recovery)} className="min-w-0 border-0 p-0 flex flex-col gap-md">
+      <section className="admin-page-outline" aria-labelledby="admin-page-outline-title">
+        <div className="admin-page-outline__head">
+          <h2 id="admin-page-outline-title" className="admin-page-outline__title">Sections</h2>
           <button
             type="button"
             className={secondaryButtonClass}
@@ -1121,202 +1028,436 @@ function PageEditor({ mode }) {
           >
             Add section
           </button>
-        }
-      >
+        </div>
         <OrderAnnouncement message={spoken} />
         {page.sections.length === 0 ? (
-          <p className="text-admin-sm text-admin-ink-secondary">
+          <p className="admin-page-outline__empty">
             No sections yet. A page with no sections renders nothing.
           </p>
         ) : (
-          <ol className="admin-page-section-list">
+          <ol className="admin-page-outline__list">
             {page.sections.map((section, sectionIndex) => {
               const at = `sections[${sectionIndex}]`;
+              const key = section[EDITOR_SECTION_KEY];
+              const open = openSections.has(key);
+              const settingsOpen = openSectionSettings.has(key);
               return (
                 <li
-                  key={section[EDITOR_SECTION_KEY]}
-                  data-editor-section={section[EDITOR_SECTION_KEY]}
+                  key={key}
+                  data-editor-section={key}
                   data-section-id={section.id || undefined}
-                  className="min-w-0"
+                  data-open={open}
+                  data-selected={key === selectedSectionKey || undefined}
+                  className="admin-page-outline__item"
                   {...bindReorderDrop('section:', sectionIndex, moveSections)}
                 >
-                  <EditorDisclosure help="Open this section to edit its blocks, its name, its place on the page and its guidance for staff."
-                    title={section.label || `Section ${sectionIndex + 1}`}
-                    description={sectionBlockCount(section)}
-                    defaultOpen={!section.id}
-                    reveal={[...fieldErrors.keys()].some((field) => field.startsWith(`${at}.`))
-                      || (Boolean(section.id) && section.id === requestedSectionId)}
-                  >
-                  {/* What this section SAYS: its stored blocks. The page
-                      document's starter list only seeds a brand-new site
-                      (scripts/init-event.cjs), so it is not offered here.
-                      Stored starter entries pass through a save unchanged.
-                      Blocks belong to a stored section, so a section gets
-                      its list once a save has stored it. */}
-                  <div className="mb-md border-admin-rule-hairline border-b-admin-hairline pb-md">
-                    {storedSections.has(section.id) ? (
-                      <SectionBlocks
-                        page={storedRow}
-                        section={storedSections.get(section.id)}
-                        pageRows={rows}
-                        pagesReady={ready}
-                        contentRows={contentRows}
-                        contentReady={contentReady}
-                        contentError={contentError}
-                        onEditStateChange={reportBlockEdit}
-                      />
-                    ) : (
-                      <p className="text-admin-sm text-admin-ink-secondary">
-                        Save the page, then add blocks to this section.
-                      </p>
-                    )}
-                  </div>
-                  <div className="mb-md flex flex-wrap items-center justify-between gap-xs">
-                    <p className="text-admin-sm text-admin-ink-secondary">Section {sectionIndex + 1} settings</p>
-                    <div className="flex flex-wrap gap-2xs">
-                      <ReorderControls
-                        label={`section ${sectionIndex + 1}`}
-                        index={sectionIndex}
-                        count={page.sections.length}
-                        dragToken={`section:${sectionIndex}`}
-                        onMove={moveSections}
-                      />
-                      {/* Removing the section unmounts its block list, so an
-                          unsaved block order or footer or hero edit would go
-                          without the leave guard. Save it first. Keeping those
-                          edits alive across a removal was considered and
-                          rejected (#1153 review, coordinator ruling Nov. 30,
-                          2026): the guard loses nothing and costs one save. */}
+                  <div className="admin-page-outline__row">
+                    <h3 className="admin-page-outline__heading">
                       <button
                         type="button"
-                        className={dangerButtonClass}
-                        aria-label={`Remove section ${sectionIndex + 1}`}
-                        disabled={Boolean(blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy)}
-                        title={blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy
-                          ? 'Save this section’s block changes first.' : undefined}
-                        onClick={() => removeSection(sectionIndex)}
+                        className="admin-page-outline__toggle"
+                        aria-expanded={open}
+                        aria-controls={`admin-page-outline-section-${key}`}
+                        onClick={() => toggleSection(key)}
                       >
-                        Remove
+                        <AdminIcon name="expand" className="admin-page-outline__chevron" />
+                        <span className="admin-page-outline__label">
+                          <span id={`admin-page-outline-name-${key}`} className="admin-page-outline__name">{section.label || `Section ${sectionIndex + 1}`}</span>
+                          <span className="admin-page-outline__meta">{sectionBlockCount(section)}</span>
+                        </span>
                       </button>
+                    </h3>
+                    <ReorderControls
+                      label={`section ${sectionIndex + 1}`}
+                      index={sectionIndex}
+                      count={page.sections.length}
+                      dragToken={`section:${sectionIndex}`}
+                      onMove={moveSections}
+                    />
+                  </div>
+                  {/* Every open section repeats the same field words, so its
+                      group carries the section's name for screen readers. */}
+                  <div
+                    id={`admin-page-outline-section-${key}`}
+                    role="group"
+                    aria-labelledby={`admin-page-outline-name-${key}`}
+                    hidden={!open}
+                    className="admin-page-outline__body"
+                  >
+                    {/* What this section SAYS: its stored blocks. The page
+                        document's starter list only seeds a brand-new site
+                        (scripts/init-event.cjs), so it is not offered here.
+                        Stored starter entries pass through a save unchanged.
+                        Blocks belong to a stored section, so a section gets
+                        its list once a save has stored it. */}
+                    <div className="mb-md border-admin-rule-hairline border-b-admin-hairline pb-md">
+                      {storedSections.has(section.id) ? (
+                        <SectionBlocks
+                          page={storedRow}
+                          section={storedSections.get(section.id)}
+                          pageRows={rows}
+                          pagesReady={ready}
+                          contentRows={contentRows}
+                          contentReady={contentReady}
+                          contentError={contentError}
+                          onEditStateChange={reportBlockEdit}
+                        />
+                      ) : (
+                        <p className="text-admin-sm text-admin-ink-secondary">
+                          Save the page, then add blocks to this section.
+                        </p>
+                      )}
+                    </div>
+                    <div className="admin-section-fields">
+                      <TextField help="Visitors see this as the section heading unless you hide it in Section settings."
+                        label="Section name"
+                        value={section.label}
+                        onChange={(value) => updateSection(sectionIndex, { label: value })}
+                        error={errorFor(`${at}.label`)}
+                      />
+                      <ContentTranslations kind="section" record={section}
+                        onChange={(translations) => updateSection(sectionIndex, { translations })}
+                        labels={{ label: 'section name' }}
+                        errorFor={(field) => errorFor(`${at}.${field}`)} />
+                    </div>
+                    <div className="admin-page-outline__actions">
+                      <button
+                        type="button"
+                        className="admin-page-outline__settings-toggle"
+                        aria-expanded={settingsOpen}
+                        aria-controls={`admin-page-outline-settings-${key}`}
+                        onClick={() => toggleSectionSettings(key)}
+                      >
+                        <AdminIcon name="settings" />
+                        Section settings
+                      </button>
+                    {/* Removing the section unmounts its block list, so an
+                        unsaved block order or footer or hero edit would go
+                        without the leave guard. Save it first. Keeping those
+                        edits alive across a removal was considered and
+                        rejected (#1153 review, coordinator ruling Nov. 30,
+                        2026): the guard loses nothing and costs one save. */}
+                    <button
+                      type="button"
+                      className={dangerButtonClass}
+                      aria-label={`Remove section ${sectionIndex + 1}`}
+                      disabled={Boolean(blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy)}
+                      title={blockEdits[section.id]?.dirty || blockEdits[section.id]?.busy
+                        ? 'Save this section’s block changes first.' : undefined}
+                      onClick={() => removeSection(sectionIndex)}
+                    >
+                      Remove
+                    </button>
+                    </div>
+                    <div id={`admin-page-outline-settings-${key}`} hidden={!settingsOpen} className="admin-page-outline__settings">
+                      <div className="admin-section-fields">
+                        <TextField help="Limit how many content blocks staff can add to this section."
+                          label="Most blocks in this section"
+                          type="number"
+                          min="1"
+                          value={section.maxBlocks}
+                          onChange={(value) =>
+                            updateSection(sectionIndex, {
+                              maxBlocks: value === '' ? '' : Number(value),
+                            })
+                          }
+                          error={errorFor(`${at}.maxBlocks`)}
+                        />
+                        <div className="flex items-center">
+                          <CheckboxField help="Allow staff to change the order of content blocks in this section."
+                            label="Staff can reorder its blocks"
+                            checked={section.reorderable}
+                            onChange={(checked) =>
+                              updateSection(sectionIndex, { reorderable: checked })
+                            }
+                          />
+                        </div>
+                        <div className="flex items-center">
+                          <CheckboxField help="Turn this off to keep the section saved and editable here but leave it off the site. Visitors get none of it. The change goes live when you publish the page."
+                            label="Show this section on the site"
+                            checked={section.visible !== false}
+                            onChange={(checked) => updateSection(sectionIndex, { visible: checked })}
+                          />
+                        </div>
+                        <div className="flex items-center">
+                          <CheckboxField help="The label stays for screen readers and in this editor."
+                            label="Hide the section name on the site"
+                            checked={section.hideLabel}
+                            onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
+                          />
+                        </div>
+                        {/* A custom page has no built-in feature component, so
+                            there is nothing for a section to sit above or below
+                            — the control only exists on a system page. */}
+                        {isSystemPage ? (
+                          <SelectField help="Show this section before or after the main content."
+                            label="Place on the page"
+                            value={slotValue(section.slot)}
+                            options={SLOT_CHOICES}
+                            onChange={(value) => updateSection(sectionIndex, { slot: value })}
+                            error={errorFor(`${at}.slot`)}
+                        
+                          />
+                        ) : null}
+                        <div className="sm:col-span-2">
+                          <TextAreaField help="Guidance for whoever fills this section in."
+                            label="Guidance for staff"
+                            value={section.description}
+                            onChange={(value) =>
+                              updateSection(sectionIndex, { description: value })
+                            }
+                            error={errorFor(`${at}.description`)}
+                        
+                          />
+                        </div>
+                      </div>
+                    {/* Home's built-in sections draw their own arrangement, so a
+                        layout choice would change nothing there. */}
+                    {builtInSectionBlockTypes(page, section) ? null : (
+                      <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
+                        <ContentContext.Provider value={previewContent}>
+                        <SectionLayoutChoice
+                          value={section.layout}
+                          onChange={(layout) => updateSection(sectionIndex, { layout })}
+                          label={section.label}
+                          blocks={sectionPreviewBlocks(section)}
+                          blocksReady={contentReady && (!holdsTimeline(section) || liveTimeline !== null)}
+                          previewId={`admin-section-preview-${sectionIndex}`}
+                          budget={quoteBudget}
+                          longReadOpening={section.id === longReadSectionId}
+                          map={sectionHasMap(page, section)}
+                          previewLabel={inPublicLanguage(section, 'section')?.label}
+                          hideHeading={headingHidden(section)}
+                          firstOnPage={!page.systemPage && section.id === firstShownSectionId}
+                          sideNav={(page.layout?.navPlacement ?? siteNavPlacement) === 'side' && publicNavShown}
+                          blocksError={(Boolean(contentError) && !contentReady) || (Boolean(timelineError) && holdsTimeline(section))}
+                        />
+                        </ContentContext.Provider>
+                      </div>
+                    )}
                     </div>
                   </div>
-
-                  <div className="admin-section-fields">
-                    <TextField help="Visitors see this as the section heading unless you hide it below. Staff use it to find the section."
-                      label={`Section ${sectionIndex + 1} label`}
-                      value={section.label}
-                      onChange={(value) => updateSection(sectionIndex, { label: value })}
-                      error={errorFor(`${at}.label`)}
-                    />
-                    <ContentTranslations kind="section" record={section}
-                      onChange={(translations) => updateSection(sectionIndex, { translations })}
-                      labels={{ label: `section ${sectionIndex + 1} label` }}
-                      errorFor={(field) => errorFor(`${at}.${field}`)} />
-                    <TextField help="Limit how many content blocks staff can add to this section."
-                      label={`Section ${sectionIndex + 1} max blocks`}
-                      type="number"
-                      min="1"
-                      value={section.maxBlocks}
-                      onChange={(value) =>
-                        updateSection(sectionIndex, {
-                          maxBlocks: value === '' ? '' : Number(value),
-                        })
-                      }
-                      error={errorFor(`${at}.maxBlocks`)}
-                    />
-                    <div className="flex items-center">
-                      <CheckboxField help="Allow staff to change the order of content blocks in this section."
-                        label={`Section ${sectionIndex + 1} is reorderable`}
-                        checked={section.reorderable}
-                        onChange={(checked) =>
-                          updateSection(sectionIndex, { reorderable: checked })
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center">
-                      <CheckboxField help="Turn this off to keep the section saved and editable here but leave it off the site. Visitors get none of it. The change goes live when you publish the page."
-                        label={`Show section ${sectionIndex + 1} on the site`}
-                        checked={section.visible !== false}
-                        onChange={(checked) => updateSection(sectionIndex, { visible: checked })}
-                      />
-                    </div>
-                    <div className="flex items-center">
-                      <CheckboxField help="The label stays for screen readers and in this editor."
-                        label={`Hide section ${sectionIndex + 1} label on the site`}
-                        checked={section.hideLabel}
-                        onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
-                      />
-                    </div>
-                    {/* A custom page has no built-in feature component, so
-                        there is nothing for a section to sit above or below
-                        — the control only exists on a system page. */}
-                    {isSystemPage ? (
-                      <SelectField help="Show this section before or after the main content."
-                        label={`Section ${sectionIndex + 1} position`}
-                        value={slotValue(section.slot)}
-                        options={SLOT_CHOICES}
-                        onChange={(value) => updateSection(sectionIndex, { slot: value })}
-                        error={errorFor(`${at}.slot`)}
-                        
-                      />
-                    ) : null}
-                    <div className="sm:col-span-2">
-                      <TextAreaField help="Guidance for whoever fills this section in."
-                        label={`Section ${sectionIndex + 1} description`}
-                        value={section.description}
-                        onChange={(value) =>
-                          updateSection(sectionIndex, { description: value })
-                        }
-                        error={errorFor(`${at}.description`)}
-                        
-                      />
-                    </div>
-                  </div>
-
-                  {/* Home's built-in sections draw their own arrangement, so a
-                      layout choice would change nothing there. */}
-                  {builtInSectionBlockTypes(page, section) ? null : (
-                    <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-                      <ContentContext.Provider value={previewContent}>
-                      <SectionLayoutChoice
-                        value={section.layout}
-                        onChange={(layout) => updateSection(sectionIndex, { layout })}
-                        label={section.label}
-                        blocks={sectionPreviewBlocks(section)}
-                        blocksReady={contentReady && (!holdsTimeline(section) || liveTimeline !== null)}
-                        previewId={`admin-section-preview-${sectionIndex}`}
-                        budget={quoteBudget}
-                        longReadOpening={section.id === longReadSectionId}
-                        map={sectionHasMap(page, section)}
-                        previewLabel={inPublicLanguage(section, 'section')?.label}
-                        hideHeading={headingHidden(section)}
-                        firstOnPage={!page.systemPage && section.id === firstShownSectionId}
-                        sideNav={(page.layout?.navPlacement ?? siteNavPlacement) === 'side' && publicNavShown}
-                        blocksError={(Boolean(contentError) && !contentReady) || (Boolean(timelineError) && holdsTimeline(section))}
-                      />
-                      </ContentContext.Provider>
-                    </div>
-                  )}
-
-                  </EditorDisclosure>
                 </li>
               );
             })}
           </ol>
         )}
-      </Panel>
+      </section>
 
-      <div className="flex flex-wrap items-center gap-xs">
-        {resumeQueueId ? (
+      <section className="admin-page-settings" aria-labelledby="admin-page-settings-title">
+        <h2 id="admin-page-settings-title" className="admin-page-settings__heading">
           <button
             type="button"
-            className={secondaryButtonClass}
-            disabled={busy !== null}
-            onClick={resumePublish}
+            className="admin-page-settings__toggle"
+            aria-expanded={pageSettingsOpen}
+            aria-controls="admin-page-settings-content"
+            onClick={() => setPageSettingsOpen((open) => !open)}
           >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+            <AdminIcon name="settings" />
+            <span>Page settings</span>
+            <span className="admin-page-settings__hint">Name, web address, template{page.id === 'home' ? ', dates' : ''}</span>
           </button>
-        ) : null}
+        </h2>
+        <div id="admin-page-settings-content" hidden={!pageSettingsOpen} className="admin-page-settings__content">
+          <div className="admin-page-basics">
+          <Panel help="How the page is identified and linked." title="Page" description="How the page is identified and linked." className="admin-page-identity">
+            <div className="admin-page-fields">
+              <TextField help="Shown in the header navigation and the footer page list. Keep it short — every page shares one row."
+                label="Navigation label"
+                value={page.label}
+                onChange={(value) => update({ label: value })}
+                error={errorFor('label')}
+            
+              />
+              {/* Optional, and empty is the normal answer: a page with no
+                  heading of its own is headed by its navigation label. The
+                  field exists for the pages whose short label reads oddly as a
+                  heading — a nav that says FAQ over a page headed "Frequently
+                  asked questions".
+
+                  A SYSTEM PAGE IS NOT ONE OF THEM, so it is not offered the
+                  field. A content page's heading is drawn from this document
+                  (ContentPage.jsx renders shared/page pageHeading), but a
+                  system page writes its own: Schedule.jsx puts "Schedule" in
+                  its <h1> and the home page draws its hero title. A heading
+                  typed here would move that page's browser tab and its link
+                  card and leave the heading on the page where it was — a
+                  control that does not do what its label says. pageHeading
+                  ignores a stored title on a system page for the same reason,
+                  so the tab and the card keep agreeing with the <h1>. */}
+              {isSystemPage ? (
+                <div className="admin-field flex flex-col gap-3xs">
+                  <p className={`${fieldLabelClass} admin-field__label`}>Page heading</p>
+                  <p className={`${fieldHintClass} admin-field__hint`}>This built-in page sets its own heading.</p>
+                </div>
+              ) : (
+                <TextField help="Set the heading at the top of this page when it differs from the navigation label. Leave blank to use the navigation label."
+                  label="Page heading"
+                  value={page.title}
+                  onChange={(value) => update({ title: value })}
+                  error={errorFor('title')}
+              
+                />
+              )}
+              {/* A system page's path names a route that is declared in the
+                  app's code, not in this document — the document only
+                  describes it. Editing it here would not move the page, it
+                  would strand the document, so the field states the address
+                  and does not offer to change it. The server refuses the
+                  change too (functions/src/cms/pages.cjs). */}
+              <TextField
+                label="Path"
+                value={address}
+                onChange={(value) => update({ path: value })}
+                error={pathError}
+                errorRole={addressOnlyError ? 'alert' : undefined}
+                readOnly={isSystemPage}
+                help={pathHelp}
+                hint={pathHelp}
+              />
+              <ContentTranslations kind="page" record={page} onChange={(translations) => update({ translations })}
+                labels={{ label: 'navigation label', title: 'page heading' }} errorFor={errorFor} />
+              <div className="flex flex-col justify-center gap-xs">
+                <CheckboxField help="Include this content on the public site after publishing."
+                  label="Visible"
+                  checked={page.visible}
+                  onChange={(checked) => update({ visible: checked })}
+                  hint="Hidden pages stay out of the public site even once published."
+                />
+                {isSystemPage ? (
+                  <p className="text-admin-sm text-admin-ink-secondary">
+                    This is a built-in page. You can edit its content, but you cannot delete it.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </Panel>
+
+          <Panel help="Choose the page’s starting layout and adjust its presentation."
+            title="Page template"
+            className="admin-page-template"
+            description={
+              isSystemPage
+                ? 'What kind of page this is. The page keeps its built-in feature; the template shapes everything around it.'
+                : 'What kind of page this is.'
+            }
+          >
+            <SelectField help="Choose a prepared page layout. Review how it changes the page before saving."
+              label="Template"
+              value={page.template ?? CUSTOM_TEMPLATE}
+              options={[
+                ...PAGE_TEMPLATE_IDS.map((id) => ({ value: id, label: PAGE_TEMPLATES[id].label })),
+                { value: CUSTOM_TEMPLATE, label: 'Custom — set by hand below' },
+              ]}
+              onChange={(value) => {
+                // Picking a task sets every value that task has an opinion
+                // about, in one move. Picking "Custom" changes no value at
+                // all — it only records that no task is claimed, so the page
+                // stops being described by a template it no longer matches.
+                const bundle = templateLayout(value);
+                update(
+                  bundle
+                    ? { template: value, layout: { ...page.layout, ...bundle } }
+                    : { template: null },
+                );
+              }}
+              error={errorFor('template')}
+              hint={
+                page.template
+                  ? PAGE_TEMPLATES[page.template].description
+                  : 'This page sets its shape by hand. Pick a template to take the house’s answers instead.'
+              }
+            />
+            <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                aria-expanded={layoutOpen}
+                aria-controls="admin-page-layout-advanced"
+                onClick={() => setLayoutOpen((open) => !open)}
+              >
+                {layoutOpen ? 'Hide the individual settings' : 'Change the individual settings'}
+              </button>
+              <div id="admin-page-layout-advanced" hidden={!layoutOpen} className="mt-sm">
+                <p className="mb-sm text-admin-sm text-admin-ink-secondary">
+                  The parts a template sets. Change one and the page stops following
+                  its template — the template above reads “Custom” from then on, and
+                  picking a template again sets all three back.
+                </p>
+                <div className="grid gap-sm sm:grid-cols-2">
+                  {EDITABLE_LAYOUT_KEYS.map((key) => (
+                    <SelectField help="Choose how this part of the page is arranged. Leave the default to follow the page template."
+                      key={key}
+                      label={LAYOUT_LABELS[key]}
+                      value={page.layout?.[key] ?? PAGE_LAYOUT_DEFAULTS[key]}
+                      options={PAGE_LAYOUT_VALUES[key].map((value) => ({
+                        value,
+                        label: LAYOUT_VALUE_LABELS[value] ?? value,
+                      }))}
+                      onChange={(value) =>
+                        update({ template: null, layout: { ...page.layout, [key]: value } })
+                      }
+                      error={errorFor(`layout.${key}`)}
+                      hint={LAYOUT_HINTS[key]}
+                    />
+                  ))}
+                </div>
+                <div className="mt-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
+                  <SelectField help="The site sets this once for every page, on the Branding tab. Change it here only for a page that genuinely needs to differ — the template above is unaffected either way."
+                    label="Navigation on this page"
+                    value={page.layout?.navPlacement ?? SITE_NAV_PLACEMENT}
+                    options={[
+                      {
+                        value: SITE_NAV_PLACEMENT,
+                        label: `Follow the site setting — ${NAV_PLACEMENT_LABELS[siteNavPlacement]}`,
+                      },
+                      ...PAGE_LAYOUT_VALUES.navPlacement.map((value) => ({
+                        value,
+                        label: `Only this page: ${NAV_PLACEMENT_LABELS[value]}`,
+                      })),
+                    ]}
+                    onChange={(value) => {
+                      // "Follow the site" is the absence of a page-level value,
+                      // so it DELETES the key rather than storing a word
+                      // meaning "nothing". A page that says nothing and a page
+                      // that says "top" are different facts, and only the
+                      // second survives a later change to the site setting.
+                      const { navPlacement: _dropped, ...rest } = page.layout ?? {};
+                      update({
+                        layout: value === SITE_NAV_PLACEMENT ? rest : { ...rest, navPlacement: value },
+                      });
+                    }}
+                    error={errorFor('layout.navPlacement')}
+                
+                  />
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          </div>
+
+          {/* The Dates cell of the home page's summary row is not a section:
+              it lists config/event's days, so its words are edited in Event
+              settings. Only whether it shows is the page's (issue #1574). */}
+          {page.id === 'home' ? (
+            <Panel help="The dates beside the key facts on the home page come from the event days in Event settings."
+              title="Dates"
+              description="The home page lists each event day, with its date and hours, beside the key facts."
+              actions={<Link to="/admin/settings" className={linkButtonClass}>Edit event days</Link>}
+            >
+              <CheckboxField help="Turn this off to take the dates off the home page. The event days, the schedule and the date under the event name stay. The change goes live when you publish the page."
+                label="Show the dates on the home page"
+                checked={page.hideDates !== true}
+                onChange={(checked) => update({ hideDates: !checked })}
+              />
+            </Panel>
+          ) : null}
+
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-xs">
         {isExisting ? (
           // A system page has no delete at all: the server refuses it, and
           // the Page panel already states why in words. Offering a control
@@ -1339,6 +1480,41 @@ function PageEditor({ mode }) {
         ) : null}
       </div>
       </fieldset>
+      </div>
+      {hasPreview ? (
+        <div className="admin-page-workspace__preview">
+          {pagePreview ? (
+            <PageLivePreview
+              content={pagePreview}
+              featureGate={previewGate}
+              notes={pagePreviewNotes}
+              path={address}
+              label={page.label}
+              sections={page.sections.map((section, index) => ({
+                id: section.id || `preview:${index + 1}`,
+                label: section.label,
+                builtIn: Boolean(builtInSectionBlockTypes(page, section)),
+              }))}
+              selectedId={selectedPreviewId}
+              revealRequest={previewRevealRequest}
+              onSelect={selectFromPreview}
+            />
+          ) : (
+            <div className="admin-page-preview admin-page-preview--waiting">
+              <h2 className="admin-page-preview__title">Preview</h2>
+              <p className="admin-page-preview__note">
+                {/* A failed content read stays "Loading" while its listener
+                    retries: no notice about our own background reads in the
+                    editor or preview (Joe, Dec. 2, 2026). */}
+                {addressError(address, page.systemPage)
+                  ? 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.'
+                  : 'Loading the preview…'}
+              </p>
+            </div>
+          )}
+        </div>
+      ) : null}
+      </div>
     </form>
   );
 }

@@ -22,7 +22,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
   const evidenceDir = path.resolve('test-results/admin-visual-evidence');
   await fs.mkdir(evidenceDir, { recursive: true });
   const tasks = [
-    { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-basics', cards: '.admin-page-basics > .admin-panel', count: 2 },
+    { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-outline', open: /^Page settings/, cards: '.admin-page-basics > .admin-panel', count: 2 },
     { name: 'content-editor', route: '/admin/pages/home/sections/hero/blocks/title', ready: '.admin-content-editor-layout', cards: '.admin-content-editor-layout > .admin-panel', count: 2 },
     { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-editor-layout--session', cards: '.admin-editor-layout--session .admin-panel', count: 5 },
     // The record opens in a side panel over the list; its fields sit in one
@@ -38,6 +38,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(task.route);
     await expect(page.locator(task.ready)).toBeVisible();
+    if (task.open) await page.getByRole('button', { name: task.open }).click();
     if (task.cards) await expect(page.locator(task.cards)).toHaveCount(task.count);
     if (task.name === 'event-settings') {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(event.data().name);
@@ -58,7 +59,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
       await page.locator('.admin-rail').evaluate((element) => { element.scrollTop = 0; });
       await page.locator('html').evaluate((element) => element.ownerDocument.fonts.ready);
       await page.screenshot({ path: path.join(evidenceDir, 'page-editor-collapsed-desktop-1920.png'), fullPage: true, animations: 'disabled' });
-      await page.locator('.admin-page-section-list > li > .admin-editor-disclosure .admin-editor-disclosure__toggle').first().click();
+      await page.locator('.admin-page-outline__toggle').first().click();
     }
     for (const viewport of [
       { name: 'desktop', width: 1920, height: 1080 },
