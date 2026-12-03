@@ -333,7 +333,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
   }
   if (mode === 'edit' && createdId !== docId && !row) {
     return (
-      <SidePanel title="No such organization" onClose={close}>
+      <SidePanel title="Organization" onClose={close}>
         <AdminEmptyState
           title="No such organization"
           description="That organization may have been deleted. Close this panel to choose another."

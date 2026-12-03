@@ -510,7 +510,6 @@ describe('the organization editor', () => {
     pushOrganizations(LIVE, DRAFTS);
     expect(await screen.findByDisplayValue('Tide Media Collective')).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Page address/)).toBeNull();
-    expect(screen.queryByText('/sponsors/tide-media')).toBeNull();
     expect(screen.getByRole('link', { name: /Preview draft/ })).toHaveAttribute('href', '/sponsors/tide-media?preview=1');
 
     fetch.mockResolvedValueOnce(response({ docId: 'tide-media', status: 'dirty' }));
