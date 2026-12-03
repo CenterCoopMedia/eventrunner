@@ -38,7 +38,9 @@ export default function AdminInvoiceTable({ rows, sentence }) {
     </span>
   );
   const total = (invoice) => formatMoney(invoice.totals?.total ?? 0, invoice.currency);
+  // The region keeps the old table's name and order for screen readers.
   return (
+    <section aria-label="Invoices, newest first" className="min-w-0">
     <RecordList
       noun={{ one: 'invoice', other: 'invoices' }}
       items={rows}
@@ -66,5 +68,6 @@ export default function AdminInvoiceTable({ rows, sentence }) {
       )}
       empty={null}
     />
+    </section>
   );
 }
