@@ -3,7 +3,7 @@
 // (adminSource.js) and fetch are mocked, so every invoiceAdmin call is read
 // off the wire the page would send.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 
 const adminSubscriptions = new Map();
@@ -508,6 +508,18 @@ describe('issuing an invoice', () => {
 });
 
 describe('an issued invoice', () => {
+  it('fills Email invoice until a send is delivered, then Mark paid', async () => {
+    const failed = { sendId: 's1', status: 'failed', to: 'billing@example.org', cc: '', at: '2026-10-20T12:05:00.000Z', by: 'admin-1' };
+    answers.get = { invoice: { ...ISSUED, emailSends: [failed] }, canVoid: false };
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    expect(await screen.findByRole('button', { name: 'Email invoice' }, { timeout: 5000 })).toHaveClass('admin-button--primary');
+    expect(screen.getByRole('button', { name: 'Mark paid' })).not.toHaveClass('admin-button--primary');
+    cleanup();
+    answers.get = { invoice: { ...ISSUED, emailSends: [failed, { ...failed, sendId: 's2', status: 'sent' }] }, canVoid: false };
+    await renderAt(`/admin/invoices/${ISSUED.id}`);
+    expect(await screen.findByRole('button', { name: 'Mark paid' }, { timeout: 5000 })).toHaveClass('admin-button--primary');
+  });
+
   it('shows the frozen record and downloads its PDF', async () => {
     answers.get = { invoice: ISSUED, canVoid: false };
     await renderAt(`/admin/invoices/${ISSUED.id}`);

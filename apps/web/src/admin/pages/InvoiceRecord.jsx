@@ -287,7 +287,9 @@ export default function InvoiceRecord({
   const issuer = invoice.issuer ?? {};
   const status = invoice.status;
   // One filled button: send an issued invoice first, then record its payment.
-  const nextStep = status !== 'issued' ? null : (invoice.emailSends ?? []).length ? 'paid' : 'email';
+  // Only a delivered send counts; a failed or uncertain one keeps Email first.
+  const sent = (invoice.emailSends ?? []).some((entry) => entry.status === 'sent');
+  const nextStep = status !== 'issued' ? null : sent ? 'paid' : 'email';
 
   return (
     <section aria-labelledby={headingId} className={panelClass}>
