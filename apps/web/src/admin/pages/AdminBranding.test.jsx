@@ -543,7 +543,7 @@ describe('the proof', () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByText(/Session · light · 1440px/).length).toBeGreaterThan(0);
-    expect(frame().querySelector('.site-masthead')).not.toBeNull();
+    expect(frame().querySelector('.site-header--masthead')).not.toBeNull();
   });
 
   it('names a colour it cannot read and says what is showing instead', async () => {

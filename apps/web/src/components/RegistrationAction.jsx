@@ -18,7 +18,7 @@ export function RegistrationLink({ action, placement = 'lead' }) {
     ? <Link to={action.url} className={className}>{action.label}</Link>
     : <ExternalLink href={action.url} className={className}>{action.label}</ExternalLink>;
   return placement === 'header'
-    ? <div className="ms-auto flex min-w-0 justify-end py-2xs">{link}</div>
+    ? <div className="site-header-cta">{link}</div>
     : link;
 }
 

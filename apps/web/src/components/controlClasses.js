@@ -134,7 +134,6 @@ export const secondaryActionClass =
   'font-semibold text-text-primary';
 
 const TICKET_TEXT_FIT = 'min-w-0 text-center [overflow-wrap:anywhere]';
-const HEADER_LARGE_CLASSES = 'px-md py-xs text-caption lg:px-lg lg:py-sm lg:text-body';
 
 /**
  * The ticket button's class string (issue #1619). With no size or corners
@@ -162,10 +161,9 @@ export function ticketButtonClass({ style = null, size = null, corners = null, t
   const colorClass = quiet
     ? 'border-control font-medium text-text-primary'
     : `${CTA_COLOR_CLASSES[color]} ${CTA_TEXT_CLASSES[textColor ?? BUTTON_TEXT_COLORS_FOR[color][0]]} font-semibold`;
-  // The header shares its row with the logo and the navigation: a large
-  // button below 1024px halves the logo on a phone and wraps to a tall
-  // column on a tablet, so the header grows it only from lg.
-  const sizeClass = header && size === 'large' ? HEADER_LARGE_CLASSES
+  // The header button matches the height of the other header controls, so
+  // a large button keeps the standard size there (Dec. 3, 2026).
+  const sizeClass = header && size === 'large' ? CTA_SIZE_CLASSES.standard
     : size ? CTA_SIZE_CLASSES[size] : quiet ? 'px-md py-2xs text-caption' : CTA_SIZE_CLASSES.standard;
   return `${controlStateClass} touch-target inline-flex items-center justify-center gap-xs border-hairline ` +
     `font-data ${sizeClass} ${CTA_CORNER_CLASSES[corners ?? 'theme']} ${colorClass} ${TICKET_TEXT_FIT}`;

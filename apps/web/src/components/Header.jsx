@@ -3,21 +3,26 @@
 // base. The identity is never a heading: each page owns its own <h1>.
 //
 // The four treatments and their rules: docs/interface-guidelines.md, Headers.
+//
+// ONE BAR FOR EVERY TREATMENT. The treatments differ only in how the
+// identity is drawn. Each one puts the identity, the navigation and the
+// header actions in the same `.site-header-bar` grid (index.css): one row
+// from 1024px, the navigation on a second row below that, and one hairline
+// under the whole header. The ticket button sat in its own band between two
+// rules before, which read as three stacked strips (Dec. 3, 2026).
 import { PublicLink as Link } from './PublicLink.jsx';
 import { DEFAULT_HEADER, THEME_HEADERS } from 'shared/themeAppearance';
 import Nameplate from './editorial/Nameplate.jsx';
 
 /**
- * The dates and place line. Figures run in the mono face so they line up as
- * a column. Renders nothing at all rather than an empty line.
+ * The dates and place line, in the body face under the identity. Renders
+ * nothing at all rather than an empty line.
  */
 function Dateline({ dates, place, className = '' }) {
   if (!dates && !place) return null;
   return (
-    <p className={['font-data text-caption text-text-secondary', className].filter(Boolean).join(' ')}>
-      {dates ? <span className="font-mono">{dates}</span> : null}
-      {dates && place ? ' · ' : null}
-      {place}
+    <p className={['font-body text-caption text-text-secondary', className].filter(Boolean).join(' ')}>
+      {[dates, place].filter(Boolean).join(' · ')}
     </p>
   );
 }
@@ -32,7 +37,7 @@ function Dateline({ dates, place, className = '' }) {
  *   identity?: 'icon' | 'name' | 'logo' | 'both', // what `mark` is: an icon (the name yields to it on phones), an icon beside a name that always shows, the logo instead of the name, or the logo with it
  *   to?: string,                 // where the identity links
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
- *   actions?: import('react').ReactNode, // account controls when navigation is beside the page
+ *   actions?: import('react').ReactNode, // the account control and the ticket button
  *   children?: import('react').ReactNode,  // the navigation
  * }} props
  */
@@ -80,75 +85,57 @@ export default function Header({
     </Link>
   );
 
+  let identityNode;
   if (treatment === 'masthead') {
-    return (
-      <div className="site-masthead site-header-treatment">
-        <div className="site-masthead__bar">
-          <p className="site-masthead__identity font-heading">{identityLink(wordmark)}</p>
-          {mobileControl}
-          {actions}
-          {children}
-        </div>
-      </div>
-    );
-  }
-
-  if (treatment === 'minimal') {
+    identityNode = <p className="site-masthead__identity font-heading">{identityLink(wordmark)}</p>;
+  } else if (treatment === 'minimal') {
     // Where a deployment has no mark the name stands in for it, and either
     // way a screen reader hears the name.
-    return (
-      <div className="site-header-treatment site-header-minimal flex flex-wrap items-center gap-x-md gap-y-2xs border-b-hairline border-b-rule-hairline py-sm">
-        <p className="site-header-identity font-heading text-body text-text-primary">
-          {identityLink(
-            mark && !nameShown ? (
-              <>
-                {mark}
-                <span className="sr-only">{name}</span>
-              </>
-            ) : (
-              wordmark
-            ),
-          )}
-        </p>
-        {mobileControl}
-        {actions}
-        {children}
-      </div>
+    identityNode = (
+      <p className="site-header-identity font-heading text-body text-text-primary">
+        {identityLink(
+          mark && !nameShown ? (
+            <>
+              {mark}
+              <span className="sr-only">{name}</span>
+            </>
+          ) : (
+            wordmark
+          ),
+        )}
+      </p>
     );
-  }
-
-  if (treatment === 'compact') {
+  } else if (treatment === 'compact') {
     // The nameplate device at running-header size.
-    return (
-      <div className="site-header-treatment border-b-hairline border-b-rule-hairline">
-        <div className="site-header-identity-row">
-          <Nameplate
-            variant="compact"
-            name={logoAndName ? wordmark : title}
-            dates={dates}
-            edition={place}
-            to={to}
-            mark={logoAndName ? null : mark}
-          />
-          {mobileControl}
-          {actions}
-        </div>
-        {children}
-      </div>
+    identityNode = (
+      <Nameplate
+        variant="compact"
+        name={logoAndName ? wordmark : title}
+        dates={dates}
+        edition={place}
+        to={to}
+        mark={logoAndName ? null : mark}
+      />
     );
-  }
-
-  // standard — the base: the name at normal weight, the dates, the
-  // navigation. No device, nothing decorative.
-  return (
-    <div className="site-header-treatment border-b-hairline border-b-rule-hairline">
-      <div className="site-header-identity-row flex flex-wrap items-baseline justify-between gap-x-md gap-y-3xs pt-md">
+  } else {
+    // standard — the base: the name, the dates and place under it, the
+    // navigation. No device, nothing decorative.
+    identityNode = (
+      <div className="site-header-identity-block">
         <p className="site-header-identity font-heading text-h3 text-text-primary">{identityLink(wordmark)}</p>
         <Dateline dates={dates} place={place} className="site-header-dateline" />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`site-header-treatment site-header--${treatment} border-b-hairline border-b-rule-hairline`}>
+      <div className="site-header-bar">
+        {identityNode}
         {mobileControl}
+        {children}
         {actions}
       </div>
-      {children}
     </div>
   );
 }

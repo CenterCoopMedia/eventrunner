@@ -169,10 +169,11 @@ function pageHeaderTreatment(stated) {
 
 // The mark is bigger under a masthead than in a running header. Each entry
 // pairs the class that draws the box with the pixel size, so the <img>
-// attributes and the CSS can never state different sizes.
+// attributes and the CSS can never state different sizes. `logoPx` is the
+// uploaded logo's height, the block-size of .site-logo in index.css.
 const MARK_SIZE = {
-  masthead: { className: 'h-10 w-10', px: 40 },
-  running: { className: 'h-6 w-6', px: 24 },
+  masthead: { className: 'h-10 w-10', px: 40, logoPx: 64 },
+  running: { className: 'h-6 w-6', px: 24, logoPx: 56 },
 };
 
 function navClass({ isActive }) {
@@ -206,11 +207,11 @@ function HeaderNavLink({ item, onClick }) {
 // destination in the adjacent Account menu. Signing out lives on the
 // sign-in page itself, where the account it ends is named.
 //
-// It is the LAST ITEM OF THE NAV, not a separate control beside it, so it
-// inherits everything the nav already settled: one landmark, one keyboard
-// path in document order, and both placements at once (`side` moves the
-// whole list, so a control outside it would have to be placed twice and
-// would then be two controls to a screen reader).
+// From 640px it sits in the header's actions group with the ticket button,
+// for either nav placement, so the two buttons share one row (Dec. 3,
+// 2026). Below 640px it is the last item of the Menu list instead. The
+// list is rendered in one place or the other, never both, so a screen
+// reader meets one control.
 //
 // WHILE THE AUTH HANDSHAKE IS STILL IN FLIGHT the shell renders the
 // signed-out answer. `loading` from useAuth is what reports that tick, and
@@ -452,7 +453,7 @@ export default function Layout() {
   const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
   const moreNavItems = compactHeader || navPlacement === 'side' ? [] : navItems.slice(TOP_MENU_SIZE);
-  const accountInHeader = navPlacement === 'side' && !compactHeader;
+  const accountInHeader = !compactHeader;
   const moreIsActive = moreNavItems.some((item) => !item.custom && matchPath({ path: item.to, end: item.end }, pathname));
 
   // The event's own social accounts, if it has recorded any (M7 issue 3,
@@ -489,9 +490,9 @@ export default function Layout() {
     </ul>
   );
 
-  // Desktop top navigation shares a row with the account group; side
-  // placement keeps accounts in Header. Compact menus put accounts last.
-  const nav = navPlacement !== 'side' || navItems.length || compactHeader ? (
+  // From 640px the account group is in the header's actions; the compact
+  // menu puts it last in the nav.
+  const nav = navItems.length || compactHeader ? (
     <nav
       aria-label={text('Main', 'Principal')}
       id={navId}
@@ -501,10 +502,12 @@ export default function Layout() {
       onKeyDown={closeMenuOnEscape}
       onClick={closeMenuOnLink}
       data-placement={compactHeader ? 'compact' : navPlacement}
+      // In the header bar the header's own hairline is the only rule; the
+      // phone menu keeps one under its open list.
       className={
         navPlacement === 'side'
           ? 'site-header-nav relative border-b-hairline border-b-rule-hairline lg:w-48 lg:shrink-0 lg:self-stretch lg:border-b-0 lg:border-e-hairline lg:border-e-rule-hairline lg:pe-md lg:pt-xl'
-          : 'site-header-nav relative border-b-hairline border-b-rule-hairline'
+          : compactHeader ? 'site-header-nav relative border-b-hairline border-b-rule-hairline' : 'site-header-nav relative'
       }
     >
       <ul
@@ -532,7 +535,12 @@ export default function Layout() {
             }}>
               <summary className={`touch-target font-data text-caption border-b-strong ${moreIsActive
                 ? 'border-b-rule-strong font-semibold text-text-primary'
-                : 'border-b-transparent text-text-secondary'}`}>{text('More', 'Más')}</summary>
+                : 'border-b-transparent text-text-secondary'}`}>
+                {text('More', 'Más')}
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" className="disclosure-chevron">
+                  <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+              </summary>
               <ul className="site-nav-more__links">
                 {moreNavItems.map((item) => (
                   <li key={item.key ?? item.to}>
@@ -620,12 +628,12 @@ export default function Layout() {
               </button>
             }
             variant={headerVariant}
-            actions={navPlacement === 'side' ? (
+            actions={(
               <div className="site-header-actions no-print">
                 {accountInHeader ? accountActions : null}
                 <RegistrationAction placement="header" />
               </div>
-            ) : null}
+            )}
             name={historicalDemo && markSrc && !markFailed ? '' : plate.name}
             dates={plate.dates}
             place={plate.edition}
@@ -642,7 +650,7 @@ export default function Layout() {
                   src={uploadedPrimary}
                   alt=""
                   className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${bannerLogo === uploadedPrimary ? ' site-logo--banner' : ''}`}
-                  height={markSize.px}
+                  height={markSize.logoPx}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     setBannerLogo(naturalHeight > 0 && naturalWidth >= 2 * naturalHeight ? uploadedPrimary : null);
@@ -666,7 +674,6 @@ export default function Layout() {
             }
           >
             {navPlacement === 'side' ? null : nav}
-            {navPlacement === 'side' ? null : <RegistrationAction placement="header" />}
           </Header>
           {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
         </div>
