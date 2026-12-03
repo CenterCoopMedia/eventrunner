@@ -8,7 +8,8 @@
 // a click on a box selects that section in the outline. The layer is for the
 // pointer only. The outline is the same choice for the keyboard and for
 // assistive technology, so the layer is hidden from both.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import AuthContext from '../../contexts/AuthContext.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
 import EventConfigContext, { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { observeSize } from '../../lib/observeSize.js';
@@ -87,6 +88,10 @@ export default function PageLivePreview({
   );
   // A phone opens on the phone width: a desktop page scaled to a phone
   // column is too small to read.
+  // The page draws as a visitor sees it, without its "Edit section" links:
+  // a click on a section here already opens it in the outline.
+  const auth = useContext(AuthContext);
+  const frameAuth = useMemo(() => (auth ? { ...auth, adminStatus: 'unknown' } : auth), [auth]);
   const [width, setWidth] = useState(() => (
     globalThis.matchMedia?.('(max-width: 1279px)').matches ? 'phone' : 'desktop'
   ));
@@ -204,6 +209,7 @@ export default function PageLivePreview({
         className="admin-page-preview__region"
       >
         <div ref={layerHostRef} className="admin-page-preview__stage">
+          <AuthContext.Provider value={frameAuth}>
           <EventConfigContext.Provider value={frameConfig}>
             <ContentContext.Provider value={content}>
               <PreviewFrame
@@ -222,6 +228,7 @@ export default function PageLivePreview({
               />
             </ContentContext.Provider>
           </EventConfigContext.Provider>
+          </AuthContext.Provider>
           <div className="admin-page-preview__layer" aria-hidden="true">
             {boxes.map((box) => (
               <div

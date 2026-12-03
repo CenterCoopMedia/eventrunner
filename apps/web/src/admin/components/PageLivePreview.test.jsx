@@ -5,12 +5,22 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import EventConfigContext from '../../contexts/EventConfigContext.jsx';
+import AuthContext from '../../contexts/AuthContext.jsx';
 import LanguageChoice from '../../components/LanguageChoice.jsx';
+import SectionEditLink from '../../components/SectionEditLink.jsx';
 import PageLivePreview, { sectionNode } from './PageLivePreview.jsx';
 
 // The frame's public routes are covered by e2e/cms-page-preview.spec.js;
-// here the real frame draws only the selector the public header draws.
-vi.mock('../../App.jsx', () => ({ AppRoutes: () => <LanguageChoice /> }));
+// here the real frame draws only the selector the public header draws and
+// one section's edit link.
+vi.mock('../../App.jsx', () => ({
+  AppRoutes: () => (
+    <>
+      <LanguageChoice />
+      <SectionEditLink pageId="home" sectionId="hero" label="Hero" />
+    </>
+  ),
+}));
 
 afterEach(() => localStorage.clear());
 
@@ -70,4 +80,16 @@ it('finds the home page hero and footer by the landmarks their renderers draw', 
   expect(sectionNode(doc, 'info', { builtIn: true })).toBe(doc.querySelector('[aria-labelledby="section-info"]'));
   // A custom page's own section named hero is found by its own heading only.
   expect(sectionNode(doc, 'hero')).toBeNull();
+});
+
+it('draws the page without its Edit section links for a signed-in admin', () => {
+  render(
+    <AuthContext.Provider value={{ adminStatus: 'admin' }}>
+      <EventConfigContext.Provider value={config(undefined)}>
+        <PageLivePreview content={{}} path="/" label="Home" sections={[]} onSelect={() => {}} />
+      </EventConfigContext.Provider>
+    </AuthContext.Provider>,
+  );
+  const frame = within(document.querySelector('iframe').contentDocument.body);
+  expect(frame.queryByRole('link', { name: 'Edit section: Hero' })).toBeNull();
 });

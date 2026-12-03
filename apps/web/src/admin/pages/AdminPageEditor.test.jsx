@@ -113,6 +113,13 @@ function errorResponse(status, code, message) {
 async function openPageSettings() {
   fireEvent.click(await screen.findByRole('button', { name: /^Page settings/ }));
 }
+// Section fields share their words; each is found inside its own section.
+function sectionItem(number) {
+  return within(document.querySelectorAll('[data-editor-section]')[number - 1]);
+}
+function sectionField(number, label) {
+  return sectionItem(number).getByLabelText(label, { exact: true });
+}
 function openSectionSettings(index = 0) {
   fireEvent.click(screen.getAllByRole('button', { name: 'Section settings' })[index]);
 }
@@ -473,13 +480,15 @@ describe('page editor', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('says so in the preview when the page content cannot be read', async () => {
+  it('keeps the preview loading, with no notice, while a failed content read retries', async () => {
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
     silentCollections = ['cmsContent_drafts'];
     await renderAt('/admin/pages/scholarships');
     await screen.findByRole('button', { name: /^Page settings/ });
     act(() => adminErrors.get('cmsContent_drafts')(new Error('permission denied')));
-    expect(await screen.findByText(/content could not be read, so the preview cannot draw it yet/)).toBeInTheDocument();
+    const pane = document.querySelector('.admin-page-workspace__preview');
+    expect(within(pane).getByText('Loading the preview…')).toBeInTheDocument();
+    expect(within(pane).queryByRole('alert')).toBeNull();
   });
 
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
@@ -536,7 +545,7 @@ describe('page editor', () => {
 
     // One section. It takes blocks once a save has stored it.
     fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Intro' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Intro' } });
     expect(screen.queryByLabelText('Section 1 id')).not.toBeInTheDocument();
     expect(screen.getByText('Save the page, then add blocks to this section.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Add a block' })).toBeNull();
@@ -595,7 +604,7 @@ describe('page editor', () => {
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'FAQ' } });
     fireEvent.change(screen.getByLabelText('Path'), { target: { value: '/faq' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Questions' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Questions' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].id).toBe('questions-2');
@@ -750,7 +759,7 @@ describe('page editor', () => {
     expect(screen.getByLabelText('Path')).toHaveAccessibleDescription(
       /Another page already uses \/parking/,
     );
-    expect(screen.getByLabelText('Section 1 label')).toHaveAttribute('aria-invalid', 'true');
+    expect(sectionField(1, 'Section name')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('shows a real address conflict response at the web address field', async () => {
@@ -901,12 +910,12 @@ describe('page editor', () => {
     expect(section).toHaveAttribute('aria-expanded', 'false');
     // Hidden number constraints must not stop the server validation path.
     expect(section.closest('form')).toHaveAttribute('novalidate');
-    expect(screen.getByLabelText('Section 1 label')).not.toBeVisible();
+    expect(sectionField(1, 'Section name')).not.toBeVisible();
     fireEvent.click(section);
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Introduction' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Introduction' } });
     fireEvent.click(section);
     fireEvent.click(section);
-    expect(screen.getByLabelText('Section 1 label')).toHaveValue('Introduction');
+    expect(sectionField(1, 'Section name')).toHaveValue('Introduction');
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).toBeNull();
   });
 
@@ -924,7 +933,7 @@ describe('page editor', () => {
     expect(document.activeElement).toBe(move);
     expect(move).toHaveAccessibleName('Move section 2 down');
     fireEvent.click(move);
-    expect(screen.getByLabelText('Section 3 label')).toHaveValue('Intro');
+    expect(sectionField(3, 'Section name')).toHaveValue('Intro');
     expect(intro).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -935,7 +944,7 @@ describe('page editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Intro 0 blocks' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByLabelText('Section 1 max blocks')).toBeVisible();
+    expect(sectionField(1, 'Most blocks in this section')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).not.toBeInTheDocument();
   });
 
@@ -987,7 +996,7 @@ describe('page editor', () => {
     await renderAt('/admin/pages/scholarships');
     const add = await screen.findByRole('button', { name: 'Add section' });
     fireEvent.click(add);
-    expect(screen.getByLabelText('Section 2 label')).toHaveFocus();
+    expect(sectionField(2, 'Section name')).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Remove section 2' }));
     const intro = screen.getByRole('button', { name: 'Intro 0 blocks' });
     expect(intro).toHaveFocus();
@@ -999,7 +1008,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    const shown = screen.getByLabelText('Show section 1 on the site');
+    const shown = sectionField(1, 'Show this section on the site');
     expect(shown).toBeChecked();
     fireEvent.click(shown);
     expect(screen.getByRole('button', { name: 'Intro Off, not on the site · 0 blocks' })).toBeInTheDocument();
@@ -1020,7 +1029,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Introduction' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Introduction' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -1226,7 +1235,7 @@ describe('page editor', () => {
     // A section stored before this schema landed carries no slot; it reads
     // as main, which is where it has always rendered — and "after the main
     // feature" is what that position IS, in the operator's words.
-    const position = await screen.findByLabelText('Section 1 position');
+    const position = await waitFor(() => sectionField(1, 'Place on the page'));
     expect(within(position).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Before the main feature',
       'After the main feature',
@@ -1257,7 +1266,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'home', status: 'dirty' }));
     await renderAt('/admin/pages/home');
 
-    expect(await screen.findByLabelText('Section 1 position')).toHaveValue('main');
+    expect(await waitFor(() => sectionField(1, 'Place on the page'))).toHaveValue('main');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].slot).toBe('below');
@@ -1267,7 +1276,7 @@ describe('page editor', () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
     await screen.findByLabelText('Template');
-    expect(screen.queryByLabelText('Section 1 position')).toBeNull();
+    expect(sectionItem(1).queryByLabelText('Place on the page')).toBeNull();
   });
 
   // The page editor owns a section's blocks (issue #1153). The section counts
@@ -1309,7 +1318,7 @@ describe('page editor', () => {
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: '' } });
     expect(screen.getByRole('heading', { level: 1, name: 'Page' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Support' } });
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Apply' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Apply' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page).toMatchObject({ id: 'scholarships', icon: 'book-open', sections: [{ id: 'intro', allowedBlocks: [] }] });
@@ -1319,8 +1328,8 @@ describe('page editor', () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    for (const label of ['Navigation label', 'Page heading', 'Path', 'Section 1 label', 'Section 1 max blocks']) {
-      const input = screen.getByLabelText(label);
+    for (const label of ['Navigation label', 'Page heading', 'Path', 'Section name', 'Most blocks in this section']) {
+      const input = screen.getByLabelText(label, { exact: true });
       const field = input.closest('.admin-field');
       expect(field.querySelector('.admin-field__label')).toHaveTextContent(label);
       expect(input).toHaveClass('admin-field__control');
@@ -1329,7 +1338,7 @@ describe('page editor', () => {
       // Help reads as the field's description; no help button sits on the label.
       expect(field.querySelector('.admin-help-trigger')).toBeNull();
     }
-    expect(screen.getByLabelText('Section 1 is reorderable').closest('.admin-field-toggle')).toBeInTheDocument();
+    expect(sectionField(1, 'Staff can reorder its blocks').closest('.admin-field-toggle')).toBeInTheDocument();
   });
 
 });

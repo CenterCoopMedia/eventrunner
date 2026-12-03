@@ -332,9 +332,10 @@ function PageEditor({ mode }) {
   // Home's History section draws the timeline even without a timeline block.
   const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
-  if (previewHasTimeline && timelineError) {
-    pagePreviewNotes.push('The timeline could not be read, so its entries here may be missing or out of date.');
-  } else if (previewHasTimeline && liveTimeline === null) {
+  // A background read that failed says nothing here (Joe, Dec. 2, 2026):
+  // a notice belongs only to the person's own save, publish or page load.
+  // The listeners retry by themselves.
+  if (previewHasTimeline && liveTimeline === null && !timelineError) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
   // The pages a link can lead to once this page is published: the
@@ -1075,15 +1076,15 @@ function PageEditor({ mode }) {
                       )}
                     </div>
                     <div className="admin-section-fields">
-                      <TextField help="Visitors see this as the section heading unless you hide it in Section settings. Staff use it to find the section."
-                        label={`Section ${sectionIndex + 1} label`}
+                      <TextField help="Visitors see this as the section heading unless you hide it in Section settings."
+                        label="Section name"
                         value={section.label}
                         onChange={(value) => updateSection(sectionIndex, { label: value })}
                         error={errorFor(`${at}.label`)}
                       />
                       <ContentTranslations kind="section" record={section}
                         onChange={(translations) => updateSection(sectionIndex, { translations })}
-                        labels={{ label: `section ${sectionIndex + 1} label` }}
+                        labels={{ label: 'section name' }}
                         errorFor={(field) => errorFor(`${at}.${field}`)} />
                     </div>
                     <div className="admin-page-outline__actions">
@@ -1118,7 +1119,7 @@ function PageEditor({ mode }) {
                     <div id={`admin-page-outline-settings-${key}`} hidden={!settingsOpen} className="admin-page-outline__settings">
                       <div className="admin-section-fields">
                         <TextField help="Limit how many content blocks staff can add to this section."
-                          label={`Section ${sectionIndex + 1} max blocks`}
+                          label="Most blocks in this section"
                           type="number"
                           min="1"
                           value={section.maxBlocks}
@@ -1131,7 +1132,7 @@ function PageEditor({ mode }) {
                         />
                         <div className="flex items-center">
                           <CheckboxField help="Allow staff to change the order of content blocks in this section."
-                            label={`Section ${sectionIndex + 1} is reorderable`}
+                            label="Staff can reorder its blocks"
                             checked={section.reorderable}
                             onChange={(checked) =>
                               updateSection(sectionIndex, { reorderable: checked })
@@ -1140,14 +1141,14 @@ function PageEditor({ mode }) {
                         </div>
                         <div className="flex items-center">
                           <CheckboxField help="Turn this off to keep the section saved and editable here but leave it off the site. Visitors get none of it. The change goes live when you publish the page."
-                            label={`Show section ${sectionIndex + 1} on the site`}
+                            label="Show this section on the site"
                             checked={section.visible !== false}
                             onChange={(checked) => updateSection(sectionIndex, { visible: checked })}
                           />
                         </div>
                         <div className="flex items-center">
                           <CheckboxField help="The label stays for screen readers and in this editor."
-                            label={`Hide section ${sectionIndex + 1} label on the site`}
+                            label="Hide the section name on the site"
                             checked={section.hideLabel}
                             onChange={(checked) => updateSection(sectionIndex, { hideLabel: checked })}
                           />
@@ -1157,7 +1158,7 @@ function PageEditor({ mode }) {
                             — the control only exists on a system page. */}
                         {isSystemPage ? (
                           <SelectField help="Show this section before or after the main content."
-                            label={`Section ${sectionIndex + 1} position`}
+                            label="Place on the page"
                             value={slotValue(section.slot)}
                             options={SLOT_CHOICES}
                             onChange={(value) => updateSection(sectionIndex, { slot: value })}
@@ -1167,7 +1168,7 @@ function PageEditor({ mode }) {
                         ) : null}
                         <div className="sm:col-span-2">
                           <TextAreaField help="Guidance for whoever fills this section in."
-                            label={`Section ${sectionIndex + 1} description`}
+                            label="Guidance for staff"
                             value={section.description}
                             onChange={(value) =>
                               updateSection(sectionIndex, { description: value })
@@ -1479,15 +1480,12 @@ function PageEditor({ mode }) {
             <div className="admin-page-preview admin-page-preview--waiting">
               <h2 className="admin-page-preview__title">Preview</h2>
               <p className="admin-page-preview__note">
-                {(() => {
-                  if (addressError(address, page.systemPage)) {
-                    return 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.';
-                  }
-                  if (contentError && !contentReady) {
-                    return 'The page’s content could not be read, so the preview cannot draw it yet. We are trying again.';
-                  }
-                  return 'Loading the preview…';
-                })()}
+                {/* A failed content read stays "Loading" while its listener
+                    retries: no notice about our own background reads in the
+                    editor or preview (Joe, Dec. 2, 2026). */}
+                {addressError(address, page.systemPage)
+                  ? 'The preview appears once the page has a web address that starts with /, such as /parking. Set it in Page settings.'
+                  : 'Loading the preview…'}
               </p>
             </div>
           )}
