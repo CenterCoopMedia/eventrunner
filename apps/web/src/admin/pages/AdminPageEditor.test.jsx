@@ -606,6 +606,23 @@ describe('page editor', () => {
     expect(await blocks.findByText('A copy of Apply by May 1 is saved as a draft at the end of this section.')).toBeInTheDocument();
   });
 
+  it('offers a copy in the Home hero only of a call to action, the one hero block a copy of would show', async () => {
+    draftDocs = [
+      { ...SCHOLARSHIPS_DRAFT, id: 'home', path: '/', systemPage: true,
+        sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], id: 'hero', label: 'Hero', allowedBlocks: ['text', 'cta', 'image'], defaultBlocks: [], maxBlocks: 6 }] },
+      { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Summit 2026', order: 0, visible: true },
+      { id: 'hero__register', section: 'hero', field: 'register', blockType: 'cta', label: 'Register now', url: '/register', order: 1, visible: true },
+    ];
+    await renderAt('/admin/pages/home');
+    fireEvent.click(await screen.findByRole('button', { name: /^Hero 2 blocks/ }));
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Summit 2026' }));
+    expect(blocks.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Register now' }));
+    expect(blocks.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+  });
+
   it('opens a block in the outline pane beside the preview, at its own address', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
     await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');

@@ -12,6 +12,7 @@ import { hasRichTextContent } from 'shared/richText';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
 import { isSeedOwned } from 'shared/seed';
+import { blockWithReplacedImage } from './imageReplacement.js';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -160,7 +161,10 @@ export function copiedContentFields(doc, order) {
  * the deletion markers a save sends, plus the stored fields the form does
  * not edit (an image's descriptionOverride).
  */
-export function previewContentDoc(content, { section, field, stored = null, unchanged = false }) {
+export function previewContentDoc(form, { section, field, stored = null, unchanged = false }) {
+  // The preview draws what a save would send, so a replaced picture shows
+  // without the old picture's caption and credit (imageReplacement.js).
+  const content = blockWithReplacedImage(form, stored);
   const fields = Object.fromEntries(Object.entries(toContentFields(content))
     .filter(([, value]) => value !== DELETE_FIELD_SENTINEL));
   const kept = stored?.blockType === content.blockType && stored.descriptionOverride

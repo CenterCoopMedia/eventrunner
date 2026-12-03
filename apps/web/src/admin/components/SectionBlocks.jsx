@@ -217,10 +217,12 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
   }
 
   // A copy is a new draft block at the end of the section, under a new field
-  // id, through the same create call the block editor uses. A block the
-  // public page shows once (the home hero's photo) has no copy.
-  const showsOnce = (row) => homeHeroSection && row.current?.blockType === 'image';
-  const canDuplicate = (row) => !atMax && !writeBlocked && !draft.dirty && !showsOnce(row)
+  // id, through the same create call the block editor uses. Only a block a
+  // copy of would show can be copied: the home hero (Home.jsx) draws its
+  // title and subtitle by field id and its photo once, so of its blocks only
+  // a call to action has a copy.
+  const copyWouldShow = (row) => !homeHeroSection || row.current?.blockType === 'cta';
+  const canDuplicate = (row) => !atMax && !writeBlocked && !draft.dirty && copyWouldShow(row)
     && allowed.includes(row.current?.blockType);
   async function duplicate(row) {
     if (requestPending.current || inlineEdit.busy) return;

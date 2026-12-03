@@ -495,6 +495,20 @@ describe('previewContentDoc', () => {
     expect(doc.order).toBe(Number.MAX_SAFE_INTEGER);
   });
 
+  it('draws a replaced picture without the untouched caption and credit of the old one, as the save will send it', () => {
+    const stored = { blockType: 'image', url: 'cms-images/a.jpg', alt: 'Stage', caption: 'Opening night', credit: 'Photo A' };
+    const content = { ...toEditableContent(stored), order: '' };
+    content.values = { ...content.values, url: 'cms-images/b.jpg' };
+    const doc = previewContentDoc(content, { section: 'intro', field: 'photo', stored });
+    expect(doc.url).toBe('cms-images/b.jpg');
+    // Cleared as the save clears them.
+    expect(doc).toMatchObject({ caption: '', credit: '' });
+    content.values = { ...content.values, credit: 'Photo B' };
+    expect(previewContentDoc(content, { section: 'intro', field: 'photo', stored }).credit).toBe('Photo B');
+    // The same picture keeps its text.
+    expect(previewContentDoc({ ...toEditableContent(stored), order: '' }, { section: 'intro', field: 'photo', stored }).caption).toBe('Opening night');
+  });
+
   it('keeps a seeded block seeded while the form is unchanged, and drops the mark after an edit', () => {
     const stored = { blockType: 'fact', label: 'When', value: 'June 3', seeded: true, publishedBy: 'init-event-script' };
     const content = toEditableContent(stored);

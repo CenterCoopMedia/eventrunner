@@ -53,7 +53,7 @@ import {
   validateRequiredContent,
   valueFieldsOf,
 } from '../contentDoc.js';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, blockWithReplacedImage, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -724,18 +724,10 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     // translated descriptions, read against the latest saved block
     // (imageReplacement.js). The form and its saved baseline take the same
     // values, so a later save cannot send the old text again.
-    if (savedContent.blockType === 'image') {
-      const stored = existingRow?.current;
-      const text = replacedImageText(stored, savedContent.values, { reset: '' });
-      const translations = replacedImageTranslations(stored, savedContent, { image: savedContent.values.url });
-      if (text || translations) {
-        savedContent = {
-          ...savedContent,
-          values: { ...savedContent.values, ...(text ?? {}) },
-          ...(translations ? { translations } : {}),
-        };
-        setContent(savedContent);
-      }
+    const replaced = blockWithReplacedImage(savedContent, existingRow?.current);
+    if (replaced !== savedContent) {
+      savedContent = replaced;
+      setContent(savedContent);
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
