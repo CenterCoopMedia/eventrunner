@@ -507,7 +507,8 @@ describe('the admin overview', () => {
     it('states each funnel stage as a fraction of all accounts beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      const panel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const panel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
 
       const stages = within(panel).getAllByRole('listitem');
       expect(stages.map((li) => li.querySelector('p').textContent.replace(/\s+/g, ' ').trim())).toEqual([
@@ -527,7 +528,7 @@ describe('the admin overview', () => {
     it('lists what is on the site and what has unpublished changes, per collection', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Content readiness' });
+      await figuresLoaded();
 
       const table = screen.getByRole('table', { name: 'Records on the site and records with unpublished changes, by content type.' });
       expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
@@ -556,7 +557,8 @@ describe('the admin overview', () => {
       fetch.mockResolvedValueOnce(okResponse(ZERO));
       await renderAt('/admin/overview');
 
-      const funnel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const funnel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
       expect(funnel.textContent).toContain('No one has signed up yet.');
       expect(within(funnel).queryByRole('progressbar')).toBeNull();
       expect(funnel.textContent).not.toContain('revoked');
