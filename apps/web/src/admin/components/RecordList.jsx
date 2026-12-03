@@ -16,7 +16,9 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  * become cards drawn by `card(item)`, and a bar above them carries what the
  * hidden table head did: select all and the sort order. `canSelect(item)`
  * false leaves a row without a tick box, keeping its cell's width, and select
- * all takes only the rows that can be selected.
+ * all takes only the rows that can be selected. `sortedBy` marks the column a
+ * caller sorted the items by itself, with no control, and `onShownChange`
+ * hears the rows on screen in screen order whenever they or the view change.
  *
  * @param {{
  *   noun: { one: string, other: string },
@@ -34,13 +36,15 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  *   rowActions?: (item: object) => import('react').ReactNode,
  *   bulkActions?: (selected: object[], clear: () => void) => import('react').ReactNode,
  *   canSelect?: (item: object) => boolean,
+ *   sortedBy?: { column: string, direction: 'ascending' | 'descending' },
+ *   onShownChange?: (shown: object[], view: { filter: string, searched: boolean }) => void,
  *   card: (item: object) => import('react').ReactNode,
  *   empty: import('react').ReactNode,
  * }} props
  */
 export default function RecordList({
   noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
-  rowActions, bulkActions, canSelect = () => true, card, empty,
+  rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty,
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -53,6 +57,17 @@ export default function RecordList({
   const shown = items.filter((item) => filterMatch(item) && (!needle || search.text(item).toLowerCase().includes(needle)));
   const sortColumn = columns.find((column) => column.id === sort?.column);
   if (sortColumn) shown.sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortColumn.sort(a, b));
+  const ariaSort = sortColumn ? sort : sortedBy;
+
+  // The caller hears the shown rows only when their keys, the filter or the
+  // empty-search state change, not on every render.
+  const latest = useRef(null);
+  latest.current = { onShownChange, shown };
+  const view = { filter, searched: needle !== '' };
+  const shownSignature = JSON.stringify([shown.map(getKey), view]);
+  useEffect(() => {
+    latest.current.onShownChange?.(latest.current.shown, JSON.parse(shownSignature)[1]);
+  }, [shownSignature]);
 
   // Only rows on screen count as chosen, so a row an update hides drops out
   // of every bulk action even while its key stays in `selected`.
@@ -160,7 +175,7 @@ export default function RecordList({
                 ) : null}
                 {columns.map((column) => (
                   <th key={column.id} scope="col" className={column.className}
-                    aria-sort={sort?.column === column.id ? sort.direction : undefined}>
+                    aria-sort={ariaSort?.column === column.id ? ariaSort.direction : undefined}>
                     {column.sort ? (
                       <button type="button" onClick={() => sortBy(column.id)}>
                         {column.header}

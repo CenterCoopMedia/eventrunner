@@ -144,6 +144,33 @@ describe('RecordList', () => {
     expect(screen.getByRole('button', { name: 'Send reminder' })).toBeEnabled();
   });
 
+  it('marks the column a caller sorted by, and an own sort takes over', () => {
+    render(list({ sortedBy: { column: 'org', direction: 'descending' } }));
+    expect(screen.getByRole('columnheader', { name: 'Organization' })).toHaveAttribute('aria-sort', 'descending');
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Name' }));
+    expect(screen.getByRole('columnheader', { name: 'Organization' })).not.toHaveAttribute('aria-sort');
+    expect(screen.getByRole('columnheader', { name: 'Name A to Z' })).toHaveAttribute('aria-sort', 'ascending');
+  });
+
+  it('tells the caller the rows on screen in screen order when they or the view change', () => {
+    const heard = vi.fn();
+    const { rerender } = render(list({ onShownChange: heard }));
+    const ids = () => heard.mock.calls.at(-1)[0].map((item) => item.id);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][1]).toEqual({ filter: 'all', searched: false });
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Name' }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Name A to Z' }));
+    expect(ids()).toEqual(['c', 'b', 'a']);
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
+    expect(heard.mock.calls.at(-1)).toEqual([[speakers[1]], { filter: 'hidden', searched: false }]);
+    fireEvent.click(screen.getByRole('button', { name: 'All 3' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'b' } });
+    expect(heard.mock.calls.at(-1)[1]).toEqual({ filter: 'all', searched: true });
+    const count = heard.mock.calls.length;
+    rerender(list({ onShownChange: heard }));
+    expect(heard).toHaveBeenCalledTimes(count);
+  });
+
   it('shows the empty state when there are no records', () => {
     render(list({ items: [] }));
     expect(screen.getByText('No speakers yet.')).toBeInTheDocument();
