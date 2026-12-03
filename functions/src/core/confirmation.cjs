@@ -76,17 +76,21 @@ class EditConflict extends ConfirmationConflict {
  * editor opened it, it is written; changed in storage but left alone by this
  * editor, the stored value is kept; changed by both to different values, the
  * save is refused with EditConflict. Returns the fields to write.
+ * `comparable(value)` maps two encodings of one value to the same value
+ * before each comparison (a deletion marker and an absent field, say); the
+ * value written is the one sent or stored.
  */
-function mergeOpenedFields({ sent, expected, stored }) {
+function mergeOpenedFields({ sent, expected, stored, comparable = (value) => value }) {
   if (expected === undefined) return { ...sent };
   const fields = {};
   const conflicts = [];
+  const same = (a, b) => sameValue(comparable(a), comparable(b));
   for (const [key, value] of Object.entries(sent)) {
     const opened = expected[key];
     const current = stored?.[key];
     let next;
-    if (sameValue(opened, current) || sameValue(value, current)) next = value;
-    else if (sameValue(opened, value)) next = current;
+    if (same(opened, current) || same(value, current)) next = value;
+    else if (same(opened, value)) next = current;
     else conflicts.push(key);
     if (next !== undefined) fields[key] = next;
   }

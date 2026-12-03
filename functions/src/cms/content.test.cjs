@@ -2254,3 +2254,15 @@ test('a save without the opened values still writes as before', async () => {
   assert.equal(db.read('cmsSchedule_drafts', 's1').title, 'Title from B');
   assert.equal((await saveSession(db, { title: 'x' }, 'not an object')).statusCode, 400);
 });
+
+test('a deletion marker for a field the editor left empty keeps what another editor added', async () => {
+  const db = openedSession();
+  const opened = { ...VALID_SESSION_FIELDS };
+  const translations = { es: { title: 'Sesión' } };
+  assert.equal((await saveSession(db, { translations }, opened)).statusCode, 200);
+  const res = await saveSession(db, { title: 'Title from B', translations: '__cms_delete_field__' }, opened);
+  assert.equal(res.statusCode, 200);
+  const saved = db.read('cmsSchedule_drafts', 's1');
+  assert.equal(saved.title, 'Title from B');
+  assert.deepEqual(saved.translations, translations);
+});

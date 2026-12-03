@@ -191,6 +191,8 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
               ...raw,
               category: typeof raw.category === 'string' ? raw.category.trim() : null,
               featured: raw.featured === true,
+              // A seeded update stores an ISO string; a timestamp stays as stored.
+              publishAt: normalizePublishAt(raw.publishAt) ?? raw.publishAt,
             };
             const sent = Object.fromEntries(UPDATE_KEYS.map((key) => [key, contentFields[key]]));
             fields = mergeOpenedFields({ sent, expected: expectedFields, stored });

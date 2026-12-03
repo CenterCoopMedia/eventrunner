@@ -664,3 +664,18 @@ test('cmsSaveUpdate keeps an image another editor added, and reads an absent fea
   assert.deepEqual(d.store.writes[0].fields.featuredImage, image);
   assert.equal(d.store.writes[0].fields.featured, true);
 });
+
+test('cmsSaveUpdate compares a stored ISO publishAt as a date', async () => {
+  const d = savedByOther({ publishAt: '2026-05-14T09:00:00Z' });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(
+    adminReq({
+      id: 'u1',
+      update: validUpdate({ publishAt: '2026-05-15T09:00:00Z' }),
+      expected: validUpdate({ publishAt: '2026-05-14T09:00:00.000Z' }),
+    }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(d.store.writes[0].fields.publishAt.toISOString(), '2026-05-15T09:00:00.000Z');
+});

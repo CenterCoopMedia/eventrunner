@@ -625,7 +625,13 @@ function createCmsUpdateContentHandler({ db, auth, getConfig, now = Date.now, lo
           stored = liveSnap.data();
         }
         const base = contentFieldsOf(stored);
-        const fields = mergeOpenedFields({ sent: checked.fields, expected, stored });
+        // A deletion marker and an absent field compare as the same value.
+        const fields = mergeOpenedFields({
+          sent: checked.fields,
+          expected,
+          stored,
+          comparable: (value) => (value === DELETE_FIELD_SENTINEL ? undefined : value),
+        });
 
         // Deletions are applied to the MERGED set before the reference
         // check, which is the whole point of the sentinel: the merge
