@@ -6,7 +6,8 @@ import './saveBar.css';
 /**
  * The contextual save bar of a page that saves explicitly (settings). It
  * shows while there are unsaved changes, over the page header on a wide
- * screen and along the bottom on a phone, and takes no room from the page.
+ * screen and along the bottom on a phone. Over the header it takes no room;
+ * on a phone the page keeps its height free below the work (saveBar.css).
  * Save changes submits `form` when given, so the form's own checks run.
  *
  * @param {{
