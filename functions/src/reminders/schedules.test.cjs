@@ -319,4 +319,5 @@ test('a retried schedule save merges the request again, not the first attempt', 
   assert.equal(res.statusCode, 200);
   assert.equal(db.read(SCHEDULES, 'speakers').sendTime, '11:00');
   assert.deepEqual(db.read(SCHEDULES, 'speakers').offsetsDays, [10, 3]);
+  assert.equal(logs(db, 'saveReminderSchedule').at(-1).details.sendTime, '11:00');
 });

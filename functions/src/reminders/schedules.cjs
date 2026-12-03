@@ -236,11 +236,11 @@ async function saveAction({ db, getConfig, now, log, actor, body }) {
       updatedAt: new Date(now()),
       updatedBy: actor.email,
     }, { merge: true });
-    return { pause, committed: { ...current, ...settings, pausedReason: pause ? 'settings-changed' : current.pausedReason } };
+    return { pause, settings, committed: { ...current, ...settings, pausedReason: pause ? 'settings-changed' : current.pausedReason } };
   });
   await logAdminAction({
     db, action: 'saveReminderSchedule', docPath: `${SCHEDULES}/${SCHEDULE_ID}`, actor, now, log,
-    details: { schedule: SCHEDULE_ID, ...read.value, paused: paused.pause },
+    details: { schedule: SCHEDULE_ID, ...paused.settings, paused: paused.pause },
   });
   return afterCommit({ db, getConfig, now, log }, paused.committed);
 }

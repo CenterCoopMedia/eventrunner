@@ -162,6 +162,7 @@ test('two staff who edit one speaker wording: different fields all saved, the sa
     return true;
   });
   assert.equal(db.read('email_templates', id).fields.greeting, 'Hello from A {{speaker_name}},');
+  await assert.rejects(save(base, { fields: { greeting: 'Only one field' } }), (err) => err.status === 400 && err.code === 'bad-request');
 
   await save({ ...base, greeting: 'Last {{speaker_name}},' }, null);
   assert.equal(db.read('email_templates', id).fields.greeting, 'Last {{speaker_name}},');

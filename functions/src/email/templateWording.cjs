@@ -196,9 +196,13 @@ async function saveWording({ db, id, body, actor, now = Date.now, log = console 
     : wordingView(template, source));
   let opened;
   if (expected !== undefined) {
-    opened = speaker && Object.hasOwn(expected, 'fields')
-      ? readSpeakerWordingFields(id, expected.fields)
-      : editable(Object.fromEntries(WORDING_FIELDS.filter((key) => typeof expected[key] === 'string').map((key) => [key, expected[key]])));
+    try {
+      opened = speaker && Object.hasOwn(expected, 'fields')
+        ? readSpeakerWordingFields(id, expected.fields)
+        : editable(Object.fromEntries(WORDING_FIELDS.filter((key) => typeof expected[key] === 'string').map((key) => [key, expected[key]])));
+    } catch (err) {
+      if (!(err instanceof SpeakerWordingFieldsError)) throw err;
+    }
     if (!opened) fail(400, 'bad-request', 'expected: must be the wording as opened');
   }
   await db.runTransaction(async (tx) => {
