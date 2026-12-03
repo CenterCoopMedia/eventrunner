@@ -410,3 +410,19 @@ test('a dry run lists the misses that would alert and changes nothing', async ()
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`), undefined);
   assert.equal(db.read('email_reconcile_state/cursor').checkedThrough.getTime(), NOW - 30 * 24 * 60 * MIN, 'the cursor is unchanged');
 });
+
+test('each operator digest is recorded before the next is sent', async () => {
+  const seed = { 'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] }, [`problem_report_receipts/${id('b')}`]: receipt(30) };
+  const { db, deps } = setup(seed);
+  const seenAtSecond = [];
+  deps.mailer = {
+    async sendSubmissionAlert({ to }) {
+      if (to === 'lead@example.org') seenAtSecond.push(db.read(`email_reconcile_alerts/report-received:${id('b')}`).sentTo);
+      return { messageId: `pm-${to}` };
+    },
+  };
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(seenAtSecond, [{ 'ops@example.org': 'pm-ops@example.org' }]);
+  assert.deepEqual(result.unsent, []);
+  assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false);
+});

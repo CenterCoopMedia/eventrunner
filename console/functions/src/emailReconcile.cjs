@@ -232,27 +232,27 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
     if (!owed.length) continue;
     // The budget holds between operators; the rest stays pending for the next run.
     if (late()) break;
+    let messageId;
     try {
-      const { messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, now) });
-      if (messageId) {
-        for (const { miss } of owed) {
-          sentTo.get(miss.errorId)[to] = messageId;
-          sentNow.add(miss.errorId);
-        }
-      }
+      ({ messageId } = await mailer.sendSubmissionAlert({ to, message: missDigest(owed, now) }));
     } catch (err) {
       log.error('email reconcile digest failed', owed.length, String(err?.message).replace(/\S+@\S+/g, '[address]'));
+    }
+    if (!messageId) continue;
+    // Record this digest before the next operator's, so a failed write cannot resend it to everyone.
+    for (const record of owed) {
+      const id = record.miss.errorId;
+      sentTo.get(id)[to] = messageId;
+      sentNow.add(id);
+      const pending = operators.some((operator) => !sentTo.get(id)[operator]);
+      await db.collection(ALERTS).doc(id).set({ ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
     }
   }
   for (const record of order) {
     const id = record.miss.errorId;
+    if (sentNow.has(id)) alerted.push(id);
     // No operator at all is an alert that did not go out.
-    const pending = operators.length === 0 || operators.some((operator) => !sentTo.get(id)[operator]);
-    if (sentNow.has(id)) {
-      await db.collection(ALERTS).doc(id).set({ ...record, sentTo: sentTo.get(id), pending, triedAt: new Date(now()) });
-      alerted.push(id);
-    }
-    if (pending) unsent.push(id);
+    if (operators.length === 0 || operators.some((operator) => !sentTo.get(id)[operator])) unsent.push(id);
   }
   return { misses: [...misses.values()], alerted, unsent };
 }
