@@ -332,14 +332,13 @@ function PageEditor({ mode }) {
   // Home's History section draws the timeline even without a timeline block.
   const previewHasTimeline = page.id === 'home' || contentRows.some((row) => row.current?.blockType === 'timeline'
     && (page.sections ?? []).some((section) => section.id && section.id === row.current.section));
-  // Until a fresh timeline snapshot arrives, the preview says the timeline
-  // is still loading, so an empty or older timeline is never shown as the
-  // published one. A failed read keeps that loading line and names no
-  // failure: no notice in the editor or preview about our own background
-  // failures, only about the person's own save, publish or page load (Joe's
-  // ruling for the redesign, relayed by the coordinator on Dec. 2, 2026).
-  // The listener retries by itself and clears timelineError on success.
-  if (previewHasTimeline && (liveTimeline === null || timelineError)) {
+  // Words only while the timeline has never loaded, so an empty timeline is
+  // not taken for the published one. A read that fails after a good
+  // snapshot keeps those entries and shows no text: nothing about our own
+  // background reads blocks or alarms the person (Joe's ruling for the
+  // redesign, relayed by the coordinator on Dec. 2 and 3, 2026). The
+  // listener reports the failure once to the console and retries.
+  if (previewHasTimeline && liveTimeline === null) {
     pagePreviewNotes.push('The timeline is still loading. Its entries appear here when it loads.');
   }
   // The pages a link can lead to once this page is published: the
@@ -935,6 +934,20 @@ function PageEditor({ mode }) {
 
       <AdminPendingSave busy={busy === 'draft' || busy === 'publish'} to={mode === 'create' ? '/admin/pages' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
       {!addressOnlyError ? <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} /> : null}
+      {/* Beside the error that names it, above both panes, so a phone
+          showing the preview still has the way to finish the publish. */}
+      {resumeQueueId ? (
+        <div>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy !== null}
+            onClick={resumePublish}
+          >
+            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+          </button>
+        </div>
+      ) : null}
       {revisionConflict ? (
         <div>
           <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={loadNewerPage}>
@@ -1445,16 +1458,6 @@ function PageEditor({ mode }) {
       </section>
 
       <div className="flex flex-wrap items-center gap-xs">
-        {resumeQueueId ? (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy !== null}
-            onClick={resumePublish}
-          >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
-          </button>
-        ) : null}
         {isExisting ? (
           // A system page has no delete at all: the server refuses it, and
           // the Page panel already states why in words. Offering a control

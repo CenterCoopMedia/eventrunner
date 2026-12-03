@@ -493,17 +493,43 @@ describe('page editor', () => {
     expect(within(pane).queryByRole('alert')).toBeNull();
   });
 
-  it('keeps the timeline marked as loading in the preview while a failed read retries', async () => {
+  it('says the timeline is loading only while it has never loaded', async () => {
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT, id: 'home', label: 'Home page', systemPage: true }];
+    silentCollections = ['cmsTimeline'];
     await renderAt('/admin/pages/home');
     await screen.findByRole('region', { name: 'Home page page preview' });
     const pane = document.querySelector('.admin-page-workspace__preview');
-    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    // A first read that fails keeps the loading line and names no failure.
     act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
     expect(within(pane).getByText(/The timeline is still loading/)).toBeInTheDocument();
     expect(within(pane).queryByText(/could not/)).toBeNull();
     act(() => adminSubscriptions.get('cmsTimeline')([], { fromCache: false }));
     expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    // A later failure keeps the loaded entries and shows no text.
+    act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
+    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    expect(within(pane).queryByText(/could not|out of date/)).toBeNull();
+  });
+
+  it('keeps Resume publish in view when a publish fails part-way from the phone preview', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    fetch
+      .mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty', revision: 2 }))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          error: { code: 'publish-failed', message: 'Publish failed part-way.' },
+          queueId: 'queue-page',
+        }),
+      });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    const resume = await screen.findByRole('button', { name: 'Resume publish' });
+    // Above both panes, not inside the hidden edit pane.
+    expect(resume.closest('.admin-page-workspace')).toBeNull();
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
   });
 
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
