@@ -177,10 +177,10 @@ function menuLabel(row) {
 
 export default function AdminPagesList() {
   const pages = useAdminPages({ includeNavigationLinks: true });
-  const { rows, ready, loading, error, lastServerRead } = pages;
+  const { rows, ready, loading, error, lastServerRead, stale } = pages;
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
-  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready, lastServerRead });
+  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready, lastServerRead, stale });
   const { linkId = null } = useParams();
   const call = useAdminApi();
   const { publish, run } = usePublishRun(call);

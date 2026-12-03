@@ -11,7 +11,7 @@ import { isNavigationLink } from 'shared/page';
 import { mergePageRevisions } from './pageDoc.js';
 
 export function useAdminPages({ includeNavigationLinks = false } = {}) {
-  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsPages', 'cmsPages_drafts');
+  const { live, drafts, error, ready, lastServerRead, stale } = useRevisionPair('cmsPages', 'cmsPages_drafts');
 
   const rows = useMemo(() => {
     const merged = mergePageRevisions(live, drafts);
@@ -33,6 +33,7 @@ export function useAdminPages({ includeNavigationLinks = false } = {}) {
     ready,
     error,
     lastServerRead,
+    stale,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

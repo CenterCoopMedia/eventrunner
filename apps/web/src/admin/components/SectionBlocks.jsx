@@ -53,13 +53,14 @@ const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
  *   contentReady: boolean,
  *   contentError: unknown,
  *   contentServerRead?: number,
+ *   contentStale?: boolean,
  *   onEditStateChange: (sectionId: string, state: { dirty: boolean, busy: boolean }) => void,
  * }} props
  */
-export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, contentServerRead, onEditStateChange }) {
+export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, contentServerRead, contentStale, onEditStateChange }) {
   // A failed refresh with the blocks on screen is reported, not shown, unless
   // they may miss the organizer's own change (adminWriteClock).
-  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady), lastServerRead: contentServerRead });
+  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady), lastServerRead: contentServerRead, stale: contentStale });
   const pageId = page.id;
   const sectionId = section.id;
   const call = useAdminApi();

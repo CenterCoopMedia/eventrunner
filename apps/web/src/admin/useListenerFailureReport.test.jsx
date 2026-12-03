@@ -123,6 +123,29 @@ describe('useListenerFailureReport', () => {
     expect(result.current).toBe(false);
   });
 
+  it('warns after a write while a list says one of its listeners is still stale, though its merged read moved', () => {
+    const first = readStamp();
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('pages-listener', props), {
+      initialProps: { error: new Error('both down'), hasRows: true, lastServerRead: first, stale: true },
+    });
+    // Both came back from their caches; one then came from the server.
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp(), stale: true });
+    act(() => { noteAdminWrite(); });
+    expect(result.current).toBe('behind');
+    // The other listener comes from the server after the write.
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp(), stale: false });
+    expect(result.current).toBe(false);
+  });
+
+  it('keeps counting failures until the list says no listener is stale', () => {
+    const read = readStamp();
+    const { rerender } = renderReport('timeline-listener', { error: new Error('down'), hasRows: true, lastServerRead: read, stale: true });
+    // One listener recovers from the server: the merged read moves, but the list is still stale.
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp(), stale: true });
+    rerender({ error: new Error('down again'), hasRows: true, lastServerRead: readStamp(), stale: true });
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the warning while the rows move to a read that still predates the write', () => {
     const older = readStamp();
     const newer = readStamp();

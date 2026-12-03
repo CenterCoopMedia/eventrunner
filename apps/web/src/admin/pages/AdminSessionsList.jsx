@@ -45,10 +45,10 @@ const NEW_SESSION = 'new/session';
 export default function AdminSessionsList({ creating = false }) {
   const { eventConfig } = useEventConfig();
   const sessions = useAdminSessions();
-  const { groups, rows, loading, error, findRow, ready, lastServerRead } = sessions;
+  const { groups, rows, loading, error, findRow, ready, lastServerRead, stale } = sessions;
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
-  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready, lastServerRead });
+  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready, lastServerRead, stale });
   const speakerState = useAdminSpeakers();
   const { findSpeaker } = speakerState;
   const { sessionId: openId = null } = useParams();

@@ -148,11 +148,11 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
 }
 
 export default function OrphanedContent({ pages, pagesReady }) {
-  const { rows, ready, error, lastServerRead } = useAdminContent();
+  const { rows, ready, error, lastServerRead, stale } = useAdminContent();
   // A failed refresh with the rows on screen blocks nothing, so it is only
   // reported; a failed first load leaves staff unable to tell whether any
   // block needs recovering, so it is shown.
-  const loadFailed = useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready, lastServerRead });
+  const loadFailed = useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready, lastServerRead, stale });
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
   const headingId = useId();

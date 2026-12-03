@@ -80,6 +80,7 @@ export function useAdminRecords(collection) {
     error,
     // When the rows last came from the server, for the catch-up warning.
     lastServerRead: combinedServerRead([[own.liveRead, own.liveStale], [own.draftsRead, own.draftsStale]]),
+    stale: own.liveStale || own.draftsStale,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

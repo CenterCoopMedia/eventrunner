@@ -55,10 +55,10 @@ const dateOf = (row) => toPublishDate(row.current?.publishAt)?.getTime() ?? null
 
 export default function AdminUpdatesList({ creating = false }) {
   const updates = useAdminUpdates();
-  const { rows, ready, error, lastServerRead } = updates;
+  const { rows, ready, error, lastServerRead, stale } = updates;
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
-  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready, lastServerRead });
+  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready, lastServerRead, stale });
   const { updateId: openId = null } = useParams();
   const navigate = useNavigate();
   const { eventConfig } = useEventConfig();

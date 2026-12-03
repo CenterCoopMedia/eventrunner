@@ -43,10 +43,10 @@ const yearOf = (row) => (Number.isInteger(row.current?.year) ? row.current.year 
 
 export default function AdminTimelineList({ creating = false }) {
   const timeline = useAdminTimeline();
-  const { rows, ready, error, lastServerRead } = timeline;
+  const { rows, ready, error, lastServerRead, stale } = timeline;
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
-  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready, lastServerRead });
+  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready, lastServerRead, stale });
   const { entryId: openId = null } = useParams();
   const navigate = useNavigate();
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();

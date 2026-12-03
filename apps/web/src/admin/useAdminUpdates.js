@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { mergeUpdateRevisions } from './updatesDoc.js';
 
 export function useAdminUpdates() {
-  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsUpdates', 'cmsUpdates_drafts');
+  const { live, drafts, error, ready, lastServerRead, stale } = useRevisionPair('cmsUpdates', 'cmsUpdates_drafts');
 
   const rows = useMemo(() => mergeUpdateRevisions(live, drafts), [live, drafts]);
 
@@ -27,6 +27,7 @@ export function useAdminUpdates() {
     ready,
     error,
     lastServerRead,
+    stale,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

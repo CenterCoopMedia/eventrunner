@@ -49,10 +49,10 @@ function stillNeeded({ current }) {
 
 export default function AdminOrganizationsList({ creating = false }) {
   const organizations = useAdminOrganizations();
-  const { rows, ready, error, lastServerRead } = organizations;
+  const { rows, ready, error, lastServerRead, stale } = organizations;
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
-  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready, lastServerRead });
+  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready, lastServerRead, stale });
   const { organizationId: openId = null } = useParams();
   const navigate = useNavigate();
   // A representative's edit waiting for review (issue #334) is named on its row.
