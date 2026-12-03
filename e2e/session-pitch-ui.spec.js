@@ -293,7 +293,8 @@ test('an Airtable grid CSV previews mapped answers and updates a pitch by source
     expect((await original.ref.get()).data()).toMatchObject({ title: changed.title, reviewRevision: 1 });
     expect((await pitches.get()).size).toBe(2);
     await page.getByRole('link', { name: 'Back to the queue' }).click();
-    const updated = page.getByRole('listitem').filter({ hasText: changed.title });
+    // The queue is a table at this width; its phone cards are hidden.
+    const updated = page.getByRole('row').filter({ hasText: changed.title });
     await expect(updated.getByText('Updated from source')).toBeVisible();
   } finally {
     await Promise.all((await pitches.get()).docs.map((doc) => doc.ref.delete()));
