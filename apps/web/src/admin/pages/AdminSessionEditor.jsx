@@ -323,9 +323,13 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
-  const clashForm = { ...form, id: currentId ?? form.id };
-  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, span: spanText });
-  const placeClashes = ready ? roomClashes(clashForm, rows) : [];
+  // The editor refuses an end at or before the start, so such a form is not
+  // checked for clashes; a stored session that ends after midnight still is.
+  const endsBeforeStart = form.startTime && form.endTime && form.startTime >= form.endTime;
+  const clashForm = { ...form, id: currentId ?? form.id, ...(endsBeforeStart ? { endTime: '' } : {}) };
+  const places = eventConfig.venue?.places ?? [];
+  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, places, span: spanText });
+  const placeClashes = ready ? roomClashes(clashForm, rows, places) : [];
   // A speaker picked but not yet added is saved with the session, so the
   // clash check counts them too.
   const peopleClashes = ready

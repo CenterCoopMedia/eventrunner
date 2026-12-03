@@ -75,11 +75,11 @@ export default function AdminSessionsList({ creating = false }) {
     let order = 0;
     for (const group of groups) {
       for (const row of group.rows) {
-        map.set(row.id, { day: group.label, order: order++, clashes: rowClashes(row, rows) });
+        map.set(row.id, { day: group.label, order: order++, clashes: rowClashes(row, rows, eventConfig.venue?.places ?? []) });
       }
     }
     return map;
-  }, [groups, rows]);
+  }, [groups, rows, eventConfig.venue?.places]);
   const clashCount = (row) => {
     const clashes = facts.get(row.id)?.clashes;
     return clashes ? clashes.room.length + clashes.speaker.length : 0;

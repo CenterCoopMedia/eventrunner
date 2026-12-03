@@ -5,12 +5,22 @@
 
 import { sessionClockMinutes } from 'shared/time';
 
-// Stored sessions may hold a legacy 12-hour clock or an ISO datetime, so
-// times are compared as minutes after midnight, never as strings.
-function span(revision) {
+const DAY = 24 * 60;
+
+/**
+ * A session's [start, end] in minutes after its day's midnight, or null
+ * without a start and a distinct end. Stored sessions may hold a legacy
+ * 12-hour clock or an ISO datetime, so times are compared as minutes, never
+ * as strings. An end before the start is on the next day ("23:30"–"00:15"),
+ * as the public schedule and the schedule grid read it.
+ *
+ * @param {{ startTime?: string, endTime?: string }} revision
+ */
+export function sessionSpan(revision) {
   const start = sessionClockMinutes(revision.startTime);
   const end = sessionClockMinutes(revision.endTime);
-  return start !== null && end !== null && start < end ? [start, end] : null;
+  if (start === null || end === null || end === start) return null;
+  return [start, end > start ? end : end + DAY];
 }
 
 function overlaps([startA, endA], [startB, endB]) {
@@ -32,20 +42,23 @@ function nested(a, b) {
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
-export function roomClashes(form, rows) {
-  const room = roomKey(form);
+export function roomClashes(form, rows, places) {
+  const room = roomKey(form, places);
   if (!room) return [];
-  return clashes(form, rows, (revision) => roomKey(revision) === room);
+  return clashes(form, rows, (revision) => roomKey(revision, places) === room);
 }
 
 /**
- * The room a session is in: its venue place, else the location attendees
- * see (the schedule grid gives that location its own column), else none.
+ * The room a session is in: its configured venue place, else the location
+ * attendees see, else none. The schedule grid draws a column for each.
  *
  * @param {{ placeId?: string, location?: string }} session
+ * @param {Array<{ id: string }>} [places] config/event venue places; a
+ *   placeId that is not among them falls back to the location. Without the
+ *   list, a placeId is taken as configured.
  */
-export function roomKey(session) {
-  if (session.placeId) return `place:${session.placeId}`;
+export function roomKey(session, places) {
+  if (session.placeId && (!places || places.some((place) => place.id === session.placeId))) return `place:${session.placeId}`;
   const location = String(session.location ?? '').trim();
   return location ? `location:${location}` : null;
 }
@@ -74,17 +87,17 @@ export function speakerClashes(form, rows) {
  * @param {Array<object>} rows every session row
  * @returns {{ room: Array<object>, speaker: Array<object> }}
  */
-export function rowClashes(row, rows) {
+export function rowClashes(row, rows, places) {
   const form = { id: row.id, ...row.current };
-  return { room: roomClashes(form, rows), speaker: speakerClashes(form, rows) };
+  return { room: roomClashes(form, rows, places), speaker: speakerClashes(form, rows) };
 }
 
 function clashes(form, rows, matches, extra = () => ({})) {
-  const formSpan = span(form);
+  const formSpan = sessionSpan(form);
   if (!form.dayId || !formSpan) return [];
   const clashesWith = (revision, id) => {
     if (!revision || !matches(revision) || revision.dayId !== form.dayId) return false;
-    const other = span(revision);
+    const other = sessionSpan(revision);
     return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
   };
   const found = [];
@@ -101,7 +114,7 @@ function clashes(form, rows, matches, extra = () => ({})) {
     // An entry's extra facts (the shared speakers) must match too, so a
     // published clash through one speaker is not hidden by a draft clash
     // through another.
-    if (live && draft && span(row.live).join() === span(row.draft).join()
+    if (live && draft && sessionSpan(row.live).join() === sessionSpan(row.draft).join()
       && (row.live.title || '') === (row.draft.title || '')
       && JSON.stringify(extra(row.live)) === JSON.stringify(extra(row.draft))) {
       add(row.draft, null);
@@ -118,8 +131,8 @@ function clashes(form, rows, matches, extra = () => ({})) {
  * An empty string keeps the field's live region mounted with nothing to say.
  * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
-export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
-  if (!roomKey(form)) return '';
+export function roomWarning(form, rows, { ready, error, places, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
+  if (!roomKey(form, places)) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
   if (!ready) {
@@ -127,7 +140,7 @@ export function roomWarning(form, rows, { ready, error, span: spanText = (other)
       ? 'Other sessions could not be loaded, so a room clash cannot be checked. Reconnecting.'
       : 'Checking this room against other sessions…';
   }
-  const named = roomClashes(form, rows).map((other) => {
+  const named = roomClashes(form, rows, places).map((other) => {
     const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
     return `“${other.title}”${which} is in this room ${spanText(other)}.`;
   });

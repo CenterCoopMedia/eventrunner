@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
 import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
+import { roomKey, sessionSpan } from '../sessionWarnings.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
@@ -24,26 +25,25 @@ const NO_ROOM = '__no-room__';
 const DAY = 24 * 60;
 
 /**
- * A session's column: its venue place, else the location attendees see,
- * else No room.
+ * A session's column: the room the clash checks use (roomKey), named by its
+ * venue place or its location, else No room.
  */
 function roomOf(session, places) {
-  const place = places.find((candidate) => candidate.id === session.placeId);
-  if (place) return { id: place.id, name: place.name };
-  const location = String(session.location ?? '').trim();
-  return location ? { id: `location:${location}`, name: location } : { id: NO_ROOM, name: 'No room' };
+  const id = roomKey(session, places);
+  if (!id) return { id: NO_ROOM, name: 'No room' };
+  const place = places.find((candidate) => `place:${candidate.id}` === id);
+  return { id, name: place ? place.name : id.slice('location:'.length) };
 }
 
 /** A session's minutes on the day, or null when it has no usable start. */
 function spanOf(session) {
   const start = sessionClockMinutes(session.startTime);
   if (start === null) return null;
-  const stored = sessionClockMinutes(session.endTime);
-  // An end before the start is on the next day, as the public schedule
-  // reads it ("23:30"–"00:15"); only a missing end or one equal to the start
-  // is drawn as half an hour.
-  const open = stored === null || stored === start;
-  const end = open ? start + 30 : stored > start ? stored : stored + DAY;
+  // The clash checks' span, so an overnight session is drawn as it is
+  // checked; a session with no distinct end is drawn as half an hour.
+  const stored = sessionSpan(session);
+  const open = stored === null;
+  const end = open ? start + 30 : stored[1];
   // The drawn span sits on whole quarter-hour lines; lanes and rows both use
   // it, so two blocks that share a drawn row always get separate lanes.
   const shownStart = Math.floor(start / SLOT) * SLOT;
@@ -69,7 +69,7 @@ export function layoutDay(dayRows, places) {
     .map((id) => ({ id, name: id.slice('location:'.length) }));
   const columns = [
     ...(used.has(NO_ROOM) ? [{ id: NO_ROOM, name: 'No room' }] : []),
-    ...places.filter((place) => used.has(place.id)),
+    ...places.filter((place) => used.has(`place:${place.id}`)).map((place) => ({ id: `place:${place.id}`, name: place.name })),
     ...locations,
   ];
   if (timed.length === 0) return { columns, blocks: [], untimed, from: 0, slots: 0 };
