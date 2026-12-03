@@ -378,9 +378,9 @@ describe('ImagePicker', () => {
     );
     const frame = img.closest('.asset-slot-frame');
     expect(frame).not.toContain(status);
-    expect(frame.className).toContain('h-16');
-    expect(frame.className).toContain('w-16');
-    expect(status.className).not.toMatch(/overflow-hidden|truncate|line-clamp|h-16|w-16/);
+    expect(frame.className).toContain('h-24');
+    expect(frame.className).toContain('w-24');
+    expect(status.className).not.toMatch(/overflow-hidden|truncate|line-clamp|h-24|w-24/);
     expect(status.className).toContain('w-full');
     expect(status).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByLabelText('Primary logo')).toHaveAttribute(
