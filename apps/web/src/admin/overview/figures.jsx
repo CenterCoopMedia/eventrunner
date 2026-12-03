@@ -7,10 +7,17 @@ export function plural(count, one, many) {
 }
 
 /**
- * A number from the getEventStats response, in the data face, bold and
- * tabular, printed exactly as it came. Missing reads as 0, and 0 is always
- * printed: a figure is never left out because it is zero.
+ * A number from the getEventStats response, bold and tabular in the
+ * interface face (a count is language, not a code), printed exactly as it
+ * came. Missing reads as 0, and 0 is always printed: a figure is never left
+ * out because it is zero.
+ *
+ * `pending` draws a still bar of the same height in the figure's place
+ * while the first answer is on its way, so the panels hold their size from
+ * the first frame. The bar is not text: copy, find in page and a screen
+ * reader skip it, and the page's status line says what is loading.
  */
-export function Figure({ value }) {
-  return <span className="font-admin-data font-bold tabular-nums">{String(value ?? 0)}</span>;
+export function Figure({ value, pending = false }) {
+  if (pending) return <span aria-hidden="true" className="admin-figure-pending" />;
+  return <span className="admin-figure font-bold tabular-nums">{String(value ?? 0)}</span>;
 }
