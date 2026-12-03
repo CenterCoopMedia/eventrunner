@@ -4,8 +4,7 @@
 // listAdminAccess / setAdminAccess) refuse anyone else.
 //
 // `config/bootstrap` is server-only in both directions, so there is no live
-// listener here: a plain fetch on mount and after every accepted change, the
-// same shape AdminSystemErrors takes for its server-only rows. A first load
+// listener here: a plain fetch on mount and after every accepted change. A first load
 // that fails is an error state with one retry, never an empty list: an
 // empty list would say "nobody has access", which is not what happened. The
 // retry control stays mounted and busy while it runs, so the keyboard stays

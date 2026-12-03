@@ -126,8 +126,13 @@ export const ADMIN_DESKTOP_VIEWPORT = '(min-width: 1024px)';
  * its group: the rail, the tier check, the tour and the Access page all read
  * it from here.
  *
- * The Overview is staff work: it shows counts only, and the rows behind the
- * unresolved error count stay on the operator-only System errors page.
+ * The Overview is staff work: it shows counts only.
+ *
+ * Site errors are not here: they are the Event Runner team's work, not the
+ * organizer's (Joe, Dec. 2, 2026). The team learns of a new error from the
+ * operator notifier and reads errors through listSystemErrors; a site whose
+ * notifier is off is read that way until the Console's site errors page
+ * exists. Showing them to the organizer is not the fallback.
  *
  * Most sections admit staff. The registration form is operator work.
  * Under Settings, the event settings admit staff (dates, venue, places and
@@ -218,7 +223,6 @@ export const DOCKET = Object.freeze([
       { to: 'branding', label: 'Branding', tier: 'operator' },
       { to: 'web-address', label: 'Web address', tier: 'operator' },
       { to: 'access', label: 'Access', tier: 'operator' },
-      { to: 'system-errors', label: 'System errors', tier: 'operator' },
     ],
   },
 ]);

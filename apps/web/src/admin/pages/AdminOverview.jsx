@@ -23,11 +23,11 @@
 // page under a caution notice that says when they were read.
 //
 // Under the figures: content readiness, with milestones and the goal from
-// config/event (issue #180), the registration funnel, and system health
-// beside it. All server figures come from the same response.
+// config/event (issue #180), and the registration funnel. Site errors are the
+// Event Runner team's work and do not appear here. All server figures come
+// from the same response.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
@@ -36,7 +36,7 @@ import useLoadingStage from '../../lib/useLoadingStage.js';
 import '../../components/loadingState.css';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
-import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
+import EventFigures from '../overview/EventFigures.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
 import ReadinessPanel from '../overview/ReadinessPanel.jsx';
@@ -89,7 +89,6 @@ function ReadingLine() {
 
 export default function AdminOverview() {
   const call = useAdminApi();
-  const { isOperator } = useAuth();
   const { eventConfig } = useEventConfig();
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
@@ -218,12 +217,9 @@ export default function AdminOverview() {
           />
           {failed ? null : (
             // The funnel goes last: an empty event's funnel is one sentence,
-            // shorter than its three pending stages, and last it moves no
-            // control when it lands.
-            <>
-              <SystemHealth errors={stats?.errors} isOperator={isOperator} pending={pending} />
-              <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
-            </>
+            // shorter than its three pending stages, and last it moves nothing
+            // when it lands.
+            <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
           )}
         </div>
       </div>

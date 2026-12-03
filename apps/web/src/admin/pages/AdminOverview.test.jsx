@@ -63,7 +63,6 @@ const STATS = {
     cmsUpdates: { published: 17, drafts: 14 },
     cmsPages: { published: 15, drafts: 16 },
   },
-  errors: { unresolved: 21 },
   funnel: [
     { id: 'accounts', count: 412 },
     { id: 'ticketed-or-approved', count: 280 },
@@ -81,7 +80,6 @@ const ZERO = {
     ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages']
       .map((name) => [name, { published: 0, drafts: 0 }]),
   ),
-  errors: { unresolved: 0 },
   funnel: [
     { id: 'accounts', count: 0 },
     { id: 'ticketed-or-approved', count: 0 },
@@ -179,7 +177,6 @@ describe('the admin overview', () => {
     expect(breakdown('Speakers')).toEqual(['6 draft', '7 invited', '3 accepted', '4 approved', '1 removed']);
     expect(total('Program')).toBe('48 sessions on the site');
     expect(card('Program')).toHaveTextContent('9 with unpublished changes.');
-    expect(total('System health')).toBe('21 unresolved errors');
 
     // Readiness offers the same management routes as the navigation, so
     // a count can lead straight to the work without another menu search.
@@ -214,7 +211,6 @@ describe('the admin overview', () => {
       tickets: { total: 1, byStatus: { valid: 1, refunded: 0, cancelled: 0, pending_info: 0 } },
       speakers: { total: 1, byStatus: { draft: 1, invited: 0, accepted: 0, approved: 0, removed: 0 } },
       content: { ...ZERO.content, cmsSchedule: { published: 1, drafts: 1 } },
-      errors: { unresolved: 1 },
     }));
     await renderAt('/admin/overview');
     await figuresLoaded();
@@ -228,7 +224,6 @@ describe('the admin overview', () => {
     expect(breakdown('Speakers')).toEqual(['1 draft', '0 invited', '0 accepted', '0 approved', '0 removed']);
     expect(total('Program')).toBe('1 session on the site');
     expect(card('Program')).toHaveTextContent('1 with unpublished changes.');
-    expect(total('System health')).toBe('1 unresolved error');
   });
 
   it('states zero for every figure of an empty deployment', async () => {
@@ -239,7 +234,6 @@ describe('the admin overview', () => {
     expect(total('Attendees')).toBe('0 accounts');
     expect(breakdown('Attendees')).toEqual(['0 pending', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 0 profiles complete.');
-    expect(total('System health')).toBe('0 unresolved errors');
   });
 
   it('says what is loading until the first answer arrives', async () => {
@@ -256,7 +250,6 @@ describe('the admin overview', () => {
     expect(total('Attendees')).toBe('accounts');
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Registration funnel' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'System health' })).toBeInTheDocument();
 
     await act(async () => {
       held.release(okResponse(STATS));
@@ -514,7 +507,8 @@ describe('the admin overview', () => {
     it('states each funnel stage as a fraction of all accounts beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      const panel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const panel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
 
       const stages = within(panel).getAllByRole('listitem');
       expect(stages.map((li) => li.querySelector('p').textContent.replace(/\s+/g, ' ').trim())).toEqual([
@@ -534,7 +528,7 @@ describe('the admin overview', () => {
     it('lists what is on the site and what has unpublished changes, per collection', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Content readiness' });
+      await figuresLoaded();
 
       const table = screen.getByRole('table', { name: 'Records on the site and records with unpublished changes, by content type.' });
       expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
@@ -563,7 +557,8 @@ describe('the admin overview', () => {
       fetch.mockResolvedValueOnce(okResponse(ZERO));
       await renderAt('/admin/overview');
 
-      const funnel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const funnel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
       expect(funnel.textContent).toContain('No one has signed up yet.');
       expect(within(funnel).queryByRole('progressbar')).toBeNull();
       expect(funnel.textContent).not.toContain('revoked');
@@ -572,16 +567,6 @@ describe('the admin overview', () => {
       expect(readiness.textContent).toContain('Nothing is on the site yet.');
       const cells = within(readiness).getAllByRole('cell').map((cell) => cell.textContent);
       expect(cells.filter((text) => /^\d+$/.test(text))).toEqual(Array(12).fill('0'));
-    });
-
-    it('puts the funnel after system health, so an empty funnel landing moves no control', async () => {
-      fetch.mockResolvedValueOnce(okResponse(ZERO));
-      await renderAt('/admin/overview');
-      await figuresLoaded();
-      const health = screen.getByRole('heading', { name: 'System health' });
-      const funnel = screen.getByRole('heading', { name: 'Registration funnel' });
-      expect(health.compareDocumentPosition(funnel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(funnel.closest('section').querySelectorAll('a, button')).toHaveLength(0);
     });
 
     it('provides a predictable keyboard path through the overview actions', async () => {
@@ -609,7 +594,6 @@ describe('the admin overview', () => {
         'Organizations',
         'Timeline',
         'Updates',
-        'Review system errors',
       ]);
       const region = screen.getByRole('region', { name: 'Records on the site and records with unpublished changes, by content type.' });
       expect(region).toHaveAttribute('tabindex', '0');

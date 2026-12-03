@@ -353,7 +353,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   const links = docket.getByRole('navigation', { name: 'Admin sections' }).getByRole('link');
   // The cleanup route is direct-only until full feed release (#507).
   // AdminLayout.test.jsx pins the same number of visible destinations.
-  await expect(links).toHaveCount(32);
+  await expect(links).toHaveCount(31);
   await expect(docket.getByRole('link', { name: 'Session pitches', exact: true })).toBeVisible();
   await expect(docket.getByText(ADMIN_EMAIL)).toBeVisible();
   await expect(docket.getByRole('button', { name: 'Sign out' })).toBeVisible();

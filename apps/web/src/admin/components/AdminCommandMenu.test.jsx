@@ -40,7 +40,7 @@ describe('admin command menu', () => {
     render(<MemoryRouter><AdminCommandMenu docket={docketForTier('staff')} onClose={() => {}} /></MemoryRouter>);
     expect(screen.getByRole('option', { name: 'Pages Content' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Event Settings' })).toBeInTheDocument();
-    for (const label of ['Branding', 'Features', 'Access', 'System errors', 'Registration form', 'Web address']) {
+    for (const label of ['Branding', 'Features', 'Access', 'Registration form', 'Web address']) {
       expect(screen.queryByRole('option', { name: new RegExp(`^${label} `) })).not.toBeInTheDocument();
     }
   });
