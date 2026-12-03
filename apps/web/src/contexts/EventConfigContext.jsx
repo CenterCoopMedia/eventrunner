@@ -31,6 +31,7 @@ import { startModeSync } from '../lib/modeRuntime.js';
 import { getRouteTitlePart, subscribeRouteTitle } from '../lib/useDocumentTitle.js';
 import { resolveShape, themePresetId } from 'shared/themeAppearance';
 import { publicSubscriptionsForRoute } from '../lib/publicSubscriptions.js';
+import { brandingSrc } from '../lib/mediaSource.js';
 
 /** Pauses before a failed runtime theme load is tried again, in milliseconds. */
 const THEME_RETRY_DELAYS = Object.freeze([2_000, 4_000, 8_000]);
@@ -301,6 +302,19 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
     apply(getRouteTitlePart());
     return subscribeRouteTitle(apply);
   }, [value.eventConfig.name]);
+
+  // The tab icon follows config/theme.logos.favicon. routeMeta writes it
+  // into each public page it serves (functions/src/public/og.cjs); this
+  // covers the app-shell routes it does not serve and a favicon saved
+  // while the page is open. Only a runtime document applies: the build
+  // snapshot could hold an older icon than the one the server just wrote.
+  const favicon = brandingSrc(runtimeThemeDoc?.logos?.favicon);
+  useEffect(() => {
+    const link = document.querySelector('link[rel="icon"]');
+    if (!favicon || !link || link.getAttribute('href') === favicon) return;
+    link.removeAttribute('type');
+    link.setAttribute('href', favicon);
+  }, [favicon]);
 
   // Mirror the RESOLVED texture onto the document element so the
   // .page-surface rule in index.css can gate on it — CSS custom properties
