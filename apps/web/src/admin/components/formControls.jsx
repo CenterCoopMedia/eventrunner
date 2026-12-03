@@ -534,15 +534,19 @@ export function FieldError({ id, message, role }) {
  * case the guidelines reserve it for, and `tabIndex -1` so a submit handler
  * can move focus here. The failed value is never discarded.
  */
-export function ServerErrorSummary({ error, errorRef, title, report = false }) {
+export function ServerErrorSummary({ error, errorRef, title, refusedTitle, report = false }) {
   if (!error) return null;
   // A write whose answer was lost may be stored (#1525), so its title never
   // says "not saved"; the message says how to check.
   const unconfirmed = isUnconfirmedError(error);
-  // A 5xx failed without refusing and may have stored the change, so the
-  // default title does not say "not saved" for it; a refusal's does.
-  const fallbackTitle = error.status >= 500 ? 'This did not finish' : 'This was not saved';
-  const heading = unconfirmed ? UNCONFIRMED_TITLE : title ?? fallbackTitle;
+  // A 5xx failed without refusing and may have stored the change. A title
+  // that says a write did not happen (refusedTitle, "The email was not sent")
+  // is true only for a refusal, so over a 5xx it gives way to "This did not
+  // finish". A title that stays true either way ("The materials did not
+  // load") is `title`.
+  const unknownOutcome = error.status >= 500;
+  const heading = unconfirmed ? UNCONFIRMED_TITLE
+    : title ?? (unknownOutcome ? 'This did not finish' : refusedTitle ?? 'This was not saved');
   const segments = unconfirmed ? [] : (error.fieldErrors ?? []);
   return (
     <div

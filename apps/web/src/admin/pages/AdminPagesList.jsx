@@ -16,6 +16,7 @@
 // The order is the site menu, so this list keeps its own rows: no search or
 // sort stands between a page and its place. A navigation link opens in a side
 // panel over it; a page opens the page editor.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { Fragment, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -176,7 +177,10 @@ function menuLabel(row) {
 
 export default function AdminPagesList() {
   const pages = useAdminPages({ includeNavigationLinks: true });
-  const { rows, ready, loading, error } = pages;
+  const { rows, ready, loading, error, lastServerRead } = pages;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('pages-listener', { error, hasRows: ready, lastServerRead });
   const { linkId = null } = useParams();
   const call = useAdminApi();
   const { publish, run } = usePublishRun(call);
@@ -366,10 +370,10 @@ export default function AdminPagesList() {
       <OrderAnnouncement message={spoken} />
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The page list could not refresh. Check your connection."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The page list could not refresh. Check your connection."}
         />
       ) : null}
 

@@ -194,7 +194,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
         <strong className="font-semibold">{to}</strong>
         {'. Preview the email before you send it.'}
       </p>
-      <ServerErrorSummary error={serverError} title="The invoice was not emailed" />
+      <ServerErrorSummary error={serverError} refusedTitle="The invoice was not emailed" />
       <TextField
         hint="Optional. One more address that gets the same email, such as your finance team."
         label="Copy to"

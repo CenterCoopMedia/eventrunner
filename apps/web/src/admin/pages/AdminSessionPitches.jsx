@@ -9,6 +9,8 @@ import '../plannerFields.css';
 // a form whose height depends on saved values never opens above a list that
 // loads separately. CSV imports are /admin/pitches/import. Downloads hold
 // contact details, never private notes.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { subscribePitchCall } from '../../lib/pitchSource.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useEffect, useState } from 'react';
@@ -77,10 +79,15 @@ export default function AdminSessionPitches() {
     const timer = setTimeout(() => setTick((count) => count + 1), Math.min(closesAtMs - Date.now() + 50, 2 ** 31 - 1));
     return () => clearTimeout(timer);
   }, [closesAtMs, tick]);
-  useEffect(() => subscribeAdminCollection('session_pitches', (docs) => {
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  useEffect(() => subscribeAdminCollection('session_pitches', (docs, metadata) => {
     setRows(docs.map(pitchRow).sort(newestFirst));
     setListError(null);
+    if (isServerDelivery(metadata)) setLastServerRead(readStamp());
   }, setListError), []);
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change; Download says why it waits.
+  const listFailed = useListenerFailureReport('pitches-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const total = rows?.length ?? 0;
   // A download is refused while the list is not current: after a failed
   // refresh the cached rows may predate an edit.
@@ -136,7 +143,7 @@ export default function AdminSessionPitches() {
       </p>
       <p className="text-admin-sm text-admin-ink-secondary">Downloads hold contact details: keep the file private. Private notes are left out.</p>
       {notice ? <Notice message={notice} /> : null}
-      {listError ? <Notice tone="caution" message="The list did not refresh. Trying again…" /> : null}
+      {listFailed ? <Notice tone="caution" message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : 'The list did not refresh. Trying again…'} /> : null}
       {rows === null ? <AdminLoadingState label="Loading session pitches…" rows={4} /> : (
         <RecordList
           name="Session pitches"

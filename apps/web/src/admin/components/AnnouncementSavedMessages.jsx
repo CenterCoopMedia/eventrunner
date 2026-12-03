@@ -240,7 +240,7 @@ export default function AnnouncementSavedMessages({
       >
         <div className="flex flex-col gap-sm">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
-          <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} title="This message was not saved" />
+          <ServerErrorSummary error={error ? { code: error.code, status: error.status, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} refusedTitle="This message was not saved" />
           {loaded ? (
             <p className="text-admin-sm text-admin-ink">
               {`Using “${loaded.name}”. Save changes to update the saved message.`}

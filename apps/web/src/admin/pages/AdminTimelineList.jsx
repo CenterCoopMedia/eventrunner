@@ -4,6 +4,7 @@
 // The list is the shared RecordList, and an entry opens in a side panel over
 // it, so the list keeps its search, filter and place. A live entry with
 // nothing waiting shows no status; every other state is a word.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -42,7 +43,10 @@ const yearOf = (row) => (Number.isInteger(row.current?.year) ? row.current.year 
 
 export default function AdminTimelineList({ creating = false }) {
   const timeline = useAdminTimeline();
-  const { rows, ready, error } = timeline;
+  const { rows, ready, error, lastServerRead } = timeline;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready, lastServerRead });
   const { entryId: openId = null } = useParams();
   const navigate = useNavigate();
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();
@@ -169,10 +173,10 @@ export default function AdminTimelineList({ creating = false }) {
         )} />
       ) : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The timeline could not refresh. Check your connection."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The timeline could not refresh. Check your connection."}
         />
       ) : null}
 

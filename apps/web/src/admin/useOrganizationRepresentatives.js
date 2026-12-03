@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { subscribeAdminCollection } from './adminSource.js';
+import { isServerDelivery, readStamp } from './adminWriteClock.js';
+import { combinedServerRead } from './useRevisionPair.js';
 
 /**
  * Organization representatives and their edits waiting for review (issue
@@ -10,18 +12,33 @@ import { subscribeAdminCollection } from './adminSource.js';
 export function useOrganizationRepresentatives() {
   const [grants, setGrants] = useState(null);
   const [requests, setRequests] = useState(null);
-  const [error, setError] = useState(null);
+  // One error and one catch-up state per store: a delivery from one says
+  // nothing about the other's failure.
+  const [grantsError, setGrantsError] = useState(null);
+  const [requestsError, setRequestsError] = useState(null);
+  const [grantsRead, setGrantsRead] = useState(undefined);
+  const [requestsRead, setRequestsRead] = useState(undefined);
+  const [grantsStale, setGrantsStale] = useState(false);
+  const [requestsStale, setRequestsStale] = useState(false);
 
   useEffect(() => {
     const unsubscribers = [
-      subscribeAdminCollection('organization_representatives', (docs) => {
+      subscribeAdminCollection('organization_representatives', (docs, metadata) => {
         setGrants(docs);
-        setError(null);
-      }, setError),
-      subscribeAdminCollection('organization_edit_requests', (docs) => {
+        setGrantsError(null);
+        if (isServerDelivery(metadata)) {
+          setGrantsRead(readStamp());
+          setGrantsStale(false);
+        }
+      }, (error) => { setGrantsError(error); setGrantsStale(true); }),
+      subscribeAdminCollection('organization_edit_requests', (docs, metadata) => {
         setRequests(docs);
-        setError(null);
-      }, setError),
+        setRequestsError(null);
+        if (isServerDelivery(metadata)) {
+          setRequestsRead(readStamp());
+          setRequestsStale(false);
+        }
+      }, (error) => { setRequestsError(error); setRequestsStale(true); }),
     ];
     return () => {
       for (const unsubscribe of unsubscribers) unsubscribe?.();
@@ -35,7 +52,8 @@ export function useOrganizationRepresentatives() {
 
   return {
     ready: grants !== null && requests !== null,
-    error,
+    error: grantsError ?? requestsError ?? null,
+    lastServerRead: combinedServerRead([[grantsRead, grantsStale], [requestsRead, requestsStale]]),
     grantsFor: (organizationId) => (grants ?? [])
       .filter((grant) => grant.organizationId === organizationId)
       .sort((a, b) => String(a.email ?? '').localeCompare(String(b.email ?? ''))),

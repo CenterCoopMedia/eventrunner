@@ -5,6 +5,7 @@
 //
 // The page editor owns the leave guard: this list reports an unsaved order
 // or a running inline edit through onEditStateChange.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -51,10 +52,14 @@ const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
  *   contentRows: object[],
  *   contentReady: boolean,
  *   contentError: unknown,
+ *   contentServerRead?: number,
  *   onEditStateChange: (sectionId: string, state: { dirty: boolean, busy: boolean }) => void,
  * }} props
  */
-export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, onEditStateChange }) {
+export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, contentServerRead, onEditStateChange }) {
+  // A failed refresh with the blocks on screen is reported, not shown, unless
+  // they may miss the organizer's own change (adminWriteClock).
+  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady), lastServerRead: contentServerRead });
   const pageId = page.id;
   const sectionId = section.id;
   const call = useAdminApi();
@@ -314,10 +319,12 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
           receipt shows here once, not in every section of the page. */}
       {opened ? <DeletedRecordResult owningPageId={pageId} /> : null}
       <OrderAnnouncement message={spoken} />
-      {contentError ? (
+      {contentFailed ? (
         <Notice
           tone="caution"
-          message="We lost the connection to the content list; showing the last values we received and retrying."
+          message={contentFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Trying again…`
+            : 'We lost the connection to the content list; showing the last values we received and retrying.'}
         />
       ) : null}
 

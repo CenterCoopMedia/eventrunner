@@ -114,7 +114,7 @@ function SessionConfirmation({ session, speakerId, record, call, disabled }) {
       <h3 className="font-semibold [overflow-wrap:anywhere]">{session.title}</h3>
       <p className="text-admin-sm text-admin-ink-secondary">{session.when} · {session.room}</p>
       <ConfirmationState record={record} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The confirmation was not sent" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The confirmation was not sent" />
       <button type="button" className={secondaryButtonClass} onClick={showPreview} disabled={busy || disabled} aria-label={`Preview confirmation: ${session.title}`}>
         {busy && !preview ? 'Loading preview…' : 'Preview confirmation'}
       </button>

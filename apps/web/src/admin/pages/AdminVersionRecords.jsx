@@ -14,6 +14,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 //
 // THE FIGURE SENTENCE, NOT A TILE. One stated line says how many records
 // are shown and in what order.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useId, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -85,6 +86,10 @@ export default function AdminVersionRecords() {
   const formRef = useRef(null);
 
   const records = useAdminRecords(collection);
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change; a first load that fails
+  // shows below.
+  const listFailed = useListenerFailureReport('version-records-listener', { error: records.error, hasRows: records.ready, lastServerRead: records.lastServerRead });
   const removedHeadingId = useId();
   const removedHeadingRef = useRef(null);
   const history = useAdminVersions(collection, records.ready);
@@ -253,9 +258,7 @@ export default function AdminVersionRecords() {
         </div>
       </form>
 
-      {records.error && records.ready ? (
-        <Notice tone="caution" message="The list did not refresh. The page tries again on its own." />
-      ) : null}
+      {listFailed === 'behind' ? <Notice tone="caution" message={`${CATCH_UP_MESSAGE} Trying again…`} /> : null}
 
       {records.ready && all.length > 0 && shown.length === 0 ? (
         <p role="status" className="text-admin-sm text-admin-ink-secondary">

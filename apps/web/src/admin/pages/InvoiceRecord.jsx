@@ -107,7 +107,7 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className="flex flex-col gap-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
       <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Record a payment</h3>
-      <ServerErrorSummary error={serverError} title="The payment was not recorded" />
+      <ServerErrorSummary error={serverError} refusedTitle="The payment was not recorded" />
       <div className="flex flex-wrap items-start gap-sm">
         <TextField
           label="Date paid"

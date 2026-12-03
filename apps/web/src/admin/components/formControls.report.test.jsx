@@ -43,4 +43,13 @@ describe('the server error summary title', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This did not finish');
     expect(screen.getByRole('alert')).not.toHaveTextContent('not saved');
   });
+
+  it('does not let a screen say a write did not happen over a 5xx, and keeps its title for a refusal', () => {
+    const { unmount } = render(<ServerErrorSummary refusedTitle="The email was not sent" error={{ status: 503, message: 'We could not tell if the email was sent.' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('This did not finish');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('was not sent');
+    unmount();
+    render(<ServerErrorSummary refusedTitle="The email was not sent" error={{ status: 400, message: 'Add a subject.' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('The email was not sent');
+  });
 });

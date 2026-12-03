@@ -264,7 +264,7 @@ export default function AdminRegistrationForm() {
       <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
         <AdminPendingSave busy={busy} unconfirmed={unconfirmedSave} offline={offline} />
       </div>
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The form could not be saved" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The form could not be saved" />
 
       <div className="grid items-start gap-md xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <form id={FORM_ID} onSubmit={save} noValidate className="min-w-0">

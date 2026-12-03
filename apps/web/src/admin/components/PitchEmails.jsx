@@ -211,7 +211,7 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved }) {
   }
   const name = slotNames[slot].toLowerCase();
   return <form onSubmit={send} className="mt-sm space-y-sm">
-    <ServerErrorSummary error={error} errorRef={errorRef} title="The email was not sent" />
+    <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The email was not sent" />
     <fieldset disabled={busy || disabled} className="space-y-sm">
       {kind === 'decision' ? <TextAreaField hint="The submitter reads this note. Private review notes are never sent." help="The submitter reads this note. Private review notes are never sent." label="Note to the submitter (optional)" value={feedback} onChange={(value) => { setFeedback(value); setPreview(null); setConfirmed(false); }} rows={3} maxLength={MAX_SUBMITTER_FEEDBACK_LENGTH}  /> : null}
       <button type="button" className={secondaryButtonClass} onClick={showPreview}>Preview the {name}</button>

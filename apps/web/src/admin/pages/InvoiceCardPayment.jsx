@@ -179,7 +179,7 @@ export function PayByCard({ invoice, cardPayments, timeZone, busy, onCreatePayLi
           <p className="text-admin-sm text-admin-ink">
             {`Make a Stripe link the billing contact can use to pay ${total} by card. It works for 23 hours. When Stripe confirms the payment, the invoice is marked paid.`}
           </p>
-          <ServerErrorSummary error={error} title="The link was not made" />
+          <ServerErrorSummary error={error} refusedTitle="The link was not made" />
           <div>
             <button
               type="button"
@@ -246,7 +246,7 @@ function ReviewForm({ busy, onSubmit, onCancel }) {
 
   return (
     <div ref={sectionRef} className="flex flex-col gap-xs">
-      <ServerErrorSummary error={serverError} title="The review was not saved" />
+      <ServerErrorSummary error={serverError} refusedTitle="The review was not saved" />
       <TextField hint="Required. What was done, such as a refund in the Stripe Dashboard. Kept with the payment and in the audit log."
         label="Review note"
         value={note}

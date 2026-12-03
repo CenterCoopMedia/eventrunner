@@ -9,16 +9,21 @@
 // so no row of Pages can show under the Sessions label.
 import { useEffect, useMemo, useState } from 'react';
 import { subscribeAdminCollection } from './adminSource.js';
+import { isServerDelivery, readStamp } from './adminWriteClock.js';
+import { combinedServerRead } from './useRevisionPair.js';
 import { mergePageRevisions } from './pageDoc.js';
 
 // Each listener keeps its own error, and only that listener's next answer
 // clears it: one listener's answer says nothing about the other's failure.
-const NOTHING = Object.freeze({ collection: null, live: null, drafts: null, liveError: null, draftsError: null });
+const NOTHING = Object.freeze({
+  collection: null, live: null, drafts: null, liveError: null, draftsError: null,
+  liveRead: undefined, draftsRead: undefined, liveStale: false, draftsStale: false,
+});
 
 /**
  * @param {string|null} collection a publishable collection, or null to read nothing
  * @returns {{ rows: Array<object>, loading: boolean, ready: boolean,
- *             error: unknown, findRow: (id: string) => object|null }}
+ *             error: unknown, lastServerRead?: number, findRow: (id: string) => object|null }}
  *   `ready` is true once both listeners have reported for this collection.
  */
 export function useAdminRecords(collection) {
@@ -31,13 +36,25 @@ export function useAdminRecords(collection) {
     const unsubscribers = [
       subscribeAdminCollection(
         collection,
-        (docs) => setSnapshot(forThis((current) => ({ ...current, live: docs, liveError: null }))),
-        (error) => setSnapshot(forThis((current) => ({ ...current, liveError: error }))),
+        (docs, metadata) => {
+          const read = isServerDelivery(metadata) ? readStamp() : undefined;
+          setSnapshot(forThis((current) => ({
+            ...current, live: docs, liveError: null,
+            ...(read === undefined ? {} : { liveRead: read, liveStale: false }),
+          })));
+        },
+        (error) => setSnapshot(forThis((current) => ({ ...current, liveError: error, liveStale: true }))),
       ),
       subscribeAdminCollection(
         `${collection}_drafts`,
-        (docs) => setSnapshot(forThis((current) => ({ ...current, drafts: docs, draftsError: null }))),
-        (error) => setSnapshot(forThis((current) => ({ ...current, draftsError: error }))),
+        (docs, metadata) => {
+          const read = isServerDelivery(metadata) ? readStamp() : undefined;
+          setSnapshot(forThis((current) => ({
+            ...current, drafts: docs, draftsError: null,
+            ...(read === undefined ? {} : { draftsRead: read, draftsStale: false }),
+          })));
+        },
+        (error) => setSnapshot(forThis((current) => ({ ...current, draftsError: error, draftsStale: true }))),
       ),
     ];
     return () => {
@@ -61,6 +78,8 @@ export function useAdminRecords(collection) {
     loading: Boolean(collection) && !ready && !error,
     ready,
     error,
+    // When the rows last came from the server, for the catch-up warning.
+    lastServerRead: combinedServerRead([[own.liveRead, own.liveStale], [own.draftsRead, own.draftsStale]]),
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }
