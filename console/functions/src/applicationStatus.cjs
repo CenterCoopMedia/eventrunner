@@ -36,10 +36,21 @@ async function ownerEmails(db, orgId) {
   return [...new Set(snap.docs.map((doc) => doc.data().email).filter(Boolean))];
 }
 
-async function operatorEmails(db) {
-  const snap = await db.collection('console_config').doc('operators').get();
-  const list = snap.exists && Array.isArray(snap.data().emails) ? snap.data().emails : [];
-  return [...new Set(list.filter((e) => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean))];
+/** A list of lowercase strings in a `console_config` document; empty when unset. */
+async function configList(db, docId, field) {
+  const list = (await db.collection('console_config').doc(docId).get()).data()?.[field];
+  return Array.isArray(list)
+    ? [...new Set(list.filter((e) => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean))] : [];
+}
+
+const operatorEmails = (db) => configList(db, 'operators', 'emails');
+/** The mailboxes that take the alerts agents act on. They give no Console sign-in. */
+const agentEmails = (db) => configList(db, 'alerts', 'agentEmails');
+
+/** Who gets an alert that agents act on: the agent mailboxes, or every operator when none is set. */
+async function agentAlertEmails(db) {
+  const agents = await agentEmails(db);
+  return agents.length ? agents : operatorEmails(db);
 }
 
 /** Send each message; log a failure and carry on. @returns {Promise<boolean>} true when all went */
@@ -67,14 +78,18 @@ async function notifyOwners({ db, mailer, log, publicUrl }, { orgId, appId, stat
   })));
 }
 
-/** `kind` and `problem` choose the words (mailer.cjs). */
-async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, eventName, kind, problem, skip = [], onSent }) {
+/**
+ * `kind` and `problem` choose the words (mailer.cjs). A started build goes to
+ * every operator. Every other kind is a fault that agents act on, so it goes
+ * to the agent mailboxes when they are set.
+ */
+async function notifyOperators({ db, mailer, log, publicUrl }, { orgId, appId, eventName, kind = 'started', problem, skip = [], onSent }) {
   const org = validOrgId(orgId) ? await db.collection('organizations').doc(orgId).get() : null;
   const organizationName = org?.exists ? org.data().name : '';
-  const link = kind?.startsWith('build-') || kind === 'site-unavailable'
+  const link = kind.startsWith('build-') || kind === 'site-unavailable'
     ? (publicUrl ? `${publicUrl}/review/deployments` : '') : reviewLink(publicUrl, appId);
-  const operators = await operatorEmails(db);
-  return sendAll(log, operators.filter((to) => !skip.includes(to)).map((to) => async () => {
+  const recipients = await (kind === 'started' ? operatorEmails(db) : agentAlertEmails(db));
+  return sendAll(log, recipients.filter((to) => !skip.includes(to)).map((to) => async () => {
     await mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, ...(problem ? { problem } : {}) });
     if (onSent) await onSent(to);
   }));
@@ -189,6 +204,9 @@ module.exports = {
   answersToFreeze,
   notifyOperators,
   notifyProblemReport,
+  agentAlertEmails,
+  agentEmails,
+  configList,
   operatorEmails,
   notifyOwners,
   refuseIncomplete,

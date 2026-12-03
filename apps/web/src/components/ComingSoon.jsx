@@ -10,7 +10,7 @@ import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { formatEventDateRange } from '../lib/eventTime.js';
 import { RegistrationLink } from './RegistrationAction.jsx';
-import { secondaryActionClass } from './controlClasses.js';
+import { TICKET_ROW_ALIGN_CLASSES, secondaryActionClass } from './controlClasses.js';
 
 function text(value) {
   return typeof value === 'string' && value.trim() && !value.includes('[Replace]') ? value.trim() : '';
@@ -54,7 +54,7 @@ export default function ComingSoon() {
             The full event site is on its way. Check back here for the schedule, speakers and travel details.
           </p>
           {registration || pitchOpen ? (
-            <div className="mt-xl flex flex-wrap gap-sm">
+            <div className={`mt-xl flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registration?.button?.align] ?? ''}`.trimEnd()}>
               {registration ? <RegistrationLink action={registration} placement="lead" /> : null}
               {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>Pitch a session</Link> : null}
             </div>

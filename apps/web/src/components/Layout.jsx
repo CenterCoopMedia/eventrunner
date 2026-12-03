@@ -92,6 +92,7 @@ import AnnouncementBanners from './AnnouncementBanners.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { isReadOnlyDemo } from '../lib/readOnlyDemo.js';
 import { useMediaQuery } from '../lib/viewport.js';
+import { useImageRetry } from '../lib/useImageRetry.js';
 
 // The feedback dialog and the change request dialog (issue #188) each sit
 // behind a flag that is off by default and open only on a press, so they
@@ -115,7 +116,7 @@ export function optionalOnDemand(importer, label) {
       return module;
     })
     .catch((error) => {
-      reloadOnce();
+      reloadOnce({ error });
       console.warn(`Optional ${label} could not load.`, error);
       return { default: () => null };
     }).then((module) => (loaded = module));
@@ -385,13 +386,14 @@ export default function Layout() {
     : eventConfig?.name ?? '';
   // A slot can point at an object that has since been deleted from the
   // bucket. The shell must degrade to the wordmark, never to a broken image.
-  const [markFailed, setMarkFailed] = useState(false);
-  // The address that failed, so a newly published logo gets its own try.
-  const [failedLogo, setFailedLogo] = useState(null);
+  // Each logo gets one retry first (lib/useImageRetry.js).
+  const markRetry = useImageRetry(markSrc);
+  const markFailed = markRetry.failed;
+  const logoRetry = useImageRetry(uploadedPrimary);
   // The address of a loaded logo at least twice as wide as tall. On phones
   // it runs as a banner across the free width beside Menu (#1342).
   const [bannerLogo, setBannerLogo] = useState(null);
-  const [failedFooterLogo, setFailedFooterLogo] = useState(null);
+  const footerLogoRetry = useImageRetry(footerLogo);
   // A runtime config/event doc can replace `legal` wholesale (shallow
   // overlay) with a partial or malformed object; fall back per-field so one
   // bad admin write never white-screens the shell that wraps every route.
@@ -428,7 +430,7 @@ export default function Layout() {
   const readOnlyDemo = isReadOnlyDemo(eventConfig);
   const historicalDemo = readOnlyDemo && eventConfig.shortName === 'NC Local';
   const headerShowsLogo = !historicalDemo && headerLogo !== 'name'
-    && Boolean(uploadedPrimary) && failedLogo !== uploadedPrimary;
+    && Boolean(uploadedPrimary) && !logoRetry.failed;
 
   // The navigation IS the page list (lib/siteNavigation.js). Every visible
   // page document becomes a link, in its own `order`, with system pages
@@ -636,6 +638,7 @@ export default function Layout() {
               headerShowsLogo ? (
                 // A wide logo keeps its own proportions at the mark's height.
                 <img
+                  key={logoRetry.attempt}
                   src={uploadedPrimary}
                   alt=""
                   className={`site-logo ${headerVariant === 'masthead' ? 'site-logo--masthead' : ''}${bannerLogo === uploadedPrimary ? ' site-logo--banner' : ''}`}
@@ -644,19 +647,20 @@ export default function Layout() {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     setBannerLogo(naturalHeight > 0 && naturalWidth >= 2 * naturalHeight ? uploadedPrimary : null);
                   }}
-                  onError={() => setFailedLogo(uploadedPrimary)}
+                  onError={logoRetry.onError}
                 />
               ) : markSrc && !markFailed ? (
                 // width/height must match the box the class draws. They
                 // reserve the space before the stylesheet applies, so a
                 // wrong pair moves the header on first paint.
                 <img
+                  key={markRetry.attempt}
                   src={markSrc}
                   alt={historicalDemo ? 'NC Local' : ''}
                   className={historicalDemo ? 'historical-demo-logo' : markSize.className}
                   width={historicalDemo ? 220 : markSize.px}
                   height={historicalDemo ? 48 : markSize.px}
-                  onError={() => setMarkFailed(true)}
+                  onError={markRetry.onError}
                 />
               ) : null
             }
@@ -690,14 +694,15 @@ export default function Layout() {
       <footer id={FOOTER_ID} className="bg-surface">
         <div className="stage">
           <div className="section-rule pb-xl pt-md font-data text-caption text-text-secondary">
-            {footerLogo && failedFooterLogo !== footerLogo ? (
+            {footerLogo && !footerLogoRetry.failed ? (
               <img
+                key={footerLogoRetry.attempt}
                 src={footerLogo}
                 alt={logoAlt}
                 className="site-footer-logo mb-sm h-12 w-auto max-w-[12rem] object-contain"
                 height={48}
                 loading="lazy"
-                onError={() => setFailedFooterLogo(footerLogo)}
+                onError={footerLogoRetry.onError}
               />
             ) : null}
             <p className="font-heading text-body font-semibold text-text-primary">

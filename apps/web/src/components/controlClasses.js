@@ -41,6 +41,7 @@
 //
 // Availability and motion live in CSS so a busy action is never mistaken
 // for an unavailable one, and a disabled press cannot scale the control.
+import { BUTTON_TEXT_COLORS_FOR, TICKET_BUTTON_STYLE_COLORS } from 'shared/buttonStyle';
 import './publicControls.css';
 
 /**
@@ -96,6 +97,7 @@ const CTA_COLOR_CLASSES = {
   ink: 'bg-text-primary border-transparent',
   surface: 'bg-surface border-control',
   'surface-alt': 'bg-surface-alt border-control',
+  'accent-secondary': 'bg-button-secondary border-button-secondary-edge',
 };
 const CTA_TEXT_CLASSES = {
   surface: 'text-surface',
@@ -104,6 +106,9 @@ const CTA_TEXT_CLASSES = {
   'ink-muted': 'text-text-secondary',
   accent: 'text-accent',
   'accent-strong': 'text-accent-strong',
+  // The label the theme stylesheet measured on the secondary color, per
+  // mode and on paper (shared/buttonStyle SECONDARY_LABEL).
+  'on-accent-secondary': 'text-on-button-secondary',
 };
 
 /**
@@ -128,10 +133,46 @@ export const secondaryActionClass =
   'border-hairline border-control bg-surface px-md py-xs font-data text-caption ' +
   'font-semibold text-text-primary';
 
-export function ticketButtonClass(style) {
-  const actionClass = style === 'outline' ? secondaryActionClass : primaryActionClass;
-  return `${actionClass} min-w-0 text-center [overflow-wrap:anywhere]`;
+const TICKET_TEXT_FIT = 'min-w-0 text-center [overflow-wrap:anywhere]';
+const HEADER_LARGE_CLASSES = 'px-md py-xs text-caption lg:px-lg lg:py-sm lg:text-body';
+
+/**
+ * The ticket button's class string (issue #1619). With no size or corners
+ * chosen, and a style the spot drew before, it is that spot's class from
+ * before the choices existed, so a site that never opens the panel draws
+ * the same button: the native button its primary or outline action, an
+ * external link the quiet header action or the primary action elsewhere.
+ * A chosen style uses a Button block's color and its text, which the theme
+ * publish gate holds at 4.5:1, or the measured label on the secondary color
+ * (shared/buttonStyle).
+ *
+ * @param {{ style?: string|null, size?: string|null, corners?: string|null, textColor?: string|null }} choices
+ *   resolved choices (shared/buttonStyle resolveTicketButtonStyle)
+ * @param {{ native?: boolean, header?: boolean }} [spot]
+ */
+export function ticketButtonClass({ style = null, size = null, corners = null, textColor = null } = {}, { native = true, header = false } = {}) {
+  const quiet = !native && header && !style;
+  if (!size && !corners) {
+    if (native && (!style || style === 'primary' || style === 'outline')) {
+      return `${style === 'outline' ? secondaryActionClass : primaryActionClass} ${TICKET_TEXT_FIT}`;
+    }
+    if (!style) return quiet ? quietActionClass : primaryActionClass;
+  }
+  const color = TICKET_BUTTON_STYLE_COLORS[style] ?? 'accent';
+  const colorClass = quiet
+    ? 'border-control font-medium text-text-primary'
+    : `${CTA_COLOR_CLASSES[color]} ${CTA_TEXT_CLASSES[textColor ?? BUTTON_TEXT_COLORS_FOR[color][0]]} font-semibold`;
+  // The header shares its row with the logo and the navigation: a large
+  // button below 1024px halves the logo on a phone and wraps to a tall
+  // column on a tablet, so the header grows it only from lg.
+  const sizeClass = header && size === 'large' ? HEADER_LARGE_CLASSES
+    : size ? CTA_SIZE_CLASSES[size] : quiet ? 'px-md py-2xs text-caption' : CTA_SIZE_CLASSES.standard;
+  return `${controlStateClass} touch-target inline-flex items-center justify-center gap-xs border-hairline ` +
+    `font-data ${sizeClass} ${CTA_CORNER_CLASSES[corners ?? 'theme']} ${colorClass} ${TICKET_TEXT_FIT}`;
 }
+
+/** The home lead and coming-soon button row, placed by the ticket button choice. */
+export const TICKET_ROW_ALIGN_CLASSES = { start: 'justify-start', center: 'justify-center', end: 'justify-end' };
 
 /**
  * A page-level action in the editorial register: a ruled rectangle with no

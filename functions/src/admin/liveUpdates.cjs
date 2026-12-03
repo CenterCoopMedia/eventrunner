@@ -51,7 +51,7 @@
  */
 
 const crypto = require('node:crypto');
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -111,6 +111,19 @@ function validateLiveUpdateDoc(doc) {
 }
 
 /**
+ * The fields a save writes for `doc`. An omitted audience or category keeps
+ * the prior row's, as an edit always has.
+ */
+function liveUpdateFields(doc, prior) {
+  let audience = DEFAULT_AUDIENCE;
+  if (doc.audience !== undefined && AUDIENCES.includes(doc.audience)) audience = doc.audience;
+  else if (AUDIENCES.includes(prior?.audience)) audience = prior.audience;
+  let category = typeof prior?.category === 'string' ? prior.category : null;
+  if (doc.category !== undefined) category = typeof doc.category === 'string' ? doc.category.trim() : null;
+  return { message: doc.message, pinned: doc.pinned === true, category, audience };
+}
+
+/**
  * @param {{ db: FirebaseFirestore.Firestore,
  *           auth: { verifyIdToken: (t: string) => Promise<object> },
  *           getConfig: () => Promise<object>,
@@ -131,6 +144,11 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
       return badRequest(res, 'id: must be a valid live update id');
     }
     const id = rawId === undefined ? crypto.randomUUID() : rawId;
+    // The live update as the editor opened it. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (rawId === undefined || expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+      return badRequest(res, 'expected: must be the live update as opened, with its id');
+    }
 
     const at = new Date(now());
     const ref = db.collection(LIVE_UPDATES_COLLECTION).doc(id);
@@ -150,17 +168,18 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
         // must not bump an entry back to the top of a time-ordered feed.
         const postedAt = prior?.postedAt ? prior.postedAt : at;
         const previousAudience = typeof prior?.audience === 'string' ? prior.audience : null;
-        let audience = DEFAULT_AUDIENCE;
-        if (update.audience !== undefined) audience = update.audience;
-        else if (AUDIENCES.includes(previousAudience)) audience = previousAudience;
-        let category = typeof prior?.category === 'string' ? prior.category : null;
-        if (update.category !== undefined) category = typeof update.category === 'string' ? update.category.trim() : null;
+        const sent = liveUpdateFields(update, prior);
+        const { message, pinned, category, audience } = expected === undefined ? sent : mergeOpenedFields({
+          sent,
+          expected: liveUpdateFields(expected, prior),
+          stored: prior && { ...prior, ...liveUpdateFields(prior, null) },
+        });
         // No updatedBy/actor field here — see the module doc comment: this
         // doc can be anonymously readable, and admin_logs is where actor
         // identity belongs.
         tx.set(ref, {
-          message: update.message,
-          pinned: update.pinned === true,
+          message,
+          pinned,
           category,
           audience,
           postedAt,
@@ -176,6 +195,7 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
         });
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('saveLiveUpdate write failed', err);
       return internal(res, 'The live update could not be saved. Keep this page open and contact support for help.');
     }

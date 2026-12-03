@@ -64,6 +64,7 @@ The console uses plain words. It never says Firebase, project, tenant, environme
 | `console_token_deletions/{appId}` | `connected` (the accounts) and `at`, for a closed or deleted request whose token or route cleanup is unfinished; `routesOnly: true` when only a connection change's route release failed. No browser can read it. | Close or delete of a request, or a failed route release; removed after cleanup, with retention retrying unfinished work. A routes-only retry does not touch tokens. |
 | `site_names/{name}` | `appId`, `orgId`, `reservedAt` | `saveApplicationStep` (web-address step), `withdrawApplication`; review frees a name on decline, spam delete and retention. |
 | `console_config/operators` | `emails` (lowercase) | A CCM operator, by hand in the Firebase console |
+| `console_config/alerts` | `agentEmails` (the mailboxes that get the email-miss digests and the build and site fault notices; unset, every operator gets them) and `skipOrderCheck` (project IDs the order email check does not ask). It gives no Console access. | `scripts/set-console-alerts.cjs` on each console deploy, or a CCM operator by hand in the Firebase console |
 | `console_config/settings` | `gcpFolder`, `billingAccount`, `region` | `saveConsoleSettings`. The site builder reads them for every build. |
 | `console_config/agreement` | `version`, `title`, `body`, `sha256`, `savedAt`, `savedBy`: the current agreement | `saveAgreement` |
 | `console_config/agreement/versions/{version}` | The same fields. Each version is created once and never changes. | `saveAgreement` |
@@ -162,7 +163,7 @@ The review functions read the operator allowlist on each call. A caller who is n
 
 The invite email carries the token after `#` in the link, so the browser does not send it to a server. The database keeps only its SHA-256. A new invite to the same address replaces the open one.
 
-Mail goes through an injected mailer (`mailer.cjs`): `sendInvite`, `sendStatusChange` (to the Owners), `sendOperatorNotice` and `sendSubmissionAlert` (to each operator), `sendAgreementCopy` (to the signer), and `sendReportReceived` and `sendReportOutcome` (to a problem reporter). In production it is Postmark, with the console project's own `CONSOLE_POSTMARK_TOKEN` secret. Each send resolves to Postmark's MessageID or rejects; a caller that keeps state for an email (a problem report receipt, a reconcile alert) stores that ID with it. The tests make no network call.
+Mail goes through an injected mailer (`mailer.cjs`): `sendInvite`, `sendStatusChange` (to the Owners), `sendOperatorNotice` and `sendSubmissionAlert` (to each operator, or to `agentEmails` for faults and email misses), `sendAgreementCopy` (to the signer), and `sendReportReceived` and `sendReportOutcome` (to a problem reporter). In production it is Postmark, with the console project's own `CONSOLE_POSTMARK_TOKEN` secret. Each send resolves to Postmark's MessageID or rejects; a caller that keeps state for an email (a problem report receipt, a reconcile alert) stores that ID with it. The tests make no network call.
 
 ## Signup links and the agreement
 

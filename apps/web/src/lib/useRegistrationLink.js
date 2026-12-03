@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
+import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -17,13 +18,16 @@ export function resolveRegistrationLink(eventConfig) {
 // Header and home lead share one credential-free provider lookup. The purchase
 // page still fetches fresh inventory when it opens and after a capacity refusal.
 const providerRequests = new Map();
-function readProvider(key) {
+function providerEntry(key) {
   let entry = providerRequests.get(key);
   if (!entry || Date.now() - entry.at > 30_000) {
     entry = { at: Date.now(), promise: ticketingRequest('ticketingCatalog') };
     providerRequests.set(key, entry);
   }
-  return entry.promise;
+  return entry;
+}
+function readProvider(key) {
+  return providerEntry(key).promise;
 }
 
 /** One cache key per functions endpoint and event, for both readers below. */
@@ -48,12 +52,15 @@ function isPublishedCatalog(catalog) {
 
 const LEGACY_PROVIDERS = ['eventbrite', 'manual', 'none'];
 
+/** How long the ticket action waits for the catalog lookup before showing. */
+export const CATALOG_WAIT_MS = 10_000;
+
 function nativeAction(eventConfig) {
   const registration = eventConfig?.registration;
   const label = typeof registration?.ticketButtonLabel === 'string' ? registration.ticketButtonLabel.trim() : '';
   return {
     label: label || DEFAULT_TICKET_BUTTON_LABEL,
-    style: registration?.ticketButtonStyle,
+    button: resolveTicketButtonStyle(registration),
     url: '/tickets',
     native: true,
   };
@@ -86,12 +93,34 @@ export function useRegistrationLink() {
   useEffect(() => {
     if (!enabled) return undefined;
     let active = true;
-    readProvider(key).then((catalog) => {
+    // A lookup that has not answered by CATALOG_WAIT_MS (a silent function or
+    // a stalled App Check token) is treated as an outage, which shows the
+    // native action; its page carries the catalog error and the retry. Only
+    // this display waits; the shared lookup is unchanged for other readers.
+    // The deadline counts from the lookup's start, so route changes and
+    // visibility events while it is pending do not extend it.
+    const lookup = providerEntry(key);
+    const wait = setTimeout(() => {
+      // An earlier answer stands, except a Stripe "no published catalog":
+      // staff may have published since, and only this stalled lookup could
+      // say so. A confirmed legacy provider has no catalog revision, so its
+      // published is false too, and it keeps its external link.
+      if (active) {
+        setResolved((current) => (current?.key === key
+          && (current.published !== false || LEGACY_PROVIDERS.includes(current.provider))
+          ? current : { key, provider: null, published: null }));
+      }
+    }, Math.max(0, lookup.at + CATALOG_WAIT_MS - Date.now()));
+    // An answer ends the wait, so the timer never overrides it; an answer
+    // after the wait still replaces the outage state.
+    lookup.promise.then((catalog) => {
+      clearTimeout(wait);
       if (active) setResolved({ key, provider: catalog?.provider, published: isPublishedCatalog(catalog) });
     }).catch(() => {
+      clearTimeout(wait);
       if (active) setResolved({ key, provider: null, published: null });
     });
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(wait); };
   }, [enabled, key, pathname, visits]);
 
   // A Stripe site keeps its action's place while the published-catalog check
@@ -114,5 +143,6 @@ export function useRegistrationLink() {
     if (resolved?.published === false) return null;
     return nativeAction(eventConfig);
   }
-  return resolveRegistrationLink(eventConfig);
+  const external = resolveRegistrationLink(eventConfig);
+  return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
 }

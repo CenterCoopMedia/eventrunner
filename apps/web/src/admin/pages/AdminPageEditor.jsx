@@ -1010,7 +1010,7 @@ function PageEditor({ mode, block }) {
       }}
     >
       {venueMapImage && !page.systemPage && (page.sections ?? []).some((section) => section.id === VENUE_MAP_SECTION_ID) ? (
-        <img src={venueMapImage.src} onError={venueMapImage.onError} alt="" hidden />
+        <img key={venueMapImage.attempt} src={venueMapImage.src} onError={venueMapImage.onError} alt="" hidden />
       ) : null}
       <AdminPageHeader help="Save a draft to keep your changes. Publish to show them on the site."
         title={mode === 'create' ? 'New page' : page.label || 'Page'}

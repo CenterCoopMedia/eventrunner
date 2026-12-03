@@ -26,8 +26,8 @@
 // LIKE TransferLine, IT IS HANDED A FACT OR IT IS HANDED NOTHING. The
 // resolving is shared/venue.cjs resolveVenueMap's job, including the rule
 // that a picture with no alt text does not render at all.
-import { useCallback, useEffect, useState } from 'react';
 import { assetUrl } from '../lib/mediaSource.js';
+import { useImageRetry } from '../lib/useImageRetry.js';
 import ImageFigure from './media/ImageFigure.jsx';
 import './VenueMap.css';
 
@@ -41,21 +41,16 @@ import './VenueMap.css';
  * it obeys the rules of hooks whatever the caller decides afterwards.
  *
  * @param {{ image: string } | null} map a resolved venue map
- * @returns {{ src: string, onError: () => void } | null}
+ * @returns {{ src: string, attempt: number, onError: () => void } | null}
  */
 export function useVenueMapImage(map) {
   const src = map ? assetUrl(map.image) : null;
-  const [failedSrc, setFailedSrc] = useState(null);
-  const onError = useCallback(() => setFailedSrc(src), [src]);
+  // One retry before the map goes (lib/useImageRetry.js). A new picture
+  // starts fresh, so one deleted object does not hide every map after it.
+  const { failed, attempt, onError } = useImageRetry(src);
 
-  // A new picture is a new chance: clear a previous failure so one deleted
-  // object does not hide every map chosen after it.
-  useEffect(() => {
-    setFailedSrc((current) => (current === src ? current : null));
-  }, [src]);
-
-  if (!src || failedSrc === src) return null;
-  return { src, onError };
+  if (!src || failed) return null;
+  return { src, attempt, onError };
 }
 
 /**
@@ -68,7 +63,7 @@ export function useVenueMapImage(map) {
  *       number: number|null, x: number|null, y: number|null,
  *     }>,
  *   } | null,
- *   image: { src: string, onError: () => void } | null,
+ *   image: { src: string, attempt: number, onError: () => void } | null,
  *   className?: string,
  * }} props
  */
@@ -93,6 +88,7 @@ export default function VenueMap({ map, image, className = '' }) {
             nothing here can reserve against: a stored map is a path and a
             sentence, not a width and a height. */}
         <img
+          key={image.attempt}
           src={image.src}
           alt={map.alt}
           loading="lazy"

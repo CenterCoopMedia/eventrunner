@@ -14,8 +14,9 @@
  *     Postmark MessageID on the receipt, and the operator alert's state;
  *   - `{ action: 'close', id }` sends the "change made" outcome email
  *     through the same send a closed issue uses (sendOutcomeEmail);
- *   - `{ action: 'operators' }` counts the operator addresses and how many
- *     are on Postmark's suppression list. The synthetic alert goes to the
+ *   - `{ action: 'operators' }` counts the operator addresses, all alert
+ *     addresses (operators and `agentEmails`), and how many of those are on
+ *     Postmark's suppression list. The synthetic alert goes to the
  *     discard address, so this is what proves a real alert can reach each
  *     operator. It answers counts only, never an address.
  * Only a receipt marked `synthetic` is answered, so the job can never read
@@ -23,7 +24,7 @@
  */
 
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
-const { operatorEmails } = require('./applicationStatus.cjs');
+const { agentEmails, operatorEmails } = require('./applicationStatus.cjs');
 const { HTTP_STATUS, sendOutcomeEmail } = require('./problemReportOutcome.cjs');
 
 const AUDIENCE = 'eventrunner-report-check';
@@ -63,7 +64,8 @@ function reportCheckHandler(deps) {
     }
     const { action, id } = req.body && typeof req.body === 'object' ? req.body : {};
     if (action === 'operators') {
-      const addresses = await operatorEmails(deps.db);
+      const operators = await operatorEmails(deps.db);
+      const addresses = [...new Set([...operators, ...await agentEmails(deps.db)])];
       let suppressed = 0;
       try {
         // In parallel, so the whole answer takes one lookup's time limit (10 s), inside report-check's 20 s.
@@ -73,7 +75,7 @@ function reportCheckHandler(deps) {
         res.status(503).json({ error: { code: 'unavailable', message: 'Try again later.' } });
         return;
       }
-      res.status(200).json({ operators: addresses.length, suppressed });
+      res.status(200).json({ operators: operators.length, addresses: addresses.length, suppressed });
       return;
     }
     const receipt = typeof id === 'string' && ID_RE.test(id) ? (await deps.db.collection(RECEIPTS).doc(id).get()).data() : null;

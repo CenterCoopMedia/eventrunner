@@ -13,7 +13,10 @@ const { MAX_TOTAL_BADGES } = require('../badges.cjs');
 const { languageConfigErrors } = require('../contentLanguages.cjs');
 const { MAX_CAPTION_LENGTH, captionPlacementErrors } = require('../imageCaption.cjs');
 const { safeUrlHref } = require('../urlSafety.cjs');
-const { MAX_TICKET_BUTTON_LABEL_LENGTH, TICKET_BUTTON_STYLES } = require('../registration.cjs');
+const { MAX_TICKET_BUTTON_LABEL_LENGTH } = require('../registration.cjs');
+const {
+  BUTTON_CORNERS, BUTTON_SIZES, TICKET_BUTTON_ALIGNS, TICKET_BUTTON_STYLES,
+} = require('../buttonStyle.cjs');
 const { MAX_SOCIAL_LABEL_LENGTH, httpsUrlHref, isHttpsUrl, isValidCalendarDate } = require('./values.cjs');
 // Deliberately loose (local@domain.tld) — deliverability is the sender
 // domain verification's job, not the schema's. This only refuses values
@@ -606,8 +609,17 @@ function validateEventConfig(event) {
         || reg.ticketButtonLabel.length > MAX_TICKET_BUTTON_LABEL_LENGTH || /[\r\n]/u.test(reg.ticketButtonLabel))) {
         errors.push(`registration.ticketButtonLabel: must be null or a single line of 1 to ${MAX_TICKET_BUTTON_LABEL_LENGTH} characters`);
       }
-      if (reg.ticketButtonStyle != null && !TICKET_BUTTON_STYLES.includes(reg.ticketButtonStyle)) {
-        errors.push('registration.ticketButtonStyle: must be primary, outline or null');
+      // The ticket button's look (issue #1619): each a choice from its list,
+      // or null for the look the site draws without one.
+      for (const [key, choices] of [
+        ['ticketButtonStyle', TICKET_BUTTON_STYLES],
+        ['ticketButtonSize', BUTTON_SIZES],
+        ['ticketButtonCorners', BUTTON_CORNERS],
+        ['ticketButtonAlign', TICKET_BUTTON_ALIGNS],
+      ]) {
+        if (reg[key] != null && !choices.includes(reg[key])) {
+          errors.push(`registration.${key}: must be ${choices.join(', ')} or null`);
+        }
       }
       // THE REGISTRATION GOAL (issue #180): how many approved accounts the
       // organizer is aiming for, which the overview sets against the

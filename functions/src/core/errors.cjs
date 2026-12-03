@@ -10,8 +10,8 @@
  * that message intact, including partial-success and delivery instructions.
  */
 
-function sendError(res, status, code, message) {
-  res.status(status).json({ error: { code, message } });
+function sendError(res, status, code, message, details = {}) {
+  res.status(status).json({ error: { ...details, code, message } });
 }
 
 function badRequest(res, message) {

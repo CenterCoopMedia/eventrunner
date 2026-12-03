@@ -22,6 +22,14 @@ describe('CtaBlock', () => {
     expect(link).not.toHaveClass('rounded-brand');
   });
 
+  it('draws the secondary color with the label the theme stylesheet measured', () => {
+    render(<CtaBlock block={{ ...BUTTON, color: 'accent-secondary', textColor: 'surface' }} />);
+    const link = screen.getByRole('link', { name: 'Register' });
+    expect(link).toHaveClass('bg-button-secondary');
+    expect(link).toHaveClass('text-on-button-secondary');
+    expect(link).not.toHaveClass('text-surface');
+  });
+
   it('never draws a text color the button color cannot carry', () => {
     render(<CtaBlock block={{ ...BUTTON, color: 'accent', textColor: 'accent' }} />);
     expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('class', primaryActionClass);

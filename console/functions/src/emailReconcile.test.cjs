@@ -40,8 +40,11 @@ const closeOf = (c, issue, minutesAgo, reason = 'completed') => ({
   issue, reason, closedAt: new Date(NOW - minutesAgo * MIN).toISOString(), body: `<!-- eventrunner-report:er_${id(c)} -->\n\nReported`,
 });
 
-function setup(seed, { failAlert = false } = {}) {
-  const db = makeFakeDb({ 'console_config/operators': { emails: ['ops@example.org'] }, ...seed });
+// Live runs need a cursor; a run 20 minutes ago left nothing owed, so runs look back two days.
+const CURSOR_SEED = { 'email_reconcile_state/cursor': { checkedThrough: new Date(NOW - 20 * MIN) } };
+
+function setup(seed, { failAlert = false, cursor = true } = {}) {
+  const db = makeFakeDb({ 'console_config/operators': { emails: ['ops@example.org'] }, ...(cursor ? CURSOR_SEED : {}), ...seed });
   const alerts = [];
   const mailer = {
     async sendSubmissionAlert(mail) {
@@ -50,7 +53,7 @@ function setup(seed, { failAlert = false } = {}) {
       return { messageId: `pm-alert-${alerts.length}` };
     },
   };
-  const deps = { db, mailer, now: () => NOW, log: { warn() {}, error() {} }, publicUrl: 'https://console.example.test' };
+  const deps = { db, mailer, now: () => NOW, log: { warn() {}, error() {} } };
   return { db, alerts, deps };
 }
 
@@ -61,6 +64,8 @@ test('a receipt older than 10 minutes without a sent received email is one alert
     [`problem_report_receipts/${id('c')}`]: receipt(30),
     [`problem_report_receipts/${id('d')}`]: receipt(5),
     [`problem_report_receipts/${id('e')}`]: receipt(3 * 24 * 60),
+    // A run 20 minutes ago left nothing owed, so this run looks back two days.
+    'email_reconcile_state/cursor': { checkedThrough: new Date(NOW - 20 * MIN) },
   });
   const result = await reconcileEmails(deps, { closedIssues: [] });
   assert.deepEqual(result.misses.map((m) => [m.errorId, m.state]), [
@@ -69,11 +74,15 @@ test('a receipt older than 10 minutes without a sent received email is one alert
   ]);
   assert.deepEqual(result.alerted, [`report-received:${id('b')}`, `report-received:${id('c')}`]);
   assert.deepEqual(result.unsent, []);
-  assert.equal(alerts.length, 2);
+  assert.equal(alerts.length, 1, 'one digest for both misses');
   assert.equal(alerts[0].to, 'ops@example.org');
-  assert.equal(alerts[0].message.errorId, `report-received:${id('b')}`);
-  assert.deepEqual(alerts[0].message.fields, { record: `problem_report_receipts/${id('b')}` });
-  assert.equal(alerts[0].message.url, `https://console.example.test/review/problem-reports?id=${id('b')}`);
+  assert.equal(alerts[0].message.title, '2 emails did not go out');
+  assert.equal(alerts[0].message.summary, 'No accepted email 10 minutes after the record: 2 report received.');
+  assert.deepEqual(alerts[0].message.fields, {
+    [`report-received:${id('b')}`]: 'report received (failed)',
+    [`report-received:${id('c')}`]: 'report received (never attempted)',
+  });
+  assert.ok(!JSON.stringify(alerts[0].message).includes('pat@example.org'), 'no reporter contact details');
   const stored = db.read(`email_reconcile_alerts/report-received:${id('b')}`);
   assert.deepEqual(stored.sentTo, { 'ops@example.org': 'pm-alert-1' });
   assert.equal(stored.pending, false);
@@ -81,7 +90,7 @@ test('a receipt older than 10 minutes without a sent received email is one alert
   const again = await reconcileEmails(deps, { closedIssues: [] });
   assert.equal(again.misses.length, 2, 'the miss is still listed');
   assert.deepEqual(again.alerted, [], 'and alerted only once');
-  assert.equal(alerts.length, 2);
+  assert.equal(alerts.length, 1);
 });
 
 test('a closed report issue needs a sent outcome email for its close reason', async () => {
@@ -182,24 +191,27 @@ test('the endpoint takes only the email-reconcile workflow token on main, from a
   assert.deepEqual(res.body.alerted, [`report-received:${id('b')}`]);
 });
 
-test('every miss is stored before alerts go out, and a slow run leaves the rest pending for the next', async () => {
-  const seed = {};
+test('every miss is stored before alerts go out, and a slow run leaves the other operators pending for the next', async () => {
+  const seed = { 'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] } };
   for (const c of ['a', 'b', 'c']) seed[`problem_report_receipts/${id(c)}`] = receipt(30);
   const { db, deps } = setup(seed);
   let clock = NOW;
+  const sent = [];
   const slow = {
     ...deps,
     now: () => clock,
-    mailer: { async sendSubmissionAlert() { clock += 61 * 1000; return { messageId: 'pm-slow' }; } },
+    mailer: { async sendSubmissionAlert({ to }) { sent.push(to); clock += 61 * 1000; return { messageId: 'pm-slow' }; } },
   };
   const first = await reconcileEmails(slow, { closedIssues: [] });
-  assert.equal(first.alerted.length, 1, 'the budget stops sending after the first slow alert');
-  assert.equal(first.unsent.length, 2);
+  assert.deepEqual(sent, ['ops@example.org'], 'the budget stops after the first slow digest');
+  assert.equal(first.alerted.length, 3);
+  assert.equal(first.unsent.length, 3, 'still owed to the second operator');
   for (const c of ['a', 'b', 'c']) assert.ok(db.read(`email_reconcile_alerts/report-received:${id(c)}`), `${c} is stored`);
 
+  clock = NOW;
   const second = await reconcileEmails(slow, { closedIssues: [] });
-  assert.equal(second.alerted.length, 1);
-  assert.ok(!first.alerted.includes(second.alerted[0]), 'the next run starts with a miss not tried yet');
+  assert.deepEqual(sent, ['ops@example.org', 'lead@example.org'], 'only the operator still owed gets the next digest');
+  assert.deepEqual(second.unsent, []);
 });
 
 test('the alert budget also stops between the operators of one miss', async () => {
@@ -301,6 +313,55 @@ test('the Console asks every known client site for unconfirmed orders and alerts
   assert.deepEqual(noToken.misses.map((m) => m.state), ['the site did not answer (the workflow sent no order check token)']);
 });
 
+test('a site in skipOrderCheck is not asked, and every other site still is', async () => {
+  const { deps } = setup({
+    'console_config/alerts': { skipOrderCheck: ['er-retired-site'] },
+    'applications/app-1': { status: 'ready' },
+    'console_builds/app-1': { state: 'done', resources: { projectId: 'er-retired-site' } },
+    'applications/app-2': { status: 'ready' },
+    'console_builds/app-2': { state: 'done', resources: { projectId: 'er-live-site' } },
+  });
+  const urls = [];
+  const fetch = async (url) => { urls.push(url); return { ok: false, status: 404 }; };
+  const result = await reconcileEmails({ ...deps, fetch }, { closedIssues: [], orderCheckToken: 't' });
+  assert.deepEqual(urls, ['https://us-central1-er-live-site.cloudfunctions.net/orderEmailCheck']);
+  assert.deepEqual(result.alerted, ['order-check:er-live-site'], 'a 404 from another site is still a miss');
+});
+
+test('with agentEmails set the digest goes to those addresses and to no operator', async () => {
+  const { db, deps, alerts } = setup({
+    'console_config/alerts': { agentEmails: ['Agents@example.org'] },
+    [`problem_report_receipts/${id('b')}`]: receipt(30),
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(alerts.map((mail) => mail.to), ['agents@example.org']);
+  assert.deepEqual(result.unsent, []);
+  assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false, 'nothing is owed to the operators');
+});
+
+test('a pending alert that every current recipient already has is settled without another email', async () => {
+  const errorId = 'order-check:er-old-site';
+  const { db, deps, alerts } = setup({
+    'console_config/alerts': { agentEmails: ['agents@example.org'] },
+    [`email_reconcile_alerts/${errorId}`]: {
+      errorId, pending: true, sentTo: { 'agents@example.org': 'pm-1' }, triedAt: new Date(NOW - 20 * MIN),
+      miss: { errorId, email: 'ticket order confirmation check', record: 'er-old-site/orderEmailCheck', state: 'the site did not answer (HTTP 500)' },
+    },
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([alerts.length, result.alerted, result.unsent], [0, [], []]);
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false);
+
+  // The site answers in the run that would settle it, then fails again in the next run.
+  await db.doc(`email_reconcile_alerts/${errorId}`).update({ pending: true });
+  const run = (ok) => reconcileEmails({
+    ...deps, extraProjects: ['er-old-site'], fetch: async () => ({ ok, status: ok ? 200 : 500, json: async () => ({ misses: [] }) }),
+  }, { closedIssues: [], orderCheckToken: 't' });
+  assert.deepEqual((await run(true)).alerted, []);
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`), undefined);
+  assert.deepEqual((await run(false)).alerted, [errorId], 'the later outage alerts');
+});
+
 test('a site that answers again keeps an outage alert still owed to an operator', async () => {
   const errorId = 'order-check:er-old-site';
   const { db, deps, alerts } = setup({
@@ -316,4 +377,142 @@ test('a site that answers again keeps an outage alert still owed to an operator'
   assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false);
   await reconcileEmails({ ...deps, fetch, extraProjects: ['er-old-site'] }, { closedIssues: [], orderCheckToken: 't' });
   assert.equal(db.read(`email_reconcile_alerts/${errorId}`), undefined, 'a delivered outage alert is cleared on the next answer');
+});
+
+test('without a cursor every run is a dry run, and startFrom starts live runs from that time', async () => {
+  const seed = { [`problem_report_receipts/${id('e')}`]: receipt(3 * 24 * 60), [`problem_report_receipts/${id('f')}`]: receipt(6 * 24 * 60) };
+  const { deps, db, alerts } = setup(seed, { cursor: false });
+  const dry = await reconcileEmails(deps, { closedIssues: [closeOf('e', 40, 3 * 24 * 60)] });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.noCursor, true);
+  assert.equal(dry.since, new Date(NOW - 30 * 24 * 60 * MIN).toISOString(), 'the dry run shows every receipt still kept');
+  assert.deepEqual(dry.wouldAlert, [`report-received:${id('e')}`, `report-received:${id('f')}`, `report-outcome:${id('e')}:fixed:40`]);
+  assert.deepEqual([alerts.length, db.read('email_reconcile_state/cursor')], [0, undefined]);
+
+  for (const bad of ['not a time', new Date(NOW + MIN).toISOString(), new Date(NOW - 31 * 24 * 60 * MIN).toISOString()]) {
+    assert.equal((await reconcileEmails(deps, { closedIssues: [], startFrom: bad })).noCursor, true, bad);
+  }
+  const live = await reconcileEmails(deps, { closedIssues: [closeOf('e', 40, 3 * 24 * 60)], startFrom: new Date(NOW - 4 * 24 * 60 * MIN).toISOString() });
+  assert.equal(live.dryRun, undefined);
+  assert.deepEqual(live.misses.map((m) => m.errorId), [`report-received:${id('e')}`, `report-outcome:${id('e')}:fixed:40`], 'six days back is before startFrom');
+  assert.equal(alerts.length, 1);
+  assert.equal(db.read('email_reconcile_state/cursor').checkedThrough.getTime(), NOW - 10 * MIN, 'a clean live run moves the cursor');
+
+  const later = await reconcileEmails(deps, { closedIssues: [], startFrom: new Date(NOW - 20 * 24 * 60 * MIN).toISOString() });
+  // Three days back is outside the two-day window; a 20-day startFrom would have listed it.
+  assert.deepEqual(later.misses, [], 'startFrom is ignored once a cursor exists');
+  assert.equal(db.read('email_reconcile_state/cursor').checkedThrough.getTime(), NOW - 10 * MIN);
+});
+
+test('one digest lists at most 50 misses by errorId and says how many more', async () => {
+  const seed = {};
+  for (let i = 0; i < 60; i += 1) seed[`problem_report_receipts/${i.toString(16).padStart(32, '0')}`] = receipt(30);
+  const { deps, alerts } = setup(seed);
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.equal(result.alerted.length, 60);
+  assert.equal(alerts.length, 1);
+  assert.equal(Object.keys(alerts[0].message.fields).length, 51);
+  assert.equal(alerts[0].message.fields.more, '10 more; the email-reconcile run lists every errorId');
+});
+
+test('after runs that never started, the next run checks back to the last clean run, without repeating an alert', async () => {
+  const { deps, alerts } = setup({
+    [`problem_report_receipts/${id('a')}`]: receipt(4 * 24 * 60),
+    [`problem_report_receipts/${id('b')}`]: receipt(6 * 24 * 60),
+    'email_reconcile_state/cursor': { checkedThrough: new Date(NOW - 5 * 24 * 60 * MIN) },
+    [`email_reconcile_alerts/report-received:${id('a')}`]: {
+      errorId: `report-received:${id('a')}`, miss: { errorId: `report-received:${id('a')}` }, sentTo: { 'ops@example.org': 'pm-old' }, pending: false,
+    },
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-received:${id('a')}`], 'four days back is checked; six is before the cursor');
+  assert.deepEqual([result.alerted, alerts.length], [[], 0], 'an alert already sent is not sent again');
+});
+
+test('a run that leaves an alert owed keeps the cursor, so the next run checks the same window', async () => {
+  const cursor = { checkedThrough: new Date(NOW - 5 * 24 * 60 * MIN) };
+  const { deps, db } = setup({ [`problem_report_receipts/${id('b')}`]: receipt(30), 'email_reconcile_state/cursor': cursor }, { failAlert: true });
+  assert.deepEqual((await reconcileEmails(deps, { closedIssues: [] })).unsent, [`report-received:${id('b')}`]);
+  assert.equal(db.read('email_reconcile_state/cursor').checkedThrough.getTime(), cursor.checkedThrough.getTime());
+});
+
+test('a dry run lists the misses that would alert and changes nothing', async () => {
+  const { deps, db, alerts } = setup({
+    [`problem_report_receipts/${id('a')}`]: receipt(3 * 24 * 60),
+    [`problem_report_receipts/${id('b')}`]: receipt(30),
+    // A dry run with a cursor at the start of the receipt TTL.
+    'email_reconcile_state/cursor': { checkedThrough: new Date(NOW - 30 * 24 * 60 * MIN) },
+    [`email_reconcile_alerts/report-received:${id('a')}`]: {
+      errorId: `report-received:${id('a')}`, miss: { errorId: `report-received:${id('a')}` }, sentTo: { 'ops@example.org': 'pm-old' }, pending: false,
+    },
+    // Owed from an earlier run although no longer found: a normal run retries it.
+    'email_reconcile_alerts/order-check:event-gone': {
+      errorId: 'order-check:event-gone', miss: { errorId: 'order-check:event-gone', email: 'ticket order confirmation check' }, sentTo: {}, pending: true,
+    },
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [], dryRun: true });
+  assert.equal(result.dryRun, true);
+  assert.equal(result.since, new Date(NOW - 30 * 24 * 60 * MIN).toISOString());
+  assert.deepEqual(result.misses.map((m) => m.errorId), ['order-check:event-gone', `report-received:${id('a')}`, `report-received:${id('b')}`]);
+  assert.deepEqual(result.wouldAlert, ['order-check:event-gone', `report-received:${id('b')}`]);
+  assert.equal(alerts.length, 0);
+  assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`), undefined);
+  assert.equal(db.read('email_reconcile_state/cursor').checkedThrough.getTime(), NOW - 30 * 24 * 60 * MIN, 'the cursor is unchanged');
+});
+
+test('each operator digest is recorded before the next is sent', async () => {
+  const seed = { 'console_config/operators': { emails: ['ops@example.org', 'lead@example.org'] }, [`problem_report_receipts/${id('b')}`]: receipt(30) };
+  const { db, deps } = setup(seed);
+  const seenAtSecond = [];
+  deps.mailer = {
+    async sendSubmissionAlert({ to }) {
+      if (to === 'lead@example.org') seenAtSecond.push(db.read(`email_reconcile_alerts/report-received:${id('b')}`).sentTo);
+      return { messageId: `pm-${to}` };
+    },
+  };
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual(seenAtSecond, [{ 'ops@example.org': 'pm-ops@example.org' }], 'the first digest is recorded before the second is sent');
+  assert.deepEqual(result.unsent, []);
+  assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false);
+});
+
+test('a recent startFrom stays the floor on later runs, for receipts and older outcome attempts', async () => {
+  const seed = {
+    [`problem_report_receipts/${id('a')}`]: receipt(24 * 60),
+    [`problem_report_receipts/${id('b')}`]: receipt(5 * 24 * 60, { received: sent(), fixed: { state: 'failed', issue: 9, at: new Date(NOW - 2 * 60 * MIN) } }),
+    [`problem_report_receipts/${id('c')}`]: receipt(30),
+  };
+  const { deps, db } = setup(seed, { cursor: false });
+  const first = await reconcileEmails(deps, { closedIssues: [], startFrom: new Date(NOW - 60 * MIN).toISOString() });
+  assert.deepEqual(first.misses.map((m) => m.errorId), [`report-received:${id('c')}`], 'a day-old receipt and an earlier attempt are before the start');
+  assert.equal(db.read('email_reconcile_state/cursor').from.getTime(), NOW - 60 * MIN);
+  const next = await reconcileEmails({ ...deps, now: () => NOW + 30 * MIN }, { closedIssues: [] });
+  assert.deepEqual(next.misses.map((m) => m.errorId), [`report-received:${id('c')}`]);
+  assert.equal(db.read('email_reconcile_state/cursor').from.getTime(), NOW - 60 * MIN, 'later runs keep the floor');
+});
+
+test('a digest whose write fails fails the run and goes out again next run (at least once)', async () => {
+  const { db, deps, alerts } = setup({ [`problem_report_receipts/${id('b')}`]: receipt(30) });
+  const realBatch = db.batch.bind(db);
+  db.batch = () => {
+    const batch = realBatch();
+    batch.commit = async () => { throw new Error('Firestore unavailable'); };
+    return batch;
+  };
+  await assert.rejects(reconcileEmails(deps, { closedIssues: [] }), /Firestore unavailable/);
+  assert.equal(alerts.length, 1);
+  db.batch = realBatch;
+  const again = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([alerts.length, again.unsent], [2, []], 'the same digest is sent again and recorded');
+});
+
+test('a digest covers at most 400 misses and says how many go in the next one', async () => {
+  const seed = {};
+  for (let i = 0; i < 410; i += 1) seed[`problem_report_receipts/${i.toString(16).padStart(32, '0')}`] = receipt(30);
+  const { deps, alerts } = setup(seed);
+  const first = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([first.alerted.length, first.unsent.length], [400, 10]);
+  assert.match(alerts[0].message.summary, / 10 more owed misses go in the next digest\.$/);
+  const second = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([second.alerted.length, second.unsent.length, alerts.length], [10, 0, 2]);
 });

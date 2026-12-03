@@ -18,6 +18,7 @@ import { englishLanguage, LanguageContext } from '../contexts/PublicLanguageCont
 import { FOCUS_RING_ATTRIBUTE } from '../lib/scrollToTop.js';
 import * as chunkReload from '../lib/chunkReload.js';
 import { isRoutePrefetchPending, routePage } from '../lib/routePage.jsx';
+import { IMAGE_RETRY_DELAY_MS } from '../lib/useImageRetry.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // jsdom applies no CSS, so a rule the shell depends on is asserted against
@@ -144,6 +145,17 @@ function renderShell(
   );
 }
 
+// A logo gets one retry before its fallback (lib/useImageRetry.js), so a
+// miss is an error, the retry delay, and an error on the remounted image.
+function failAfterRetry(findImage) {
+  vi.useFakeTimers();
+  fireEvent.error(findImage());
+  act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
+  fireEvent.error(findImage());
+}
+
+afterEach(() => vi.useRealTimers());
+
 describe('Layout public model tools', () => {
   it('does not load the optional registration module when the feature is off', async () => {
     renderPublicWebMcpRegistration.mockClear();
@@ -231,14 +243,14 @@ describe('optional imports during route speculation', () => {
   }
 
   it.each([false, true])('keeps its fallback and respects a spent reload budget: %s', async (spent) => {
-    if (spent) sessionStorage.setItem(chunkReload.RELOAD_FLAG, '1');
+    if (spent) sessionStorage.setItem(chunkReload.RELOAD_FLAG, '1 unknown');
     const Optional = optionalOnDemand(failedImport, 'account menu');
     render(<><p>Required shell</p><Suspense fallback={null}><Optional /></Suspense></>);
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(isRoutePrefetchPending()).toBe(true);
     expect(errors[0].defaultPrevented).toBe(false);
     expect(reload).toHaveBeenCalledTimes(spent ? 0 : 1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1 unknown');
     expect(screen.getByText('Required shell')).toBeVisible();
   });
 
@@ -249,7 +261,7 @@ describe('optional imports during route speculation', () => {
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
     expect(errors.every((event) => !event.defaultPrevented)).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1 unknown');
   });
 });
 
@@ -282,7 +294,7 @@ describe('Layout branding mark', () => {
       { mark: 'branding/abc123/deleted.png' },
       { path: '/schedule' },
     );
-    fireEvent.error(container.querySelector('header img'));
+    failAfterRetry(() => container.querySelector('header img'));
     expect(container.querySelector('header img')).toBeNull();
     expect(container.querySelector('header').textContent).toContain(
       '[Fixture] Example Conference 2027',
@@ -310,7 +322,7 @@ describe('Layout footer logo', () => {
     expect(container.querySelector('footer img')).toBeNull();
     unmount();
     const gone = renderShell({ footer: 'branding/abc123/deleted.png' });
-    fireEvent.error(gone.container.querySelector('footer img'));
+    failAfterRetry(() => gone.container.querySelector('footer img'));
     expect(gone.container.querySelector('footer img')).toBeNull();
   });
 });
@@ -363,7 +375,7 @@ describe('Layout header logo, issue 1167', () => {
 
   it('falls back to the visible name when the logo fails or is missing', () => {
     const failed = renderShell({ primary: 'branding/abc123/deleted.png' }, { themeDoc: { headerLogo: 'logo' } });
-    fireEvent.error(headerLogo(failed.container));
+    failAfterRetry(() => headerLogo(failed.container));
     expect(headerLogo(failed.container)).toBeNull();
     expect(failed.container.querySelector('.site-header-title').className).not.toContain('sr-only');
     expect(homeLink(failed.container)).toHaveAccessibleName(FIXTURE_EVENT.name);
@@ -371,6 +383,24 @@ describe('Layout header logo, issue 1167', () => {
     const missing = renderShell({}, { themeDoc: { headerLogo: 'logo' } });
     expect(headerLogo(missing.container)).toBeNull();
     expect(missing.container.querySelector('.site-header-title').className).not.toContain('sr-only');
+  });
+
+  it('keeps the logo when its one retry loads, issue 1617', () => {
+    vi.useFakeTimers();
+    const { container } = renderShell({ primary: PRIMARY }, { themeDoc: { headerLogo: 'logo' } });
+    const first = headerLogo(container);
+    const src = first.getAttribute('src');
+    fireEvent.error(first);
+    // The failed image stays in place through the wait.
+    expect(headerLogo(container)).toBe(first);
+    act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
+    const retried = headerLogo(container);
+    expect(retried).not.toBe(first);
+    expect(retried.getAttribute('src')).toBe(src);
+    fireEvent.load(retried);
+    act(() => vi.runAllTimers());
+    expect(headerLogo(container)).toBe(retried);
+    expect(container.querySelector('.site-header-title').className).toContain('sr-only');
   });
 
   // #1342: a logo at least twice as wide as tall runs as a banner on phones.

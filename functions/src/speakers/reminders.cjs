@@ -426,7 +426,7 @@ function createSpeakerRemindersHandler({ db, auth, getConfig, sendEmail, now = D
       res.status(200).json(result);
     } catch (err) {
       if (err instanceof ReminderError || err instanceof WordingError || err instanceof ConfirmationConflict) {
-        return sendError(res, err.status, err.code, err.message);
+        return sendError(res, err.status, err.code, err.message, err.details);
       }
       log.error(`speakerReminders ${action} failed`, err);
       return internal(res, 'The reminder request could not be completed. Try again.');

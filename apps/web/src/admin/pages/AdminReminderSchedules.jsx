@@ -18,6 +18,7 @@ import HelpDisclosure from '../components/HelpDisclosure.jsx';
 // and the event facts in place of the due date and the items.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { reportListenerFailure } from '../useListenerFailureReport.js';
+import useLoadingStage from '../../lib/useLoadingStage.js';
 import { Link } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
 import { useAdminApi } from '../adminApi.js';
@@ -138,7 +139,7 @@ function NextRunPanel({ data }) {
   );
 }
 
-function SpeakerSchedule({ call }) {
+function SpeakerSchedule({ call, onSettled }) {
   const offsetsId = useId();
   const topicsId = useId();
   const resultRef = useRef(null);
@@ -187,6 +188,7 @@ function SpeakerSchedule({ call }) {
   }, [apply, call]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (data || loadError) onSettled(); }, [data, loadError, onSettled]);
 
   // Every result moves focus to its heading, so a keyboard or screen reader
   // user hears what happened.
@@ -435,6 +437,17 @@ function SpeakerSchedule({ call }) {
 
 export default function AdminReminderSchedules() {
   const call = useAdminApi();
+  // The Speakers panel loads as one line and grows into a form whose height
+  // depends on its data, so nothing drawn below it can keep its place. The
+  // Attendees panel requests its data at once but draws only after the
+  // Speakers panel has its data or its error, and stays drawn through a later
+  // Speakers retry. It can appear after its own data has arrived (coordinator
+  // ruling, Dec. 2). The request has no client timeout, so the wait is bounded:
+  // at the one-minute loading stage the Attendees panel draws anyway.
+  const [speakersSettled, setSpeakersSettled] = useState(false);
+  const settleSpeakers = useCallback(() => setSpeakersSettled(true), []);
+  const { stage: speakersStage } = useLoadingStage({ active: !speakersSettled, report: false });
+  const holdAttendees = !speakersSettled && speakersStage !== 'prolonged';
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader help="Send automatic reminders before a deadline or the event. Review each message before turning its schedule on."
@@ -442,8 +455,8 @@ export default function AdminReminderSchedules() {
         description="Send automatic reminders before a deadline or the event. Review each message before turning its schedule on."
         actions={<Link to="/admin/speakers/reminders/send" className={linkButtonClass}>Speaker reminders</Link>}
       />
-      <SpeakerSchedule call={call} />
-      <AttendeeReminderSchedule call={call} />
+      <SpeakerSchedule call={call} onSettled={settleSpeakers} />
+      <AttendeeReminderSchedule call={call} hold={holdAttendees} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const { confirmationVersion, requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Saved announcement messages (issue #496): reusable content for the
@@ -158,6 +158,17 @@ async function loadAction({ db, body }) {
   };
 }
 
+/** The stored fields of a saved message, from a name and a validated draft. */
+function messageFields(name, draft) {
+  return {
+    name,
+    subject: draft?.subject,
+    message: draft?.message,
+    linkUrl: draft?.link?.url || '',
+    linkLabel: draft?.link?.label || '',
+  };
+}
+
 async function saveAction({ db, now, log, actor, body, newId }) {
   const errors = [];
   const id = readId(body, errors, { required: false });
@@ -165,24 +176,30 @@ async function saveAction({ db, now, log, actor, body, newId }) {
   const draft = validateDraft(body?.draft);
   errors.push(...draft.errors);
   if (errors.length > 0) throw invalid(errors);
+
+  // The message as the editor opened it: { name, draft }. Omitted: last save wins.
+  const expected = body?.expected;
+  if (expected !== undefined && (!id || expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+    throw invalid(['expected: must be the saved message as opened, with its id']);
+  }
   await requireWritable(db);
 
   const at = new Date(now());
-  const fields = {
-    name,
-    subject: draft.value.subject,
-    message: draft.value.message,
-    linkUrl: draft.value.link?.url || '',
-    linkLabel: draft.value.link?.label || '',
-    updatedAt: at,
-  };
+  const sent = messageFields(name, draft.value);
   if (id) {
     const ref = db.collection(MESSAGES).doc(id);
-    if (!(await ref.get()).exists) throw new MessageError(404, 'not-found', 'This saved message does not exist. It may have been removed.');
-    await ref.update(fields);
+    const fields = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new MessageError(404, 'not-found', 'This saved message does not exist. It may have been removed.');
+      const opened = expected && messageFields(readName(expected.name, []), validateDraft(expected.draft).value);
+      const written = { ...mergeOpenedFields({ sent, expected: opened, stored: snap.data() }), updatedAt: at };
+      tx.update(ref, written);
+      return written;
+    });
     await audit({ db, action: 'updateAnnouncementMessage', id, actor, now, log });
     return { message: summaryOf(id, fields) };
   }
+  const fields = { ...sent, updatedAt: at };
   const count = (await db.collection(MESSAGES).count().get()).data().count;
   if (count >= MAX_MESSAGES) {
     throw new MessageError(409, 'too-many-messages', `The store holds ${MAX_MESSAGES} saved messages. Remove one before you save a new one.`);
@@ -250,7 +267,7 @@ function createAnnouncementMessagesHandler({
       const result = await ACTION_HANDLERS[action]({ db, now, log, actor, body: req.body, newId });
       return res.status(200).json(result);
     } catch (err) {
-      if (err instanceof MessageError || err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
+      if (err instanceof MessageError || err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error(`announcementMessages ${action} failed`, err);
       return internal(res, 'The saved messages are temporarily unavailable. Try again.');
     }

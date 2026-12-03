@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Admin CRUD over the canonical `speakers/{speakerId}` store
@@ -270,7 +270,7 @@ async function applyCreateSpeaker({
  *                    { ok: false, status: number, code: string, message: string }>}
  */
 async function applyUpdateSpeaker({
-  db, bucket = null, speakerId, payload, expectedStatus, actor, now = Date.now, log = console,
+  db, bucket = null, speakerId, payload, expectedStatus, expected, actor, now = Date.now, log = console,
 }) {
   if (!isValidDocId(speakerId)) {
     return { ok: false, status: 400, code: 'bad-request', message: 'speakerId: required' };
@@ -286,6 +286,10 @@ async function applyUpdateSpeaker({
   // account link and the invitation, so a stale tab must not replay it.
   if ('status' in verdict.fields && typeof expectedStatus !== 'string') {
     return { ok: false, status: 400, code: 'bad-request', message: 'expectedStatus: required with a status change' };
+  }
+  // The values the editor opened. Omitted: last save wins on the sent fields.
+  if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+    return { ok: false, status: 400, code: 'bad-request', message: 'expected: must be an object' };
   }
   const at = new Date(now());
   const ref = db.collection(SPEAKERS).doc(speakerId);
@@ -304,7 +308,7 @@ async function applyUpdateSpeaker({
         throw err;
       }
       const stored = snap.data();
-      const patch = { ...verdict.fields };
+      const patch = mergeOpenedFields({ sent: verdict.fields, expected, stored });
 
       // Same prefix rule as create and the self-service path, for the same
       // reason — applied to a CHANGE only. A record written before the rule
@@ -325,7 +329,10 @@ async function applyUpdateSpeaker({
       // A name change with no explicit slug re-derives the slug, so the
       // public URL follows the name instead of silently keeping the old
       // one. An explicit slug in the payload always wins.
-      if (patch.slug === undefined && (patch.firstName !== undefined || patch.lastName !== undefined)) {
+      // A full-form save sends the name unchanged; only a different name moves the slug.
+      const renamed = (patch.firstName !== undefined && patch.firstName !== stored.firstName)
+        || (patch.lastName !== undefined && patch.lastName !== stored.lastName);
+      if (patch.slug === undefined && renamed) {
         const derived = generateSpeakerSlug(
           patch.firstName ?? stored.firstName,
           patch.lastName ?? stored.lastName,
@@ -446,6 +453,7 @@ async function applyUpdateSpeaker({
     });
   } catch (err) {
     if (err?.conflict) return { ok: false, ...err.conflict };
+    if (err instanceof EditConflict) return { ok: false, status: err.status, code: err.code, message: err.message, details: err.details };
     throw err;
   }
 
@@ -1024,6 +1032,7 @@ function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = 
         speakerId: req.body?.speakerId,
         payload: req.body?.speaker,
         expectedStatus: req.body?.expectedStatus,
+        expected: req.body?.expected,
         actor,
         now,
         log,
@@ -1035,7 +1044,7 @@ function createUpdateSpeakerHandler({ db, bucket = null, auth, getConfig, now = 
     if (!result.ok) {
       return result.status === 404
         ? notFound(res, result.message)
-        : sendError(res, result.status, result.code, result.message);
+        : sendError(res, result.status, result.code, result.message, result.details);
     }
     await logAdminAction({ db, action: 'updateSpeaker', docPath: result.docPath, actor, now, log });
     res.status(200).json({ speakerId: result.speakerId, docPath: result.docPath });

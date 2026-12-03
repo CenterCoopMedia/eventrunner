@@ -7,7 +7,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import CtaBlock from '../components/blocks/CtaBlock.jsx';
-import { secondaryActionClass } from '../components/controlClasses.js';
+import { TICKET_ROW_ALIGN_CLASSES, secondaryActionClass } from '../components/controlClasses.js';
 import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import EventCountdown, { countdownDraws } from '../components/EventCountdown.jsx';
 import InfoCards, { groupIntoCards } from '../components/InfoCards.jsx';
@@ -332,7 +332,7 @@ export default function Home() {
         >
           {subtitle?.value ? <p lang={subtitle.publicLanguage} className="mt-sm text-body text-text-secondary text-pretty">{subtitle.value}</p> : null}
           {registrationAction || heroCtas.length || pitchOpen ? (
-            <div className="no-print mt-lg flex flex-wrap gap-sm">
+            <div className={`no-print mt-lg flex flex-wrap gap-sm ${TICKET_ROW_ALIGN_CLASSES[registrationAction?.button?.align] ?? ''}`.trimEnd()}>
               <RegistrationLink action={registrationAction} placement="lead" />
               {heroCtas.map((block) => <CtaBlock key={`${block.section}__${block.field}`} block={block} />)}
               {pitchOpen ? <Link to="/pitch" className={secondaryActionClass}>{text('Pitch a session', 'Proponer una sesión')}</Link> : null}

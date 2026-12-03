@@ -140,7 +140,11 @@ function Facts({ facts }) {
   );
 }
 
-export default function AttendeeReminderSchedule({ call }) {
+/**
+ * @param {{ call: Function, hold?: boolean }} props `hold` keeps the panel
+ *   undrawn while its request runs (see AdminReminderSchedules).
+ */
+export default function AttendeeReminderSchedule({ call, hold = false }) {
   const offsetsId = useId();
   const nextRunId = useId();
   const resultId = useId();
@@ -198,6 +202,8 @@ export default function AttendeeReminderSchedule({ call }) {
     if (result) resultRef.current?.focus();
   }, [result]);
 
+  if (hold) return null;
+
   const body = (() => {
     if (loadError && !data) return <div className="flex flex-col gap-xs"><Notice tone="error" message={loadError} /><button type="button" className={secondaryButtonClass} onClick={load} disabled={loading} aria-busy={loading || undefined}>{loading ? 'Trying again…' : 'Try again'}</button></div>;
     if (!data || !form) return <AdminLoadingState label="Loading the attendee schedule…" />;
@@ -205,7 +211,7 @@ export default function AttendeeReminderSchedule({ call }) {
   })();
   if (body) {
     return (
-      <Panel help="Email registered attendees before the event starts." title="Attendees" description="Email registered attendees before the event starts.">
+      <Panel help="Remind attendees before the event, with the date, venue and their ticket link." title="Attendees" description="Remind attendees before the event, with the date, venue and their ticket link.">
         {body}
       </Panel>
     );
