@@ -129,5 +129,10 @@
 }
 .admin-settings-readonly b { overflow-wrap: anywhere; }
 
+/* The pending-save notice's holder: it takes the focus only from code. */
+.admin-settings-pending:empty { display: none; }
+.admin-settings-pending:focus { outline: none; }
+.admin-settings-pending:focus-visible > * { outline: var(--admin-focus-width, 2px) solid rgb(var(--admin-action-rgb)); outline-offset: 2px; }
+
 /* The page's one status line: always one sentence, so it never moves the cards. */
 .admin-settings-status { margin: 0; min-block-size: 1.25rem; font-size: var(--admin-text-sm); color: rgb(var(--admin-ink-secondary-rgb)); }

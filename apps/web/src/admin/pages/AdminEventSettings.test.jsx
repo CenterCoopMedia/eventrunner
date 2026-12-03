@@ -340,18 +340,72 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     await refuse();
   });
 
-  it('adopts the live settings on Discard when the edit came before them', () => {
+  it('keeps an edit made before the live settings came, and adopts the rest', () => {
     source = 'snapshot';
     const view = render(page());
     fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'Typed early' } });
     eventConfig = storedEvent({ name: 'Live name', shortName: 'LIVE' });
     source = 'live';
     view.rerender(page());
-    // The edit stays while the live document arrives.
+    expect(screen.getByLabelText('Event name').value).toBe('Live name');
     expect(screen.getByLabelText(/^Short name/).value).toBe('Typed early');
+    // Discard returns the edited field to its value when the edit began.
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
     expect(screen.getByLabelText('Event name').value).toBe('Live name');
-    expect(screen.getByLabelText(/^Short name/).value).toBe('LIVE');
-    expect(saveBar()).toBeNull();
+    expect(screen.getByLabelText(/^Short name/).value).toBe('EX27');
+  });
+});
+
+describe('AdminEventSettings: live changes while editing', () => {
+  it('gives an untouched field the new live value', () => {
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX28' } });
+    eventConfig = storedEvent({ name: 'Renamed by a teammate' });
+    view.rerender(page());
+    expect(screen.getByLabelText('Event name').value).toBe('Renamed by a teammate');
+    expect(screen.getByLabelText(/^Short name/).value).toBe('EX28');
+    // The teammate's change is not this person's unsaved change.
+    expect(within(saveBar()).getByText('1 unsaved change')).toBeTruthy();
+  });
+
+  it('keeps an edited field, and a live change to it still meets the conflict check on save', async () => {
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'My name' } });
+    eventConfig = storedEvent({ name: 'Their name' });
+    view.rerender(page());
+    expect(screen.getByLabelText('Event name').value).toBe('My name');
+    callMock.mockRejectedValueOnce(new AdminApiError({
+      code: 'settings-conflict',
+      status: 409,
+      message: 'name: changed since you opened these settings.; Open this page in a new tab to review the latest settings. Reapply your edits there and save.',
+    }));
+    save();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/changed since you opened/);
+    // The check expects the name that was live when the edit began.
+    expect(callMock).toHaveBeenCalledWith('updateEventConfig', {
+      event: { changes: { name: 'My name' }, expected: { name: 'Example Summit' } },
+    });
+  });
+
+  it('never moves a field while the person types in it', () => {
+    const view = render(page());
+    const name = screen.getByLabelText('Event name');
+    fireEvent.change(name, { target: { value: 'Half typ' } });
+    eventConfig = storedEvent({ name: 'Their name', shortName: 'THEIRS' });
+    view.rerender(page());
+    expect(name.value).toBe('Half typ');
+    fireEvent.change(name, { target: { value: 'Half typed' } });
+    expect(name.value).toBe('Half typed');
+    expect(screen.getByLabelText(/^Short name/).value).toBe('THEIRS');
+  });
+
+  it('moves the focus to the notice when a lost answer takes the save bar away', async () => {
+    callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
+    save();
+    const notice = await screen.findByText(/The save result is unknown/);
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest('.admin-settings-pending')));
   });
 });

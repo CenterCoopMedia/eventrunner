@@ -119,6 +119,56 @@ function countChanges(changes) {
   return count;
 }
 
+const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * A newer live form merged into the one being edited, field by field (a
+ * list is one field). An untouched field, equal to its baseline, takes the
+ * live value, and so does its baseline. An edited field keeps the person's
+ * value, and its baseline keeps the value that was live when the edit
+ * began, so the save's conflict check still catches a teammate's change.
+ */
+function mergeLiveForm(current, base, live) {
+  if (isPlain(current) && isPlain(base) && isPlain(live)) {
+    const form = {};
+    const baseForm = {};
+    for (const key of new Set([...Object.keys(live), ...Object.keys(current)])) {
+      const merged = mergeLiveForm(current[key], base[key], live[key]);
+      form[key] = merged.form;
+      baseForm[key] = merged.base;
+    }
+    return { form, base: baseForm };
+  }
+  return same(current, base) ? { form: live, base: live } : { form: current, base };
+}
+
+/**
+ * The stored document the next conflict check compares against: the live
+ * one, except at each edited path (`edited`, shaped as the save's changes),
+ * which keeps the value stored when the edit began.
+ */
+function keepEditedStored(liveStored, oldStored, edited) {
+  const next = { ...(liveStored ?? {}) };
+  for (const [key, value] of Object.entries(edited)) {
+    if (isPlain(value) && isPlain(oldStored?.[key])) next[key] = keepEditedStored(liveStored?.[key], oldStored[key], value);
+    else if (oldStored && key in oldStored) next[key] = oldStored[key];
+    else delete next[key];
+  }
+  return next;
+}
+
+/** The baseline form after a save: each field the save sent takes its sent value. */
+function overlaySent(base, loaded, sent) {
+  if (same(sent, loaded)) return base;
+  if (isPlain(base) && isPlain(loaded) && isPlain(sent)) {
+    const next = { ...base };
+    for (const key of Object.keys(sent)) next[key] = overlaySent(base[key], loaded[key], sent[key]);
+    return next;
+  }
+  return sent;
+}
+
 /** Shared empty result, so a render with no errors is not a new Map. */
 const NO_ERRORS = new Map();
 
@@ -361,28 +411,41 @@ export default function AdminEventSettings() {
   const errorRef = useRef(null);
   // Submit reaches into the form to find the first field it marked invalid.
   const formRef = useRef(null);
-  // Adopt the first event document. Later listener values can arrive while
-  // the operator is editing, so the transaction checks against this baseline.
-  const adoptedRef = useRef(sources.event === 'live');
+  // What this form last loaded or saved: the save bar's count, Discard's
+  // target, and the values the save's conflict check expects.
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
-  const adoptOnDiscard = useRef(false);
+  // Each live event document is merged in once, field by field.
+  const mergedLive = useRef(sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null);
+  const formNow = useRef(form);
+  useEffect(() => {
+    formNow.current = form;
+  });
 
   useEffect(() => {
-    if (adoptedRef.current || sources.event !== 'live') return;
-    adoptedRef.current = true;
-    if (JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(baseline.current.form))) {
-      // Edited before the live document came: Discard adopts it then.
-      adoptOnDiscard.current = true;
-      return;
-    }
-    const adopted = toForm(eventConfig);
-    baseline.current = { form: adopted, stored: liveEventConfig ?? eventConfig };
-    setForm(adopted);
-  }, [sources.event, eventConfig, liveEventConfig, form]);
+    if (sources.event !== 'live') return;
+    const liveStored = liveEventConfig ?? eventConfig;
+    if (liveStored === mergedLive.current) return;
+    mergedLive.current = liveStored;
+    const current = formNow.current;
+    const loaded = baseline.current;
+    const edited = settingsChanges(toPayload(loaded.form, payloadOptions), toPayload(current, payloadOptions), {}).changes;
+    const merged = mergeLiveForm(current, loaded.form, toForm(eventConfig));
+    baseline.current = { form: merged.base, stored: keepEditedStored(liveStored, loaded.stored, edited) };
+    if (!same(merged.form, current)) setForm(merged.form);
+    // payloadOptions follows adminTier, which is settled before the page shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sources.event, eventConfig, liveEventConfig]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
+
+  // The save bar goes while a save's answer is lost; the focus goes to the
+  // notice that says how to check, not to the page.
+  const pendingRef = useRef(null);
+  useEffect(() => {
+    if (unconfirmedSave) pendingRef.current?.focus();
+  }, [unconfirmedSave]);
 
   useEffect(() => {
     const unsubscribeLive = subscribeAdminCollection(
@@ -576,9 +639,10 @@ export default function AdminEventSettings() {
     const edit = settingsChanges(toPayload(loaded.form, payloadOptions), next, loaded.stored);
     try {
       await call('updateEventConfig', { event: edit });
-      if (baseline.current === loaded) {
-        // The saved form carries the same saved marks the rows get below,
-        // so Discard can return to it.
+      {
+        // The saved fields carry the same saved marks the rows get below,
+        // so Discard can return to them. A live document merged while the
+        // save ran keeps its fields.
         const savedForm = {
           ...sentForm,
           venue: {
@@ -589,7 +653,10 @@ export default function AdminEventSettings() {
           },
           tracks: markTracksSaved(sentForm.tracks, sentLetters),
         };
-        baseline.current = { form: savedForm, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        baseline.current = {
+          form: overlaySent(baseline.current.form, loaded.form, savedForm),
+          stored: applySettingsChanges(baseline.current.stored, edit.changes),
+        };
       }
       setForm((current) => ({
         ...current,
@@ -627,10 +694,6 @@ export default function AdminEventSettings() {
   // Put back the settings this form last loaded or saved. The fields mount
   // again, so a date typed without its time goes too.
   function discard() {
-    if (adoptOnDiscard.current) {
-      adoptOnDiscard.current = false;
-      baseline.current = { form: toForm(eventConfig), stored: liveEventConfig ?? eventConfig };
-    }
     sentInstants.current = {};
     setForm(baseline.current.form);
     setStampProblems({});
@@ -675,7 +738,10 @@ export default function AdminEventSettings() {
         <p className="admin-settings-status" role="status">
           {status || 'Changes show on the site as soon as you save them.'}
         </p>
-        <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+        {/* Takes the focus when a lost answer takes the save bar away. */}
+        <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
+          <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+        </div>
         <ServerErrorSummary error={error} errorRef={errorRef} />
         <SettingsErrorSummary formRef={formRef} attempt={refusedSave} active={refusedSave > 0} />
 
