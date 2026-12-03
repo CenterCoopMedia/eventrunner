@@ -2197,3 +2197,60 @@ test('cmsUpdateContent rejects a type change the built-in renderer cannot show',
   assert.match(res.body.error.message, /^blockType:/);
   assert.equal(db.ids('cmsContent_drafts').length, 0);
 });
+
+// --- stale saves: each editor sends the values it opened --------------------
+
+function openedSession() {
+  return makeFakeDb({
+    'cmsSchedule_drafts/s1': {
+      ...VALID_SESSION_FIELDS,
+      status: 'dirty',
+      updatedBy: 'admin@example.org',
+      updatedAt: new Date(NOW),
+    },
+  });
+}
+
+async function saveSession(db, fields, opened) {
+  const res = fakeRes();
+  await createCmsUpdateContentHandler(deps(db))(
+    req({ body: { collection: 'cmsSchedule', docId: 's1', fields, ...(opened ? { expected: opened } : {}) }, rawBody: true }),
+    res,
+  );
+  return res;
+}
+
+test('two editors who change different fields of one session both keep their change', async () => {
+  const db = openedSession();
+  const opened = { ...VALID_SESSION_FIELDS };
+  assert.equal((await saveSession(db, { ...opened, title: 'Title from A' }, opened)).statusCode, 200);
+  // B opened the same version and sends the whole form, with A's title still old.
+  assert.equal((await saveSession(db, { ...opened, description: 'Description from B' }, opened)).statusCode, 200);
+  const saved = db.read('cmsSchedule_drafts', 's1');
+  assert.equal(saved.title, 'Title from A');
+  assert.equal(saved.description, 'Description from B');
+});
+
+test('a second editor who changes the same field is refused, with who changed it', async () => {
+  const db = openedSession();
+  const opened = { ...VALID_SESSION_FIELDS };
+  assert.equal((await saveSession(db, { title: 'Title from A' }, opened)).statusCode, 200);
+  const res = await saveSession(db, { title: 'Title from B', description: 'Description from B' }, opened);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'edit-conflict');
+  assert.deepEqual(res.body.error.fields, ['title']);
+  assert.equal(res.body.error.updatedBy, 'admin@example.org');
+  assert.equal(res.body.error.updatedAt, new Date(NOW).toISOString());
+  assert.match(res.body.error.message, /^title: admin@example\.org changed since you opened it\./);
+  const saved = db.read('cmsSchedule_drafts', 's1');
+  assert.equal(saved.title, 'Title from A');
+  assert.equal(saved.description, VALID_SESSION_FIELDS.description);
+});
+
+test('a save without the opened values still writes as before', async () => {
+  const db = openedSession();
+  assert.equal((await saveSession(db, { title: 'Title from A' }, VALID_SESSION_FIELDS)).statusCode, 200);
+  assert.equal((await saveSession(db, { title: 'Title from B' })).statusCode, 200);
+  assert.equal(db.read('cmsSchedule_drafts', 's1').title, 'Title from B');
+  assert.equal((await saveSession(db, { title: 'x' }, 'not an object')).statusCode, 400);
+});

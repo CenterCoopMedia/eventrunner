@@ -601,3 +601,53 @@ test('a category and the featured flag survive a save and a publish, into the li
   assert.equal(fields.category, 'Travel');
   assert.equal(fields.featured, true);
 });
+
+// --- stale saves: the editor sends the update as it opened it ---------------
+
+function savedByOther(fields) {
+  return deps({
+    db: fakeDb({
+      'cmsUpdates_drafts/u1': {
+        ...validUpdate(), category: null, featured: false, ...fields,
+        status: 'dirty', updatedBy: 'staff@example.org', updatedAt: new Date(1700000000000),
+      },
+    }),
+  });
+}
+
+test('cmsSaveUpdate keeps another editor\'s change to a field this editor did not touch', async () => {
+  const d = savedByOther({ title: 'Title from A' });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(
+    adminReq({ id: 'u1', update: validUpdate({ body: 'Body from B' }), expected: validUpdate() }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(d.store.writes[0].fields.title, 'Title from A');
+  assert.equal(d.store.writes[0].fields.body, 'Body from B');
+});
+
+test('cmsSaveUpdate refuses a change to a field another editor changed, and writes nothing', async () => {
+  const d = savedByOther({ title: 'Title from A' });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(
+    adminReq({ id: 'u1', update: validUpdate({ title: 'Title from B' }), expected: validUpdate() }),
+    res,
+  );
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'edit-conflict');
+  assert.deepEqual(res.body.error.fields, ['title']);
+  assert.equal(res.body.error.updatedBy, 'staff@example.org');
+  assert.equal(d.store.writes.length, 0);
+});
+
+test('cmsSaveUpdate without the opened update writes as before', async () => {
+  const d = savedByOther({ title: 'Title from A' });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(adminReq({ id: 'u1', update: validUpdate({ title: 'Title from B' }) }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(d.store.writes[0].fields.title, 'Title from B');
+  const noId = fakeRes();
+  await createSaveUpdateHandler(d)(adminReq({ update: validUpdate(), expected: validUpdate() }), noId);
+  assert.equal(noId.statusCode, 400);
+});

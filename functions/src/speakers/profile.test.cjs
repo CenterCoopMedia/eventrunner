@@ -1428,3 +1428,26 @@ test('a headshot cleanup failure does not fail the admin update', async () => {
   assert.equal(result.ok, true);
   assert.equal(db.read('speakers', 'rae').headshotPath, null);
 });
+
+test('two staff who change different speaker fields both keep their change; the same field is refused', async () => {
+  const opened = { firstName: 'Rae', lastName: 'Okonkwo', slug: 'rae-okonkwo', bio: 'old', organization: 'Old Co', status: 'draft' };
+  const db = makeSpeakersDb({ 'speakers/s1': { ...opened } });
+  const save = (payload) => applyUpdateSpeaker({ db, speakerId: 's1', payload, expected: opened, actor: ACTOR, now: NOW });
+
+  assert.equal((await save({ bio: 'bio from A', organization: 'Old Co' })).ok, true);
+  assert.equal((await save({ bio: 'old', organization: 'New Co' })).ok, true);
+  assert.equal(db.read('speakers', 's1').bio, 'bio from A');
+  assert.equal(db.read('speakers', 's1').organization, 'New Co');
+
+  const refused = await save({ bio: 'bio from B' });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.code, 'edit-conflict');
+  assert.deepEqual(refused.details.fields, ['bio']);
+  assert.equal(refused.details.updatedBy, ACTOR.email);
+  assert.equal(db.read('speakers', 's1').bio, 'bio from A');
+
+  // Without the opened values the save writes as it did before.
+  assert.equal((await applyUpdateSpeaker({ db, speakerId: 's1', payload: { bio: 'last' }, actor: ACTOR, now: NOW })).ok, true);
+  assert.equal(db.read('speakers', 's1').bio, 'last');
+});

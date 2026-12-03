@@ -42,4 +42,56 @@ function requireConfirmation(expectedVersion, ...values) {
   if (!matchesConfirmation(expectedVersion, ...values)) throw new ConfirmationConflict();
 }
 
-module.exports = { confirmationVersion, matchesConfirmation, requireConfirmation, ConfirmationConflict };
+function sameValue(a, b) {
+  return confirmationVersion(a) === confirmationVersion(b);
+}
+
+function storedTime(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value?.toDate === 'function') return value.toDate().toISOString();
+  return null;
+}
+
+/** Another editor saved a field this editor also changed. */
+class EditConflict extends ConfirmationConflict {
+  constructor(fields, stored) {
+    super();
+    const by = typeof stored?.updatedBy === 'string' ? stored.updatedBy : null;
+    this.message = `${fields.join(', ')}: ${by ? `${by} changed` : 'changed'} since you opened it. ` +
+      'Your edits are not saved. Review the latest version, then save again.';
+    this.code = 'edit-conflict';
+    this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
+  }
+}
+
+/**
+ * Check a save against the values its editor opened. `expected` undefined
+ * keeps the old last-save-wins behavior for clients that do not send it.
+ * Each sent field is compared three ways: unchanged in storage since the
+ * editor opened it, it is written; changed in storage but left alone by this
+ * editor, the stored value is kept; changed by both to different values, the
+ * save is refused with EditConflict. Returns the fields to write.
+ */
+function mergeOpenedFields({ sent, expected, stored }) {
+  if (expected === undefined) return { ...sent };
+  const fields = {};
+  const conflicts = [];
+  for (const [key, value] of Object.entries(sent)) {
+    const opened = expected[key];
+    const current = stored?.[key];
+    if (sameValue(opened, current) || sameValue(value, current)) fields[key] = value;
+    else if (sameValue(opened, value)) { if (current !== undefined) fields[key] = current; }
+    else conflicts.push(key);
+  }
+  if (conflicts.length > 0) throw new EditConflict(conflicts, stored);
+  return fields;
+}
+
+module.exports = {
+  confirmationVersion,
+  matchesConfirmation,
+  requireConfirmation,
+  mergeOpenedFields,
+  ConfirmationConflict,
+  EditConflict,
+};
