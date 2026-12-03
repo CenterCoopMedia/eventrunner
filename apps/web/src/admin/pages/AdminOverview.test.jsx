@@ -266,6 +266,26 @@ describe('the admin overview', () => {
     expect(readLine()).toBe('Figures read at 9:14 AM EDT.');
   });
 
+  it('shows the waiting ring beside the status words from one second, not before', async () => {
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    await renderAt('/admin/overview');
+    await waitFor(() => expect(readLine()).toBe('Reading the event figures…'));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const line = document.querySelector('.admin-overview-reading');
+    // The slot is there from the start, so the ring arriving moves nothing.
+    expect(line.querySelector('.loading-status__activity-slot')).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1_100); });
+    await waitFor(() => expect(line.querySelector('.loading-status__activity')).not.toBeNull());
+    expect(line.querySelector('.loading-status__activity-slot')).toHaveAttribute('aria-hidden', 'true');
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(document.querySelector('.loading-status__activity')).toBeNull();
+  });
+
   it('shows the server’s words and no figures when the first read fails', async () => {
     fetch.mockResolvedValueOnce(
       errorResponse(500, 'internal', 'The event figures are not available right now. Try again.'),

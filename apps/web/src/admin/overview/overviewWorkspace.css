@@ -268,3 +268,19 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   }
 }
+
+/* The first read's words with the ring's slot beside them, on the status
+   line's own baseline; the slot keeps its width before the ring appears. */
+.admin-overview-workspace .admin-overview-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  --loading-activity-color: rgb(var(--admin-action-rgb));
+}
+
+.admin-overview-workspace .admin-overview-reading .loading-status__activity-slot {
+  flex-basis: 1rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-block-start: 0;
+}

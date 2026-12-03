@@ -32,6 +32,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import useLoadingStage from '../../lib/useLoadingStage.js';
+import '../../components/loadingState.css';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
@@ -58,6 +60,31 @@ export function formatReadAt(iso, timeZone) {
   } catch {
     return instant.toISOString();
   }
+}
+
+/**
+ * The first read's words in the status line, with the admin's ring in a slot
+ * held from the first frame: empty under one second, the ring from one
+ * second (Waiting and progress), static under reduced motion by the shared
+ * loading styles. The slow notice below the header takes over at ten.
+ */
+function ReadingLine() {
+  const { stage } = useLoadingStage({ report: false });
+  return (
+    // `loading-status` and its stage attribute carry the shared ring motion
+    // and its reduced-motion rule; this span's own layout wins.
+    <span className="admin-overview-reading loading-status" data-loading-stage={stage}>
+      <span className="loading-status__activity-slot" aria-hidden="true">
+        {stage === 'initial' ? null : (
+          <svg className="loading-status__activity" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9" className="loading-status__track" />
+            <path d="M12 3a9 9 0 0 1 9 9" />
+          </svg>
+        )}
+      </span>
+      Reading the event figures…
+    </span>
+  );
 }
 
 export default function AdminOverview() {
@@ -120,7 +147,7 @@ export default function AdminOverview() {
   // moves when the figures arrive.
   const status = readAt
     ? `Figures read at ${readAt}.`
-    : failed ? 'The figures are not available.' : 'Reading the event figures…';
+    : failed ? 'The figures are not available.' : <ReadingLine />;
 
   return (
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
