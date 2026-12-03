@@ -5,7 +5,7 @@
 // The words claim only what the code knows. "Was not saved" and "nothing
 // changed" need a refusal: the server answered and said no. A lost answer,
 // a timeout, or a 5xx with no reason may have stored the change, so those
-// say "We could not tell" and how to check. "We have been told" appears only
+// say "We could not tell" and how to check. "We are letting the team know" appears only
 // on the path that calls reportClientError.
 import { UNCONFIRMED_MESSAGE, isUnconfirmedError, isUnconfirmedFirestoreError } from '../lib/authedWrite.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
@@ -57,7 +57,11 @@ function isRefusal(error) {
   return FIRESTORE_REFUSALS.has(errorCode(error));
 }
 
-/** Report a system error once per distinct text per session; true if it went. */
+/**
+ * Report a system error once per distinct text per session; true when the
+ * report is sent. A text is held while its report is in flight or delivered,
+ * and released if it was not delivered, so a later occurrence reports again.
+ */
 function reportSystemError(text, code) {
   if (!isClientErrorReportingEnabled()) return false;
   if (!reportedTexts.has(text)) {
@@ -66,7 +70,7 @@ function reportSystemError(text, code) {
       message: 'An admin action failed with a system error.',
       url: globalThis.location?.pathname ?? null,
       context: { source: 'planner-system-error', code: code || null, detail: text.slice(0, 300) },
-    });
+    }).then((delivered) => { if (!delivered) reportedTexts.delete(text); });
   }
   return true;
 }
@@ -120,7 +124,7 @@ export function describeError(error, { action, what, fallback, serverText = true
       const told = reportSystemError(text, code);
       return {
         message: told
-          ? `${lead} We have been told. Press Report a problem if you need it done now.`
+          ? `${lead} We are letting the team know. Press Report a problem if you need it done now.`
           : `${lead} Press Report a problem so that we can fix it.`,
         report: true,
       };

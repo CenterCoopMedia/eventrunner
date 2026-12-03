@@ -3,8 +3,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let report;
+let fail;
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: vi.fn((_name, onNext) => { report = onNext; return () => {}; }),
+  subscribeAdminCollection: vi.fn((_name, onNext, onError) => { report = onNext; fail = onError; return () => {}; }),
 }));
 const call = vi.fn();
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
@@ -53,6 +54,20 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1_000));
     expect(screen.getByText('Ended')).toBeInTheDocument();
+  });
+
+  it('says the list has not caught up when it fails after a new announcement, until a delivery carries it', async () => {
+    call.mockResolvedValueOnce({ id: 'a1' });
+    renderPage();
+    act(() => report([]));
+    // A failure with the rows on screen and no change of ours shows nothing.
+    act(() => fail(new Error('unavailable')));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+    enterBanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    act(() => report([{ id: 'a1', message: 'Use the east entrance.', level: 'info', startsAt: new Date('2026-10-02T09:00'), endsAt: new Date('2026-10-02T11:00'), link: null }]));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 
   it('creates a bounded announcement through the admin endpoint', async () => {

@@ -55,7 +55,7 @@
 // end time does not make the account read-only: until it comes, staff
 // edit and publish like any staff account, and the confirmation says so.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -305,8 +305,11 @@ export default function AdminAccess() {
   const [callerEmail, setCallerEmail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  // A failed refresh while the list shows is reported, not shown; a first load that fails shows below.
-  useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null });
+  // A failed refresh while the list shows is reported, not shown; a first load
+  // that fails shows below. One after the organizer's own change is shown,
+  // with a way to read again: this read does not retry by itself.
+  const [behind, noteWrite] = useCatchUp(accounts);
+  const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, behind });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
@@ -537,6 +540,7 @@ export default function AdminAccess() {
       // gone before it answers; both are the right outcome.
       const ownAddress = (user?.email ?? '').trim().toLowerCase();
       const isSelf = email === callerEmail || (ownAddress !== '' && email === ownAddress);
+      noteWrite();
       await Promise.all([load(), isSelf && nextTier !== standing ? refreshAdminStatus() : undefined]);
       close();
     } catch (err) {
@@ -677,6 +681,17 @@ export default function AdminAccess() {
         </div>
       ) : (
         <>
+          {listFailed === 'behind' ? (
+            <div className="flex flex-col gap-xs">
+              <Notice tone="caution" message={CATCH_UP_MESSAGE} />
+              <div>
+                <button type="button" className={secondaryButtonClass} aria-busy={loading || undefined}
+                  onClick={() => { if (!loading) load(); }}>
+                  <BusyLabel busy={loading} pending="Loading the access list…">Check again</BusyLabel>
+                </button>
+              </div>
+            </div>
+          ) : null}
           {accounts.length === 0 ? (
             <AdminEmptyState
               title="No admin accounts"

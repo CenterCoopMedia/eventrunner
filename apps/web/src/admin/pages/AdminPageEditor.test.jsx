@@ -416,6 +416,16 @@ describe('page list', () => {
     });
   });
 
+  it('says the blocks not on any page did not load when their first read fails', async () => {
+    liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
+    // The content listeners fail before any rows arrive.
+    silentCollections = ['cmsContent', 'cmsContent_drafts'];
+    listenerError = new Error('permission denied');
+    await renderAt('/admin/pages');
+    expect(await screen.findByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
+    expect(await screen.findByText('The blocks not on any page did not load. Trying again…')).toBeInTheDocument();
+  });
+
   it('marks a live page with a dirty draft as having unpublished changes', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined, revision: 2 }];
     draftDocs = [SCHOLARSHIPS_DRAFT];

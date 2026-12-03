@@ -1,6 +1,6 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -65,7 +65,8 @@ export default function AdminAnnouncements() {
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
-  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null });
+  const [behind, noteWrite] = useCatchUp(rows);
+  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, behind });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -151,6 +152,7 @@ export default function AdminAnnouncements() {
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
       });
+      noteWrite();
       showToast(editingId ? 'Announcement saved.' : 'Announcement created.');
       cancelEdit();
     } catch (err) {
@@ -165,6 +167,7 @@ export default function AdminAnnouncements() {
     setDeletingId(id);
     try {
       await call('deleteAnnouncement', { id });
+      noteWrite();
       showToast('Announcement removed.');
       if (editingId === id) cancelEdit();
     } catch (err) {
@@ -278,7 +281,11 @@ export default function AdminAnnouncements() {
           </form>
         </Panel>
 
-        {listFailed ? <Notice tone="caution" message="Announcements could not be updated. Check your connection; the list will retry." /> : null}
+        {listFailed ? (
+          <Notice tone="caution" message={listFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Trying again…`
+            : 'Announcements could not be updated. Check your connection; the list will retry.'} />
+        ) : null}
         {rows === null ? (
           <AdminLoadingState recover label="Loading announcements…" />
         ) : ordered.length === 0 ? (

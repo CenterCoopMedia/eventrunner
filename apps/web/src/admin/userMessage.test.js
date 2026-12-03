@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let reportingOn = true;
 vi.mock('../lib/errorReporting.js', () => ({
   isClientErrorReportingEnabled: () => reportingOn,
-  reportClientError: vi.fn(() => Promise.resolve()),
+  reportClientError: vi.fn(() => Promise.resolve(true)),
 }));
 
 const { reportClientError } = await import('../lib/errorReporting.js');
@@ -57,14 +57,27 @@ describe('userMessage', () => {
     const first = describeError(error);
     describeError(error);
     expect(first.message).not.toMatch(/firestore|cmsSchedule|precondition/i);
-    expect(first.message).toMatch(/been told/);
+    expect(first.message).toMatch(/letting the team know/);
     expect(first.report).toBe(true);
     expect(reportClientError).toHaveBeenCalledTimes(1);
     expect(reportClientError.mock.calls[0][0].context.source).toBe('planner-system-error');
 
     reportingOn = false;
     resetUserMessageReportsForTest();
-    expect(userMessage(error)).not.toMatch(/been told/);
+    expect(userMessage(error)).not.toMatch(/letting the team know/);
+  });
+
+  it('reports a system error again after a report that did not arrive', async () => {
+    const error = { status: 400, code: 'failed-precondition', message: 'Firestore cmsSchedule/xyz failed-precondition' };
+    reportClientError.mockResolvedValueOnce(false);
+    describeError(error);
+    await Promise.resolve();
+    await Promise.resolve();
+    describeError(error);
+    expect(reportClientError).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    describeError(error);
+    expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 
   it('names sign-in and access problems', () => {

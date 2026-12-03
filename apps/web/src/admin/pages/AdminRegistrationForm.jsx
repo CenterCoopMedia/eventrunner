@@ -218,6 +218,11 @@ export default function AdminRegistrationForm() {
     try {
       const response = await call('updateRegistrationForm', { expectedRevision: draft.revision, form: checked.form });
       setDraft((previous) => ({ ...previous, revision: response.revision }));
+      // The stored form is now what was saved, whether or not the listener
+      // has delivered it: a listener that is failing must not leave the page
+      // comparing against the old revision and offering to load it over the
+      // saved edits.
+      setLive((previous) => ({ ...(previous ?? {}), ...checked.form, revision: response.revision }));
       setResult('Registration form saved.');
     } catch (err) {
       if (!captureUnconfirmed(err)) setError(plannerError(err));

@@ -71,7 +71,7 @@ This standard was set on December 2, 2026. It covers every error, warning and "t
 Claim only what the code knows:
 
 - Write "was not saved", "nothing changed" or "is still on the site" only when the server answered with a refusal. A lost answer, a timeout, or a 5xx with no reason can mean that the change was stored. Write "We could not tell if this was saved" (or sent, or deleted) and say how to check.
-- Write "We have been told" only where `reportClientError` runs on that path.
+- Write "We are letting the team know" only where `reportClientError` runs on that path. It is true as the report goes out; never say the team already has it.
 
 `admin/userMessage.js` turns an error into these words. Use it instead of a new copy of the same rules.
 

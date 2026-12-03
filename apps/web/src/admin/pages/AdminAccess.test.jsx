@@ -52,7 +52,8 @@ function serverError(status, code, message) {
 }
 
 /**
- * listAdminAccess answers `list`, or the next entry of `lists` per call;
+ * listAdminAccess answers `list`, or the next entry of `lists` per call (an
+ * Error entry fails that call);
  * setAdminAccess answers `set`, throws it when it is an Error, or hangs
  * when it is null.
  */
@@ -60,7 +61,10 @@ function serve({ list = LIST, lists = null, set = { ok: true, changed: true } } 
   let n = 0;
   callMock.mockImplementation((name) => {
     if (name === 'listAdminAccess') {
-      if (lists) return Promise.resolve(lists[Math.min(n++, lists.length - 1)]);
+      if (lists) {
+        const next = lists[Math.min(n++, lists.length - 1)];
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      }
       return Promise.resolve(list);
     }
     if (set === null) return new Promise(() => {});
@@ -174,6 +178,18 @@ describe('AdminAccess', () => {
     // that opened the surface — not to the body.
     expect(screen.getByLabelText('Email address')).toHaveValue('');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Grant access' })));
+  });
+
+  it('says the list has not caught up when its reload after a grant fails, and reads it again on request', async () => {
+    await renderPage({ lists: [LIST, new Error('unavailable'), LIST] });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Grant staff access to new.desk@example.org' }))
+      .getByRole('button', { name: 'Grant staff access' }));
+    expect(await screen.findByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(listCalls()).toHaveLength(3));
+    await waitFor(() => expect(screen.queryByText('The list has not caught up with your change yet.')).toBeNull());
   });
 
   it('refuses an address that is not one, marks the field, and puts the keyboard on it', async () => {

@@ -14,6 +14,7 @@ import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } 
 const recoveryCopy = {
   en: {
     heading: 'Not on any page', hidden: 'Hidden', draft: RECORD_STATE_WORDS.draft,
+    loadError: 'The blocks not on any page did not load. Trying again…',
     open: 'Move to section…', destination: 'Destination section', choose: 'Choose a section',
     help: 'Only sections with room for this block are listed.',
     noRoom: 'Add a section with room for this block type.',
@@ -29,6 +30,7 @@ const recoveryCopy = {
   },
   es: {
     heading: 'Sin página asignada', hidden: 'Oculto', draft: 'Borrador',
+    loadError: 'No se cargaron los bloques sin página asignada. Lo intentamos de nuevo…',
     open: 'Mover a una sección…', destination: 'Sección de destino', choose: 'Elige una sección',
     help: 'Solo se muestran las secciones con espacio para este bloque.',
     noRoom: 'Añade una sección con espacio para este tipo de bloque.',
@@ -145,8 +147,10 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
 
 export default function OrphanedContent({ pages, pagesReady }) {
   const { rows, ready, error } = useAdminContent();
-  // This panel only offers recovery; a failed refresh blocks nothing, so it is reported, not shown.
-  useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready });
+  // A failed refresh with the rows on screen blocks nothing, so it is only
+  // reported; a failed first load leaves staff unable to tell whether any
+  // block needs recovering, so it is shown.
+  const loadFailed = useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready });
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
   const headingId = useId();
@@ -180,6 +184,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
   const movedTitle = result && <span lang="">{result.title}</span>;
   return (
     <>
+      {loadFailed ? <div lang={language}><Notice tone="caution" message={copy.loadError} /></div> : null}
       {result ? (
         <div ref={resultRef} tabIndex={-1} lang={language}>
           <Notice tone="ok" message={<>

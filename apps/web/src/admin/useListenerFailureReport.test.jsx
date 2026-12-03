@@ -10,6 +10,7 @@ const { reportClientError } = await import('../lib/errorReporting.js');
 const {
   LISTENER_REPORT_DELAY_MS,
   resetListenerFailureReportsForTest,
+  useCatchUp,
   useListenerFailureReport,
 } = await import('./useListenerFailureReport.js');
 
@@ -53,7 +54,7 @@ describe('useListenerFailureReport', () => {
 
   it('asks for a notice when no rows ever arrived', () => {
     const { result } = renderReport('attendees-listener', { error: new Error('down'), hasRows: false });
-    expect(result.current).toBe(true);
+    expect(result.current).toBe('blocked');
   });
 
   it('reports each source once per session', () => {
@@ -78,5 +79,22 @@ describe('useListenerFailureReport', () => {
     const third = renderReport('pages-listener', { error: new Error('5'), hasRows: true });
     third.rerender({ error: new Error('6'), hasRows: true });
     expect(reportClientError).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a notice when a failure leaves the rows behind a change the organizer made, until the next delivery', () => {
+    const first = [{ id: 'a' }];
+    const { result, rerender } = renderHook(({ rows, error }) => {
+      const [behind, noteWrite] = useCatchUp(rows);
+      return { noteWrite, shown: useListenerFailureReport('announcements-listener', { error, hasRows: true, behind }) };
+    }, { initialProps: { rows: first, error: null } });
+    act(() => { result.current.noteWrite(); });
+    // A healthy listener shows nothing while it catches up.
+    expect(result.current.shown).toBe(false);
+    rerender({ rows: first, error: new Error('down') });
+    expect(result.current.shown).toBe('behind');
+    // The next delivery carries the change.
+    rerender({ rows: [...first, { id: 'b' }], error: null });
+    rerender({ rows: [...first, { id: 'b' }], error: new Error('down again') });
+    expect(result.current.shown).toBe(false);
   });
 });
