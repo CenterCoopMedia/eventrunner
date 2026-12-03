@@ -330,12 +330,17 @@ export default function AdminMaterialsTab() {
 
   const note = (id, change) => setWork((current) => ({ ...current, [id]: { ...current[id], ...change } }));
 
-  /** One write on one material, then the list again. */
-  async function change(material, name, body, done, failed) {
+  /**
+   * One write on one material, then the list again. `apply` puts the saved
+   * change in the rows first, so a list that then fails to load does not
+   * leave the old state, or a deleted material, in the open panel.
+   */
+  async function change(material, name, body, apply, done, failed) {
     note(material.id, { busy: true, error: null });
     try {
       await call(name, { materialId: material.id, ...body });
       showToast(done);
+      setResult((current) => (current ? { ...current, materials: apply(current.materials) } : current));
       load();
     } catch (err) {
       const message = plannerMessage(err.message || failed);
@@ -346,8 +351,10 @@ export default function AdminMaterialsTab() {
     }
   }
   const review = (material, reviewStatus) => change(material, 'setMaterialReviewStatus', { reviewStatus },
+    (rows) => rows.map((row) => (row.id === material.id ? { ...row, reviewStatus } : row)),
     `Marked ${REVIEW_LABEL[reviewStatus].toLowerCase()}.`, 'The review status was not updated. Try again.');
-  const remove = (material) => change(material, 'deleteSessionMaterial', {}, 'Material deleted.', 'The material was not deleted. Try again.');
+  const remove = (material) => change(material, 'deleteSessionMaterial', {},
+    (rows) => rows.filter((row) => row.id !== material.id), 'Material deleted.', 'The material was not deleted. Try again.');
 
   async function download(material) {
     if (downloadingRef.current.has(material.id)) return;
@@ -495,6 +502,7 @@ export default function AdminMaterialsTab() {
           <span className="flex min-w-0 flex-col items-start gap-3xs">
             <b className="wrap-anywhere">{materialName(material)}</b>
             <span className="text-admin-sm text-admin-ink-secondary wrap-anywhere">{materialKind(material)} · {sessionTitleOf(material) ?? 'Session unavailable'}</span>
+            <span className="text-admin-sm tabular-nums text-admin-ink-secondary">Changed {materialChanged(material)}</span>
             {reviewCell(material)}
           </span>
         )}

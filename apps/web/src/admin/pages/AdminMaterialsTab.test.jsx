@@ -674,6 +674,24 @@ describe('AdminMaterialsTab: row actions', () => {
     expect(callsTo('setMaterialReviewStatus')[0].body).toEqual({ materialId: 'm1', reviewStatus: 'approved' });
   });
 
+  it('shows a saved review and a delete even when the list then fails to load', async () => {
+    handlers.setMaterialReviewStatus = () => ok({});
+    handlers.deleteSessionMaterial = () => ok({ sessionId: 's1' });
+    await renderLoaded();
+    handlers.listAllSessionMaterials = () => refusal(500, 'internal', 'The list is not available.');
+    const panel = openPanel('Slides.pdf');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Approve' }));
+    expect(await within(panel).findByText('Approved')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Approve' })).toBeNull();
+    await waitFor(() => expect(callsTo('listAllSessionMaterials')).toHaveLength(2));
+
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Delete' })).toBeEnabled());
+    fireEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this material' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Slides.pdf' })).toBeNull());
+    expect(screen.queryByText('Slides.pdf', { selector: 'td [data-material-name]' })).toBeNull();
+  });
+
   it('ignores a stale list response that lands after a newer one', async () => {
     let finishFirst;
     handlers.listAllSessionMaterials = () => new Promise((resolve) => { finishFirst = resolve; });
