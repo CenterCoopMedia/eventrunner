@@ -31,7 +31,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
     { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 2 },
     { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-editor-layout--organization', cards: '.admin-editor-layout--organization .admin-panel', count: 3 },
     { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
-    { name: 'feature-settings', route: '/admin/features', ready: '.admin-feature-groups' },
+    { name: 'feature-settings', route: '/admin/features', ready: '.admin-settings-layout' },
     { name: 'branding', route: '/admin/branding', ready: '.admin-branding-workspace' },
   ];
   for (const task of tasks) {

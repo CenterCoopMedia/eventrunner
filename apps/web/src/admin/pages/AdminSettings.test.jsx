@@ -127,7 +127,7 @@ function editEventName() {
   fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Edited name' } });
 }
 
-/** Save changes, in the bar an edit raises on event settings. */
+/** Save changes, in the bar an edit raises on a settings page. */
 function saveEventSettings() {
   fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save changes' }));
 }
@@ -1100,11 +1100,8 @@ describe('per-document adoption', () => {
     await pushConfig('features', { schedule: false, speakers: true });
 
     expect(screen.getByRole('switch', { name: 'Public schedule' })).not.toBeChecked();
-
-    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0).features).toEqual({ changes: {}, expected: {} });
+    // The form took the live flags, so nothing is waiting to be saved.
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
   it('event: a config/features doc arriving first does not freeze the form on snapshot values', async () => {
@@ -1129,10 +1126,11 @@ describe('feature flags', () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Features saved.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
-    expect(screen.queryByText('Features saved.')).not.toBeInTheDocument();
+    saveEventSettings();
+    expect(await screen.findByText(/Features saved\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
+    expect(screen.queryByText(/Features saved\./)).not.toBeInTheDocument();
   });
   it('keeps future schema keys visible in a fallback group without duplicating known features', async () => {
     const { featureGroupsFor } = await import('./AdminFeatureSettings.jsx');
@@ -1184,7 +1182,7 @@ describe('feature flags', () => {
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/updateFeatures$/);
@@ -1198,7 +1196,7 @@ describe('feature flags', () => {
     fireEvent.click(speakers);
     fetch.mockResolvedValueOnce(errorResponse(409, 'settings-conflict',
       'features.speakers: changed since you opened these settings.; Open this page in a new tab to review the latest settings. Reapply your edits there and save.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    saveEventSettings();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Speaker directory changed');
     expect(alert).toHaveTextContent('Open this page in a new tab');
@@ -1219,7 +1217,7 @@ describe('feature flags', () => {
 
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).features).toEqual({ changes: { speakers: true }, expected: { speakers: null } });
   });
@@ -1244,15 +1242,16 @@ describe('feature flags', () => {
   it('names missing calendar prerequisites before saving and allows correction', async () => {
     await renderAt('/admin/features');
     await pushConfig('features', { schedule: true, sessionBookmarks: true, calendarSync: true, icsExport: false });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
+    saveEventSettings();
     expect(await screen.findByRole('alert')).toHaveTextContent('enable Calendar export or turn off Calendar sync');
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.getByRole('switch', { name: 'Calendar sync' })).toHaveAttribute('aria-invalid', 'true');
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/features' }));
     fireEvent.click(document.querySelector('input[name="icsExport"]'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    saveEventSettings();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0).features).toEqual({ changes: { icsExport: true }, expected: { icsExport: false } });
+    expect(bodyOf(0).features).toEqual({ changes: { speakers: true, icsExport: true }, expected: { speakers: null, icsExport: false } });
   });
 
   it('names the offending flag when the server rejects one', async () => {
@@ -1261,7 +1260,8 @@ describe('feature flags', () => {
     fetch.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'features.schedule: must be a boolean, got "yes"'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Speaker directory' }));
+    saveEventSettings();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Check public schedule and try again.',
@@ -1271,6 +1271,29 @@ describe('feature flags', () => {
     expect(schedule).toHaveAttribute('aria-invalid', 'true');
     expect(schedule).toHaveAccessibleDescription(/Show the public schedule\..*Check public schedule/);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+  });
+});
+
+describe('feature settings: the save bar and the group index', () => {
+  it('counts each changed switch, marks its group, and puts the switches back on Discard', async () => {
+    await renderAt('/admin/features');
+    await pushConfig('features', { schedule: true });
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    const index = screen.getByRole('navigation', { name: 'Feature groups' });
+    expect(within(index).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Public content', 'Attendees and access', 'Session tools', 'Feedback and browser tools',
+    ]);
+    fireEvent.click(screen.getByRole('switch', { name: 'Public schedule' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Calendar sync' }));
+    const bar = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(within(bar).getByText('2 unsaved changes')).toBeInTheDocument();
+    expect(within(within(index).getByRole('link', { name: /Public content/ })).getByText('Unsaved')).toBeInTheDocument();
+    expect(within(within(index).getByRole('link', { name: /Attendees and access/ })).queryByText('Unsaved')).toBeNull();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('switch', { name: 'Public schedule' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Calendar sync' })).not.toBeChecked();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -1292,7 +1315,7 @@ describe('badges', () => {
     fireEvent.change(screen.getByLabelText('Badge 2 id — category 1'), {
       target: { value: 'producer' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save badges' }));
+    saveEventSettings();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/updateBadges$/);
@@ -1315,10 +1338,71 @@ describe('badges', () => {
     fetch.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'badges.categories[1].id: duplicate category id "role"'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save badges' }));
+    fireEvent.change(screen.getByLabelText('Category 2 label'), { target: { value: 'Role, again' } });
+    saveEventSettings();
 
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Category 2 id')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('badges: the save bar', () => {
+  it('follows the saved set after a save, including an edit made while it ran', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    let finish;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // Back to A while B is being saved: A is now the unsaved change.
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'A' } });
+    // The save in flight keeps the bar up, though the form matches the old set.
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
+    await act(async () => { finish(okResponse({ docPath: 'config/badges' })); });
+    const bar = await screen.findByRole('region', { name: 'Unsaved changes' });
+    expect(within(bar).getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('shows no save bar after a save that nothing changed since', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [{ id: 'role', label: 'A', maxPicks: 1, badges: [] }] });
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/badges' }));
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'B' } });
+    saveEventSettings();
+    await screen.findByText('Saved. Attendees see the new set immediately.');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('moves focus to the remove control now in the removed category\'s place', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', { categories: [
+      { id: 'role', label: 'Role', maxPicks: 1, badges: [] },
+      { id: 'pronouns', label: 'Pronouns', maxPicks: 1, badges: [] },
+    ] });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove category 1, Role' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove category 1, Pronouns' })));
+  });
+
+  it('counts edits, puts the set back on Discard, and moves focus into a new row', async () => {
+    await renderAt('/admin/badges');
+    await pushConfig('badges', {
+      categories: [{ id: 'role', label: 'Role', maxPicks: 1, badges: [{ id: 'editor', label: 'Editor' }] }],
+    });
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Category 1 label'), { target: { value: 'Your role' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add badge to category 1' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Badge 2 label — category 1')));
+    const bar = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(within(bar).getByText('2 unsaved changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove badge 1, Editor, from category 1' }));
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/^Remove badge 1/));
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Category 1 label')).toHaveValue('Role');
+    expect(screen.getByLabelText('Badge 1 label — category 1')).toHaveValue('Editor');
+    expect(screen.queryByLabelText('Badge 2 label — category 1')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

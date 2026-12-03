@@ -37,7 +37,7 @@ import {
   TextField,
 } from '../components/formControls.jsx';
 import SaveBar from '../components/SaveBar.jsx';
-import SettingsLayout, { SettingsErrorSummary, SettingsSection } from '../components/SettingsLayout.jsx';
+import SettingsLayout, { SettingsErrorSummary, SettingsSection, saveBarCount } from '../components/SettingsLayout.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
@@ -639,7 +639,7 @@ export default function AdminEventSettings() {
     // baseline.current moves only together with a new form value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, stampProblems, canEditSender, canEditLifecycle]);
-  const leaveGuard = useUnsavedNavigation(unsaved.count > 0, { blocked: saving });
+  const leaveGuard = useUnsavedNavigation(unsaved.count > 0 || saving, { blocked: saving });
 
   const setGroup = (group, patch) =>
     setForm((current) => ({ ...current, [group]: { ...current[group], ...patch } }));
@@ -1194,7 +1194,7 @@ export default function AdminEventSettings() {
           (AdminPendingSave says how to check), so the bar goes, as the old
           Save button was held. */}
       <SaveBar
-        count={unconfirmedSave ? 0 : unsaved.count}
+        count={saveBarCount(unsaved.count, { saving, unconfirmed: unconfirmedSave })}
         where="in event settings"
         form={FORM_ID}
         onDiscard={discard}
