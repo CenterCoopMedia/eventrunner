@@ -119,6 +119,14 @@ jobs:
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
         run: node scripts/migrate-console-signup-links.cjs
 
+      - name: Write the alert settings
+        # The addresses are a secret so that the public log masks them. Unset values write nothing.
+        env:
+          CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+          CONSOLE_AGENT_ALERT_EMAILS: ${{ secrets.CONSOLE_AGENT_ALERT_EMAILS }}
+          CONSOLE_SKIP_ORDER_CHECK: ${{ vars.CONSOLE_SKIP_ORDER_CHECK }}
+        run: node scripts/set-console-alerts.cjs
+
       - name: Deploy
         working-directory: console
         env:
