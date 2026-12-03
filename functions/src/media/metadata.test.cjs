@@ -268,3 +268,11 @@ test('two editors of one asset: different fields both saved, the same field refu
   assert.equal((await save({ alt: 'Last' }, null)).statusCode, 200);
   assert.equal(db.read('media_assets', ASSET_ID).alt, 'Last');
 });
+
+test('an asset uploaded without a caption: a caption added from the empty field is saved, not refused', async () => {
+  const db = seeded();
+  const res = fakeRes();
+  await createMediaUpdateMetadataHandler(deps(db))(post({ assetId: ASSET_ID, caption: 'In the courtyard', expected: { caption: '', credit: '' } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('media_assets', ASSET_ID).caption, 'In the courtyard');
+});

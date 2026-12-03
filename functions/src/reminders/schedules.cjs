@@ -225,17 +225,18 @@ async function saveAction({ db, getConfig, now, log, actor, body }) {
   const paused = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalizeSpeakerSchedule(snap.exists ? snap.data() : null);
-    read.value = mergeOpenedFields({ sent: read.value, expected: opened, stored: current });
-    const changed = settingsKey(current) !== settingsKey({ ...current, ...read.value });
+    // A fresh merge per attempt: a retry must not read this merge as the editor's change.
+    const settings = mergeOpenedFields({ sent: read.value, expected: opened, stored: current });
+    const changed = settingsKey(current) !== settingsKey({ ...current, ...settings });
     // A change to what an approval covers pauses a schedule that is on.
     const pause = changed && scheduleState(current) === 'on';
     tx.set(ref, {
-      ...read.value,
+      ...settings,
       ...(pause ? { pausedReason: 'settings-changed', pausedAt: new Date(now()) } : {}),
       updatedAt: new Date(now()),
       updatedBy: actor.email,
     }, { merge: true });
-    return { pause, committed: { ...current, ...read.value, pausedReason: pause ? 'settings-changed' : current.pausedReason } };
+    return { pause, committed: { ...current, ...settings, pausedReason: pause ? 'settings-changed' : current.pausedReason } };
   });
   await logAdminAction({
     db, action: 'saveReminderSchedule', docPath: `${SCHEDULES}/${SCHEDULE_ID}`, actor, now, log,

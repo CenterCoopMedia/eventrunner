@@ -112,3 +112,37 @@ test('two operators who edit the pitch form options: different lists both saved,
   assert.equal((await save({ formOptions: { ...opened, formats: ['Talk'] } })).statusCode, 200);
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Talk']);
 });
+
+/** Run the first transaction attempt, change the stored call, then retry. */
+function retryOnce(db, between) {
+  const run = db.runTransaction.bind(db);
+  const abort = new Error('retry');
+  let first = true;
+  db.runTransaction = async (fn) => {
+    if (first) {
+      first = false;
+      await run(async (tx) => { await fn(tx); throw abort; }).catch((err) => { if (err !== abort) throw err; });
+      await between();
+    }
+    return run(fn);
+  };
+}
+
+test('a retried pitch save merges the request again, not the first attempt', async () => {
+  const opened = { formats: ['Panel'], lengths: [30], tracks: ['News'], maxCoPresenters: 3 };
+  const db = pitchDb({ enabled: true, closesAt: null, formOptions: { ...opened, formats: ['Workshop'] } });
+  retryOnce(db, () => db.collection('config').doc('pitch_call').set({ formOptions: { ...opened, formats: ['Talk'] } }, { merge: true }));
+  const save = operatorCall(createUpdatePitchFormOptionsHandler, db);
+  const res = await save({ formOptions: { ...opened, tracks: ['Data'] }, expected: opened });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Talk']);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.tracks, ['Data']);
+
+  const callOpened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const callDb = pitchDb({ ...callOpened, enabled: true });
+  retryOnce(callDb, () => callDb.collection('config').doc('pitch_call').set({ enabled: false }, { merge: true }));
+  const saveCall = operatorCall(createUpdatePitchCallHandler, callDb);
+  const answer = await saveCall({ ...callOpened, externalFormUrl: 'https://forms.example.org/pitch', expected: callOpened });
+  assert.equal(answer.statusCode, 200);
+  assert.equal(callDb.read('config', 'pitch_call').enabled, false);
+});

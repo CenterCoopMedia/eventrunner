@@ -187,27 +187,33 @@ async function saveWording({ db, id, body, actor, now = Date.now, log = console 
   }
   await requireWritable(db);
   const ref = db.collection(TEMPLATES).doc(id);
+  // A speaker template is edited as plain fields (greeting, invitation and
+  // the rest), so it merges by those fields; other templates by subject,
+  // html and text.
+  const speaker = typeof template.buildWording === 'function';
+  const editable = (source) => (speaker
+    ? (Object.hasOwn(source, 'fields') ? source.fields : parseSpeakerWording(id, wordingView(template, source)))
+    : wordingView(template, source));
+  let opened;
+  if (expected !== undefined) {
+    opened = speaker && Object.hasOwn(expected, 'fields')
+      ? readSpeakerWordingFields(id, expected.fields)
+      : editable(Object.fromEntries(WORDING_FIELDS.filter((key) => typeof expected[key] === 'string').map((key) => [key, expected[key]])));
+    if (!opened) fail(400, 'bad-request', 'expected: must be the wording as opened');
+  }
   await db.runTransaction(async (tx) => {
     let written = stored;
-    if (expected !== undefined) {
+    if (opened) {
       const snap = await tx.get(ref);
-      const current = snap.exists ? snap.data() : null;
-      const sent = wordingView(template, stored);
+      const current = snap.exists ? snap.data() : {};
       const merged = mergeOpenedFields({
-        sent,
-        expected: Object.fromEntries(WORDING_FIELDS.map((key) => [key, expected[key]])),
-        stored: { ...wordingView(template, current ?? {}), updatedBy: current?.updatedBy, updatedAt: current?.updatedAt },
+        sent: editable(stored),
+        expected: opened,
+        stored: { ...editable(current), updatedBy: current.updatedBy, updatedAt: current.updatedAt },
+        replace: true,
+        ignore: ['updatedBy', 'updatedAt'],
       });
-      if (WORDING_FIELDS.some((key) => merged[key] !== sent[key])) {
-        // Another editor changed a part this editor left alone: store the merge.
-        if (typeof template.buildWording === 'function') {
-          const fields = parseSpeakerWording(id, merged);
-          if (!fields) fail(409, 'edit-conflict', 'Another editor changed this wording. Review the latest version, then save again.');
-          written = { fields };
-        } else {
-          written = merged;
-        }
-      }
+      written = speaker ? { fields: merged } : merged;
     }
     tx.set(ref, { ...written, updatedAt: new Date(now()), updatedBy: actor.email });
   });

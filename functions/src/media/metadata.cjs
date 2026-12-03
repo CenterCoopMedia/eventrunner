@@ -124,7 +124,8 @@ function createMediaUpdateMetadataHandler({ db, auth, getConfig, now = Date.now,
         const current = await tx.get(ref);
         if (!current.exists) return 'missing';
         if (current.data()?.deleting === true) return 'deleting';
-        patch = mergeOpenedFields({ sent: verdict.patch, expected, stored: current.data() });
+        // An upload omits an empty caption or credit; the editor shows it as ''.
+        patch = mergeOpenedFields({ sent: verdict.patch, expected, stored: current.data(), comparable: (value) => value ?? '' });
         const { caption, credit } = patch;
         tx.update(ref, { ...patch, updatedAt: at, updatedBy: actor.email });
         if (caption !== undefined || credit !== undefined) {

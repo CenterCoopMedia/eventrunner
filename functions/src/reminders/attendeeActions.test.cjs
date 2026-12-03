@@ -298,3 +298,16 @@ test('two staff who edit the attendee schedule: different settings both saved, t
   assert.deepEqual(refused.body.error.fields, ['sendTime']);
   assert.equal(db.read(SCHEDULES, 'attendees').sendTime, '09:00');
 });
+
+test('two staff who edit the attendee email: one subject and one message both saved, the same subject refused', async () => {
+  const db = seed();
+  await call(db, { action: 'save', ...SETTINGS });
+  const save = (draft) => call(db, { action: 'save', ...SETTINGS, draft: { ...DRAFT, ...draft }, expected: SETTINGS });
+  assert.equal((await save({ subject: 'Subject from A' })).statusCode, 200);
+  assert.equal((await save({ message: 'Message from B' })).statusCode, 200);
+  assert.deepEqual(db.read(SCHEDULES, 'attendees').draft, { subject: 'Subject from A', message: 'Message from B' });
+  const refused = await save({ subject: 'Subject from C' });
+  assert.equal(refused.statusCode, 409);
+  assert.deepEqual(refused.body.error.fields, ['draft.subject']);
+  assert.equal(db.read(SCHEDULES, 'attendees').draft.subject, 'Subject from A');
+});

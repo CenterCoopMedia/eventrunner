@@ -192,14 +192,28 @@ async function saveAction({ db, getConfig, provider, now, log, actor, body }) {
   if (!read.ok) fail(400, 'bad-request', read.errors.join('; '));
   const opened = core.readOpenedSettings(body, readAttendeeSettings);
   await requireWritable(db);
-  // The shipped wording, saved unchanged, stays the shipped wording.
-  const savedValue = (settings) => ({ ...settings, draft: sameDraft(settings.draft, DEFAULT_DRAFT) ? null : settings.draft });
-  const sent = savedValue(read.value);
+  // The editor shows the draft subject and message as separate fields, so
+  // each merges on its own. The shipped wording, saved unchanged, stays the
+  // shipped wording (null).
+  const flat = ({ draft, ...settings }) => ({
+    ...settings,
+    ...Object.fromEntries(Object.entries(draft ?? DEFAULT_DRAFT).map(([key, text]) => [`draft.${key}`, text])),
+  });
+  const unflat = (fields) => {
+    const settings = {};
+    const draft = {};
+    for (const [key, item] of Object.entries(fields)) {
+      if (key.startsWith('draft.')) draft[key.slice('draft.'.length)] = item;
+      else settings[key] = item;
+    }
+    return { ...settings, draft: sameDraft(draft, DEFAULT_DRAFT) ? null : draft };
+  };
+  const sent = flat(read.value);
   const ref = db.collection(SCHEDULES).doc(SCHEDULE_ID);
   const saved = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = normalizeAttendeeSchedule(snap.exists ? snap.data() : null);
-    const value = mergeOpenedFields({ sent, expected: opened && savedValue(opened), stored: current });
+    const value = unflat(mergeOpenedFields({ sent, expected: opened && flat(opened), stored: flat(current) }));
     const next = { ...current, ...value };
     let reason = null;
     if (scheduleState(current) === 'on') {
