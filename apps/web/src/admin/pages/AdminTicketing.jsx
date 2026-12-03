@@ -27,12 +27,12 @@ import '../plannerFields.css';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseCsvFile } from '../../lib/csv.js';
 import { useAdminApi } from '../adminApi.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
+import RecordList from '../components/RecordList.jsx';
 import {
   Notice,
   Panel,
   SelectField,
-  TextField,
   fieldLabelClass,
   inputClass,
   primaryButtonClass,
@@ -252,8 +252,10 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
       title="Ticket updates"
       description="Connection and recent ticket updates."
       actions={
-        <AdminIconControl className={secondaryButtonClass} onClick={onRefresh} disabled={busy}
-          busy={busy} label={busy ? 'Checking…' : 'Refresh'} icon="refresh" />
+        <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} onClick={onRefresh} disabled={busy}>
+          <AdminIcon name="refresh" />
+          <BusyLabel busy={busy} pending="Checking…">Refresh</BusyLabel>
+        </button>
       }
     >
       {busy && status ? <AdminLoadingState quiet label="Loading ticketing status…" onRetry={onRefresh} /> : null}
@@ -265,7 +267,7 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
         <dl className="grid grid-cols-1 gap-sm text-admin-sm sm:grid-cols-2">
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Provider</dt>
-            <dd className="font-admin-data text-admin-ink-data">{PROVIDER_LABELS[status.provider] || 'Other'}</dd>
+            <dd className="tabular-nums text-admin-ink">{PROVIDER_LABELS[status.provider] || 'Other'}</dd>
           </div>
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Automatic updates</dt>
@@ -283,7 +285,7 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
                 ) : status.webhookRegisteredAt && status.credentialCheck === 'unavailable' ? (
                   'Could not check Eventbrite access. Refresh to try again.'
                 ) : status.webhookRegisteredAt ? (
-                  <span className="font-admin-data text-admin-ink-data">
+                  <span className="tabular-nums text-admin-ink">
                     {localDateTime(status.webhookRegisteredAt) ? `Connected on ${localDateTime(status.webhookRegisteredAt)}` : 'Connected'}
                   </span>
                 ) : status.provider === 'stripe' ? (
@@ -296,11 +298,11 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
           ) : null}
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Last ticket update</dt>
-            <dd className="font-admin-data text-admin-ink-data">{localDateTime(status.lastDeliveryAt) ?? 'None'}</dd>
+            <dd className="tabular-nums text-admin-ink">{localDateTime(status.lastDeliveryAt) ?? 'None'}</dd>
           </div>
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Updates</dt>
-            <dd className="font-admin-data text-admin-ink-data">
+            <dd className="tabular-nums text-admin-ink">
               Updates waiting: {status.queue.pending}{status.queue.pendingCapped ? '+' : ''}.
               {' '}Updates that failed: {status.queue.exhausted}{status.queue.exhaustedCapped ? '+' : ''}.
             </dd>
@@ -541,6 +543,36 @@ function ImportPanel({ call, onImported }) {
   );
 }
 
+const STATUS_TABS = [
+  { value: '', label: 'All' },
+  ...TICKET_STATUSES.map((value) => ({ value, label: ticketStatusLabel(value) })),
+];
+const TICKET_TONES = { valid: 'ok', pending_info: 'caution' };
+
+/** "Showing 3 tickets." The noun agrees with the count. */
+function ticketCountLine(count, more) {
+  const noun = count === 1 ? 'ticket' : 'tickets';
+  return more ? `Showing ${count} ${noun}. There are more.` : `Showing ${count} ${noun}.`;
+}
+
+const holderName = (t) => [t.firstName, t.lastName].filter(Boolean).join(' ');
+
+function holderCell(t) {
+  const name = holderName(t);
+  return (
+    <span className="flex min-w-0 flex-col">
+      <b className="font-semibold text-admin-ink">{name || t.email || 'No name given'}</b>
+      {name && t.email ? <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:break-word]">{t.email}</span> : null}
+    </span>
+  );
+}
+
+function statusBadge(t) {
+  return t.status
+    ? <StatusBadge tone={TICKET_TONES[t.status] ?? 'neutral'}>{ticketStatusLabel(t.status)}</StatusBadge>
+    : <span className="text-admin-ink-secondary">No status</span>;
+}
+
 function TicketList({ call, refreshToken }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('');
@@ -568,7 +600,7 @@ function TicketList({ call, refreshToken }) {
   }, []);
 
   const search = useCallback(
-    async (append = false) => {
+    async (append = false, nextStatus = status) => {
       const id = ++request.current;
       pendingAppend.current = append;
       setLoading(true);
@@ -579,7 +611,7 @@ function TicketList({ call, refreshToken }) {
         if (!append) {
           filter = {};
           if (email.trim()) filter.email = email.trim();
-          if (status) filter.status = status;
+          if (nextStatus) filter.status = nextStatus;
         }
         const body = append && cursor ? { ...filter, cursor } : filter;
         const result = await call('ticketingListTickets', body);
@@ -601,40 +633,56 @@ function TicketList({ call, refreshToken }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshToken is a deliberate re-fetch trigger, not a dependency of `search` itself
   }, [refreshToken]);
 
+  const accountCell = (t) => (canCreateAccountFromTicket(t)
+    ? <CreateAccountFromTicket call={call} ticket={t} ticketId={t.id} onDone={onAccountDone} />
+    : <span className="text-admin-ink-secondary">{t.claimedByUid ? 'Has an account' : 'Not available'}</span>);
+
   return (
     <Panel help="Find tickets by email address and status." title="Tickets" description="Find tickets by email address and status.">
-      <form
-        className="mb-md flex flex-wrap items-end gap-sm"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setCursor(null);
-          search(false);
-        }}
-      >
-        <div className="min-w-0 grow basis-64 max-w-sm">
-          <TextField data-help-skip="Search field; its label names the email search."
-            label="Email"
-            type="email"
-            value={email}
-            onChange={setEmail}
-            placeholder="attendee@example.com"
-          />
+      <div className="mb-md flex flex-wrap items-center gap-xs">
+        <form
+          role="search"
+          aria-label="Find tickets"
+          className="flex min-w-0 grow basis-80 items-center gap-xs sm:max-w-xl"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setCursor(null);
+            search(false);
+          }}
+        >
+          <div className="admin-record-list__search grow">
+            <AdminIcon name="search" className="admin-record-list__search-icon" />
+            <input data-help-skip="Search field; its label names the email search."
+              type="email"
+              aria-label="Email"
+              placeholder="attendee@example.com"
+              className={inputClass}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+          <button type="submit" className={`${secondaryButtonClass} shrink-0`} disabled={loading}>
+            Search
+          </button>
+        </form>
+        <div role="group" aria-label="Show tickets" className="admin-chipset">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.value || 'all'}
+              type="button"
+              aria-pressed={status === tab.value}
+              disabled={loading}
+              onClick={() => {
+                setStatus(tab.value);
+                setCursor(null);
+                search(false, tab.value);
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-        <div className="min-w-0 grow basis-40 sm:max-w-xs">
-          <SelectField help="Choose which records to show in this list."
-            label="Status"
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: '', label: 'Any' },
-              ...TICKET_STATUSES.map((value) => ({ value, label: ticketStatusLabel(value) })),
-            ]}
-          />
-        </div>
-        <button type="submit" className={`${secondaryButtonClass} w-full sm:w-auto`} disabled={loading}>
-          Search
-        </button>
-      </form>
+      </div>
 
       {error ? <Notice tone="error" message={error} /> : null}
       {accountResult ? (
@@ -647,36 +695,30 @@ function TicketList({ call, refreshToken }) {
       {tickets === null ? null : tickets.length === 0 ? (
         <AdminEmptyState title="No tickets found" description="Import a CSV above, or adjust your search." />
       ) : (
-        <AdminTableScroll className="max-h-[28rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline">
-          <table className="w-full min-w-[40rem] border-collapse text-admin-sm">
-            <thead>
-              <tr>
-                <GalleyHead>Email</GalleyHead>
-                <GalleyHead>Name</GalleyHead>
-                <GalleyHead>Status</GalleyHead>
-                <GalleyHead>Claimed</GalleyHead>
-                <GalleyHead>Account</GalleyHead>
-              </tr>
-            </thead>
-            <tbody>
-              {tickets.map((t) => (
-                <tr key={t.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
-                  <td className="px-sm py-xs font-admin-data text-admin-ink-data">{t.email ?? '—'}</td>
-                  <td className="px-sm py-xs text-admin-ink-secondary">
-                    {[t.firstName, t.lastName].filter(Boolean).join(' ') || '—'}
-                  </td>
-                  <td className="px-sm py-xs font-admin-data text-admin-ink-data">{t.status ? ticketStatusLabel(t.status) : '—'}</td>
-                  <td className="px-sm py-xs text-admin-ink-secondary">{t.claimedByUid ? 'Yes' : 'No'}</td>
-                  <td className="px-sm py-xs text-admin-ink-secondary">
-                    {canCreateAccountFromTicket(t) ? (
-                      <CreateAccountFromTicket call={call} ticket={t} ticketId={t.id} onDone={onAccountDone} />
-                    ) : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </AdminTableScroll>
+        <RecordList
+          noun={{ one: 'ticket', other: 'tickets' }}
+          items={tickets}
+          getKey={(t) => t.id}
+          itemName={(t) => holderName(t) || t.email || 'Ticket'}
+          describe={() => ticketCountLine(tickets.length, Boolean(cursor))}
+          columns={[
+            { id: 'holder', header: 'Ticket holder', cell: holderCell },
+            { id: 'status', header: 'Status', cell: statusBadge },
+            { id: 'claimed', header: 'Claimed', cell: (t) => (t.claimedByUid ? 'Yes' : 'No') },
+            { id: 'account', header: 'Account', cell: accountCell },
+          ]}
+          card={(t) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              {holderCell(t)}
+              <span className="flex flex-wrap items-center gap-x-sm gap-y-3xs">
+                {statusBadge(t)}
+                <span className="text-admin-sm text-admin-ink-secondary">{t.claimedByUid ? 'Claimed' : 'Not claimed'}</span>
+              </span>
+              {canCreateAccountFromTicket(t) ? accountCell(t) : null}
+            </span>
+          )}
+          empty={null}
+        />
       )}
 
       {cursor ? (
@@ -727,12 +769,11 @@ export default function AdminTicketing() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Manage ticket sales, registration records, and attendee admission."
+      <AdminPageHeader
         title="Ticketing"
-        description="Manage ticket sales, registration records, and attendee admission."
+        description="Manage ticket sales, registration records, and attendee admission. For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration."
       />
 
-      <p className="admin-prose text-admin-sm text-admin-ink-secondary">For Stripe tickets, attendees answer the Registration form questions at checkout after you publish tickets; other attendees answer on Complete your registration.</p>
       <StatusCard status={status} error={statusError} onRefresh={refreshStatus} busy={statusBusy} call={call} />
       {confirmedProvider === 'stripe' ? <>
         <TicketButtonSettings call={call} />
