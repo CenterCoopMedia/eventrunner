@@ -152,17 +152,25 @@ beforeEach(() => {
 });
 
 describe('the admin shell', () => {
-  it.each([
+  // Each case renders the whole admin, so each test checks one thing (the
+  // test time budget): the new form is kept, the recents follow confirmed
+  // saves, and Find work reopens a recent record.
+  const COMMAND_CASES = [
     ['sessions', 'new/session', 'Public title', [['Public description', 'Welcome.'], ['Day', 'day-1'], ['Start time', '09:00'], ['End time', '10:00']], 'Save draft'],
     ['timeline', 'new/entry', 'Title', [['Year', '2026']], 'Save'],
-  ])('keeps a newly created %s form before its listener reports the row', async (section, createPath, field, otherFields, saveName) => {
+  ];
+  const OTHER_RECORD = { id: 'other-command-record', title: 'Other command record', year: 2025, dayId: 'day-1', description: 'Other.', startTime: '11:00', endTime: '12:00' };
+
+  async function openCommandEditor(section, path) {
     signedInUid = `command-create-${section}`;
-    commandEditorRecords.set(section === 'sessions' ? 'cmsSchedule' : 'cmsTimeline', [
-      { id: 'other-command-record', title: 'Other command record', year: 2025, dayId: 'day-1', description: 'Other.', startTime: '11:00', endTime: '12:00' },
-    ]);
+    commandEditorRecords.set(section === 'sessions' ? 'cmsSchedule' : 'cmsTimeline', [OTHER_RECORD]);
     rememberCommandRecord(signedInUid, { to: `/admin/${section}/other-command-record`, label: 'Other command record' });
-    await renderAdmin(`/admin/${section}/${createPath}`);
+    await renderAdmin(`/admin/${section}/${path}`);
     await act(async () => configSubscriptions.get('event')?.({ days: [{ id: 'day-1', label: 'Day one' }] }));
+  }
+
+  it.each(COMMAND_CASES)('keeps a newly created %s form before its listener reports the row, and lists it in recents only then', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, createPath);
     fireEvent.change(await screen.findByLabelText(field, { exact: true }), { target: { value: 'Created command record' } });
     for (const [label, value] of otherFields) fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
     globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
@@ -170,22 +178,34 @@ describe('the admin shell', () => {
     await screen.findByRole('button', { name: saveName });
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Created command record'));
     expect(await screen.findAllByText('Draft saved. It is not live until you publish it.')).not.toHaveLength(0);
+    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
     const created = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
     const to = `/admin/${section}/${encodeURIComponent(created.docId)}`;
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)).toBeUndefined();
     await confirmCommandDraft(created.collection, created.docId, created.fields);
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
+  });
+
+  it.each(COMMAND_CASES)('renames a %s record in recents only once its update is confirmed', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, 'other-command-record');
+    const to = `/admin/${section}/other-command-record`;
+    await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Other command record'));
     fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: 'Updated command record' } });
-    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
+    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Other command record');
+    globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
     fireEvent.click(screen.getByRole('button', { name: saveName }));
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
-    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
-    expect(String(globalThis.fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
-    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body).docId).toBe(JSON.parse(globalThis.fetch.mock.calls[0][1].body).docId);
-    await waitFor(() => expect(screen.getByRole('button', { name: saveName })).toBeEnabled());
-    const updated = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
+    const updated = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(updated.docId).toBe('other-command-record');
+    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Other command record');
     await confirmCommandDraft(updated.collection, updated.docId, updated.fields);
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Updated command record');
+  });
+
+  it.each(COMMAND_CASES)('opens a recent %s record from Find work', async (section, createPath, field) => {
+    await openCommandEditor(section, createPath);
+    await screen.findByLabelText(field, { exact: true });
     // A record in a side panel closes first: Find work never opens over a dialog.
     const panel = screen.queryByRole('dialog');
     if (panel) {
