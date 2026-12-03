@@ -502,6 +502,13 @@ describe('AdminEventSettings: a map edit and a live image replacement', () => {
 });
 
 describe('AdminEventSettings: conflict expectations for a cleared map', () => {
+  it('keeps the whole stored map, keys the form never had included, for an edited map', () => {
+    const oldStored = { venue: { map: { image: 'plan.png', alt: 'A plan.', markers: [] } } };
+    const liveStored = { venue: { map: { image: 'plan.png', alt: 'A plan.', markers: [], caption: 'Added by a teammate' } } };
+    const edited = { venue: { map: { image: 'other.png', alt: 'A plan.', markers: [] } } };
+    expect(keepEditedStored(liveStored, oldStored, edited).venue.map).toEqual(oldStored.venue.map);
+  });
+
   it('keeps the whole stored map when the map is cleared and a marker arrives live', () => {
     const oldStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [] } } };
     const liveStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [{ placeId: 'a', x: 1, y: 2 }] } } };

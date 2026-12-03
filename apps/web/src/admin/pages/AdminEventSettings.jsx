@@ -190,10 +190,13 @@ export function unionChanges(a, b) {
  * one, except at each edited path (`edited`, shaped as the save's changes),
  * which keeps the value stored when the edit began.
  */
-export function keepEditedStored(liveStored, oldStored, edited) {
+export function keepEditedStored(liveStored, oldStored, edited, path = '') {
   const next = { ...(liveStored ?? {}) };
   for (const [key, value] of Object.entries(edited)) {
-    if (isPlain(value) && isPlain(oldStored?.[key])) next[key] = keepEditedStored(liveStored?.[key], oldStored[key], value);
+    const at = path ? `${path}.${key}` : key;
+    // A merge unit (the venue map) keeps its whole stored value, keys the
+    // form never had included.
+    if (!MERGE_UNITS.has(at) && isPlain(value) && isPlain(oldStored?.[key])) next[key] = keepEditedStored(liveStored?.[key], oldStored[key], value, at);
     else if (oldStored && key in oldStored) next[key] = oldStored[key];
     else delete next[key];
   }
