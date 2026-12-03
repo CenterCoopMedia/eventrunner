@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Data export (issue #329): the event's records as spreadsheets, and, for
 // an operator, the event data package for the handoff after an event.
 //
@@ -20,7 +19,10 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 //
 // No control is disabled for a choice: a press with no part chosen states
 // why. A running export carries aria-busy and aria-disabled and ignores a
-// second press.
+// second press. Its words stay put; the status line under it names the work.
+//
+// Every download control is an icon beside a word. A spreadsheet's control
+// reads "Export" and names its spreadsheet to assistive technology.
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { lateWords, useBusyLate } from '../../components/BusyLabel.jsx';
@@ -36,11 +38,10 @@ import {
   fieldLabelClass,
   linkButtonClass,
   primaryButtonClass,
-  rowClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
 
 /** The spreadsheets, in page order. `tier` matches the server's DATASETS. */
 export const SPREADSHEETS = Object.freeze([
@@ -114,23 +115,26 @@ function SpreadsheetRow({ sheet, busy, result, onExport }) {
   const descriptionId = `export-${sheet.dataset}-description`;
   return (
     <li className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0">
-      <div className={rowClass}>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2xs"><h3 className="text-admin-base font-bold text-admin-ink">{sheet.label}</h3><HelpTooltip label={sheet.label}>Download this set of event records as a spreadsheet. Keep files with private attendee or staff information secure.</HelpTooltip></div>
+      <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="min-w-0">
+          <h3 className="text-admin-base font-bold text-admin-ink">{sheet.label}</h3>
           <p id={descriptionId} className="text-admin-sm text-admin-ink-secondary">
             {sheet.description}
           </p>
         </div>
-        <AdminIconControl
-          icon="download"
-          label={`Export ${sheet.label.toLowerCase()}`}
-          busy={busy}
-          className={secondaryButtonClass}
-          onClick={() => onExport(sheet)}
-          aria-describedby={descriptionId}
-          aria-busy={busy ? 'true' : undefined}
-          aria-disabled={busy ? 'true' : undefined}
-        />
+        <div>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => onExport(sheet)}
+            aria-describedby={descriptionId}
+            aria-busy={busy ? 'true' : undefined}
+            aria-disabled={busy ? 'true' : undefined}
+          >
+            <AdminIcon name="download" />
+            <span>Export<span className="sr-only"> {sheet.label.toLowerCase()}</span></span>
+          </button>
+        </div>
       </div>
       {busy || result ? (
         <div className="px-md pb-sm">
@@ -223,12 +227,12 @@ export default function AdminDataExport() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Download spreadsheets or a package of your event’s records."
+      <AdminPageHeader
         title="Data export"
         description="Download spreadsheets or a package of your event’s records."
       />
 
-      <Panel help="Each spreadsheet includes current records and drafts, with their status."
+      <Panel
         flush
         title="Spreadsheets"
         description="Each spreadsheet includes current records and drafts, with their status."
@@ -257,17 +261,17 @@ export default function AdminDataExport() {
       </Panel>
 
       {isOperator ? (
-        <Panel help="Download published records, including hidden records, in one file. Drafts and uploaded files are not included."
+        <Panel
           title="Event data package"
           description="Download published records, including hidden records, in one file. Drafts and uploaded files are not included."
         >
           <div className="flex flex-col gap-md">
-            <fieldset aria-label={[" Parts to include (", (chosen.size), " of ", (PACKAGE_SECTIONS.length), " chosen) "].join('').trim()} className="flex flex-col gap-sm">
-              <legend className={`${fieldLabelClass} mb-xs`}>
+            <fieldset aria-label={`Parts to include (${chosen.size} of ${PACKAGE_SECTIONS.length} chosen)`} className="grid gap-sm md:grid-cols-2">
+              <legend className={`${fieldLabelClass} mb-xs tabular-nums`}>
                 Parts to include ({chosen.size} of {PACKAGE_SECTIONS.length} chosen)
-               <HelpTooltip label="Parts to include">Choose which parts of the event to include in the download.</HelpTooltip></legend>
+              </legend>
               {PACKAGE_SECTIONS.map((section) => (
-                <CheckboxField help="Include this part of the event in the download."
+                <CheckboxField
                   key={section.id}
                   label={section.label}
                   hint={section.id === 'organizations' ? 'Names, sponsorship levels, websites, and logos.' : section.id === 'materials' ? 'Links to slides and handouts, with their review status.' : section.id === 'content' ? 'Event details, pages, updates, announcements, and images.' : section.hint}
@@ -276,22 +280,23 @@ export default function AdminDataExport() {
                 />
               ))}
             </fieldset>
-            <CheckboxField hint="Reviewers’ private notes. Leave this off unless the client asked for them." help="Reviewers’ private notes. Leave this off unless the client asked for them."
+            <CheckboxField hint="Reviewers’ private notes. Leave this off unless the client asked for them."
               label="Include staff notes on session pitches"
               
               checked={includeStaffNotes}
               onChange={setIncludeStaffNotes}
             />
             <div className="flex flex-col items-start gap-xs">
-              <AdminIconControl
-                icon="download"
-                label="Download event data package"
-                busy={packageBusy}
+              <button
+                type="button"
                 className={primaryButtonClass}
                 onClick={downloadPackage}
                 aria-busy={packageBusy ? 'true' : undefined}
                 aria-disabled={packageBusy ? 'true' : undefined}
-              />
+              >
+                <AdminIcon name="download" />
+                <span>Download event data package</span>
+              </button>
               <ExportStatus busy={packageBusy} pending="Preparing the event data package…" result={packageResult} />
             </div>
           </div>

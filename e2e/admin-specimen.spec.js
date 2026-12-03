@@ -370,9 +370,14 @@ for (const mode of ['light', 'dark']) {
     proof.actionLines = await textLines(instructions);
     expect(proof.addressLines).toBe(1);
     expect(proof.actionLines).toBe(1);
+    // On a phone each account is a card with its actions under it, so the
+    // table needs no sideways scroll and every action is on screen.
     const accounts = access.getByRole('region', { name: 'Admin accounts and their roles', exact: true });
-    await scrollWithKeyboard(page, accounts);
-    for (let index = 0; index < 3; index += 1) await page.keyboard.press('Tab');
+    expect(await accounts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(instructions).toBeVisible();
+    await accounts.focus();
+    // Change to staff, then Send sign-in instructions.
+    for (let index = 0; index < 2; index += 1) await page.keyboard.press('Tab');
     await expect(instructions).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(access.getByText(/Example request for operator@example\.test:/)).toBeVisible();

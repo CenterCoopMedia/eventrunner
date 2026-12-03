@@ -280,6 +280,26 @@ describe('resolving a row', () => {
     expect(await screen.findByText('Email wording needs attention')).toBeInTheDocument();
   });
 
+  it('keeps Refresh and the other Resolve focusable during a resolve, and refuses them', async () => {
+    fetch.mockResolvedValueOnce(okResponse({ rows: [ROW_OPEN, ROW_ALERTED], nextCursor: null }));
+    await renderPage();
+    await screen.findByText('A browser error occurred');
+    expect(screen.getByText('2 unresolved errors.')).toBeInTheDocument();
+
+    fetch.mockReturnValueOnce(new Promise(() => {}));
+    const [first, second] = screen.getAllByRole('button', { name: 'Resolve' });
+    fireEvent.click(first);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh).not.toBeDisabled();
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    expect(second).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(refresh);
+    fireEvent.click(second);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('reloads to an empty state when the server confirms nothing unresolved remains', async () => {
     fetch.mockResolvedValueOnce(okResponse({ rows: [ROW_OPEN], nextCursor: null }));
     await renderPage();
