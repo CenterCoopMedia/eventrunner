@@ -1112,6 +1112,20 @@ describe('publishing the theme', () => {
     await act(async () => finish(okResponse({ docPath: 'config/theme' })));
   });
 
+  it('clears the wait message from Discard when the publish fails', async () => {
+    await renderBranding(PRESET_THEME);
+    let fail;
+    fetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/new.svg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Discard theme changes' }));
+    expect(screen.getByText(/The theme is still publishing/)).toBeInTheDocument();
+    await act(async () => fail(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(screen.queryByText(/The theme is still publishing/)).toBeNull());
+  });
+
   it('says whether the draft is published or not, in the job line', async () => {
     await renderBranding(PRESET_THEME);
     expect(screen.getByText('Live')).toBeInTheDocument();

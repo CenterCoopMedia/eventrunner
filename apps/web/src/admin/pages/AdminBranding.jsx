@@ -654,6 +654,8 @@ export default function AdminBranding() {
       setStatus('Published. The public site shows the new style now.');
       showToast('Theme published.');
     } catch (err) {
+      // A wait message from Discard no longer holds once the publish stops.
+      setStatus('');
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
