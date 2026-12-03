@@ -539,7 +539,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   // stands, before any save (redesign slice A2).
   const previewFieldId = (mode === 'edit' || savedDocId !== null) ? fieldParam ?? fieldId : fieldId;
   const previewDoc = workspace && content.blockType
-    ? previewContentDoc(content, { section: sectionId, field: previewFieldId || '_new', stored: existingRow?.current })
+    ? previewContentDoc(content, { section: sectionId, field: previewFieldId || '_new', stored: existingRow?.current, unchanged: !unsaved })
     : null;
   const previewKey = previewDoc ? JSON.stringify(previewDoc) : null;
   const reportPreview = workspace?.onDraftChange;

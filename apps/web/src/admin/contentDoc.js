@@ -11,6 +11,7 @@ import { blockSearchText } from '../lib/blockSearchText.js';
 import { hasRichTextContent } from 'shared/richText';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
+import { isSeedOwned } from 'shared/seed';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -159,13 +160,19 @@ export function copiedContentFields(doc, order) {
  * the deletion markers a save sends, plus the stored fields the form does
  * not edit (an image's descriptionOverride).
  */
-export function previewContentDoc(content, { section, field, stored = null }) {
+export function previewContentDoc(content, { section, field, stored = null, unchanged = false }) {
   const fields = Object.fromEntries(Object.entries(toContentFields(content))
     .filter(([, value]) => value !== DELETE_FIELD_SENTINEL));
   const kept = stored?.blockType === content.blockType && stored.descriptionOverride
     ? { descriptionOverride: stored.descriptionOverride } : {};
+  // A block the seed wrote and nobody edited is still the seed's on the
+  // public page (shared/seed isSeedOwned), which draws a seeded "when" fact
+  // from the live event dates. The preview keeps that only while the form
+  // is unchanged: an edit makes the block the organizer's.
+  const seed = unchanged && stored && isSeedOwned(stored) ? { seeded: true } : {};
   return {
     ...kept,
+    ...seed,
     ...fields,
     section,
     field,

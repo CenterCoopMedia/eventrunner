@@ -478,7 +478,7 @@ describe('copiedContentFields', () => {
   });
 
   it('never sends a key the store reserves, so the create call accepts the copy', () => {
-    const reserved = (storeCjs.internals ?? storeCjs.default?.internals).RESERVED_FIELDS;
+    const reserved = (storeCjs.internals ?? storeCjs.default.internals).RESERVED_FIELDS;
     const stored = Object.fromEntries([...reserved, 'seeded', 'seededAt'].map((key) => [key, 'x']));
     expect(Object.keys(copiedContentFields({ ...stored, blockType: 'text', value: 'Hi' }, 1)).sort()).toEqual(['blockType', 'order', 'value']);
   });
@@ -493,5 +493,15 @@ describe('previewContentDoc', () => {
     expect(Object.values(doc)).not.toContain(DELETE_FIELD_SENTINEL);
     expect(doc).toMatchObject({ section: 'intro', field: 'photo', url: 'cms-images/b.jpg', alt: 'New', descriptionOverride: { caption: 'Kept' }, visible: true });
     expect(doc.order).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it('keeps a seeded block seeded while the form is unchanged, and drops the mark after an edit', () => {
+    const stored = { blockType: 'fact', label: 'When', value: 'June 3', seeded: true, publishedBy: 'init-event-script' };
+    const content = toEditableContent(stored);
+    const at = { section: 'info', field: 'when', stored };
+    expect(previewContentDoc(content, { ...at, unchanged: true }).seeded).toBe(true);
+    expect(previewContentDoc(content, { ...at, unchanged: false })).not.toHaveProperty('seeded');
+    const edited = { ...stored, updatedBy: 'organizer-uid' };
+    expect(previewContentDoc(content, { ...at, stored: edited, unchanged: true })).not.toHaveProperty('seeded');
   });
 });

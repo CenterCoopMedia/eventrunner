@@ -14,7 +14,7 @@
 // from answering before the probe has. Which TIER the admin holds is
 // AdminLayout's concern: each docket item declares the tier it needs, and
 // the layout hides the rest and refuses their routes (issue #186).
-import { Fragment, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
@@ -138,11 +138,6 @@ function AdminPageBoundary() {
       <Outlet />
     </ErrorBoundary>
   );
-}
-
-function RecordRoute({ children }) {
-  const { pathname } = useLocation();
-  return <Fragment key={pathname}>{children}</Fragment>;
 }
 
 // The page editor owns a page's blocks (issue #1153). Staff bookmarks still
