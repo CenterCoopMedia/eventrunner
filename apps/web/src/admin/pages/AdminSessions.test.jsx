@@ -863,6 +863,8 @@ describe('admin Sessions workspace', () => {
       { ...base, id: 'loft-talk', dayId: 'day-1', title: 'Loft talk', startTime: '09:00', endTime: '10:00', placeId: 'loft' },
       { ...base, id: 'close', dayId: 'day-2', title: 'Closing', startTime: '16:05', endTime: '17:00' },
     ], []);
+    // A search made in the list is still there after a look at the grid.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Loft' } });
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
     const grid = await screen.findByRole('list', { name: 'Day one, by room' });
     expect(screen.queryByRole('table')).toBeNull();
@@ -871,6 +873,9 @@ describe('admin Sessions workspace', () => {
     expect(opening).toHaveTextContent('9:00–10:00 AM');
     expect(opening).toHaveTextContent('Room clash');
     expect(within(grid).getByRole('button', { name: /Loft talk/ })).not.toHaveTextContent('clash');
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'List' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('Loft');
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Schedule' }));
 
     fireEvent.click(within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name: /Day two/ }));
     expect(await screen.findByRole('list', { name: 'Day two, by room' })).toHaveTextContent('Closing');

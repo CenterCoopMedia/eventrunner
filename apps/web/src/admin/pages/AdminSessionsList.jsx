@@ -53,6 +53,7 @@ export default function AdminSessionsList({ creating = false }) {
   const [searchParams] = useSearchParams();
   const view = searchParams.get('view') === 'schedule' ? 'schedule' : 'list';
   const viewSearch = view === 'schedule' ? '?view=schedule' : '';
+  const showGrid = view === 'schedule' && rows.length > 0;
   const navigate = useNavigate();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
@@ -283,9 +284,7 @@ export default function AdminSessionsList({ creating = false }) {
         </div>
       ) : null}
 
-      {loading ? (
-        <AdminLoadingState recover label="Loading sessions…" rows={4} />
-      ) : view === 'schedule' && rows.length > 0 ? (
+      {!loading && showGrid ? (
         <SessionScheduleGrid
           groups={groups}
           eventConfig={eventConfig}
@@ -293,77 +292,84 @@ export default function AdminSessionsList({ creating = false }) {
           onOpen={open}
           openKey={openId}
         />
+      ) : null}
+      {loading ? (
+        <AdminLoadingState recover label="Loading sessions…" rows={4} />
       ) : (
-        <RecordList
-          name="Sessions"
-          noun={{ one: 'session', other: 'sessions' }}
-          items={rows}
-          getKey={(row) => row.id}
-          itemName={titleOf}
-          columns={[
-            { id: 'title', header: 'Session', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)), cell: titleCell },
-            {
-              id: 'when', header: 'When', sortWords: ['Earliest first', 'Latest first'],
-              sort: (a, b) => compareStart(a, b) || (facts.get(a.id)?.order ?? 0) - (facts.get(b.id)?.order ?? 0), cell: whenCell,
-            },
-            { id: 'room', header: 'Room', cell: roomCell },
-            { id: 'speakers', header: 'Speakers', cell: speakersCell },
-            { id: 'status', header: 'Status', cell: statusCell },
-          ]}
-          search={{ placeholder: 'Search by title, room or speaker', text: (row) => [
-            titleOf(row), placeNames.get(row.current.placeId), row.current.location, facts.get(row.id)?.day, ...speakerNames(row),
-          ].filter(Boolean).join(' ') }}
-          filters={[
-            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
-            { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
-            { id: 'hidden', label: 'Hidden', match: (row) => hiddenFromSite(row) },
-          ]}
-          describe={({ shown, total, filter }) => {
-            const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;
-            if (filter === 'unpublished') return `${of} ${shown === 1 ? 'has' : 'have'} changes to publish`;
-            if (filter === 'clashes') return `${of} share a room or a speaker with another session at the same time`;
-            return of;
-          }}
-          onOpen={open}
-          openKey={openId}
-          bulkActions={(selected, clear) => {
-            const ids = selectedPublishSet(selected);
-            return (
-              <button
-                type="button"
-                aria-busy={publishing === 'selected' || undefined}
-                onClick={() => {
-                  if (!selected.length) {
-                    setNotice({ tone: 'info', message: 'Select the sessions to publish first.' });
-                    return;
-                  }
-                  if (!ids.length) {
-                    setNotice({ tone: 'info', message: 'The selected sessions are already live.' });
-                    return;
-                  }
-                  publishIds(ids, 'selected').then(clear);
-                }}
-              >
-                {publishing === 'selected' ? 'Publishing…' : 'Publish selected'}
-              </button>
-            );
-          }}
-          card={(row) => (
-            <span className="flex min-w-0 flex-col gap-3xs">
-              {titleCell(row)}
-              <span className="text-admin-sm">{whenCell(row)}</span>
-              <span className="text-admin-sm">{roomCell(row)}</span>
-              {statusCell(row)}
-            </span>
-          )}
-          empty={(
-            <AdminEmptyState
-              title="No sessions yet"
-              description="Add a session to start your program."
-              action={<Link to={NEW_SESSION} state={{ keepScroll: true }} className={primaryButtonClass}>Add session</Link>}
-            />
-          )}
-        />
+        // The list stays mounted under the grid, so its search, filter, sort
+        // and selection are there when staff switch back.
+        <div hidden={showGrid} className="min-w-0">
+          <RecordList
+            name="Sessions"
+            noun={{ one: 'session', other: 'sessions' }}
+            items={rows}
+            getKey={(row) => row.id}
+            itemName={titleOf}
+            columns={[
+              { id: 'title', header: 'Session', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)), cell: titleCell },
+              {
+                id: 'when', header: 'When', sortWords: ['Earliest first', 'Latest first'],
+                sort: (a, b) => compareStart(a, b) || (facts.get(a.id)?.order ?? 0) - (facts.get(b.id)?.order ?? 0), cell: whenCell,
+              },
+              { id: 'room', header: 'Room', cell: roomCell },
+              { id: 'speakers', header: 'Speakers', cell: speakersCell },
+              { id: 'status', header: 'Status', cell: statusCell },
+            ]}
+            search={{ placeholder: 'Search by title, room or speaker', text: (row) => [
+              titleOf(row), placeNames.get(row.current.placeId), row.current.location, facts.get(row.id)?.day, ...speakerNames(row),
+            ].filter(Boolean).join(' ') }}
+            filters={[
+              { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+              { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
+              { id: 'hidden', label: 'Hidden', match: (row) => hiddenFromSite(row) },
+            ]}
+            describe={({ shown, total, filter }) => {
+              const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;
+              if (filter === 'unpublished') return `${of} ${shown === 1 ? 'has' : 'have'} changes to publish`;
+              if (filter === 'clashes') return `${of} share a room or a speaker with another session at the same time`;
+              return of;
+            }}
+            onOpen={open}
+            openKey={openId}
+            bulkActions={(selected, clear) => {
+              const ids = selectedPublishSet(selected);
+              return (
+                <button
+                  type="button"
+                  aria-busy={publishing === 'selected' || undefined}
+                  onClick={() => {
+                    if (!selected.length) {
+                      setNotice({ tone: 'info', message: 'Select the sessions to publish first.' });
+                      return;
+                    }
+                    if (!ids.length) {
+                      setNotice({ tone: 'info', message: 'The selected sessions are already live.' });
+                      return;
+                    }
+                    publishIds(ids, 'selected').then(clear);
+                  }}
+                >
+                  {publishing === 'selected' ? 'Publishing…' : 'Publish selected'}
+                </button>
+              );
+            }}
+            card={(row) => (
+              <span className="flex min-w-0 flex-col gap-3xs">
+                {titleCell(row)}
+                <span className="text-admin-sm">{whenCell(row)}</span>
+                <span className="text-admin-sm">{roomCell(row)}</span>
+                {statusCell(row)}
+              </span>
+            )}
+            empty={(
+              <AdminEmptyState
+                title="No sessions yet"
+                description="Add a session to start your program."
+                action={<Link to={NEW_SESSION} state={{ keepScroll: true }} className={primaryButtonClass}>Add session</Link>}
+              />
+            )}
+          />
+        </div>
       )}
 
       {/* The sessions attendees saved most (issue #182), from the public

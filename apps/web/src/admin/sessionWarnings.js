@@ -33,8 +33,21 @@ function nested(a, b) {
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
-  if (!form.placeId) return [];
-  return clashes(form, rows, (revision) => revision.placeId === form.placeId);
+  const room = roomKey(form);
+  if (!room) return [];
+  return clashes(form, rows, (revision) => roomKey(revision) === room);
+}
+
+/**
+ * The room a session is in: its venue place, else the location attendees
+ * see (the schedule grid gives that location its own column), else none.
+ *
+ * @param {{ placeId?: string, location?: string }} session
+ */
+export function roomKey(session) {
+  if (session.placeId) return `place:${session.placeId}`;
+  const location = String(session.location ?? '').trim();
+  return location ? `location:${location}` : null;
 }
 
 /**
@@ -106,7 +119,7 @@ function clashes(form, rows, matches, extra = () => ({})) {
  * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
 export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
-  if (!form.placeId) return '';
+  if (!roomKey(form)) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
   if (!ready) {

@@ -21,6 +21,13 @@ describe('roomClashes', () => {
     expect(roomClashes({ ...form, parentId: 'block' }, [row('block', { startTime: '14:00', endTime: '16:00' })])).toEqual([]);
   });
 
+  it('treats a location attendees see as the room when no venue place is set', () => {
+    const atAnnex = { ...form, placeId: '', location: 'Annex' };
+    expect(roomClashes(atAnnex, [row('annex', { placeId: '', location: ' Annex ' }), row('hall', { placeId: '', location: 'Hall' })]).map((other) => other.id))
+      .toEqual(['annex']);
+    expect(roomClashes({ ...atAnnex, location: '' }, [row('none', { placeId: '', location: '' })])).toEqual([]);
+  });
+
   it('checks the published version of a session whose draft moves it elsewhere, and says which version clashes', () => {
     const moved = { id: 'ai', live: rev('ai'), draft: rev('ai', { placeId: 'room-6' }) };
     expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
