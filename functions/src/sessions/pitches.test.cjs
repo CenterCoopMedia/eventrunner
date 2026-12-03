@@ -52,3 +52,63 @@ test('a verified sign-in without a verified email is refused', async () => {
   await handlerWith(auth)({ method: 'POST', headers: { authorization: 'Bearer t-1' }, body: {} }, res);
   assert.equal(res.statusCode, 403);
 });
+
+// --- pitch call and form options: the values the editor opened ---------------
+
+const { createUpdatePitchCallHandler, createUpdatePitchFormOptionsHandler } = require('./pitches.cjs');
+const { makeFakeDb } = require('../cms/firestoreFake.cjs');
+
+function operatorCall(factory, db) {
+  const auth = { verifyIdToken: async () => ({ uid: 'op', email: 'operator@example.org', email_verified: true }) };
+  const handler = factory({ db, auth, getConfig: async () => ({}), now: () => Date.parse('2026-12-01T12:00:00Z'), log: { error() {} } });
+  return async (body) => {
+    const res = fakeRes();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer op' }, body }, res);
+    return res;
+  };
+}
+
+function pitchDb(call) {
+  return makeFakeDb({
+    'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: [] },
+    'config/event': { historicalDemo: false },
+    'config/pitch_call': call,
+  });
+}
+
+test('two operators who edit the pitch call: different fields both saved, the same field refused, no expected as before', async () => {
+  const opened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const db = pitchDb({ ...opened });
+  const save = operatorCall(createUpdatePitchCallHandler, db);
+  assert.equal((await save({ ...opened, enabled: true, expected: opened })).statusCode, 200);
+  assert.equal((await save({ ...opened, externalFormUrl: 'https://forms.example.org/pitch', expected: opened })).statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, true);
+  assert.equal(db.read('config', 'pitch_call').externalFormUrl, 'https://forms.example.org/pitch');
+
+  const refused = await save({ ...opened, externalFormUrl: 'https://other.example.org/pitch', expected: opened });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'edit-conflict');
+  assert.deepEqual(refused.body.error.fields, ['externalFormUrl']);
+  assert.equal(db.read('config', 'pitch_call').externalFormUrl, 'https://forms.example.org/pitch');
+
+  assert.equal((await save({ ...opened })).statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, false);
+});
+
+test('two operators who edit the pitch form options: different lists both saved, the same list refused', async () => {
+  const opened = { formats: ['Panel'], lengths: [30], tracks: ['News'], maxCoPresenters: 3 };
+  const db = pitchDb({ enabled: true, closesAt: null, formOptions: { ...opened } });
+  const save = operatorCall(createUpdatePitchFormOptionsHandler, db);
+  assert.equal((await save({ formOptions: { ...opened, formats: ['Panel', 'Workshop'] }, expected: opened })).statusCode, 200);
+  assert.equal((await save({ formOptions: { ...opened, tracks: ['News', 'Data'] }, expected: opened })).statusCode, 200);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.tracks, ['News', 'Data']);
+
+  const refused = await save({ formOptions: { ...opened, formats: ['Talk'] }, expected: opened });
+  assert.equal(refused.statusCode, 409);
+  assert.deepEqual(refused.body.error.fields, ['formats']);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
+
+  assert.equal((await save({ formOptions: { ...opened, formats: ['Talk'] } })).statusCode, 200);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Talk']);
+});

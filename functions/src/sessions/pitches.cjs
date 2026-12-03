@@ -29,6 +29,7 @@ const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
 const { isValidDocId } = require('../cms/store.cjs');
+const { mergeOpenedFields, EditConflict } = require('../core/confirmation.cjs');
 const { automaticReceipt, deliverNotice } = require('./pitchNotices.cjs');
 
 const PITCHES = 'session_pitches';
@@ -377,6 +378,16 @@ function createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now =
   };
 }
 
+/** The fields a pitch call save writes, read the way the save reads them. */
+function pitchCallFields(call) {
+  const deadline = call.closesAt === undefined ? null : readPitchDeadline(call.closesAt);
+  return {
+    enabled: call.enabled,
+    closesAt: deadline?.ok ? deadline.closesAt : call.closesAt,
+    externalFormUrl: readPitchFormUrl(call.externalFormUrl),
+  };
+}
+
 function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log = console }) {
   return async function updatePitchCall(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -388,7 +399,7 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
     // no deadline and stays open until an operator saves enabled: false.
     const deadline = readPitchDeadline(req.body?.closesAt);
     if (!deadline.ok) return badRequest(res, 'closesAt: must be an RFC3339 date and time, or null for no deadline.');
-    const { closesAt } = deadline;
+    let { closesAt } = deadline;
 
     // Leaving the field out keeps the stored form, so an older admin tab or a
     // deadline-only script cannot silently reopen native intake. Only an
@@ -401,13 +412,23 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
       return badRequest(res, 'externalFormUrl: must be empty or an https:// address of 2,048 characters or fewer.');
     }
 
-    const enabled = req.body.enabled;
+    let enabled = req.body.enabled;
+    // The call as the editor opened it. Omitted: last save wins.
+    const expected = req.body?.expected;
+    if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) return badRequest(res, 'expected: must be an object');
     const callRef = db.collection('config').doc('pitch_call');
     try {
       await db.runTransaction(async (tx) => {
         const stored = await tx.get(callRef);
         const storedCall = stored.exists ? stored.data() : null;
         if (keepFormUrl) externalFormUrl = readPitchFormUrl(storedCall?.externalFormUrl);
+        if (expected !== undefined) {
+          ({ enabled, closesAt, externalFormUrl } = mergeOpenedFields({
+            sent: { enabled, closesAt, externalFormUrl },
+            expected: pitchCallFields(expected),
+            stored: storedCall && pitchCallFields(storedCall),
+          }));
+        }
         const at = new Date(now());
         // The form option lists have their own endpoint; this save keeps them.
         const formOptions = storedCall?.formOptions;
@@ -421,6 +442,7 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
         }));
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('updatePitchCall failed', err);
       return internal(res, 'The session pitch call could not be saved. Keep this page open and contact support for help.');
     }
@@ -443,11 +465,19 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
     }
     const checked = validatePitchFormOptions(req.body?.formOptions);
     if (!checked.ok) return badRequest(res, checked.errors.join(' '));
-    const formOptions = checked.options;
+    let formOptions = checked.options;
+    // The option lists as the editor opened them. Omitted: last save wins.
+    const opened = req.body?.expected === undefined ? undefined : validatePitchFormOptions(req.body.expected);
+    if (opened && !opened.ok) return badRequest(res, `expected: ${opened.errors.join(' ')}`);
     const callRef = db.collection('config').doc('pitch_call');
     try {
       await db.runTransaction(async (tx) => {
-        await tx.get(callRef);
+        const stored = await tx.get(callRef);
+        if (opened) {
+          formOptions = mergeOpenedFields({
+            sent: formOptions, expected: opened.options, stored: readPitchFormOptions(stored.exists ? stored.data() : null),
+          });
+        }
         const at = new Date(now());
         tx.set(callRef, { formOptions }, { merge: true });
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
@@ -459,6 +489,7 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
         }));
       });
     } catch (err) {
+      if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('updatePitchFormOptions failed', err);
       return internal(res, 'The pitch form options could not be saved. Keep this page open and contact support for help.');
     }
