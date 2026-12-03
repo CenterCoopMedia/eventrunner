@@ -142,10 +142,14 @@ export default function AdminSessionsList({ creating = false }) {
     if (!panelOpen) setCreatedKey(null);
   }, [panelOpen]);
 
+  // Each time carries the zone in force on its own date. An event that
+  // crosses a daylight saving change names both in the header and the zone
+  // on each time.
+  const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
   const whenCell = (row) => {
     const range = formatSessionTimeRange(eventConfig, row.current);
     const time = range
-      ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}`
+      ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}${zones.length > 1 ? ` ${range.zone}` : ''}`
       : row.current.startTime ? `${row.current.startTime}${row.current.endTime ? `–${row.current.endTime}` : ''}` : 'Time not set';
     return (
       <span className="flex flex-col">
@@ -204,9 +208,6 @@ export default function AdminSessionsList({ creating = false }) {
     </span>
   );
 
-  // Each time carries the zone in force on its own date, so an event that
-  // crosses a daylight saving change names both.
-  const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
   const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
 
   return (

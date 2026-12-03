@@ -378,6 +378,17 @@ describe('admin Sessions workspace', () => {
     expect(titles()).toEqual(['Parent', 'Later', 'Child']);
     const later = within(table).getAllByRole('row').find((row) => within(row).queryByText('Later'));
     expect(within(later).getByText('Hidden from site')).toBeInTheDocument();
+
+    // Across a clock change each time names its own zone.
+    act(() => configSubscriptions.get('event')({
+      timezone: 'America/New_York',
+      days: [{ id: 'day-1', date: '2026-10-31' }, { id: 'day-2', date: '2026-11-02' }],
+    }));
+    await pushSessions([{ id: 'later', dayId: 'day-2', startTime: '10:00', title: 'Later' }], [
+      { id: 'parent', dayId: 'day-1', startTime: '09:00', title: 'Parent', status: 'dirty', visible: true },
+    ]);
+    expect(await screen.findByText('Times are in EDT or EST.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Sessions' })).toHaveTextContent('10:00 AM EST');
   });
 
   it('creates a draft through the generic schedule endpoint', async () => {
