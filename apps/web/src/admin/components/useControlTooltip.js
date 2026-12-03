@@ -11,14 +11,23 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 const CLOSE_DELAY_MS = 150;
 
 // Under the control, or above it when the window has no room below. A
-// tooltip can be hovered, so it never sits over its own control: one
-// clamped onto the control would take the click meant for it.
+// tooltip can be hovered, so it does not sit over its own control, where it
+// would take the click meant for it. When neither side has room (a small or
+// magnified window), it goes on the roomier side, held inside the window so
+// it stays readable; if that puts it over the control, it lets the pointer
+// through (overControl) and cannot be hovered there.
 function underOrAbove(anchor, hint, width, height, gap) {
   const left = Math.max(8, Math.min(anchor.left, width - hint.width - 8));
-  if (anchor.bottom + gap + hint.height <= height - 8 || anchor.top - gap - hint.height < 8) {
-    return { side: 'below', left, top: anchor.bottom + gap };
-  }
-  return { side: 'above', left, top: anchor.top - gap - hint.height };
+  const roomBelow = height - 8 - (anchor.bottom + gap);
+  const roomAbove = anchor.top - gap - 8;
+  if (hint.height <= roomBelow) return { side: 'below', left, top: anchor.bottom + gap };
+  if (hint.height <= roomAbove) return { side: 'above', left, top: anchor.top - gap - hint.height };
+  const side = roomBelow >= roomAbove ? 'below' : 'above';
+  const wanted = side === 'below' ? anchor.bottom + gap : anchor.top - gap - hint.height;
+  const top = Math.max(8, Math.min(wanted, height - hint.height - 8));
+  const overControl = top < anchor.bottom && top + hint.height > anchor.top
+    && left < anchor.right && left + hint.width > anchor.left;
+  return { side, left, top, ...(overControl ? { overControl } : {}) };
 }
 
 /** Beside the control when it fits, otherwise under or above it. */
@@ -158,6 +167,7 @@ export default function useControlTooltip({ help = false, place = besideOrBelow,
       id: tooltipId,
       role: 'tooltip',
       'data-side': position.side,
+      'data-over-control': position.overControl ? '' : undefined,
       style: {
         left: position.left, top: position.top,
         '--bridge-x': `${position.bridge.x}px`, '--bridge-y': `${position.bridge.y}px`,

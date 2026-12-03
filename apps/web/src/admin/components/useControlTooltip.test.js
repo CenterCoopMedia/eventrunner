@@ -43,6 +43,18 @@ describe('the bridge to a control tooltip', () => {
     }
   });
 
+  it('keeps a tall tooltip inside a small window on the roomier side, letting the pointer through when it covers the control', () => {
+    const control = rect(20, 115, 16, 16);
+    const hint = rect(0, 0, 200, 110);
+    const placed = below(control, hint, 320, 200);
+    expect(placed.side).toBe('above');
+    expect(placed.top).toBeGreaterThanOrEqual(8);
+    expect(placed.top + hint.height).toBeLessThanOrEqual(200 - 8);
+    expect(placed.overControl).toBe(true);
+    // With room on one side, it never covers the control.
+    expect(below(control, rect(0, 0, 200, 40), 320, 200).overControl).toBeUndefined();
+  });
+
   it('has no size when the tooltip touches or overlaps its control', () => {
     const control = rect(100, 200, 44, 44);
     expect(bridgeOver(control, { side: 'below', left: 100, top: 240 }, rect(0, 0, 80, 24)).h).toBe(0);

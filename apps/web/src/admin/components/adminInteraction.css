@@ -26,6 +26,9 @@
    the pointer crosses it without leaving the tooltip. It ends at the
    control's edge, so it never takes a click meant for the control. The
    border offsets it from the padding box its coordinates start at. */
+/* Held over its own control in a window too small for either side: the
+   pointer passes through to the control (useControlTooltip.js). */
+.admin-control-tooltip[data-over-control] { pointer-events: none; }
 .admin-control-tooltip::before {
   content: ''; position: absolute;
   left: calc(var(--bridge-x, 0px) - 1px); top: calc(var(--bridge-y, 0px) - 1px);
