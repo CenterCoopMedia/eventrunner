@@ -178,7 +178,7 @@ async function renderBranding(themeDoc = LEGACY_THEME) {
   });
   if (typeof themeDoc.brandColor === 'string') {
     await waitFor(() =>
-      expect(screen.getByLabelText('Main brand colour')).toHaveValue(themeDoc.brandColor),
+      expect(screen.getByLabelText('Main brand color')).toHaveValue(themeDoc.brandColor),
     );
   } else if (themeDoc.preset) {
     await waitFor(() => expect(screen.getByLabelText('Site style')).toHaveValue(themeDoc.preset));
@@ -548,9 +548,9 @@ describe('the proof', () => {
 
   it('names a colour it cannot read and says what is showing instead', async () => {
     await renderBranding({ ...PRESET_THEME, brandColor: 'brand blue' });
-    expect(screen.getByText(/Main brand colour is not a colour this system can read/))
+    expect(screen.getByText(/Main brand color is not a color this system can read/))
       .toBeInTheDocument();
-    expect(screen.getByText(/style’s own colour is showing instead/)).toBeInTheDocument();
+    expect(screen.getByText(/style’s own color is showing instead/)).toBeInTheDocument();
   });
 
   it('discards the preview when the tab is left', async () => {
@@ -575,7 +575,7 @@ describe('the staff workflow', () => {
     fireEvent.change(screen.getByLabelText('Primary logo'), { target: { value: 'branding/draft.svg' } });
     expect(screen.getByText('Active site style').parentElement).toHaveTextContent('Broadsheet');
     fireEvent.click(screen.getByRole('button', { name: 'Change site style', exact: true }));
-    expect(panelTitles()).toEqual(['Site style', 'Main brand colour', 'Header and schedule', 'Navigation', 'Light or dark', 'Page preview']);
+    expect(panelTitles()).toEqual(['Site style', 'Main brand color', 'Header and schedule', 'Navigation', 'Light or dark', 'Page preview']);
     expect(screen.getByLabelText('Where the navigation sits')).toBeVisible();
     expect(screen.getByLabelText('Primary logo')).not.toBeVisible();
     expect(screen.getByLabelText('Site style')).toBeVisible();
@@ -586,8 +586,8 @@ describe('the staff workflow', () => {
     expect(screen.getByText('Active site style').parentElement).toHaveTextContent('Broadsheet');
 
     fireEvent.click(screen.getByRole('button', { name: 'Workspace', exact: true }));
-    expect(panelTitles()).toEqual(['Admin colours', 'Page preview']);
-    expect(screen.getByLabelText('Admin colours')).toBeVisible();
+    expect(panelTitles()).toEqual(['Admin colors', 'Page preview']);
+    expect(screen.getByLabelText('Admin colors')).toBeVisible();
     expect(previewIframe()).toBe(proof);
 
     openAdvanced();
@@ -707,7 +707,7 @@ describe('the staff workflow', () => {
     // The operator picks the client's colour. The emphasis and soft steps
     // are worked out for both modes, so there is nothing else to get wrong.
     await renderBranding({ ...PRESET_THEME, brandColor: hex('7a1f3d') });
-    expect(screen.getByLabelText('Main brand colour')).toHaveValue(hex('7a1f3d'));
+    expect(screen.getByLabelText('Main brand color')).toHaveValue(hex('7a1f3d'));
     await waitFor(() => expect(previewCss()).toContain('--brand-primary-rgb: 122 31 61;'));
     // The supporting steps are present and are not the style's own.
     expect(previewCss()).toMatch(/--brand-primary-dark-rgb: \d+ \d+ \d+;/);
@@ -759,17 +759,17 @@ describe('advanced colour settings', () => {
 
   it('clears a mode’s overrides only after stating what goes', async () => {
     await renderBranding(PRESET_THEME);
-    fireEvent.change(screen.getByLabelText('Background colour'), { target: { value: hex('fffff0') } });
+    fireEvent.change(screen.getByLabelText('Background color'), { target: { value: hex('fffff0') } });
     openAdvanced();
     expect(screen.getByLabelText('Surface — light')).toHaveValue(hex('f7f4ee'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset the light colours' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset the light colors' }));
     expect(screen.getByText(/background and accent choices stay in your draft/))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset these colours' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset these colors' }));
 
     expect(screen.getByLabelText('Surface — light')).toHaveValue('');
-    expect(screen.getByLabelText('Background colour')).toHaveValue(hex('fffff0'));
+    expect(screen.getByLabelText('Background color')).toHaveValue(hex('fffff0'));
   });
 });
 
@@ -777,9 +777,9 @@ it('previews readable background and accent controls and publishes the existing 
   const light = { surface: hex('f7f4ee'), ink: hex('112233'), inkMuted: hex('223344') };
   await renderBranding({ ...PRESET_THEME, tokens: { light } });
   fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
-  const background = screen.getByLabelText('Background colour');
-  const picker = screen.getByLabelText('Background colour picker');
-  const accent = screen.getByLabelText('Accent / secondary colour');
+  const background = screen.getByLabelText('Background color');
+  const picker = screen.getByLabelText('Background color picker');
+  const accent = screen.getByLabelText('Accent / secondary color');
   fireEvent.change(accent, { target: { value: hex('f7f4ee') } });
   expect(screen.getByText(/This accent is hard to see on the page background \(1.00:1\)/)).toBeVisible();
   fireEvent.change(accent, { target: { value: hex('112233') } });
@@ -787,17 +787,17 @@ it('previews readable background and accent controls and publishes the existing 
   fireEvent.change(accent, { target: { value: '' } });
   expect(background).toBeVisible();
   fireEvent.change(background, { target: { value: hex('c0c0c0') } });
-  expect(screen.getByText(/Control borders are hard to see on this colour.*3:1 contrast/)).toBeVisible();
+  expect(screen.getByText(/Control borders are hard to see on this color.*3:1 contrast/)).toBeVisible();
   fireEvent.change(background, { target: { value: hex('112233') } });
   expect(picker).toHaveValue(hex('112233'));
-  expect(screen.getByText(/Text is hard to read on this colour \(1.00:1\)/)).toBeVisible();
+  expect(screen.getByText(/Text is hard to read on this color \(1.00:1\)/)).toBeVisible();
   await waitFor(() => expect(previewCss()).toContain('--brand-surface-alt-rgb: 17 34 51;'));
 
   fireEvent.change(picker, { target: { value: hex('fffff0') } });
   expect(background).toHaveValue(hex('fffff0'));
   fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
-  fireEvent.change(screen.getByLabelText('Accent / secondary colour'), { target: { value: RUST } });
-  expect(screen.getByLabelText('Accent / secondary colour picker')).toHaveValue(RUST);
+  fireEvent.change(screen.getByLabelText('Accent / secondary color'), { target: { value: RUST } });
+  expect(screen.getByLabelText('Accent / secondary color picker')).toHaveValue(RUST);
   fireEvent.click(screen.getByRole('button', { name: 'Page style', exact: true }));
   fireEvent.change(screen.getByLabelText('Where the navigation sits'), { target: { value: 'side' } });
   fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
@@ -813,7 +813,7 @@ describe('publishing the theme', () => {
   // Typing in the brand field commits on leaving it: the brand shades clear
   // once, against the last committed valid colour.
   const commitBrand = (value) => {
-    const field = screen.getByLabelText('Main brand colour');
+    const field = screen.getByLabelText('Main brand color');
     fireEvent.focus(field);
     fireEvent.change(field, { target: { value } });
     fireEvent.blur(field);
@@ -852,7 +852,7 @@ describe('publishing the theme', () => {
   it('commits a new brand colour submitted with Enter before the field loses focus', async () => {
     await renderBranding({ ...PRESET_THEME, tokens: { light: { surface: hex('f7f4ee'), primary: hex('093a46') } } });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    const field = screen.getByLabelText('Main brand colour');
+    const field = screen.getByLabelText('Main brand color');
     fireEvent.focus(field);
     fireEvent.change(field, { target: { value: hex('7a1f5c') } });
     fireEvent.submit(field.closest('form'));
@@ -865,7 +865,7 @@ describe('publishing the theme', () => {
 
   it('clears the brand shade overrides when the picker closes on a different colour', async () => {
     await renderBranding({ ...PRESET_THEME, tokens: { light: { primary: hex('093a46') } } });
-    const picker = screen.getByLabelText('Main brand colour picker');
+    const picker = screen.getByLabelText('Main brand color picker');
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
     expect(screen.getByLabelText('Primary — light')).toHaveValue('');
@@ -875,7 +875,7 @@ describe('publishing the theme', () => {
     const tokens = { light: { primary: hex('093a46') } };
     await renderBranding({ ...PRESET_THEME, tokens });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
-    const picker = screen.getByLabelText('Main brand colour picker');
+    const picker = screen.getByLabelText('Main brand color picker');
     fireEvent.focus(picker);
     fireEvent.change(picker, { target: { value: hex('7a1f5c') } });
     fireEvent.click(screen.getByRole('button', { name: 'Revert to the saved theme' }));
@@ -980,7 +980,7 @@ describe('publishing the theme', () => {
     await renderBranding({ ...PRESET_THEME, adminScheme: 'plum' });
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
 
-    fireEvent.change(screen.getByLabelText('Admin colours'), { target: { value: 'brand' } });
+    fireEvent.change(screen.getByLabelText('Admin colors'), { target: { value: 'brand' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -990,10 +990,10 @@ describe('publishing the theme', () => {
 
   it('reads a stored admin colour scheme back and posts the one chosen', async () => {
     await renderBranding({ ...PRESET_THEME, adminScheme: 'plum' });
-    expect(screen.getByLabelText('Admin colours')).toHaveValue('plum');
+    expect(screen.getByLabelText('Admin colors')).toHaveValue('plum');
     fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
 
-    fireEvent.change(screen.getByLabelText('Admin colours'), { target: { value: 'forest' } });
+    fireEvent.change(screen.getByLabelText('Admin colors'), { target: { value: 'forest' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -1007,10 +1007,10 @@ describe('publishing the theme', () => {
   it('offers the brand colour first and every house scheme by name', async () => {
     await renderBranding(PRESET_THEME);
     fireEvent.click(screen.getByRole('button', { name: 'Workspace', exact: true }));
-    const options = within(screen.getByLabelText('Admin colours'))
+    const options = within(screen.getByLabelText('Admin colors'))
       .getAllByRole('option')
       .map((option) => option.textContent);
-    expect(options[0]).toBe('Follow the main brand colour');
+    expect(options[0]).toBe('Follow the main brand color');
     expect(options).toEqual(
       expect.arrayContaining(['Navy', 'Graphite', 'Forest', 'Oxblood', 'Teal', 'Plum']),
     );
@@ -1174,7 +1174,7 @@ describe('room for the preview, issue 477', () => {
     try {
       const { container } = await renderBranding(PRESET_THEME);
       const draftColour = hex('336699');
-      fireEvent.change(screen.getByLabelText('Main brand colour'), { target: { value: draftColour } });
+      fireEvent.change(screen.getByLabelText('Main brand color'), { target: { value: draftColour } });
       const workspace = container.querySelector('.admin-branding-workspace');
       const bar = screen.getByRole('separator', { name: 'Resize the editor and the preview' });
       expect(bar).toHaveAttribute('aria-orientation', 'vertical');
@@ -1184,7 +1184,7 @@ describe('room for the preview, issue 477', () => {
       expect(bar).toHaveAttribute('aria-valuetext', 'Editor 50%, preview 50%');
       expect(bar).toHaveAttribute('aria-controls', 'admin-branding-editor');
       expect(document.getElementById('admin-branding-editor')).toContainElement(
-        screen.getByLabelText('Main brand colour'),
+        screen.getByLabelText('Main brand color'),
       );
       expect(workspace).toHaveAttribute('data-split', '50');
       const reset = screen.getByRole('button', { name: 'Reset widths' });
@@ -1203,7 +1203,7 @@ describe('room for the preview, issue 477', () => {
       // Resizing changes the room, never the work: the same frame, the same
       // draft, and nothing published.
       expect(previewIframe()).toBe(iframe);
-      expect(screen.getByLabelText('Main brand colour')).toHaveValue(draftColour);
+      expect(screen.getByLabelText('Main brand color')).toHaveValue(draftColour);
       expect(globalThis.fetch).not.toHaveBeenCalled();
 
       expect(reset).toBeEnabled();

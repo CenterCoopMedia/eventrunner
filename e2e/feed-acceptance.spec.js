@@ -91,7 +91,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
 
   async function removeInModeration(postId, text) {
     await staff.goto('/admin/feed-moderation');
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${postId}` });
+    const row = staff.locator(`li[data-post-id="${postId}"]`);
     await expect(row.getByText(text, { exact: true })).toBeVisible();
     const original = (await db.doc(`social_posts/${postId}`).get()).data();
     await row.getByRole('button', { name: 'Remove post', exact: true }).click();

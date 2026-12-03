@@ -287,7 +287,7 @@ describe('StripeOrderDetail: audit trail', () => {
     ));
     const call = vi.fn(async () => ({ ...DETAIL, audit }));
     render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
-    expect(await screen.findByText('Tickets cancelled')).toBeInTheDocument();
+    expect(await screen.findByText('Tickets canceled')).toBeInTheDocument();
     for (const label of ['Refund recorded', 'Attendee checked in', 'Order updated']) expect(screen.getByText(label)).toBeInTheDocument();
   });
 });
