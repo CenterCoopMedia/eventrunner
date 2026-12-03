@@ -574,6 +574,16 @@ describe('the admin overview', () => {
       expect(cells.filter((text) => /^\d+$/.test(text))).toEqual(Array(12).fill('0'));
     });
 
+    it('puts the funnel after system health, so an empty funnel landing moves no control', async () => {
+      fetch.mockResolvedValueOnce(okResponse(ZERO));
+      await renderAt('/admin/overview');
+      await figuresLoaded();
+      const health = screen.getByRole('heading', { name: 'System health' });
+      const funnel = screen.getByRole('heading', { name: 'Registration funnel' });
+      expect(health.compareDocumentPosition(funnel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(funnel.closest('section').querySelectorAll('a, button')).toHaveLength(0);
+    });
+
     it('provides a predictable keyboard path through the overview actions', async () => {
       fetch.mockResolvedValueOnce(okResponse({
         ...STATS,

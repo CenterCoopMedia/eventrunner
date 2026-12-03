@@ -217,9 +217,12 @@ export default function AdminOverview() {
             pending={pending}
           />
           {failed ? null : (
+            // The funnel goes last: an empty event's funnel is one sentence,
+            // shorter than its three pending stages, and last it moves no
+            // control when it lands.
             <>
-              <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
               <SystemHealth errors={stats?.errors} isOperator={isOperator} pending={pending} />
+              <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
             </>
           )}
         </div>
