@@ -153,6 +153,8 @@ export function SettingsErrorSummary({ formRef, attempt, active }) {
   }, [formRef, active, attempt]);
 
   useEffect(() => {
+    // The page counts again from 1 after a save or a discard.
+    if (!attempt) focusedAttempt.current = 0;
     if (!active || !attempt || focusedAttempt.current === attempt || items.length === 0) return;
     focusedAttempt.current = attempt;
     summaryRef.current?.focus();

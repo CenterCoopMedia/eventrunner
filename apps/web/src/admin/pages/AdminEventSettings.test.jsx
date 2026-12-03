@@ -278,7 +278,8 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     const name = screen.getByLabelText('Event name');
     fireEvent.change(name, { target: { value: 'Typed by mistake' } });
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
-    expect(name.value).toBe('Example Summit');
+    // The fields mount again, so read the field anew.
+    expect(screen.getByLabelText('Event name').value).toBe('Example Summit');
     expect(saveBar()).toBeNull();
     expect(callMock).not.toHaveBeenCalled();
     expect(showToastMock).toHaveBeenCalledWith('Changes discarded.');
@@ -292,5 +293,50 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Event name').value).toBe('A new name');
     expect(within(saveBar()).getByText('1 unsaved change')).toBeTruthy();
+  });
+
+  it('drops a date typed without its time on Discard', async () => {
+    render(page());
+    const announced = dateTimeInputs('Announced');
+    fireEvent.change(announced.date, { target: { value: '2026-11-01' } });
+    expect(saveBar()).not.toBeNull();
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(dateTimeInputs('Announced').date.value).toBe(''));
+    expect(saveBar()).toBeNull();
+  });
+
+  it('returns to the saved values on Discard, before the listener brings them back', async () => {
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Saved name' } });
+    save();
+    expect(await screen.findByText('Saved. The site picks the change up live.')).toBeTruthy();
+    // eventConfig still holds the old name: the listener has not answered.
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Typed by mistake' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Event name').value).toBe('Saved name');
+    expect(saveBar()).toBeNull();
+  });
+
+  it('holds the draft and takes the save bar away when the save result is lost', async () => {
+    callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'A new name' } });
+    save();
+    expect(await screen.findByText(/The save result is unknown/)).toBeTruthy();
+    expect(saveBar()).toBeNull();
+    expect(screen.getByLabelText('Event name').value).toBe('A new name');
+  });
+
+  it('puts the focus on the summary again for a refusal after a discard', async () => {
+    render(page());
+    const refuse = async () => {
+      fireEvent.change(dateTimeInputs('Announced').date, { target: { value: '2026-11-01' } });
+      save();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
+    };
+    await refuse();
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(saveBar()).toBeNull());
+    await refuse();
   });
 });

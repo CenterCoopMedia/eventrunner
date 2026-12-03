@@ -419,6 +419,8 @@ export default function AdminEventSettings() {
   // Counts saves refused for a marked field. The linked summary at the top
   // shows from the first one, and each takes the focus there again.
   const [refusedSave, setRefusedSave] = useState(0);
+  // Discard mounts the fields again, so none keeps a part-typed value.
+  const [generation, setGeneration] = useState(0);
   const mapErrors = useMemo(
     () => (mapChecked ? validateVenueMap(form.venue) : NO_ERRORS),
     [mapChecked, form.venue],
@@ -570,7 +572,19 @@ export default function AdminEventSettings() {
     try {
       await call('updateEventConfig', { event: edit });
       if (baseline.current === loaded) {
-        baseline.current = { form: sentForm, stored: applySettingsChanges(loaded.stored, edit.changes) };
+        // The saved form carries the same saved marks the rows get below,
+        // so Discard can return to it.
+        const savedForm = {
+          ...sentForm,
+          venue: {
+            ...sentForm.venue,
+            places: sentForm.venue.places.map((place) => (
+              place.persisted || sentPlaceIds.has(String(place.id ?? '').trim()) ? { ...place, persisted: true } : place
+            )),
+          },
+          tracks: markTracksSaved(sentForm.tracks, sentLetters),
+        };
+        baseline.current = { form: savedForm, stored: applySettingsChanges(loaded.stored, edit.changes) };
       }
       setForm((current) => ({
         ...current,
@@ -605,12 +619,13 @@ export default function AdminEventSettings() {
   }
 
 
-  // Put the latest saved settings back, as if the page had just opened.
+  // Put back the settings this form last loaded or saved. The fields mount
+  // again, so a date typed without its time goes too.
   function discard() {
-    const fresh = toForm(eventConfig);
-    baseline.current = { form: fresh, stored: liveEventConfig ?? eventConfig };
     sentInstants.current = {};
-    setForm(fresh);
+    setForm(baseline.current.form);
+    setStampProblems({});
+    setGeneration((count) => count + 1);
     setError(null);
     setStatus('');
     setRefusedSave(0);
@@ -645,7 +660,7 @@ export default function AdminEventSettings() {
         description="The name, dates, place and contacts that appear across your site and emails."
       />
 
-      <SettingsLayout label="Event settings sections" sections={sections}>
+      <SettingsLayout key={generation} label="Event settings sections" sections={sections}>
         {/* One sentence from the first frame: the result of the last save,
             or what saving does, so a result never moves the cards. */}
         <p className="admin-settings-status" role="status">
@@ -1015,8 +1030,11 @@ export default function AdminEventSettings() {
         </SettingsSection>
       </SettingsLayout>
 
+      {/* A save whose answer was lost holds the draft for comparison
+          (AdminPendingSave says how to check), so the bar goes, as the old
+          Save button was held. */}
       <SaveBar
-        count={unsaved.count}
+        count={unconfirmedSave ? 0 : unsaved.count}
         where="in event settings"
         form={FORM_ID}
         onDiscard={discard}
