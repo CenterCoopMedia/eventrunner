@@ -16,7 +16,9 @@ async function focusGeometry(page) {
     const rect = active.getBoundingClientRect();
     const band = document.querySelector('.admin-job-line');
     let boundary = 0;
-    if (band && !band.contains(active) && getComputedStyle(band).position === 'sticky') {
+    // A modal side panel draws above the page, so the page's sticky band
+    // cannot cover a control inside it.
+    if (band && !band.contains(active) && !active.closest('dialog[open]') && getComputedStyle(band).position === 'sticky') {
       boundary = Math.max(boundary, band.getBoundingClientRect().bottom);
     }
     const table = active.closest('.admin-table-scroll');
