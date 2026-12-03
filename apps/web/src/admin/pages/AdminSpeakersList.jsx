@@ -73,6 +73,7 @@ export default function AdminSpeakersList({ creating = false }) {
   const { speakerId: openId = null } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const [arrivedId, setArrivedId] = useState(null); // the open speaker, once its record has been seen
   const call = useAdminApi();
 
   const [invites, setInvites] = useState(null); // speakerId → newest invite row
@@ -241,10 +242,12 @@ export default function AdminSpeakersList({ creating = false }) {
   };
   const role = (speaker) => [speaker.jobTitle, speaker.organization].filter(Boolean).join(', ');
   // A speaker just created arrives on the listener after the create call
-  // returns; until that record is seen, the editor waits rather than saying
-  // there is no such speaker.
+  // returns; until that record is first seen, the editor waits rather than
+  // saying there is no such speaker. Once seen, a later removal shows the
+  // missing-record view as usual.
   const openSpeaker = openId ? findSpeaker(openId) : null;
-  const openLoading = loading || Boolean(location.state?.created && openId && !openSpeaker);
+  if (openSpeaker && arrivedId !== openId) setArrivedId(openId);
+  const openLoading = loading || Boolean(location.state?.created && openId && !openSpeaker && arrivedId !== openId);
 
   return (
     <div className="flex flex-col gap-md">

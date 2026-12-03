@@ -553,6 +553,10 @@ describe('speaker editor', () => {
     act(() => pushSpeakers([RAE]));
     expect(await screen.findByRole('button', { name: 'Delete this speaker' })).toBeInTheDocument();
     expect(screen.getByText('Speaker added. Add a headshot now that the record exists.')).toBeInTheDocument();
+    // Once seen, a removed record reads as missing, not as still loading.
+    act(() => pushSpeakers([]));
+    expect(await screen.findAllByText('No such speaker')).not.toHaveLength(0);
+    expect(screen.queryByText('Loading speaker…')).toBeNull();
   });
 
   it('has no control for the account link, which is server-owned', async () => {
