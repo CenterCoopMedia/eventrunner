@@ -1,10 +1,12 @@
-/* The record list and its filter tabs (RecordList.jsx, ListFilters.jsx). */
+/* The record list and its filter tabs (RecordList.jsx, ListFilters.jsx).
+   Tabs that do not fit wrap onto another row, so every filter stays on
+   screen at phone widths instead of scrolling out of view. */
 .admin-chipset {
   display: inline-flex;
+  flex-wrap: wrap;
   max-width: 100%;
   gap: 2px;
   padding: 2px;
-  overflow-x: auto;
   border-radius: var(--admin-radius, 6px);
   background: rgb(var(--admin-ground-soft-rgb));
 }
@@ -85,6 +87,13 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+/* Record text wraps anywhere, so one long unbroken name or organization
+   cannot widen the table or a phone card; headings keep whole words. */
+.admin-record-list__table td,
+.admin-record-list__cards {
+  overflow-wrap: anywhere;
 }
 
 .admin-record-list__table td {
@@ -248,4 +257,13 @@
   .admin-record-list__cards li[data-selected] { background: rgb(var(--admin-action-soft-rgb)); }
   /* A one-line card still opens from a full control-height target. */
   .admin-record-list__cards .admin-record-list__open { min-height: var(--admin-control-height); }
+  /* Two or more actions take their own line under the record, so they never
+     squeeze its name and status into a narrow column. */
+  .admin-record-list__cards li > span:last-child:has(> :nth-child(2)) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
 }

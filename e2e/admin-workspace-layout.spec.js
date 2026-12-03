@@ -25,7 +25,10 @@ test('admin workspaces fill the workspace and group readable cards without narro
     { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-outline', open: /^Page settings/, cards: '.admin-page-basics > .admin-panel', count: 2 },
     { name: 'content-editor', route: '/admin/pages/home/sections/hero/blocks/title', ready: '.admin-content-editor-layout', cards: '.admin-content-editor-layout > .admin-panel', count: 2 },
     { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-editor-layout--session', cards: '.admin-editor-layout--session .admin-panel', count: 5 },
-    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-editor-layout--speaker', cards: '.admin-editor-layout--speaker .admin-panel', count: 5 }, // Name, Contact and status, Logistics (ADR 0008 §3), Profile, Sessions (confirmations)
+    // The record opens in a side panel over the list; its fields sit in one
+    // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
+    // (confirmations).
+    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 2 },
     { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-editor-layout--organization', cards: '.admin-editor-layout--organization .admin-panel', count: 3 },
     { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
     { name: 'feature-settings', route: '/admin/features', ready: '.admin-feature-groups' },
@@ -97,6 +100,17 @@ test('admin workspaces fill the workspace and group readable cards without narro
             const box = control.getBoundingClientRect();
             return box.left >= -1 && box.right <= document.documentElement.clientWidth + 1;
           }),
+          // A side panel draws outside #admin-content, so its controls are
+          // checked against the panel itself.
+          panelControlsFit: [...document.querySelectorAll('.admin-side-panel__box')].every((panel) => {
+            const boundary = panel.getBoundingClientRect();
+            return [...panel.querySelectorAll('input, select, textarea, button')]
+              .filter((control) => control.getClientRects().length > 0)
+              .every((control) => {
+                const box = control.getBoundingClientRect();
+                return box.left >= boundary.left - 1 && box.right <= boundary.right + 1;
+              });
+          }),
         };
       });
       // Admin pages fill the workspace and set no maximum width
@@ -109,6 +123,7 @@ test('admin workspaces fill the workspace and group readable cards without narro
       expect(geometry.timeInputsReadable, `${task.name} native time controls remain readable at ${viewport.width}`).toBe(true);
       expect(geometry.singleContentFieldUsesReadingWidth, `${task.name} single content fields use their reading width at ${viewport.width}`).toBe(true);
       expect(geometry.controlsInside, `${task.name} controls fit at ${viewport.width}`).toBe(true);
+      expect(geometry.panelControlsFit, `${task.name} side panel controls fit at ${viewport.width}`).toBe(true);
       await page.screenshot({ path: path.join(evidenceDir, `${task.name}-${viewport.name}-${viewport.width}.png`), fullPage: true, animations: 'disabled' });
     }
   }

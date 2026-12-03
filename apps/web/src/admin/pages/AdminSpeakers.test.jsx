@@ -11,7 +11,7 @@
 //   • Server 400 → surfaced VERBATIM, including each `field: reason`.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { Link, MemoryRouter } from 'react-router';
+import { Link, MemoryRouter, useLocation } from 'react-router';
 
 vi.mock('../../lib/configSource.js', () => ({ subscribeConfigDoc: () => () => {} }));
 vi.mock('../../lib/contentSource.js', () => ({
@@ -24,6 +24,9 @@ let speakerDocs = [];
 // speaker_logistics/{id} documents the logistics panel reads, by path.
 let logisticsDocs = {};
 let listenerError = null;
+// cmsSchedule and cmsSchedule_drafts documents, by collection name; null
+// holds every other listener before its first snapshot.
+let sessionDocs = {};
 // The live speakers listener, so a test can deliver a teammate's change.
 let pushSpeakers = null;
 vi.mock('../adminSource.js', () => ({
@@ -32,8 +35,8 @@ vi.mock('../adminSource.js', () => ({
       pushSpeakers = onNext;
       onNext(speakerDocs);
       if (listenerError) onError?.(listenerError);
-    } else {
-      onNext([]);
+    } else if (sessionDocs !== null) {
+      onNext(sessionDocs[name] ?? [], { fromCache: false });
     }
     return () => {};
   },
@@ -103,14 +106,13 @@ async function renderAt(path, children = null) {
     await Promise.resolve();
     await Promise.resolve();
   });
-  // Two waits, not one: the lazy admin chunk, and then the admin probe the
-  // gate holds on (AdminGate renders "Checking your access…" until it
-  // answers). Waiting only for the chunk lets an assertion run while the
-  // gate is still checking, which is a flake under load, not a bug.
+  // Three loading lines come and go in turn: the lazy admin chunk, the admin
+  // probe the gate holds on ("Checking your access…"), and the page's own
+  // chunk ("Loading speakers…"). Waiting until none is left keeps an
+  // assertion from running in one of those gaps, a flake under load.
   await waitFor(
     () => {
-      expect(screen.queryByText('Loading admin…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
-      expect(screen.queryByText('Checking your access…', { selector: '.loading-status__label' })).not.toBeInTheDocument();
+      expect(document.querySelector('.loading-status__label')).toBeNull();
     },
     // The admin chunk now pulls the whole public app in with it (the theme
     // editor's frame renders real pages), so the first mount in a file can
@@ -120,8 +122,12 @@ async function renderAt(path, children = null) {
   return result;
 }
 
-const bodyOf = (i) => JSON.parse(fetch.mock.calls[i][1].body);
-const urlOf = (i) => String(fetch.mock.calls[i][0]);
+let api;
+// The list draws each speaker twice, as a table row and as a phone card,
+// so list queries look inside the table.
+const table = () => within(screen.getByRole('table'));
+const bodyOf = (i) => JSON.parse(api.mock.calls[i][1].body);
+const urlOf = (i) => String(api.mock.calls[i][0]);
 
 beforeEach(() => {
   // The editor tour (issue #198) opens on a first visit and states the
@@ -130,30 +136,30 @@ beforeEach(() => {
   speakerDocs = [];
   logisticsDocs = {};
   listenerError = null;
-  globalThis.fetch = vi.fn();
+  sessionDocs = {};
+  // The list asks for open invites whenever it mounts, editor routes
+  // included, so that call is answered here and `api` sees only the rest.
+  api = vi.fn();
+  globalThis.fetch = vi.fn(async (url, init) =>
+    String(url).endsWith('/listSpeakerInvites') ? okResponse({ invites: [] }) : api(url, init));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 describe('speakers list', () => {
-  it('lists every canonical record with its record state and its pipeline status', async () => {
+  it('lists every canonical record with one status word for anything not simply live', async () => {
     speakerDocs = [
       RAE,
       { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example', status: 'draft', uid: 'u2' },
     ];
     await renderAt('/admin/speakers');
 
-    expect(await screen.findByRole('link', { name: 'Rae Okonkwo' })).toBeInTheDocument();
-    // Two axes, two words: the record's state in the admin's three-word
-    // vocabulary (brief §5.2), and where the speaker is in the invitation
-    // pipeline, which is a different question.
-    expect(screen.getByText('Live')).toBeInTheDocument();
-    expect(screen.getByText('Approved')).toBeInTheDocument();
+    expect(table().getByRole('button', { name: /^Rae Okonkwo/ })).toBeInTheDocument();
     // The list shows unpublished records too — that is why it reads the
     // canonical store rather than the public projection.
-    expect(screen.getByRole('link', { name: 'Sam Example' })).toBeInTheDocument();
-    expect(screen.getByText('Draft')).toBeInTheDocument();
-    expect(screen.getByText('Not invited')).toBeInTheDocument();
-    expect(screen.getByText('Account linked')).toBeInTheDocument();
+    expect(table().getByRole('button', { name: /^Sam Example/ })).toBeInTheDocument();
+    expect(table().getByText('Draft, not invited')).toBeInTheDocument();
+    // A live speaker with nothing to review needs no word at all.
+    expect(table().getAllByRole('row')[1]).not.toHaveTextContent(/Live|Approved/);
   });
 
   it('offers reminders to accepted and approved speakers only, and opens the reminders page', async () => {
@@ -162,13 +168,50 @@ describe('speakers list', () => {
       { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example', status: 'draft' },
     ];
     await renderAt('/admin/speakers');
-    expect(await screen.findByRole('link', { name: 'Remind Rae Okonkwo' })).toHaveAttribute(
+    expect(table().getByRole('link', { name: 'Remind Rae Okonkwo' })).toHaveAttribute(
       'href',
       '/admin/speakers/reminders/send?speaker=rae-okonkwo',
     );
-    expect(screen.queryByRole('link', { name: 'Remind Sam Example' })).toBeNull();
+    expect(table().queryByRole('link', { name: 'Remind Sam Example' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Send reminders' })).toHaveAttribute('href', '/admin/speakers/reminders/send');
-    expect(screen.getByRole('link', { name: 'Edit email wording' })).toHaveAttribute('href', '/admin/speakers/mail/wording');
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit email wording' })).toHaveAttribute('href', '/admin/speakers/mail/wording');
+  });
+
+  it('counts a speaker as published in a session only when the published revision names them', async () => {
+    const sam = { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example' };
+    speakerDocs = [RAE, sam];
+    // The published session names Rae; an unsaved-to-the-site draft swaps
+    // her for Sam. The site still shows Rae until the draft is published.
+    sessionDocs = {
+      cmsSchedule: [{ id: 's1', title: 'Opening session', dayId: 'day-1', speakerIds: ['rae-okonkwo'] }],
+      cmsSchedule_drafts: [{ id: 's1', title: 'Opening session, renamed', dayId: 'day-1', speakerIds: ['sam-example'] }],
+    };
+    await renderAt('/admin/speakers/sam-example');
+    const rows = table().getAllByRole('row');
+    expect(rows.find((row) => row.textContent.includes('Rae Okonkwo'))).toHaveTextContent('Opening session');
+    expect(rows.find((row) => row.textContent.includes('Sam Example'))).toHaveTextContent('Opening session, renamed');
+    const where = screen.getByRole('region', { name: 'Where this speaker shows' });
+    expect(within(where).getByRole('link', { name: 'Opening session, renamed' }).closest('li')).toHaveTextContent('(not published yet)');
+  });
+
+  it('lists a published session hidden from the site as hidden', async () => {
+    speakerDocs = [RAE];
+    sessionDocs = {
+      cmsSchedule: [{ id: 's1', title: 'Opening session', dayId: 'day-1', speakerIds: ['rae-okonkwo'], visible: false }],
+      cmsSchedule_drafts: [],
+    };
+    await renderAt('/admin/speakers/rae-okonkwo');
+    const where = screen.getByRole('region', { name: 'Where this speaker shows' });
+    expect(within(where).getByRole('link', { name: 'Opening session' }).closest('li')).toHaveTextContent('(hidden from the site)');
+  });
+
+  it('says the sessions are not loaded rather than that a speaker has none', async () => {
+    speakerDocs = [RAE];
+    sessionDocs = null;
+    await renderAt('/admin/speakers');
+    expect(table().getByText('Loading sessions…')).toBeInTheDocument();
+    expect(table().queryByText('Not in a session yet')).toBeNull();
   });
 
   it('offers an empty state with a way in when there are no speakers', async () => {
@@ -180,24 +223,23 @@ describe('speakers list', () => {
     speakerDocs = [RAE];
     listenerError = new Error('permission denied');
     await renderAt('/admin/speakers');
-    expect(screen.getByRole('link', { name: 'Rae Okonkwo' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: /^Rae Okonkwo/ })).toBeInTheDocument();
     expect(screen.getByText('The list did not refresh. Trying again…')).toBeInTheDocument();
   });
 });
 
 describe('speaker editor', () => {
-  it('groups identity and contact before the public profile with the account link read-only', async () => {
+  it('keeps the fields in one reading order with the account link read-only', async () => {
     speakerDocs = [{ ...RAE, uid: 'linked-attendee' }];
     await renderAt('/admin/speakers/rae-okonkwo');
     const form = screen.getByLabelText('First name').closest('form');
-    const layout = form.querySelector('.admin-editor-layout--speaker');
-    expect(within(layout).getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
-      .toEqual(['Name', 'Contact and status', 'Logistics', 'Profile', 'Sessions']);
-    expect([...layout.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
-      'First name', 'Last name', 'Email', 'Status', 'Pronouns', 'Job title', 'Organization',
+    expect(screen.getByRole('dialog', { name: 'Rae Okonkwo' })).toContainElement(form);
+    expect([...form.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
+      'First name', 'Last name', 'Pronouns optional', 'Job title', 'Organization',
       'Bio', 'Replace photo', 'None',
       'Default avatar 01', 'Default avatar 02', 'Default avatar 03',
       'Default avatar 04', 'Default avatar 05', 'Default avatar 06',
+      'Email', 'Status',
     ]);
     expect(screen.queryByLabelText('Headshot path')).toBeNull();
     expect(screen.getByRole('group', { name: 'Headshot' })).toBeInTheDocument();
@@ -207,19 +249,18 @@ describe('speaker editor', () => {
     expect(upload).toHaveClass('text-admin-ink');
     expect(upload.className).not.toMatch(/text-text-primary/);
     expect(screen.getByRole('radio', { name: 'None' }).closest('label')).toHaveClass('text-admin-ink');
-    const account = within(layout).getByRole('heading', { name: 'Linked attendee account' })
+    const account = within(form).getByRole('heading', { name: 'Linked attendee account' })
       .closest('.admin-object-row');
     expect(account).toHaveTextContent('This speaker has an attendee account.');
-    expect(account.querySelector('input, select, textarea, a')).toBeNull();
-    expect(within(account).getAllByRole('button')).toEqual([
-      within(account).getByRole('button', { name: 'Help with Linked attendee account' }),
-    ]);
+    expect(account.querySelector('input, select, textarea, a, button')).toBeNull();
+    // Help reads as the field hint now; no field keeps a help button.
+    expect(screen.queryByRole('button', { name: /^Help with/ })).toBeNull();
     expect(form).not.toHaveTextContent('linked-attendee');
-    expect(fetch).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
   it('creates a speaker without ever sending the server-owned link fields', async () => {
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/new');
 
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
@@ -227,10 +268,10 @@ describe('speaker editor', () => {
     fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Editor' } });
     expect(screen.getByLabelText('Page link')).toHaveValue('');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(urlOf(0)).toMatch(/createSpeaker$/);
     const body = bodyOf(0);
     expect(body.speaker.firstName).toBe('Rae');
@@ -244,34 +285,34 @@ describe('speaker editor', () => {
   });
 
   it('sends a slug the operator types when the derived address is already used', async () => {
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'spk-2' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'spk-2' }));
     await renderAt('/admin/speakers/new');
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
     fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
     fireEvent.change(screen.getByLabelText('Page link'), { target: { value: 'rae-okonkwo-2' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.slug).toBe('rae-okonkwo-2');
   });
 
   it('sends an empty optional field as null rather than an empty string', async () => {
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'a-b' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'a-b' }));
     await renderAt('/admin/speakers/new');
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'A' } });
     fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'B' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.email).toBeNull();
     expect(bodyOf(0).speaker.headshotPath).toBeNull();
   });
 
   it('loads an existing record and updates it by id', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     expect(screen.getByLabelText('First name')).toHaveValue('Rae');
@@ -279,10 +320,10 @@ describe('speaker editor', () => {
 
     fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Updated bio.' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(urlOf(0)).toMatch(/updateSpeaker$/);
     expect(bodyOf(0).speakerId).toBe('rae-okonkwo');
     expect(bodyOf(0).speaker).toEqual({ bio: 'Updated bio.' });
@@ -291,7 +332,7 @@ describe('speaker editor', () => {
   it('discards the previous profile when moving directly to a second speaker', async () => {
     const sam = { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example', bio: 'Second profile.', headshotPath: '' };
     speakerDocs = [RAE, sam];
-    fetch.mockResolvedValue(okResponse({ speakerId: sam.id }));
+    api.mockResolvedValue(okResponse({ speakerId: sam.id }));
     await renderAt('/admin/speakers/rae-okonkwo', <Link to={`/admin/speakers/${sam.id}`}>Open second profile</Link>);
 
     const firstBio = await screen.findByLabelText('Bio');
@@ -303,7 +344,7 @@ describe('speaker editor', () => {
     await waitFor(() => expect(screen.getByLabelText('Bio')).toHaveValue(sam.bio));
     expect(screen.getByLabelText('First name')).toHaveValue('Sam');
     fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Update the second profile.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Saved. The public directory updates within moments.');
     expect(urlOf(0)).toMatch(/updateSpeaker$/);
     expect(bodyOf(0)).toMatchObject({ speakerId: sam.id, speaker: { bio: 'Update the second profile.' } });
@@ -313,7 +354,7 @@ describe('speaker editor', () => {
   it('shows the speaker logistics to staff and saves pronouns with the profile', async () => {
     speakerDocs = [{ ...RAE, pronouns: 'she/her', profileSubmittedAt: new Date('2026-11-03T15:00:00Z') }];
     logisticsDocs = { 'speaker_logistics/rae-okonkwo': { travel: 'Train from Newark.', accessNeeds: null, avNeeds: 'A clip-on mic.' } };
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     expect(screen.getByRole('heading', { name: 'Logistics' })).toBeInTheDocument();
@@ -322,19 +363,19 @@ describe('speaker editor', () => {
     expect(screen.getByText('No answer')).toBeInTheDocument();
     // In the event's time zone (Eastern in the fixture config, or the default).
     expect(screen.getByText(/^Profile submitted Nov 3, 2026, \d{1,2}:00 [AP]M [A-Z]{2,4}\.$/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Pronouns')).toHaveValue('she/her');
+    expect(screen.getByLabelText(/^Pronouns/)).toHaveValue('she/her');
 
-    fireEvent.change(screen.getByLabelText('Pronouns'), { target: { value: 'they/them' } });
+    fireEvent.change(screen.getByLabelText(/^Pronouns/), { target: { value: 'they/them' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.pronouns).toBe('they/them');
   });
 
   it('saves a chosen default avatar and keeps that choice when the save fails', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(
+    api.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'bio: must be a string'),
     );
     await renderAt('/admin/speakers/rae-okonkwo');
@@ -342,10 +383,10 @@ describe('speaker editor', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Default avatar 01' }));
     expect(screen.getByAltText('Your chosen default avatar')).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.headshotPath).toBe('default-avatars/avatar-01.svg');
     expect(screen.getByRole('radio', { name: 'Default avatar 01' })).toBeChecked();
     expect(screen.getByAltText('Your chosen default avatar')).toBeInTheDocument();
@@ -353,29 +394,29 @@ describe('speaker editor', () => {
 
   it('clears the headshot on save when staff remove the photo', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
-    expect(fetch).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     expect(screen.getByText('Upload a photo')).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.headshotPath).toBeNull();
   });
 
   it('shows a server rejection verbatim, field by field', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(
+    api.mockResolvedValueOnce(
       errorResponse(400, 'bad-request', 'firstName: must be a non-empty string; slug: must be lowercase letters, digits, and single hyphens'),
     );
     await renderAt('/admin/speakers/rae-okonkwo');
     fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Edited.' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
     // Each segment appears twice on purpose: once in the summary, once
@@ -392,7 +433,7 @@ describe('speaker editor', () => {
 
   it('deletes through the atomic unlink endpoint', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(
+    api.mockResolvedValueOnce(
       okResponse({ speakerId: 'rae-okonkwo', mode: 'hard', unlinkedSessions: ['s1'], unlinkedDrafts: [] }),
     );
     await renderAt('/admin/speakers/rae-okonkwo');
@@ -400,7 +441,7 @@ describe('speaker editor', () => {
     // session link — and sends nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
     expect(screen.getByText(/every session that references them is unlinked/)).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete this speaker' }));
     });
@@ -408,7 +449,7 @@ describe('speaker editor', () => {
     // The editor returns to the list, which asks for its invites on mount,
     // so only the delete call is counted.
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
-    const deletes = fetch.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
+    const deletes = api.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
     expect(deletes).toHaveLength(1);
     expect(urlOf(0)).toMatch(/deleteSpeaker$/);
     expect(bodyOf(0)).toEqual({ speakerId: 'rae-okonkwo', soft: false });
@@ -416,7 +457,7 @@ describe('speaker editor', () => {
 
   it('offers the soft delete only after the server refuses the full unlink', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(
+    api.mockResolvedValueOnce(
       errorResponse(409, 'too-many-references', 'This speaker is referenced by 600 session documents…'),
     );
     await renderAt('/admin/speakers/rae-okonkwo');
@@ -433,7 +474,7 @@ describe('speaker editor', () => {
       expect(screen.getByRole('button', { name: 'Mark this speaker removed' })).toBeInTheDocument(),
     );
 
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo', mode: 'soft' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo', mode: 'soft' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mark this speaker removed' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Mark this speaker removed' }));
@@ -441,7 +482,7 @@ describe('speaker editor', () => {
     // The editor returns to the speaker list, which asks for its invites
     // on mount, so only the delete calls are counted.
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
-    const deletes = fetch.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
+    const deletes = api.mock.calls.filter(([url]) => String(url).endsWith('/deleteSpeaker'));
     expect(deletes).toHaveLength(2);
     expect(JSON.parse(deletes[1][1].body)).toEqual({ speakerId: 'rae-okonkwo', soft: true });
   });
@@ -449,23 +490,24 @@ describe('speaker editor', () => {
   // `navigate('..')` resolves against the route tree, and the editor's route
   // is a sibling of the list under the admin layout, so '..' was the admin
   // index (the Overview) rather than the list. Every exit names the list.
-  it('returns to the speaker list on Cancel', async () => {
+  it('returns to the speaker list on Close', async () => {
     speakerDocs = [RAE];
     await renderAt('/admin/speakers/rae-okonkwo');
-    fireEvent.click(screen.getByRole('link', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Speakers' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('keeps the public address when the name changes', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
     expect(screen.queryByLabelText('Page link')).toBeNull();
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Raeanne' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.slug).toBe('rae-okonkwo');
     expect(bodyOf(0).speaker.firstName).toBe('Raeanne');
   });
@@ -475,7 +517,7 @@ describe('speaker editor', () => {
     await renderAt('/admin/speakers/rae-okonkwo');
     const firstName = screen.getByLabelText('First name');
     fireEvent.change(firstName, { target: { value: 'Raeanne' } });
-    fireEvent.click(screen.getByRole('link', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -484,16 +526,42 @@ describe('speaker editor', () => {
 
   it("opens the new speaker's own editor after a create", async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/new');
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
     fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
     });
     // Only the edit form offers the delete.
     expect(await screen.findByRole('button', { name: 'Delete this speaker' })).toBeInTheDocument();
     expect(screen.getByLabelText('Bio')).toHaveValue('Community reporter.');
+  });
+
+  it('waits for a created speaker the listener has not delivered yet', async () => {
+    speakerDocs = [];
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    function EntryState() {
+      return <output data-testid="entry-state">{JSON.stringify(useLocation().state)}</output>;
+    }
+    await renderAt('/admin/speakers/new', <EntryState />);
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
+    });
+    expect(screen.queryByText('No such speaker')).toBeNull();
+    expect(screen.getByText('Loading speaker…')).toBeInTheDocument();
+    act(() => pushSpeakers([RAE]));
+    expect(await screen.findByRole('button', { name: 'Delete this speaker' })).toBeInTheDocument();
+    expect(screen.getByText('Speaker added. Add a headshot now that the record exists.')).toBeInTheDocument();
+    // The first sighting clears the marker from the history entry, so a
+    // return to this entry never waits again.
+    expect(JSON.parse(screen.getByTestId('entry-state').textContent)).toMatchObject({ created: false });
+    // Once seen, a removed record reads as missing, not as still loading.
+    act(() => pushSpeakers([]));
+    expect(await screen.findAllByText('No such speaker')).not.toHaveLength(0);
+    expect(screen.queryByText('Loading speaker…')).toBeNull();
   });
 
   it('has no control for the account link, which is server-owned', async () => {
@@ -517,45 +585,45 @@ describe('speaker editor', () => {
     // `draft` and sent it on every save, so editing a bio silently reset
     // the invite pipeline.
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Updated bio.' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker).not.toHaveProperty('status');
     expect(bodyOf(0).speaker.bio).toBe('Updated bio.');
   });
 
   it('sends status only once the admin picks one', async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'removed' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker).toEqual({ status: 'removed' });
     expect(bodyOf(0).expectedStatus).toBe('approved');
   });
 
   it("keeps a teammate's newer status and edits when this form saves later", async () => {
     speakerDocs = [RAE];
-    fetch.mockResolvedValue(okResponse({ speakerId: 'rae-okonkwo' }));
+    api.mockResolvedValue(okResponse({ speakerId: 'rae-okonkwo' }));
     await renderAt('/admin/speakers/rae-okonkwo');
 
     // This tab publishes nothing new; it picks Removed and saves.
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'removed' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'approved' });
 
     // A teammate restores the speaker to Draft and changes the organization.
@@ -569,15 +637,15 @@ describe('speaker editor', () => {
     // organization.
     fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Later bio.' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
     expect(bodyOf(1)).toEqual({ speakerId: 'rae-okonkwo', speaker: { bio: 'Later bio.' } });
   });
 
   it('sends an unsaved status pick against the status it was made from', async () => {
     speakerDocs = [{ ...RAE, status: 'draft' }];
-    fetch.mockResolvedValueOnce(errorResponse(409, 'status-conflict', 'Someone changed this speaker’s status.'));
+    api.mockResolvedValueOnce(errorResponse(409, 'status-conflict', 'Someone changed this speaker’s status.'));
     await renderAt('/admin/speakers/rae-okonkwo');
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'approved' } });
     // A teammate sends an invitation before this pick is saved.
@@ -585,9 +653,9 @@ describe('speaker editor', () => {
       pushSpeakers([{ ...RAE, status: 'invited' }]);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toMatchObject({ speaker: { status: 'approved' }, expectedStatus: 'draft' });
   });
 
@@ -604,7 +672,7 @@ describe('speaker editor', () => {
   for (const status of ['invited', 'accepted']) {
     it(`shows a ${status} speaker's status read-only and never sends it back`, async () => {
       speakerDocs = [{ ...RAE, status }];
-      fetch.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+      api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
       await renderAt('/admin/speakers/rae-okonkwo');
 
       // No control at all — a select showing `draft` would be a lie about
@@ -614,23 +682,23 @@ describe('speaker editor', () => {
 
       fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Edited.' } });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       });
 
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
       expect(bodyOf(0).speaker).not.toHaveProperty('status');
     });
   }
 
   it('always sends a status when creating, since a new record needs one', async () => {
-    fetch.mockResolvedValueOnce(okResponse({ speakerId: 'a-b' }));
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'a-b' }));
     await renderAt('/admin/speakers/new');
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'A' } });
     fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'B' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
     });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).speaker.status).toBe('draft');
   });
 });
@@ -661,8 +729,9 @@ describe('invite actions', () => {
     routeInviteFetch();
     await renderAt('/admin/speakers');
 
-    expect(screen.getAllByRole('button', { name: 'Invite' })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Resend invite' })).not.toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Invite Draft One' })).toBeInTheDocument();
+    expect(table().queryByRole('button', { name: 'Invite Published One' })).not.toBeInTheDocument();
+    expect(table().queryByRole('button', { name: /^Resend invite/ })).not.toBeInTheDocument();
   });
 
   it('offers Resend and Cancel for an invited speaker, and no Invite', async () => {
@@ -670,23 +739,26 @@ describe('invite actions', () => {
     routeInviteFetch();
     await renderAt('/admin/speakers');
 
-    expect(screen.getByRole('button', { name: 'Resend invite' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel invite' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Resend invite Invited One' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Cancel invite Invited One' })).toBeInTheDocument();
+    expect(table().queryByRole('button', { name: 'Invite Invited One' })).not.toBeInTheDocument();
   });
 
-  it('keeps a refused row action beside its speaker and prevents overlapping requests', async () => {
-    speakerDocs = [{ ...RAE, status: 'invited' }];
+  it("keeps a refused action's result in its speaker's row, through another speaker's action, and prevents overlapping requests", async () => {
+    speakerDocs = [
+      { ...RAE, status: 'invited' },
+      { ...RAE, id: 'sam-example', firstName: 'Sam', lastName: 'Example', slug: 'sam-example', uid: 'u2', status: 'invited' },
+    ];
     let answer;
     routeInviteFetch({ action: () => new Promise((resolve) => { answer = resolve; }) });
     await renderAt('/admin/speakers');
-    const row = (await screen.findByRole('link', { name: 'Rae Okonkwo', exact: true })).closest('li');
-    const resend = within(row).getByRole('button', { name: 'Resend invite' });
+    const row = table().getByRole('button', { name: /^Rae Okonkwo/ }).closest('tr');
+    const resend = within(row).getByRole('button', { name: 'Resend invite Rae Okonkwo' });
     resend.focus();
     fireEvent.click(resend);
     await waitFor(() => expect(callTo('resendSpeakerInvite')).toBeTruthy());
     expect(resend).toHaveAttribute('aria-busy', 'true');
-    const cancel = within(row).getByRole('button', { name: 'Cancel invite' });
+    const cancel = within(row).getByRole('button', { name: 'Cancel invite Rae Okonkwo' });
     expect(cancel).toBeDisabled();
     fireEvent.click(cancel);
     expect(callTo('cancelSpeakerInvite')).toBeFalsy();
@@ -694,6 +766,50 @@ describe('invite actions', () => {
     expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
     expect(resend).not.toHaveAttribute('aria-busy');
     expect(cancel).not.toBeDisabled();
+    const other = table().getByRole('button', { name: /^Sam Example/ }).closest('tr');
+    const resendOther = within(other).getByRole('button', { name: 'Resend invite Sam Example' });
+    fireEvent.click(resendOther);
+    await waitFor(() => expect(resendOther).toHaveAttribute('aria-busy', 'true'));
+    await act(async () => { answer(okResponse({})); });
+    expect(other.querySelector('.admin-row-result')).toHaveTextContent('Invitation emailed to Sam Example.');
+    expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
+  });
+
+  it("shows a phone card's result in its own card, even when the press moved no focus", async () => {
+    speakerDocs = [{ ...RAE, status: 'invited' }];
+    routeInviteFetch({ action: okResponse({}) });
+    await renderAt('/admin/speakers');
+    const card = document.querySelector('.admin-record-list__cards li');
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled(this); };
+    try {
+      await act(async () => {
+        fireEvent.click(within(card).getByRole('button', { name: 'Resend invite Rae Okonkwo' }));
+      });
+      const result = card.querySelector('.admin-row-result');
+      await waitFor(() => expect(result).toHaveTextContent('Invitation emailed to Rae Okonkwo.'));
+      // The row and card results are identical markup, so compare identity.
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled.mock.calls[0][0]).toBe(result);
+    } finally {
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
+  it('keeps the result on screen when the action moves its speaker out of the filter', async () => {
+    speakerDocs = [{ ...RAE, status: 'accepted' }];
+    routeInviteFetch({ action: okResponse({}) });
+    await renderAt('/admin/speakers');
+    fireEvent.click(screen.getByRole('button', { name: /^Not on the site/ }));
+    const approve = table().getByRole('button', { name: 'Approve Rae Okonkwo' });
+    approve.focus();
+    await act(async () => { fireEvent.click(approve); });
+    await waitFor(() => expect(callTo('updateSpeaker')).toBeTruthy());
+    await act(async () => { pushSpeakers([{ ...RAE, status: 'approved' }]); });
+    expect(screen.queryByRole('table')).toBeNull();
+    const result = screen.getByText('Rae Okonkwo approved — they now appear on the public site.').closest('.admin-row-result');
+    expect(result).not.toBeNull();
+    await waitFor(() => expect(result).toHaveFocus());
   });
 
   it('posts sendSpeakerInvite with the speaker id and confirms', async () => {
@@ -702,13 +818,13 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      fireEvent.click(table().getByRole('button', { name: 'Invite Draft One' }));
     });
 
     await waitFor(() => expect(callTo('sendSpeakerInvite')).toBeTruthy());
     expect(JSON.parse(callTo('sendSpeakerInvite')[1].body)).toEqual({ speakerId: 'draft-one' });
-    // The result shows in the speaker's row, not at the page top.
-    expect(screen.getByText(/Invitation emailed to Draft One/).closest('li')).toHaveTextContent('Draft One');
+    // One result line above the list, and it names the speaker.
+    expect(table().getByText(/Invitation emailed to Draft One/).closest('.admin-row-result')).not.toBeNull();
   });
 
   it('posts cancelSpeakerInvite and says the invitation was cancelled', async () => {
@@ -717,11 +833,11 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel invite' }));
+      fireEvent.click(table().getByRole('button', { name: 'Cancel invite Invited One' }));
     });
 
     await waitFor(() => expect(callTo('cancelSpeakerInvite')).toBeTruthy());
-    expect(screen.getByText(/cancelled/)).toBeInTheDocument();
+    expect(table().getByText(/cancelled/)).toBeInTheDocument();
   });
 
   it('surfaces a refused transition verbatim', async () => {
@@ -736,11 +852,11 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      fireEvent.click(table().getByRole('button', { name: 'Invite Draft One' }));
     });
 
     await waitFor(() =>
-      expect(screen.getByText(/already has an outstanding invitation/)).toBeInTheDocument(),
+      expect(table().getByText(/already has an outstanding invitation/)).toBeInTheDocument(),
     );
   });
 
@@ -753,7 +869,7 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      fireEvent.click(table().getByRole('button', { name: 'Approve Accepted One' }));
     });
 
     await waitFor(() => expect(callTo('updateSpeaker')).toBeTruthy());
@@ -762,7 +878,7 @@ describe('invite actions', () => {
       speaker: { status: 'approved' },
       expectedStatus: 'accepted',
     });
-    expect(screen.getByText(/now appear on the public site/)).toBeInTheDocument();
+    expect(table().getByText(/now appear on the public site/)).toBeInTheDocument();
   });
 
   it('offers no pipeline action for a published or removed speaker', async () => {
@@ -774,7 +890,7 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     for (const name of ['Invite', 'Resend invite', 'Cancel invite', 'Approve']) {
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(table().queryByRole('button', { name: new RegExp(`^${name} `) })).not.toBeInTheDocument();
     }
   });
 
@@ -789,8 +905,8 @@ describe('invite actions', () => {
     });
     await renderAt('/admin/speakers');
 
-    await waitFor(() => expect(screen.getByText(/Invite not sent\. Select Resend invite\./)).toBeInTheDocument());
-    expect(screen.getByText(`${jobTitle}, ${organization} · Invite not sent. Select Resend invite.`)).toBeVisible();
+    await waitFor(() => expect(table().getByText('Invite not sent. Select Resend invite.')).toBeVisible());
+    expect(table().getByText(`${jobTitle}, ${organization}`)).toBeVisible();
   });
 
   it('shows the expiry of a delivered invitation', async () => {
@@ -808,7 +924,7 @@ describe('invite actions', () => {
     await renderAt('/admin/speakers');
 
     const expires = new Date('2026-09-04T12:00:00.000Z').toLocaleDateString(undefined, { dateStyle: 'medium' });
-    await waitFor(() => expect(screen.getByText(new RegExp(`Expires ${expires}`))).toBeInTheDocument());
+    await waitFor(() => expect(table().getByText(`Expires ${expires}`)).toBeInTheDocument());
   });
 });
 
@@ -829,8 +945,8 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     routePendingFetch();
     await renderAt('/admin/speakers');
 
-    expect(screen.getByText('Changes pending review')).toBeInTheDocument();
-    expect(screen.getByText(/2 profile changes/)).toBeInTheDocument();
+    expect(table().getByText('Live, changes to review')).toBeInTheDocument();
+    expect(table().getByText('2 profile changes from the speaker')).toBeInTheDocument();
   });
 
   it('offers no pending-edit affordance when there is nothing queued', async () => {
@@ -838,9 +954,9 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     routePendingFetch();
     await renderAt('/admin/speakers');
 
-    expect(screen.queryByText('Changes pending review')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+    expect(table().queryByText('Live, changes to review')).not.toBeInTheDocument();
+    expect(table().queryByRole('button', { name: /^Apply changes/ })).not.toBeInTheDocument();
+    expect(table().queryByRole('button', { name: /^Discard changes/ })).not.toBeInTheDocument();
   });
 
   it('posts applySpeakerPendingEdits and confirms the changes are live', async () => {
@@ -849,12 +965,12 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     await renderAt('/admin/speakers');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
+      fireEvent.click(table().getByRole('button', { name: 'Apply changes Rae Okonkwo' }));
     });
 
     await waitFor(() => expect(callTo('applySpeakerPendingEdits')).toBeTruthy());
     expect(JSON.parse(callTo('applySpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
-    expect(screen.getByText(/changes are now live/)).toBeInTheDocument();
+    expect(table().getByText(/changes are now live/)).toBeInTheDocument();
   });
 
   it('posts discardSpeakerPendingEdits and confirms the discard', async () => {
@@ -862,14 +978,14 @@ describe('pending-edit review (issue #22 review finding P1-1)', () => {
     routePendingFetch({ action: () => okResponse({ speakerId: 'rae-okonkwo' }) });
     await renderAt('/admin/speakers');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(table().getByRole('button', { name: 'Discard changes' }));
     expect(callTo('discardSpeakerPendingEdits')).toBeFalsy();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Discard pending changes' }));
+      fireEvent.click(table().getByRole('button', { name: 'Discard pending changes' }));
     });
 
     await waitFor(() => expect(callTo('discardSpeakerPendingEdits')).toBeTruthy());
     expect(JSON.parse(callTo('discardSpeakerPendingEdits')[1].body)).toEqual({ speakerId: 'rae-okonkwo' });
-    expect(screen.getByText(/pending changes were discarded/)).toBeInTheDocument();
+    expect(table().getByText(/pending changes were discarded/)).toBeInTheDocument();
   });
 });
