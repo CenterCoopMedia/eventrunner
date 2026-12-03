@@ -1,6 +1,6 @@
 'use strict';
 
-const { confirmationVersion, requireConfirmation } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmation, mergeOpenedFields } = require('../core/confirmation.cjs');
 
 /**
  * Staff editing of one template's saved wording: the
@@ -79,6 +79,16 @@ function wordingEditor(id, source) {
  * `savedErrors` lists why saved wording fails its check; the renderer then
  * sends the shipped copy instead (render.cjs).
  */
+/** The subject, html and text a stored wording doc sends. */
+function wordingView(template, data) {
+  const source = Object.hasOwn(data, 'fields') ? resolveTemplateSource(template, data).source : data;
+  return {
+    subject: typeof source.subject === 'string' ? source.subject : template.subject,
+    html: typeof source.html === 'string' ? source.html : template.html,
+    text: typeof source.text === 'string' ? source.text : template.text,
+  };
+}
+
 async function readWording({ db, id }) {
   const { GLOBAL_TOKEN_NAMES } = require('./render.cjs');
   const template = getDefaultTemplate(id);
@@ -88,11 +98,8 @@ async function readWording({ db, id }) {
   let savedErrors = [];
   if (data) {
     const fieldSource = Object.hasOwn(data, 'fields') ? resolveTemplateSource(template, data) : null;
-    const source = fieldSource ? fieldSource.source : data;
     saved = {
-      subject: typeof source.subject === 'string' ? source.subject : template.subject,
-      html: typeof source.html === 'string' ? source.html : template.html,
-      text: typeof source.text === 'string' ? source.text : template.text,
+      ...wordingView(template, data),
       updatedAt: isoOrNull(data.updatedAt),
       updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
     };
@@ -172,11 +179,37 @@ async function saveWording({ db, id, body, actor, now = Date.now, log = console 
     if (!fields) fail(400, 'bad-request', 'fields: Save plain wording fields without changing the email structure.');
     stored = { fields };
   }
+  // The saved subject, html and text the editor opened (readWording's
+  // `saved`, or `shipped` when nothing was saved). Omitted: last save wins.
+  const expected = body.expected;
+  if (expected !== undefined && (expected === null || typeof expected !== 'object' || Array.isArray(expected))) {
+    fail(400, 'bad-request', 'expected: must be the wording as opened');
+  }
   await requireWritable(db);
-  await db.collection(TEMPLATES).doc(id).set({
-    ...stored,
-    updatedAt: new Date(now()),
-    updatedBy: actor.email,
+  const ref = db.collection(TEMPLATES).doc(id);
+  await db.runTransaction(async (tx) => {
+    let written = stored;
+    if (expected !== undefined) {
+      const snap = await tx.get(ref);
+      const current = snap.exists ? snap.data() : null;
+      const sent = wordingView(template, stored);
+      const merged = mergeOpenedFields({
+        sent,
+        expected: Object.fromEntries(WORDING_FIELDS.map((key) => [key, expected[key]])),
+        stored: { ...wordingView(template, current ?? {}), updatedBy: current?.updatedBy, updatedAt: current?.updatedAt },
+      });
+      if (WORDING_FIELDS.some((key) => merged[key] !== sent[key])) {
+        // Another editor changed a part this editor left alone: store the merge.
+        if (typeof template.buildWording === 'function') {
+          const fields = parseSpeakerWording(id, merged);
+          if (!fields) fail(409, 'edit-conflict', 'Another editor changed this wording. Review the latest version, then save again.');
+          written = { fields };
+        } else {
+          written = merged;
+        }
+      }
+    }
+    tx.set(ref, { ...written, updatedAt: new Date(now()), updatedBy: actor.email });
   });
   await logAdminAction({ db, action: 'saveEmailTemplate', docPath: `${TEMPLATES}/${id}`, actor, now, log });
   return readWording({ db, id });

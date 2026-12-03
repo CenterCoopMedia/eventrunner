@@ -137,3 +137,30 @@ test('renderWording labels a draft, and saved wording that fails its check as sh
   assert.equal(draft.source, 'draft');
   assert.equal(draft.subject, 'Draft');
 });
+
+test('two staff who edit one speaker wording: subject and body both saved, the same part refused, no expected as before', async () => {
+  const db = makeSpeakersDb({ 'config/event': { historicalDemo: false } });
+  const id = 'speaker.invite';
+  const actor = { uid: 'staff', email: 'staff@example.org' };
+  const base = defaultSpeakerWordingFields(id);
+  await saveWording({ db, id, body: { fields: base }, actor });
+  const opened = (await readWording({ db, id })).saved;
+  const save = (fields, expected = opened) => saveWording({ db, id, body: { fields, ...(expected ? { expected } : {}) }, actor });
+
+  await save({ ...base, greeting: 'Hello from A {{speaker_name}},' });
+  await save({ ...base, subject: 'Subject from B' });
+  assert.equal(db.read('email_templates', id).fields.greeting, 'Hello from A {{speaker_name}},');
+  assert.equal(db.read('email_templates', id).fields.subject, 'Subject from B');
+
+  await assert.rejects(save({ ...base, greeting: 'Hello from C {{speaker_name}},' }), (err) => {
+    assert.equal(err.status, 409);
+    assert.equal(err.code, 'edit-conflict');
+    assert.deepEqual(err.details.fields, ['html', 'text']);
+    assert.equal(err.details.updatedBy, 'staff@example.org');
+    return true;
+  });
+  assert.equal(db.read('email_templates', id).fields.greeting, 'Hello from A {{speaker_name}},');
+
+  await save({ ...base, greeting: 'Last {{speaker_name}},' }, null);
+  assert.equal(db.read('email_templates', id).fields.greeting, 'Last {{speaker_name}},');
+});

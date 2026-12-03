@@ -125,7 +125,7 @@ function createSpeakerMailTemplatesHandler({ db, auth, getConfig, now = Date.now
       const result = await ACTION_HANDLERS[action]({ db, getConfig, now, log, actor, body: req.body });
       res.status(200).json(result);
     } catch (err) {
-      if (err instanceof WordingError || err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
+      if (err instanceof WordingError || err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error(`speakerMailTemplates ${action} failed`, err);
       return internal(res, 'The wording request could not be completed. Try again.');
     }
