@@ -55,6 +55,20 @@ describe('callAdminEndpoint', () => {
     });
   });
 
+  it('carries an edit conflict’s fields and last save on the error', async () => {
+    fetch.mockResolvedValueOnce(response(409, { error: {
+      code: 'edit-conflict', message: 'title: changed since you opened it.',
+      fields: ['title'], updatedBy: 'staff@example.org', updatedAt: '2026-12-02T19:14:00.000Z',
+    } }));
+    await expect(callAdminEndpoint('cmsSaveUpdate', {}, getIdToken)).rejects.toMatchObject({
+      status: 409,
+      code: 'edit-conflict',
+      conflict: { fields: ['title'], updatedBy: 'staff@example.org', updatedAt: '2026-12-02T19:14:00.000Z' },
+    });
+    fetch.mockResolvedValueOnce(response(409, { error: { code: 'stale-confirmation', message: 'm' } }));
+    await expect(callAdminEndpoint('cmsSaveUpdate', {}, getIdToken)).rejects.toMatchObject({ conflict: null });
+  });
+
   it('leaves queueId null for failures that carry none', async () => {
     fetch.mockResolvedValueOnce(response(400, { error: { code: 'bad-request', message: 'nope' } }));
     await expect(callAdminEndpoint('cmsPublish', {}, getIdToken)).rejects.toMatchObject({
