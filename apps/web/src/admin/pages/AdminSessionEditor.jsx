@@ -152,11 +152,36 @@ function ClashLinks({ clashes }) {
  * what it changes (direction: "Where this shows").
  */
 function WhereThisShows({ row, form, speakers }) {
+  const { features } = useEventConfig();
   const live = Boolean(row?.live);
   // What the site shows now can differ from the draft until it is published.
   // The public schedule lists only a session stored with visible true.
   const shownNow = live && row.live.visible === true;
   const listed = speakers.filter((speaker) => speaker?.status === 'approved' && speaker.slug);
+  const places = (
+    <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+      <li>The schedule</li>
+      <li>Its own page, at <code className="font-admin-data text-admin-sm">/schedule/{row?.id ?? form.id ?? '…'}</code></li>
+      {listed.map((speaker) => (
+        <li key={speaker.id}>{speaker.displayName}’s page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li>
+      ))}
+    </ul>
+  );
+  // With the schedule feature off, the site shows no session anywhere, published or not.
+  if (!features.schedule) {
+    return (
+      <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+        <h3 id="session-where" className={sectionTitleClass}>Where this session shows</h3>
+        <p className="text-admin-base">Nowhere on the site: the schedule is turned off for this event, so the site shows no sessions.</p>
+        {form.visible ? (
+          <>
+            <p className="text-admin-sm text-admin-ink-secondary">Once the schedule is on, a published session shows in these places:</p>
+            {places}
+          </>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
       <h3 id="session-where" className={sectionTitleClass}>Where this session shows</h3>
@@ -166,15 +191,7 @@ function WhereThisShows({ row, form, speakers }) {
       {form.visible && live && !shownNow ? (
         <p className="text-admin-sm text-admin-ink-secondary">Hidden from the site now. It shows in these places once you publish.</p>
       ) : null}
-      {form.visible ? (
-        <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
-          <li>The schedule</li>
-          <li>Its own page, at <code className="font-admin-data text-admin-sm">/schedule/{row?.id ?? form.id ?? '…'}</code></li>
-          {listed.map((speaker) => (
-            <li key={speaker.id}>{speaker.displayName}’s page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li>
-          ))}
-        </ul>
-      ) : (
+      {form.visible ? places : (
         <p className="text-admin-base">
           {shownNow
             ? 'On the site until you publish; then hidden from it.'

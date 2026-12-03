@@ -175,6 +175,10 @@ export default function AdminSessionsList({ creating = false }) {
     .map((id) => findSpeaker(id)?.displayName).filter(Boolean);
   const speakersCell = (row) => {
     const names = speakerNames(row);
+    // Stored speakers whose names have not loaded, or failed to load, are not "No speakers".
+    if (!names.length && row.current.speakerIds?.length && (speakerState.loading || speakerState.error)) {
+      return <span className="text-admin-ink-secondary">{speakerState.error ? 'Speaker names unavailable' : 'Loading speakers'}</span>;
+    }
     if (!names.length) return <span className="text-admin-ink-secondary">No speakers</span>;
     return <>{names.slice(0, 2).join(', ')}{names.length > 2 ? <span className="text-admin-ink-secondary"> and {names.length - 2} more</span> : null}</>;
   };

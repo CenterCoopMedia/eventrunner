@@ -800,6 +800,33 @@ describe('admin Sessions workspace', () => {
     expect(within(legacy).getByText('Hidden from the site now. It shows in these places once you publish.')).toBeInTheDocument();
   });
 
+  it('says the site shows no session while the schedule feature is off', async () => {
+    await renderAt('/admin/sessions/talk');
+    await waitFor(() => expect(configSubscriptions.has('features')).toBe(true));
+    act(() => configSubscriptions.get('features')({ schedule: false }));
+    const talk = { id: 'talk', dayId: 'day-1', title: 'Talk', description: 'About it.', startTime: '09:00', endTime: '10:00' };
+    await pushSessions([{ ...talk, visible: true }], []);
+    const panel = await screen.findByRole('dialog', { name: 'Talk' });
+    expect(within(panel).getByText('Nowhere on the site: the schedule is turned off for this event, so the site shows no sessions.')).toBeInTheDocument();
+    expect(within(panel).getByText('Once the schedule is on, a published session shows in these places:')).toBeInTheDocument();
+    expect(within(panel).queryByText('A change shows in each of these places once you publish it.')).toBeNull();
+  });
+
+  it('says speaker names are unavailable when the speakers listener fails, not that a session has none', async () => {
+    await renderAt('/admin/sessions');
+    await waitFor(() => expect(adminErrors.has('speakers')).toBe(true));
+    act(() => adminErrors.get('speakers')(new Error('denied')));
+    const base = { dayId: 'day-1', description: 'About it.', startTime: '09:00', endTime: '10:00', visible: true };
+    await pushSessions([
+      { ...base, id: 'panel', title: 'Panel', speakerIds: ['ada'] },
+      { ...base, id: 'solo', title: 'Solo', startTime: '11:00', endTime: '12:00' },
+    ], []);
+    const panelRow = (await screen.findByRole('button', { name: 'Panel' })).closest('tr');
+    expect(within(panelRow).getByText('Speaker names unavailable')).toBeInTheDocument();
+    const soloRow = screen.getByRole('button', { name: 'Solo' }).closest('tr');
+    expect(within(soloRow).getByText('No speakers')).toBeInTheDocument();
+  });
+
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
     // A new tab is a change of context. A reader who can see the page reads
     // it off the tab strip; a reader using a screen reader gets no signal
