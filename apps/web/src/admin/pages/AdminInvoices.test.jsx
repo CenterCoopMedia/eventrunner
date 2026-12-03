@@ -513,7 +513,7 @@ describe('an issued invoice', () => {
     await renderAt(`/admin/invoices/${ISSUED.id}`);
     await screen.findByRole('heading', { level: 1, name: 'INV-0004' }, { timeout: 5000 });
     const record = screen.getByRole('region', { name: 'Invoice record' });
-    expect(within(record).getByText('2026-10-20')).toBeInTheDocument();
+    expect(within(record).getByText('Oct 20, 2026')).toBeInTheDocument();
     expect(within(record).getByText('Example Events')).toBeInTheDocument();
     expect(within(record).getByText('Account 000000.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
@@ -546,7 +546,7 @@ describe('an issued invoice', () => {
     }));
     expect(await screen.findByText('Paid', { selector: '[data-invoice-status]' })).toBeInTheDocument();
     const record = screen.getByRole('region', { name: 'Invoice record' });
-    expect(within(record).getByText('2026-10-19')).toBeInTheDocument();
+    expect(within(record).getByText('Oct 19, 2026')).toBeInTheDocument();
     expect(within(record).getByText('Check')).toBeInTheDocument();
     expect(within(record).getByText('Check 1042')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
@@ -606,7 +606,7 @@ describe('an issued invoice', () => {
     await waitFor(() => expect(invoiceCalls().at(-1)).toEqual({ action: 'reopen', invoiceId: ISSUED.id, expectedRevision: 5, reason: 'Check bounced' }));
     expect(await screen.findByText('Issued', { selector: '[data-invoice-status]' })).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Earlier payments' });
-    expect(history).toHaveTextContent('2026-10-19');
+    expect(history).toHaveTextContent('Oct 19, 2026');
     expect(history).toHaveTextContent('Check 1042');
     expect(history).toHaveTextContent('Reopened: Check bounced');
     expect(screen.getByRole('button', { name: 'Mark paid' })).toBeInTheDocument();

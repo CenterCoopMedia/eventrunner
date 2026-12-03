@@ -1,7 +1,6 @@
 import { formatMoney } from 'shared/invoice';
 import { ADJUSTMENT_WORDS, INVOICE_LIMITS } from '../invoiceDoc.js';
 import { RemoveItemButton } from './listItemControls.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 import { Panel, SelectField, TextAreaField, TextField, secondaryButtonClass } from './formControls.jsx';
 
 /** "Line 2" — the name a row's fields and its remove control carry. */
@@ -35,7 +34,7 @@ export default function InvoiceDetailsFields({
   return (
     <fieldset  disabled={busy !== null} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">Invoice details </legend>
-        <Panel help="Who pays this invoice. Choose an organization to fill the name and its sponsor package." title="Bill to" description="Who pays this invoice. Choose an organization to fill the name and its sponsor package.">
+        <Panel title="Bill to" description="Who pays this invoice. Choose an organization to fill the name and its sponsor package.">
           <div className="flex flex-col gap-sm">
             <SelectField data-help-skip="The label directly names the requested detail; no further explanation needed."
               label="Organization"
@@ -54,7 +53,7 @@ export default function InvoiceDetailsFields({
             <div aria-live="polite">
               {prefillStatus ? <p className="text-admin-sm text-admin-ink-secondary">{prefillStatus}</p> : null}
             </div>
-            <TextField help="Use the person or organization that should appear as the invoice recipient."
+            <TextField
               label="Name to bill"
               value={form.billTo.name}
               onChange={(value) => setBillTo({ name: value })}
@@ -62,18 +61,16 @@ export default function InvoiceDetailsFields({
               maxLength={INVOICE_LIMITS.name}
               required
             />
-            <TextField help="The person at the billed organization who handles this invoice. Leave blank if no contact is needed."
+            <TextField hint="Optional. The person at the billed organization who handles this invoice."
               label="Contact name"
-              
               value={form.billTo.contactName}
               onChange={(value) => setBillTo({ contactName: value })}
               error={errorFor('billTo.contactName')}
               maxLength={INVOICE_LIMITS.contactName}
             />
-            <TextField help="Optional. The invoice is sent to this address."
+            <TextField
               hint="Optional. The invoice is sent to this address."
               label="Billing email"
-              
               type="email"
               inputMode="email"
               autoComplete="off"
@@ -83,18 +80,16 @@ export default function InvoiceDetailsFields({
               maxLength={INVOICE_LIMITS.email}
               className="sm:max-w-[28rem]"
             />
-            <TextAreaField help="Optional. One part of the address on each line."
+            <TextAreaField hint="Optional. One part of the address on each line."
               label="Billing address"
-              
               rows={4}
               value={form.billTo.address}
               onChange={(value) => setBillTo({ address: value })}
               error={errorFor('billTo.address')}
               maxLength={INVOICE_LIMITS.address}
             />
-            <TextField help="Optional. A purchase order number or the payer's own reference."
+            <TextField hint="Optional. A purchase order number or the payer's own reference."
               label="Reference"
-              
               value={form.reference}
               onChange={(value) => set({ reference: value })}
               error={errorFor('reference')}
@@ -104,7 +99,7 @@ export default function InvoiceDetailsFields({
           </div>
         </Panel>
 
-        <Panel help="List the items or services being billed, with quantities and unit prices."
+        <Panel
           title="Lines"
           description={`Up to ${INVOICE_LIMITS.lines} lines. Type prices in ${currency?.toUpperCase()}, such as 1250.00. A blank line is left out when you save.`}
         >
@@ -112,8 +107,8 @@ export default function InvoiceDetailsFields({
             <FieldErrorLine message={errorFor('lines')} />
             {form.lines.map((line, index) => (
               <fieldset aria-label={[(lineName(index)), " "].join('').trim()} key={line.key} className="flex min-w-0 flex-col gap-xs border-admin-rule-hairline border-b-admin-hairline pb-sm">
-                <legend className="text-admin-base font-bold text-admin-ink">{lineName(index)} <HelpTooltip label={lineName(index)}>Describe this billed item and set its quantity and price.</HelpTooltip></legend>
-                <TextField help="Describe the item or service as it should appear on the invoice."
+                <legend className="text-admin-base font-bold text-admin-ink">{lineName(index)}</legend>
+                <TextField
                   label="Description"
                   value={line.description}
                   onChange={(value) => setLine(index, { description: value })}
@@ -123,7 +118,7 @@ export default function InvoiceDetailsFields({
                   aria-label={`${lineName(index)} description`}
                 />
                 <div className="flex flex-wrap items-start gap-sm">
-                  <TextField help="Enter how many units of this item you are billing for."
+                  <TextField
                     label="Quantity"
                     inputMode="numeric"
                     value={line.quantity}
@@ -132,18 +127,18 @@ export default function InvoiceDetailsFields({
                     aria-label={`${lineName(index)} quantity`}
                     className="w-28"
                   />
-                  <TextField help="Enter the price for one unit in the invoice’s currency."
+                  <TextField
                     label="Unit price"
                     inputMode="decimal"
                     value={line.unitPrice}
                     onChange={(value) => setLine(index, { unitPrice: value })}
                     error={errorFor(`lines.${index}.unitAmount`)}
                     aria-label={`${lineName(index)} unit price`}
-                    className="w-40 font-admin-data tabular-nums"
+                    className="w-40 tabular-nums"
                   />
                   <div className="flex flex-col gap-3xs">
                     <span className="text-admin-base font-semibold text-admin-ink">Amount</span>
-                    <span className="flex min-h-admin-control items-center font-admin-data tabular-nums text-admin-ink">
+                    <span className="flex min-h-admin-control items-center tabular-nums text-admin-ink">
                       {preview?.lineAmounts[index] == null ? 'Not counted yet' : money(preview.lineAmounts[index])}
                     </span>
                   </div>
@@ -165,7 +160,7 @@ export default function InvoiceDetailsFields({
           </div>
         </Panel>
 
-        <Panel help="Add any discounts or tax that change the invoice total."
+        <Panel
           title="Discounts and tax"
           description={`Type each amount by hand. A discount subtracts and a tax adds. Up to ${INVOICE_LIMITS.adjustments} rows.`}
         >
@@ -173,9 +168,9 @@ export default function InvoiceDetailsFields({
             <FieldErrorLine message={errorFor('adjustments')} />
             {form.adjustments.map((row, index) => (
               <fieldset aria-label={[(adjustmentName(row, index)), " "].join('').trim()} key={row.key} className="flex min-w-0 flex-col gap-xs border-admin-rule-hairline border-b-admin-hairline pb-sm">
-                <legend className="text-admin-base font-bold text-admin-ink">{adjustmentName(row, index)} <HelpTooltip label={adjustmentName(row, index)}>Name this discount or tax and set the amount it changes the total by.</HelpTooltip></legend>
+                <legend className="text-admin-base font-bold text-admin-ink">{adjustmentName(row, index)}</legend>
                 <div className="flex flex-wrap items-start gap-sm">
-                  <SelectField help="Choose whether this adjustment adds to or subtracts from the invoice total."
+                  <SelectField
                     label="Kind"
                     value={row.kind}
                     onChange={(value) => setAdjustment(index, { kind: value })}
@@ -186,7 +181,7 @@ export default function InvoiceDetailsFields({
                     data-row-focus={`adjustments.${index}`}
                     aria-label={`${adjustmentName(row, index)} kind`}
                   />
-                  <TextField help="Name this adjustment as it should appear on the invoice."
+                  <TextField
                     label="Label"
                     value={row.label}
                     onChange={(value) => setAdjustment(index, { label: value })}
@@ -194,14 +189,14 @@ export default function InvoiceDetailsFields({
                     maxLength={INVOICE_LIMITS.label}
                     aria-label={`${adjustmentName(row, index)} label`}
                   />
-                  <TextField help="Enter the value for this adjustment using its selected kind."
+                  <TextField
                     label="Amount"
                     inputMode="decimal"
                     value={row.amount}
                     onChange={(value) => setAdjustment(index, { amount: value })}
                     error={errorFor(`adjustments.${index}.amount`)}
                     aria-label={`${adjustmentName(row, index)} amount`}
-                    className="w-40 font-admin-data tabular-nums"
+                    className="w-40 tabular-nums"
                   />
                   <RemoveItemButton name={`Remove ${adjustmentName(row, index).toLowerCase()}`} onClick={() => removeAdjustment(index)} />
                 </div>
@@ -229,23 +224,23 @@ export default function InvoiceDetailsFields({
           </div>
         </Panel>
 
-        <Panel help="Review the total before issuing the invoice." title="Totals" description="Review the total before issuing the invoice.">
+        <Panel title="Totals" description="Review the total before issuing the invoice.">
           {preview ? (
             <div className="flex flex-col gap-xs">
               <dl className="grid max-w-[28rem] grid-cols-[1fr_auto] gap-x-md gap-y-3xs text-admin-base">
                 <dt className="text-admin-ink-secondary">Subtotal</dt>
-                <dd className="text-end font-admin-data tabular-nums">{money(preview.subtotal)}</dd>
+                <dd className="text-end tabular-nums">{money(preview.subtotal)}</dd>
                 <dt className="text-admin-ink-secondary">Discounts</dt>
-                <dd className="text-end font-admin-data tabular-nums">{money(preview.discountTotal)}</dd>
+                <dd className="text-end tabular-nums">{money(preview.discountTotal)}</dd>
                 <dt className="text-admin-ink-secondary">Tax</dt>
-                <dd className="text-end font-admin-data tabular-nums">{money(preview.taxTotal)}</dd>
+                <dd className="text-end tabular-nums">{money(preview.taxTotal)}</dd>
               </dl>
               {/* The one sentence a screen reader hears after a change: the
                   total, and why a row is missing from it. */}
               <div aria-live="polite" aria-atomic="true" data-testid="invoice-total" className="flex flex-col gap-3xs">
                 {preview.ok ? (
                   <p className="max-w-[28rem] border-admin-rule-strong border-t-admin-strong pt-2xs text-admin-lg font-bold">
-                    Total: <span className="font-admin-data tabular-nums">{money(preview.total)}</span>
+                    Total: <span className="tabular-nums">{money(preview.total)}</span>
                   </p>
                 ) : (
                   <p className="text-admin-sm font-medium text-admin-state-error">
@@ -267,21 +262,19 @@ export default function InvoiceDetailsFields({
           ) : null}
         </Panel>
 
-        <Panel help="Set the payment deadline and any notes printed on the invoice." title="Due date and notes">
+        <Panel title="Due date and notes">
           <div className="flex flex-col gap-sm">
-            <TextField help="Optional. When payment is due."
+            <TextField hint="Optional. When payment is due."
               label="Due date"
               type="date"
-              
               value={form.dueDate}
               onChange={(value) => set({ dueDate: value })}
               error={errorFor('dueDate')}
               className="sm:max-w-[16rem]"
             />
-            <TextAreaField help="Optional. Printed under the lines, such as a thank-you or what the package includes."
+            <TextAreaField
               hint="Optional. Printed under the lines, such as a thank-you or what the package includes."
               label="Notes"
-              
               rows={4}
               value={form.notes}
               onChange={(value) => set({ notes: value })}

@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError } from '../plannerErrors.js';
 // The record of an issued invoice (issue #209), and what staff can do with
 // it: email it as a PDF (part 4, InvoiceEmailForm), make a Stripe card
@@ -14,7 +13,9 @@ import { plannerError } from '../plannerErrors.js';
 // The forms sit inside the editor's <form>, so their controls are plain
 // buttons. A press with a field the rules refuse moves focus to that field
 // and sends nothing, like every admin form.
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import { dueWords } from '../components/AdminInvoiceTable.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   formatMoney,
@@ -43,6 +44,7 @@ import { PayByCard, PaymentReviews, openPayLink } from './InvoiceCardPayment.jsx
 const panelClass = 'admin-panel min-w-0 rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised p-md';
 const termClass = 'text-admin-ink-secondary';
 const valueClass = 'min-w-0 whitespace-pre-line break-words';
+const numberCell = 'px-sm py-xs text-end tabular-nums whitespace-nowrap';
 
 /** The issues a validator or the server named, keyed by field path. */
 function issuesByPath(issues) {
@@ -106,19 +108,18 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
   const set = (patch) => setPayment((current) => ({ ...current, ...patch }));
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className="flex flex-col gap-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Record a payment</h3><HelpTooltip label="Record a payment">Record a payment received outside the site and how it was paid.</HelpTooltip></div>
+      <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Record a payment</h3>
       <ServerErrorSummary error={serverError} title="The payment was not recorded" />
       <div className="flex flex-wrap items-start gap-sm">
-        <TextField help="The date the payment arrived."
+        <TextField
           label="Date paid"
           type="date"
-          
           value={payment.paidOn}
           onChange={(value) => set({ paidOn: value })}
           error={errors.get('paidOn')}
           className="sm:max-w-[16rem]"
         />
-        <SelectField help="Choose how the payment arrived, such as a check or bank transfer."
+        <SelectField
           label="Method"
           value={payment.method}
           onChange={(value) => set({ method: value })}
@@ -126,9 +127,8 @@ function MarkPaidForm({ timeZone, busy, onSubmit, onCancel }) {
           options={PAYMENT_METHODS.map((method) => ({ value: method, label: PAYMENT_METHOD_WORDS[method] }))}
         />
       </div>
-      <TextField help="Optional. Such as a check number or a bank reference."
+      <TextField hint="Optional. Such as a check number or a bank reference."
         label="Payment note"
-        
         value={payment.note}
         onChange={(value) => set({ note: value })}
         error={errors.get('note')}
@@ -193,10 +193,10 @@ function ReasonForm({ title, explanation, label, hint, maxLength, validate, conf
         ? 'flex flex-col gap-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm'
         : 'flex flex-col gap-xs rounded-admin-panel border-admin-hairline border-admin-rule-strong bg-admin-ground-raised px-md py-sm'}
     >
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className={`text-admin-base font-bold ${alarm ? 'text-admin-state-error' : 'text-admin-ink'}`}>{title}</h3><HelpTooltip label={title}>Record the reason for this invoice change so staff can review it later.</HelpTooltip></div>
+      <h3 id={headingId} className={`text-admin-base font-bold ${alarm ? 'text-admin-state-error' : 'text-admin-ink'}`}>{title}</h3>
       <p className="text-admin-sm text-admin-ink">{explanation}</p>
       <ServerErrorSummary error={serverError} title={errorTitle} />
-      <TextField help="Explain this invoice change. The reason stays with the invoice history."
+      <TextField
         label={label}
         hint={hint}
         value={reason}
@@ -222,11 +222,11 @@ function PaymentHistory({ history }) {
   if (!history?.length) return null;
   return (
     <div className="flex flex-col gap-3xs">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Earlier payments</h3><HelpTooltip label="Earlier payments">Review payments already recorded against this invoice.</HelpTooltip></div>
+      <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Earlier payments</h3>
       <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-3xs ps-5 text-admin-sm text-admin-ink">
         {history.map((entry, index) => (
           <li key={`${entry.paidOn}-${index}`}>
-            <span className="font-admin-data tabular-nums">{entry.paidOn}</span>
+            <span className="tabular-nums">{dueWords(entry.paidOn)}</span>
             {`, ${paymentMethodText(entry) || 'Other'}`}
             {entry.note ? `, ${entry.note}` : ''}
             {`. Reopened: ${entry.reason || 'no reason given'}`}
@@ -245,13 +245,11 @@ const SEND_STATUS_WORDS = Object.freeze({
   sending: 'Sending',
 });
 
-/** "2026-10-20 14:05" on the reader's clock, or the stored text. */
+/** "Oct 20, 2026, 2:05 PM" on the reader's clock. */
 function sendTime(iso) {
   const ms = Date.parse(iso ?? '');
   if (!Number.isFinite(ms)) return 'an unknown time';
-  const date = new Date(ms);
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Each email of the PDF, newest first. */
@@ -260,7 +258,7 @@ function EmailHistory({ sends }) {
   if (!sends?.length) return null;
   return (
     <div className="flex flex-col gap-3xs">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Emails sent</h3><HelpTooltip label="Emails sent">Review invoice email delivery before sending another copy.</HelpTooltip></div>
+      <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Emails sent</h3>
       <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-3xs ps-5 text-admin-sm text-admin-ink">
         {[...sends].reverse().map((entry, index) => (
           <li key={entry.sendId ?? index}>
@@ -292,7 +290,7 @@ export default function InvoiceRecord({
   return (
     <section aria-labelledby={headingId} className={panelClass}>
       <div className="mb-sm border-admin-rule-hairline border-b-admin-hairline pb-sm">
-        <div className="flex items-center gap-2xs"><h2 id={headingId} className="font-admin-ui text-admin-lg font-bold text-admin-ink">Invoice record</h2><HelpTooltip label="Invoice record">Review invoice payments and email history.</HelpTooltip></div>
+        <h2 id={headingId} className="font-admin-ui text-admin-lg font-bold text-admin-ink">Invoice record</h2>
         <p className="mt-3xs text-admin-sm text-admin-ink-secondary">
           Fixed when the invoice was issued. Later changes to the invoice settings do not change it.
         </p>
@@ -301,8 +299,8 @@ export default function InvoiceRecord({
         <PaymentReviews invoice={invoice} canResolve={canVoid} busy={busy} onResolve={onResolveReview} />
         <dl className="grid max-w-[40rem] grid-cols-[minmax(8rem,auto)_1fr] gap-x-md gap-y-3xs text-admin-base">
           <Row term="Number"><span className="font-admin-data">{invoice.number}</span></Row>
-          <Row term="Issue date"><span className="font-admin-data tabular-nums">{invoice.issueDate}</span></Row>
-          <Row term="Due date">{invoice.dueDate ? <span className="font-admin-data tabular-nums">{invoice.dueDate}</span> : 'On receipt'}</Row>
+          <Row term="Issue date"><span className="tabular-nums">{dueWords(invoice.issueDate)}</span></Row>
+          <Row term="Due date">{invoice.dueDate ? <span className="tabular-nums">{dueWords(invoice.dueDate)}</span> : 'On receipt'}</Row>
           <Row term="From">{issuer.name}</Row>
           <Row term="Address">{issuer.address}</Row>
           <Row term="Email">{issuer.email}</Row>
@@ -316,7 +314,7 @@ export default function InvoiceRecord({
           <Row term="Notes">{invoice.notes}</Row>
           {invoice.payment ? (
             <>
-              <Row term="Paid on"><span className="font-admin-data tabular-nums">{invoice.payment.paidOn}</span></Row>
+              <Row term="Paid on"><span className="tabular-nums">{dueWords(invoice.payment.paidOn)}</span></Row>
               <Row term="Method">{paymentMethodText(invoice.payment) || 'Other'}</Row>
               <Row term="Payment note">{invoice.payment.note}</Row>
             </>
@@ -326,11 +324,11 @@ export default function InvoiceRecord({
         <div role="region" aria-label="Invoice lines" tabIndex={0} className="overflow-auto">
           <table className="w-full text-start text-admin-sm">
             <caption className="sr-only">Invoice lines</caption>
-            <thead><tr>{['Description', 'Quantity', 'Unit price', 'Amount'].map((label) => <th key={label} scope="col" className="px-sm py-xs text-start">{label}</th>)}</tr></thead>
-            <tbody>{(invoice.lines ?? []).map((line, index) => <tr key={index} className="border-b-admin-hairline border-admin-rule-hairline"><td className="px-sm py-xs">{line.description}</td><td className="px-sm py-xs">{line.quantity}</td><td className="px-sm py-xs">{formatMoney(line.unitAmount, invoice.currency)}</td><td className="px-sm py-xs">{formatMoney(line.amount, invoice.currency)}</td></tr>)}</tbody>
+            <thead><tr>{['Description', 'Quantity', 'Unit price', 'Amount'].map((label, index) => <th key={label} scope="col" className={`px-sm py-xs ${index ? 'text-end' : 'text-start'}`}>{label}</th>)}</tr></thead>
+            <tbody>{(invoice.lines ?? []).map((line, index) => <tr key={index} className="border-b-admin-hairline border-admin-rule-hairline"><td className="px-sm py-xs">{line.description}</td><td className={numberCell}>{line.quantity}</td><td className={numberCell}>{formatMoney(line.unitAmount, invoice.currency)}</td><td className={numberCell}>{formatMoney(line.amount, invoice.currency)}</td></tr>)}</tbody>
           </table>
         </div>
-        <dl className="grid max-w-[40rem] grid-cols-[1fr_auto] gap-x-md gap-y-xs text-admin-base">
+        <dl className="grid max-w-[40rem] grid-cols-[1fr_auto] gap-x-md gap-y-xs text-admin-base tabular-nums [&>dd]:text-end">
           <Row term="Subtotal">{formatMoney(invoice.totals?.subtotal ?? 0, invoice.currency)}</Row>
           {(invoice.adjustments ?? []).map((row, index) => <Row key={index} term={row.label || (row.kind === 'discount' ? 'Discount' : 'Tax')}>{row.kind === 'discount' ? '−' : ''}{formatMoney(row.amount, invoice.currency)}</Row>)}
           <Row term="Total">{formatMoney(invoice.totals?.total ?? 0, invoice.currency)}</Row>
@@ -355,7 +353,10 @@ export default function InvoiceRecord({
               Mark paid
             </button>
           ) : null}
-          <AdminIconControl label="Duplicate as a new draft" icon="copy" className={secondaryButtonClass} disabled={busy !== null} busy={busy === 'duplicate'} aria-busy={busy === 'duplicate' || undefined} onClick={onDuplicate} />
+          <button type="button" className={`${secondaryButtonClass} inline-flex items-center gap-xs`} disabled={busy !== null} aria-busy={busy === 'duplicate' || undefined} onClick={onDuplicate}>
+            <AdminIcon name="copy" />
+            <BusyLabel busy={busy === 'duplicate'} pending="Duplicating…">Duplicate as a new draft</BusyLabel>
+          </button>
           {status === 'paid' && canReopen && open !== 'reopen' ? (
             <button type="button" className={secondaryButtonClass} disabled={busy !== null} onClick={() => setOpen('reopen')}>
               Reopen this invoice
