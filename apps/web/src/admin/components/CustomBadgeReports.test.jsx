@@ -60,6 +60,24 @@ describe('CustomBadgeReports', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('reads the reports again when they open and when staff return to the tab', async () => {
+    loadMock.mockResolvedValueOnce([]);
+    render(<CustomBadgeReports rows={rows} call={call} isOperator={false} />);
+    expect(await screen.findByText('No open reports')).toBeInTheDocument();
+
+    // A report stored since the first read shows once the panel opens.
+    loadMock.mockResolvedValueOnce([report()]);
+    openReports();
+    expect(await screen.findByText('1 open report')).toBeInTheDocument();
+    expect(screen.getByText(/^Checked at /)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+
+    loadMock.mockResolvedValueOnce([report(), report({ id: 'b'.repeat(64) })]);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByText('2 open reports in the newest 2')).toBeInTheDocument();
+    expect(loadMock).toHaveBeenCalledTimes(3);
+  });
+
   it('says which page it counts after paging to older reports', async () => {
     loadMock.mockResolvedValueOnce([report({ status: 'kept' }), report({ id: 'b'.repeat(64), status: 'kept' })]);
     loadMock.mockResolvedValueOnce([report({ id: 'c'.repeat(64) })]);
