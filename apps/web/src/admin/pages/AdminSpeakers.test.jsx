@@ -796,6 +796,22 @@ describe('invite actions', () => {
     }
   });
 
+  it('keeps the result on screen when the action moves its speaker out of the filter', async () => {
+    speakerDocs = [{ ...RAE, status: 'accepted' }];
+    routeInviteFetch({ action: okResponse({}) });
+    await renderAt('/admin/speakers');
+    fireEvent.click(screen.getByRole('button', { name: /^Not on the site/ }));
+    const approve = table().getByRole('button', { name: 'Approve Rae Okonkwo' });
+    approve.focus();
+    await act(async () => { fireEvent.click(approve); });
+    await waitFor(() => expect(callTo('updateSpeaker')).toBeTruthy());
+    await act(async () => { pushSpeakers([{ ...RAE, status: 'approved' }]); });
+    expect(screen.queryByRole('table')).toBeNull();
+    const result = screen.getByText('Rae Okonkwo approved — they now appear on the public site.').closest('.admin-row-result');
+    expect(result).not.toBeNull();
+    await waitFor(() => expect(result).toHaveFocus());
+  });
+
   it('posts sendSpeakerInvite with the speaker id and confirms', async () => {
     speakerDocs = [{ ...RAE, id: 'draft-one', firstName: 'Draft', lastName: 'One', status: 'draft' }];
     routeInviteFetch({ action: okResponse({ speakerId: 'draft-one', status: 'invited' }) });

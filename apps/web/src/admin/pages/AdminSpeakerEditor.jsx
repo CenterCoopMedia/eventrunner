@@ -151,10 +151,14 @@ const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink'
 
 /**
  * The public places this speaker appears once approved, so an edit says
- * what it changes (direction: "Where this shows").
+ * what it changes (direction: "Where this shows"). A place whose feature is
+ * off shows visitors an unavailable page, so it says so.
  */
-function WhereThisShows({ speaker, sessions }) {
+function WhereThisShows({ speaker, sessions, features }) {
   const live = speaker?.status === 'approved';
+  const directory = features.speakers ? '' : ' (turned off with the speaker directory)';
+  const schedule = features.schedule ? null : ' (turned off with the schedule)';
+  const allOff = !features.speakers && (!features.schedule || !sessions?.length);
   return (
     <section aria-labelledby="speaker-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
       <h3 id="speaker-where" className={sectionTitleClass}>Where this speaker shows</h3>
@@ -162,14 +166,16 @@ function WhereThisShows({ speaker, sessions }) {
         <p className="text-admin-sm text-admin-ink-secondary">Nowhere yet. Once approved, the speaker shows in the places below.</p>
       ) : null}
       <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
-        <li>The speakers page</li>
-        {speaker?.slug ? <li>Their own page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li> : <li>Their own speaker page</li>}
+        <li>The speakers page{directory}</li>
+        {speaker?.slug ? <li>Their own page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code>{directory}</li> : <li>Their own speaker page{directory}</li>}
         {(sessions ?? []).map((session) => (
-          <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{session.live ? (session.hidden ? ' (hidden from the site)' : '') : ' (not published yet)'}</li>
+          <li key={session.id}>Session: <Link to={`/admin/sessions/${encodeURIComponent(session.id)}`} className="text-admin-ink-link underline underline-offset-2">{session.title}</Link>{schedule ?? (session.live ? (session.hidden ? ' (hidden from the site)' : '') : ' (not published yet)')}</li>
         ))}
       </ul>
       {sessions ? null : <p className="text-admin-sm text-admin-ink-secondary">Sessions are still loading, so they are not listed here yet.</p>}
-      <p className="text-admin-sm text-admin-ink-secondary">A saved change shows in each of these places.</p>
+      <p className="text-admin-sm text-admin-ink-secondary">
+        {allOff ? 'A saved change shows in these places once they are turned on.' : 'A saved change shows in each of these places that is on.'}
+      </p>
     </section>
   );
 }
@@ -181,7 +187,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const call = useAdminApi();
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const eventTimeZone = eventConfig?.timezone;
 
   // `savedForm` is the record as this form last saw it. Fields that differ
@@ -501,7 +507,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         <div className="mt-md flex flex-col gap-md">
           <SpeakerLogisticsPanel speakerId={speaker.id} submittedAt={toIsoOrNull(speaker.profileSubmittedAt)} timeZone={eventTimeZone} />
           <SpeakerSessionConfirmations speakerId={speaker.id} call={call} disabled={saving} />
-          <WhereThisShows speaker={speaker} sessions={sessions} />
+          <WhereThisShows features={features} speaker={speaker} sessions={sessions} />
           <section aria-labelledby="speaker-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
             <h3 id="speaker-remove" className={sectionTitleClass}>Delete</h3>
             <DestructiveConfirm

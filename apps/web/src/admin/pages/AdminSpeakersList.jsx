@@ -80,6 +80,10 @@ export default function AdminSpeakersList({ creating = false }) {
   // speakerId → { tone, message }: each result stays with its speaker, so a
   // second action never wipes the first one's error.
   const [results, setResults] = useState({});
+  // The speaker of the last action and the ids on screen: an action can move
+  // its speaker out of the filter, and its result then shows above the list.
+  const [lastActionId, setLastActionId] = useState(null);
+  const [shownIds, setShownIds] = useState(null);
   const setResult = (id, result) => setResults((current) => ({ ...current, [id]: result }));
   const requestPending = useRef(false);
   const discardFrom = useRef(null);
@@ -138,6 +142,7 @@ export default function AdminSpeakersList({ creating = false }) {
     if (requestPending.current) return;
     requestPending.current = true;
     actionFocus.remember(resultKey(speaker.id, from));
+    setLastActionId(speaker.id);
     setBusy(`${speaker.id}:${action}`);
     setResult(speaker.id, null);
     const name = nameOf(speaker);
@@ -170,6 +175,18 @@ export default function AdminSpeakersList({ creating = false }) {
       } else if (key) {
         actionFocus.resultRef(key)(null);
       }
+    };
+  }
+
+  const offListSpeaker = lastActionId && results[lastActionId] && shownIds && !shownIds.has(lastActionId)
+    ? speakers.find((speaker) => speaker.id === lastActionId) : null;
+  const offList = offListSpeaker ? { speaker: offListSpeaker, result: results[lastActionId] } : null;
+  // The result above the list stands in for both copies, so focus and
+  // scrolling find it under either key.
+  function offListRef(id) {
+    return (node) => {
+      actionFocus.resultRef(`${id}:row`)(node);
+      actionFocus.resultRef(`${id}:card`)(node);
     };
   }
 
@@ -304,56 +321,65 @@ export default function AdminSpeakersList({ creating = false }) {
       {loading ? (
         <AdminLoadingState recover label="Loading speakers…" rows={4} />
       ) : (
-        <RecordList
-          noun={{ one: 'speaker', other: 'speakers' }}
-          items={speakers}
-          getKey={(speaker) => speaker.id}
-          itemName={nameOf}
-          columns={[
-            {
-              id: 'name', header: 'Name', sort: (a, b) => nameOf(a).localeCompare(nameOf(b)),
-              cell: (speaker) => (
-                <span className="flex min-w-0 flex-col">
-                  <b className="text-admin-base">{nameOf(speaker)}</b>
-                  {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
-                </span>
-              ),
-            },
-            { id: 'sessions', header: 'Sessions', cell: sessionsCell },
-            { id: 'needs', header: 'Still needed', cell: needsCell },
-            { id: 'status', header: 'Status', cell: statusCell },
-          ]}
-          search={{ placeholder: 'Search by name, organization or session', text: (speaker) => [
-            nameOf(speaker), speaker.jobTitle, speaker.organization, ...(sessionsBySpeaker?.get(speaker.id) ?? []).map((session) => session.title),
-          ].filter(Boolean).join(' ') }}
-          filters={[
-            { id: 'needs', label: 'Needs something', match: (speaker) => stillNeeded(speaker).length > 0 },
-            { id: 'unconfirmed', label: 'Not confirmed', match: (speaker) => speaker.status === 'invited' || speaker.status === 'accepted' },
-            { id: 'offsite', label: 'Not on the site', match: (speaker) => speaker.status !== 'approved' },
-          ]}
-          describe={({ shown, total, filter }) => {
-            const of = shown === total ? `${total} ${total === 1 ? 'speaker' : 'speakers'}` : `${shown} of ${total} speakers`;
-            return filter === 'needs' ? `${of} still need something` : of;
-          }}
-          onOpen={(speaker) => navigate(encodeURIComponent(speaker.id), { state: { keepScroll: true } })}
-          openKey={openId}
-          rowActions={rowActions}
-          card={(speaker) => (
-            <span className="flex min-w-0 flex-col gap-3xs">
-              <b>{nameOf(speaker)}</b>
-              {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
-              {needsCell(speaker)}
-              {statusCell(speaker)}
-            </span>
-          )}
-          empty={(
-            <AdminEmptyState
-              title="No speakers yet"
-              description="Add a speaker to start building your program."
-              action={<Link to="new" className={primaryButtonClass}>Add speaker</Link>}
-            />
-          )}
-        />
+        <>
+          {offList ? (
+            <div ref={offListRef(offList.speaker.id)} tabIndex={-1} className="admin-row-result">
+              <ActionFeedback tone={offList.result.tone}
+                message={offList.result.tone === 'error' ? `${nameOf(offList.speaker)}: ${offList.result.message}` : offList.result.message} />
+            </div>
+          ) : null}
+          <RecordList
+            noun={{ one: 'speaker', other: 'speakers' }}
+            items={speakers}
+            getKey={(speaker) => speaker.id}
+            itemName={nameOf}
+            columns={[
+              {
+                id: 'name', header: 'Name', sort: (a, b) => nameOf(a).localeCompare(nameOf(b)),
+                cell: (speaker) => (
+                  <span className="flex min-w-0 flex-col">
+                    <b className="text-admin-base">{nameOf(speaker)}</b>
+                    {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
+                  </span>
+                ),
+              },
+              { id: 'sessions', header: 'Sessions', cell: sessionsCell },
+              { id: 'needs', header: 'Still needed', cell: needsCell },
+              { id: 'status', header: 'Status', cell: statusCell },
+            ]}
+            search={{ placeholder: 'Search by name, organization or session', text: (speaker) => [
+              nameOf(speaker), speaker.jobTitle, speaker.organization, ...(sessionsBySpeaker?.get(speaker.id) ?? []).map((session) => session.title),
+            ].filter(Boolean).join(' ') }}
+            filters={[
+              { id: 'needs', label: 'Needs something', match: (speaker) => stillNeeded(speaker).length > 0 },
+              { id: 'unconfirmed', label: 'Not confirmed', match: (speaker) => speaker.status === 'invited' || speaker.status === 'accepted' },
+              { id: 'offsite', label: 'Not on the site', match: (speaker) => speaker.status !== 'approved' },
+            ]}
+            describe={({ shown, total, filter }) => {
+              const of = shown === total ? `${total} ${total === 1 ? 'speaker' : 'speakers'}` : `${shown} of ${total} speakers`;
+              return filter === 'needs' ? `${of} still need something` : of;
+            }}
+            onShownChange={(shown) => setShownIds(new Set(shown.map((speaker) => speaker.id)))}
+            onOpen={(speaker) => navigate(encodeURIComponent(speaker.id), { state: { keepScroll: true } })}
+            openKey={openId}
+            rowActions={rowActions}
+            card={(speaker) => (
+              <span className="flex min-w-0 flex-col gap-3xs">
+                <b>{nameOf(speaker)}</b>
+                {role(speaker) ? <span className="text-admin-sm text-admin-ink-secondary">{role(speaker)}</span> : null}
+                {needsCell(speaker)}
+                {statusCell(speaker)}
+              </span>
+            )}
+            empty={(
+              <AdminEmptyState
+                title="No speakers yet"
+                description="Add a speaker to start building your program."
+                action={<Link to="new" className={primaryButtonClass}>Add speaker</Link>}
+              />
+            )}
+          />
+        </>
       )}
       {/* Keyed by the record and by whether it has loaded, so the form starts
           from the stored record, and moving straight to another speaker starts
