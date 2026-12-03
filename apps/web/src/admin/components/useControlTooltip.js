@@ -32,7 +32,8 @@ const fits = ({ left, top }, hint, width, height) => left >= 8 && top >= 8
  * fits the window and covers no other control wins (covers says whether a
  * place would). It never sits over its own control while a side has room.
  * If every side that fits covers another control, it takes the first and
- * lets the pointer through (passThrough). If no side fits (a small or
+ * lets the pointer through (passThrough: what covers says, 'bridge' when
+ * only the bridge would cover one). If no side fits (a small or
  * magnified window), it goes on the roomier side, held inside the window so
  * no taller than that side's room (maxHeight; its text scrolls), so it never
  * covers its own control, and lets the pointer through if it covers another.
@@ -40,16 +41,18 @@ const fits = ({ left, top }, hint, width, height) => left >= 8 && top >= 8
 export function placeTooltip(anchor, hint, width, height, { sides, gap }, covers = () => false) {
   const open = sides.map((side) => candidate(side, anchor, hint, width, height, gap))
     .filter((place) => fits(place, hint, width, height));
-  const free = open.find((place) => !covers(place));
+  const covered = open.map((place) => covers(place));
+  const free = open.find((_place, index) => !covered[index]);
   if (free) return free;
-  if (open.length) return { ...open[0], passThrough: true };
+  if (open.length) return { ...open[0], passThrough: covered[0] };
   const roomBelow = height - 8 - (anchor.bottom + gap);
   const roomAbove = anchor.top - gap - 8;
   const room = Math.max(0, roomBelow, roomAbove);
   const shown = { ...hint, height: Math.min(hint.height, room) };
   const place = { ...candidate(roomBelow >= roomAbove ? 'below' : 'above', anchor, shown, width, height, gap),
     ...(shown.height < hint.height ? { maxHeight: shown.height } : {}) };
-  return covers(place, shown) ? { ...place, passThrough: true } : place;
+  const cover = covers(place, shown);
+  return cover ? { ...place, passThrough: cover } : place;
 }
 
 const CONTROLS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
@@ -65,29 +68,31 @@ function overlap(a, b) {
 
 /**
  * Whether a tooltip at this place, or its bridge, would cover any part of a
- * control other than its own, among the controls in the tooltip's layer. A
- * control a scrolling region has clipped is not hit at the shared part's
- * middle, so it does not count.
+ * control other than its own, among the controls in the tooltip's layer:
+ * 'tooltip', 'bridge' when only the bridge would, or false. A control a
+ * scrolling region has clipped is not hit at the shared part's middle, so
+ * it does not count.
  */
 function coversAnotherControl(place, hint, anchor, control, tooltip) {
   const bridge = bridgeOver(anchor, place, hint);
-  const areas = [
-    { left: place.left, top: place.top, right: place.left + hint.width, bottom: place.top + hint.height },
-    { left: place.left + bridge.x, top: place.top + bridge.y,
+  const areas = {
+    tooltip: { left: place.left, top: place.top, right: place.left + hint.width, bottom: place.top + hint.height },
+    bridge: { left: place.left + bridge.x, top: place.top + bridge.y,
       right: place.left + bridge.x + bridge.w, bottom: place.top + bridge.y + bridge.h },
-  ].filter((area) => area.right > area.left && area.bottom > area.top);
+  };
   const layer = control.closest('dialog[open]') ?? document;
-  return [...layer.querySelectorAll(CONTROLS)].some((other) => {
-    if (tooltip.contains(other) || other.contains(control) || control.contains(other)) return false;
+  const others = [...layer.querySelectorAll(CONTROLS)].filter((other) => !tooltip.contains(other)
+    && !other.contains(control) && !control.contains(other));
+  const coversOne = (area) => area.right > area.left && area.bottom > area.top && others.some((other) => {
     const box = other.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) return false;
-    return areas.some((area) => {
-      const shared = overlap(area, box);
-      if (!shared || typeof document.elementsFromPoint !== 'function') return Boolean(shared);
-      return document.elementsFromPoint((shared.left + shared.right) / 2, (shared.top + shared.bottom) / 2)
-        .some((element) => other.contains(element));
-    });
+    const shared = overlap(area, box);
+    if (!shared || typeof document.elementsFromPoint !== 'function') return Boolean(shared);
+    return document.elementsFromPoint((shared.left + shared.right) / 2, (shared.top + shared.bottom) / 2)
+      .some((element) => other.contains(element));
   });
+  if (coversOne(areas.tooltip)) return 'tooltip';
+  return coversOne(areas.bridge) ? 'bridge' : false;
 }
 
 /** The control's box grown by its pointer target's outset (--admin-hit-outset). */
@@ -259,7 +264,10 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       id: tooltipId,
       role: 'tooltip',
       'data-side': position.side,
-      'data-pass-through': position.passThrough ? '' : undefined,
+      // A name whose box covers nothing stays hoverable as on the base; only
+      // a bridge over another control lets the pointer through to it.
+      'data-pass-through': position.passThrough && position.passThrough !== 'bridge' ? '' : undefined,
+      'data-bridge-pass-through': position.passThrough === 'bridge' ? '' : undefined,
       style: {
         left: position.left, top: position.top, maxHeight: position.maxHeight,
         '--bridge-x': `${position.bridge.x}px`, '--bridge-y': `${position.bridge.y}px`,

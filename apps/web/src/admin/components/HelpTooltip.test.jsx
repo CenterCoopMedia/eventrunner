@@ -159,6 +159,20 @@ describe('staff help tooltips', () => {
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
   });
 
+  it('keeps a name hoverable where only its bridge covers another control, which the bridge lets through', () => {
+    render(<><AdminIconControl label="Refresh" icon="refresh" /><button type="button">Beside</button><button type="button">Below</button><button type="button">Above</button></>);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    // A 60 by 20 name: each control sits in one side's bridge, clear of every side's box.
+    const boxes = new Map([[refresh, [100, 100, 16, 16]], [screen.getByRole('button', { name: 'Beside' }), [117, 104, 6, 8]],
+      [screen.getByRole('button', { name: 'Below' }), [130, 118, 20, 4]], [screen.getByRole('button', { name: 'Above' }), [130, 94, 20, 4]]]);
+    layout((element) => boxes.get(element) ?? (element.getAttribute('role') === 'tooltip' ? [0, 0, 60, 20] : null));
+    fireEvent.focus(refresh);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveAttribute('data-side', 'beside');
+    expect(tooltip).not.toHaveAttribute('data-pass-through');
+    expect(tooltip).toHaveAttribute('data-bridge-pass-through');
+  });
+
   it('keeps help that covers no control open on a click in its text', () => {
     render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
     const help = screen.getByRole('button', { name: 'Help with Seats' });

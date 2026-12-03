@@ -33,6 +33,7 @@
 /* A tooltip that could only go over a control lets the pointer through to
    it (useControlTooltip.js placeTooltip); help never does. */
 .admin-control-tooltip[data-pass-through] { pointer-events: none; }
+.admin-control-tooltip[data-bridge-pass-through]::before { pointer-events: none; }
 .admin-control-tooltip::before {
   content: ''; position: absolute;
   left: calc(var(--bridge-x, 0px) - 1px); top: calc(var(--bridge-y, 0px) - 1px);
