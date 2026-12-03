@@ -10,7 +10,7 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  * The admin's one record list: search, filter tabs with counts, a result
  * sentence, then the table. Rows open on click; the first column's content
  * is the keyboard way in. Row actions show on hover and focus, and always on
- * touch screens. Selecting rows raises a bulk-action bar. On phones the rows
+ * touch screens. A bulk-action row above the rows wakes when rows are selected. On phones the rows
  * become cards drawn by `card(item)`, and a bar above them carries what the
  * hidden table head did: select all and the sort order.
  *
@@ -127,6 +127,22 @@ export default function RecordList({
         </div>
       ) : (
         <>
+          {/* The bar sits above the rows and holds its line from the first
+              frame, so a first tick never moves the list; its actions stay
+              disabled until a row is selected. */}
+          {bulkActions ? (
+            <div className="admin-record-list__bulk" role="region" aria-label="Selected records" data-active={chosen.length ? '' : undefined}>
+              <fieldset disabled={!chosen.length} className="admin-record-list__bulk-row">
+                <p role="status" className="font-bold tabular-nums">
+                  {chosen.length ? `${chosen.length} selected` : `No ${noun.other} selected`}
+                </p>
+                <span className="admin-record-list__bulk-actions">
+                  {bulkActions(chosen, clear)}
+                  <button type="button" onClick={clear}>Clear selection</button>
+                </span>
+              </fieldset>
+            </div>
+          ) : null}
           <table className="admin-record-list__table">
             <thead>
               <tr>
@@ -203,18 +219,6 @@ export default function RecordList({
           </ul>
         </>
       )}
-      {bulkActions ? (
-        <p role="status" className="sr-only">
-          {chosen.length ? `${chosen.length} selected` : `No ${noun.other} selected`}
-        </p>
-      ) : null}
-      {bulkActions && chosen.length ? (
-        <div className="admin-record-list__bulk" role="region" aria-label="Selected records">
-          <span aria-hidden="true" className="font-bold">{chosen.length} selected</span>
-          {bulkActions(chosen, clear)}
-          <button type="button" onClick={clear}>Clear selection</button>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -137,7 +137,7 @@
 @media (hover: hover) and (pointer: fine) {
   .admin-record-list__table tbody tr:not([aria-selected='true'], [data-open]):hover { background: rgb(var(--admin-ground-soft-rgb)); }
   .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
-  .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+  .admin-record-list__bulk button:not(:disabled):hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
 }
 @media (pointer: coarse) {
   .admin-record-list__actions > span { opacity: 1; }
@@ -146,23 +146,52 @@
 .admin-record-list__cards,
 .admin-record-list__phone-bar { display: none; }
 
+/* The bulk row sits above the rows and sticks under the title band while
+   they scroll. It is drawn from the first frame, so a first tick changes its
+   colour, never the list's position; the floating shadow shows only while it
+   is stuck. */
 .admin-record-list__bulk {
   position: sticky;
-  bottom: var(--space-md);
+  top: var(--admin-header-scroll-padding, 0px);
   z-index: 20;
+  container-type: scroll-state;
+}
+.admin-record-list__bulk-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  align-self: center;
   gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
   border-radius: var(--admin-radius, 6px);
+  background: rgb(var(--admin-ground-raised-rgb));
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+.admin-record-list__bulk[data-active] .admin-record-list__bulk-row {
+  border-color: rgb(var(--admin-ink-rgb));
   background: rgb(var(--admin-ink-rgb));
   color: rgb(var(--admin-ground-raised-rgb));
-  box-shadow: var(--admin-shadow-float);
+}
+/* The actions keep their place while the count's wording changes: at the
+   row's end on a wide screen, on their own line under the count on a phone. */
+.admin-record-list__bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+@media (max-width: 47.5rem) {
+  .admin-record-list__bulk-row > p { flex-basis: 100%; }
+  .admin-record-list__bulk-actions { margin-inline-start: 0; }
+}
+@container scroll-state(stuck: top) {
+  .admin-record-list__bulk-row { box-shadow: var(--admin-shadow-float); }
 }
 /* The room's focus ring is drawn for its light grounds; on ink it inverts. */
-.admin-room .admin-record-list__bulk :focus-visible { outline-color: rgb(var(--admin-ground-raised-rgb)); }
+.admin-room .admin-record-list__bulk[data-active] :focus-visible { outline-color: rgb(var(--admin-ground-raised-rgb)); }
 
 .admin-record-list__bulk button {
   display: inline-flex;
@@ -170,7 +199,7 @@
   gap: var(--space-xs);
   min-height: var(--admin-control-height);
   padding: 0 var(--space-sm);
-  border: 1px solid rgb(var(--admin-ground-raised-rgb) / 0.35);
+  border: 1px solid currentColor;
   border-radius: var(--admin-radius, 6px);
   background: transparent;
   color: inherit;
@@ -178,7 +207,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-
+.admin-record-list__bulk button:disabled { cursor: default; }
 
 @media (prefers-reduced-motion: no-preference) {
   .admin-record-list__actions > span { transition: opacity var(--motion-fast) var(--motion-ease); }

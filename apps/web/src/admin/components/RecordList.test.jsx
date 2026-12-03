@@ -55,10 +55,20 @@ describe('RecordList', () => {
     expect(rowNames()).toEqual(['Chris Rudisill', 'Beth Soja', 'Alicia Bell']);
   });
 
-  it('opens a row on click but not from its checkbox, and raises a bulk bar for the selection', () => {
+  function expectNoSelection() {
+    const bar = screen.getByRole('region', { name: 'Selected records' });
+    expect(bar).toHaveTextContent('No speakers selected');
+    expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeDisabled();
+  }
+
+  it('opens a row on click but not from its checkbox, and wakes the bulk row above the table for the selection', () => {
     const onOpen = vi.fn();
     const send = vi.fn();
     render(list({ onOpen, bulkActions: (selected) => <button type="button" onClick={() => send(selected.map((item) => item.id))}>Send reminder</button> }));
+    const idle = screen.getByRole('region', { name: 'Selected records' });
+    expect(idle.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(idle).getByRole('button', { name: 'Send reminder' })).toBeDisabled();
+    expectNoSelection();
     const [, first] = within(screen.getByRole('table')).getAllByRole('row');
     fireEvent.click(within(first).getAllByRole('cell')[2]);
     expect(onOpen).toHaveBeenCalledWith(speakers[0]);
@@ -72,7 +82,7 @@ describe('RecordList', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Send reminder' }));
     expect(send).toHaveBeenCalledWith(['a']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
-    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expectNoSelection();
     expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
   });
 
@@ -81,10 +91,10 @@ describe('RecordList', () => {
     const table = screen.getByRole('table');
     fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Alicia Bell' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hidden 1' }));
-    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expectNoSelection();
     fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Beth Soja' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search speakers' }), { target: { value: 'beth' } });
-    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expectNoSelection();
   });
 
   it('drops a selected row that an update hides from the bulk action', () => {
@@ -93,7 +103,7 @@ describe('RecordList', () => {
     fireEvent.click(within(screen.getByRole('table')).getByRole('checkbox', { name: 'Select Beth Soja' }));
     expect(screen.getByRole('region', { name: 'Selected records' })).toHaveTextContent('1 selected');
     rerender(list({ bulkActions: () => null, items: speakers.map((item) => ({ ...item, hidden: item.id === 'c' })) }));
-    expect(screen.queryByRole('region', { name: 'Selected records' })).not.toBeInTheDocument();
+    expectNoSelection();
     expect(screen.getAllByRole('status')[1]).toHaveTextContent('No speakers selected');
   });
 
