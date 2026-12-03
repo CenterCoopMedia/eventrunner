@@ -1,36 +1,57 @@
+// Sessions list: every session on the shared RecordList, in schedule order,
+// and a session opens in a side panel over it (the editor renders here, keyed
+// by the address), so the list keeps its search, filter and place.
+//
+// The list owns the session and speaker listeners and passes them to the
+// panel, so both read one copy. A badge marks only the exception: a live,
+// visible session with no clash shows no word (direction: words).
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
-import { useState } from 'react';
-import { Link } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
+import { publishSetForSession } from '../sessionDoc.js';
+import { rowClashes } from '../sessionWarnings.js';
 import { useAdminSessions } from '../useAdminSessions.js';
+import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
+import { formatSessionTimeRange } from '../../lib/eventTime.js';
 import {
   Notice,
-  Panel,
   primaryButtonClass,
-  rowClass,
-  rowMetaClass,
-  rowTitleLinkClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
   AdminLoadingState,
   RecordState,
-  proofRowClass,
+  StatusBadge,
 } from '../components/adminChrome.jsx';
+import RecordList from '../components/RecordList.jsx';
 import SessionPopularityPanel from '../components/SessionPopularityPanel.jsx';
+import AdminSessionEditor from './AdminSessionEditor.jsx';
 
-export default function AdminSessionsList() {
+const titleOf = (row) => row.current.title || 'Untitled session';
+// The public schedule lists only a session stored with visible true.
+// A published session is read from its published revision, since a draft
+// changes nothing on the site until it is published.
+const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
+const NEW_SESSION = 'new/session';
+
+export default function AdminSessionsList({ creating = false }) {
   const { eventConfig } = useEventConfig();
-  const { groups, rows, loading, error } = useAdminSessions();
+  const sessions = useAdminSessions();
+  const { groups, rows, loading, error, findRow } = sessions;
+  const speakerState = useAdminSpeakers();
+  const { findSpeaker } = speakerState;
+  const { sessionId: openId = null } = useParams();
+  const navigate = useNavigate();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
   const [publishing, setPublishing] = useState(null);
@@ -39,7 +60,27 @@ export default function AdminSessionsList() {
   const placeNames = new Map(
     (eventConfig.venue?.places ?? []).map((place) => [place.id, place.name]),
   );
+  const trackNames = new Map(
+    (eventConfig.tracks ?? []).map((track) => [track.letter, track.name || `Track ${track.letter}`]),
+  );
   const pendingIds = rows.filter((row) => row.state.id !== 'live').map((row) => row.id);
+
+  // Facts each row shows: its day heading, its place in schedule order, its
+  // clashes, and the parent it belongs to.
+  const facts = useMemo(() => {
+    const map = new Map();
+    let order = 0;
+    for (const group of groups) {
+      for (const row of group.rows) {
+        map.set(row.id, { day: group.label, order: order++, clashes: rowClashes(row, rows) });
+      }
+    }
+    return map;
+  }, [groups, rows]);
+  const clashCount = (row) => {
+    const clashes = facts.get(row.id)?.clashes;
+    return clashes ? clashes.room.length + clashes.speaker.length : 0;
+  };
 
   function reportPublish(response, ids) {
     const verdict = summarizePublish(response, 'cmsSchedule', ids, 'sessions');
@@ -53,17 +94,13 @@ export default function AdminSessionsList() {
     if (err?.queueId) setResume({ queueId: err.queueId, ids });
   }
 
-  async function publishAll() {
+  async function publishIds(ids, which) {
     if (publishing !== null) return;
-    const ids = pendingIds;
-    setPublishing('all');
+    setPublishing(which);
     setNotice(null);
     setResume(null);
     try {
-      const response = await publish({
-        collection: 'cmsSchedule',
-        docIds: ids,
-      });
+      const response = await publish({ collection: 'cmsSchedule', docIds: ids });
       reportPublish(response, ids);
     } catch (err) {
       reportFailure(err, ids);
@@ -87,13 +124,105 @@ export default function AdminSessionsList() {
     }
   }
 
+  // The selected sessions with unpublished work, and any draft parent each
+  // needs, as the editor's Publish sends them.
+  function selectedPublishSet(selected) {
+    const ids = new Set();
+    for (const row of selected) {
+      if (row.state.id === 'live') continue;
+      for (const id of publishSetForSession(row, rows)) ids.add(id);
+    }
+    return [...ids];
+  }
+
+  // A new session's panel stays the same panel when its address moves to
+  // the created record, so it keeps the form, its result and the created id
+  // until the listener delivers the record.
+  const [createdKey, setCreatedKey] = useState(null);
+  const panelOpen = creating || openId !== null;
+  useEffect(() => {
+    if (!panelOpen) setCreatedKey(null);
+  }, [panelOpen]);
+
+  // Each time carries the zone in force on its own date. An event that
+  // crosses a daylight saving change names both in the header and the zone
+  // on each time.
+  const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
+  const whenCell = (row) => {
+    const range = formatSessionTimeRange(eventConfig, row.current);
+    const time = range
+      ? `${range.startLabel}${range.endLabel ? `–${range.endLabel}` : ''}${zones.length > 1 ? ` ${range.zone}` : ''}`
+      : row.current.startTime ? `${row.current.startTime}${row.current.endTime ? `–${row.current.endTime}` : ''}` : 'Time not set';
+    return (
+      <span className="flex flex-col">
+        <span className="whitespace-nowrap tabular-nums">{time}</span>
+        <span className="text-admin-sm text-admin-ink-secondary">{facts.get(row.id)?.day}</span>
+      </span>
+    );
+  };
+  const roomCell = (row) => {
+    const session = row.current;
+    const room = placeNames.get(session.placeId) || session.location;
+    const track = session.track ? trackNames.get(session.track) ?? `Track ${session.track}` : null;
+    return (
+      <span className="flex flex-col">
+        {room ? <span>{room}</span> : <span className="text-admin-ink-secondary">No room</span>}
+        {track ? <span className="text-admin-sm text-admin-ink-secondary">{track}</span> : null}
+      </span>
+    );
+  };
+  const speakerNames = (row) => (row.current.speakerIds ?? [])
+    .map((id) => findSpeaker(id)?.displayName).filter(Boolean);
+  const speakersCell = (row) => {
+    const names = speakerNames(row);
+    // Stored speakers whose names have not loaded, or failed to load, are not "No speakers".
+    if (!names.length && row.current.speakerIds?.length && (speakerState.loading || speakerState.error)) {
+      return <span className="text-admin-ink-secondary">{speakerState.error ? 'Speaker names unavailable' : 'Loading speakers'}</span>;
+    }
+    if (!names.length) return <span className="text-admin-ink-secondary">No speakers</span>;
+    return <>{names.slice(0, 2).join(', ')}{names.length > 2 ? <span className="text-admin-ink-secondary"> and {names.length - 2} more</span> : null}</>;
+  };
+  const statusCell = (row) => {
+    const clashes = facts.get(row.id)?.clashes ?? { room: [], speaker: [] };
+    const words = [];
+    if (row.state.id !== 'live') words.push(<RecordState key="state" state={row.state} />);
+    if (hiddenFromSite(row)) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
+    if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">Room clash</StatusBadge>);
+    if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">Speaker clash</StatusBadge>);
+    return words.length
+      ? <span className="flex flex-wrap items-start gap-3xs">{words}</span>
+      : <span className="sr-only">Live</span>;
+  };
+  // Chronological order by the stored date and time; a session with no
+  // placeable time sorts after every timed one.
+  const startKey = (row) => formatSessionTimeRange(eventConfig, row.current)?.startIso ?? null;
+  const compareStart = (a, b) => {
+    const [x, y] = [startKey(a), startKey(b)];
+    if (x === y) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return x < y ? -1 : 1;
+  };
+  const parentTitle = (row) => {
+    const parent = row.current.parentId ? findRow(row.current.parentId) : null;
+    return parent ? titleOf(parent) : null;
+  };
+  const titleCell = (row) => (
+    <span className="flex min-w-0 flex-col">
+      <b className="text-admin-base">{titleOf(row)}</b>
+      {parentTitle(row) ? <span className="text-admin-sm text-admin-ink-secondary">Part of {parentTitle(row)}</span> : null}
+    </span>
+  );
+
+  const open = (row) => navigate(encodeURIComponent(row.id), { state: { keepScroll: true } });
+
   return (
     <div className="flex flex-col gap-md">
       <AdminPendingSave busy={publishing !== null} />
-      <AdminPageHeader help="Review sessions by event day and open a session to edit its schedule details."
+      <AdminPageHeader
         title="Sessions"
         identifiers={`${rows.length} session${rows.length === 1 ? '' : 's'}`}
-        description="Sessions in schedule order, grouped by day."
+        description={zones.length ? `Times are in ${zones.join(' or ')}.` : 'Sessions in schedule order.'}
         actions={
           <>
             {resume ? (
@@ -110,14 +239,14 @@ export default function AdminSessionsList() {
               <button
                 type="button"
                 className={secondaryButtonClass}
-                onClick={publishAll}
+                onClick={() => publishIds(pendingIds, 'all')}
                 disabled={publishing !== null}
               >
                 {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
               </button>
             ) : null}
-            <Link to="new/session" className={primaryButtonClass}>
-              Create a session
+            <Link to={NEW_SESSION} state={{ keepScroll: true }} className={primaryButtonClass}>
+              Add session
             </Link>
           </>
         }
@@ -135,57 +264,106 @@ export default function AdminSessionsList() {
         />
       ) : null}
 
-      {loading ? (
-        <AdminLoadingState recover label="Loading sessions…" />
-      ) : rows.length === 0 ? (
-        <AdminEmptyState
-          title="No sessions yet"
-          description="Add a session to start your program."
-          action={
-            <Link to="new/session" className={primaryButtonClass}>
-              Create a session
-            </Link>
-          }
+      {/* A search matches speaker names, so say when they are missing, outside any row a search can hide. */}
+      {!loading && (speakerState.loading || speakerState.error) && rows.some((row) => row.current.speakerIds?.length) ? (
+        <Notice
+          tone={speakerState.error ? 'caution' : 'info'}
+          message={speakerState.error
+            ? 'Speaker names did not load, so a search by speaker can miss sessions.'
+            : 'Loading speaker names. Until they load, a search by speaker can miss sessions.'}
         />
+      ) : null}
+
+      {loading ? (
+        <AdminLoadingState recover label="Loading sessions…" rows={4} />
       ) : (
-        <>
-          {/* The sessions attendees saved most (issue #182), above the
-              day groups, from the public bookmark counts. */}
-          <SessionPopularityPanel groups={groups} />
-          {groups.map((group) => (
-            <Panel help="Review the sessions on this event day in schedule order." key={group.dayId} title={group.label} flush>
-              <ul>
-                {group.rows.map((row) => {
-                  const session = row.current;
-                  const place = placeNames.get(session.placeId) || session.location || 'No place';
-                  return (
-                    <li
-                      key={row.id}
-                      className={`border-admin-rule-hairline border-b-admin-hairline last:border-b-0 ${proofRowClass(row.state.id)}`}
-                    >
-                      <div className={`${rowClass} ${session.parentId ? 'ms-md' : ''}`}>
-                        <div className="min-w-0">
-                          <Link to={encodeURIComponent(row.id)} className={rowTitleLinkClass}>
-                            {session.title || 'Untitled session'}
-                          </Link>
-                          <p className={`mt-3xs ${rowMetaClass}`}>
-                            {[`${session.startTime || 'Time unset'}${session.endTime ? `–${session.endTime}` : ''}`,
-                              session.track ? `Track ${session.track}` : null,
-                              place]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
-                        <RecordState state={row.state} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Panel>
-          ))}
-        </>
+        <RecordList
+          name="Sessions"
+          noun={{ one: 'session', other: 'sessions' }}
+          items={rows}
+          getKey={(row) => row.id}
+          itemName={titleOf}
+          columns={[
+            { id: 'title', header: 'Session', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)), cell: titleCell },
+            {
+              id: 'when', header: 'When', sortWords: ['Earliest first', 'Latest first'],
+              sort: (a, b) => compareStart(a, b) || (facts.get(a.id)?.order ?? 0) - (facts.get(b.id)?.order ?? 0), cell: whenCell,
+            },
+            { id: 'room', header: 'Room', cell: roomCell },
+            { id: 'speakers', header: 'Speakers', cell: speakersCell },
+            { id: 'status', header: 'Status', cell: statusCell },
+          ]}
+          search={{ placeholder: 'Search by title, room or speaker', text: (row) => [
+            titleOf(row), placeNames.get(row.current.placeId), row.current.location, facts.get(row.id)?.day, ...speakerNames(row),
+          ].filter(Boolean).join(' ') }}
+          filters={[
+            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+            { id: 'clashes', label: 'Clashes', match: (row) => clashCount(row) > 0 },
+            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+          ]}
+          describe={({ shown, total, filter }) => {
+            const of = shown === total ? `${total} ${total === 1 ? 'session' : 'sessions'}` : `${shown} of ${total} sessions`;
+            if (filter === 'unpublished') return `${of} ${shown === 1 ? 'has' : 'have'} changes to publish`;
+            if (filter === 'clashes') return `${of} share a room or a speaker with another session at the same time`;
+            return of;
+          }}
+          onOpen={open}
+          openKey={openId}
+          bulkActions={(selected, clear) => {
+            const ids = selectedPublishSet(selected);
+            return (
+              <button
+                type="button"
+                aria-busy={publishing === 'selected' || undefined}
+                onClick={() => {
+                  if (!selected.length) {
+                    setNotice({ tone: 'info', message: 'Select the sessions to publish first.' });
+                    return;
+                  }
+                  if (!ids.length) {
+                    setNotice({ tone: 'info', message: 'The selected sessions are already live.' });
+                    return;
+                  }
+                  publishIds(ids, 'selected').then(clear);
+                }}
+              >
+                {publishing === 'selected' ? 'Publishing…' : 'Publish selected'}
+              </button>
+            );
+          }}
+          card={(row) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              {titleCell(row)}
+              <span className="text-admin-sm">{whenCell(row)}</span>
+              <span className="text-admin-sm">{roomCell(row)}</span>
+              {statusCell(row)}
+            </span>
+          )}
+          empty={(
+            <AdminEmptyState
+              title="No sessions yet"
+              description="Add a session to start your program."
+              action={<Link to={NEW_SESSION} state={{ keepScroll: true }} className={primaryButtonClass}>Add session</Link>}
+            />
+          )}
+        />
       )}
+
+      {/* The sessions attendees saved most (issue #182), from the public
+          bookmark counts. It sits under the list, so its own load never
+          moves the rows. */}
+      {!loading && rows.length > 0 ? <SessionPopularityPanel groups={groups} /> : null}
+
+      {panelOpen ? (
+        <AdminSessionEditor
+          key={creating || openId === createdKey ? 'new' : openId}
+          mode={creating ? 'create' : 'edit'}
+          sessionId={openId}
+          onCreated={setCreatedKey}
+          sessions={sessions}
+          speakers={speakerState}
+        />
+      ) : null}
     </div>
   );
 }
