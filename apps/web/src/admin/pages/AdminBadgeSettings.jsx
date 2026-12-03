@@ -1,5 +1,4 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Badge configuration (issue #14), wired to updateBadges.
 //
 // config/badges is `{ categories: [{ id, label, maxPicks, badges: [{ id,
@@ -10,22 +9,23 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // config/badges has no build-time snapshot (badges are live-only), so this
 // form starts empty until the runtime doc arrives.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { useSavedMessage } from '../useSavedMessage.js';
-import {
-  Panel,
-  SaveStatus,
-  ServerErrorSummary,
-  TextField,
-  dangerButtonClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from '../components/formControls.jsx';
+import { Panel, ServerErrorSummary, TextField } from '../components/formControls.jsx';
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
+import SaveBar from '../components/SaveBar.jsx';
+import { saveBarCount } from '../components/SettingsLayout.jsx';
+import { AddItemButton, RemoveItemButton, afterRender } from '../components/listItemControls.jsx';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
+import '../components/settingsLayout.css';
+
+/** The form's id, so the save bar's Save changes submits it. */
+const FORM_ID = 'admin-badge-settings';
 
 function toForm(badges) {
   const categories = Array.isArray(badges?.categories) ? badges.categories : [];
@@ -63,20 +63,34 @@ export default function AdminBadgeSettings() {
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [status, setStatus] = useSavedMessage(categories);
   const errorRef = useRef(null);
+  const listRef = useRef(null);
+  const addCategoryRef = useRef(null);
+  const pendingRef = useRef(null);
   // Keyed on CONFIG/BADGES' own readiness (never the aggregate `source`):
   // this doc is overlay-only and a whole-doc replace, so saving before it has
   // arrived would replace the configured set with an empty one.
   const adoptedRef = useRef(sources.badges === 'live');
+  // The set this page last loaded or saved: the save bar's count and
+  // Discard's target. State, so the count follows a save.
+  const [saved, setSaved] = useState(categories);
 
   useEffect(() => {
     if (adoptedRef.current || sources.badges !== 'live') return;
     adoptedRef.current = true;
-    setCategories(toForm(badges));
+    const adopted = toForm(badges);
+    setSaved(adopted);
+    setCategories(adopted);
   }, [sources.badges, badges]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
+
+  // The save bar goes while a save's answer is lost; the focus goes to the
+  // notice that says how to check.
+  useEffect(() => {
+    if (unconfirmedSave) pendingRef.current?.focus();
+  }, [unconfirmedSave]);
 
   const fieldErrors = useMemo(() => {
     const map = new Map();
@@ -87,10 +101,69 @@ export default function AdminBadgeSettings() {
   }, [error]);
   const errorFor = (field) => fieldErrors.get(field);
 
+  // The whole set is saved at once, so any difference is one change per
+  // category or badge row that differs, plus each added or removed row.
+  const changeCount = useMemo(() => {
+    let count = Math.abs(saved.length - categories.length);
+    categories.forEach((category, index) => {
+      const before = saved[index];
+      if (!before) return;
+      const { badges: rows, ...fields } = category;
+      const { badges: savedRows, ...savedFields } = before;
+      if (JSON.stringify(fields) !== JSON.stringify(savedFields)) count += 1;
+      count += Math.abs(rows.length - savedRows.length);
+      rows.forEach((row, rowIndex) => {
+        if (savedRows[rowIndex] && JSON.stringify(row) !== JSON.stringify(savedRows[rowIndex])) count += 1;
+      });
+    });
+    return count;
+  }, [categories, saved]);
+  const leaveGuard = useUnsavedNavigation(changeCount > 0 || saving, { blocked: saving });
+
   const setCategory = (index, patch) =>
     setCategories((current) =>
       current.map((category, i) => (i === index ? { ...category, ...patch } : category)),
     );
+
+  const categoryAt = (index) => listRef.current?.children[index] ?? null;
+
+  function addCategory() {
+    setCategories((current) => [...current, { id: '', label: '', maxPicks: 1, badges: [] }]);
+    afterRender(() => categoryAt(categories.length)?.querySelector('input')?.focus());
+  }
+
+  function removeCategory(index) {
+    setCategories((current) => current.filter((_, i) => i !== index));
+    // Focus goes to the remove control now in its place, or to Add category.
+    afterRender(() => {
+      const next = (categoryAt(index) ?? categoryAt(index - 1))?.querySelector('[data-remove-category] button');
+      (next ?? addCategoryRef.current)?.focus();
+    });
+  }
+
+  function addBadge(index) {
+    const category = categories[index];
+    setCategory(index, { badges: [...category.badges, { id: '', label: '' }] });
+    afterRender(() => categoryAt(index)?.querySelector('[data-badges] > li:last-child input')?.focus());
+  }
+
+  function removeBadge(index, badgeIndex) {
+    const category = categories[index];
+    setCategory(index, { badges: category.badges.filter((_, j) => j !== badgeIndex) });
+    afterRender(() => {
+      const rows = categoryAt(index)?.querySelectorAll('[data-badges] > li') ?? [];
+      const next = rows[badgeIndex] ?? rows[badgeIndex - 1];
+      (next?.querySelector('[data-remove-badge-holder] button') ?? categoryAt(index)?.querySelector('[data-add-badge] button'))?.focus();
+    });
+  }
+
+  // Put back the set as this page last loaded or saved it.
+  function discard() {
+    setCategories(saved);
+    setError(null);
+    setStatus('');
+    showToast('Changes discarded.');
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -98,15 +171,17 @@ export default function AdminBadgeSettings() {
     if (!beginSave(true)) return;
     setError(null);
     setStatus('');
+    const sent = categories;
     try {
       await call('updateBadges', { badges: {
-        ...toPayload(categories),
+        ...toPayload(sent),
         ...(Array.isArray(badges?.customBadgeBlockList)
           ? { customBadgeBlockList: badges.customBadgeBlockList } : {}),
         // The policy version travels with the list it describes (ADR 0011).
         ...(typeof badges?.customBadgePolicyVersion === 'string'
           ? { customBadgePolicyVersion: badges.customBadgePolicyVersion } : {}),
       } });
+      setSaved(sent);
       setStatus('Saved. Attendees see the new set immediately.');
       showToast('Badges saved.', { announce: false });
     } catch (err) {
@@ -118,69 +193,73 @@ export default function AdminBadgeSettings() {
   }
 
   return (
-    <form className="flex flex-col gap-md" onSubmit={submit}>
-      <AdminPageHeader help="Manage the badge categories and choices attendees can select for their profiles."
+    <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
+      <AdminPageHeader
         title="Badges"
-        description="The badge set attendees pick from, grouped into categories with a cap on how many each attendee may choose."
+        description="The badges attendees pick for their profiles, in categories, with a limit on how many each person may choose in each."
         identifiers={`${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}`}
-        actions={
-          <button type="submit" className={primaryButtonClass} aria-disabled={saving || unconfirmedSave || undefined} aria-busy={saving || undefined}>
-            <BusyLabel busy={saving} pending="Saving the badges…">Save badges</BusyLabel>
-          </button>
-        }
       />
 
       <FeatureSwitch featureKeys={['badges', 'customBadges']} />
 
-      <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+      {/* One sentence from the first frame, so a save result never moves the work. */}
+      <p className="admin-settings-status" role="status">
+        {status || 'Changes reach attendee profiles as soon as you save them.'}
+      </p>
+      <div ref={pendingRef} tabIndex={-1} className="admin-settings-pending">
+        <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+      </div>
       <ServerErrorSummary error={error} errorRef={errorRef} />
-      {status ? <SaveStatus message={status} /> : null}
 
-      <Panel help="Group attendee badges and set how many people may choose in each group."
+      <Panel
         title="Categories"
-        actions={
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={() =>
-              setCategories((current) => [
-                ...current,
-                { id: '', label: '', maxPicks: 1, badges: [] },
-              ])
-            }
-          >
-            Add category
-          </button>
-        }
+        description="Attendees choose badges within each category, up to its limit."
+        actions={<AddItemButton ref={addCategoryRef} onClick={addCategory}>Add category</AddItemButton>}
       >
         {categories.length === 0 ? (
-          <p className="text-admin-sm text-admin-ink-secondary">No badge categories configured.</p>
+          <p className="text-admin-sm text-admin-ink-secondary">No badge categories yet. Add one to let attendees pick badges.</p>
         ) : (
-          <ol className="flex flex-col">
+          <ol ref={listRef} className="admin-settings-row-list">
             {categories.map((category, index) => {
               const at = `badges.categories[${index}]`;
+              const n = index + 1;
+              const name = category.label.trim();
               return (
-                <li
-                  key={index}
-                  className="border-admin-rule-hairline border-t-admin-hairline pt-sm mt-sm first:border-t-0 first:pt-0 first:mt-0"
-                >
-                  <div className="grid gap-sm sm:grid-cols-3">
-                    <TextField help="Use a short stable name for this category, made of lowercase letters, numbers and hyphens."
-                      label={`Category ${index + 1} id`}
-                      value={category.id}
-                      onChange={(value) => setCategory(index, { id: value })}
-                      error={errorFor(`${at}.id`)}
-                    />
-                    <TextField help="Use the category name attendees should see above these badges."
-                      label={`Category ${index + 1} label`}
+                <li key={index} className="admin-settings-row-card" aria-labelledby={`badge-category-${n}`}>
+                  <div className="admin-settings-row-heading">
+                    <h3 id={`badge-category-${n}`} className="min-w-0 break-words text-admin-base font-bold text-admin-ink">
+                      Category {n}{name ? <span className="font-normal text-admin-ink-secondary">: {name}</span> : null}
+                    </h3>
+                    <span data-remove-category>
+                      <RemoveItemButton
+                        name={`Remove category ${n}${name ? `, ${name}` : ''}`}
+                        onClick={() => removeCategory(index)}
+                      />
+                    </span>
+                  </div>
+                  <div className="admin-settings-fields">
+                    <TextField
+                      label={`Category ${n} label`}
+                      hint="The name attendees see above these badges."
                       value={category.label}
                       onChange={(value) => setCategory(index, { label: value })}
                       error={errorFor(`${at}.label`)}
                     />
-                    <TextField help="Set how many badges an attendee may choose from this category."
-                      label={`Category ${index + 1} max picks`}
+                    <TextField
+                      label={`Category ${n} id`}
+                      hint="Lowercase letters, numbers and hyphens. Keep it once attendees have picked badges."
+                      className="font-admin-data"
+                      value={category.id}
+                      onChange={(value) => setCategory(index, { id: value })}
+                      error={errorFor(`${at}.id`)}
+                    />
+                    <TextField
+                      label={`Category ${n} max picks`}
+                      hint="How many badges one person may choose here."
                       type="number"
                       min="1"
+                      width="xs"
+                      className="tabular-nums"
                       value={category.maxPicks}
                       onChange={(value) =>
                         setCategory(index, { maxPicks: value === '' ? '' : Number(value) })
@@ -189,81 +268,68 @@ export default function AdminBadgeSettings() {
                     />
                   </div>
 
-                  <div className="mt-sm flex flex-wrap items-center justify-between gap-xs">
-                    <div className="flex items-center gap-2xs"><h3 className="font-admin-ui text-admin-base font-bold text-admin-ink">
-                      Badges</h3><HelpTooltip label="Badges">Name the badges attendees can select in this category.</HelpTooltip></div>
-                    <button
-                      type="button"
-                      className={secondaryButtonClass}
-                      onClick={() =>
-                        setCategory(index, {
-                          badges: [...category.badges, { id: '', label: '' }],
-                        })
-                      }
-                    >
-                      Add badge to category {index + 1}
-                    </button>
+                  <div className="mt-sm flex flex-wrap items-center justify-between gap-xs" data-add-badge>
+                    <h4 className="font-admin-ui text-admin-base font-bold text-admin-ink">Badges</h4>
+                    <AddItemButton onClick={() => addBadge(index)}>
+                      Add badge<span className="sr-only"> to category {n}</span>
+                    </AddItemButton>
                   </div>
                   {category.badges.length === 0 ? (
-                    <p className="mt-xs text-admin-sm text-admin-ink-secondary">No badges yet.</p>
+                    <p className="mt-xs text-admin-sm text-admin-ink-secondary">No badges in this category yet.</p>
                   ) : (
-                    <ol className="mt-xs flex flex-col gap-sm">
+                    <ol className="mt-xs flex flex-col gap-sm" data-badges>
                       {category.badges.map((badge, badgeIndex) => (
-                        <li key={badgeIndex} className="grid gap-sm sm:grid-cols-[1fr,1fr,auto]">
-                          <TextField help="Use a short stable name for this badge so saved selections keep referring to it."
-                            label={`Badge ${badgeIndex + 1} id — category ${index + 1}`}
+                        <li key={badgeIndex} className="grid items-end gap-sm sm:grid-cols-[1fr,1fr,auto]">
+                          <TextField
+                            label={`Badge ${badgeIndex + 1} label — category ${n}`}
+                            value={badge.label}
+                            onChange={(value) =>
+                              setCategory(index, {
+                                badges: category.badges.map((b, j) => (j === badgeIndex ? { ...b, label: value } : b)),
+                              })
+                            }
+                          />
+                          <TextField
+                            label={`Badge ${badgeIndex + 1} id — category ${n}`}
+                            className="font-admin-data"
                             value={badge.id}
                             onChange={(value) =>
                               setCategory(index, {
-                                badges: category.badges.map((b, j) =>
-                                  j === badgeIndex ? { ...b, id: value } : b,
-                                ),
+                                badges: category.badges.map((b, j) => (j === badgeIndex ? { ...b, id: value } : b)),
                               })
                             }
                             error={errorFor(`${at}.badges[${badgeIndex}].id`)}
                           />
-                          <TextField help="Use the badge name attendees should see when choosing badges."
-                            label={`Badge ${badgeIndex + 1} label — category ${index + 1}`}
-                            value={badge.label}
-                            onChange={(value) =>
-                              setCategory(index, {
-                                badges: category.badges.map((b, j) =>
-                                  j === badgeIndex ? { ...b, label: value } : b,
-                                ),
-                              })
-                            }
-                          />
-                          <button
-                            type="button"
-                            className={`${dangerButtonClass} self-end`}
-                            onClick={() =>
-                              setCategory(index, {
-                                badges: category.badges.filter((_, j) => j !== badgeIndex),
-                              })
-                            }
-                          >
-                            Remove badge {badgeIndex + 1}
-                          </button>
+                          <span data-remove-badge-holder>
+                            <RemoveItemButton
+                              name={`Remove badge ${badgeIndex + 1}${badge.label.trim() ? `, ${badge.label.trim()}` : ''}, from category ${n}`}
+                              onClick={() => removeBadge(index, badgeIndex)}
+                            />
+                          </span>
                         </li>
                       ))}
                     </ol>
                   )}
-
-                  <button
-                    type="button"
-                    className={`${dangerButtonClass} mt-sm`}
-                    onClick={() =>
-                      setCategories((current) => current.filter((_, i) => i !== index))
-                    }
-                  >
-                    Remove category {index + 1}
-                  </button>
                 </li>
               );
             })}
           </ol>
         )}
       </Panel>
+
+      {/* A save whose answer was lost holds the draft (AdminPendingSave says
+          how to check), so the bar goes, as the old Save button was held. */}
+      <SaveBar
+        count={saveBarCount(changeCount, { saving, unconfirmed: unconfirmedSave })}
+        where="in badges"
+        form={FORM_ID}
+        onDiscard={discard}
+        busy={saving}
+      />
+      {leaveGuard.pending ? createPortal(
+        <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
+        document.body,
+      ) : null}
     </form>
   );
 }

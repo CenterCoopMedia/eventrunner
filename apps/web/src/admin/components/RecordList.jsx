@@ -30,8 +30,11 @@ function sameRows(before, after) {
  * all takes only the rows that can be selected. `sortedBy` marks the column a
  * caller sorted the items by itself, with no control, and `onShownChange`
  * hears the rows on screen in screen order whenever they or the view change.
+ * `name` is the list's accessible name: the table's caption and the phone
+ * cards' label, which screen readers announce.
  *
  * @param {{
+ *   name: string,
  *   noun: { one: string, other: string },
  *   items: object[],
  *   getKey: (item: object) => string,
@@ -54,7 +57,7 @@ function sameRows(before, after) {
  * }} props
  */
 export default function RecordList({
-  noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
+  name, noun, items, getKey, itemName, columns, search, filters, describe, onOpen, openKey = null,
   rowActions, bulkActions, canSelect = () => true, sortedBy, onShownChange, card, empty,
 }) {
   const [query, setQuery] = useState('');
@@ -124,10 +127,11 @@ export default function RecordList({
     for (const item of selectable) if (all) next.delete(getKey(item)); else next.add(getKey(item));
     return next;
   });
-  const sortBy = (id) => setSort((current) => ({
-    column: id,
-    direction: current?.column === id && current.direction === 'ascending' ? 'descending' : 'ascending',
-  }));
+  // A press reverses the order on screen, which is the caller's until the list sorts.
+  const sortBy = (id) => setSort((current) => {
+    const from = current ?? sortedBy;
+    return { column: id, direction: from?.column === id && from.direction === 'ascending' ? 'descending' : 'ascending' };
+  });
   const openRow = (event, item) => {
     if (!onOpen || event.target.closest(INTERACTIVE)) return;
     onOpen(item);
@@ -193,6 +197,7 @@ export default function RecordList({
             </div>
           ) : null}
           <table className="admin-record-list__table">
+            <caption className="sr-only">{name}</caption>
             <thead>
               <tr>
                 {bulkActions ? (
@@ -206,8 +211,8 @@ export default function RecordList({
                     {column.sort ? (
                       <button type="button" onClick={() => sortBy(column.id)}>
                         {column.header}
-                        {sort?.column === column.id
-                          ? <span className="font-normal">{orderWords(column)[sort.direction === 'ascending' ? 0 : 1]}</span>
+                        {ariaSort?.column === column.id
+                          ? <span className="font-normal">{orderWords(column)[ariaSort.direction === 'ascending' ? 0 : 1]}</span>
                           : <AdminIcon name="sort" className="h-[14px] w-[14px]" />}
                       </button>
                     ) : column.header}
@@ -254,7 +259,7 @@ export default function RecordList({
               ) : null}
             </div>
           ) : null}
-          <ul className="admin-record-list__cards">
+          <ul className="admin-record-list__cards" role="list" aria-label={name}>
             {shown.map((item) => (
               <li key={getKey(item)} data-open={openKey === getKey(item) || undefined}
                 data-selected={(bulkActions && canSelect(item) && selected.has(getKey(item))) || undefined}>

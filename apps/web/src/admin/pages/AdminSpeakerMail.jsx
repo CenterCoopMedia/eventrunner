@@ -1,5 +1,3 @@
-import HelpDisclosure from '../components/HelpDisclosure.jsx';
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Speaker mail wording (issue #204): staff change the words of the speaker
 // invitation and the acceptance confirmation
 // (functions/src/speakers/mailTemplates.cjs, one staff endpoint with
@@ -14,8 +12,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // wording.
 //
 // The layout follows the reminder wording editor in AdminSpeakerReminders.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
@@ -27,7 +24,6 @@ import {
   Panel,
   TextAreaField,
   TextField,
-  linkButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
@@ -89,11 +85,27 @@ function tokenList(names) {
   return names.map((name) => `{{${name}}}`).join(' ');
 }
 
+/** A titled part that opens and closes; its title says what it holds. */
+function Disclosure({ title, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const contentId = useId();
+  return (
+    <div className="min-w-0 text-admin-sm">
+      <button type="button" className="admin-target inline-flex min-w-0 cursor-pointer items-center gap-2xs text-left font-semibold text-admin-ink"
+        aria-expanded={open} aria-controls={contentId} onClick={() => setOpen((value) => !value)}>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span>{title}</span>
+      </button>
+      <div id={contentId} hidden={!open}>{children}</div>
+    </div>
+  );
+}
+
 function MessagePreview({ preview, title }) {
   const srcDoc = useMemo(() => (preview.html ? buildPreviewDoc(preview.html) : null), [preview.html]);
   return (
     <section aria-label={`${title} preview`} className="flex flex-col gap-xs border-admin-hairline border-t-admin-rule-hairline pt-md">
-      <div className="flex items-center gap-2xs"><h3 className="text-admin-base font-semibold text-admin-ink">Preview</h3><HelpTooltip label="Preview">Review what the recipient or attendee will see before continuing.</HelpTooltip></div>
+      <h3 className="text-admin-base font-semibold text-admin-ink">Preview</h3>
       {preview.usedFallback ? (
         <Notice tone="caution" message="The saved wording fails its check, so speakers get the shipped wording, shown here." />
       ) : null}
@@ -121,19 +133,19 @@ function MessagePreview({ preview, title }) {
       ) : (
         <p className="text-admin-sm text-admin-ink">This message’s HTML cannot be shown safely. The plain text version is below.</p>
       )}
-      <HelpDisclosure title="Plain text version" help={"Read the wording people receive when their email app displays plain text."} defaultOpen={!srcDoc} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      <Disclosure title="Plain text version" defaultOpen={!srcDoc}>
         <pre
           data-testid="mail-preview-text"
           className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-data text-admin-sm text-admin-ink-data"
         >
           {preview.text}
         </pre>
-      </HelpDisclosure>
-      <HelpDisclosure title="HTML source" help={"Review the saved email markup if you need to check its formatting."} className="text-admin-sm" titleClassName="admin-target cursor-pointer font-semibold text-admin-ink">
+      </Disclosure>
+      <Disclosure title="HTML source">
         <pre className="mt-2xs max-h-[24rem] overflow-auto whitespace-pre-wrap break-words font-admin-data text-admin-sm text-admin-ink-data">
           {preview.html}
         </pre>
-      </HelpDisclosure>
+      </Disclosure>
     </section>
   );
 }
@@ -214,8 +226,11 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     : 'The shipped wording is in use.';
 
   return (
-    <Panel help="Edit this speaker email and review a preview before saving its wording." title={title} description={description}>
-      <form ref={formRef} className="flex flex-col gap-md" onSubmit={save} noValidate aria-label={`${title} wording`}>
+    <Panel title={title} description={description}>
+      {/* The wording beside its preview on a wide screen, so an edit and its
+          result are read together; one column on smaller screens. */}
+      <div className="grid min-w-0 gap-md xl:grid-cols-2 xl:items-start">
+      <form ref={formRef} className="flex min-w-0 flex-col gap-md" onSubmit={save} noValidate aria-label={`${title} wording`}>
         <fieldset  disabled={Boolean(busy)} className="flex min-w-0 flex-col gap-md">
         <legend className="sr-only">{title} wording </legend>
         <p className="text-admin-sm text-admin-ink">
@@ -281,7 +296,15 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
         </div>
         </fieldset>
       </form>
-      {preview ? <MessagePreview preview={preview} title={title} /> : null}
+      {/* On a wide screen the preview stays in view below the sticky title
+          band while the fields beside it scroll (the band's height is the
+          admin's scroll padding). */}
+      {preview ? (
+        <div className="min-w-0 xl:sticky xl:top-[var(--admin-header-scroll-padding,0px)]">
+          <MessagePreview preview={preview} title={title} />
+        </div>
+      ) : null}
+      </div>
     </Panel>
   );
 }
@@ -297,7 +320,15 @@ export default function AdminSpeakerMail() {
       const data = await call(ENDPOINT, { action: 'templates' });
       setState({ status: 'ready', templates: data.templates ?? [], error: null });
     } catch (err) {
-      setState({ status: 'error', templates: [], error: err.message });
+      // A lost sign-in needs a new sign-in, refused access needs an event
+      // admin (or the right account), and anything else may pass by itself.
+      const signedOut = err?.code === 'unauthenticated' || err?.status === 401;
+      const refused = err?.code === 'permission-denied' || err?.status === 403;
+      setState({ status: 'error', templates: [], error: signedOut
+        ? 'Your sign-in has expired, so the wording is hidden. Sign in again to see it.'
+        : refused
+          ? 'This account does not have staff access, so the wording is hidden. Ask an event admin for access, or sign in with the account that has it.'
+          : 'The email wording did not load. Reload the page in a minute.' });
     }
   }, [call]);
 
@@ -315,7 +346,7 @@ export default function AdminSpeakerMail() {
       <AdminPageHeader
         title="Speaker email wording"
         description="Change the words of the invitation and of the acceptance confirmation. The links, and the tokens each message may use, stay fixed. The next email uses the saved wording."
-        actions={<Link to="/admin/speakers" className={linkButtonClass}>Back to speakers</Link>}
+        breadcrumb={[{ label: 'Program' }, { label: 'Speakers', to: '/admin/speakers' }]}
       />
       {state.status === 'loading' ? <AdminLoadingState label="Loading the wording…" /> : null}
       {state.status === 'error' ? <Notice tone="error" message={state.error} /> : null}
