@@ -1,0 +1,94 @@
+name: CI caches
+
+# The only workflow that saves the browser, emulator and system-package caches
+# ci.yml restores. A pull request can read only its own caches and main's, so a
+# copy saved by a pull request or merge group serves no other one and fills the
+# repository's 10 GB limit. The daily run follows new runner images.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package-lock.json
+      - scripts/dev/firebase.cjs
+      - scripts/ci/install-webkit-deps.sh
+      - .github/workflows/ci-caches.yml
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-caches
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  save:
+    name: Save the CI caches
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.5"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Pack shared into functions vendor
+        run: npm run prepare:functions
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci
+      - name: Read the runner image version
+        id: image
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
+      - name: Install Playwright Chromium
+        if: steps.chromium.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+
+      - name: Cache Playwright WebKit
+        id: webkit
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/playwright-webkit
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
+      - name: Install WebKit
+        if: steps.webkit.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
+        run: npx playwright install webkit
+
+      - name: Cache WebKit system packages
+        id: debs
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-debs/*.deb
+          key: webkit-debs-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}-${{ steps.image.outputs.version }}
+          restore-keys: webkit-debs-${{ runner.os }}-
+      - name: Install WebKit system packages
+        if: steps.debs.outputs.cache-hit != 'true'
+        run: bash scripts/ci/install-webkit-deps.sh
+
+      - name: Cache Firebase emulators
+        id: emulators
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
+      - name: Download the emulators
+        if: steps.emulators.outputs.cache-hit != 'true'
+        run: npm run firebase -- emulators:exec --only firestore,storage --project demo-run-of-show true

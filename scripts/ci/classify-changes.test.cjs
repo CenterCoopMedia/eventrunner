@@ -338,7 +338,9 @@ test('public site evidence runs once in the demo tier with a built demo and sand
   assert.doesNotMatch(demo, /setup-java|firebase\/emulators|run-e2e\.sh|matrix\.shard|continue-on-error: true/);
   assert.match(demo, /PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"/);
   assert.match(demo, /key: playwright-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('node_modules\/@playwright\/test\/package\.json'\) \}\}/);
-  assert.match(demo, /npx playwright install --with-deps chromium/);
+  assert.match(demo, /npx playwright install chromium/);
+  // Only ci-caches.yml, on main, saves the shared caches.
+  assert.doesNotMatch(workflow, /uses: actions\/cache@/);
   assert.match(demo, /CHROME_DEVEL_SANDBOX: \/opt\/eventrunner-chromium-sandbox/);
   assert.match(demo, /sudo install -o root -g root -m 4755 "\$helper" "\$CHROME_DEVEL_SANDBOX"/);
 
