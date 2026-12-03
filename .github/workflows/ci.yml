@@ -172,6 +172,7 @@ jobs:
           # checkout would only ever scan the tip commit.
           fetch-depth: 0
       - name: Install gitleaks
+        timeout-minutes: 2
         run: |
           set -euo pipefail
           curl -sSL -o gitleaks.tar.gz \
@@ -220,6 +221,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Run ESLint
         run: npm run lint
@@ -248,6 +250,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Check the audit policy
         run: node scripts/ci/audit-policy.cjs
@@ -266,6 +269,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Run unit tests
         run: npm test
@@ -289,6 +293,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Run web unit tests
         run: npm run test -w apps/web -- --shard=${{ matrix.shard }}/2
@@ -321,6 +326,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Build the web app from the committed snapshot
         run: npm run build -w apps/web -- --manifest
@@ -356,6 +362,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Check the committed snapshot against the demo fixture
         run: node scripts/generate-content.cjs --demo --check
@@ -384,6 +391,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: npm ci
@@ -401,10 +409,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Install Playwright Chromium
+        timeout-minutes: 5
         # The runner image already has Chromium's system libraries.
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install chromium
       - name: Install the pinned Chromium sandbox helper
+        timeout-minutes: 2
         run: |
           helper="$(node -e "const path = require('node:path'); console.log(path.join(path.dirname(require('@playwright/test').chromium.executablePath()), 'chrome_sandbox'))")"
           test -f "$helper"
@@ -441,6 +451,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         run: npm ci
       - name: Cache Firebase emulators
         uses: actions/cache/restore@v6
@@ -490,6 +501,7 @@ jobs:
       - name: Pack shared into functions vendor
         run: npm run prepare:functions
       - name: Install dependencies
+        timeout-minutes: 5
         env:
           # Installed explicitly below, cached on its own key — skip the
           # postinstall fetch here so a `npm ci` cache hit never re-downloads
@@ -503,6 +515,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
       - name: Install Playwright Chromium
+        timeout-minutes: 5
         # The runner image already has Chromium's system libraries.
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install chromium
@@ -513,6 +526,7 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/dev/firebase.cjs') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - name: Install the pinned Chromium sandbox helper
+        timeout-minutes: 2
         id: chromium_sandbox
         run: |
           helper="$(node -e "const path = require('node:path'); console.log(path.join(path.dirname(require('@playwright/test').chromium.executablePath()), 'chrome_sandbox'))")"
@@ -534,9 +548,11 @@ jobs:
           key: webkit-debs-${{ runner.os }}-
           restore-keys: webkit-debs-${{ runner.os }}-
       - name: Install WebKit system packages
+        timeout-minutes: 10
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true'
         run: bash scripts/ci/install-webkit-deps.sh
       - name: Install WebKit
+        timeout-minutes: 5
         if: matrix.shard == 1 && needs.changes.outputs.e2eConsoleOnly != 'true' && steps.webkit-cache.outputs.cache-hit != 'true'
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-webkit
