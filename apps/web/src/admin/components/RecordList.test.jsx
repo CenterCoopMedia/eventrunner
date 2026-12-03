@@ -58,7 +58,7 @@ describe('RecordList', () => {
   function expectNoSelection() {
     const bar = screen.getByRole('region', { name: 'Selected records' });
     expect(bar).toHaveTextContent('No speakers selected');
-    expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeDisabled();
+    expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeEnabled();
   }
 
   it('opens a row on click but not from its checkbox, and wakes the bulk row above the table for the selection', () => {
@@ -67,7 +67,7 @@ describe('RecordList', () => {
     render(list({ onOpen, bulkActions: (selected) => <button type="button" onClick={() => send(selected.map((item) => item.id))}>Send reminder</button> }));
     const idle = screen.getByRole('region', { name: 'Selected records' });
     expect(idle.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(idle).getByRole('button', { name: 'Send reminder' })).toBeDisabled();
+    expect(within(idle).getByRole('button', { name: 'Send reminder' })).toBeEnabled();
     expectNoSelection();
     const [, first] = within(screen.getByRole('table')).getAllByRole('row');
     fireEvent.click(within(first).getAllByRole('cell')[2]);

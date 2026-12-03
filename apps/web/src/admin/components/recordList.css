@@ -137,7 +137,7 @@
 @media (hover: hover) and (pointer: fine) {
   .admin-record-list__table tbody tr:not([aria-selected='true'], [data-open]):hover { background: rgb(var(--admin-ground-soft-rgb)); }
   .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
-  .admin-record-list__bulk button:not(:disabled):hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+  .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
 }
 @media (pointer: coarse) {
   .admin-record-list__actions > span { opacity: 1; }
@@ -207,7 +207,6 @@
   font-weight: 600;
   cursor: pointer;
 }
-.admin-record-list__bulk button:disabled { cursor: default; }
 
 @media (prefers-reduced-motion: no-preference) {
   .admin-record-list__actions > span { transition: opacity var(--motion-fast) var(--motion-ease); }

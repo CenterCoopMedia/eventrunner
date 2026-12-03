@@ -10,7 +10,9 @@ const INTERACTIVE = 'a, button, input, label, select, textarea';
  * The admin's one record list: search, filter tabs with counts, a result
  * sentence, then the table. Rows open on click; the first column's content
  * is the keyboard way in. Row actions show on hover and focus, and always on
- * touch screens. A bulk-action row above the rows wakes when rows are selected. On phones the rows
+ * touch screens. A bulk-action row above the rows wakes when rows are selected;
+ * `bulkActions` also renders with nothing selected, and its actions stay enabled
+ * and say why. On phones the rows
  * become cards drawn by `card(item)`, and a bar above them carries what the
  * hidden table head did: select all and the sort order.
  *
@@ -128,11 +130,12 @@ export default function RecordList({
       ) : (
         <>
           {/* The bar sits above the rows and holds its line from the first
-              frame, so a first tick never moves the list; its actions stay
-              disabled until a row is selected. */}
+              frame, so a first tick never moves the list. Its actions stay
+              enabled with nothing selected and say why (interface guidelines,
+              bulk actions). */}
           {bulkActions ? (
             <div className="admin-record-list__bulk" role="region" aria-label="Selected records" data-active={chosen.length ? '' : undefined}>
-              <fieldset disabled={!chosen.length} className="admin-record-list__bulk-row">
+              <div className="admin-record-list__bulk-row">
                 <p role="status" className="font-bold tabular-nums">
                   {chosen.length ? `${chosen.length} selected` : `No ${noun.other} selected`}
                 </p>
@@ -140,7 +143,7 @@ export default function RecordList({
                   {bulkActions(chosen, clear)}
                   <button type="button" onClick={clear}>Clear selection</button>
                 </span>
-              </fieldset>
+              </div>
             </div>
           ) : null}
           <table className="admin-record-list__table">
