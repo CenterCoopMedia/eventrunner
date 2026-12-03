@@ -4,18 +4,15 @@
 //
 // The two-revision model (ADR 0001, decision 4) is said in the admin's three words
 // (admin/recordState.js): Draft, Live, Live with unpublished changes. A
-// row that is not Live sits on the proof ground, and the word is always
-// beside it (moment 1). Publishing is cmsPublish over the dirty drafts, the
+// live update with nothing waiting shows no word. Publishing is cmsPublish over the dirty drafts, the
 // same action every other editor takes; an update's date is display
 // scheduling and never holds a publish back.
 //
-// A RULED TABLE, DRAWN HERE. The rows are in the public feed's order
-// (pinned first, then newest first), and each row that is not Live takes
-// the proof tint, which the shared admin table does not carry. The head is the galley head
-// the ticketing tables draw, sticky at the top of the table's own box, and
-// the box is a focusable region so a keyboard can scroll it both ways.
+// The list is the shared RecordList, in the public feed's order (pinned
+// first, then newest first). An update opens in a side panel over it, so the
+// list keeps its search, filter and place.
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { publishDateLabel, toPublishDate } from '../../lib/updateDates.js';
@@ -23,6 +20,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { contentError } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
+import { hiddenFromSite } from '../siteVisibility.js';
 import { useAdminUpdates } from '../useAdminUpdates.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
@@ -36,7 +34,6 @@ import {
 import {
   Notice,
   primaryButtonClass,
-  rowTitleLinkClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import FeatureSwitch from '../components/FeatureSwitch.jsx';
@@ -45,19 +42,20 @@ import AdminPageHeader, {
   AdminLoadingState,
   RecordState,
   StatusBadge,
-  proofRowClass,
 } from '../components/adminChrome.jsx';
-import AdminTableScroll from '../components/AdminTableScroll.jsx';
+import { ActionFeedback } from '../components/ActionFeedback.jsx';
+import RecordList from '../components/RecordList.jsx';
+import AdminUpdateEditor from './AdminUpdateEditor.jsx';
 
-// The galley head (AdminTicketing.jsx GalleyHead), copied rather than
-// imported: that component is local to the ticketing page.
-const HEAD_CLASS =
-  'sticky top-0 z-10 border-b-admin-strong border-admin-rule-strong bg-admin-ground-soft px-sm py-xs ' +
-  'text-start text-admin-xs font-semibold text-admin-ink-secondary';
-const CELL_CLASS = 'px-sm py-xs align-top';
+const titleOf = (row) => row.current?.title || 'Untitled update';
+/** Undated updates sort before every dated one. */
+const dateOf = (row) => toPublishDate(row.current?.publishAt)?.getTime() ?? 0;
 
-export default function AdminUpdatesList() {
-  const { rows, loading, error } = useAdminUpdates();
+export default function AdminUpdatesList({ creating = false }) {
+  const updates = useAdminUpdates();
+  const { rows, ready, error } = updates;
+  const { updateId: openId = null } = useParams();
+  const navigate = useNavigate();
   const { eventConfig } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
   const { showToast } = useToast();
@@ -67,10 +65,6 @@ export default function AdminUpdatesList() {
   // against those ids, never the drafts that are dirty now: a draft saved
   // after the failure was never part of the run.
   const [resume, setResume] = useState(null);
-  // Rows that published in this session: their proof tint resolves to the
-  // base ground rather than vanishing (moment 1).
-  const [resolvedIds, setResolvedIds] = useState(() => new Set());
-
   const dirtyIds = dirtyUpdateIds(rows);
   const timeZone = eventConfig?.timezone;
 
@@ -79,7 +73,6 @@ export default function AdminUpdatesList() {
     const verdict = summarizePublish(response, 'cmsUpdates', requestedIds, 'updates');
     const message = verdict.ok ? 'Published.' : verdict.message;
     setNotice({ tone: verdict.ok ? 'ok' : 'error', message });
-    if (verdict.ok) setResolvedIds((current) => new Set([...current, ...requestedIds]));
     showToast(message, verdict.ok ? { announce: false } : { tone: 'error', announce: false });
   }
 
@@ -93,10 +86,19 @@ export default function AdminUpdatesList() {
 
   async function publishAll() {
     if (publishing) return;
+    // Before both revisions arrive an empty list says nothing about drafts.
+    if (!ready) {
+      setNotice({ tone: 'error', message: 'The updates have not loaded yet, so nothing was published. Wait for the list, then try again.' });
+      return;
+    }
+    const ids = dirtyIds;
+    if (ids.length === 0) {
+      setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      return;
+    }
     setPublishing('all');
     setNotice(null);
     setResume(null);
-    const ids = dirtyIds;
     try {
       reportPublish(await publish({ collection: 'cmsUpdates', docIds: ids }), ids);
     } catch (err) {
@@ -121,17 +123,30 @@ export default function AdminUpdatesList() {
   }
 
   const writeLink = (
-    <Link to={NEW_UPDATE_PATH} className={primaryButtonClass}>
+    <Link to={NEW_UPDATE_PATH} state={{ keepScroll: true }} className={primaryButtonClass}>
       Write an update
     </Link>
   );
 
+  const statusCell = (row) => (
+    <span className="flex flex-wrap items-center gap-2xs">
+      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
+      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+    </span>
+  );
+  const dateCell = (row) => {
+    const label = publishDateLabel(row.current?.publishAt, timeZone);
+    return label
+      ? <time className="tabular-nums" dateTime={toPublishDate(row.current.publishAt).toISOString()}>{label}</time>
+      : <span className="text-admin-ink-secondary">Undated</span>;
+  };
+
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="News and announcements for the Updates page."
+      <AdminPageHeader
         title="Updates"
         description="News and announcements for the Updates page."
-        identifiers={loading ? null : `${rows.length} update${rows.length === 1 ? '' : 's'}`}
+        identifiers={`${rows.length} update${rows.length === 1 ? '' : 's'}`}
         actions={
           <>
             {resume ? (
@@ -139,23 +154,23 @@ export default function AdminUpdatesList() {
                 type="button"
                 className={secondaryButtonClass}
                 onClick={resumePublish}
-                disabled={publishing !== null}
+                aria-disabled={publishing !== null || undefined}
                 aria-busy={publishing === 'resume' || undefined}
               >
                 {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
               </button>
             ) : null}
-            {dirtyIds.length > 0 ? (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={publishAll}
-                disabled={publishing !== null}
-                aria-busy={publishing === 'all' || undefined}
-              >
-                {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyIds.length})`}
-              </button>
-            ) : null}
+            {/* Always here, so the title row does not move when the drafts
+                arrive. With nothing to publish, a press says so. */}
+            <button
+              type="button"
+              className={`${secondaryButtonClass} tabular-nums`}
+              onClick={publishAll}
+              aria-disabled={publishing !== null || undefined}
+              aria-busy={publishing === 'all' || undefined}
+            >
+              {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyIds.length})`}
+            </button>
             {writeLink}
           </>
         }
@@ -165,7 +180,7 @@ export default function AdminUpdatesList() {
       <DeletedRecordResult />
       <FeatureSwitch featureKeys={['updates']} />
 
-      {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
+      <ActionFeedback message={notice?.message} tone={notice?.tone} />
 
       {error ? (
         <Notice
@@ -174,80 +189,61 @@ export default function AdminUpdatesList() {
         />
       ) : null}
 
-      {loading ? (
-        <AdminLoadingState label="Loading updates…" />
-      ) : rows.length === 0 ? (
-        <AdminEmptyState
-          title="No updates yet"
-          description="Write your first update."
-          action={writeLink}
-        />
+      {!ready ? (
+        error ? null : <AdminLoadingState recover label="Loading updates…" rows={4} />
       ) : (
-        <AdminTableScroll
-          role="region"
-          aria-label="Updates"
-          tabIndex={0}
-          className="max-h-[36rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised"
-        >
-          <table className="w-full min-w-[42rem] border-collapse text-admin-sm">
-            <caption className="sr-only">Updates, pinned first, then newest first</caption>
-            <thead>
-              <tr>
-                <th scope="col" className={HEAD_CLASS}>Update</th>
-                <th scope="col" className={HEAD_CLASS}>State</th>
-                <th scope="col" className={HEAD_CLASS}>Date</th>
-                <th scope="col" className={HEAD_CLASS}>Category</th>
-                <th scope="col" className={HEAD_CLASS}>Placement</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const update = row.current ?? {};
-                const dateLabel = publishDateLabel(update.publishAt, timeZone);
-                // The proof tint is drawn on each cell, not on the row: its
-                // ground is a pseudo-element, and one on a <tr> takes a cell
-                // of its own and pushes the row one column over. Every cell
-                // holds one element, which the tint rule lifts above it.
-                const cell = `${CELL_CLASS} ${proofRowClass(row.state.id, resolvedIds.has(row.id))}`;
-                return (
-                  <tr
-                    key={row.id}
-                    data-record-row={row.state.id}
-                    className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0"
-                  >
-                    <td className={cell}>
-                      <div>
-                        <Link to={`${UPDATES_ROOT}/${encodeURIComponent(row.id)}`} className={rowTitleLinkClass}>
-                          {update.title || 'Untitled update'}
-                        </Link>
-                      </div>
-                    </td>
-                    <td className={cell}>
-                      <div className="flex flex-wrap items-center gap-2xs">
-                        <RecordState state={row.state} />
-                        {update.visible === false ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
-                      </div>
-                    </td>
-                    <td className={`${cell} whitespace-nowrap font-admin-data tabular-nums text-admin-ink-data`}>
-                      {dateLabel ? (
-                        <time className="block" dateTime={toPublishDate(update.publishAt).toISOString()}>{dateLabel}</time>
-                      ) : (
-                        <span className="block">Undated</span>
-                      )}
-                    </td>
-                    <td className={`${cell} text-admin-ink-secondary`}>
-                      <span className="block">{categoryOf(update) ?? 'None'}</span>
-                    </td>
-                    <td className={`${cell} text-admin-ink-secondary`}>
-                      <span className="block">{placementOf(update)}</span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </AdminTableScroll>
+        <RecordList
+          noun={{ one: 'update', other: 'updates' }}
+          items={rows}
+          getKey={(row) => row.id}
+          itemName={titleOf}
+          columns={[
+            {
+              id: 'title', header: 'Title', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)),
+              cell: (row) => <b className="text-admin-base wrap-anywhere">{titleOf(row)}</b>,
+            },
+            {
+              id: 'date', header: 'Date', sort: (a, b) => dateOf(a) - dateOf(b), sortWords: ['Oldest first', 'Newest first'],
+              cell: dateCell,
+            },
+            {
+              id: 'category', header: 'Category',
+              cell: (row) => categoryOf(row.current) ?? <span className="text-admin-ink-secondary">None</span>,
+            },
+            { id: 'placement', header: 'Placement', cell: (row) => placementOf(row.current) },
+            { id: 'status', header: 'Status', cell: statusCell },
+          ]}
+          search={{ placeholder: 'Search by title or category', text: (row) => [titleOf(row), categoryOf(row.current)].filter(Boolean).join(' ') }}
+          filters={[
+            { id: 'unpublished', label: 'Not published', match: (row) => row.state.id !== 'live' },
+            { id: 'top', label: 'Pinned or featured', match: (row) => row.current?.pinned === true || row.current?.featured === true },
+            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+          ]}
+          onOpen={(row) => navigate(`${UPDATES_ROOT}/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}
+          openKey={openId}
+          card={(row) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              <b className="wrap-anywhere">{titleOf(row)}</b>
+              <span className="text-admin-sm text-admin-ink-secondary">
+                {dateCell(row)}{categoryOf(row.current) ? ` · ${categoryOf(row.current)}` : ''} · {placementOf(row.current)}
+              </span>
+              {statusCell(row)}
+            </span>
+          )}
+          empty={(
+            <AdminEmptyState
+              title="No updates yet"
+              description="Write your first update."
+              action={writeLink}
+            />
+          )}
+        />
       )}
+      {/* Not keyed by the record: a create moves to the update's own address,
+          and the form must live through it. */}
+      {creating || openId ? (
+        <AdminUpdateEditor mode={creating ? 'create' : 'edit'} updateId={openId} updates={updates} />
+      ) : null}
     </div>
   );
 }

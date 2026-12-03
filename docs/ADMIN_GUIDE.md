@@ -309,9 +309,9 @@ The editor accepts web links, email links, phone links, relative links, and link
 
 ## Updates
 
-Every update on the site's Updates page. Each row gives the update's title, its state in the three words every editor uses, its date, its category, and its place in the list: **Featured**, **Featured and pinned**, **Pinned**, or **By date**. An update that is not shown when published also carries **Hidden**. The list is in the order the public page uses: Pinned updates first, then the newest date first, and undated updates last. Short notices for the dashboard card are a different feed, under **Live updates**.
+Every update on the site's Updates page. Each row gives the update's title, its date, its category, its place in the list (**Featured**, **Featured and pinned**, **Pinned**, or **By date**), and its status. A live update with nothing waiting shows no status. An update that is kept off the site says **Hidden from site**. Search by title or category, or use the filters above the list. Select a row to open the update in a panel over the list. The list is in the order the public page uses: Pinned updates first, then the newest date first, and undated updates last. Short notices for the dashboard card are a different feed, under **Live updates**.
 
-**Write an update** opens an empty editor. Give it a title and the text. **Save draft** writes a draft: The public page does not show it. **Save and publish** saves and then publishes it, and the public page shows it at once. **Publish all** on the list publishes every update with a saved draft that is not live. Press Enter in a one-line field to save a draft.
+**Write an update** opens an empty panel. Give it a title and the text. **Save** writes a draft: The public page does not show it. **Publish** saves and then publishes it, and the public page shows it at once. **Publish all** on the list publishes every update with a saved draft that is not live. Press Enter in a one-line field to save a draft.
 
 **The date is the date readers see, on the event's clock.** It is set in the event's time zone (Settings → Event settings), the same clock the public page uses for the date under the title. Leave it empty for an undated update; an undated update goes after every dated one. A date with a part missing is refused when you save, so finish it or clear the field. The date does not delay publishing. An update dated next month goes live when you publish it, and it shows next month's date.
 
@@ -323,13 +323,13 @@ Every update on the site's Updates page. Each row gives the update's title, its 
 
 **A picture and content blocks.** An update can also carry a picture and content blocks. This editor does not change them. When an update has them, the editor says so, and a save keeps them as they are.
 
-**Delete this update** removes the live update and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. Unpublished edits are lost. An update that was never published cannot be restored. If *Updates* is off under Features, the list and the editor say so, because the public site does not show the page. Only an operator can turn it on.
+**Delete this update** removes the live update and its draft together. Published versions stay in **Version history → Removed records** and can be restored as a draft. Unpublished edits are lost. An update that was never published cannot be restored. If *Updates* is off, the list and the open update say so, because the public site does not show the page. The switch is on the list. Only an operator can turn it on.
 
 ## Timeline
 
 An entry describes one past edition of the event. Saving writes a draft. Publishing makes the entry appear in Timeline blocks and in the automatic History timeline on Home when it is present.
 
-**The list** gives each entry's title, year, and id, and its state in words, oldest first. An entry that is saved but not shown on the site also says **Hidden**. **Publish all** publishes every entry that is not live.
+**The list** gives each entry's title, year, and status, oldest first. A live entry with nothing waiting shows no status. An entry that is kept off the site says **Hidden from site**. Search by title or year, or use the filters above the list. Select a row to open the entry in a panel over the list. **Publish all** publishes every entry that is not live.
 
 **The fields.** **Year** is four digits, from 1900 to 2100. The site shows it beside the title and orders the list by it, oldest first; two entries in one year go in title order. **Title** is required and holds up to 120 characters on one line. **Description** is optional and holds up to 600 characters. Add a **Link** to make the title clickable. Enter a full HTTPS address or a path on the site, such as `/schedule`. An HTTPS address opens in a new tab. You can also choose an **Image** from the media library and describe it in **Alt text**. Clear **Show this entry when it is published** to keep a published entry off the site.
 

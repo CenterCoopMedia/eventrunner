@@ -108,7 +108,7 @@ const DRAFTS = [
 
 async function openNewEntry() {
   await renderAt('/admin/timeline/new/entry');
-  await screen.findByRole('heading', { level: 1, name: 'New entry' });
+  await screen.findByRole('heading', { level: 2, name: 'New entry' });
   await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
 }
 
@@ -184,7 +184,7 @@ describe('the timeline list', () => {
     expect(screen.queryByRole('link', { name: 'The first meeting', exact: true })).toBeNull();
     act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, { fromCache: false }));
     expect(screen.queryByText('Loading timeline…', { selector: '.loading-status__label' })).toBeNull();
-    expect(screen.getByText('4 entries')).toBeInTheDocument();
+    expect(screen.getByText('4 entries', { selector: 'span.tabular-nums' })).toBeInTheDocument();
   });
 
   it('offers the first entry when there is none', async () => {
@@ -226,23 +226,24 @@ describe('the timeline list', () => {
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
     pushTimeline(LIVE, DRAFTS);
 
-    expect(screen.getByText('4 entries')).toBeInTheDocument();
-    const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/admin/timeline/edition-'));
-    expect(links.map((link) => link.textContent)).toEqual([
+    expect(screen.getByText('4 entries', { selector: 'span.tabular-nums' })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    const [, ...rows] = within(table).getAllByRole('row');
+    const titles = rows.map((row) => within(row).getAllByRole('button')[0]);
+    expect(titles.map((title) => title.textContent)).toEqual([
       'A planning day', 'A hidden year', 'The first meeting', 'Two workshop tracks, edited',
     ]);
-    const rows = links.map((link) => link.closest('li'));
     expect(within(rows[0]).getByText('2019')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Draft')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Live')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Hidden')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(rows[2]).getByText('Live')).toBeInTheDocument();
-    expect(within(rows[2]).queryByText('Hidden')).toBeNull();
+    expect(within(rows[2]).queryByText('Hidden from site')).toBeNull();
     expect(within(rows[3]).getByText('Live with unpublished changes')).toBeInTheDocument();
-    // A row that is not live sits on the proof ground as a second signal.
-    expect(rows[0].className).toContain('admin-proof-row');
-    expect(rows[2].className).not.toContain('admin-proof-row');
-    expect(links[2]).toHaveAttribute('href', '/admin/timeline/edition-2024');
+    // A live entry with nothing waiting shows no badge.
+    expect(rows[2].querySelector('.admin-status-badge')).toBeNull();
+    fireEvent.click(titles[2]);
+    expect(screen.getByRole('dialog', { name: 'The first meeting' })).toBeInTheDocument();
   });
 
   it('publishes every entry that is not live, and only those', async () => {
@@ -304,7 +305,10 @@ describe('the timeline entry editor', () => {
   it('creates a draft under a new UUID, and publishes nothing', async () => {
     holdAdminCollections = true;
     await openNewEntry();
-    expect(screen.getByText('An entry describes one past edition. Published entries appear in Timeline blocks and in the History section on Home when that section is present.')).toBeInTheDocument();
+    expect(screen.getByText('An entry describes one past edition.')).toBeInTheDocument();
+    const where = within(screen.getByRole('region', { name: 'Where this entry shows' }));
+    expect(where.getByText('Timeline blocks on your pages')).toBeInTheDocument();
+    expect(where.getByText('The History section on Home, when that section is present')).toBeInTheDocument();
     pushTimeline(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(response({ docId: 'x', status: 'dirty' }));
     fillNewEntry();
@@ -326,7 +330,7 @@ describe('the timeline entry editor', () => {
     await waitFor(() => expect(currentPath).toBe(`/admin/timeline/${body.docId}`));
     // The entry's own address, the same form, while the listener catches up.
     expect(screen.getByLabelText('Title')).toHaveValue('A new edition');
-    expect(screen.getByRole('heading', { level: 1, name: 'A new edition' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'A new edition' })).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -398,12 +402,6 @@ describe('the timeline entry editor', () => {
     expect(screen.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
   });
 
-  it('names the record an entry in the form heading', async () => {
-    await openNewEntry();
-    const form = screen.getByLabelText('Year').closest('form');
-    expect(within(form).getByRole('heading', { level: 2, name: 'Entry' })).toBeInTheDocument();
-  });
-
   it('keeps a pasted five-digit year in the field and refuses it before any call', async () => {
     await openNewEntry();
     fillNewEntry({ year: '20245' });
@@ -422,7 +420,7 @@ describe('the timeline entry editor', () => {
     const title = screen.getByLabelText('Title');
     // Enter in a one-line field submits its form through the first submit
     // control, which is Save draft.
-    expect(title.form.querySelector('[type="submit"]')).toHaveTextContent('Save');
+    expect([...title.form.elements].find((control) => control.type === 'submit')).toHaveTextContent('Save');
     fireEvent.submit(title.form);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(endpointOf(0)).toBe('cmsCreateContent');

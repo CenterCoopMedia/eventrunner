@@ -186,6 +186,11 @@ describe('the admin shell', () => {
     const updated = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
     await confirmCommandDraft(updated.collection, updated.docId, updated.fields);
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Updated command record');
+    // A record panel covers the shell, so it closes before Find work opens.
+    if (screen.queryByRole('dialog')) {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Find work' }));
     fireEvent.click(screen.getByRole('option', { name: 'Other command record Recent record' }));
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Other command record'));

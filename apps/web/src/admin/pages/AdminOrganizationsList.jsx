@@ -15,6 +15,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import { summarizePublish } from '../publishResult.js';
+import { hiddenFromSite } from '../siteVisibility.js';
 import { useAdminOrganizations } from '../useAdminOrganizations.js';
 import usePublishRun from '../usePublishRun.js';
 import { useOrganizationRepresentatives } from '../useOrganizationRepresentatives.js';
@@ -36,8 +37,6 @@ import AdminOrganizationEditor from './AdminOrganizationEditor.jsx';
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const nameOf = (row) => text(row.current?.name) ?? 'Unnamed organization';
-// What visitors get now: a hidden draft of a shown organization is not hidden yet.
-const hiddenFromSite = (row) => (row.live ?? row.current)?.visible === false;
 const tierOf = (row) => text(row.current?.tier);
 
 /** What the public profile still lacks, in the organizer's words. */
