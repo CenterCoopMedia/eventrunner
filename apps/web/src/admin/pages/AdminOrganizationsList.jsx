@@ -8,7 +8,7 @@
 //
 // A state shows only for the exception: a live record with nothing waiting
 // shows no word. Every state is a word, never a tint alone.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -60,6 +60,10 @@ export default function AdminOrganizationsList({ creating = false }) {
   const { showToast } = useToast();
   const [publishing, setPublishing] = useState(null);
   const [ordering, setOrdering] = useState(false);
+  const recordOpen = creating || openId !== null;
+  // Back or a link can open a record while the order panel is up. This list
+  // stays mounted then, so it closes the order panel itself.
+  useEffect(() => { if (recordOpen) setOrdering(false); }, [recordOpen]);
   const [result, setResult] = useState(null);
   // A failed run's queue and the ids it asked for. A resume is reported
   // against those ids, never the drafts that are dirty now: a draft saved
@@ -253,7 +257,7 @@ export default function AdminOrganizationsList({ creating = false }) {
           )}
         />
       )}
-      {ordering ? (
+      {ordering && !recordOpen ? (
         <OrganizationOrderPanel
           rows={rows}
           nameOf={nameOf}
@@ -268,7 +272,7 @@ export default function AdminOrganizationsList({ creating = false }) {
       ) : null}
       {/* Not keyed by the record: a create moves to the record's own address
           while its publish still runs, and the form must live through it. */}
-      {creating || openId ? (
+      {recordOpen ? (
         <AdminOrganizationEditor mode={creating ? 'create' : 'edit'} organizationId={openId}
           organizations={organizations} representatives={representatives} />
       ) : null}

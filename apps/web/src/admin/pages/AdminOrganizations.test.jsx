@@ -292,6 +292,33 @@ describe('organization order', () => {
     });
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('cmsPublish'))).toBe(false);
   });
+
+  it('drops a discarded order when the address left for is a record over this list', async () => {
+    await renderOrganizationList();
+    pushOrganizations(LIVE, DRAFTS);
+    const openOrder = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Change order' }));
+    };
+    const addLink = screen.getByRole('link', { name: 'Add an organization' });
+    openOrder();
+    fireEvent.click(screen.getByRole('button', { name: 'Move Tide Media Collective up' }));
+    fireEvent.click(addLink);
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    await screen.findByRole('dialog', { name: 'New organization' });
+    expect(screen.queryByRole('dialog', { name: 'Change order' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New organization' })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Change order' })).toBeNull();
+    openOrder();
+    expect(screen.getByText('Drag a row, or use its arrows.')).toBeInTheDocument();
+
+    // With nothing unsaved no question is asked, and one panel is open.
+    fireEvent.click(addLink);
+    await screen.findByRole('dialog', { name: 'New organization' });
+    expect(screen.queryByRole('dialog', { name: 'Change order' })).toBeNull();
+  });
 });
 
 describe('the organizations list, announcing a publish', () => {

@@ -86,7 +86,8 @@ export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose 
       {closing || leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog
           onStay={() => { setClosing(false); leaveGuard.stay(); }}
-          onDiscard={() => { if (closing) onClose(); else leaveGuard.discard(); }}
+          // The address left for can be this same list, so the panel closes itself too.
+          onDiscard={() => { if (!closing) leaveGuard.discard(); onClose(); }}
           canDiscard={closing || leaveGuard.canDiscard}
         />,
         document.body,
