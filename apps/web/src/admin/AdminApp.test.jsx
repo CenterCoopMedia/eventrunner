@@ -594,7 +594,7 @@ describe('admin route gating', () => {
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Organizations' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getAllByRole('link', { name: 'Add an organization' })[0]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'New organization' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'New organization' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
   });
 

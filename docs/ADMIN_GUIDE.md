@@ -223,11 +223,13 @@ The schedule itself: Create, edit, publish, and delete a session. Saving writes 
 
 The organizations the Sponsors page draws: Add, edit, publish, and delete them here, without a script. Saving writes a draft, and publishing sends it to the Sponsors page and to the home page's logo wall.
 
-**The list** is a table in the order the Sponsors page draws the organizations: by **Order**, lowest first. Each row gives the name, the page address, the tier, the order, and the state in words. An organization that is saved but not shown on the site also says **Hidden**. **Publish all** publishes every organization with a saved draft.
+**The list** shows every organization in order. The Sponsors page groups that order by tier. Each row gives the name, the tier, the order, what the profile still needs (logo, description, website), and the status. A live organization with nothing waiting shows no status. An organization that is kept off the site says **Hidden from site**. Search by name, tier or website, or use the filters above the list. Select a row to open the organization in a panel over the list. **Publish all** publishes every organization with a saved draft.
 
-**The fields.** **Name** is required. **Description** is one or two sentences under the name on the organization's page and on the Sponsors page in the list arrangement. **Website** must start with `http://` or `https://`. **Tier** is the group heading on the Sponsors page. **Order** is a number, and lower numbers come first. **Logo** comes from the media library, or you upload it there. Turn off **Show on the sponsors page** to keep a published organization off the site.
+**Change the order** from the ⋯ menu beside **Add an organization**. Select **Change order**, move the rows with the grip or the arrows, then select **Save draft**. The new order is public after you publish.
 
-**Tiers group by their exact text.** Organizations with the same tier text form one group, so "Gold" and "gold" are two groups. The Tier field suggests the tiers already in use. The groups appear in the order of their first organization, and the first group draws the largest logos. To move a tier up, give its organizations lower order numbers.
+**The fields.** **Name** is required. **Description** is one or two sentences under the name on the organization's page and on the Sponsors page in the list arrangement. **Website** must start with `http://` or `https://`. **Tier** is the group heading on the Sponsors page. **Logo** comes from the media library, or you upload it there. Turn off **Show on the sponsors page** to keep a published organization off the site.
+
+**Tiers group by their exact text.** Organizations with the same tier text form one group, so "Gold" and "gold" are two groups. The Tier field suggests the tiers already in use. The groups appear in the order of their first organization on the site, and the first group draws the largest logos. Hidden and unpublished organizations do not count. To move a tier up, move its organizations up with **Change order**.
 
 **Each organization has its own page** at its page address, `/sponsors/` and then the address. It shows the logo, the name, the description, the tier, and a link to the website. The **Read more** link on the Sponsors page opens it. Use **Preview draft** to read the page with the draft applied before you publish it.
 

@@ -232,10 +232,13 @@ describe('the admin shell', () => {
     rememberCommandRecord(signedInUid, { to: `/admin/${section}/command-second`, label: 'Second command record' });
     await renderAdmin(`/admin/${section}/command-first`);
     expect(await screen.findByLabelText(field, { exact: true })).toHaveValue('First command record');
+    // A record in a side panel covers the rail, so it closes first.
+    const panel = screen.queryByRole('dialog', { name: 'First command record' });
+    if (panel) fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Find work' }));
     fireEvent.click(screen.getByRole('option', { name: 'Second command record Recent record' }));
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Second command record'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Second command record' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: panel ? 2 : 1, name: 'Second command record' })).toBeInTheDocument();
     expect(readCommandRecents(signedInUid).find((record) => record.to === `/admin/${section}/command-first`)?.label).toBe('First command record');
     expect(readCommandRecents(signedInUid)[0]).toEqual({ to: `/admin/${section}/command-second`, label: 'Second command record' });
     expect(globalThis.fetch).not.toHaveBeenCalled();

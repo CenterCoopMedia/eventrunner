@@ -64,10 +64,13 @@ async function fixture(kind) {
 
 async function openEditor(page, record) {
   await signIn(page, ADMIN_EMAIL);
-  await page.goto(record.route);
-  await expect(page.getByLabel(record.field, { exact: true })).toHaveValue(record.dirtyTitle);
+  // The tour ends on the list: an editor that is a side panel covers it.
+  await page.goto(record.list);
+  await expect(page.locator('#admin-content').getByRole('heading', { level: 1 })).toBeVisible();
   const tour = page.getByRole('button', { name: 'End tour', exact: true });
   if (await tour.isVisible()) await tour.click();
+  await page.goto(record.route);
+  await expect(page.getByLabel(record.field, { exact: true })).toHaveValue(record.dirtyTitle);
 }
 
 async function remove(page, record) {
