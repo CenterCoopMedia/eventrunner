@@ -200,6 +200,12 @@ export default function AdminAttendees() {
   const sorted = useMemo(() => (rows ?? []).slice().sort(
     (a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id),
   ), [rows]);
+  // Unsaved past-attendance lists by uid; they outlast a closed panel.
+  const pastAttendanceDrafts = useRef(new Map());
+  const setPastAttendanceDraft = (uid, lines) => {
+    if (lines === null) pastAttendanceDrafts.current.delete(uid);
+    else pastAttendanceDrafts.current.set(uid, lines);
+  };
   const openRow = openUid ? sorted.find((row) => row.id === openUid) ?? null : null;
 
   async function act(endpoint, uid) {
@@ -492,6 +498,8 @@ export default function AdminAttendees() {
             registrationForm={registrationForm}
             answers={answersByUid.get(openRow.id) ?? []}
             deleteError={rowDeleteError?.uid === openRow.id ? rowDeleteError.error : null}
+            draft={pastAttendanceDrafts.current.get(openRow.id) ?? null}
+            onDraftChange={(lines) => setPastAttendanceDraft(openRow.id, lines)}
             onBusyChange={setPanelBusy}
             onDeleteStart={deleteStarted}
             onDeleted={deleted}

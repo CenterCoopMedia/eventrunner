@@ -439,6 +439,20 @@ describe('AdminAttendees record and delete', () => {
     expect(screen.queryByRole('region', { name: 'Record for Bo Reyes' })).toBeNull();
   });
 
+  it('keeps unsaved past attendance when the record closes and opens again', () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows([row({ pastAttendance: ['2024', '2025'] })]);
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove 2025' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const list = within(screen.getByRole('dialog')).getByRole('list', { name: 'Past attendance list' });
+    expect(within(list).getByText('2024')).toBeInTheDocument();
+    expect(within(list).queryByText('2025')).toBeNull();
+  });
+
   it('states a completed delete at page level and moves focus to it once the row has left', async () => {
     callMock.mockReset();
     callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });

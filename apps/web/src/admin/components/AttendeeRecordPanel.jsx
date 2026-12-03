@@ -88,7 +88,7 @@ export function refusedBeforeDelete(error) {
  *   every failure, whatever its shape; the page decides where it shows
  */
 export default function AttendeeRecordPanel({
-  row, registrationForm = null, answers = [], deleteError = null, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
+  row, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
   const call = useAdminApi();
   const { showToast } = useToast();
@@ -99,7 +99,10 @@ export default function AttendeeRecordPanel({
   const [removingBadges, setRemovingBadges] = useState([]);
   const [badgeResult, setBadgeResult] = useState(null);
 
-  const [lines, setLines] = useState(() => toLines(row.pastAttendance));
+  // An unsaved list lives with the page (`draft`), so closing the side
+  // panel by Escape or the dimmed page does not lose it.
+  const [lines, setLines] = useState(() => draft ?? toLines(row.pastAttendance));
+  const changeLines = (next) => { setLines(next); onDraftChange?.(next); };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
@@ -151,6 +154,7 @@ export default function AttendeeRecordPanel({
     try {
       const result = await call('updateAttendee', { uid: row.id, pastAttendance });
       setLines(toLines(Array.isArray(result?.pastAttendance) ? result.pastAttendance : pastAttendance));
+      onDraftChange?.(null);
       setStatus('Past attendance saved.');
     } catch (err) {
       setError(plannerError(err));
@@ -226,7 +230,7 @@ export default function AttendeeRecordPanel({
           itemName="edition"
           
           items={toList(lines)}
-          onChange={(items) => setLines(items.join('\n'))}
+          onChange={(items) => changeLines(items.join('\n'))}
           error={fieldError}
         />
         <div className="flex flex-wrap items-center gap-sm">
