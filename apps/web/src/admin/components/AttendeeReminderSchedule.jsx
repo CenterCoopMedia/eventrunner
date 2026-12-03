@@ -174,9 +174,13 @@ export default function AttendeeReminderSchedule({ call }) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    const revision = formRevision.current;
     try {
       const next = await call('reminderSchedules', { action: 'get', schedule: 'attendees' });
-      apply(next);
+      // An edit or a newer answer since this read began wins. React runs the
+      // mount effect twice in development, and the later answer would
+      // otherwise wipe what was typed.
+      if (revision === formRevision.current) apply(next);
       setLoadError(null);
     } catch (err) {
       setLoadError(communicationsError(err, 'The schedule could not be loaded. Try again.'));

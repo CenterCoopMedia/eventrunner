@@ -38,11 +38,44 @@ beforeEach(() => {
   call = vi.fn();
 });
 
+// The reports open in a side panel from their one-line summary.
+function openReports() {
+  fireEvent.click(screen.getByRole('button', { name: 'Review reports' }));
+}
+
 function renderPanel(props = {}) {
-  return render(<CustomBadgeReports rows={rows} call={call} isOperator={false} {...props} />);
+  const view = render(<CustomBadgeReports rows={rows} call={call} isOperator={false} {...props} />);
+  openReports();
+  return view;
 }
 
 describe('CustomBadgeReports', () => {
+  it('holds one summary line that counts open reports before the panel opens', async () => {
+    loadMock.mockResolvedValue([report(), report({ id: 'b'.repeat(64), status: 'kept' })]);
+    render(<CustomBadgeReports rows={rows} call={call} isOperator={false} />);
+    expect(screen.getByText('Checking for reports…')).toBeInTheDocument();
+    // A full page (the mocked limit is 2) may have more behind it, so the
+    // line names the page it counts.
+    expect(await screen.findByText('1 open report in the newest 2')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says which page it counts after paging to older reports', async () => {
+    loadMock.mockResolvedValueOnce([report({ status: 'kept' }), report({ id: 'b'.repeat(64), status: 'kept' })]);
+    loadMock.mockResolvedValueOnce([report({ id: 'c'.repeat(64) })]);
+    renderPanel();
+    expect(await screen.findByText('No open reports in the newest 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Older reports' }));
+    expect(await screen.findByText('1 open report on this page of older reports')).toBeInTheDocument();
+    // Until the newest page arrives, the line still names the older page it counts.
+    let arrive;
+    loadMock.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Newest reports' }));
+    expect(screen.getByText('1 open report on this page of older reports')).toBeInTheDocument();
+    await act(async () => { arrive([report({ status: 'kept' })]); });
+    expect(screen.getByText('No open reports')).toBeInTheDocument();
+  });
+
   it('lists each report with its target and status, and never loads the reporter', async () => {
     loadMock.mockResolvedValue([report()]);
     renderPanel();
@@ -144,6 +177,7 @@ describe('CustomBadgeReports', () => {
     loadMock.mockResolvedValue([report()]);
     call.mockResolvedValue({ reportId: REPORT_ID, status: 'kept' });
     render(<StrictMode><CustomBadgeReports rows={rows} call={call} isOperator={false} /></StrictMode>);
+    openReports();
     fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
     await screen.findByText('Recorded: badge kept.');
     expect(screen.getByText('Kept')).toBeInTheDocument();
@@ -174,6 +208,31 @@ describe('CustomBadgeReports', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('unchanged');
   });
 
+  it('keeps an unconfirmed outcome after the panel closes and opens again', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(504, 'The request timed out.'));
+    loadOneMock.mockRejectedValueOnce(new Error('offline'));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    openReports();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
+  });
+
+  it('clears an unconfirmed warning once Refresh reports reads the stored status', async () => {
+    loadMock.mockResolvedValue([report()]);
+    call.mockRejectedValueOnce(apiError(504, 'The request timed out.'));
+    loadOneMock.mockRejectedValueOnce(new Error('offline'));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep badge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The outcome could not be confirmed.');
+    loadMock.mockResolvedValue([report({ status: 'kept' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh reports' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText('Kept')).toBeInTheDocument();
+  });
+
   it('a refresh that started before a decision finished does not restore the older status', async () => {
     loadMock.mockResolvedValueOnce([report()]);
     renderPanel();
@@ -198,5 +257,16 @@ describe('CustomBadgeReports', () => {
     expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeDisabled();
     await act(async () => { finish({ status: 'kept' }); });
     expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeEnabled();
+  });
+
+  it('disables paging while a decision is in flight', async () => {
+    loadMock.mockResolvedValue([report({ id: 'b'.repeat(64) }), report({ id: 'c'.repeat(64), label: 'Reader', labelKey: 'reader' })]);
+    let finish;
+    call.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPanel();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Keep badge' }))[0]);
+    expect(screen.getByRole('button', { name: 'Older reports' })).toBeDisabled();
+    await act(async () => { finish({}); });
+    expect(screen.getByRole('button', { name: 'Older reports' })).toBeEnabled();
   });
 });
