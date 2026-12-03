@@ -223,7 +223,13 @@ export default function AttendeeRecordPanel({
       {badgeResult ? <Notice tone={badgeResult.tone} message={badgeResult.message} /> : null}
 
       <AttendeeAnswers form={registrationForm} records={answers} />
-      <form className="flex flex-col gap-sm" onSubmit={save}>
+      <form
+        className="flex flex-col gap-sm"
+        onSubmit={save}
+        // Escape closes the side panel without a blur, and the field adds
+        // its typed edition on blur; blur first so the edition reaches the draft.
+        onKeyDownCapture={(event) => { if (event.key === 'Escape' && event.target instanceof HTMLInputElement) event.target.blur(); }}
+      >
         <ServerErrorSummary error={error} errorRef={errorRef} />
         <AddOneListField help="Add past events this person attended, such as 2024."
           label="Past attendance"
