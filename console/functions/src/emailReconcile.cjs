@@ -252,11 +252,17 @@ async function windowStart(db, started) {
   return Math.max(started - RECEIPT_TTL_MS, Math.min(lastCheck, started - WINDOW_MS));
 }
 
-/** The errorIds of misses not yet alerted to every operator. Reads only. */
-async function notYetAlerted(db, misses) {
-  if (!misses.length) return [];
-  const stored = await db.getAll(...misses.map((miss) => db.collection(ALERTS).doc(miss.errorId)));
-  return misses.filter((miss, i) => !stored[i].exists || stored[i].data().pending).map((miss) => miss.errorId);
+/**
+ * What a normal run would alert, by reading only: every miss found now that
+ * is not yet alerted to every operator, and every alert still pending from an
+ * earlier run, which alertMisses retries even when the miss is no longer found.
+ */
+async function wouldAlert(db, found) {
+  const pending = (await db.collection(ALERTS).where('pending', '==', true).get()).docs.map((doc) => doc.data().miss);
+  const stored = found.length ? await db.getAll(...found.map((miss) => db.collection(ALERTS).doc(miss.errorId))) : [];
+  const fresh = found.filter((miss, i) => !stored[i].exists);
+  const misses = new Map([...found, ...pending].map((miss) => [miss.errorId, miss]));
+  return { misses: [...misses.values()], wouldAlert: [...new Set([...pending, ...fresh].map((miss) => miss.errorId))] };
 }
 
 async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = false }) {
@@ -266,7 +272,7 @@ async function reconcileEmails(deps, { closedIssues, orderCheckToken, dryRun = f
   const found = await findMisses(deps, closedIssues, { since, until });
   const all = [...found.misses, ...await orderMisses(deps, orderCheckToken, dryRun)];
   if (dryRun) {
-    return { dryRun: true, since: new Date(since).toISOString(), misses: all, skipped: found.skipped, wouldAlert: await notYetAlerted(deps.db, all) };
+    return { dryRun: true, since: new Date(since).toISOString(), skipped: found.skipped, ...await wouldAlert(deps.db, all) };
   }
   const { misses, alerted, unsent } = await alertMisses(deps, all, started);
   // A miss not yet stored is owed and in unsent, so the cursor waits for it.

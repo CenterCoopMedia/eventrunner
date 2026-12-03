@@ -356,12 +356,16 @@ test('a dry run lists the misses that would alert and changes nothing', async ()
     [`email_reconcile_alerts/report-received:${id('a')}`]: {
       errorId: `report-received:${id('a')}`, miss: { errorId: `report-received:${id('a')}` }, sentTo: { 'ops@example.org': 'pm-old' }, pending: false,
     },
+    // Owed from an earlier run although no longer found: a normal run retries it.
+    'email_reconcile_alerts/order-check:event-gone': {
+      errorId: 'order-check:event-gone', miss: { errorId: 'order-check:event-gone', email: 'ticket order confirmation check' }, sentTo: {}, pending: true,
+    },
   });
   const result = await reconcileEmails(deps, { closedIssues: [], dryRun: true });
   assert.equal(result.dryRun, true);
   assert.equal(result.since, new Date(NOW - 30 * 24 * 60 * MIN).toISOString());
-  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-received:${id('a')}`, `report-received:${id('b')}`]);
-  assert.deepEqual(result.wouldAlert, [`report-received:${id('b')}`]);
+  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-received:${id('a')}`, `report-received:${id('b')}`, 'order-check:event-gone']);
+  assert.deepEqual(result.wouldAlert, ['order-check:event-gone', `report-received:${id('b')}`]);
   assert.equal(alerts.length, 0);
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`), undefined);
   assert.equal(db.read('email_reconcile_state/cursor'), undefined);
