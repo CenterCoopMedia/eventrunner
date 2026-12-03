@@ -273,12 +273,36 @@ describe('the admin overview', () => {
     await renderAt('/admin/overview');
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The event figures could not be loaded');
-    expect(alert).toHaveTextContent('Try again. If it fails again, check your connection.');
+    expect(alert).toHaveTextContent('The event figures could not be loaded.');
     expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Event figures' })).toBeNull();
     expect(screen.queryByText(/read at/i)).toBeNull();
     expect(readLine()).toBe('The figures are not available.');
+  });
+
+  it('keeps Try again, and the focus on it, while the retry runs', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    retry.focus();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveAccessibleName('Trying again…');
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('refuses a non-admin answer the same way, with the server’s words', async () => {

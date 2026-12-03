@@ -40,7 +40,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminErrorState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 const stepPath = (step) => `/admin/setup/${step.slug}`;
@@ -225,9 +225,17 @@ export default function AdminSetup() {
         <Notice tone="caution" message="The setup could not be checked. Showing the last results; check your connection and try again." />
       ) : null}
       {error && !checks ? (
-        <div role="alert">
-          <AdminErrorState title={error.message} onRetry={refresh} exit={null} />
-        </div>
+        <Notice tone="error" message={`${error.message} `}>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={refresh}
+            aria-busy={busy || undefined}
+            aria-disabled={busy || undefined}
+          >
+            <BusyLabel busy={busy} pending="Checking…">Try again</BusyLabel>
+          </button>
+        </Notice>
       ) : null}
       {allDone ? (
         <Notice tone="ok" message="Your setup tasks and launch checks are ready. Your site is ready to share." />

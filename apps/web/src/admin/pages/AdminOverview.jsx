@@ -18,7 +18,8 @@
 // under the title says the figures are being read and every panel draws at
 // its final size with a still bar for each number, so nothing moves when
 // they land; a failure with nothing to show replaces the panels with an
-// error and Try again; a failure after figures arrived keeps them on the
+// error and Try again, which stays in place and states its work while it
+// runs; a failure after figures arrived keeps them on the
 // page under a caution notice that says when they were read.
 //
 // Under the figures: content readiness, with milestones and the goal from
@@ -32,7 +33,7 @@ import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminErrorState, AdminLoadingState } from '../components/adminChrome.jsx';
+import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
@@ -78,7 +79,8 @@ export default function AdminOverview() {
     const id = ++request.current;
     busyRef.current = true;
     setBusy(true);
-    setError(null);
+    // The error stays until an answer replaces it, so a retry pressed in the
+    // error keeps its control, and the focus on it, while the request runs.
     try {
       const next = await call('getEventStats', {});
       if (request.current !== id) return;
@@ -142,14 +144,17 @@ export default function AdminOverview() {
       </p>
 
       {failed ? (
-        <div role="alert">
-          <AdminErrorState
-            title="The event figures could not be loaded"
-            description="Try again. If it fails again, check your connection."
-            onRetry={() => refresh()}
-            exit={null}
-          />
-        </div>
+        <Notice tone="error" message="The event figures could not be loaded. ">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => refresh()}
+            aria-busy={busy || undefined}
+            aria-disabled={busy || undefined}
+          >
+            <BusyLabel busy={busy} pending="Trying again…">Try again</BusyLabel>
+          </button>
+        </Notice>
       ) : <EventFigures stats={stats} />}
 
       <div className={failed ? undefined : 'admin-overview-working-grid'}>

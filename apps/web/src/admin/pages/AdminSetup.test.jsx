@@ -330,6 +330,26 @@ describe('the setup stepper', () => {
     expect(screen.queryByRole('list', { name: 'Setup steps' })).toBeNull();
   });
 
+  it('states the work on Try again while the retry runs, then shows the steps', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(503, 'unavailable', 'Down.'));
+    await renderSetup();
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    let release;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    retry.focus();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(retry).toHaveAccessibleName('Checking…'));
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(endpoints()).toEqual(['webMcpCheckEventReadiness', 'webMcpCheckEventReadiness']);
+
+    release(okResponse(readiness(['admins'])));
+    await screen.findByText('1 of 6 steps done');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the last results under a caution when a second check fails', async () => {
     fetch
       .mockResolvedValueOnce(okResponse(readiness(ROW_IDS)))
