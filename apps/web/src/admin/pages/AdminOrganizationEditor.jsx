@@ -390,11 +390,11 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
             : <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish shows it on the site.</span>}
           <span className="ms-auto flex gap-xs">
             <button type="submit" form={formId} className={secondaryButtonClass} disabled={saving} aria-busy={action === 'draft' || undefined}>
-              <BusyLabel busy={action === 'draft'} pending="Saving the organization…">Save</BusyLabel>
+              <BusyLabel busy={action === 'draft'} pending="Saving…">Save</BusyLabel>
             </button>
             <button type="button" className={primaryButtonClass} disabled={saving} aria-busy={action === 'publish' || undefined}
               onClick={() => save({ publish: true })}>
-              <BusyLabel busy={action === 'publish'} pending="Publishing the organization…">Publish</BusyLabel>
+              <BusyLabel busy={action === 'publish'} pending="Publishing…">Publish</BusyLabel>
             </button>
           </span>
         </>
@@ -472,7 +472,6 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
         <div>
           <TextField
             label="Tier"
-            width="md"
             hint="Organizations with the same tier show together."
             value={form.tier}
             onChange={(value) => set('tier', value)}
