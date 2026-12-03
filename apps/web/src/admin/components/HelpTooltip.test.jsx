@@ -139,7 +139,7 @@ describe('staff help tooltips', () => {
     expect(tooltip).not.toHaveAttribute('data-pass-through');
   });
 
-  it('keeps help over other controls hoverable and closes it on a press, while a name lets the pointer through', () => {
+  it('keeps help over other controls hoverable and closes it on a click, while a name lets the pointer through', () => {
     render(<><HelpTooltip label="Seats">Count every row.</HelpTooltip><AdminIconControl label="Refresh" icon="refresh" /><button type="button">Other</button></>);
     const help = screen.getByRole('button', { name: 'Help with Seats' });
     const refresh = screen.getByRole('button', { name: 'Refresh' });
@@ -152,8 +152,19 @@ describe('staff help tooltips', () => {
     fireEvent.focus(help);
     const tooltip = screen.getByRole('tooltip', { hidden: true });
     expect(tooltip).not.toHaveAttribute('data-pass-through');
+    // A press alone (a swipe or a scrollbar drag) keeps it; a click closes it.
     fireEvent.pointerDown(tooltip);
+    expect(tooltip).toBeInTheDocument();
+    fireEvent.click(tooltip);
     expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('keeps help that covers no control open on a click in its text', () => {
+    render(<HelpTooltip label="Seats">Count every row.</HelpTooltip>);
+    const help = screen.getByRole('button', { name: 'Help with Seats' });
+    fireEvent.focus(help);
+    fireEvent.click(screen.getByRole('tooltip', { hidden: true }));
+    expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument();
   });
 
   it('scrolls capped help text with the arrow and Page keys from its control', () => {

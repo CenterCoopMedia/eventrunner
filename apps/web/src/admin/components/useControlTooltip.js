@@ -173,9 +173,12 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       const placed = placeTooltip(anchor, hint, document.documentElement.clientWidth, window.innerHeight, placement,
         (place, shown = hint) => coversAnotherControl(place, shown, reach, control, tooltip));
       // Help must stay hoverable (WCAG 1.4.13), so it never lets the pointer
-      // through; a press on it closes it, and the next press reaches the
-      // control under it.
-      if (help) delete placed.passThrough;
+      // through. Where it covers another control, a click on its text closes
+      // it, and the next press reaches that control.
+      if (help && placed.passThrough) {
+        delete placed.passThrough;
+        placed.covering = true;
+      }
       setPosition({ ...placed, bridge: bridgeOver(reach, placed, { ...hint, height: placed.maxHeight ?? hint.height }) });
     };
     // After a scroll or resize, follow the control, or close once it has
@@ -261,7 +264,14 @@ export default function useControlTooltip({ help = false, placement = BESIDE, co
       },
       onPointerEnter: enter,
       onPointerLeave: leave,
-      onPointerDown: help ? close : undefined,
+      // A click, not a press, so a swipe or a scrollbar drag in capped text
+      // scrolls it; a click on the scrollbar itself is not one on the text.
+      onClick: position.covering ? (event) => {
+        const text = event.currentTarget.firstElementChild;
+        const onScrollbar = text && text.clientWidth < text.offsetWidth && event.target === text
+          && event.nativeEvent.offsetX >= text.clientWidth;
+        if (!onScrollbar) close();
+      } : undefined,
     },
   };
 }
