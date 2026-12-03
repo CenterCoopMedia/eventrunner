@@ -78,11 +78,11 @@ afterEach(cleanup);
 
 describe('AdminSessionPitches call settings', () => {
   it('saves this site’s form as no external form', async () => {
-    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
+    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM };
     open();
-    expect(screen.getByLabelText('Where people pitch')).toHaveValue('native');
+    fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'native' } });
     expect(screen.queryByLabelText('External form address')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save call settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null }));
   });
 
@@ -91,7 +91,7 @@ describe('AdminSessionPitches call settings', () => {
     open();
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
     fireEvent.change(screen.getByLabelText('External form address'), { target: { value: ` ${FORM} ` } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save call settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM }));
   });
 
@@ -99,7 +99,7 @@ describe('AdminSessionPitches call settings', () => {
     pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
     open();
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Save call settings' }).closest('form'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(call).not.toHaveBeenCalled();
     const field = screen.getByLabelText('External form address');
     expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -112,7 +112,7 @@ describe('AdminSessionPitches call settings', () => {
     open();
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
     fireEvent.change(screen.getByLabelText('External form address'), { target: { value: 'http://airtable.com/shrExample' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Save call settings' }).closest('form'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(call).not.toHaveBeenCalled();
     expect(screen.getByLabelText('External form address')).toHaveFocus();
     expect(screen.getByText('Use an address that starts with https://.')).toBeInTheDocument();
@@ -157,7 +157,7 @@ describe('AdminSessionPitches email settings', () => {
     fireEvent.change(screen.getByLabelText('Receipt wording'), { target: { value: 'Thanks for “{{pitch_title}}”.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use the shipped decline email wording' }));
     expect(screen.getByLabelText('Decline email wording')).toHaveValue(PITCH_NOTICE_DEFAULTS['pitch.declined'].wording);
-    fireEvent.click(screen.getByRole('button', { name: 'Save email settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('savePitchNoticeSettings', {
       expectedRevision: 3,
       receiptMode: 'manual',
@@ -168,6 +168,107 @@ describe('AdminSessionPitches email settings', () => {
       },
     }));
     expect(await screen.findByText('Email settings saved.')).toBeInTheDocument();
+  });
+
+  it('refuses an empty subject from the save bar before calling the server, and focuses it', async () => {
+    collections.session_pitch_settings = [{ id: 'notices', revision: 3, receiptMode: 'automatic', templates: {} }];
+    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
+    renderAt('/admin/pitches/settings');
+    fireEvent.change(screen.getByLabelText('Acceptance email subject'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByLabelText('Acceptance email subject')).toHaveFocus());
+    expect(call).not.toHaveBeenCalledWith('savePitchNoticeSettings', expect.anything());
+  });
+});
+
+describe('AdminPitchSettings save bar', () => {
+  it('saves every changed form from one bar, and Discard puts them all back', async () => {
+    collections.session_pitch_settings = [{ id: 'notices', revision: 1, receiptMode: 'automatic', templates: {} }];
+    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
+    renderAt('/admin/pitches/settings');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: 'Accept session pitches' }));
+    fireEvent.change(screen.getByLabelText('Receipt subject'), { target: { value: 'Thanks for pitching' } });
+    const bar = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(bar).toHaveTextContent('2 unsaved changes');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Accept session pitches' })).toBeChecked();
+    expect(screen.getByLabelText('Receipt subject')).toHaveValue(PITCH_NOTICE_DEFAULTS['pitch.receipt'].subject);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Accept session pitches' }));
+    fireEvent.change(screen.getByLabelText('Receipt subject'), { target: { value: 'Thanks for pitching' } });
+    call.mockResolvedValueOnce({}).mockResolvedValueOnce({ revision: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    expect(call.mock.calls.map(([name]) => name)).toEqual(['updatePitchCall', 'savePitchNoticeSettings']);
+    expect(await screen.findByText('Email settings saved.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+});
+
+describe('AdminPitchSettings save bar: what counts and where the focus goes', () => {
+  const bar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+  beforeEach(() => {
+    collections.session_pitch_settings = [{ id: 'notices', revision: 1, receiptMode: 'automatic', templates: {} }];
+    pitchCall = { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null };
+  });
+
+  it('counts text typed into a list before it is added, and Discard clears it', () => {
+    renderAt('/admin/pitches/settings');
+    fireEvent.input(screen.getByLabelText('Tracks'), { target: { value: 'Data' } });
+    expect(bar()).toHaveTextContent('1 unsaved change');
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Discard' }));
+    expect(bar()).toBeNull();
+    expect(screen.getByLabelText('Tracks')).toHaveValue('');
+  });
+
+  it('clears the count when a typed option is a repeat the list does not add', async () => {
+    pitchCall = { ...pitchCall, formOptions: { tracks: ['Data'] } };
+    renderAt('/admin/pitches/settings');
+    const tracks = screen.getByLabelText('Tracks');
+    fireEvent.input(tracks, { target: { value: 'Data' } });
+    expect(bar()).toHaveTextContent('1 unsaved change');
+    fireEvent.keyDown(tracks, { key: 'Enter' });
+    fireEvent.keyUp(tracks, { key: 'Enter' });
+    await waitFor(() => expect(bar()).toBeNull());
+  });
+
+  it('shows the saved options in their stored order, so the bar clears after saving', async () => {
+    pitchCall = { ...pitchCall, formOptions: { lengths: [60] } };
+    renderAt('/admin/pitches/settings');
+    const lengths = screen.getByLabelText('Lengths in minutes');
+    fireEvent.change(lengths, { target: { value: '30' } });
+    fireEvent.keyDown(lengths, { key: 'Enter' });
+    call.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Pitch form options saved.')).toBeInTheDocument();
+    expect(call).toHaveBeenCalledWith('updatePitchFormOptions', { formOptions: expect.objectContaining({ lengths: [30, 60] }) });
+    expect(bar()).toBeNull();
+    // The focus moves to the form the bar saved, since the bar has closed.
+    expect(screen.getByRole('form', { name: 'Pitch form options' })).toHaveFocus();
+  });
+
+  it('discards email edits back to this form’s own last save while the snapshot lags', async () => {
+    renderAt('/admin/pitches/settings');
+    fireEvent.change(screen.getByLabelText('Receipt subject'), { target: { value: 'Saved subject' } });
+    call.mockResolvedValueOnce({ revision: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Email settings saved.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Receipt subject'), { target: { value: 'Second thought' } });
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Receipt subject')).toHaveValue('Saved subject');
+  });
+
+  it('counts a deadline date typed without its time on a site with no saved call', () => {
+    pitchCall = { enabled: false };
+    renderAt('/admin/pitches/settings');
+    expect(bar()).toBeNull();
+    fireEvent.change(screen.getByLabelText('Deadline Date'), { target: { value: '2027-01-31' } });
+    expect(bar()).toHaveTextContent('1 unsaved change');
+    // Erased again, the form is back where it started.
+    fireEvent.change(screen.getByLabelText('Deadline Date'), { target: { value: '' } });
+    expect(bar()).toBeNull();
   });
 });
 
@@ -180,12 +281,17 @@ describe('AdminSessionPitches email settings conflict', () => {
     push('session_pitch_settings', [{ id: 'notices', revision: 2, receiptMode: 'manual', templates: {} }]);
     expect(screen.getByLabelText('Receipt wording')).toHaveValue('My unsaved words.');
     expect(screen.getByText(/Another operator saved the email settings/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save email settings' })).toBeDisabled();
+    // Save changes refuses while the conflict stands, and sends nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(call).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Receipt wording')).toHaveValue('My unsaved words.');
     fireEvent.click(screen.getByRole('button', { name: 'Load current settings' }));
     expect(screen.getByLabelText('Receipts')).toHaveValue('manual');
     expect(screen.getByLabelText('Receipt wording')).toHaveValue(PITCH_NOTICE_DEFAULTS['pitch.receipt'].wording);
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Receipt subject'), { target: { value: 'Thanks for pitching' } });
     call.mockResolvedValueOnce({ revision: 3 });
-    fireEvent.click(screen.getByRole('button', { name: 'Save email settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('savePitchNoticeSettings', expect.objectContaining({ expectedRevision: 2, receiptMode: 'manual' })));
     // Our own save arrives as the next snapshot: no conflict.
     push('session_pitch_settings', [{ id: 'notices', revision: 3, receiptMode: 'manual', templates: {} }]);

@@ -136,7 +136,8 @@ test.describe.serial('event-time fields', () => {
     await date.fill('2027-03-14');
     await time.fill('02:30');
     await expect(page.getByText(/2:30 AM does not exist on March 14, 2027/)).toBeVisible();
-    await page.getByRole('button', { name: 'Save call settings' }).click();
+    // The page's save bar saves the call; the refused field takes the focus.
+    await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(time).toBeFocused();
     expect((await ref.get()).data().closesAt).toBe('2027-02-01T04:59:59.000Z');
 
@@ -148,14 +149,13 @@ test.describe.serial('event-time fields', () => {
     await expect(date).toHaveValue('2027-01-15');
     await expect(time).toHaveValue('23:59');
     await expect(page.getByText('Intake closes Friday, January 15, 2027 at 11:59 PM Eastern Standard Time (UTC−05:00).')).toBeVisible();
-    const save = page.getByRole('button', { name: 'Save call settings' });
-    await save.focus();
+    await page.getByRole('button', { name: 'Save changes' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Call settings saved.', { exact: true })).toBeVisible();
     await expect.poll(async () => (await ref.get()).data().closesAt).toBe('2027-01-16T04:59:00.000Z');
-    // The live snapshot carried the new value back; the message and the focus stay.
+    // The live snapshot carried the new value back; the message stays and nothing is left to save.
     await expect(page.getByText('Call settings saved.', { exact: true })).toBeVisible();
-    await expect(save).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0);
     await expect(date).toHaveValue('2027-01-15');
   });
 
@@ -223,13 +223,12 @@ test.describe.serial('event-time fields', () => {
 
     // Keyboard only from here: walk the call settings with Tab from the first control.
     await page.getByLabel('Accept session pitches').focus();
-    expect(await tabPath(page, 6)).toEqual([
+    expect(await tabPath(page, 5)).toEqual([
       'checkbox: Accept session pitches (checked)',
       'radio: At a set date and time (checked)',
       'date: Deadline Date',
       'time: Deadline Time',
       'select: Where people pitch',
-      'button: Save call settings',
     ]);
 
     // What a screen reader is told about each date-time control.
@@ -249,15 +248,16 @@ test.describe.serial('event-time fields', () => {
     await expect(openChoice).toBeFocused();
     await expect(openChoice).toHaveAccessibleDescription('Turn off “Accept session pitches” to close the call.');
     await expect(page.getByRole('group', { name: 'Deadline', exact: true })).toHaveCount(0);
-    expect(await tabPath(page, 3)).toEqual([
+    expect(await tabPath(page, 2)).toEqual([
       'radio: Open until I close it (checked)',
       'select: Where people pitch',
-      'button: Save call settings',
     ]);
+    // The change raised the save bar; Enter on its Save changes saves the call.
+    await page.getByRole('button', { name: 'Save changes' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Call settings saved.', { exact: true })).toBeVisible();
     await expect.poll(async () => (await ref.get()).data()).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });
-    await expect(page.getByRole('button', { name: 'Save call settings' })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0);
     expect(await fits(page), 'pitches page fits at 1280px with no deadline').toBe(true);
     await capture(page.locator('main'), 'pitch-call-no-deadline-desktop');
     for (const [name, viewport] of [['phone', VIEWPORTS[1][1]], ['zoom-200', { width: 640, height: 450 }]]) {
@@ -288,7 +288,7 @@ test.describe.serial('event-time fields', () => {
       await accept.focus();
       await page.keyboard.press('Space');
       await expect(accept).not.toBeChecked();
-      await page.getByRole('button', { name: 'Save call settings' }).focus();
+      await page.getByRole('button', { name: 'Save changes' }).focus();
       await page.keyboard.press('Enter');
       await expect.poll(async () => (await ref.get()).data()).toEqual({ enabled: false, closesAt: null, externalFormUrl: null });
       await expect(visitor.getByText('Submissions are closed', { exact: true })).toBeVisible();

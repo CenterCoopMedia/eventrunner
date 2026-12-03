@@ -22,7 +22,12 @@ function formUrl(value) {
  * @returns {boolean}
  */
 export function sameCallSettings(a, b) {
-  return (a?.enabled === true) === (b?.enabled === true)
-    && instant(a?.closesAt) === instant(b?.closesAt)
-    && formUrl(a?.externalFormUrl) === formUrl(b?.externalFormUrl);
+  return changedCallSettings(a, b) === 0;
+}
+
+/** How many of the three call settings differ, read as `sameCallSettings` reads them. */
+export function changedCallSettings(a, b) {
+  return Number((a?.enabled === true) !== (b?.enabled === true))
+    + Number(instant(a?.closesAt) !== instant(b?.closesAt))
+    + Number(formUrl(a?.externalFormUrl) !== formUrl(b?.externalFormUrl));
 }
