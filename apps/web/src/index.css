@@ -1936,7 +1936,9 @@
   .site-header-bar > .site-header-nav { grid-area: nav; }
   .site-header-bar > .site-header-actions { grid-area: cta; }
   .site-header-bar > .site-header-menu { grid-area: menu; }
-  .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-end; }
+  /* A label wider than the navigation's track breaks inside it rather than
+     running over the identity. Labels that fit wrap as whole links. */
+  .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-end; overflow-wrap: anywhere; }
   .site-header-cta { display: flex; justify-content: flex-end; min-inline-size: 0; }
   .site-header-dateline { margin-block-start: var(--space-3xs); }
   /* The compact nameplate keeps its lockup but not its own rules (borders,
