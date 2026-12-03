@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { withdrawApplication } = require('./applicationStatus.cjs');
+const { notifyOperators, withdrawApplication } = require('./applicationStatus.cjs');
 const { NOW, ana, applicationDoc, ben, fakeMailer, quietLog, seededDb } = require('./testData.cjs');
 
 const SECOND_OWNER = { 'organizations/o1/members/dee': { uid: 'dee', email: 'dee@example.org', role: 'owner' } };
@@ -29,6 +29,22 @@ test('an Owner withdraws a draft: the status changes and the name is released', 
   assert.deepEqual(db.paths('site_names/'), []);
   assert.ok(mailer.sent.every((m) => m.kind === 'status' && m.status === 'withdrawn'));
   assert.equal(mailer.sent.length, 2);
+});
+
+test('with agentEmails set, every build and site fault goes to the agents and a started build to the operators', async () => {
+  const notice = { orgId: 'o1', appId: 'a1', eventName: 'NC Local' };
+  const agents = { 'console_config/alerts': { agentEmails: ['agents@ccm.example'] } };
+  const sentTo = async (extra, kind) => {
+    const mailer = fakeMailer();
+    assert.equal(await notifyOperators(deps(ready(extra), mailer), { ...notice, kind }), true);
+    return mailer.sent.map((m) => m.to);
+  };
+  const operators = ['ops@ccm.example', 'two@ccm.example'];
+  for (const kind of ['build-failed', 'build-run-failed', 'build-waiting', 'site-unavailable']) {
+    assert.deepEqual(await sentTo(agents, kind), ['agents@ccm.example'], kind);
+    assert.deepEqual(await sentTo({}, kind), operators, `${kind} with no agentEmails`);
+  }
+  assert.deepEqual(await sentTo(agents, 'started'), operators);
 });
 
 test('withdraw is refused once the build has started, for a closed request, and for an Editor', async () => {
