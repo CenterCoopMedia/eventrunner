@@ -9,12 +9,10 @@ vi.mock('../lib/errorReporting.js', () => ({
 const { reportClientError } = await import('../lib/errorReporting.js');
 const {
   LISTENER_REPORT_DELAY_MS,
-  isServerDelivery,
-  readStamp,
   resetListenerFailureReportsForTest,
-  useCatchUp,
   useListenerFailureReport,
 } = await import('./useListenerFailureReport.js');
+const { isServerDelivery, noteAdminWrite, readStamp } = await import('./adminWriteClock.js');
 
 function renderReport(source, initial) {
   return renderHook(({ error, hasRows }) => useListenerFailureReport(source, { error, hasRows }), { initialProps: initial });
@@ -83,23 +81,43 @@ describe('useListenerFailureReport', () => {
     expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the rows behind until a server read that started after the write', () => {
-    const { result, rerender } = renderHook(({ error }) => {
-      const catchUp = useCatchUp();
-      return { ...catchUp, shown: useListenerFailureReport('access-list-refresh', { error, hasRows: true, behind: catchUp.behind }) };
-    }, { initialProps: { error: null } });
+  it('shows a failure after the organizer writes until a server read after the write, even through a cached redelivery', () => {
     const before = readStamp();
-    act(() => { result.current.noteWrite(); });
-    // A healthy read shows nothing while it catches up.
-    expect(result.current.shown).toBe(false);
-    rerender({ error: new Error('down') });
-    expect(result.current.shown).toBe('behind');
-    // A read already in flight before the write does not carry it.
-    act(() => { result.current.serverRead(before); });
-    expect(result.current.shown).toBe('behind');
-    const after = readStamp();
-    act(() => { result.current.serverRead(after); });
-    expect(result.current.shown).toBe(false);
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('announcements-listener', props), {
+      initialProps: { error: null, hasRows: true, lastServerRead: before },
+    });
+    act(() => { noteAdminWrite(); });
+    // A healthy list shows nothing while it catches up.
+    expect(result.current).toBe(false);
+    rerender({ error: new Error('down'), hasRows: true, lastServerRead: before });
+    expect(result.current).toBe('behind');
+    // A cached redelivery clears the error but not the warning.
+    rerender({ error: null, hasRows: true, lastServerRead: before });
+    expect(result.current).toBe('behind');
+    // A server read after the write carries it.
+    rerender({ error: null, hasRows: true, lastServerRead: readStamp() });
+    expect(result.current).toBe(false);
+  });
+
+  it('counts a list with no server read as older than every write, one made before the page opened included', () => {
+    act(() => { noteAdminWrite(); });
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('feedback-listener', props), {
+      initialProps: { error: null, hasRows: true },
+    });
+    // Cached rows may be older than the write.
+    rerender({ error: new Error('down'), hasRows: true });
+    expect(result.current).toBe('behind');
+  });
+
+  it('does not count a read that started before the write and answered after it', () => {
+    const started = readStamp();
+    const { result, rerender } = renderHook((props) => useListenerFailureReport('access-list-refresh', props), {
+      initialProps: { error: null, hasRows: true, lastServerRead: undefined },
+    });
+    act(() => { noteAdminWrite(); });
+    // The read that was in flight lands now, stamped with when it started.
+    rerender({ error: new Error('reload failed'), hasRows: true, lastServerRead: started });
+    expect(result.current).toBe('behind');
   });
 
   it('counts only a server delivery with nothing pending as a server read', () => {

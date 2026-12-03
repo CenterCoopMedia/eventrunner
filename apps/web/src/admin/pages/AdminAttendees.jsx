@@ -58,7 +58,8 @@ import { Link } from 'react-router';
 import AdminIcon from '../components/AdminIcon.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -150,7 +151,8 @@ export default function AdminAttendees() {
   // The rows on screen in screen order, and the tab and search behind them,
   // as the list reports them: the export sends exactly these.
   const [view, setView] = useState({ shown: [], filter: 'all', searched: false });
-  const listFailed = useListenerFailureReport('attendees-listener', { error: listError, hasRows: rows !== null });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('attendees-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [busyUid, setBusyUid] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState(null);
@@ -192,7 +194,7 @@ export default function AdminAttendees() {
   useEffect(() => {
     return subscribeAdminCollection(
       'users',
-      (docs) => { rowsRef.current = docs; setRows(docs); setListError(null); },
+      (docs, metadata) => { rowsRef.current = docs; setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
       setListError,
     );
   }, []);
@@ -432,7 +434,7 @@ export default function AdminAttendees() {
       {listFailed ? (
         <Notice
           tone="caution"
-          message="The list did not refresh. Trying again…"
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The list did not refresh. Trying again…"}
         />
       ) : null}
 

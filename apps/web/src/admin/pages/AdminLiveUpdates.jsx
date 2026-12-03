@@ -10,7 +10,8 @@
 // saved before the audience field existed has none, and the rules show it
 // to admins only: the list names it, and saving it again gives it one.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
@@ -59,7 +60,8 @@ export default function AdminLiveUpdates() {
 
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
-  const listFailed = useListenerFailureReport('live-updates-listener', { error: listError, hasRows: rows !== null });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('live-updates-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -83,7 +85,7 @@ export default function AdminLiveUpdates() {
   useEffect(() => {
     return subscribeAdminCollection(
       'live_updates',
-      (docs) => { setRows(docs); setListError(null); },
+      (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
       setListError,
     );
   }, []);
@@ -251,7 +253,7 @@ export default function AdminLiveUpdates() {
       {listFailed ? (
         <Notice
           tone="caution"
-          message="We lost the connection to the live updates list; showing the last values we received and retrying."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "We lost the connection to the live updates list; showing the last values we received and retrying."}
         />
       ) : null}
 

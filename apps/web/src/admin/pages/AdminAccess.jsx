@@ -55,7 +55,8 @@
 // end time does not make the account read-only: until it comes, staff
 // edit and publish like any staff account, and the confirmation says so.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CATCH_UP_MESSAGE, readStamp, useCatchUp, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { readStamp } from '../adminWriteClock.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -308,8 +309,8 @@ export default function AdminAccess() {
   // A failed refresh while the list shows is reported, not shown; a first load
   // that fails shows below. One after the organizer's own change is shown,
   // with a way to read again: this read does not retry by itself.
-  const { behind, noteWrite, serverRead } = useCatchUp();
-  const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, behind });
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, lastServerRead });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
@@ -350,7 +351,7 @@ export default function AdminAccess() {
       setAccounts(Array.isArray(response?.accounts) ? response.accounts : []);
       setCallerEmail(typeof response?.callerEmail === 'string' ? response.callerEmail : null);
       setLoadError(null);
-      serverRead(stamp);
+      setLastServerRead((latest) => Math.max(latest ?? 0, stamp));
     } catch (err) {
       if (attempt < reads.landed) return;
       reads.landed = attempt;
@@ -358,7 +359,7 @@ export default function AdminAccess() {
     } finally {
       if (attempt === reads.started) setLoading(false);
     }
-  }, [call, serverRead]);
+  }, [call]);
   const loadLate = useBusyLate(accounts === null && loading && Boolean(loadError));
 
   useEffect(() => {
@@ -543,7 +544,6 @@ export default function AdminAccess() {
       // gone before it answers; both are the right outcome.
       const ownAddress = (user?.email ?? '').trim().toLowerCase();
       const isSelf = email === callerEmail || (ownAddress !== '' && email === ownAddress);
-      noteWrite();
       await Promise.all([load(), isSelf && nextTier !== standing ? refreshAdminStatus() : undefined]);
       close();
     } catch (err) {

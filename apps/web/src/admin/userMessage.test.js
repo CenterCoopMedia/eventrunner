@@ -52,26 +52,26 @@ describe('userMessage', () => {
     expect(userMessage({ status: 400, message: 'Title: Enter a title.' })).toBe('Title: Enter a title.');
   });
 
-  it('hides system terms, reports once and says so only when it reported', () => {
+  it('hides system terms, reports once, and never says the team was told', () => {
     const error = { status: 400, code: 'failed-precondition', message: 'Firestore cmsSchedule/abc failed-precondition' };
     const first = describeError(error);
     describeError(error);
     expect(first.message).not.toMatch(/firestore|cmsSchedule|precondition/i);
-    expect(first.message).toMatch(/letting the team know/);
+    expect(first.message).toMatch(/Press Report a problem so that we can fix it/);
     expect(first.report).toBe(true);
     expect(queueClientError).toHaveBeenCalledTimes(1);
     expect(queueClientError.mock.calls[0][0].context.source).toBe('planner-system-error');
 
     reportingOn = false;
     resetUserMessageReportsForTest();
-    expect(userMessage(error)).not.toMatch(/letting the team know/);
+    expect(userMessage(error)).toMatch(/Press Report a problem so that we can fix it/);
   });
 
-  it('does not say the team is being told when the report was not sent', () => {
+  it('says the same words when the report was not sent', () => {
     queueClientError.mockReturnValueOnce(null);
     const error = { status: 400, code: 'failed-precondition', message: 'Firestore cmsSchedule/dropped failed-precondition' };
     const words = describeError(error);
-    expect(words.message).not.toMatch(/letting the team know/);
+    expect(words.message).toMatch(/Press Report a problem so that we can fix it/);
     expect(words.message).toMatch(/Report a problem/);
     expect(words.report).toBe(true);
   });

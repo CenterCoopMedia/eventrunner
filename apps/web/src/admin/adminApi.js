@@ -15,6 +15,7 @@
 // A request that got no answer, or an answer that does not say whether the
 // change was stored, throws AdminApiError('unconfirmed') with a sentence
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
+import { noteAdminWrite } from './adminWriteClock.js';
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
@@ -152,6 +153,8 @@ export async function callAdminEndpoint(name, body, getIdToken) {
       usage: Array.isArray(payload?.usage) ? payload.usage : null,
     });
   }
+  // A confirmed write: every list now waits for a server read after it.
+  if (!isReadCall(name, body)) noteAdminWrite();
   return payload ?? {};
 }
 
