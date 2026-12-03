@@ -720,7 +720,9 @@ export default function AdminBranding() {
       {/* The four tasks as one row of tabs; the chosen task's description
           shows under them, and each tab carries its own for screen readers. */}
       <div className="flex min-w-0 flex-col gap-2xs">
-        <div className="admin-chipset self-start" role="group" aria-label="Branding tasks">
+        {/* The tabs wrap on a narrow phone rather than scroll, and each tab
+            holds its hidden description, so nothing widens the page. */}
+        <div className="admin-chipset flex-wrap self-start overflow-visible" role="group" aria-label="Branding tasks">
           {BRANDING_TASKS.map((task) => {
             const errorCount = [...fieldErrors.keys()].filter(
               (field) => brandingTaskForField(field) === task.id,
@@ -734,6 +736,7 @@ export default function AdminBranding() {
                 aria-describedby={`admin-theme-task-description-${task.id}`}
                 aria-pressed={activeTask === task.id}
                 aria-controls={`admin-theme-${task.id}`}
+                className="relative"
                 onClick={() => setActiveTask(task.id)}
               >
                 {task.label}
