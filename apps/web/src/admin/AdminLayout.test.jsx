@@ -186,6 +186,22 @@ describe('the admin shell', () => {
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
   });
 
+  it.each(COMMAND_CASES)('updates a newly created %s record on the next save, before its row arrives', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, createPath);
+    fireEvent.change(await screen.findByLabelText(field, { exact: true }), { target: { value: 'Created command record' } });
+    for (const [label, value] of otherFields) fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+    globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const created = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    await waitFor(() => expect(screen.getByRole('button', { name: saveName })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: 'Updated command record' } });
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(String(globalThis.fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body).docId).toBe(created.docId);
+  });
+
   it.each(COMMAND_CASES)('renames a %s record in recents only once its update is confirmed', async (section, createPath, field, otherFields, saveName) => {
     await openCommandEditor(section, 'other-command-record');
     const to = `/admin/${section}/other-command-record`;
