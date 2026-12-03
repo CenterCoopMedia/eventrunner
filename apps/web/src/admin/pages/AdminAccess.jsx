@@ -573,16 +573,20 @@ export default function AdminAccess() {
             ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}, ${operatorCount} operator${operatorCount === 1 ? '' : 's'}`
             : undefined
         }
-        description={`Choose who can manage your event. Operators can manage ${TIER_SCOPE.operatorOnly}. Staff can manage ${TIER_SCOPE.staff}.`}
+        description={`Choose who can manage your event. Operators can open every section, including ${TIER_SCOPE.operatorOnly}. Staff can open every other section.`}
       />
 
       <Panel
         title="Grant access"
         description={`Add a team member by email. Staff access can end within ${MAX_STAFF_ACCESS_DAYS} days; leave the end time empty for ongoing access. Times use your time zone.`}
       >
-        <form ref={formRef} onSubmit={submitGrant} className="flex max-w-3xl flex-col gap-sm" noValidate>
+        <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
+          <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
+          <p className="mt-2xs">Operators can manage {TIER_SCOPE.operatorOnly}. Staff can manage {TIER_SCOPE.staff}.</p>
+        </details>
+        <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
           <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-sm">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 w-full sm:w-[22rem]">
               <TextField
                 label="Email address"
                 type="email"

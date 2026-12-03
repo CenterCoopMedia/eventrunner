@@ -504,7 +504,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
   return (
     <>
       {notice ? <p role="status" className="text-admin-sm text-admin-ink-secondary">{notice}</p> : null}
-      <Panel help="Stable room references for sessions and transfer routes. Names and floors can change without changing an id."
+      <Panel
         title="Places"
         description="Stable room references for sessions and transfer routes. Names and floors can change without changing an id."
         actions={
@@ -585,7 +585,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
         )}
       </Panel>
 
-      <Panel help="One recorded, one-way route between two places. Zero minutes means across the corridor."
+      <Panel
         title="Movements"
         description="One recorded, one-way route between two places. Zero minutes means across the corridor."
         actions={
@@ -661,9 +661,9 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
           picture is the places list, not this one — a marker only says where
           a room already named sits, so a room is never named twice and a
           venue with no markers still publishes a readable room list. */}
-      <Panel help="An uploaded map of the building. The public travel page prints the room list beside it, so a reader who cannot see the image still gets every room name."
+      <Panel
         title="Venue map"
-        description="Upload an image of the building so attendees can find their rooms. To show an interactive street map, add a Map block to the page."
+        description="Upload an image of the building so attendees can find their rooms. The travel page lists every room beside it. To show an interactive street map, add a Map block to the page."
         actions={
           map.image ? (
             <button

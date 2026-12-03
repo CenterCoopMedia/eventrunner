@@ -795,7 +795,7 @@ describe('admin route gating', () => {
     });
     await renderAt('/admin/access');
     const row = (await screen.findByText('admin@example.org', { selector: 'span' })).closest('tr');
-    fireEvent.click(within(row).getByRole('button', { name: 'Change admin@example.org to staff' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Change to staff: admin@example.org' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Change admin@example.org to staff' })).getByRole('button', { name: 'Change to staff' }));
 
     expect(await screen.findByRole('heading', { name: 'This section needs operator access' })).toBeInTheDocument();

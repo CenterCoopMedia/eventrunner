@@ -7,6 +7,7 @@ import { applyMode } from '../../lib/modeRuntime.js';
 import { buildRuntimeThemeCss } from '../../lib/themeRuntime.js';
 import useNoIndex from './useNoIndex.js';
 import AdminExamples from './AdminExamples.jsx';
+import AdminKitExamples from './AdminKitExamples.jsx';
 
 const SHORT_DESCRIPTION = 'Real Admin devices with synthetic data and local example actions.';
 const LONG_DESCRIPTION = 'Review the same tables, queues, previews and editing controls that staff use. Every account, address, message and invoice in this document is synthetic. Example actions stay here; they never load or save records, publish changes or send a message.';
@@ -44,7 +45,9 @@ export default function AdminSpecimen() {
 
   return (
     <main className="admin-room min-h-screen bg-admin-ground font-admin-ui text-admin-ink" onClickCapture={holdExampleNavigation}>
-      <div className="admin-stone mx-auto flex flex-col gap-md px-md py-lg lg:px-lg">
+      {/* The admin's content id, so the save bar lines up with this column and
+          keeps its height free below it on phones (saveBar.css). */}
+      <div id="admin-content" className="admin-stone mx-auto flex flex-col gap-md px-md py-lg lg:px-lg">
         <AdminPageHeader title="Admin devices" description={longDescription ? LONG_DESCRIPTION : SHORT_DESCRIPTION}
           state={<div className="flex flex-wrap gap-xs"><RecordState state={{ id: 'live', label: 'Live' }} /><RecordState state={{ id: 'draft', label: 'Draft' }} /><RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} /></div>}
           actions={<div className="flex flex-wrap gap-xs">{['light', 'dark'].map((value) => (
@@ -57,6 +60,7 @@ export default function AdminSpecimen() {
         </div>
         {navigation ? <Notice message={navigation} /> : null}
         <AdminExamples />
+        <AdminKitExamples />
       </div>
     </main>
   );

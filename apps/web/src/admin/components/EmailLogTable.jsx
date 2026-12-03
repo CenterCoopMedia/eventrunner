@@ -243,7 +243,7 @@ export default function EmailLogTable({ rows, timeZone, openId, details, preview
       style={{ containerType: 'inline-size' }}
       className="max-h-[40rem] overflow-auto rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised"
     >
-      <table className="w-full min-w-[52rem] border-collapse text-admin-sm">
+      <table className="w-full min-w-[46rem] border-collapse text-admin-sm">
         <caption className="sr-only">Sent messages, newest first</caption>
         <thead>
           <tr>
@@ -263,13 +263,13 @@ export default function EmailLogTable({ rows, timeZone, openId, details, preview
             return (
               <Fragment key={row.id}>
                 <tr className="border-b-admin-hairline border-admin-rule-hairline">
-                  <td className={`${cellClass} whitespace-nowrap font-admin-data text-admin-ink-data`}>
+                  <td className={`${cellClass} whitespace-nowrap tabular-nums text-admin-ink`}>
                     {sent ? <time dateTime={sent.iso}>{sent.text}</time> : <span className={quietWordClass}>Unknown</span>}
                   </td>
-                  <td className={`${cellClass} min-w-64 wrap-anywhere font-admin-data text-admin-ink-data`}>
-                    {row.to ?? <span className={`font-admin-ui ${quietWordClass}`}>No recipient</span>}
+                  <td className={`${cellClass} min-w-56 wrap-anywhere text-admin-ink`}>
+                    {row.to ?? <span className={quietWordClass}>No recipient</span>}
                   </td>
-                  <td className={`${cellClass} min-w-64 wrap-anywhere text-admin-ink`}>
+                  <td className={`${cellClass} min-w-56 wrap-anywhere text-admin-ink`}>
                     {row.subject ?? (
                       <span className={quietWordClass}>{row.bodyStored ? 'No subject' : 'Not stored'}</span>
                     )}

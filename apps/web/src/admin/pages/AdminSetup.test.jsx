@@ -44,6 +44,7 @@ vi.mock('firebase/firestore', () => ({
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { SETUP_STEPS, joinSetupSteps } from '../setupSteps.js';
+import { primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
 
 const ROW_IDS = ['legal', 'sender', 'seeded', 'branding', 'admins', 'ticketing', 'auth'];
 
@@ -91,13 +92,10 @@ function hostingCheck(name) {
   return within(screen.getByRole('region', { name: 'Hosting status' })).getByRole('heading', { name }).closest('li');
 }
 
-function expectOnlyHelpButtons(region) {
-  expect(within(region).getAllByRole('button').map((button) => button.getAttribute('aria-label')))
-    .toEqual(within(region).getAllByRole('heading').map((heading) => `Help with ${heading.textContent}`));
-  for (const button of within(region).getAllByRole('button')) {
-    expect(button).toHaveClass('admin-help-trigger');
-    expect(button).toHaveAttribute('type', 'button');
-  }
+/** Hosting status is read-only: no control of any kind, not even a help icon. */
+function expectReadOnly(region) {
+  expect(within(region).queryAllByRole('button')).toEqual([]);
+  expect(within(region).queryAllByRole('link')).toEqual([]);
 }
 
 beforeEach(() => {
@@ -129,7 +127,7 @@ describe('the setup stepper', () => {
     const step = await openStep('Upload your logos');
     expect(within(step).getByText('Step 2 of 6')).toBeInTheDocument();
     expect(within(step).getByText('To do')).toBeInTheDocument();
-    expect(within(step).getByText('You')).toBeInTheDocument();
+    expect(within(step).getByText('Who does this: You')).toBeInTheDocument();
     expect(within(step).getByRole('link', { name: 'Open Branding' })).toHaveAttribute('href', '/admin/branding');
     expect(within(step).getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/admin/setup/team');
     expect(within(step).getByRole('link', { name: 'Next: Replace the placeholder text' })).toHaveAttribute('href', '/admin/setup/text');
@@ -189,7 +187,7 @@ describe('the setup stepper', () => {
     expect(within(hosting).getByRole('heading', { level: 3, name: 'Google sign-in' })).toBeInTheDocument();
     expect(within(hosting).getByText('Awaiting Event Runner setup')).toBeInTheDocument();
     expect(within(hosting).queryByRole('link')).toBeNull();
-    expectOnlyHelpButtons(hosting);
+    expectReadOnly(hosting);
     expect(within(stepList()).queryByRole('link', { name: /Google sign-in/ })).toBeNull();
   });
 
@@ -197,7 +195,7 @@ describe('the setup stepper', () => {
     fetch.mockResolvedValueOnce(okResponse(readiness([])));
     await renderSetup('/admin/setup/email');
     const step = await openStep('Set up your event email');
-    expect(within(step).getByText('You and the Event Runner team')).toBeInTheDocument();
+    expect(within(step).getByText('Who does this: You and the Event Runner team')).toBeInTheDocument();
     expect(step.textContent).not.toMatch(/SPF|DKIM|DMARC|DNS/);
   });
 
@@ -211,7 +209,7 @@ describe('the setup stepper', () => {
     expect(address).toHaveTextContent('Contact the Event Runner team to set it.');
     expect(address).toHaveTextContent('Announcements and reminders need your mailing address');
     expect(within(address).queryByRole('textbox')).toBeNull();
-    expectOnlyHelpButtons(address);
+    expectReadOnly(address);
     expect(endpoints()).toEqual(['webMcpCheckEventReadiness']);
     expect(screen.getByText('6 of 6 steps done')).toBeInTheDocument();
   });
@@ -223,6 +221,10 @@ describe('the setup stepper', () => {
       .mockResolvedValueOnce(okResponse(readiness(['legal'])));
     await renderSetup('/admin/setup/legal');
     const legal = await openStep('Approve the privacy policy and terms');
+
+    // One filled action: Approve is the work here, so Next is secondary.
+    expect(within(legal).getByRole('button', { name: 'Approve' }).className).toBe(primaryButtonClass);
+    expect(within(legal).getByRole('link', { name: /^Next:/ }).className).toBe(secondaryButtonClass);
 
     // The box must be ticked first; the press without it saves nothing.
     fireEvent.click(within(legal).getByRole('button', { name: 'Approve' }));
@@ -273,7 +275,7 @@ describe('the setup stepper', () => {
     const hosting = screen.getByRole('region', { name: 'Hosting status' });
     expect(within(hosting).getByText('Awaiting Event Runner setup')).toBeInTheDocument();
     expect(within(hosting).queryByRole('link')).toBeNull();
-    expectOnlyHelpButtons(hosting);
+    expectReadOnly(hosting);
     expect(endpoints()).toEqual(['webMcpCheckEventReadiness']);
   });
 
@@ -317,7 +319,7 @@ describe('the setup stepper', () => {
     expect(within(hosting).getByRole('heading', { name: 'Future hosting check' })).toBeInTheDocument();
     expect(within(hosting).getByText('Awaiting Event Runner setup')).toBeInTheDocument();
     expect(within(hosting).queryByRole('link')).toBeNull();
-    expectOnlyHelpButtons(hosting);
+    expectReadOnly(hosting);
     expect(screen.queryByText(/Your site is ready to share/)).toBeNull();
   });
 
@@ -326,6 +328,28 @@ describe('the setup stepper', () => {
     await renderSetup();
     expect(await screen.findByRole('alert')).toHaveTextContent('The setup could not be checked. Try again.');
     expect(screen.queryByRole('list', { name: 'Setup steps' })).toBeNull();
+  });
+
+  it('states the work on Try again while the retry runs, then shows the steps', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(503, 'unavailable', 'Down.'));
+    await renderSetup();
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    let release;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    retry.focus();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(retry).toHaveAccessibleName('Checking…'));
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(endpoints()).toEqual(['webMcpCheckEventReadiness', 'webMcpCheckEventReadiness']);
+
+    release(okResponse(readiness(['admins'])));
+    await screen.findByText('1 of 6 steps done');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The retry is gone, so the focus moves to Check again.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Check again' })));
   });
 
   it('keeps the last results under a caution when a second check fails', async () => {

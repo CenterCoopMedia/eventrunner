@@ -23,17 +23,21 @@
 // resolved, even though more unresolved rows exist past this page's limit
 // — reloading from the server is the only way to know that is not true.
 //
-// Restyled onto the fixed admin identity (docs/plans/2026-08-27-admin-
-// identity-story.md): the job line via AdminPageHeader, the galley for the
-// row list (hairline rows, mono data, no zebra, no row cards), and every
+// On the December 2026 page anatomy: the header's status line says how many
+// errors are open from the first frame, Refresh is one worded control, the
+// row list is a ruled galley with the time on the event's clock, and every
+// busy control stays focusable (aria-disabled, its handler refuses) rather
+// than disabled. Every
 // rejection uses a short recovery message on
 // the alarm ground via `Notice tone="error"`, the same query pattern
 // `ServerErrorSummary` uses. The soft list-load failure stays a caution
 // notice, not an alarm: it is not a rejection, it is a stale, non-blocking
 // read (same contract AdminPagesList's listener failure follows).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import { formatPublishedAt } from '../versionHistory.js';
 import { Notice, Panel, secondaryButtonClass } from '../components/formControls.jsx';
 import AdminPageHeader, {
   AdminEmptyState,
@@ -43,13 +47,15 @@ import OperationIcon from '../components/OperationIcon.jsx';
 import { systemErrorDetails } from '../systemErrorDetails.js';
 
 const PAGE_SIZE = 100;
-function formatWhen(ms) {
+/** "Dec 2, 2026, 9:14 AM EST": on the event's clock, with the zone named. */
+function formatWhen(ms, timeZone) {
   if (!Number.isFinite(ms)) return 'Time not recorded';
-  return new Date(ms).toLocaleString();
+  return formatPublishedAt(ms, timeZone) ?? 'Time not recorded';
 }
 
 export default function AdminSystemErrors() {
   const call = useAdminApi();
+  const { eventConfig } = useEventConfig();
   const [rows, setRows] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -163,60 +169,76 @@ export default function AdminSystemErrors() {
     }
   }
 
+  // A worded refresh stays focusable while other work runs, so it refuses
+  // here what `disabled` used to refuse: a reload in the middle of a resolve.
+  // (resolveRow's own reload calls load directly.)
+  const refreshList = () => {
+    if (resolveBusyRef.current) return;
+    load();
+  };
   const visibleRows = (rows ?? []).filter((row) => !row.resolved);
-
+  const readBusy = loading || refreshing;
+  const anyBusy = readBusy || loadingMore || Boolean(resolvingId);
+  const count = visibleRows.length;
+  // Held from the first frame, so the list below never moves for it.
+  const status = rows === null
+    ? (error ? 'The error list is not available.' : 'Loading the error list…')
+    : `${count} unresolved ${count === 1 ? 'error' : 'errors'}${nextCursor ? ' shown. More can be loaded.' : '.'}`;
   return (
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="System errors"
+        identifiers={status}
         description="Review site problems with the Event Runner team, then mark them as resolved. A problem appears again if it returns."
-        actions={
-          rows === null && error ? <button
+        actions={rows === null && error ? null : (
+          <button
             ref={refreshRef}
             type="button"
             className={secondaryButtonClass}
-            onClick={load}
-            disabled={loading || refreshing || loadingMore || Boolean(resolvingId)}
-            aria-busy={loading || refreshing || undefined}
+            onClick={refreshList}
+            aria-disabled={anyBusy || undefined}
+            aria-busy={readBusy || undefined}
           >
             <OperationIcon name="refresh" />
-            {refreshing ? 'Refreshing…' : rows === null && error ? 'Try again' : 'Refresh'}
-          </button> : <AdminIconControl
-            ref={refreshRef}
-            className={secondaryButtonClass}
-            onClick={load}
-            disabled={loading || refreshing || loadingMore || Boolean(resolvingId)}
-            aria-busy={loading || refreshing || undefined}
-            busy={loading || refreshing}
-            label={loading || refreshing ? 'Refreshing…' : 'Refresh'}
-            icon="refresh"
-          />
-        }
+            <BusyLabel busy={readBusy} pending="Refreshing…">Refresh</BusyLabel>
+          </button>
+        )}
       />
-
-      {error ? (
-        <Notice
-          tone="caution"
-          message={rows === null ? 'We could not load the error list. Try again to check for unresolved errors.' : 'We could not refresh the error list; showing the last values we received.'}
-        />
+      {error && rows === null ? (
+        <Notice tone="caution" message="We could not load the error list. Try again to check for unresolved errors. ">
+          <button
+            ref={refreshRef}
+            type="button"
+            className={secondaryButtonClass}
+            onClick={refreshList}
+            aria-disabled={anyBusy || undefined}
+            aria-busy={readBusy || undefined}
+          >
+            <BusyLabel busy={readBusy} pending="Trying again…">Try again</BusyLabel>
+          </button>
+        </Notice>
+      ) : null}
+      {error && rows !== null ? (
+        <Notice tone="caution" message="We could not refresh the error list; showing the last values we received." />
       ) : null}
       {resolvedMessage ? <div ref={resultRef} tabIndex={-1}><Notice tone="ok" message={resolvedMessage} /></div> : null}
-
-      {loading ? (
-        <AdminLoadingState label="Loading system errors…" />
-      ) : rows === null ? null : visibleRows.length === 0 && !nextCursor ? (
+      {loading && rows === null && !error ? (
+        <AdminLoadingState label="Loading system errors…" rows={3} />
+      ) : rows === null ? null : count === 0 && !nextCursor ? (
         <AdminEmptyState
           title="No unresolved errors"
           description="Check again for new site problems."
-          action={<AdminIconControl icon="refresh" label="Check for new errors" onClick={load} />}
+          action={(
+            <button type="button" className={secondaryButtonClass} onClick={refreshList} aria-disabled={anyBusy || undefined} aria-busy={readBusy || undefined}>
+              <BusyLabel busy={readBusy} pending="Checking…">Check for new errors</BusyLabel>
+            </button>
+          )}
         />
       ) : (
         <>
           <Panel flush>
-            {/* The galley: hairline rows, no zebra striping and no row cards
-                — the hairline already does that work, and striping is the
-                tell of a default table. */}
-            <ul>
+            {/* The galley: hairline rows, no zebra striping and no row cards. */}
+            <ul aria-label="Unresolved errors">
               {visibleRows.map((row) => {
                 const details = systemErrorDetails(row);
                 return (
@@ -224,27 +246,27 @@ export default function AdminSystemErrors() {
                     key={row.id}
                     className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0"
                   >
-                    <div className="flex flex-col gap-2xs px-md py-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-sm">
+                    <div className="flex flex-col gap-xs px-md py-sm">
+                      <div className="grid gap-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-sm gap-y-3xs">
-                            <h2 className="text-admin-base font-semibold text-admin-ink">{details.title}</h2>
-                          </div>
-                          <p className="mt-3xs text-admin-sm text-admin-ink-secondary">{details.message}</p>
-                          <p className="mt-3xs font-admin-data text-admin-xs text-admin-ink-secondary">
-                            Last seen {formatWhen(row.lastSeenAt ?? row.createdAt)}
+                          <h2 className="text-admin-base font-semibold text-admin-ink">{details.title}</h2>
+                          <p className="mt-3xs text-admin-sm text-admin-ink wrap-anywhere">{details.message}</p>
+                          <p className="mt-3xs text-admin-sm tabular-nums text-admin-ink-secondary">
+                            Last seen {formatWhen(row.lastSeenAt ?? row.createdAt, eventConfig.timezone)}
                           </p>
                         </div>
-                        <button
-                          ref={(node) => { if (node) rowRefs.current.set(row.id, node); else rowRefs.current.delete(row.id); }}
-                          type="button"
-                          className={secondaryButtonClass}
-                          onClick={() => resolveRow(row)}
-                          disabled={Boolean(resolvingId) || refreshing || loadingMore}
-                          aria-busy={resolvingId === row.id || undefined}
-                        >
-                          {resolvingId === row.id ? 'Resolving…' : 'Resolve'}
-                        </button>
+                        <div>
+                          <button
+                            ref={(node) => { if (node) rowRefs.current.set(row.id, node); else rowRefs.current.delete(row.id); }}
+                            type="button"
+                            className={secondaryButtonClass}
+                            onClick={() => resolveRow(row)}
+                            aria-disabled={anyBusy || undefined}
+                            aria-busy={resolvingId === row.id || undefined}
+                          >
+                            <BusyLabel busy={resolvingId === row.id} pending="Resolving…">Resolve</BusyLabel>
+                          </button>
+                        </div>
                       </div>
                       {rowNotices[row.id] ? (
                         <Notice tone="error" message={rowNotices[row.id]} />
@@ -256,16 +278,16 @@ export default function AdminSystemErrors() {
             </ul>
           </Panel>
           {nextCursor ? (
-            <div className="flex flex-col gap-xs">
+            <div className="flex flex-col items-start gap-xs">
               {moreError ? <Notice tone="error" message={moreError} /> : null}
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={loadMore}
-                disabled={loadingMore || refreshing || Boolean(resolvingId)}
+                aria-disabled={anyBusy || undefined}
                 aria-busy={loadingMore || undefined}
               >
-                {loadingMore ? 'Loading more…' : 'Load more'}
+                <BusyLabel busy={loadingMore} pending="Loading more…">Load more</BusyLabel>
               </button>
             </div>
           ) : null}
