@@ -81,6 +81,7 @@ import { BLOCK_TYPE_IDS } from '../blockTypes.js';
 // Load route modules in setup so the first test measures the editor, without a cold transform.
 import '../AdminApp.jsx';
 import './AdminContentBlockEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const HOME_PAGE = {
   id: 'home',
@@ -776,6 +777,7 @@ describe('content editing workspace', () => {
     const draft = { ...contentLive[0], status: 'dirty', translations: { es: { label: 'Inscríbete' } } };
     contentDrafts = [draft];
     await renderAt('/admin/pages/home/sections/hero/blocks/register');
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     await act(async () => {
       adminSubscriptions.get('cmsContent_drafts')([{ ...draft, translations: { es: { label: 'Reserva tu plaza' } } }]);
     });

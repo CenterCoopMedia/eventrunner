@@ -71,6 +71,7 @@ import { NAV_PLACEMENT_LABELS } from '../../lib/themeRuntime.js';
 // Load the route modules with the fixture so the first case measures the editor.
 import '../AdminApp.jsx';
 import './AdminPageEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const SCHOLARSHIPS_DRAFT = {
   id: 'scholarships',
@@ -199,7 +200,9 @@ describe('page editor server adoption', () => {
     await waitFor(() => expect(adminSubscriptions.has('cmsPages_drafts')).toBe(true));
     const live = { ...SCHOLARSHIPS_DRAFT, label: 'Published label', status: undefined };
     const draft = { ...SCHOLARSHIPS_DRAFT, label: 'Saved draft label' };
+    await waitForListener(adminSubscriptions, 'cmsPages');
     const nextLive = adminSubscriptions.get('cmsPages');
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     const nextDrafts = adminSubscriptions.get('cmsPages_drafts');
     act(() => {
       nextLive([live], { fromCache: true });
@@ -568,6 +571,7 @@ describe('page editor', () => {
     act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
     expect(within(pane).getByText(/The timeline is still loading/)).toBeInTheDocument();
     expect(within(pane).queryByText(/could not/)).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
     act(() => adminSubscriptions.get('cmsTimeline')([], { fromCache: false }));
     expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
     // A later failure keeps the loaded entries and shows no text.
@@ -692,6 +696,7 @@ describe('page editor', () => {
     expect(screen.getByText('Loading page…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Navigation label')).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')(draftDocs));
     expect(await screen.findByLabelText('Navigation label')).toHaveValue('Unpublished label');
 
@@ -718,6 +723,7 @@ describe('page editor', () => {
     await renderAt('/admin/pages/scholarships');
     expect(await screen.findByLabelText('Navigation label')).toHaveValue('Scholarships');
 
+    await waitForListener(adminSubscriptions, 'cmsPages');
     act(() => adminSubscriptions.get('cmsPages')([]));
 
     expect(await screen.findByRole('heading', { name: 'No such page' })).toBeInTheDocument();
@@ -847,6 +853,7 @@ describe('page editor', () => {
 
     const label = await screen.findByLabelText('Navigation label');
     fireEvent.change(label, { target: { value: 'My unsaved label' } });
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([newerDraft]));
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
 
@@ -1560,6 +1567,7 @@ describe('publish results and recovery', () => {
 
     // A page outside the failed run gains a draft before the operator
     // resumes. It remains pending, but it was not one of the attempted ids.
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([
       SCHOLARSHIPS_DRAFT,
       { ...latePage, label: 'Late unpublished edit', status: 'dirty' },

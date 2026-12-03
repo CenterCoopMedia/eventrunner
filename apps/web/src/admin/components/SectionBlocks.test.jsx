@@ -67,6 +67,7 @@ import { pageSectionPath } from '../../lib/adminPaths.js';
 // Load route modules in setup so the first test measures the editor, without a cold transform.
 import '../AdminApp.jsx';
 import '../pages/AdminPageEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const SCHOLARSHIPS_PAGE = {
   id: 'scholarships',
@@ -257,6 +258,7 @@ describe('the Home hero image slot', () => {
       fields: { blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', order: 2 },
     });
     // Keep this session's editor/result as the listener adds the normal row.
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event' },
     ]));
@@ -269,6 +271,7 @@ describe('the Home hero image slot', () => {
     await within(imageRow).findByText(/has no published version and cannot be restored after deletion/);
     fireEvent.click(within(imageRow).getByRole('button', { name: 'Delete this block' }));
     await within(imageRow).findByText(/deleted. The live block and its draft were removed/);
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     expect(hero.getByLabelText('Hero image')).toHaveValue('');
     expect(hero.getByLabelText('Alt text')).toHaveValue('');
@@ -294,6 +297,7 @@ describe('the Home hero image slot', () => {
     fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
     fireEvent.click(hero.getByRole('button', { name: 'Publish', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
     ]));
@@ -332,6 +336,7 @@ describe('the Home hero image slot', () => {
     fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
     fireEvent.click(hero.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
     ]));
@@ -473,6 +478,7 @@ describe('a section’s block list', () => {
     expect(blocks.getByRole('button', { name: 'Add a block' })).toBeDisabled();
     expect(blocks.queryByRole('link', { name: 'Add a block' })).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     await waitFor(() => {
       expect(blocks.getByRole('link', { name: 'Add a block' })).toBeInTheDocument();
@@ -489,6 +495,7 @@ describe('a section’s block list', () => {
     expect(screen.queryByRole('button', { name: 'Add a block' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Add a block' })).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([]));
     const blocks = within(await screen.findByRole('region', { name: 'Blocks' }));
     await waitFor(() => {
@@ -576,6 +583,7 @@ describe('contextual block actions', () => {
     const undo = await within(row).findByRole('button', { name: 'Undo' });
     expect(undo).toHaveFocus();
     expect(screen.queryByRole('alertdialog', { name: 'Unsaved changes' })).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([CTA_BLOCK_DRAFT]);
       adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT]);
@@ -586,6 +594,7 @@ describe('contextual block actions', () => {
     fireEvent.click(undo);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true });
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT, { ...fields, id: 'intro__body', status: 'dirty' }]));
     expect(within(row).getByRole('button', { name: 'Restoring…' })).toBeDisabled();
     await act(async () => finish(okResponse({ status: 'dirty' })));
@@ -613,6 +622,7 @@ describe('contextual block actions', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(publish).toHaveAttribute('aria-busy', 'true');
     expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([{ ...BODY_BLOCK_DRAFT, status: undefined }]);
       adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, status: 'clean' }]);
@@ -637,10 +647,12 @@ describe('contextual block actions', () => {
     fireEvent.click(confirm);
     const result = await blocks.findByText(/deleted. The live block and its draft were removed/);
     expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body' });
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     expect(result).toBeInTheDocument();
     expect(result.parentElement).toHaveFocus();
     expect(blocks.getByText('Deleted', { exact: true })).toBeInTheDocument();
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, value: '<p>Recreated introduction.</p>' }]));
     const restored = await blocks.findByRole('link', { name: 'Recreated introduction.', exact: true });
     const row = restored.closest('li');

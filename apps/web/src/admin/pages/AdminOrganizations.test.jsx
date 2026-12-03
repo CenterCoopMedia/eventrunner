@@ -50,6 +50,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
+import { waitForListener } from '../testListeners.js';
 
 let currentPath = '';
 function PathProbe() {
@@ -104,7 +105,8 @@ async function renderOrganizationList() {
   });
 }
 
-function pushOrganizations(live, drafts) {
+async function pushOrganizations(live, drafts) {
+  await waitForListener(adminSubscriptions, 'cmsOrganizations', 'cmsOrganizations_drafts');
   act(() => {
     adminSubscriptions.get('cmsOrganizations')(live);
     adminSubscriptions.get('cmsOrganizations_drafts')(drafts);
@@ -161,7 +163,7 @@ describe('the organizations list', () => {
     expect(screen.getByText('Loading organizations…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(await screen.findByText(/have not loaded yet, so nothing was published/)).toBeInTheDocument();
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     expect(screen.queryByText('Loading organizations…', { selector: '.loading-status__label' })).toBeNull();
   });
 
@@ -179,7 +181,7 @@ describe('the organizations list', () => {
 
   it('lists organizations in their order and names only the exceptions', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
 
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getByRole('button').textContent)).toEqual([
@@ -198,6 +200,7 @@ describe('the organizations list', () => {
   it('keeps the rows that arrived readable when the other listener fails first', async () => {
     holdAdminCollections = true;
     await renderOrganizationList();
+    await waitForListener(adminSubscriptions, 'cmsOrganizations');
     act(() => {
       adminSubscriptions.get('cmsOrganizations')(LIVE);
       adminErrors.get('cmsOrganizations_drafts')(new Error('unavailable'));
@@ -210,7 +213,7 @@ describe('the organizations list', () => {
 
   it('calls a record hidden by what visitors get now, not by its draft', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, [
+    await pushOrganizations(LIVE, [
       { ...LIVE[0], visible: false, status: 'dirty' },
       { ...LIVE[1], visible: true, status: 'dirty' },
     ]);
@@ -225,14 +228,14 @@ describe('the organizations list', () => {
     configDocs.set('features', { sponsors: false });
     await renderAt('/admin/organizations/beacon-fund');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     const where = await screen.findByRole('region', { name: 'Where this organization shows' });
     expect(within(where).getByText(/^Nowhere now: the sponsor list is off/)).toBeInTheDocument();
   });
 
   it('keeps the search while a record opens over the list and closes back to it', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     const search = screen.getByRole('searchbox', { name: 'Search organizations' });
     fireEvent.change(search, { target: { value: 'tide' } });
     fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'Tide Media Collective' }));
@@ -249,7 +252,7 @@ describe('the organizations list', () => {
 
   it('publishes every saved draft, and only those', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(published(['tide-media', 'new-grant']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish all (2)' }));
@@ -268,7 +271,7 @@ describe('the organizations list', () => {
 describe('organization order', () => {
   it('saves a moved organization order as drafts and does not publish', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValue(response({ status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Change order' }));
@@ -295,7 +298,7 @@ describe('organization order', () => {
 
   it('drops a discarded order when the address left for is a record over this list', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     const openOrder = () => {
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Change order' }));
@@ -329,7 +332,7 @@ describe('the organizations list, announcing a publish', () => {
 
   it('announces a published result once, and a failure once', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(published(['tide-media', 'new-grant']));
     fireEvent.click(screen.getByRole('button', { name: 'Publish all (2)' }));
     const message = 'Published. The public site picks it up live.';
@@ -351,7 +354,7 @@ describe('the organizations list, announcing a publish', () => {
 describe('the organizations list, while a publish runs', () => {
   it('marks Publish all and Resume publish busy while they run', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     let finish;
     fetch
       .mockResolvedValueOnce({
@@ -385,7 +388,7 @@ describe('the organizations list, resuming a publish', () => {
   // after the failure was never part of the run.
   it('reports a resumed publish against the ids the failed run asked for', async () => {
     await renderOrganizationList();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -395,7 +398,7 @@ describe('the organizations list, resuming a publish', () => {
     const resume = await screen.findByRole('button', { name: 'Resume publish' });
 
     // A third organization gains a draft after the failed run.
-    pushOrganizations(LIVE, [...DRAFTS, { id: 'hidden-press', name: 'Hidden Press Ltd', tier: 'supporting', order: 2, visible: false, status: 'dirty' }]);
+    await pushOrganizations(LIVE, [...DRAFTS, { id: 'hidden-press', name: 'Hidden Press Ltd', tier: 'supporting', order: 2, visible: false, status: 'dirty' }]);
     fetch.mockResolvedValueOnce(published(['tide-media', 'new-grant']));
     fireEvent.click(resume);
     const results = await screen.findAllByText('Published. The public site picks it up live.');
@@ -411,7 +414,9 @@ describe('the organization editor', () => {
     holdAdminCollections = true;
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsOrganizations');
     const nextLive = adminSubscriptions.get('cmsOrganizations');
+    await waitForListener(adminSubscriptions, 'cmsOrganizations_drafts');
     const nextDrafts = adminSubscriptions.get('cmsOrganizations_drafts');
     act(() => {
       nextLive(LIVE, { fromCache: true });
@@ -453,7 +458,7 @@ describe('the organization editor', () => {
   it('creates a draft at the address the name suggests', async () => {
     holdAdminCollections = true;
     await openNewOrganization();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(response({ docId: 'example-fund', status: 'dirty' }));
     await fillNewOrganization();
     expect(screen.getByLabelText(/^Page address/)).toHaveValue('example-fund');
@@ -552,7 +557,7 @@ describe('the organization editor', () => {
 
   it('catches an address a loaded organization holds before any call (issue 193)', async () => {
     await openNewOrganization();
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Tide Media' } });
     const address = screen.getByLabelText(/^Page address/);
     expect(address).toHaveValue('tide-media');
@@ -578,7 +583,7 @@ describe('the organization editor', () => {
   it('edits a stored organization as an update and keeps its address fixed', async () => {
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     expect(await screen.findByDisplayValue('Tide Media Collective')).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Page address/)).toBeNull();
     expect(screen.getByRole('link', { name: /Preview draft/ })).toHaveAttribute('href', '/sponsors/tide-media?preview=1');
@@ -600,12 +605,12 @@ describe('the organization editor', () => {
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
     const opened = { ...DRAFTS[0], description: 'Original description.' };
-    pushOrganizations(LIVE, [opened]);
+    await pushOrganizations(LIVE, [opened]);
     expect(await screen.findByDisplayValue('Original description.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Tier'), { target: { value: 'supporting' } });
 
     const teammate = { ...opened, description: 'Newer description.', visible: false };
-    pushOrganizations(LIVE, [teammate]);
+    await pushOrganizations(LIVE, [teammate]);
     expect(screen.getByLabelText('Description')).toHaveValue('Newer description.');
     expect(screen.getByLabelText('Show on the sponsors page')).not.toBeChecked();
     expect(screen.getByLabelText('Tier')).toHaveValue('supporting');
@@ -617,7 +622,7 @@ describe('the organization editor', () => {
     expect(bodyOf(0)).toEqual({ collection: 'cmsOrganizations', docId: 'tide-media', fields: { tier: 'supporting' } });
 
     // The unrelated description update arrives before the echo of our tier save.
-    pushOrganizations(LIVE, [{ ...teammate, description: 'Another description.' }]);
+    await pushOrganizations(LIVE, [{ ...teammate, description: 'Another description.' }]);
     expect(screen.getByLabelText('Tier')).toHaveValue('supporting');
     expect(screen.getByLabelText('Description')).toHaveValue('Another description.');
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: '' } });
@@ -635,8 +640,10 @@ describe('the organization editor', () => {
     holdAdminCollections = true;
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsOrganizations');
     act(() => adminSubscriptions.get('cmsOrganizations')(LIVE));
     expect(screen.queryByLabelText('Name')).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsOrganizations_drafts');
     act(() => adminSubscriptions.get('cmsOrganizations_drafts')(DRAFTS));
     expect(await screen.findByDisplayValue('Tide Media Collective')).toBeInTheDocument();
 
@@ -651,11 +658,13 @@ describe('the organization editor', () => {
     holdAdminCollections = true;
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminErrors.has('cmsOrganizations_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsOrganizations');
     act(() => adminSubscriptions.get('cmsOrganizations')(LIVE));
     act(() => adminErrors.get('cmsOrganizations_drafts')(new Error('permission-denied')));
     expect(await screen.findByText(/The organization did not load/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Name')).toBeNull();
     // The retried listener reports, and the form opens on the draft.
+    await waitForListener(adminSubscriptions, 'cmsOrganizations_drafts');
     act(() => adminSubscriptions.get('cmsOrganizations_drafts')(DRAFTS));
     expect(await screen.findByDisplayValue('Tide Media Collective')).toBeInTheDocument();
   });
@@ -666,7 +675,7 @@ describe('the organization editor', () => {
   it('opens a stored organization whose id is _new, because the create form has its own two-part address', async () => {
     await renderAt('/admin/organizations/_new');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations([{ id: '_new', name: 'Legacy Fund', tier: 'partner', order: 4, visible: true }], []);
+    await pushOrganizations([{ id: '_new', name: 'Legacy Fund', tier: 'partner', order: 4, visible: true }], []);
     expect(await screen.findByDisplayValue('Legacy Fund')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'New organization' })).toBeNull();
   });
@@ -679,9 +688,9 @@ describe('the organization editor', () => {
   it('closes without a question when a teammate deletes the open organization', async () => {
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Typed, not saved' } });
-    pushOrganizations([], []);
+    await pushOrganizations([], []);
     expect(await screen.findByRole('heading', { name: 'No such organization' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(currentPath).toBe('/admin/organizations'));
@@ -690,7 +699,7 @@ describe('the organization editor', () => {
   it('deletes after the confirmation names what goes', async () => {
     await renderAt('/admin/organizations/tide-media');
     await waitFor(() => expect(adminSubscriptions.has('cmsOrganizations_drafts')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
+    await pushOrganizations(LIVE, DRAFTS);
     await screen.findByDisplayValue('Tide Media Collective');
     fetch.mockResolvedValueOnce(response({ entries: [{ revision: 1 }], nextCursor: null }));
     fetch.mockResolvedValueOnce(response({ deleted: ['cmsOrganizations/tide-media', 'cmsOrganizations_drafts/tide-media'] }));
@@ -726,7 +735,8 @@ const REQUESTS = [{
   submittedAt: { toDate: () => new Date('2026-10-20T10:00:00Z') },
 }];
 
-function pushRepresentatives(grants = GRANTS, requests = REQUESTS) {
+async function pushRepresentatives(grants = GRANTS, requests = REQUESTS) {
+  await waitForListener(adminSubscriptions, 'organization_representatives', 'organization_edit_requests');
   act(() => {
     adminSubscriptions.get('organization_representatives')(grants);
     adminSubscriptions.get('organization_edit_requests')(requests);
@@ -736,17 +746,17 @@ function pushRepresentatives(grants = GRANTS, requests = REQUESTS) {
 async function openTideMedia() {
   await renderAt('/admin/organizations/tide-media');
   await waitFor(() => expect(adminSubscriptions.has('organization_edit_requests')).toBe(true));
-  pushOrganizations(LIVE, DRAFTS);
+  await pushOrganizations(LIVE, DRAFTS);
   await screen.findByDisplayValue('Tide Media Collective');
-  pushRepresentatives();
+  await pushRepresentatives();
 }
 
 describe('organization representatives', () => {
   it('lists this organization’s representatives only, and the list marks an edit waiting', async () => {
     await renderAt('/admin/organizations');
     await waitFor(() => expect(adminSubscriptions.has('organization_edit_requests')).toBe(true));
-    pushOrganizations(LIVE, DRAFTS);
-    pushRepresentatives();
+    await pushOrganizations(LIVE, DRAFTS);
+    await pushRepresentatives();
     const table = await screen.findByRole('table');
     const row = within(table).getByRole('button', { name: 'Tide Media Collective' }).closest('tr');
     expect(within(row).getByText('Edit waiting for review')).toBeInTheDocument();
