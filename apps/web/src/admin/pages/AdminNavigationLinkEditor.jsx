@@ -1,7 +1,9 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { useRef, useState } from 'react';
+// A navigation link in the side panel over the Pages list. Saving keeps a
+// draft; the list sets its place and publishes it.
+import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { isNavigationLink, navigationLinkUrl } from 'shared/page';
 import { SYSTEM_PAGE_ROUTES, isCanonicalPagePath } from 'shared/routing';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -9,18 +11,20 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { assignPageIds, toPagePayload } from '../pageDoc.js';
 import { nextStoredOrder } from '../reorder.js';
-import { useAdminPages } from '../useAdminPages.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import { contentError } from '../contentError.js';
-import AdminPageHeader, { AdminEmptyState, AdminLoadingState } from '../components/adminChrome.jsx';
+import { RecordState } from '../components/adminChrome.jsx';
+import SidePanel from '../components/SidePanel.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
-import { CheckboxField, DestructiveConfirm, Notice, Panel, SelectField, TextField, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
-import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
+import { CheckboxField, DestructiveConfirm, Notice, SelectField, TextField, primaryButtonClass } from '../components/formControls.jsx';
+import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 
 const PAGES_PATH = '/admin/pages';
+// The list under the panel keeps its place.
+const KEEP_SCROLL = { state: { keepScroll: true } };
 
-function NavigationLinkForm({ initial, rows, creating }) {
+function NavigationLinkForm({ initial, rows, creating, state }) {
   const call = useAdminApi();
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -32,7 +36,9 @@ function NavigationLinkForm({ initial, rows, creating }) {
   const [error, setError] = useState('');
   const saved = useRef(false);
   const rejectedIds = useRef(new Set());
-  const leave = useUnsavedNavigation(!saved.current && JSON.stringify(draft) !== JSON.stringify(baseline), { blocked: busy !== null });
+  const formId = useId();
+  const unsaved = !saved.current && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const leave = useUnsavedNavigation(unsaved, { blocked: busy !== null });
   const paths = new Map();
   for (const { current } of rows) {
     if (isNavigationLink(current)) continue;
@@ -67,7 +73,7 @@ function NavigationLinkForm({ initial, rows, creating }) {
       }
       saved.current = true;
       showToast('Navigation link saved as a draft.');
-      navigate(PAGES_PATH);
+      navigate(PAGES_PATH, KEEP_SCROLL);
     } catch (failure) {
       if (captureUnconfirmed(failure)) return;
       if (creating && failure?.status === 409) {
@@ -100,70 +106,96 @@ function NavigationLinkForm({ initial, rows, creating }) {
     }
   }
 
-  return <>
-    <form className="flex flex-col gap-md" onSubmit={save} inert={leave.pending ? '' : undefined}>
-      <AdminPendingSave busy={busy === 'save'} to={PAGES_PATH} unconfirmed={unconfirmedSave} offline={offline} />
-      <AdminPageHeader title={creating ? 'Add a navigation link' : 'Edit navigation link'}
-        description="This link joins the Pages list. Set its position there and publish it with your other page drafts."
-        actions={<>
-          <Link to={PAGES_PATH} className={secondaryButtonClass}>Back to Pages</Link>
-          <button type="submit" className={primaryButtonClass} aria-disabled={busy !== null || unconfirmedSave || undefined} aria-busy={busy === 'save' || undefined}>
+  return (
+    <SidePanel
+      title={creating ? 'Add a navigation link' : initial.label}
+      busy={busy !== null}
+      onClose={() => leave.leave(PAGES_PATH, KEEP_SCROLL)}
+      status={(
+        <span className="flex flex-wrap items-center gap-xs">
+          {creating ? null : <RecordState state={state} />}
+          {unsaved ? <UnsavedEditBadge /> : null}
+        </span>
+      )}
+      footer={(
+        <>
+          <span className="text-admin-sm text-admin-ink-secondary">Save keeps a private draft. Publish it from the Pages list.</span>
+          <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`}
+            aria-disabled={busy !== null || unconfirmedSave || undefined} aria-busy={busy === 'save' || undefined}>
             <BusyLabel busy={busy === 'save'} pending="Saving the link…">Save draft</BusyLabel>
           </button>
-        </>} />
-      {error ? <Notice tone="error" message={error} /> : null}
-      <Panel>
-        <div className="flex flex-col gap-sm">
-          <TextField label="Menu label" help="The name visitors see in the site menu."
-            value={draft.label} maxLength={80} required disabled={busy !== null}
-            onChange={(label) => setDraft((current) => ({ ...current, label }))} />
-          <SelectField label="Link destination" help="Choose an existing page or enter an external website address."
-            value={kind} disabled={busy !== null}
-            options={[{ value: 'internal', label: 'A page on this site' }, { value: 'external', label: 'An external website' }]}
-            onChange={(value) => { setKind(value); setDraft((current) => ({ ...current, url: '' })); }} />
-          {kind === 'internal' ? (
-            <SelectField label="Page" help="The link appears once the destination page is published and visible."
-              value={draft.url} required disabled={busy !== null}
-              options={[{ value: '', label: 'Choose a page' }, ...Array.from(paths, ([value, label]) => ({ value, label }))]}
-              onChange={(url) => setDraft((current) => ({ ...current, url }))} />
-          ) : (
-            <TextField label="HTTPS URL" help="Copy the full address, starting with https://."
-              type="url" value={draft.url} maxLength={2048} required disabled={busy !== null}
-              hint="This link opens in the current tab."
-              onChange={(url) => setDraft((current) => ({ ...current, url }))} />
-          )}
-          <CheckboxField label="Show in the navigation" help="Clear this to keep the link in Pages and hide it from the site menu."
-            checked={draft.visible} disabled={busy !== null}
-            onChange={(visible) => setDraft((current) => ({ ...current, visible }))} />
+        </>
+      )}
+    >
+      <form id={formId} className="flex flex-col gap-md" onSubmit={save}>
+        <AdminPendingSave busy={busy === 'save'} to={PAGES_PATH} unconfirmed={unconfirmedSave} offline={offline} />
+        {error ? <Notice tone="error" message={error} /> : null}
+        <TextField label="Menu label" hint="The name visitors see in the site menu."
+          value={draft.label} maxLength={80} required disabled={busy !== null}
+          onChange={(label) => setDraft((current) => ({ ...current, label }))} />
+        <SelectField label="Link destination" hint="Choose an existing page or enter an external website address."
+          value={kind} disabled={busy !== null}
+          options={[{ value: 'internal', label: 'A page on this site' }, { value: 'external', label: 'An external website' }]}
+          onChange={(value) => { setKind(value); setDraft((current) => ({ ...current, url: '' })); }} />
+        {kind === 'internal' ? (
+          <SelectField label="Page" hint="The link appears once the destination page is published and visible."
+            value={draft.url} required disabled={busy !== null}
+            options={[{ value: '', label: 'Choose a page' }, ...Array.from(paths, ([value, label]) => ({ value, label }))]}
+            onChange={(url) => setDraft((current) => ({ ...current, url }))} />
+        ) : (
+          <TextField label="HTTPS URL" hint="Copy the full address, starting with https://. This link opens in the current tab."
+            type="url" value={draft.url} maxLength={2048} required disabled={busy !== null}
+            onChange={(url) => setDraft((current) => ({ ...current, url }))} />
+        )}
+        <CheckboxField label="Show in the navigation" hint="Clear this to keep the link in Pages and hide it from the site menu."
+          checked={draft.visible} disabled={busy !== null}
+          onChange={(visible) => setDraft((current) => ({ ...current, visible }))} />
+      </form>
+      <section aria-label="Where this shows" className="mt-md border-t-admin-hairline border-admin-rule-hairline pt-md">
+        <h3 className="font-admin-ui text-admin-lg font-bold text-admin-ink">Where this shows</h3>
+        <p className="text-admin-base text-admin-ink">This link joins the Pages list. Set its position there and publish it with your other page drafts.</p>
+      </section>
+      {creating ? null : (
+        <div className="mt-md border-t-admin-hairline border-admin-rule-hairline pt-md">
+          <DestructiveConfirm
+            trigger="Delete this link"
+            title={`Delete ${initial.label}`}
+            confirmLabel="Delete this link"
+            busyLabel="Deleting…"
+            busy={busy === 'delete'}
+            disabled={busy !== null}
+            consequence="Visitors stop seeing this link. Both the live link and its draft are removed."
+            permanence={<RecordRecovery collection="cmsPages" docId={draft.id} />}
+            onConfirm={remove}
+          />
         </div>
-      </Panel>
-      {creating ? null : <DestructiveConfirm
-        trigger="Delete this link"
-        title={`Delete ${initial.label}`}
-        confirmLabel="Delete this link"
-        busyLabel="Deleting…"
-        busy={busy === 'delete'}
-        disabled={busy !== null}
-        consequence="Visitors stop seeing this link. Both the live link and its draft are removed."
-        permanence={<RecordRecovery collection="cmsPages" docId={draft.id} />}
-        onConfirm={remove}
-      />}
-    </form>
-    {leave.pending ? createPortal(<UnsavedChangesDialog onStay={leave.stay} onDiscard={leave.discard} canDiscard={leave.canDiscard} />, document.body) : null}
-  </>;
+      )}
+      {leave.pending ? createPortal(<UnsavedChangesDialog onStay={leave.stay} onDiscard={leave.discard} canDiscard={leave.canDiscard} />, document.body) : null}
+    </SidePanel>
+  );
 }
 
-export default function AdminNavigationLinkEditor() {
-  const { linkId } = useParams();
-  const { rows, ready, loading } = useAdminPages({ includeNavigationLinks: true });
+/** @param {{ pages: ReturnType<typeof import('../useAdminPages.js').useAdminPages>, linkId: string }} props */
+export default function AdminNavigationLinkEditor({ pages, linkId }) {
+  const navigate = useNavigate();
+  const { rows, ready, loading } = pages;
   const creating = linkId === 'new';
-  const existing = rows.find((row) => row.id === linkId)?.current;
-  if (loading) return <AdminLoadingState recover label="Loading navigation links…" />;
-  if (!ready || (!creating && !isNavigationLink(existing))) {
-    return <AdminEmptyState title="Navigation link unavailable" action={<Link to={PAGES_PATH}>Back to Pages</Link>} />;
+  const row = rows.find((item) => item.id === linkId);
+  // The list under the panel says that it is loading.
+  if (loading) return null;
+  if (!ready || (!creating && !isNavigationLink(row?.current))) {
+    return (
+      <SidePanel title="Navigation link unavailable" onClose={() => navigate(PAGES_PATH, KEEP_SCROLL)}>
+        <p className="text-admin-base text-admin-ink">
+          {ready
+            ? 'This link is not in the Pages list. It may have been deleted. Close this panel to see the list.'
+            : 'The pages could not load, so this link cannot open. Check your connection, then open the link again.'}
+        </p>
+      </SidePanel>
+    );
   }
   const initial = creating
     ? { id: '', label: '', url: '', order: 0, visible: true, systemPage: false }
-    : existing;
-  return <NavigationLinkForm key={linkId} initial={initial} rows={rows} creating={creating} />;
+    : row.current;
+  return <NavigationLinkForm key={linkId} initial={initial} rows={rows} creating={creating} state={row?.state ?? null} />;
 }

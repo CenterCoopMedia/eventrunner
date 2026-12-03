@@ -12,10 +12,14 @@
 // opacity — instantly under reduced motion.
 //
 // A move stays in this list until the organizer publishes the menu order.
+//
+// The order is the site menu, so this list keeps its own rows: no search or
+// sort stands between a page and its place. A navigation link opens in a side
+// panel over it; a page opens the page editor.
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { isNavigationLink, isPublicPage, pageFeatureGate } from 'shared/page';
 import { buildNavEntries, TOP_MENU_SIZE } from '../../lib/siteNavigation.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
@@ -30,6 +34,7 @@ import { contentError } from '../contentError.js';
 import { useAdminPages } from '../useAdminPages.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
+import AdminNavigationLinkEditor from './AdminNavigationLinkEditor.jsx';
 import { storedOrder, useDraftOrder } from '../reorder.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import AdminIconControl from '../components/AdminIconControl.jsx';
@@ -58,6 +63,8 @@ import AdminPageHeader, {
   StatusBadge,
   proofRowClass,
 } from '../components/adminChrome.jsx';
+
+const PAGES_PATH = '/admin/pages';
 
 /**
  * Whether a reader can open the page, as a word, and why when the word is
@@ -98,7 +105,7 @@ function pageVisibility(row, features, visibleLinks) {
 function PageRow({ row, index, count, moveRow, disabled, resolved, features, visibleLinks }) {
   const label = row.current?.label || 'Untitled page';
   const custom = isNavigationLink(row.current);
-  const editPath = custom ? `links/${row.id}` : row.id;
+  const editPath = custom ? `${PAGES_PATH}/links/${row.id}` : `${PAGES_PATH}/${row.id}`;
   const visibility = pageVisibility(row, features, visibleLinks);
   const drag = useRowDrag(`page:${index}`, disabled);
   const drop = bindReorderDrop('page:', index, moveRow);
@@ -127,7 +134,7 @@ function PageRow({ row, index, count, moveRow, disabled, resolved, features, vis
       <div className={rowClass}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-            <Link to={editPath} className={rowTitleLinkClass} data-reorder-block="">
+            <Link to={editPath} state={custom ? { keepScroll: true } : undefined} className={rowTitleLinkClass} data-reorder-block="">
               {label}
             </Link>
             <RecordState state={row.state} />
@@ -154,7 +161,7 @@ function PageRow({ row, index, count, moveRow, disabled, resolved, features, vis
             onMove={moveRow}
             disabled={disabled}
           />
-          <AdminIconControl as={Link} to={editPath} label={`Edit ${label}`} icon="edit" data-reorder-block="" />
+          <AdminIconControl as={Link} to={editPath} state={custom ? { keepScroll: true } : undefined} label={`Edit ${label}`} icon="edit" data-reorder-block="" />
         </div>
       </div>
     </li>
@@ -168,7 +175,9 @@ function menuLabel(row) {
 }
 
 export default function AdminPagesList() {
-  const { rows, ready, loading, error } = useAdminPages({ includeNavigationLinks: true });
+  const pages = useAdminPages({ includeNavigationLinks: true });
+  const { rows, ready, loading, error } = pages;
+  const { linkId = null } = useParams();
   const call = useAdminApi();
   const { publish, run } = usePublishRun(call);
   const { showToast } = useToast();
@@ -248,7 +257,20 @@ export default function AdminPagesList() {
   }
 
   async function publishAll() {
+    if (publishing !== null || savingOrder) return;
+    if (!ready) {
+      setNotice({ tone: 'error', message: 'The pages have not loaded yet, so nothing was published. Wait for the list, then press Publish all.' });
+      return;
+    }
+    if (draft.dirty) {
+      setNotice({ tone: 'caution', message: 'The menu order has changes. Publish or cancel them first, then press Publish all.' });
+      return;
+    }
     const ids = pendingIds;
+    if (ids.length === 0) {
+      setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      return;
+    }
     setPublishing('all');
     setNotice(null);
     setResume(null);
@@ -308,22 +330,12 @@ export default function AdminPagesList() {
   return (
     <div ref={frameRef} className="flex flex-col gap-md">
       <AdminPendingSave busy={savingOrder || publishing !== null} />
-      <AdminPageHeader help="Manage pages, their web addresses and the menu order. Open a page to edit its sections and blocks."
+      <AdminPageHeader
         title="Pages"
         identifiers={`${pageCount} page${pageCount === 1 ? '' : 's'}${linkCount ? ` · ${linkCount} navigation link${linkCount === 1 ? '' : 's'}` : ''}`}
+        description="Manage pages, their web addresses and the menu order. Open a page to edit its sections and blocks."
         actions={
           <>
-            {draft.dirty ? (
-              <button type="button" className={secondaryButtonClass} onClick={cancelOrder} disabled={savingOrder}>
-                Cancel
-              </button>
-            ) : null}
-            {menuOrderPending || savingOrder ? (
-              <button type="button" className={secondaryButtonClass} onClick={publishOrder}
-                disabled={!ready || Boolean(error) || savingOrder || publishing !== null} aria-busy={savingOrder || undefined}>
-                <BusyLabel busy={savingOrder} pending="Publishing the menu order…">Publish menu order</BusyLabel>
-              </button>
-            ) : null}
             {resume && !draft.dirty ? (
               <button
                 type="button"
@@ -334,25 +346,26 @@ export default function AdminPagesList() {
                 {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
               </button>
             ) : null}
-            {dirtyCount > 0 && !draft.dirty ? (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={publishAll}
-                disabled={publishing !== null || savingOrder}
-              >
-                {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyCount})`}
-              </button>
-            ) : null}
-            <Link to="new" className={primaryButtonClass}>
+            {/* Always here, so the title row does not move when drafts arrive
+                or a page moves. With nothing to publish, a press says so. */}
+            <button
+              type="button"
+              className={`${secondaryButtonClass} tabular-nums`}
+              onClick={publishAll}
+              aria-disabled={publishing !== null || savingOrder || undefined}
+              aria-busy={publishing === 'all' || undefined}
+            >
+              {publishing === 'all' ? 'Publishing…' : `Publish all (${dirtyCount})`}
+            </button>
+            <Link to={`${PAGES_PATH}/new`} className={primaryButtonClass}>
               Create a page
             </Link>
-            <Link to="links/new" className={secondaryButtonClass}>
-              Add a navigation link
-            </Link>
-            {hasFooter ? <Link to={pageSectionPath('home', 'footer')} className={secondaryButtonClass}>Edit footer</Link> : null}
           </>
         }
+        more={[
+          { label: 'Add a navigation link', to: `${PAGES_PATH}/links/new` },
+          ...(hasFooter ? [{ label: 'Edit footer', to: pageSectionPath('home', 'footer') }] : []),
+        ]}
       />
       <PublishRunProgress run={run} />
 
@@ -374,13 +387,33 @@ export default function AdminPagesList() {
           title="No pages yet"
           description="Create your first page."
           action={
-            <Link to="new" className={primaryButtonClass}>
+            <Link to={`${PAGES_PATH}/new`} className={primaryButtonClass}>
               Create a page
             </Link>
           }
         />
       ) : (
         <Panel flush>
+          {/* The line keeps its height from the first frame, so a first move
+              never pushes the rows down. */}
+          <div className="flex min-h-[calc(var(--admin-control-height)+2*var(--space-xs))] flex-wrap items-center gap-xs border-admin-rule-hairline border-b-admin-hairline px-md py-xs">
+            <p className="min-w-0 flex-1 basis-64 text-admin-sm text-admin-ink-secondary">
+              {draft.dirty ? 'The new menu order is not published yet.'
+                : menuOrderPending ? 'A saved menu order is not published yet.'
+                  : 'The site menu follows this order. Drag a row, or use its arrows.'}
+            </p>
+            {draft.dirty ? (
+              <button type="button" className={secondaryButtonClass} onClick={cancelOrder} disabled={savingOrder}>
+                Cancel
+              </button>
+            ) : null}
+            {menuOrderPending || savingOrder ? (
+              <button type="button" className={secondaryButtonClass} onClick={publishOrder}
+                disabled={!ready || Boolean(error) || savingOrder || publishing !== null} aria-busy={savingOrder || undefined}>
+                <BusyLabel busy={savingOrder} pending="Publishing the menu order…">Publish menu order</BusyLabel>
+              </button>
+            ) : null}
+          </div>
           {/* The galley: hairline rows, fixed column order, no zebra
               striping and no row cards — the hairline already does that
               work, and striping is the tell of a default table. */}
@@ -408,10 +441,13 @@ export default function AdminPagesList() {
         </Panel>
       )}
       <OrphanedContent pages={contentPages} pagesReady={ready && !error} />
+      {linkId ? <AdminNavigationLinkEditor pages={pages} linkId={linkId} /> : null}
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog
           onStay={leaveGuard.stay}
-          onDiscard={leaveGuard.discard}
+          // A navigation link opens over this list, which then stays mounted,
+          // so the discarded order goes back here too.
+          onDiscard={() => { leaveGuard.discard(); cancelOrder(); }}
           canDiscard={leaveGuard.canDiscard}
         />,
         document.body,
