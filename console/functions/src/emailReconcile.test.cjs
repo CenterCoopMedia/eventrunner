@@ -339,6 +339,20 @@ test('with agentEmails set the digest goes to those addresses and to no operator
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`).pending, false, 'nothing is owed to the operators');
 });
 
+test('a pending alert that every current recipient already has is settled without another email', async () => {
+  const errorId = 'order-check:er-old-site';
+  const { db, deps, alerts } = setup({
+    'console_config/alerts': { agentEmails: ['agents@example.org'] },
+    [`email_reconcile_alerts/${errorId}`]: {
+      errorId, pending: true, sentTo: { 'agents@example.org': 'pm-1' }, triedAt: new Date(NOW - 20 * MIN),
+      miss: { errorId, email: 'ticket order confirmation check', record: 'er-old-site/orderEmailCheck', state: 'the site did not answer (HTTP 500)' },
+    },
+  });
+  const result = await reconcileEmails(deps, { closedIssues: [] });
+  assert.deepEqual([alerts.length, result.alerted, result.unsent], [0, [], []]);
+  assert.equal(db.read(`email_reconcile_alerts/${errorId}`).pending, false, 'so a later outage can alert again');
+});
+
 test('a site that answers again keeps an outage alert still owed to an operator', async () => {
   const errorId = 'order-check:er-old-site';
   const { db, deps, alerts } = setup({

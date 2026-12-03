@@ -266,6 +266,8 @@ async function alertMisses({ db, mailer, now, log }, found, started) {
     if (sentNow.has(id)) alerted.push(id);
     // No recipient at all is an alert that did not go out.
     if (recipients.length === 0 || recipients.some((address) => !sentTo.get(id)[address])) unsent.push(id);
+    // The recipient list changed and everyone on it already has this alert: nothing is owed.
+    else if (!sentNow.has(id)) await db.collection(ALERTS).doc(id).set({ pending: false }, { merge: true });
   }
   return { misses: [...misses.values()], alerted, unsent };
 }
