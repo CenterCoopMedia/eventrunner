@@ -203,6 +203,21 @@ describe('AttendeeRecordPanel', () => {
     expect(document.activeElement).toBe(alert.parentElement);
   });
 
+  it('keeps the removal result when the last custom badge leaves the record', async () => {
+    callMock.mockResolvedValue({ ok: true });
+    const { rerender } = render(<Harness account={row({ customBadges: ['Chair'] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove “Chair”' }));
+    const confirm = screen.getByRole('region', { name: 'Remove “Chair”' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove “Chair”' }));
+    await flush();
+    expect(callMock).toHaveBeenCalledWith('removeUserCustomBadge', { uid: 'uid-ada', badge: 'Chair' });
+
+    // The users listener then delivers the record without the badge.
+    rerender(<Harness account={row({ customBadges: [] })} />);
+    expect(screen.queryByRole('heading', { name: 'Custom badges' })).not.toBeInTheDocument();
+    expect(screen.getByText('“Chair” was removed.')).toBeInTheDocument();
+  });
+
   it('a speaker-linked account shows the reason and a natively disabled delete', () => {
     openPanel({ account: row({ speakerId: 'spk-1' }) });
     expect(screen.getByText(SPEAKER_LINKED_REASON)).toBeInTheDocument();

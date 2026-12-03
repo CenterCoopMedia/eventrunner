@@ -213,9 +213,10 @@ export default function AttendeeRecordPanel({
               </li>
             ))}
           </ul>
-          {badgeResult ? <Notice tone={badgeResult.tone} message={badgeResult.message} /> : null}
         </div>
       ) : null}
+      {/* Outside the list: removing the last badge removes the list, not its result. */}
+      {badgeResult ? <Notice tone={badgeResult.tone} message={badgeResult.message} /> : null}
 
       <AttendeeAnswers form={registrationForm} records={answers} />
       <form className="flex flex-col gap-sm" onSubmit={save}>

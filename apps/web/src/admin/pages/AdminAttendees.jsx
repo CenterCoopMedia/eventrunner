@@ -320,16 +320,20 @@ export default function AdminAttendees() {
           </button>
         ) : null}
         {canRevoke(row) ? (
-          <DestructiveConfirm
-            trigger="Revoke access"
-            title={`Revoke access for ${name}`}
-            confirmLabel="Revoke this person’s access"
-            busyLabel="Revoking…"
-            busy={busyUid === row.id}
-            disabled={busyUid === row.id}
-            consequence="They lose access to the attendee-only pages. A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access."
-            onConfirm={() => act('revokeUser', row.id)}
-          />
+          // The row's action cell does not wrap; the open confirmation must,
+          // at a readable width. The closed button keeps its own size.
+          <span className="inline-block whitespace-normal text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+            <DestructiveConfirm
+              trigger="Revoke access"
+              title={`Revoke access for ${name}`}
+              confirmLabel="Revoke this person’s access"
+              busyLabel="Revoking…"
+              busy={busyUid === row.id}
+              disabled={busyUid === row.id}
+              consequence="They lose access to the attendee-only pages. A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access."
+              onConfirm={() => act('revokeUser', row.id)}
+            />
+          </span>
         ) : null}
       </>
     );
