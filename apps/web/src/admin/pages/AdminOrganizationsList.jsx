@@ -207,6 +207,7 @@ export default function AdminOrganizationsList({ creating = false }) {
         error ? null : <AdminLoadingState recover label="Loading organizations…" rows={4} />
       ) : (
         <RecordList
+          name="Organizations"
           noun={{ one: 'organization', other: 'organizations' }}
           items={items}
           getKey={(row) => row.id}
