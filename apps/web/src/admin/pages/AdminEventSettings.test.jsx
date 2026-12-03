@@ -470,6 +470,19 @@ describe('AdminEventSettings: live changes while editing', () => {
   });
 });
 
+describe('AdminEventSettings: a map draft and a live map removal', () => {
+  it('keeps the edited map whole when a teammate removes the map', () => {
+    const venue = { name: 'Hall', places: [{ id: 'main-hall', name: 'Main hall' }], movements: [] };
+    eventConfig = storedEvent({ venue: { ...venue, map: { image: 'cms-images/a/plan.png', alt: 'A plan.', markers: [] } } });
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText('Map alt text'), { target: { value: 'The ground floor plan.' } });
+    eventConfig = storedEvent({ venue: { ...venue, map: null } });
+    view.rerender(page());
+    expect(screen.getByLabelText('Map alt text').value).toBe('The ground floor plan.');
+    expect(saveBar()).not.toBeNull();
+  });
+});
+
 describe('AdminEventSettings: conflict expectations for a cleared map', () => {
   it('keeps the whole stored map when the map is cleared and a marker arrives live', () => {
     const oldStored = { venue: { name: 'Hall', map: { image: 'plan.png', alt: 'A plan.', markers: [] } } };

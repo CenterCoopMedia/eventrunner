@@ -137,12 +137,15 @@ function withoutRowKeys(value) {
   return Object.fromEntries(Object.entries(rest).map(([name, entry]) => [name, withoutRowKeys(entry)]));
 }
 
-function mergeLiveForm(current, base, live) {
-  if (isPlain(current) && isPlain(base) && isPlain(live)) {
+/** Fields whose parts depend on each other: the merge keeps or takes them whole. */
+const MERGE_UNITS = new Set(['venue.map']);
+
+function mergeLiveForm(current, base, live, path = '') {
+  if (!MERGE_UNITS.has(path) && isPlain(current) && isPlain(base) && isPlain(live)) {
     const form = {};
     const baseForm = {};
     for (const key of new Set([...Object.keys(live), ...Object.keys(current)])) {
-      const merged = mergeLiveForm(current[key], base[key], live[key]);
+      const merged = mergeLiveForm(current[key], base[key], live[key], path ? `${path}.${key}` : key);
       form[key] = merged.form;
       baseForm[key] = merged.base;
     }
