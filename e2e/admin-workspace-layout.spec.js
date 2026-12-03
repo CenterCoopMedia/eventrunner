@@ -24,7 +24,8 @@ test('admin workspaces fill the workspace and group readable cards without narro
   const tasks = [
     { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-outline', open: /^Page settings/, cards: '.admin-page-basics > .admin-panel', count: 2 },
     { name: 'content-editor', route: '/admin/pages/home/sections/hero/blocks/title', ready: '.admin-content-editor-layout', cards: '.admin-content-editor-layout > .admin-panel', count: 2 },
-    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-editor-layout--session', cards: '.admin-editor-layout--session .admin-panel', count: 5 },
+    // A session opens in a side panel over the list, its fields in one column.
+    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-side-panel' },
     // The record opens in a side panel over the list; its fields sit in one
     // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
     // (confirmations).

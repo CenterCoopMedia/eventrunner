@@ -33,10 +33,44 @@ function nested(a, b) {
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
+  if (!form.placeId) return [];
+  return clashes(form, rows, (revision) => revision.placeId === form.placeId);
+}
+
+/**
+ * Other sessions at an overlapping time on the same day that name one of
+ * this session's speakers, checked like `roomClashes`. A speaker in a block
+ * and in a talk inside that block is not a clash. Each entry adds
+ * `speakerIds`, the shared speakers in this session's order.
+ *
+ * @param {{ id: string, dayId: string, startTime: string, endTime: string, parentId: string, speakerIds?: string[] }} form
+ * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ */
+export function speakerClashes(form, rows) {
+  const own = Array.isArray(form.speakerIds) ? form.speakerIds : [];
+  if (own.length === 0) return [];
+  const shared = (revision) => own.filter((id) => Array.isArray(revision.speakerIds) && revision.speakerIds.includes(id));
+  return clashes(form, rows, (revision) => shared(revision).length > 0, (revision) => ({ speakerIds: shared(revision) }));
+}
+
+/**
+ * Every clash of one session's stored version with the others: its room or
+ * one of its speakers, for the list and the schedule grid.
+ *
+ * @param {{ id: string, current: object }} row
+ * @param {Array<object>} rows every session row
+ * @returns {{ room: Array<object>, speaker: Array<object> }}
+ */
+export function rowClashes(row, rows) {
+  const form = { id: row.id, ...row.current };
+  return { room: roomClashes(form, rows), speaker: speakerClashes(form, rows) };
+}
+
+function clashes(form, rows, matches, extra = () => ({})) {
   const formSpan = span(form);
-  if (!form.placeId || !form.dayId || !formSpan) return [];
+  if (!form.dayId || !formSpan) return [];
   const clashesWith = (revision, id) => {
-    if (!revision || revision.placeId !== form.placeId || revision.dayId !== form.dayId) return false;
+    if (!revision || !matches(revision) || revision.dayId !== form.dayId) return false;
     const other = span(revision);
     return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
   };
@@ -47,6 +81,7 @@ export function roomClashes(form, rows) {
     const draft = clashesWith(row.draft, row.id);
     const add = (revision, version) => found.push({
       id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
+      ...extra(revision),
     });
     // One entry only when the two versions read the same; a renamed or
     // retimed draft lists both, so the published name stays findable.
@@ -64,8 +99,9 @@ export function roomClashes(form, rows) {
 /**
  * The warning under Room: the clashes, or why they cannot be checked yet.
  * An empty string keeps the field's live region mounted with nothing to say.
+ * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
-export function roomWarning(form, rows, { ready, error }) {
+export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
   if (!form.placeId) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
@@ -76,7 +112,7 @@ export function roomWarning(form, rows, { ready, error }) {
   }
   const named = roomClashes(form, rows).map((other) => {
     const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
-    return `“${other.title}”${which} is in this room from ${other.startTime} to ${other.endTime}.`;
+    return `“${other.title}”${which} is in this room ${spanText(other)}.`;
   });
   const notes = named.length ? [...named, 'You can still save, but the sessions will list the same room at the same time.'] : [];
   if (error) notes.push('Other sessions could not be refreshed, so this check may miss a recent change. Reconnecting.');

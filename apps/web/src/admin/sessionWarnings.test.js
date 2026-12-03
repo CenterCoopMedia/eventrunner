@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsAfterDay, roomClashes, roomWarning } from './sessionWarnings.js';
+import { endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from './sessionWarnings.js';
 
 const form = { id: 'new', dayId: 'day-1', startTime: '14:15', endTime: '15:15', placeId: 'room-4', parentId: '' };
 const rev = (id, patch) => ({ dayId: 'day-1', placeId: 'room-4', startTime: '14:15', endTime: '15:15', title: id, ...patch });
@@ -44,6 +44,31 @@ describe('roomClashes', () => {
   it('says nothing until the room, day and a valid time span are set', () => {
     expect(roomClashes({ ...form, placeId: '' }, [row('ai')])).toEqual([]);
     expect(roomClashes({ ...form, endTime: '14:00' }, [row('ai')])).toEqual([]);
+  });
+});
+
+describe('speakerClashes', () => {
+  const withPat = { ...form, speakerIds: ['pat', 'rae'] };
+  it('names another session at an overlapping time that shares a speaker, in any room, with the shared speakers', () => {
+    expect(speakerClashes(withPat, [row('ai', { placeId: 'room-9', speakerIds: ['rae', 'lee'] })]))
+      .toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null, speakerIds: ['rae'] }]);
+  });
+  it('ignores sessions without a shared speaker, at other times, and the block this session is part of', () => {
+    expect(speakerClashes(withPat, [
+      row('other', { speakerIds: ['lee'] }),
+      row('later', { startTime: '15:15', endTime: '16:00', speakerIds: ['pat'] }),
+    ])).toEqual([]);
+    expect(speakerClashes({ ...withPat, parentId: 'block' }, [row('block', { startTime: '14:00', endTime: '16:00', speakerIds: ['pat'] })])).toEqual([]);
+    expect(speakerClashes({ ...form, speakerIds: [] }, [row('ai', { speakerIds: ['pat'] })])).toEqual([]);
+  });
+  it('checks the published version too, and rowClashes reads a row by its stored version', () => {
+    const moved = { id: 'ai', live: rev('ai', { speakerIds: ['pat'] }), draft: rev('ai', { speakerIds: [] }) };
+    expect(speakerClashes(withPat, [moved]).map((clash) => clash.version)).toEqual(['published']);
+    const draft = rev('new', { speakerIds: ['pat'] });
+    const self = { id: 'new', live: null, draft, current: draft };
+    expect(rowClashes(self, [self, row('ai', { speakerIds: ['pat'] })])).toMatchObject({
+      room: [{ id: 'ai' }], speaker: [{ id: 'ai', speakerIds: ['pat'] }],
+    });
   });
 });
 

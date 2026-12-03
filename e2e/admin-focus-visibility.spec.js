@@ -78,7 +78,8 @@ for (const kind of ['page', 'invoice', 'session']) {
       }
       const endTour = page.getByRole('button', { name: 'End tour', exact: true });
       if (await endTour.isVisible()) await endTour.click();
-      const form = page.locator('#admin-content form').first();
+      // A session's form sits in its side panel, outside the page content.
+      const form = kind === 'session' ? page.locator('.admin-side-panel form') : page.locator('#admin-content form').first();
       const measurements = [];
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
@@ -91,7 +92,7 @@ for (const kind of ['page', 'invoice', 'session']) {
       }
       if (kind === 'session') {
         await page.getByLabel('Public description', { exact: true }).fill('');
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: 'Save draft', exact: true }).click();
         await expect(page.getByLabel('Public description', { exact: true })).toBeFocused();
         await expect.poll(() => focusGeometry(page)).toMatchObject({ clear: true });
       }

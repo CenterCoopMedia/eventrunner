@@ -133,28 +133,25 @@ describe('admin Sessions workspace', () => {
     expect(screen.getByLabelText('Public title')).toHaveValue(draft.title);
 
     fetch.mockResolvedValueOnce(response({ docId: 'keynote', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields).toMatchObject({ title: draft.title, description: draft.description });
   });
 
-  it('groups the session into content, time, location, and publishing cards without changing field order', async () => {
+  it('opens a new session in a side panel over the list, with every field in one column', async () => {
     await renderAt('/admin/sessions/new/session');
-    await screen.findByRole('heading', { name: 'New session' });
-    await screen.findByLabelText('Speaker to add');
-    const form = screen.getByLabelText('Public title').closest('form');
-    const layout = form.querySelector('.admin-editor-layout--session');
-    expect(within(layout).getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
-      .toEqual(['Public session', 'Time and structure', 'Location', 'Speaker materials', 'Publishing']);
-    expect([...layout.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
-      'Public title', 'Public description', 'Spanish public title', 'Spanish public description', 'Speaker to add', 'Recording link',
-      'Event day', 'Parent session', 'Start time', 'End time', 'Track',
-      'Room', 'Location label', 'Request speaker materials',
-      'Show on the schedule',
+    const panel = await screen.findByRole('dialog', { name: 'New session' });
+    await within(panel).findByLabelText('Speaker to add');
+    expect(screen.getByRole('heading', { level: 1, name: 'Sessions' })).toBeInTheDocument();
+    const form = within(panel).getByLabelText('Public title').closest('form');
+    expect([...form.querySelectorAll('label')].map((label) => label.textContent.trim())).toEqual([
+      'Public title', 'Public description', 'Spanish public title', 'Spanish public description',
+      'Day', 'Start time', 'End time', 'Room', 'Track',
+      'Location shown to attendees optional', 'Part of optional', 'Speaker to add',
+      'Recording link optional', 'Request speaker materials', 'Show on the schedule',
     ]);
-    const location = within(layout).getByRole('heading', { name: 'Location' }).closest('section');
-    expect(within(location).getByLabelText('Room')).toBeInTheDocument();
-    expect(within(location).getByLabelText('Location label')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Save draft' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -178,12 +175,12 @@ describe('admin Sessions workspace', () => {
       { id: 'panel', ...saved, visible: false, status: 'dirty' },
     ]);
     expect(await screen.findByLabelText('Public title')).toHaveValue('Panel');
-    expect(screen.getByLabelText('Parent session')).toHaveValue('opening');
+    expect(screen.getByLabelText(/^Part of/)).toHaveValue('opening');
     expect(screen.getByLabelText('Room')).toHaveValue('hall');
     expect(screen.getByLabelText('Show on the schedule')).not.toBeChecked();
     expect(screen.getByLabelText('Request speaker materials')).not.toBeChecked();
     fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toEqual({
       collection: 'cmsSchedule', docId: 'panel', fields: saved, visible: false,
@@ -202,11 +199,11 @@ describe('admin Sessions workspace', () => {
       { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall', status: 'dirty' },
       { id: 'panel', ...panel, visible: true, status: 'dirty' },
     ]);
-    await screen.findByText(/“Keynote” is in this room from 16:00 to 16:30\./);
-    expect(screen.getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room from 16:00 to 16:30\./);
-    expect(screen.getByLabelText('End time')).toHaveAccessibleDescription(/This session ends at 17:15, after the event day ends at 16:30\./);
+    await screen.findByText(/“Keynote” is in this room from 4:00 to 4:30 PM\./);
+    expect(screen.getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room from 4:00 to 4:30 PM\./);
+    expect(screen.getByLabelText('End time')).toHaveAccessibleDescription(/This session ends at 5:15 PM, after the event day ends at 4:30 PM\./);
     fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 
@@ -225,7 +222,7 @@ describe('admin Sessions workspace', () => {
     await pushSessions([], [{ ...panel, translations: { es: { title: 'Título nuevo' } } }]);
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Updated panel' } });
     fetch.mockResolvedValue(response({ docId: 'panel', status: 'dirty' }));
-    const save = screen.getByRole('button', { name: 'Save', exact: true });
+    const save = screen.getByRole('button', { name: 'Save draft', exact: true });
     fireEvent.click(save);
     expect(await screen.findByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
     expect(bodyOf(0).fields.title).toBe('Updated panel');
@@ -269,7 +266,7 @@ describe('admin Sessions workspace', () => {
     fireEvent.click(within(selected).getByRole('button', { name: 'Remove Rae Okonkwo' }));
     expect(picker).toHaveFocus();
     fetch.mockResolvedValueOnce(response({ docId: 'panel', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
     expect(bodyOf(0).fields.speakerIds).toEqual(['pat']);
 
@@ -302,7 +299,7 @@ describe('admin Sessions workspace', () => {
     expect(await screen.findByLabelText('Public title')).toHaveValue('Unpublished title');
 
     fetch.mockResolvedValueOnce(response({ docId: 'keynote', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields).toMatchObject({
       title: 'Unpublished title',
@@ -337,11 +334,11 @@ describe('admin Sessions workspace', () => {
 
     expect(await screen.findByRole('heading', { name: 'No such session' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Public title')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('groups by day and keeps a child directly below its parent', async () => {
+  it('lists sessions in schedule order and keeps a child directly below its parent', async () => {
     await renderAt('/admin/sessions');
     await screen.findByRole('heading', { name: 'Sessions' });
     await pushSessions(
@@ -351,11 +348,11 @@ describe('admin Sessions workspace', () => {
         { id: 'child', dayId: 'day-1', startTime: '11:00', title: 'Child', parentId: 'parent', status: 'dirty' },
       ],
     );
-    const links = screen.getAllByRole('link').filter((link) =>
-      ['Parent', 'Child', 'Later'].includes(link.textContent),
-    );
-    expect(links.map((link) => link.textContent)).toEqual(['Parent', 'Child', 'Later']);
-    expect(screen.getByRole('link', { name: 'Create a session' })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    const titles = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].querySelector('b').textContent);
+    expect(titles).toEqual(['Parent', 'Child', 'Later']);
+    expect(within(table).getByText('Part of Parent')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add session' })).toBeInTheDocument();
   });
 
   it('creates a draft through the generic schedule endpoint', async () => {
@@ -371,10 +368,10 @@ describe('admin Sessions workspace', () => {
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Opening session' } });
     expect(screen.queryByLabelText('Session id')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'Welcome everyone.' } });
-    fireEvent.change(screen.getByLabelText('Event day'), { target: { value: 'day-1' } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'day-1' } });
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('End time'), { target: { value: '10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
@@ -391,7 +388,7 @@ describe('admin Sessions workspace', () => {
     expect(screen.queryByText(/Enter a public title\./)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Public title')).not.toHaveAttribute('aria-invalid');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByText(/Enter a public title\./)).toBeInTheDocument();
     expect(screen.getByText(/Select an event day\./)).toBeInTheDocument();
     expect(screen.getByLabelText('Public title')).toHaveFocus();
@@ -417,16 +414,16 @@ describe('admin Sessions workspace', () => {
     });
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Opening session' } });
     fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'Welcome everyone.' } });
-    fireEvent.change(screen.getByLabelText('Event day'), { target: { value: 'day-1' } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'day-1' } });
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('End time'), { target: { value: '10:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('The draft service is down.')).toBeInTheDocument();
     expect(bodyOf(0).docId).toBe('opening-session');
 
     fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }));
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Welcome remarks' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(bodyOf(1).docId).toBe('opening-session');
     expect(bodyOf(1).fields.title).toBe('Welcome remarks');
@@ -435,7 +432,7 @@ describe('admin Sessions workspace', () => {
   it('updates the already-created draft after its first publish fails', async () => {
     await renderAt('/admin/sessions/new/session');
     await screen.findByRole('heading', { name: 'New session' });
-    for (const [label, value] of [['Public title', 'Opening session'], ['Public description', 'Welcome.'], ['Event day', 'day-1'], ['Start time', '09:00'], ['End time', '10:00']]) {
+    for (const [label, value] of [['Public title', 'Opening session'], ['Public description', 'Welcome.'], ['Day', 'day-1'], ['Start time', '09:00'], ['End time', '10:00']]) {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
     }
     fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }))
@@ -445,10 +442,10 @@ describe('admin Sessions workspace', () => {
     expect(alert).toHaveTextContent('The draft is saved, and it is not published');
     expect(alert).toHaveTextContent('Publishing is unavailable.');
     await pushSessions([], [{ id: 'opening-session', dayId: 'day-1', title: 'Opening session', status: 'dirty' }]);
-    expect(within(screen.getByLabelText('Parent session')).queryByRole('option', { name: 'Opening session' })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText(/^Part of/)).queryByRole('option', { name: 'Opening session' })).not.toBeInTheDocument();
     fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }));
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Welcome remarks' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(String(fetch.mock.calls[2][0])).toMatch(/\/cmsUpdateContent$/);
     expect(bodyOf(2)).toMatchObject({ docId: 'opening-session', fields: { title: 'Welcome remarks' } });
@@ -459,7 +456,7 @@ describe('admin Sessions workspace', () => {
     await screen.findByRole('heading', { name: 'New session' });
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Fireside chat' } });
     fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'A conversation.' } });
-    fireEvent.change(screen.getByLabelText('Event day'), { target: { value: 'day-1' } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'day-1' } });
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('End time'), { target: { value: '10:00' } });
     const mark = screen.getByLabelText('Request speaker materials');
@@ -468,7 +465,7 @@ describe('admin Sessions workspace', () => {
 
     fireEvent.click(mark);
     fetch.mockResolvedValueOnce(response({ docId: 'fireside-chat', status: 'dirty' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields.materialsNotNeeded).toBe(true);
   });
@@ -478,11 +475,11 @@ describe('admin Sessions workspace', () => {
     await screen.findByRole('heading', { name: 'New session' });
     fireEvent.change(screen.getByLabelText('Public title'), { target: { value: 'Opening session' } });
     fireEvent.change(screen.getByLabelText('Public description'), { target: { value: 'Welcome everyone.' } });
-    fireEvent.change(screen.getByLabelText('Event day'), { target: { value: 'day-1' } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: 'day-1' } });
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('End time'), { target: { value: '10:00' } });
 
-    const field = screen.getByLabelText('Recording link');
+    const field = screen.getByLabelText(/^Recording link/);
     // A scheme with no slashes is the typo an operator cannot see, and it
     // is the one the old protocol-only check let through: stored, it
     // resolves as a path on the event's own site rather than reaching the
@@ -495,14 +492,14 @@ describe('admin Sessions workspace', () => {
         `accepted ${bad}`,
       ).toBeInTheDocument();
       expect(field).toHaveAttribute('aria-invalid', 'true');
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
       fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
       expect(fetch).not.toHaveBeenCalled();
     }
 
     fetch.mockResolvedValueOnce(response({ docId: 'opening-session', status: 'dirty' }));
     fireEvent.change(field, { target: { value: 'https://video.example.org/watch?v=abc' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).fields.recordingUrl).toBe('https://video.example.org/watch?v=abc');
@@ -515,7 +512,7 @@ describe('admin Sessions workspace', () => {
     await renderAt('/admin/sessions/new/session');
     await screen.findByRole('heading', { name: 'New session' });
 
-    for (const name of ['Save', 'Publish']) {
+    for (const name of ['Save draft', 'Publish']) {
       expect(screen.getByRole('button', { name })).toBeEnabled();
     }
 
@@ -537,12 +534,15 @@ describe('admin Sessions workspace', () => {
       { id: 'panel?day2#room', dayId: 'day-1', title: 'Panel', status: 'dirty' },
     ]);
 
-    expect(screen.getByRole('link', { name: 'Create a session' }))
+    expect(screen.getByRole('link', { name: 'Add session' }))
       .toHaveAttribute('href', '/admin/sessions/new/session');
-    expect(screen.getByRole('link', { name: 'Named new' }))
-      .toHaveAttribute('href', '/admin/sessions/new');
-    expect(screen.getByRole('link', { name: 'Panel' }))
-      .toHaveAttribute('href', '/admin/sessions/panel%3Fday2%23room');
+    fireEvent.click(screen.getByRole('button', { name: 'Named new' }));
+    expect(await screen.findByRole('dialog', { name: 'Named new' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The id is encoded on the way into the address, so the panel finds it.
+    fireEvent.click(screen.getByRole('button', { name: 'Panel' }));
+    expect(await screen.findByRole('dialog', { name: 'Panel' })).toBeInTheDocument();
   });
 
   it('resumes a part-way bulk publish with the queue id', async () => {
@@ -576,9 +576,9 @@ describe('admin Sessions workspace', () => {
     expect(await screen.findByText('Published. The public site picks it up live.', { selector: 'p[role="status"]' })).toBeInTheDocument();
   });
 
-  // The editor's route is a sibling of the list under the admin layout, so
-  // a plain navigate('..') went to the admin index. Cancel names the list.
-  it('returns to the sessions list on Cancel', async () => {
+  // The panel's address is a sibling of the list under the admin layout, so
+  // a plain navigate('..') went to the admin index. Close names the list.
+  it('returns to the sessions list on Close', async () => {
     await renderAt('/admin/sessions/child');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
     await pushSessions([], [
@@ -588,8 +588,10 @@ describe('admin Sessions workspace', () => {
       },
     ]);
     expect(await screen.findByDisplayValue('Child')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sessions' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: 'Sessions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Child' })).toBeInTheDocument();
   });
 
   it('publishes a draft-only parent with its child', async () => {
@@ -636,7 +638,7 @@ describe('admin Sessions workspace', () => {
       },
     ]);
     expect(await screen.findByDisplayValue('Child')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Parent session'), { target: { value: 'new-parent' } });
+    fireEvent.change(screen.getByLabelText(/^Part of/), { target: { value: 'new-parent' } });
     fetch
       .mockResolvedValueOnce(response({ docId: 'child', status: 'dirty' }))
       .mockResolvedValueOnce(response({
@@ -660,9 +662,66 @@ describe('admin Sessions workspace', () => {
     await pushSessions([], [
       { id: 'orphan', dayId: 'day-9', title: 'Orphan', description: 'On a removed day.', status: 'dirty' },
     ]);
-    const select = await screen.findByLabelText('Event day');
+    const select = await screen.findByLabelText('Day');
     expect(select).toHaveValue('day-9');
     expect(screen.getByRole('option', { name: 'Choose a different event day' })).toBeInTheDocument();
+  });
+
+  it('flags room and speaker clashes in the list and links each one to the other session', async () => {
+    await renderAt('/admin/sessions/panel');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27', startTime: '08:00', endTime: '16:30' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    const base = { dayId: 'day-1', description: 'About it.', visible: true };
+    await pushSessions([
+      { ...base, id: 'panel', title: 'Panel', startTime: '10:00', endTime: '11:00', placeId: 'hall', speakerIds: ['pat'] },
+      { ...base, id: 'keynote', title: 'Keynote', startTime: '10:30', endTime: '11:30', placeId: 'hall' },
+      { ...base, id: 'workshop', title: 'Workshop', startTime: '10:15', endTime: '10:45', placeId: 'loft', speakerIds: ['pat', 'rae'] },
+      { ...base, id: 'lunch', title: 'Lunch', startTime: '12:00', endTime: '13:00', placeId: 'hall', speakerIds: ['pat'] },
+    ], []);
+    act(() => adminSubscriptions.get('speakers')([
+      { id: 'pat', firstName: 'Pat', lastName: 'Lee', status: 'approved' },
+      { id: 'rae', firstName: 'Rae', lastName: 'Okonkwo', status: 'approved' },
+    ]));
+    const panel = await screen.findByRole('dialog', { name: 'Panel' });
+    expect(within(panel).getByLabelText('Room')).toHaveAccessibleDescription(/“Keynote” is in this room/);
+    expect(within(panel).getByLabelText('Speaker to add')).toHaveAccessibleDescription(/Pat Lee is also in “Workshop” from 10:15 to 10:45 AM\. You can still save\./);
+    // Each clash links to the other session, and the panel moves to it.
+    fireEvent.click(within(panel).getByRole('link', { name: 'Open “Workshop”' }));
+    const workshop = await screen.findByRole('dialog', { name: 'Workshop' });
+    expect(within(workshop).getByLabelText('Public title')).toHaveValue('Workshop');
+    fireEvent.click(within(workshop).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const rowOf = (title) => screen.getByRole('button', { name: title }).closest('tr');
+    expect(within(rowOf('Panel')).getByText('Room clash')).toBeInTheDocument();
+    expect(within(rowOf('Panel')).getByText('Speaker clash')).toBeInTheDocument();
+    expect(within(rowOf('Keynote')).queryByText('Speaker clash')).toBeNull();
+    expect(within(rowOf('Lunch')).queryByText(/clash/)).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show sessions' })).getByRole('button', { name: /Clashes/ }));
+    expect(screen.getByText('3 of 4 sessions share a room or a speaker with another session at the same time')).toBeInTheDocument();
+  });
+
+  it('publishes the selected sessions with any draft parent they need', async () => {
+    await renderAt('/admin/sessions');
+    await screen.findByRole('heading', { name: 'Sessions' });
+    await pushSessions([{ id: 'live', dayId: 'day-1', startTime: '08:00', title: 'Live one', visible: true }], [
+      { id: 'parent', dayId: 'day-1', startTime: '09:00', endTime: '12:00', title: 'Parent', status: 'dirty' },
+      { id: 'child', dayId: 'day-1', startTime: '10:00', endTime: '11:00', title: 'Child', parentId: 'parent', status: 'dirty' },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Publish selected' }));
+    expect(await screen.findByText('Select the sessions to publish first.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Child' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select Live one' }));
+    fetch.mockResolvedValueOnce(response({ results: { cmsSchedule: { published: ['child', 'parent'], skipped: [] } } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish selected' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).collection).toBe('cmsSchedule');
+    expect([...bodyOf(0).docIds].sort()).toEqual(['child', 'parent']);
   });
 
   it('says that the preview opens a new tab, inside the link name (issue 236)', async () => {
@@ -778,21 +837,11 @@ describe('admin Sessions workspace', () => {
       expect(within(panel).queryByText('Loading saves…', { selector: '.loading-status__label' })).toBeNull();
     });
 
-    it('puts the panel between the title band and the day groups in the keyboard path', async () => {
+    it('puts the panel after the list, so its own load never moves the rows', async () => {
       const panel = await openSessions();
       act(() => bookmarkCounts.onNext(new Map([['keynote', 3]])));
-      const main = document.getElementById('admin-content');
-      const stops = [...main.querySelectorAll('a[href], button, [tabindex="0"]')];
-      const names = stops.map((el) => el.getAttribute('aria-label') ?? el.textContent);
-      const create = names.indexOf('Create a session');
-      const region = names.indexOf('Sessions by saves, most first.');
-      expect(create).toBeGreaterThanOrEqual(0);
-      // The panel's help is its visible description, so no help button stops in between.
-      expect(region).toBe(create + 1);
-      expect(names[region + 1]).toBe('Keynote');
-      // Then the day groups, whose first row link is Keynote again.
-      expect(names.slice(region + 2)).toContain('Keynote');
-      expect(panel.compareDocumentPosition(screen.getByRole('heading', { name: 'Day one' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getAllByRole('table')[0].compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(panel).getByRole('link', { name: 'Keynote' })).toBeInTheDocument();
     });
 
     it('draws no panel while there are no sessions', async () => {
