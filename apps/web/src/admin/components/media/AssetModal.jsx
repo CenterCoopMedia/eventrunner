@@ -1,7 +1,6 @@
 import AdminPendingSave, { useAdminSaveState } from '../AdminPendingSave.jsx';
 import { AdminLoadingState } from '../adminChrome.jsx';
-import HelpTooltip from '../HelpTooltip.jsx';
-// Asset detail modal: the file's facts, its editable description, where it
+// Asset detail panel: the file's facts, its editable description, where it
 // is used, and delete. Admin-only (design brief §5.2, admin story part 2
 // "the cut file") — a print shop's cabinet of engravings, not a photo
 // gallery. The thumbnail is evidence; the metadata is the point, so every
@@ -19,7 +18,8 @@ import HelpTooltip from '../HelpTooltip.jsx';
 // and the delete are the operator's, the server refuses both, and the modal
 // says so once instead of offering controls that fail. `operator` is the
 // caller's tier; it defaults closed.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH } from 'shared/imageCaption';
 import { formatBytes, typeLabel } from '../../../lib/mediaSource.js';
 import {
@@ -39,7 +39,8 @@ import {
   mediaErrorMessage,
   referencedByBranding,
 } from './mediaErrors.js';
-import ModalShell from './ModalShell.jsx';
+import SidePanel from '../SidePanel.jsx';
+import { UnsavedChangesDialog, UnsavedEditBadge } from '../UnsavedChanges.jsx';
 import BusyLabel from '../../../components/BusyLabel.jsx';
 import AssetReplacement from './AssetReplacement.jsx';
 
@@ -130,6 +131,12 @@ export default function AssetModal({
   const usageHeading = useRef(null);
   const locked = !operator && (isBrandingAsset(asset) || referencedByBranding(references));
   const originalDeleted = replacementDeletionStatus === 'deleted';
+  const formId = useId();
+  const [leaving, setLeaving] = useState(false);
+  const editable = !locked && !originalDeleted;
+  const unsaved = editable && Object.entries({ alt, title, caption, credit })
+    .some(([field, value]) => value.trim() !== savedText.current[field].trim());
+  const close = () => { if (unsaved) setLeaving(true); else onClose(); };
   const replacementDeleting = replacing && ['waiting-for-site', 'retry'].includes(replacementDeletionStatus);
 
   useEffect(() => {
@@ -204,7 +211,21 @@ export default function AssetModal({
   }
 
   return (
-    <ModalShell title={asset.title || asset.filename || 'Asset'} onClose={onClose} busy={busy} returnFocusRef={returnFocusRef}>
+    <SidePanel
+      title={asset.title || asset.filename || 'Asset'}
+      status={unsaved ? <UnsavedEditBadge /> : null}
+      onClose={close}
+      busy={busy}
+      returnFocusRef={returnFocusRef}
+      footer={editable ? (
+        <>
+          {status ? <SaveStatus message={status} /> : null}
+          <button type="submit" form={formId} className={`${primaryButtonClass} ms-auto self-end`} aria-disabled={busy || unconfirmed || undefined} aria-busy={action === 'save' || undefined}>
+            <BusyLabel busy={action === 'save'} pending="Saving the file details…">Save</BusyLabel>
+          </button>
+        </>
+      ) : null}
+    >
       <div className="grid gap-md sm:grid-cols-2">
         {!originalDeleted ? <AssetImage
           path={asset.path}
@@ -222,25 +243,18 @@ export default function AssetModal({
       </div>
 
       {originalDeleted ? null : locked ? <p className="mt-md text-admin-sm text-admin-ink-secondary">{BRANDING_NOTE}</p> : (
-        <form className="mt-md flex flex-col gap-sm" onSubmit={save}>
-          <TextAreaField help="Describe what the image shows for people who cannot see it." label="Image description"  value={alt} onChange={(value) => { setAlt(value); setStatus(''); }} rows={2} disabled={busy} />
-          <TextField help="Give this file a name staff can recognize in the media library." label="Title" value={title} onChange={(value) => { setTitle(value); setStatus(''); }} disabled={busy} />
-          <TextAreaField help="Write a caption for places on the event site that use this image." label="Caption (optional)" value={caption} onChange={(value) => { setCaption(value); setStatus(''); }} rows={2} maxLength={MAX_CAPTION_LENGTH} disabled={busy} />
-          <TextField help="Name the photographer or source. The event site shows this as a credit under the image." label="Credit (optional)" value={credit} onChange={(value) => { setCredit(value); setStatus(''); }} maxLength={MAX_CREDIT_LENGTH} disabled={busy} />
+        <form id={formId} className="mt-md flex flex-col gap-md" onSubmit={save}>
+          <TextAreaField hint="Describe what the image shows for people who cannot see it." label="Image description"  value={alt} onChange={(value) => { setAlt(value); setStatus(''); }} rows={2} disabled={busy} />
+          <TextField hint="Give this file a name staff can recognize in the media library." label="Title" value={title} onChange={(value) => { setTitle(value); setStatus(''); }} disabled={busy} />
+          <TextAreaField hint="Write a caption for places on the event site that use this image." label="Caption (optional)" value={caption} onChange={(value) => { setCaption(value); setStatus(''); }} rows={2} maxLength={MAX_CAPTION_LENGTH} disabled={busy} />
+          <TextField hint="Name the photographer or source. The event site shows this as a credit under the image." label="Credit (optional)" value={credit} onChange={(value) => { setCredit(value); setStatus(''); }} maxLength={MAX_CREDIT_LENGTH} disabled={busy} />
           <AdminPendingSave busy={action === 'save'} unconfirmed={unconfirmed} to="/admin/media" offline={offline} />
-          {status ? <SaveStatus message={status} /> : null}
           {saveError ? <Notice tone="error" message={saveError} /> : null}
-          <div className="flex flex-wrap gap-xs">
-            <button type="submit" className={primaryButtonClass} aria-disabled={busy || unconfirmed || undefined} aria-busy={action === 'save' || undefined}>
-              {action === 'save' ? <span className="admin-busy-mark" aria-hidden="true" /> : null}
-              <BusyLabel busy={action === 'save'} pending="Saving the file details…">Save</BusyLabel>
-            </button>
-          </div>
         </form>
       )}
 
       <section className="mt-md border-admin-rule-hairline border-t-admin-hairline pt-sm">
-        <div className="flex items-center gap-2xs"><h3 ref={usageHeading} tabIndex={-1} className="text-admin-lg font-bold text-admin-ink">Where this is used</h3><HelpTooltip label="Where this is used">Check which content currently uses this image before changing it.</HelpTooltip></div>
+        <h3 ref={usageHeading} tabIndex={-1} className="text-admin-lg font-bold text-admin-ink">Where this is used</h3>
         {!originalDeleted ? <div className="mt-2xs">
           <UsageList references={references} error={usageError} onRetry={() => setScanAttempt((attempt) => attempt + 1)} />
         </div> : null}
@@ -306,6 +320,10 @@ export default function AssetModal({
           )}
         </div>
       </section>
-    </ModalShell>
+      {leaving ? createPortal(
+        <UnsavedChangesDialog onStay={() => setLeaving(false)} onDiscard={onClose} />,
+        document.body,
+      ) : null}
+    </SidePanel>
   );
 }

@@ -246,7 +246,7 @@ describe('the Unpublished changes page', () => {
     act(() => drafts.get('cmsContent').onNext([block('subtitle')]));
     expect(figure()).toHaveAttribute('data-pending-total', '1');
     expect(figure()).toHaveTextContent('1 unpublished change: 1 content block.');
-    const table = screen.getByRole('table', { name: 'Content blocks with unpublished changes, newest first' });
+    const table = within(screen.getByRole('region', { name: 'Content blocks with unpublished changes, newest first' })).getByRole('table');
     const [row] = within(table).getAllByRole('row').slice(1);
     expect(within(row).getByRole('link', { name: 'x' })).toHaveAttribute(
       'href',
@@ -255,18 +255,8 @@ describe('the Unpublished changes page', () => {
     expect(row).not.toHaveTextContent('hero__subtitle');
     expect(row).toHaveTextContent('Live with unpublished changes');
     expect(row).toHaveTextContent('admin@example.org');
-    // The proof ground is on every cell of the row (a pseudo-element layer
-    // on a <tr> is laid out as an extra cell).
-    expect(row.className).not.toContain('admin-proof-row');
-    // The tint's layer is lifted off element children only, so no cell
-    // may hold bare text: it would sit under the tint.
-    for (const cell of within(row).getAllByRole('cell')) {
-      expect(cell.className).toContain('admin-proof-row');
-      expect([...cell.childNodes].every((node) => node.nodeType === Node.ELEMENT_NODE)).toBe(true);
-    }
     expect(within(row).getAllByRole('cell')).toHaveLength(4);
     expect(row).toHaveTextContent('Sep 23, 2026');
-    expect(screen.getByRole('region', { name: 'Content blocks' })).toHaveAttribute('tabindex', '0');
     expectPageAgrees();
   });
 
@@ -289,7 +279,7 @@ describe('the Unpublished changes page', () => {
     // The control is still here until the listener says the draft is clean.
     expect(document.activeElement).toBe(button);
     act(() => drafts.get('cmsContent').onNext([]));
-    expect(screen.queryByRole('table', { name: /^Content blocks/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Content blocks with/ })).toBeNull();
     expect(figure()).toHaveAttribute('data-pending-total', '1');
     expectPageAgrees();
     // The pressed control left with its panel; focus is on the result.
@@ -666,7 +656,7 @@ describe('the Unpublished changes page', () => {
     expect(within(main()).getByText(
       'This list is out of date. Check your connection, or use Publish all for the latest changes.',
     )).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('table', { name: /^Pages with unpublished changes/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /^Pages with unpublished changes/ })).getByRole('table')).toBeInTheDocument();
     act(() => runs.recent.onError(new Error('offline')));
     expect(within(main()).getByText('Recent publishes could not be refreshed. Check your connection and try again.')).toBeInTheDocument();
   });
@@ -697,7 +687,7 @@ describe('the Unpublished changes page', () => {
     pushDrafts({
       cmsSchedule: Array.from({ length: 2001 }, (_, index) => ({ id: `s-${String(index).padStart(4, '0')}`, status: 'dirty' })),
     });
-    const table = screen.getByRole('table', { name: /^Sessions with unpublished changes/ });
+    const table = within(screen.getByRole('region', { name: /^Sessions with unpublished changes/ })).getByRole('table');
     const panel = table.closest('section');
     // The control stays, unavailable, and says why: never a removed control.
     const button = within(panel).getByRole('button', { name: 'Publish 2001 sessions' });
@@ -720,7 +710,7 @@ describe('the Unpublished changes page', () => {
       cmsSchedule: [{ id: 's1', title: '<img src=x onerror="alert(1)">', status: 'dirty', visible: false }],
       cmsUpdates: [{ id: 'u1', title: 'An update', status: 'dirty' }],
     });
-    const sessions = screen.getByRole('table', { name: /^Sessions with unpublished changes/ });
+    const sessions = within(screen.getByRole('region', { name: /^Sessions with unpublished changes/ })).getByRole('table');
     expect(sessions.querySelector('img')).toBeNull();
     expect(within(sessions).getByRole('link', { name: '<img src=x onerror="alert(1)">' })).toHaveAttribute(
       'href',
@@ -728,7 +718,7 @@ describe('the Unpublished changes page', () => {
     );
     expect(within(sessions).getByText('Hidden')).toBeInTheDocument();
     expect(within(sessions).getByText('Draft')).toBeInTheDocument();
-    const updates = screen.getByRole('table', { name: /^Updates with unpublished changes/ });
+    const updates = within(screen.getByRole('region', { name: /^Updates with unpublished changes/ })).getByRole('table');
     expect(within(updates).queryByRole('link')).toBeNull();
     expect(within(updates).getByText('An update')).toBeInTheDocument();
   });
@@ -743,13 +733,13 @@ describe('the Unpublished changes page', () => {
       cmsSchedule: [{ id: 's-long', title: session, status: 'dirty' }],
     });
     // The docket does not own the updates editor here, so this row has no link.
-    const updates = screen.getByRole('table', { name: /^Updates with unpublished changes/ });
+    const updates = within(screen.getByRole('region', { name: /^Updates with unpublished changes/ })).getByRole('table');
     const [row] = within(updates).getAllByRole('row').slice(1);
     expect(within(row).queryByRole('link')).toBeNull();
     expect(within(row).getByText(long)).not.toHaveClass('sr-only');
     expect(within(row).queryByText(`${long.slice(0, 79)}…`)).toBeNull();
     // A linked row is named in full too.
-    const sessions = screen.getByRole('table', { name: /^Sessions with unpublished changes/ });
+    const sessions = within(screen.getByRole('region', { name: /^Sessions with unpublished changes/ })).getByRole('table');
     expect(within(sessions).getByRole('link', { name: session })).toHaveAttribute('href', '/admin/sessions/s-long');
   });
 

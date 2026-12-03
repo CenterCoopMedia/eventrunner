@@ -82,7 +82,7 @@ function renderPage(path = '/admin/versions') {
 }
 
 const location = () => screen.getByTestId('location').textContent;
-const table = () => screen.getByRole('region', { name: 'Records' });
+const table = () => within(screen.getByRole('region', { name: 'Records' })).getByRole('table');
 const recordLinks = () => within(table()).getAllByRole('link').map((link) => link.textContent);
 const searchField = () => screen.getByRole('searchbox', { name: 'Search by name' });
 // The figure sentence: the one status line that is not the loading line.

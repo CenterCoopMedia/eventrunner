@@ -196,7 +196,7 @@ test.describe.serial('bulk material download and coverage', () => {
 
     await table.getByRole('checkbox', { name: 'Select slides.pdf' }).check();
     await table.getByRole('checkbox', { name: 'Select notes.txt' }).check();
-    await expect(page.getByRole('status').filter({ hasText: /files? selected$/ })).toHaveText('2 files selected');
+    await expect(page.getByRole('status').filter({ hasText: / selected$/ })).toHaveText('2 selected');
 
     const button = page.getByRole('button', { name: 'Download as archive' });
     const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
@@ -226,11 +226,11 @@ test.describe.serial('bulk material download and coverage', () => {
   test('the coverage panel matches the material list', async () => {
     await page.goto('/admin/materials');
     const table = page.getByRole('region', { name: 'Materials' });
-    await expect(table.getByText('slides.pdf', { exact: true })).toBeVisible();
+    await expect(table.getByRole('checkbox', { name: 'Select slides.pdf' })).toBeVisible();
 
     // The table lists exactly the stored materials.
     const stores = await readStores();
-    const listed = await table.locator('tbody tr td:nth-child(2) p:first-child').allTextContents();
+    const listed = await table.locator('tbody [data-material-name]').allTextContents();
     expect(listed.sort()).toEqual(stores.materials.map((material) => material.filename).sort());
 
     // The panel states the rule applied to that list.

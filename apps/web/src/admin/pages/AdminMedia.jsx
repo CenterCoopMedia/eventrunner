@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import MediaLibrary from '../components/media/MediaLibrary.jsx';
 import AdminPageHeader from '../components/adminChrome.jsx';
+import '../components/recordList.css';
 
 const FOLDERS = [
   {
@@ -26,43 +27,23 @@ const FOLDERS = [
   },
 ];
 
-/** The drawer selector. Never colour alone: the current drawer carries a
- * ground shift, semibold weight, an underline, and `aria-current`. */
-function drawerTabClass(active) {
-  return [
-    'admin-target inline-flex items-center rounded-admin px-sm py-2xs font-admin-ui text-admin-base',
-    active
-      ? 'bg-admin-ground-raised font-semibold text-admin-ink underline underline-offset-4'
-      : 'text-admin-ink hover:bg-admin-ground-raised',
-  ].join(' ');
-}
-
 export default function AdminMedia() {
   const [folder, setFolder] = useState(FOLDERS[0]);
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Upload images and see where they are used."
+      <AdminPageHeader
         title="Media"
         description="Upload images and see where they are used."
       />
 
-      <nav aria-label="Media folders">
-        <ul className="flex flex-wrap items-center gap-2xs">
-          {FOLDERS.map((entry) => (
-            <li key={entry.id}>
-              <button
-                type="button"
-                className={drawerTabClass(entry.id === folder.id)}
-                aria-current={entry.id === folder.id ? 'page' : undefined}
-                onClick={() => setFolder(entry)}
-              >
-                {entry.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <div role="group" aria-label="Media folders" className="admin-chipset self-start">
+        {FOLDERS.map((entry) => (
+          <button key={entry.id} type="button" aria-pressed={entry.id === folder.id} onClick={() => setFolder(entry)}>
+            {entry.label}
+          </button>
+        ))}
+      </div>
 
       <p className="text-admin-sm text-admin-ink-secondary">{folder.hint}</p>
       <MediaLibrary key={folder.id} folder={folder.id} />
