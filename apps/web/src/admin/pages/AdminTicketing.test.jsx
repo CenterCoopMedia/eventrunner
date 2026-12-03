@@ -134,7 +134,9 @@ describe('AdminTicketing', () => {
     const [header, lead] = preview.getAllByText('Reserve your seat');
     for (const button of [header, lead]) expect(button).toHaveClass('bg-surface', 'border-control', 'rounded-none', 'touch-target');
     expect(lead).toHaveClass('px-lg', 'py-sm');
-    expect(header).toHaveClass('lg:px-lg', 'lg:py-sm');
+    // The header keeps the standard size, the height of the other header controls.
+    expect(header).toHaveClass('px-md', 'py-xs');
+    expect(header.className).not.toMatch(/\blg:/);
     expect(lead.parentElement).toHaveClass('justify-center');
     expect(header.parentElement).not.toHaveClass('justify-center');
     expect(callMock).not.toHaveBeenCalledWith('updateEventConfig', expect.anything());
