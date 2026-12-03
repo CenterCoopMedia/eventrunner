@@ -73,6 +73,20 @@ describe('PitchFormOptions', () => {
     });
   });
 
+  it('sends text still in a list box with the save, then empties the box', async () => {
+    const call = vi.fn(async () => ({}));
+    render(<OnPage settings={SETTINGS} call={call} />);
+    // Typed, not yet added: neither Enter nor leaving the box has run.
+    fireEvent.input(screen.getByLabelText('Tracks'), { target: { value: ' Keynote ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Pitch form options saved.');
+    expect(call).toHaveBeenCalledWith('updatePitchFormOptions', {
+      formOptions: { formats: ['Panel'], lengths: [60], tracks: ['Keynote'], maxCoPresenters: 4 },
+    });
+    expect(screen.getByLabelText('Tracks')).toHaveValue('');
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
+  });
+
   it('names a wrong list before the save and sends nothing', async () => {
     const call = vi.fn();
     render(<OnPage settings={SETTINGS} call={call} />);

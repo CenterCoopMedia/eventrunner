@@ -85,10 +85,15 @@ export default function PitchFormOptions({ settings, call, control }) {
   // Saved through the page's save bar: resolves true once saved.
   async function save() {
     if (busy) return false;
+    // Text still in a list's box counts as an unsaved change, so the save sends it too. The save
+    // bar can start this save after another form's save, while the box still holds the text.
+    const typed = Object.fromEntries([...(listsRef.current?.querySelectorAll('input[data-list]') ?? [])]
+      .map((input) => [input.dataset.list, input.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)]));
+    const withTyped = (field) => [...new Set([...form[field], ...(typed[field] ?? [])])];
     const formOptions = {
-      formats: form.formats,
-      lengths: minutesOf(form.lengths),
-      tracks: form.tracks,
+      formats: withTyped('formats'),
+      lengths: minutesOf(withTyped('lengths')),
+      tracks: withTyped('tracks'),
       maxCoPresenters: Number(form.maxCoPresenters),
     };
     const checked = validatePitchFormOptions(formOptions);
@@ -105,12 +110,13 @@ export default function PitchFormOptions({ settings, call, control }) {
     setServerError(null);
     try {
       await call('updatePitchFormOptions', { formOptions: checked.options });
-      // What was sent is now the saved state, read as the snapshot will be.
       // What was sent is now the saved state, read as the snapshot will be;
       // the form shows it too, in its stored order and spelling.
       const stored = readPitchFormOptions({ formOptions: checked.options });
       setBaseline(JSON.stringify(stored));
       setForm(formOf(stored));
+      // The boxes' text was sent, so they start empty again.
+      setListsKey((key) => key + 1);
       setResult('Pitch form options saved.');
       return true;
     } catch (err) {
@@ -137,9 +143,9 @@ export default function PitchFormOptions({ settings, call, control }) {
             repeat it does not add, so the boxes are read again after that. */}
         <fieldset key={listsKey} ref={listsRef} onInput={measurePending}
           onKeyUp={() => setTimeout(measurePending, 0)} onBlur={() => setTimeout(measurePending, 0)} disabled={busy} className="planner-fields grid gap-sm md:grid-cols-3">
-          <AddOneListField label="Formats" itemName="format" items={form.formats} onChange={edit('formats')} hint="For example: Panel, Workshop, Lightning talk." />
-          <AddOneListField label="Lengths in minutes" itemName="length" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
-          <AddOneListField label="Tracks" itemName="track" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />
+          <AddOneListField label="Formats" itemName="format" data-list="formats" items={form.formats} onChange={edit('formats')} hint="For example: Panel, Workshop, Lightning talk." />
+          <AddOneListField label="Lengths in minutes" itemName="length" data-list="lengths" inputMode="numeric" items={form.lengths} onChange={edit('lengths')} hint="Whole minutes, for example 30 or 60." />
+          <AddOneListField label="Tracks" itemName="track" data-list="tracks" items={form.tracks} onChange={edit('tracks')} hint="Add none if the event has no tracks." />
         </fieldset>
         {/* Held during a save, as the lists are, so the saved values cannot
             replace a choice made while the request runs. */}
