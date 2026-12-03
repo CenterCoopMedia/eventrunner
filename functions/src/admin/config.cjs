@@ -74,7 +74,7 @@ const {
   validateTheme,
   validateBadgesConfig,
 } = require('shared/config');
-const { findThemeContrastFailures, resolveLegacyColors } = require('shared/theme');
+const { findThemeContrastFailures, resolveLegacyColors, themePresetId } = require('shared/theme');
 const { lifecycleStampErrors } = require('./lifecycleStamps.cjs');
 const { VENUE_MAP_RESETTABLE_KEYS } = require('shared/venue');
 
@@ -362,6 +362,10 @@ const STAMP_FIELDS = Object.freeze(['updatedAt', 'updatedBy']);
  * @param {object} fields the validated payload
  * @returns {object} the document to write
  */
+function withoutColors({ colors, ...rest }) {
+  return rest;
+}
+
 function materializeThemeColors(fields) {
   return { ...fields, colors: resolveLegacyColors(fields) };
 }
@@ -613,7 +617,14 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         // values the editor opened, then validate the merged doc.
         const snap = await tx.get(ref);
         opened = mergeOpenedFields({
-          sent: fields, expected: stripStamps(expected), stored: snap.data(), replace: true, ignore: STAMP_FIELDS,
+          sent: fields,
+          expected: stripStamps(expected),
+          stored: snap.data(),
+          replace: true,
+          ignore: STAMP_FIELDS,
+          // A preset theme's colors are written from the preset below
+          // (materializeThemeColors), so they are not an edit to compare.
+          view: (doc) => (docId === 'theme' && themePresetId(doc) ? withoutColors(doc) : doc),
         });
         const verdict = validate(opened);
         if (!verdict.ok) throw new MergedConfigInvalidError(verdict.errors);

@@ -1637,3 +1637,17 @@ test('a theme save over colors another editor changed is refused; without expect
   await createUpdateThemeHandler(deps)(makeReq({ theme: validTheme(), expected: [] }), bad);
   assert.equal(bad.statusCode, 400);
 });
+
+test('a preset theme save after another editor changed the preset is no colors conflict, and writes the stored preset palette', async () => {
+  const opened = { preset: 'zine', colors: resolveLegacyColors({ preset: 'zine' }) };
+  // Another editor switched the preset after this editor opened the theme.
+  const deps = makeDeps({ 'config/theme': { preset: 'atlas', colors: resolveLegacyColors({ preset: 'atlas' }) } });
+  const res = makeRes();
+  await createUpdateThemeHandler(deps)(
+    makeReq({ theme: { preset: 'zine', colors: {}, texture: 'paper' }, expected: opened }), res);
+  assert.equal(res.statusCode, 200);
+  const written = deps.db.docs.get('config/theme');
+  assert.equal(written.preset, 'atlas');
+  assert.equal(written.texture, 'paper');
+  assert.deepEqual(written.colors, resolveLegacyColors({ preset: 'atlas' }));
+});

@@ -146,3 +146,14 @@ test('a retried pitch save merges the request again, not the first attempt', asy
   assert.equal(answer.statusCode, 200);
   assert.equal(callDb.read('config', 'pitch_call').enabled, false);
 });
+
+test('a first pitch call save, opened with no stored call, writes enabled true instead of a conflict', async () => {
+  const opened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: [] },
+    'config/event': { historicalDemo: false },
+  });
+  const res = await operatorCall(createUpdatePitchCallHandler, db)({ ...opened, enabled: true, expected: opened });
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, true);
+});

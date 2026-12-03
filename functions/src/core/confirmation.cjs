@@ -77,19 +77,29 @@ class EditConflict extends ConfirmationConflict {
  * editor opened it, it is written; changed in storage but left alone by this
  * editor, the stored value is kept; changed by both to different values, the
  * save is refused with EditConflict. Returns the fields to write.
+ * `view(record)` gives a stored record as its editor shows it (defaults
+ * filled, derived values left out). It is applied to the opened record and
+ * to the stored one alike, so both sides compare in the editor's terms.
+ * A record that no longer exists, or never did, holds no other editor's
+ * change, so the sent fields are written as they are.
  * `comparable(value)` maps two encodings of one value to the same value
  * before each comparison (a deletion marker and an absent field, say); the
  * value written is the one sent or stored.
  * `replace` is for a save that writes the whole record: `ignore` lists the
  * stored keys the save owns itself (stamps, derived values).
  */
-function mergeOpenedFields({ sent, expected, stored, comparable = (value) => value, replace = false, ignore = [] }) {
+function mergeOpenedFields({
+  sent, expected, stored, view = (record) => record, comparable = (value) => value, replace = false, ignore = [],
+}) {
   if (expected === undefined) return { ...sent };
+  if (stored == null) return Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined));
+  const opened = view(expected);
+  const current = view(stored);
   // A save that replaces the whole record writes every key, sent or not, so
   // each key the editor opened or the record holds is checked too.
   const keys = new Set(Object.keys(sent));
   if (replace) {
-    for (const key of [...Object.keys(expected), ...Object.keys(stored ?? {})]) {
+    for (const key of [...Object.keys(opened), ...Object.keys(current)]) {
       if (!ignore.includes(key)) keys.add(key);
     }
   }
@@ -98,11 +108,9 @@ function mergeOpenedFields({ sent, expected, stored, comparable = (value) => val
   const same = (a, b) => sameValue(comparable(a), comparable(b));
   for (const key of keys) {
     const value = sent[key];
-    const opened = expected[key];
-    const current = stored?.[key];
     let next;
-    if (same(opened, current) || same(value, current)) next = value;
-    else if (same(opened, value)) next = current;
+    if (same(opened[key], current[key]) || same(value, current[key])) next = value;
+    else if (same(opened[key], value)) next = current[key];
     else conflicts.push(key);
     if (next !== undefined) fields[key] = next;
   }

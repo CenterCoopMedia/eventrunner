@@ -205,13 +205,20 @@ async function saveWording({ db, id, body, actor, now = Date.now, log = console 
     }
     if (!opened) fail(400, 'bad-request', 'expected: must be the wording as opened');
   }
+  // A save that sends only some of subject, html and text leaves the rest as
+  // the editor opened them, not as shipped, so they merge as unchanged.
+  const sentWording = () => {
+    if (body.fields !== undefined) return editable(stored);
+    if (!speaker) return editable({ ...opened, ...payload });
+    return parseSpeakerWording(id, wordingView(template, { ...buildSpeakerWording(id, opened), ...payload })) ?? editable(stored);
+  };
   await db.runTransaction(async (tx) => {
     let written = stored;
     if (opened) {
       const snap = await tx.get(ref);
       const current = snap.exists ? snap.data() : {};
       const merged = mergeOpenedFields({
-        sent: editable(stored),
+        sent: sentWording(),
         expected: opened,
         stored: { ...editable(current), updatedBy: current.updatedBy, updatedAt: current.updatedAt },
         replace: true,

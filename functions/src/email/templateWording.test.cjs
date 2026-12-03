@@ -167,3 +167,17 @@ test('two staff who edit one speaker wording: different fields all saved, the sa
   await save({ ...base, greeting: 'Last {{speaker_name}},' }, null);
   assert.equal(db.read('email_templates', id).fields.greeting, 'Last {{speaker_name}},');
 });
+
+test('a subject-only speaker save keeps the greeting another editor changed since it opened', async () => {
+  const db = makeSpeakersDb({ 'config/event': { historicalDemo: false } });
+  const id = 'speaker.invite';
+  const actor = { uid: 'staff', email: 'staff@example.org' };
+  const base = defaultSpeakerWordingFields(id);
+  await saveWording({ db, id, body: { fields: { ...base, greeting: 'Welcome {{speaker_name}},' } }, actor });
+  const opened = (await readWording({ db, id })).saved;
+  await saveWording({ db, id, body: { fields: { ...base, greeting: 'Hello from A {{speaker_name}},' } }, actor });
+
+  await saveWording({ db, id, body: { subject: 'Subject from B', expected: opened }, actor });
+  assert.equal(db.read('email_templates', id).fields.greeting, 'Hello from A {{speaker_name}},');
+  assert.equal(db.read('email_templates', id).fields.subject, 'Subject from B');
+});

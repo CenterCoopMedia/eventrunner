@@ -169,10 +169,10 @@ function createSaveLiveUpdateHandler({ db, auth, getConfig, now = Date.now, log 
         const postedAt = prior?.postedAt ? prior.postedAt : at;
         const previousAudience = typeof prior?.audience === 'string' ? prior.audience : null;
         const sent = liveUpdateFields(update, prior);
-        const { message, pinned, category, audience } = expected === undefined ? sent : mergeOpenedFields({
-          sent,
-          expected: liveUpdateFields(expected, prior),
-          stored: prior && { ...prior, ...liveUpdateFields(prior, null) },
+        // Each row is read on its own defaults: a legacy row with no audience
+        // was opened as everyone, whatever the row holds now.
+        const { message, pinned, category, audience } = mergeOpenedFields({
+          sent, expected, stored: prior, view: (row) => liveUpdateFields(row, null),
         });
         // No updatedBy/actor field here — see the module doc comment: this
         // doc can be anonymously readable, and admin_logs is where actor

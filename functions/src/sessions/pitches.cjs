@@ -429,11 +429,7 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
           closesAt,
           externalFormUrl: keepFormUrl ? readPitchFormUrl(storedCall?.externalFormUrl) : sentFormUrl,
         };
-        const call = expected === undefined ? sent : mergeOpenedFields({
-          sent,
-          expected: pitchCallFields(expected),
-          stored: storedCall && pitchCallFields(storedCall),
-        });
+        const call = mergeOpenedFields({ sent, expected, stored: storedCall, view: pitchCallFields });
         const at = new Date(now());
         // The form option lists have their own endpoint; this save keeps them.
         const formOptions = storedCall?.formOptions;
