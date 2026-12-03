@@ -539,6 +539,22 @@ describe('speaker editor', () => {
     expect(screen.getByLabelText('Bio')).toHaveValue('Community reporter.');
   });
 
+  it('waits for a created speaker the listener has not delivered yet', async () => {
+    speakerDocs = [];
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    await renderAt('/admin/speakers/new');
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Rae' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okonkwo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add speaker' }));
+    });
+    expect(screen.queryByText('No such speaker')).toBeNull();
+    expect(screen.getByText('Loading speaker…')).toBeInTheDocument();
+    act(() => pushSpeakers([RAE]));
+    expect(await screen.findByRole('button', { name: 'Delete this speaker' })).toBeInTheDocument();
+    expect(screen.getByText('Speaker added. Add a headshot now that the record exists.')).toBeInTheDocument();
+  });
+
   it('has no control for the account link, which is server-owned', async () => {
     speakerDocs = [{ ...RAE, uid: 'u1' }];
     await renderAt('/admin/speakers/rae-okonkwo');

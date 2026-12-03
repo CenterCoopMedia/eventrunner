@@ -38,7 +38,7 @@
 // organizer must be able to see, because the speaker is waiting for mail
 // that will never arrive.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { plannerMessage } from '../plannerErrors.js';
 import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
@@ -72,6 +72,7 @@ export default function AdminSpeakersList({ creating = false }) {
   const { rows: sessionRows, ready: sessionsReady, error: sessionsError } = useAdminSessions();
   const { speakerId: openId = null } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const call = useAdminApi();
 
   const [invites, setInvites] = useState(null); // speakerId → newest invite row
@@ -239,6 +240,11 @@ export default function AdminSpeakersList({ creating = false }) {
     return <>{sessions[0].title}{sessions.length > 1 ? <span className="text-admin-ink-secondary"> and {sessions.length - 1} more</span> : null}</>;
   };
   const role = (speaker) => [speaker.jobTitle, speaker.organization].filter(Boolean).join(', ');
+  // A speaker just created arrives on the listener after the create call
+  // returns; until that record is seen, the editor waits rather than saying
+  // there is no such speaker.
+  const openSpeaker = openId ? findSpeaker(openId) : null;
+  const openLoading = loading || Boolean(location.state?.created && openId && !openSpeaker);
 
   return (
     <div className="flex flex-col gap-md">
@@ -320,8 +326,8 @@ export default function AdminSpeakersList({ creating = false }) {
           from the stored record, and moving straight to another speaker starts
           a fresh form. */}
       {creating || openId ? (
-        <AdminSpeakerEditor key={creating ? 'new' : `${openId}:${loading ? 'loading' : 'ready'}`} mode={creating ? 'create' : 'edit'}
-          speakerId={openId} loading={loading} speaker={openId ? findSpeaker(openId) : null}
+        <AdminSpeakerEditor key={creating ? 'new' : `${openId}:${openLoading ? 'loading' : 'ready'}`} mode={creating ? 'create' : 'edit'}
+          speakerId={openId} loading={openLoading} speaker={openSpeaker}
           sessions={sessionsBySpeaker ? sessionsBySpeaker.get(openId) ?? [] : null} />
       ) : null}
     </div>
