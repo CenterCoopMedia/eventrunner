@@ -364,7 +364,7 @@ test('a dry run lists the misses that would alert and changes nothing', async ()
   const result = await reconcileEmails(deps, { closedIssues: [], dryRun: true });
   assert.equal(result.dryRun, true);
   assert.equal(result.since, new Date(NOW - 30 * 24 * 60 * MIN).toISOString());
-  assert.deepEqual(result.misses.map((m) => m.errorId), [`report-received:${id('a')}`, `report-received:${id('b')}`, 'order-check:event-gone']);
+  assert.deepEqual(result.misses.map((m) => m.errorId), ['order-check:event-gone', `report-received:${id('a')}`, `report-received:${id('b')}`]);
   assert.deepEqual(result.wouldAlert, ['order-check:event-gone', `report-received:${id('b')}`]);
   assert.equal(alerts.length, 0);
   assert.equal(db.read(`email_reconcile_alerts/report-received:${id('b')}`), undefined);

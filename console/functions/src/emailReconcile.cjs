@@ -261,7 +261,8 @@ async function wouldAlert(db, found) {
   const pending = (await db.collection(ALERTS).where('pending', '==', true).get()).docs.map((doc) => doc.data().miss);
   const stored = found.length ? await db.getAll(...found.map((miss) => db.collection(ALERTS).doc(miss.errorId))) : [];
   const fresh = found.filter((miss, i) => !stored[i].exists);
-  const misses = new Map([...found, ...pending].map((miss) => [miss.errorId, miss]));
+  // Found now wins over a pending record's older details, as in a normal run.
+  const misses = new Map([...pending, ...found].map((miss) => [miss.errorId, miss]));
   return { misses: [...misses.values()], wouldAlert: [...new Set([...pending, ...fresh].map((miss) => miss.errorId))] };
 }
 
