@@ -1053,7 +1053,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         conflict={editConflict.conflict}
         // A block created here reaches the listener after its save. Until its
         // row arrives, both choices wait and the draft stays as typed.
-        read={{ status: currentRow ? 'ready' : 'reading', latest: currentRow?.current ?? null }}
+        latest={currentRow?.current}
         labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
         timeZone={eventConfig?.timezone}
         busy={unconfirmedSave || busy !== null}

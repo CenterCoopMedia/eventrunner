@@ -71,7 +71,7 @@ describe('EditConflictNotice', () => {
     render(
       <EditConflictNotice
         conflict={{ message: 'm', ...conflictError.conflict }}
-        latest={{ title: '<p>Their title</p>' }}
+        latest={{ title: '<p>Their title</p>', updatedAt: conflictError.conflict.updatedAt }}
         labels={{ title: 'Title' }}
         timeZone="America/New_York"
         onSaveMine={onSaveMine}
@@ -120,8 +120,45 @@ describe('EditConflictNotice', () => {
     expect(screen.getByText('Reading their version…')).toBeInTheDocument();
     rerender(<EditConflictNotice {...props} latest={{ title: 'Theirs', updatedAt: '2026-12-02T19:14:00.000Z' }} />);
     expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
-    rerender(<EditConflictNotice {...props} latest={{ title: 'No stamp' }} />);
+  });
+
+  it.each([undefined, null, 'invalid'])('holds both choices when a stamped refusal meets a listener timestamp of %s', (updatedAt) => {
+    const conflict = { message: 'm', fields: ['title'], updatedAt: '2026-12-02T19:14:00.000Z' };
+    const props = { conflict, onSaveMine: vi.fn(), onDiscardMine: vi.fn() };
+    const { rerender } = render(<EditConflictNotice {...props} latest={{ title: 'Legacy version', updatedAt }} />);
+    const details = screen.getByRole('alert').querySelector('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(props.onSaveMine).not.toHaveBeenCalled();
+    expect(props.onDiscardMine).not.toHaveBeenCalled();
+
+    rerender(<EditConflictNotice {...props} latest={{ title: 'Theirs', updatedAt: '2026-12-02T19:15:00.000Z' }} />);
+    expect(screen.queryByText('Reading their version…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+  });
+
+  it('allows both choices after an explicit read verifies a record with no timestamp', () => {
+    const props = { conflict: { message: 'm', ...conflictError.conflict }, onSaveMine: vi.fn(), onDiscardMine: vi.fn() };
+    const { rerender } = render(<EditConflictNotice {...props} read={{ status: 'reading', latest: null }} />);
+    const details = screen.getByRole('alert').querySelector('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+
+    rerender(<EditConflictNotice {...props} read={{ status: 'ready', latest: { title: 'Theirs' } }} />);
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(props.onSaveMine).toHaveBeenCalledTimes(1);
+    expect(props.onDiscardMine).toHaveBeenCalledTimes(1);
   });
 
   it('renders nothing without a conflict', () => {

@@ -825,6 +825,36 @@ describe('content editing workspace', () => {
     expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
+  it('holds both conflict choices for a seeded block until the listener receives the refusing version', async () => {
+    contentLive = contentLive.map((row) => ({ ...row, seededAt: new Date('2026-11-13T12:00:00Z') }));
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
+    const updatedAt = '2026-12-02T19:14:00.000Z';
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'], updatedAt } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fireEvent.click(screen.getByText('See their version'));
+    expect(await screen.findByRole('button', { name: 'Save mine anyway' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');
+
+    await waitForListener(adminSubscriptions, 'cmsContent');
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([{ ...contentLive[0], label: 'Their label', updatedAt: new Date(updatedAt) }]);
+    });
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Button text')).toHaveValue('Their label');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
+  });
+
   it('keeps creation setup visible before the value and retains it after saving', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/_new');
     const setupHeading = screen.getByRole('heading', { name: 'Content type' });

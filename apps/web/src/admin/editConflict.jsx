@@ -107,7 +107,7 @@ function shownValue(value) {
 }
 
 // Milliseconds of a stored time (Firestore timestamp, Date or ISO string),
-// or null when unknown; an unknown time never holds the choices back.
+// or null when unknown.
 function timeOf(value) {
   const plainValue = plain(value);
   const at = typeof plainValue === 'string' ? Date.parse(plainValue) : NaN;
@@ -132,11 +132,14 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
   // `read` is the hook's read of the latest record, for an editor with no listener.
   const latest = read ? read.latest : given;
   // A listener can still hold a version older than the save that refused
-  // this one; until it catches up, neither choice would act on theirs.
+  // this one; until it catches up, neither choice would act on theirs. An
+  // unstamped listener cannot prove it has caught up with a stamped refusal.
+  // A successful explicit read can verify a legacy record with no timestamp.
   const latestAt = timeOf(latest?.updatedAt);
   const conflictAt = timeOf(conflict.updatedAt);
-  const behind = latestAt !== null && conflictAt !== null && latestAt < conflictAt;
-  const waiting = (read ? read.status !== 'ready' : false) || behind;
+  const behind = conflictAt !== null && (latestAt === null ? !read : latestAt < conflictAt);
+  const pendingListener = !read && !latest;
+  const waiting = (read ? read.status !== 'ready' : pendingListener) || behind;
   const who = conflict.updatedBy ?? (typeof latest?.updatedBy === 'string' ? latest.updatedBy : null);
   const when = savedWhen(conflict.updatedAt, timeZone);
   // A field key is never shown; a field without a form label falls back to the plain message.
@@ -152,7 +155,7 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
       <p className="admin-prose">
         {saved} Your edits are still in the form and are not saved yet.
       </p>
-      {(read?.status === 'reading' || (behind && read?.status !== 'failed')) && <p className="admin-prose" role="status">Reading their version…</p>}
+      {(read?.status === 'reading' || pendingListener || (behind && read?.status !== 'failed')) && <p className="admin-prose" role="status">Reading their version…</p>}
       {read?.status === 'failed' && (
         <p className="admin-prose">
           Their version could not be read, so neither choice is ready.{' '}
