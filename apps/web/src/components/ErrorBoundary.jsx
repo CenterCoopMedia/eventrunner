@@ -28,7 +28,7 @@ class RenderErrorBoundary extends Component {
     if (chunk) {
       // Chrome and Firefox lazy-module errors are known only with the stack.
       if (!this.state.chunk) this.setState({ chunk: true });
-      if (reloadOnce({ reload: this.reload, error }) || isChunkReloadPending()) return;
+      if (reloadOnce({ reload: this.reloadChunk, error }) || isChunkReloadPending()) return;
     }
     if (!IS_DEMO && isClientErrorReportingEnabled()) {
       const recoveryFailure = chunk ? chunkRecoveryFailureMessage(error) : null;
@@ -45,6 +45,12 @@ class RenderErrorBoundary extends Component {
 
   reload = () => {
     (this.props.reload || (() => globalThis.location.reload()))();
+  };
+
+  // A chunk failure needs the current shell. Any other failure keeps a saved
+  // offline page reachable through the plain reload above.
+  reloadChunk = () => {
+    (this.props.reload || reloadPublicPageFromNetwork)();
   };
 
   render() {
@@ -66,7 +72,9 @@ class RenderErrorBoundary extends Component {
           {explanation}
         </p>
         {savedChunk && <a href={import.meta.env.BASE_URL} className={primaryActionClass}>Open saved home</a>}
-        <button type="button" onClick={savedChunk ? reloadPublicPageFromNetwork : this.reload}
+        <button type="button" onClick={savedChunk
+          ? reloadPublicPageFromNetwork
+          : this.state.chunk ? this.reloadChunk : this.reload}
           className={`error-boundary__reload ${admin ? '' : primaryActionClass}`}>
           {savedChunk ? 'Reload after connecting' : 'Reload the page'}
         </button>

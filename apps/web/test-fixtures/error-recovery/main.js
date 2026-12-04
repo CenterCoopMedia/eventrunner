@@ -12,8 +12,6 @@ import '../../src/index.css';
 
 initErrorReporting();
 installChunkReload();
-globalThis.document.documentElement.dataset.navigationType =
-  globalThis.performance.getEntriesByType('navigation')[0].type;
 
 const RecoveryPage = lazyPage(() => import('./RecoveryPage.jsx'), 'RecoveryPage');
 

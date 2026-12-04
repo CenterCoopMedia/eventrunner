@@ -803,6 +803,8 @@ jobs:
       - name: Deploy hosting
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          # The Hosting predeploy carries the live release's recent assets.
+          EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
         run: >-
           npx firebase deploy
           --only hosting:site
