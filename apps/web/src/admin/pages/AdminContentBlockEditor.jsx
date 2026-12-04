@@ -17,7 +17,7 @@
 // cap has no "Add block" link pointing here in the first place.
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useHref, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
@@ -31,6 +31,7 @@ import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { blockLinkField, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
@@ -466,6 +467,21 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   // The type the editor adopted or last saved, for the picker: a live
   // update from another session does not move it (issue #1184).
   const [baseType, setBaseType] = useState(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  const lastPublishRef = useRef(false);
+
+  const fillFrom = useCallback((doc) => {
+    const nextField = doc?.field ?? fieldParam ?? '';
+    const editable = toEditableContent(doc, doc?.blockType);
+    setFieldId(nextField);
+    setContent(editable);
+    setSavedEdit(contentEditSnapshot(nextField, editable));
+    savedBlockTypeRef.current = doc?.blockType ?? null;
+    setBaseType(doc?.blockType ?? null);
+    textDraftsRef.current = { text: null, richtext: null };
+    adopt(doc);
+  }, [fieldParam, adopt]);
 
   useEffect(() => {
     if (mode !== 'edit') return;
@@ -481,16 +497,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     if (loadedKeyRef.current === key) return;
     if (!existingRow) return;
     loadedKeyRef.current = key;
-    const doc = existingRow.draft ?? existingRow.live;
-    const nextField = doc?.field ?? fieldParam ?? '';
-    const editable = toEditableContent(doc, doc?.blockType);
-    setFieldId(nextField);
-    setContent(editable);
-    setSavedEdit(contentEditSnapshot(nextField, editable));
-    savedBlockTypeRef.current = doc?.blockType ?? null;
-    setBaseType(doc?.blockType ?? null);
-    textDraftsRef.current = { text: null, richtext: null };
-  }, [mode, sectionId, fieldParam, existingRow, contentReady]);
+    fillFrom(existingRow.draft ?? existingRow.live);
+  }, [mode, sectionId, fieldParam, existingRow, contentReady, fillFrom]);
 
   useEffect(() => {
     // A brand-new block starts with no type chosen; once the section's
@@ -628,6 +636,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
+  // On the creation route after the first save, the block is found by its saved id.
+  const currentRow = existingRow ?? (savedDocId ? contentRows.find((row) => row.id === savedDocId) ?? null : null);
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -775,6 +785,11 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       visible: savedContent.visible,
     };
     if (!isExisting) request.pageId = pageId;
+    else {
+      const expected = editConflict.expected(Object.keys(fields));
+      if (expected) request.expected = expected;
+    }
+    lastPublishRef.current = publish;
     let stage = 'save';
     try {
       const response = await call(endpoint, request);
@@ -795,6 +810,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         if (textDraftKey(drafts[type]) === textDraftKey(draftAtSave)) drafts[type] = null;
       }
       setSavedEdit(nextEdit);
+      editConflict.merge(fields);
+      editConflict.clear();
       if (!publish) {
         setStatus('Draft saved. It is not public until you publish.');
         return;
@@ -809,6 +826,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     } catch (err) {
       if (!mountedRef.current) return;
       if (captureUnconfirmed(err)) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
@@ -1030,6 +1048,21 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         error={error}
         errorRef={errorRef}
         title={error?.clientValidation ? 'Fill in the required fields' : errorTitle}
+      />
+      <EditConflictNotice
+        conflict={editConflict.conflict}
+        // A block created here reaches the listener after its save. Until its
+        // row arrives, both choices wait and the draft stays as typed.
+        latest={currentRow?.current}
+        labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
+        timeZone={eventConfig?.timezone}
+        busy={unconfirmedSave || busy !== null}
+        onSaveMine={() => {
+          if (!currentRow) return;
+          editConflict.overrule(currentRow.current);
+          save({ publish: lastPublishRef.current });
+        }}
+        onDiscardMine={() => { if (currentRow) fillFrom(currentRow.current); }}
       />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog

@@ -479,6 +479,7 @@ describe('the timeline entry editor', () => {
       docId: 'edition-2025',
       visible: false,
       fields: { description: 'Practice and planning.' },
+      expected: { description: null },
     });
   });
 
@@ -492,7 +493,9 @@ describe('the timeline entry editor', () => {
     fireEvent.change(title, { target: { value: 'Updated title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0)).toEqual({ collection: 'cmsTimeline', docId: 'edition-2025', fields: { title: 'Updated title' } });
+    expect(bodyOf(0)).toEqual({
+      collection: 'cmsTimeline', docId: 'edition-2025', fields: { title: 'Updated title' }, expected: { title: 'Two workshop tracks, edited' },
+    });
 
     await pushTimeline(LIVE, [{
       ...DRAFTS[0], description: 'Updated description', visible: false,
@@ -515,8 +518,27 @@ describe('the timeline entry editor', () => {
     expect(bodyOf(1)).toEqual({
       collection: 'cmsTimeline', docId: 'edition-2025',
       fields: { description: null, url: '/schedule', image: null, alt: null },
+      // The teammate's values the form showed, not the ones it first opened.
+      expected: { description: 'Updated description', image: 'cms-images/edition/meeting.webp', alt: 'Attendees at a table' },
     });
     expect(await screen.findByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
+  });
+
+  it('keeps the typed title on an edit conflict and loads theirs on request', async () => {
+    await openEntry('edition-2025');
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Typed title' } });
+    await pushTimeline(LIVE, [{ ...DRAFTS[0], title: 'Their title' }, ...DRAFTS.slice(1)]);
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0).expected).toEqual({ title: 'Two workshop tracks, edited' });
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Their title');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('keeps alt text while editing an image path and clears it when removing the image', async () => {

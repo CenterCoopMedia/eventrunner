@@ -61,6 +61,15 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+
+// The wording as the server compares it: its plain fields, which a refusal names.
+const openedWording = (data) => (data?.editor?.kind === 'plain' ? data.editor.fields : null);
+
+/** Their wording as the conflict notice shows it. */
+function shownWording(data) {
+  return data?.editor?.fields ? { ...data.editor.fields, updatedBy: data.saved?.updatedBy } : null;
+}
 
 const STATUS_WORDS = { accepted: 'Accepted', approved: 'Approved' };
 const REMINDER_WORDING_FIELDS = [
@@ -222,35 +231,49 @@ function WordingEditor({ call, timeZone, hold = false }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
+  const conflict = useEditConflict();
+  const adoptOpened = conflict.adopt;
 
   useFocusFirstError(formRef, focusRequest);
+
+  const opened = useCallback((data) => {
+    adoptOpened(openedWording(data));
+  }, [adoptOpened]);
 
   const load = useCallback(async () => {
     setState((current) => ({ ...current, status: 'loading', error: null }));
     try {
       const data = await call('speakerReminders', { action: 'template' });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor?.kind === 'plain' ? data.editor.fields : null);
       setFieldErrors({});
     } catch (err) {
       setState({ status: 'error', data: null, error: err.message });
     }
-  }, [call]);
+  }, [call, opened]);
 
   useEffect(() => { load(); }, [load]);
 
   async function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (busy || !draft) return;
     setBusy('save');
     setResult(null);
     setFieldErrors({});
     try {
-      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft });
+      const openedFields = conflict.expectedWhole(draft);
+      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft, expected: openedFields && { fields: openedFields } });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
       setResult({ tone: 'ok', message: 'Wording saved. The next preview and send use it.' });
     } catch (err) {
+      if (conflict.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        conflict.readLatest(() => call('speakerReminders', { action: 'template' }));
+        return;
+      }
       setResult({ tone: 'error', message: err.message });
       const errors = wordingFieldErrors(err);
       setFieldErrors(errors);
@@ -266,6 +289,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
     setResult(null);
     try {
       const data = await call('speakerReminders', { action: 'resetTemplate' });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
       setFieldErrors({});
@@ -331,6 +355,22 @@ function WordingEditor({ call, timeZone, hold = false }) {
           />
         ))) : null}
         {result ? <Notice tone={result.tone} message={result.message} /> : null}
+        <EditConflictNotice
+          conflict={conflict.conflict}
+          read={{ ...conflict.read, latest: shownWording(conflict.read.latest) }}
+          labels={Object.fromEntries(REMINDER_WORDING_FIELDS.map(({ name, label }) => [name, label]))}
+          timeZone={timeZone}
+          busy={Boolean(busy)}
+          onSaveMine={() => { const { latest } = conflict.read; conflict.overrule(openedWording(latest)); save(); }}
+          onDiscardMine={() => {
+            const { latest } = conflict.read;
+            if (!latest) return;
+            opened(latest);
+            setState({ status: 'ready', data: latest, error: null });
+            setDraft(latest.editor?.kind === 'plain' ? latest.editor.fields : null);
+            setFieldErrors({});
+          }}
+        />
         <p className="text-admin-sm font-medium text-admin-state-caution">
           Saving or resetting the wording pauses scheduled reminders until you approve them again.
         </p>

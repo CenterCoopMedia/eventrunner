@@ -15,7 +15,7 @@ import { UnsavedChangesDialog } from './UnsavedChanges.jsx';
 
 /**
  * @param {{ rows: object[], nameOf: (row: object) => string,
- *           saveOne: (change: { row: object, order: number }) => Promise<unknown>,
+ *           saveOne: (change: { row: object, order: number, expected?: object }) => Promise<unknown>,
  *           onClose: () => void }} props
  */
 export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose }) {
@@ -39,8 +39,7 @@ export default function OrganizationOrderPanel({ rows, nameOf, saveOne, onClose 
   async function save() {
     setSaving(true);
     setResult(null);
-    const failed = await saveOrderWrites(ordersToWrite(draft.rows), saveOne, nameOf);
-    setResult(orderSaveMessage(failed));
+    setResult(orderSaveMessage(await saveOrderWrites(ordersToWrite(draft.rows), saveOne, nameOf, draft.opened)));
     setSaving(false);
   }
 

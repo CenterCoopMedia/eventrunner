@@ -28,6 +28,7 @@ import AdminPageHeader, {
 import AnnouncementEmailComposer from '../components/AnnouncementEmailComposer.jsx';
 import '../communicationsWorkspace.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const EMPTY_FORM = {
   message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
@@ -44,6 +45,45 @@ function localInputValue(value) {
 function isoValue(value) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+}
+
+const SAVED_KEYS = ['message', 'level', 'startsAt', 'endsAt', 'link'];
+const FIELD_LABELS = { message: 'Message', level: 'Priority', startsAt: 'Starts', endsAt: 'Ends', link: 'Link (optional)' };
+
+/** A stored row in the shape saveAnnouncement reads, which is how the server compares an opened one. */
+function announcementOf(row) {
+  if (!row) return null;
+  const at = (value) => {
+    const millis = announcementTimeMs(value);
+    return millis === null ? null : new Date(millis).toISOString();
+  };
+  return {
+    message: row.message ?? '',
+    level: row.level,
+    startsAt: at(row.startsAt),
+    endsAt: at(row.endsAt),
+    link: row.link ? { url: row.link.url, label: row.link.label } : null,
+    // Lets the notice tell whether the listener has caught up with the refusal.
+    updatedAt: row.updatedAt,
+  };
+}
+
+function formOf(row) {
+  return {
+    message: row.message ?? '',
+    level: ANNOUNCEMENT_LEVELS.includes(row.level) ? row.level : 'info',
+    startsAt: localInputValue(row.startsAt),
+    endsAt: localInputValue(row.endsAt),
+    linkUrl: row.link?.url ?? '',
+    linkLabel: row.link?.label ?? '',
+  };
+}
+
+function shownField(field, value) {
+  if (field === 'level') return value === 'urgent' ? 'Urgent' : 'Notice';
+  if (field === 'startsAt' || field === 'endsAt') return formatAnnouncementWhen(value);
+  if (field === 'link') return value ? `${value.label} (${value.url})` : 'Empty';
+  return value || 'Empty';
 }
 
 function formatAnnouncementWhen(value) {
@@ -76,6 +116,7 @@ export default function AdminAnnouncements() {
   const [channel, setChannel] = useState('banners');
   const channelRefs = useRef({});
   const formRef = useRef(null);
+  const edit = useEditConflict();
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
 
@@ -120,16 +161,13 @@ export default function AdminAnnouncements() {
     (a, b) => (announcementTimeMs(b.startsAt) ?? 0) - (announcementTimeMs(a.startsAt) ?? 0),
   ), [rows]);
 
+  const latestRow = editingId ? rows?.find((row) => row.id === editingId) ?? null : null;
+  const latest = announcementOf(latestRow);
+
   function startEdit(row) {
     setEditingId(row.id);
-    setForm({
-      message: row.message ?? '',
-      level: ANNOUNCEMENT_LEVELS.includes(row.level) ? row.level : 'info',
-      startsAt: localInputValue(row.startsAt),
-      endsAt: localInputValue(row.endsAt),
-      linkUrl: row.link?.url ?? '',
-      linkLabel: row.link?.label ?? '',
-    });
+    setForm(formOf(row));
+    edit.adopt(announcementOf(row));
     setError(null);
     requestAnimationFrame(focusMessage);
   }
@@ -137,11 +175,16 @@ export default function AdminAnnouncements() {
   function cancelEdit() {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    edit.adopt(null);
     setError(null);
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (saving) return;
     if (!beginSave(true)) return;
     setError(null);
@@ -156,10 +199,12 @@ export default function AdminAnnouncements() {
           endsAt: isoValue(form.endsAt),
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
+        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       showToast(editingId ? 'Announcement saved.' : 'Announcement created.');
       cancelEdit();
     } catch (err) {
+      if (edit.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -221,6 +266,15 @@ export default function AdminAnnouncements() {
         >
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+            <EditConflictNotice
+              conflict={edit.conflict}
+              latest={latest}
+              labels={FIELD_LABELS}
+              format={shownField}
+              busy={saving}
+              onSaveMine={() => { edit.overrule(latest); save(); }}
+              onDiscardMine={() => { if (latestRow) setForm(formOf(latestRow)); edit.adopt(latest); }}
+            />
             <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
             <TextAreaField
               label="Message"

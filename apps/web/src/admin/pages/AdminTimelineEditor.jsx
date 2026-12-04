@@ -16,6 +16,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { contentError } from '../contentError.js';
@@ -107,6 +108,11 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const formRef = useRef(null);
   const adoptedRef = useRef(null);
   const observedRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt, merge } = editConflict;
+  const lastPublishRef = useRef(false);
+  const editorRef = useRef(null);
+  editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? entryId : (createdId ?? newId);
@@ -125,6 +131,14 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       // An unrelated snapshot can precede the echo of our latest save.
       const changed = changedTimelineFields(incoming, observed);
       if (!changed.size) return;
+      // A field the person has not touched shows the newer value, so this
+      // form has now opened that value.
+      const shown = editorRef.current;
+      const edited = changedTimelineFields(shown.form, shown.savedForm);
+      const taken = [...changed].filter((field) => !edited.has(field));
+      if (taken.length > 0 && !shown.conflict) {
+        merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
+      }
       setEditor((current) => {
         const edited = changedTimelineFields(current.form, current.savedForm);
         const nextForm = { ...current.form };
@@ -138,13 +152,14 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       return;
     }
     adoptedRef.current = docId;
+    adopt(row.current);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving]);
+  }, [mode, docId, ready, row, saving, adopt, merge]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -188,6 +203,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -208,9 +224,17 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
           setCreatedId(docId);
         }
       } else {
-        await call('cmsUpdateContent', body);
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
       }
-      if (isCurrentRecord()) setEditor((current) => ({ ...current, savedForm: form }));
+      if (isCurrentRecord()) {
+        if (creating) adopt(fields);
+        else {
+          merge(fields);
+          editConflict.clear();
+        }
+        setEditor((current) => ({ ...current, savedForm: form }));
+      }
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
@@ -228,6 +252,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: FIELD_LABELS }));
     } finally {
@@ -297,6 +322,22 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={FIELD_LABELS}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={() => {
+            const latest = toForm(row);
+            observedRef.current = latest;
+            setEditor({ form: latest, savedForm: latest });
+            adopt(row?.current);
+          }}
+        />
         {creating ? <p className="text-admin-sm text-admin-ink-secondary">An entry describes one past edition.</p> : null}
 
         <TextField

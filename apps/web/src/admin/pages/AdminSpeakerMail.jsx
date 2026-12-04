@@ -29,8 +29,22 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const ENDPOINT = 'speakerMailTemplates';
+
+/**
+ * The wording an editor opened, as the server compares it: its plain fields,
+ * which a refusal names. A message without them cannot be saved here.
+ */
+function openedWording(entry) {
+  return entry?.editor?.kind === 'plain' ? entry.editor.fields : null;
+}
+
+/** Their wording as the conflict notice shows it. */
+function shownWording(data) {
+  return data?.editor?.fields ? { ...data.editor.fields, updatedBy: data.saved?.updatedBy } : null;
+}
 
 const MESSAGES = {
   'speaker.invite': {
@@ -161,6 +175,9 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
+  const conflict = useEditConflict();
+  const adoptOpened = conflict.adopt;
+  useEffect(() => { adoptOpened(openedWording(entry)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the wording first shown
 
   useFocusFirstError(formRef, focusRequest);
 
@@ -181,6 +198,12 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     try {
       await onDone(await call(ENDPOINT, { templateId: id, ...body }));
     } catch (err) {
+      if (kind === 'save' && conflict.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        conflict.readLatest(() => call(ENDPOINT, { action: 'templates' })
+          .then((data) => data.templates?.find((template) => template.id === id) ?? null));
+        return;
+      }
       setResult({ tone: 'error', message: err.message });
       const map = fieldErrorMap(err, fields);
       setFieldErrors(map);
@@ -190,11 +213,17 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     }
   }
 
+  function adoptTemplate(template) {
+    onChange(template);
+    adoptOpened(openedWording(template));
+  }
+
   function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (!supported) return;
-    run('save', { action: 'saveTemplate', fields: draft }, (data) => {
-      onChange(data.template);
+    const opened = conflict.expectedWhole(draft);
+    run('save', { action: 'saveTemplate', fields: draft, expected: opened && { fields: opened } }, (data) => {
+      adoptTemplate(data.template);
       setDraft(data.template.editor.fields);
       setPreview(null);
       setResult({ tone: 'ok', message: `${title} wording saved. The next email uses it.` });
@@ -212,7 +241,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
 
   function reset() {
     run('reset', { action: 'resetTemplate' }, (data) => {
-      onChange(data.template);
+      adoptTemplate(data.template);
       setDraft(data.template.editor.fields);
       setPreview(null);
       setResult({ tone: 'ok', message: `${title} uses the shipped wording again.` });
@@ -270,6 +299,21 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
           />
         ))) : null}
         {result ? <Notice tone={result.tone} message={result.message} /> : null}
+        <EditConflictNotice
+          conflict={conflict.conflict}
+          read={{ ...conflict.read, latest: shownWording(conflict.read.latest) }}
+          labels={Object.fromEntries(fields.map(({ name, label }) => [name, label]))}
+          timeZone={timeZone}
+          busy={Boolean(busy)}
+          onSaveMine={() => { conflict.overrule(openedWording(conflict.read.latest)); save(); }}
+          onDiscardMine={() => {
+            const { latest } = conflict.read;
+            if (!latest) return;
+            adoptTemplate(latest);
+            if (latest.editor?.fields) setDraft(latest.editor.fields);
+            setPreview(null);
+          }}
+        />
         <div className="flex flex-wrap items-center gap-xs">
           {supported ? (
             <button type="submit" className={primaryButtonClass} aria-busy={busy === 'save'}>

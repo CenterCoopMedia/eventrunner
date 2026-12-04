@@ -330,7 +330,22 @@ describe('AdminReminderSchedules', () => {
     await waitFor(() => expect(screen.getByText('Settings saved.')).toBeInTheDocument());
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
       schedule: 'speakers', action: 'save', offsetsDays: [14, 7, 3], sendTime: '09:30', dueAt: '2026-11-20T22:00:00.000Z', topics: ['headshot', 'description', 'materials'],
+      expected: state().settings,
     });
+  });
+
+  it('sends the settings as opened and keeps the typing when someone else changed them', async () => {
+    const theirs = state({ settings: { ...state().settings, sendTime: '11:00' } });
+    route({ speakers: [state(), Object.assign(new Error('Someone else changed this.'), { status: 409, code: 'edit-conflict', conflict: { fields: ['sendTime'] } }), theirs] });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Send time'), { target: { value: '09:30' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(callsFor('speakers')[1][1].expected).toEqual(state().settings);
+    expect(screen.getByLabelText('Send time')).toHaveValue('09:30');
+    await waitFor(() => expect(callsFor('speakers')).toHaveLength(3));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Send time')).toHaveValue('11:00');
   });
 
   it('refuses offsets it cannot save, before any request', async () => {
@@ -431,6 +446,7 @@ describe('AdminReminderSchedules, attendees', () => {
     await waitFor(() => expect(panel.getByText('Attendee settings saved.')).toBeInTheDocument());
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', {
       schedule: 'attendees', action: 'save', offsetsDays: [7, 2], sendTime: '09:30', draft: { subject: 'See you in {{days_until}}', message: 'Doors open at 8.' },
+      expected: attendeeState().settings,
     });
 
     fireEvent.click(panel.getByRole('button', { name: 'Preview attendee reminders' }));
@@ -453,6 +469,22 @@ describe('AdminReminderSchedules, attendees', () => {
     expect(panel.getByText('Approved. Scheduled attendee reminders are on.')).toHaveAttribute('role', 'status');
     // The speaker panel is untouched.
     expect(screen.getByTestId('schedule-state')).toHaveTextContent('Scheduled speaker reminders are off.');
+  });
+
+  it('sends the attendee settings as opened and keeps the typing when someone else changed them', async () => {
+    const theirs = attendeeState({ settings: { ...attendeeState().settings, draft: { ...DEFAULT_DRAFT, subject: 'Theirs' } } });
+    route({ attendees: [attendeeState(), Object.assign(new Error('Someone else changed this.'), { status: 409, code: 'edit-conflict', conflict: { fields: ['draft.subject'] } }), theirs] });
+    renderPage();
+    await screen.findByTestId('attendee-schedule-state');
+    const panel = within(attendeePanel());
+    fireEvent.change(panel.getByLabelText('Attendee reminder subject'), { target: { value: 'Mine' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }));
+    expect(await panel.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(callsFor('attendees')[1][1].expected).toEqual(attendeeState().settings);
+    expect(panel.getByLabelText('Attendee reminder subject')).toHaveValue('Mine');
+    await waitFor(() => expect(callsFor('attendees')).toHaveLength(3));
+    fireEvent.click(panel.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(panel.getByLabelText('Attendee reminder subject')).toHaveValue('Theirs');
   });
 
   it('shows a pause for changed facts, and warns when the facts on screen are not the approved ones', async () => {

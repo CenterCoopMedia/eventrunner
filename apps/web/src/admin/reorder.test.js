@@ -9,6 +9,7 @@ import {
   nextStoredOrder,
   orderSaveMessage,
   ordersToWrite,
+  saveOrderWrites,
   useDraftOrder,
 } from './reorder.js';
 
@@ -95,12 +96,12 @@ describe('bindReorderDrop', () => {
 
 describe('orderSaveMessage', () => {
   it('keeps publication out of a successful draft save and names a partial failure', () => {
-    expect(orderSaveMessage([])).toEqual({
+    expect(orderSaveMessage({ failed: [] })).toEqual({
       tone: 'ok',
       message: 'Draft order saved. It is not public until you publish.',
     });
-    expect(orderSaveMessage(['FAQ']).message).toContain('FAQ');
-    expect(orderSaveMessage(['FAQ']).message).toContain('Save draft again');
+    expect(orderSaveMessage({ failed: ['FAQ'] }).message).toContain('FAQ');
+    expect(orderSaveMessage({ failed: ['FAQ'] }).message).toContain('Save draft again');
   });
 });
 
@@ -169,5 +170,41 @@ describe('useDraftOrder', () => {
       ],
     });
     expect(result.current.dirty).toBe(false);
+  });
+});
+
+describe('saveOrderWrites', () => {
+  const conflict = () => Object.assign(new Error('x'), { status: 409, code: 'edit-conflict' });
+
+  it('sends each row\'s order from when the arrangement began, and a refused row\'s retry expects theirs', async () => {
+    const { result, rerender } = renderHook(({ rows }) => useDraftOrder(rows), {
+      initialProps: { rows: [{ id: 'a', current: { order: 0 } }, { id: 'b', current: { order: 1 } }] },
+    });
+    act(() => { result.current.move(1, 0); });
+    // Another editor moves a meanwhile; the arrangement still expects 0.
+    rerender({ rows: [{ id: 'a', current: { order: 5 } }, { id: 'b', current: { order: 1 } }] });
+    const sent = [];
+    const writeOne = async ({ row, expected }) => {
+      sent.push([row.id, expected]);
+      if (row.id === 'a' && sent.length === 2) throw conflict();
+    };
+    const writes = ordersToWrite(result.current.rows);
+    const first = await saveOrderWrites(writes, writeOne, (row) => row.id, result.current.opened);
+    expect(sent).toEqual([['b', { order: 1 }], ['a', { order: 0 }]]);
+    expect(first).toEqual({ failed: [], conflicts: ['a'] });
+    expect(orderSaveMessage(first).message).toContain('Someone else changed the order of a');
+    await saveOrderWrites(writes.filter((w) => w.row.id === 'a'), writeOne, (row) => row.id, result.current.opened);
+    expect(sent[2]).toEqual(['a', { order: 5 }]);
+  });
+
+  it('takes a fresh snapshot after cancel', () => {
+    const { result, rerender } = renderHook(({ rows }) => useDraftOrder(rows), {
+      initialProps: { rows: [{ id: 'a', current: { order: 0 } }, { id: 'b', current: { order: 1 } }] },
+    });
+    act(() => { result.current.move(1, 0); });
+    act(() => result.current.cancel());
+    rerender({ rows: [{ id: 'b', current: { order: 0 } }, { id: 'a', current: { order: 1 } }] });
+    act(() => { result.current.move(1, 0); });
+    expect(Object.fromEntries(result.current.opened)).toEqual({ a: 1, b: 0 });
   });
 });

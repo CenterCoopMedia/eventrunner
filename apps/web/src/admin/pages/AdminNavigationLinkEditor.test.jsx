@@ -68,8 +68,27 @@ it('saves a rename without resending the earlier destination or visibility', asy
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(call).toHaveBeenCalledWith('cmsSavePage', {
     navigationLink: { id: 'map', label: 'Getting here' },
+    expected: { label: 'Map' },
   }));
   expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+});
+
+it('keeps the typed label on an edit conflict and loads theirs on request', async () => {
+  const refresh = renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  mapLink = { ...MAP_LINK, label: 'Their map' };
+  refresh();
+  call.mockRejectedValueOnce(Object.assign(new Error('label: changed.'), {
+    status: 409, code: 'edit-conflict', conflict: { fields: ['label'], updatedBy: null, updatedAt: null },
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+  expect(call).toHaveBeenLastCalledWith('cmsSavePage', { navigationLink: { id: 'map', label: 'Getting here' }, expected: { label: 'Map' } });
+  expect(screen.getByLabelText('Menu label')).toHaveValue('Getting here');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+  expect(screen.getByLabelText('Menu label')).toHaveValue('Their map');
+  expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
 });
 
 it('names the save while it runs, keeps focus and refuses a second press', async () => {

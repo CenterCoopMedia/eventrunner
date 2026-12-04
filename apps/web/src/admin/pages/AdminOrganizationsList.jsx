@@ -265,11 +265,12 @@ export default function AdminOrganizationsList({ creating = false }) {
         <OrganizationOrderPanel
           rows={rows}
           nameOf={nameOf}
-          saveOne={({ row, order }) => call('cmsUpdateContent', {
+          saveOne={({ row, order, expected }) => call('cmsUpdateContent', {
             collection: 'cmsOrganizations',
             docId: row.id,
             visible: row.current.visible !== false,
             fields: { order },
+            expected,
           })}
           onClose={() => setOrdering(false)}
         />

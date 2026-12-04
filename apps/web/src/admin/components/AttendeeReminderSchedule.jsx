@@ -40,9 +40,23 @@ import {
 } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
+const SETTING_KEYS = ['offsetsDays', 'sendTime', 'draft'];
+// The server compares the subject and the message one by one.
+const SETTING_LABELS = {
+  offsetsDays: 'Days before the event', sendTime: 'Attendee send time',
+  'draft.subject': 'Attendee reminder subject', 'draft.message': 'Attendee reminder message',
+};
+
+/** A schedule's settings as the conflict notice reads them, one entry per field the server compares. */
+function settingsOf(data) {
+  if (!data) return null;
+  const { draft, ...settings } = data.settings;
+  return { ...settings, 'draft.subject': draft.subject, 'draft.message': draft.message, updatedBy: data.updatedBy };
+}
 
 function formFrom(data) {
   return {
@@ -162,12 +176,15 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
+  const edit = useEditConflict();
+  const adoptOpened = edit.adopt;
 
   const show = useCallback((tone, message) => {
     setResult((current) => ({ tone, message, seq: (current?.seq ?? 0) + 1 }));
   }, []);
 
   const apply = useCallback((next) => {
+    adoptOpened(next.settings);
     setData(next);
     setForm(formFrom(next));
     setOffsetsProblem(null);
@@ -175,7 +192,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     setPreview(null);
     formRevision.current += 1;
     previewRevision.current = null;
-  }, []);
+  }, [adoptOpened]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -249,6 +266,12 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
       onDone(next);
     } catch (err) {
       if (kind === 'preview' && revision !== formRevision.current) return;
+      if (edit.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        setResult(null);
+        edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'attendees' }));
+        return;
+      }
       show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
     } finally {
       busyRef.current = false;
@@ -257,7 +280,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   }
 
   function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     const offsets = readOffsetInputs(form.offsets, data.limits);
     const problems = draftProblems({ subject: form.subject.replaceAll('[Days until event]', '{{days_until}}'), message: form.message.replaceAll('[Days until event]', '{{days_until}}') }, data.limits);
     setOffsetsProblem(offsets.problem);
@@ -273,6 +296,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
       offsetsDays: offsets.days,
       sendTime: form.sendTime,
       draft: { subject: form.subject.trim().replaceAll('[Days until event]', '{{days_until}}'), message: form.message.trim().replaceAll('[Days until event]', '{{days_until}}') },
+      expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
       const paused = next.state === 'paused' && data.state === 'on';
@@ -410,6 +434,16 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             
           />
 
+          <EditConflictNotice
+            conflict={edit.conflict}
+            read={{ ...edit.read, latest: settingsOf(edit.read.latest) }}
+            labels={SETTING_LABELS}
+            format={(field, value) => (field === 'offsetsDays' ? (value ?? []).map(dayCount).join(', ') : value || 'Empty')}
+            timeZone={timeZone}
+            busy={Boolean(busy)}
+            onSaveMine={() => { edit.overrule(edit.read.latest.settings); save(); }}
+            onDiscardMine={() => apply(edit.read.latest)}
+          />
           <div className="flex flex-wrap items-center gap-xs">
             <button type="submit" className={primaryButtonClass} aria-disabled={Boolean(busy) || undefined} aria-busy={busy === 'save' || undefined}>
               <BusyLabel busy={busy === 'save'} pending="Saving the reminder schedule…">Save</BusyLabel>

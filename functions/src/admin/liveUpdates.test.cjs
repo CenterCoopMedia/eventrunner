@@ -417,3 +417,16 @@ test('two staff who edit one live update: different fields both saved, the same 
   assert.equal(db.docs.get('live_updates/u1').message, 'last');
   assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
 });
+
+test('a save opened on a legacy row with no audience keeps the speakers audience another editor set', async () => {
+  const legacy = { message: 'old', pinned: false };
+  const db = fakeDb({ 'live_updates/u1': { ...legacy, audience: 'speakers', category: null, postedAt: new Date(1690000000000) } });
+  const res = fakeRes();
+  await createSaveLiveUpdateHandler(deps({ db }))(
+    adminReq({ id: 'u1', update: { ...legacy, message: 'new', audience: 'everyone' }, expected: legacy }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.docs.get('live_updates/u1').message, 'new');
+  assert.equal(db.docs.get('live_updates/u1').audience, 'speakers');
+});

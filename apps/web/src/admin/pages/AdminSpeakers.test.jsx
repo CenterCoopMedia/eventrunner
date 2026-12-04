@@ -640,7 +640,39 @@ describe('speaker editor', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     });
     await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
-    expect(bodyOf(1)).toEqual({ speakerId: 'rae-okonkwo', speaker: { bio: 'Later bio.' } });
+    expect(bodyOf(1)).toEqual({ speakerId: 'rae-okonkwo', speaker: { bio: 'Later bio.' }, expected: { bio: 'Community reporter.' } });
+  });
+
+  it('sends the bio as opened and keeps the typing when someone else changed it', async () => {
+    speakerDocs = [RAE];
+    api.mockResolvedValueOnce(errorResponse(409, 'edit-conflict', 'Someone else changed this.'));
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Mine.' } });
+    await act(async () => { pushSpeakers([{ ...RAE, bio: 'Theirs.' }]); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0)).toMatchObject({ speaker: { bio: 'Mine.' }, expected: { bio: 'Community reporter.' } });
+    expect(screen.getByLabelText('Bio')).toHaveValue('Mine.');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Bio')).toHaveValue('Theirs.');
+  });
+
+  it('moves the status precondition to the current status when saving a status pick over a conflict', async () => {
+    speakerDocs = [RAE];
+    api.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'Someone else changed this.', fields: ['status'] } }) });
+    api.mockResolvedValueOnce(okResponse({ speakerId: 'rae-okonkwo' }));
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'removed' } });
+    await act(async () => { pushSpeakers([{ ...RAE, status: 'draft' }]); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'approved' });
+    const details = screen.getByText('See their version').closest('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' })); });
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1)).toMatchObject({ speaker: { status: 'removed' }, expectedStatus: 'draft', expected: { status: 'draft' } });
   });
 
   it('sends an unsaved status pick against the status it was made from', async () => {

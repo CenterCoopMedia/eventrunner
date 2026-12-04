@@ -49,12 +49,18 @@ import { speakerRecordState, speakerStatusOptions } from '../speakerRecord.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft' },
   { value: 'approved', label: 'Published' },
   { value: 'removed', label: 'Removed' },
 ];
+
+const FIELD_LABELS = {
+  firstName: 'First name', lastName: 'Last name', pronouns: 'Pronouns', slug: 'Page link', email: 'Email',
+  bio: 'Bio', headshotPath: 'Headshot', organization: 'Organization', jobTitle: 'Job title', status: 'Status',
+};
 
 const PIPELINE_STATUS_LABELS = {
   invited: 'Invitation sent',
@@ -211,8 +217,13 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const formRef = useRef(null);
   // The listener's last values. After the first adoption, a field that
   // changed there moves the baseline, and the form too unless the admin
-  // has edited that field.
-  const observedRef = useRef(speaker ? toForm(speaker) : null);
+  // has edited that field. It starts empty so the first run adopts the
+  // record as opened; the conflict hook then sends it as `expected`, moved
+  // field by field as the listener refreshes a field the admin has not
+  // edited, and by each confirmed save.
+  const observedRef = useRef(null);
+  const conflict = useEditConflict();
+  const { adopt, merge } = conflict;
   const unsaved = savedForm !== null && (
     Object.keys(EMPTY).some((field) => form[field] !== savedForm[field]) || photoBusy
   );
@@ -224,6 +235,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
     const observed = observedRef.current;
     observedRef.current = incoming;
     if (!observed) {
+      adopt(speaker);
       setEditor({ form: incoming, savedForm: incoming });
       return;
     }
@@ -236,12 +248,15 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         // An unsaved status pick keeps the status it was made from, so the
         // server refuses it rather than applying it over a teammate's move.
         if (field === 'status' && next.status !== baseline.status) continue;
-        if (next[field] === baseline[field]) next[field] = incoming[field];
+        if (next[field] === baseline[field]) {
+          next[field] = incoming[field];
+          merge({ [field]: speaker[field] });
+        }
         baseline[field] = incoming[field];
       }
       return { form: next, savedForm: baseline };
     });
-  }, [mode, speaker, saving]);
+  }, [mode, speaker, saving, adopt, merge]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -266,8 +281,10 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
 
   const set = (patch) => setEditor((current) => ({ ...current, form: { ...current.form, ...patch } }));
 
-  async function submit(event) {
-    event.preventDefault();
+  // `baseline` replaces savedForm for a save over a conflict, made before
+  // the state update lands.
+  async function submit(event, baseline = savedForm) {
+    event?.preventDefault();
     if (!beginSave('draft')) return;
     setError(null);
     setErrorTitle(undefined);
@@ -279,13 +296,15 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         });
         navigate(`/admin/speakers/${encodeURIComponent(response.speakerId)}`, { replace: true, state: { created: true, keepScroll: true } });
       } else {
-        const body = editPayload(form, savedForm);
+        const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
-          await call('updateSpeaker', { speakerId, ...body });
+          await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
+          merge(body.speaker);
         }
+        conflict.clear();
         // Only what was sent becomes the baseline. A listener value that
         // arrived during the save stays visible as the stored one.
-        const sent = Object.keys(EMPTY).filter((field) => form[field] !== savedForm[field]);
+        const sent = Object.keys(EMPTY).filter((field) => form[field] !== baseline[field]);
         setEditor((current) => {
           const baseline = { ...current.savedForm };
           for (const field of sent) baseline[field] = form[field];
@@ -294,11 +313,19 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
         setStatus('Saved. The public directory updates within moments.');
       }
     } catch (err) {
+      if (conflict.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setError(plannerError(err));
     } finally {
       setAction(null);
     }
+  }
+
+  function loadLatest() {
+    const latest = toForm(speaker);
+    observedRef.current = latest;
+    adopt(speaker);
+    setEditor({ form: latest, savedForm: latest });
   }
 
   async function remove(soft) {
@@ -369,6 +396,22 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       <form id={formId} ref={formRef} className="flex flex-col gap-md" onSubmit={submit}>
         <AdminPendingSave busy={action === 'draft'} to={mode === 'create' ? '/admin/speakers' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={conflict.conflict}
+          latest={speaker}
+          labels={FIELD_LABELS}
+          timeZone={eventTimeZone}
+          busy={saving}
+          onSaveMine={() => {
+            conflict.overrule(speaker);
+            // The status pick now replaces the current status on purpose, so
+            // the status precondition moves to it too.
+            const baseline = { ...savedForm, status: toForm(speaker).status };
+            setEditor((current) => ({ ...current, savedForm: { ...current.savedForm, status: baseline.status } }));
+            submit(undefined, baseline);
+          }}
+          onDiscardMine={loadLatest}
+        />
         {leaveGuard.pending ? createPortal(
           <UnsavedChangesDialog
             onStay={leaveGuard.stay}

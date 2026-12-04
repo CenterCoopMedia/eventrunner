@@ -15,6 +15,10 @@ import {
   AddOneListField, Notice, Panel, SaveStatus, SelectField,
 } from './formControls.jsx';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+
+const OPTION_KEYS = ['formats', 'lengths', 'tracks', 'maxCoPresenters'];
+const OPTION_LABELS = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters per pitch' };
 
 /**
  * An entry that is not a whole number stays in the list as NaN, so the shared
@@ -44,6 +48,11 @@ export default function PitchFormOptions({ settings, call, control }) {
   const saved = readPitchFormOptions(settings);
   const savedKey = JSON.stringify(saved);
   const [form, setForm] = useState(() => formOf(saved));
+  const edits = useRef({});
+  // The option lists the form last loaded, kept while the snapshot moves on.
+  const opened = useEditConflict();
+  const adoptOpened = opened.adopt;
+  useEffect(() => { adoptOpened(JSON.parse(savedKey)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   const [baseline, setBaseline] = useState(savedKey);
   const [errors, setErrors] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -61,7 +70,7 @@ export default function PitchFormOptions({ settings, call, control }) {
 
   // A save from another tab replaces the form only while this one is
   // unchanged. Only a new snapshot acts: this form's own save moves the
-  // baseline to what it sent before the snapshot echoes it.
+  // baseline to the server's merged result before the snapshot echoes it.
   const seenKey = useRef(savedKey);
   useEffect(() => {
     if (savedKey === seenKey.current) return;
@@ -70,13 +79,15 @@ export default function PitchFormOptions({ settings, call, control }) {
     const untouched = JSON.stringify(form) === JSON.stringify(formOf(JSON.parse(baseline)));
     setBaseline(savedKey);
     if (!untouched) return;
+    adoptOpened(JSON.parse(savedKey));
     setForm(formOf(JSON.parse(savedKey)));
     setErrors([]);
     setServerError(null);
     setResult('');
-  }, [savedKey, baseline, form]);
+  }, [savedKey, baseline, form, adoptOpened]);
 
   const edit = (field) => (value) => {
+    edits.current[field] = (edits.current[field] ?? 0) + 1;
     setForm((current) => ({ ...current, [field]: value }));
     setErrors([]);
     setResult('');
@@ -106,20 +117,33 @@ export default function PitchFormOptions({ settings, call, control }) {
       }));
       return false;
     }
+    const sentEdits = { ...edits.current };
     setBusy(true);
     setServerError(null);
     try {
-      await call('updatePitchFormOptions', { formOptions: checked.options });
-      // What was sent is now the saved state, read as the snapshot will be;
-      // the form shows it too, in its stored order and spelling.
-      const stored = readPitchFormOptions({ formOptions: checked.options });
+      const response = await call('updatePitchFormOptions', { formOptions: checked.options, expected: opened.expected(OPTION_KEYS) });
+      // The transaction may keep another editor's changes to lists this
+      // request left alone, even when their snapshot arrived before this
+      // response. Its returned options are the saved state.
+      const stored = readPitchFormOptions({ formOptions: response.formOptions ?? checked.options });
+      const storedForm = formOf(stored);
+      const unchanged = (field) => edits.current[field] === sentEdits[field];
+      // Keep a change queued after submission. That field still compares
+      // against what was sent, so a later save cannot silently replace a
+      // concurrent value the form has never shown.
+      opened.adopt(Object.fromEntries(OPTION_KEYS.map((field) => [
+        field, unchanged(field) ? stored[field] : checked.options[field],
+      ])));
       setBaseline(JSON.stringify(stored));
-      setForm(formOf(stored));
+      setForm((current) => Object.fromEntries(OPTION_KEYS.map((field) => [
+        field, unchanged(field) ? storedForm[field] : current[field],
+      ])));
       // The boxes' text was sent, so they start empty again.
       setListsKey((key) => key + 1);
       setResult('Pitch form options saved.');
       return true;
     } catch (err) {
+      if (opened.capture(err)) return false;
       setServerError(err);
       return false;
     } finally {
@@ -127,10 +151,19 @@ export default function PitchFormOptions({ settings, call, control }) {
     }
   }
   const savedForm = formOf(JSON.parse(baseline));
+  function loadLatest() {
+    setBaseline(savedKey);
+    setForm(formOf(saved));
+    setListsKey((key) => key + 1);
+    setErrors([]);
+    setServerError(null);
+    setResult('');
+    opened.adopt(saved);
+  }
   const changed = Object.keys(savedForm).filter((field) => JSON.stringify(form[field]) !== JSON.stringify(savedForm[field])).length;
   usePitchSettingsForm(control, 'options', {
     count: changed + pending, busy, save,
-    discard: () => { setForm(savedForm); setListsKey((key) => key + 1); setErrors([]); setServerError(null); setResult(''); },
+    discard: () => { setForm(savedForm); setListsKey((key) => key + 1); setErrors([]); setServerError(null); setResult(''); opened.adopt(JSON.parse(baseline)); },
     formRef,
   });
 
@@ -139,6 +172,14 @@ export default function PitchFormOptions({ settings, call, control }) {
       <form ref={formRef} tabIndex={-1} aria-label="Pitch form options" onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-sm" noValidate>
         {errors.length ? <Notice tone="error" message={errors.join(' ')} /> : null}
         {serverError ? <Notice tone="error" message={serverError.message} /> : null}
+        <EditConflictNotice
+          conflict={opened.conflict}
+          latest={{ ...saved, updatedAt: settings?.formOptionsUpdatedAt }}
+          labels={OPTION_LABELS}
+          busy={busy}
+          onSaveMine={() => { opened.overrule(saved); save(); }}
+          onDiscardMine={loadLatest}
+        />
         {/* A list clears its box itself on Enter or on leaving it, even for a
             repeat it does not add, so the boxes are read again after that. */}
         <fieldset key={listsKey} ref={listsRef} onInput={measurePending}

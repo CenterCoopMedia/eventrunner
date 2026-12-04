@@ -679,3 +679,17 @@ test('cmsSaveUpdate compares a stored ISO publishAt as a date', async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(d.store.writes[0].fields.publishAt.toISOString(), '2026-05-15T09:00:00.000Z');
 });
+
+test('cmsSaveUpdate restoring a deleted update from its snapshot writes the whole update, not only its empty fields', async () => {
+  const d = deps({ db: fakeDb({ 'cmsUpdates_deleted/gone': { deletedAt: new Date(1690000000000) } }) });
+  const res = fakeRes();
+  await createSaveUpdateHandler(d)(
+    adminReq({ id: 'gone', update: validUpdate(), expected: validUpdate(), restore: true }),
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  const { fields } = d.store.writes[0];
+  assert.equal(fields.title, 'Venue change');
+  assert.equal(fields.body, 'The Thursday sessions move to the annex.');
+  assert.equal(fields.pinned, false);
+});

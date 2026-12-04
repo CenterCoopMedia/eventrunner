@@ -535,9 +535,26 @@ describe('content block order', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Apply now was order 2 and is now first. The other block already sits at index 1.
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      section: 'intro', field: 'cta1', visible: true, fields: { order: 0 },
+      section: 'intro', field: 'cta1', visible: true, fields: { order: 0 }, expected: { order: 2 },
     });
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('cmsPublish'))).toBe(false);
+  });
+
+  it('says when someone else moved a block meanwhile, and a second save keeps this order over theirs', async () => {
+    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
+    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
+    const blocks = await openSection('scholarships', 'intro');
+    fireEvent.click(blocks.getByRole('button', { name: 'Move Apply now up' }));
+    act(() => adminSubscriptions.get('cmsContent_drafts')([BODY_BLOCK_DRAFT, { ...CTA_BLOCK_DRAFT, order: 5 }]));
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'order: changed.', fields: ['order'] } }) });
+    fireEvent.click(blocks.getByRole('button', { name: 'Save draft' }));
+    expect(await blocks.findByText(/Someone else changed the order of Apply now while you were arranging it/)).toBeInTheDocument();
+    expect(bodyOf(0).expected).toEqual({ order: 2 });
+
+    fetch.mockResolvedValue(okResponse({ status: 'dirty' }));
+    fireEvent.click(blocks.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(1));
+    expect(bodyOf(1)).toMatchObject({ field: 'cta1', fields: { order: 0 }, expected: { order: 5 } });
   });
 
   it('does not move blocks until both content revisions have loaded', async () => {

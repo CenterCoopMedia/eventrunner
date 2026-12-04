@@ -129,3 +129,12 @@ test('two staff who edit one code: different fields both saved, the same field r
   assert.equal((await save({ ...PROMO, value: 40 }, null)).statusCode, 200);
   assert.equal(db.read('ticket_promo_codes', 'EARLY').value, 40);
 });
+
+test('a code stored before add-ons takes an add-on from a save opened on the listed code', async () => {
+  const db = dbFor({ 'ticket_promo_codes/EARLY': { ...PROMO, code: 'EARLY', used: 0, createdAt: NOW } });
+  await db.collection('ticket_catalog').doc('current').set({ addOns: [{ id: 'reception', name: 'Evening reception' }] }, { merge: true });
+  const listed = { ...PROMO, code: 'EARLY', addOnIds: [] };
+  const res = await call(db, { action: 'savePromoCode', create: false, promo: { ...listed, addOnIds: ['reception'] }, expected: listed });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.read('ticket_promo_codes', 'EARLY').addOnIds, ['reception']);
+});

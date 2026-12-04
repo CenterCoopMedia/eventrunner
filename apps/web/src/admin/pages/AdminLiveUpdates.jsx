@@ -39,8 +39,11 @@ import AdminPageHeader, {
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
+const SAVED_KEYS = ['message', 'pinned', 'category', 'audience'];
+const FIELD_LABELS = { message: 'Message', pinned: 'Pinned', category: 'Category', audience: 'Who can read it' };
 
 /** The audience choices, widest first, and the badge word each row shows. */
 const AUDIENCE_OPTIONS = [
@@ -52,6 +55,23 @@ const AUDIENCE_BADGE = { everyone: 'For everyone', attendees: 'For attendees', s
 
 function audienceBadge(audience) {
   return Object.hasOwn(AUDIENCE_BADGE, audience ?? '') ? AUDIENCE_BADGE[audience] : null;
+}
+
+function formOf(row) {
+  return {
+    message: row.message ?? '',
+    pinned: row.pinned === true,
+    category: typeof row.category === 'string' ? row.category : '',
+    // A row with no audience (saved before #200) opens on Everyone, what
+    // it meant when it was written; the save stores that choice.
+    audience: audienceBadge(row.audience) ? row.audience : 'everyone',
+  };
+}
+
+function shownField(field, value) {
+  if (field === 'audience') return AUDIENCE_OPTIONS.find((option) => option.value === value)?.label ?? 'Everyone, signed in or not';
+  if (field === 'pinned') return value === true ? 'Yes' : 'No';
+  return typeof value === 'string' && value ? value : 'Empty';
 }
 
 export default function AdminLiveUpdates() {
@@ -75,6 +95,7 @@ export default function AdminLiveUpdates() {
   const errorRef = useRef(null);
   const removedRef = useRef(null);
   const writeRef = useRef(false);
+  const edit = useEditConflict();
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (removed) removedRef.current?.focus(); }, [removed]);
@@ -100,19 +121,14 @@ export default function AdminLiveUpdates() {
     });
   }, [rows]);
 
+  const latest = editingId ? rows?.find((row) => row.id === editingId) ?? null : null;
   const withoutAudience = ordered.filter((row) => !audienceBadge(row.audience)).length;
 
   function startEdit(row) {
     if (writeRef.current) return;
     setEditingId(row.id);
-    setForm({
-      message: row.message ?? '',
-      pinned: row.pinned === true,
-      category: typeof row.category === 'string' ? row.category : '',
-      // A row with no audience (saved before #200) opens on Everyone, what
-      // it meant when it was written; the save stores that choice.
-      audience: audienceBadge(row.audience) ? row.audience : 'everyone',
-    });
+    setForm(formOf(row));
+    edit.adopt(row);
     setError(null);
     setOutcome(null);
     focusComposer();
@@ -122,13 +138,18 @@ export default function AdminLiveUpdates() {
     if (writeRef.current) return;
     setEditingId(null);
     setForm(EMPTY_FORM);
+    edit.adopt(null);
     setError(null);
     setOutcome(null);
     focusComposer();
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (writeRef.current) return;
     writeRef.current = true;
     setSaving(true);
@@ -143,13 +164,16 @@ export default function AdminLiveUpdates() {
           category: form.category.trim() ? form.category.trim() : null,
           audience: form.audience,
         },
+        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       const message = editingId ? 'Live update saved.' : 'Live update posted.';
       setOutcome({ message, id: editingId });
       showToast(message, { announce: false });
       setEditingId(null);
       setForm(EMPTY_FORM);
+      edit.adopt(null);
     } catch (err) {
+      if (edit.capture(err)) return;
       setError(err);
     } finally {
       writeRef.current = false;
@@ -170,6 +194,7 @@ export default function AdminLiveUpdates() {
       if (editingId === id) {
         setEditingId(null);
         setForm(EMPTY_FORM);
+        edit.adopt(null);
         setError(null);
         setOutcome(null);
       }
@@ -234,6 +259,16 @@ export default function AdminLiveUpdates() {
           />
           </div>
           </fieldset>
+          <EditConflictNotice
+            conflict={edit.conflict}
+            latest={latest}
+            labels={FIELD_LABELS}
+            format={shownField}
+            timeZone={eventConfig?.timezone}
+            busy={saving}
+            onSaveMine={() => { edit.overrule(latest); save(); }}
+            onDiscardMine={() => { if (latest) setForm(formOf(latest)); edit.adopt(latest); }}
+          />
           <ServerErrorSummary error={error} errorRef={errorRef} />
           {outcome ? <Notice tone="ok" message={outcome.message} /> : null}
           <div className="flex flex-wrap gap-xs">

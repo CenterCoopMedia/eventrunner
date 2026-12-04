@@ -429,15 +429,14 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
           closesAt,
           externalFormUrl: keepFormUrl ? readPitchFormUrl(storedCall?.externalFormUrl) : sentFormUrl,
         };
-        const call = expected === undefined ? sent : mergeOpenedFields({
-          sent,
-          expected: pitchCallFields(expected),
-          stored: storedCall && pitchCallFields(storedCall),
+        // callUpdatedAt dates the call fields as formOptionsUpdatedAt dates the lists.
+        const call = mergeOpenedFields({
+          sent, expected, stored: storedCall && { ...storedCall, updatedAt: storedCall.callUpdatedAt }, view: pitchCallFields, missing: 'create',
         });
         const at = new Date(now());
-        // The form option lists have their own endpoint; this save keeps them.
-        const formOptions = storedCall?.formOptions;
-        tx.set(callRef, { ...call, ...(formOptions ? { formOptions } : {}) });
+        // The form option lists have their own endpoint; this save keeps them and their date.
+        const { formOptions, formOptionsUpdatedAt } = storedCall ?? {};
+        tx.set(callRef, { ...call, callUpdatedAt: at, ...(formOptions ? { formOptions } : {}), ...(formOptionsUpdatedAt ? { formOptionsUpdatedAt } : {}) });
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
           action: 'updatePitchCall',
           docPath: PITCH_CALL_PATH,
@@ -480,11 +479,17 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
     try {
       formOptions = await db.runTransaction(async (tx) => {
         const stored = await tx.get(callRef);
+        const data = stored.exists ? stored.data() : null;
+        // formOptionsUpdatedAt dates the lists, so an editor whose listener
+        // still holds older lists waits for the refusing version. The doc is
+        // public, so no editor name is stored with it.
         const options = opened ? mergeOpenedFields({
-          sent: sentOptions, expected: opened.options, stored: readPitchFormOptions(stored.exists ? stored.data() : null),
+          sent: sentOptions,
+          expected: opened.options,
+          stored: { ...readPitchFormOptions(data), updatedAt: data?.formOptionsUpdatedAt },
         }) : sentOptions;
         const at = new Date(now());
-        tx.set(callRef, { formOptions: options }, { merge: true });
+        tx.set(callRef, { formOptions: options, formOptionsUpdatedAt: at }, { merge: true });
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
           action: 'updatePitchFormOptions',
           docPath: PITCH_CALL_PATH,

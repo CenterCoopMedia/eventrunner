@@ -270,6 +270,7 @@ describe('the Homepage hero image field', () => {
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
       section: 'hero', field: 'image', fields: { url: 'cms-images/new.jpg', alt: 'Guests at the event' },
+      expected: { url: 'cms-images/new.jpg', alt: 'People at the event' },
     });
   });
 
@@ -294,6 +295,7 @@ describe('the Homepage hero image field', () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
       // A new picture drops the old picture's untouched caption (imageReplacement.js).
       section: 'hero', field: 'photo', fields: { url: 'cms-images/new.jpg', alt: 'Guests in the hall', caption: '__cms_delete_field__' },
+      expected: { url: photo.url, alt: photo.alt, caption: photo.caption },
     });
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/cmsPublish$/);
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collection: 'cmsContent', docIds: [photo.id] });
@@ -1126,6 +1128,22 @@ describe('publishing the theme', () => {
     expect(screen.getByText(/The theme is still publishing/)).toBeInTheDocument();
     await act(async () => fail(new TypeError('Failed to fetch')));
     await waitFor(() => expect(screen.queryByText(/The theme is still publishing/)).toBeNull());
+  });
+
+  it('sends the theme as opened and keeps the edits when someone else published first', async () => {
+    await renderBranding(PRESET_THEME);
+    act(() => configSubscriptions.get('theme')({ ...PRESET_THEME, logoAlt: 'Their description' }));
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: {
+      code: 'edit-conflict', message: 'Someone else changed this.', fields: ['logoAlt'], updatedBy: null, updatedAt: null,
+    } }) });
+    fireEvent.change(screen.getByLabelText('Logo description'), { target: { value: 'My description' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).expected).toEqual(PRESET_THEME);
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(screen.getByLabelText('Logo description')).toHaveValue('My description');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Logo description')).toHaveValue('Their description');
   });
 
   it('says whether the draft is published or not, in the job line', async () => {

@@ -19,6 +19,7 @@ import { isSafeUrl } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
@@ -95,6 +96,21 @@ function toForm(row) {
     ...(session.translations ? { translations: session.translations } : {}),
   };
 }
+
+const CONFLICT_LABELS = Object.freeze({
+  title: 'Public title',
+  description: 'Public description',
+  dayId: 'Day',
+  startTime: 'Start time',
+  endTime: 'End time',
+  placeId: 'Room',
+  track: 'Track',
+  location: 'Location shown to attendees',
+  parentId: 'Part of',
+  speakerIds: 'Speakers',
+  recordingUrl: 'Recording link',
+  materialsNotNeeded: 'Request speaker materials',
+});
 
 function editorSnapshot(form) {
   return JSON.stringify(form);
@@ -245,6 +261,9 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const formRef = useRef(null);
   const speakerFieldRef = useRef(null);
   const adoptedRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  const lastPublishRef = useRef(false);
   const availableSpeakers = speakers.filter((speaker) => (
     speaker.status !== 'removed' && !form.speakerIds.includes(speaker.id)
   ));
@@ -264,7 +283,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     setSpeakerToAdd('');
     setError(null);
     setErrorTitle(undefined);
-  }, [mode, currentId, ready, row]);
+    adopt(row.current);
+  }, [mode, currentId, ready, row, adopt]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -407,6 +427,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     const docId = creating ? nextForm.id : currentId;
     const endpoint = creating ? 'cmsCreateContent' : 'cmsUpdateContent';
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -421,13 +442,20 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       if (creating || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
         fields.speakerIds = nextForm.speakerIds;
       }
+      const expected = creating ? undefined : editConflict.expected(Object.keys(fields));
       await call(endpoint, {
         collection: 'cmsSchedule',
         docId,
         fields,
         visible: nextForm.visible,
+        ...(expected ? { expected } : {}),
       });
       if (isCurrentRecord()) {
+        if (creating) adopt(fields);
+        else {
+          editConflict.merge(fields);
+          editConflict.clear();
+        }
         if (creating) {
           adoptedRef.current = docId;
           setCreatedId(docId);
@@ -456,11 +484,34 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {
       setAction(null);
     }
+  }
+
+  function discardMine() {
+    const latest = toForm(row);
+    setForm(latest);
+    setSavedForm(latest);
+    setSpeakerToAdd('');
+    adopt(row?.current);
+  }
+
+  // Their version in the words the form uses: a day, room or session by name.
+  function conflictValue(field, value) {
+    const named = (options) => options.find((option) => option.value === (value ?? ''))?.label;
+    if (field === 'dayId') return named(dayOptions) ?? 'Empty';
+    if (field === 'placeId') return named(placeOptions) ?? 'Empty';
+    if (field === 'track') return named(trackOptions) ?? 'Empty';
+    if (field === 'parentId') return value ? findRow(value)?.current?.title || 'Untitled session' : 'Empty';
+    if (field === 'speakerIds') {
+      return Array.isArray(value) && value.length > 0 ? value.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(', ') : 'Empty';
+    }
+    if (field === 'materialsNotNeeded') return value === true ? 'No' : 'Yes';
+    return typeof value === 'string' && value.trim() ? value : 'Empty';
   }
 
   async function remove() {
@@ -569,6 +620,19 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       >
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={CONFLICT_LABELS}
+          format={conflictValue}
+          timeZone={eventConfig.timezone}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={discardMine}
+        />
         {leaveGuard.pending ? createPortal(
           <UnsavedChangesDialog
             onStay={leaveGuard.stay}

@@ -53,13 +53,14 @@ export async function uploadSpeakerMaterialFile({ user, sessionId, file }) {
   );
 }
 
-export function updateSpeakerMaterial({ user, materialId, filename, url }) {
+export function updateSpeakerMaterial({ user, materialId, filename, url, expected }) {
   return callAdminEndpoint(
     'updateSessionMaterial',
     {
       materialId,
       filename,
       ...(url == null ? {} : { url }),
+      expected,
     },
     idTokenGetter(user),
   );

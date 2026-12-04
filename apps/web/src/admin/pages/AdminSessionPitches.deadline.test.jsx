@@ -7,6 +7,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router';
 
 let pitchCall;
+// The call as the form opened it, sent as `expected` (#1645).
+const opened = () => ({ enabled: pitchCall.enabled, closesAt: pitchCall.closesAt, externalFormUrl: pitchCall.externalFormUrl });
 let pushCall;
 let operator = true;
 const call = vi.fn();
@@ -58,14 +60,14 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(dateField(), { target: { value: '2027-01-15' } });
     fireEvent.change(timeField(), { target: { value: '23:59' } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-01-16T04:59:00.000Z', externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-01-16T04:59:00.000Z', externalFormUrl: null, expected: opened() }));
   });
 
   it('keeps the stored deadline as it was when only another setting changes', async () => {
     open();
     fireEvent.click(screen.getByLabelText('Accept session pitches'));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: STORED, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: STORED, externalFormUrl: null, expected: opened() }));
   });
 
   it('refuses a cleared deadline before calling the server and moves focus to it', async () => {
@@ -111,7 +113,7 @@ describe('AdminSessionPitches deadline', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /EDT/ })).toHaveFocus());
     fireEvent.click(screen.getByRole('radio', { name: /EST/ }));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-11-07T06:30:00.000Z', externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-11-07T06:30:00.000Z', externalFormUrl: null, expected: opened() }));
   });
 
   it('shows "Call settings saved." after the saved values come back through the snapshot', async () => {
@@ -226,7 +228,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Open until I close it' }));
     expect(screen.queryByLabelText('Deadline Date')).toBeNull();
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: null, expected: opened() }));
     expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
   });
 
@@ -237,7 +239,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
     fireEvent.change(screen.getByLabelText('External form address'), { target: { value: 'https://airtable.com/appExample/shrExample' } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample', expected: opened() }));
   });
 
   it('closes a no-deadline call by hand: clear "Accept session pitches" and save', async () => {
@@ -246,7 +248,7 @@ describe('AdminSessionPitches deadline', () => {
     open();
     fireEvent.click(screen.getByLabelText('Accept session pitches'));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: null, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: null, externalFormUrl: null, expected: opened() }));
   });
 
   it('brings the earlier date back when staff return to a set deadline', async () => {
