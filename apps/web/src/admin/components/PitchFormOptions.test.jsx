@@ -1,6 +1,6 @@
 // The pitch form's option lists in the admin (ADR 0008 §2).
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PitchFormOptions from './PitchFormOptions.jsx';
 import SaveBar from './SaveBar.jsx';
 import { usePitchSettingsForms } from '../pitchSettingsForms.js';
@@ -106,6 +106,70 @@ describe('PitchFormOptions', () => {
     rerender(<OnPage settings={theirs} call={call} />);
     fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Theirs')).toBeInTheDocument();
+  });
+
+  it.each(['before', 'after'])('uses the merged options after a retry when the snapshot arrives %s the response', async (snapshotOrder) => {
+    let answer;
+    const call = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
+      status: 409, code: 'edit-conflict', conflict: { fields: ['tracks'], updatedBy: null, updatedAt: '2026-12-02T19:14:00.000Z' },
+    })).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockImplementation(async (_name, body) => ({ formOptions: body.formOptions }));
+    const opened = { ...SETTINGS, formOptionsUpdatedAt: new Date('2026-12-02T19:00:00Z') };
+    const { rerender } = render(<OnPage settings={opened} call={call} />);
+    addItem('Tracks', 'Mine');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Someone else changed this while you were editing');
+
+    const theirs = {
+      ...SETTINGS, formOptions: { ...SETTINGS.formOptions, formats: ['Panel', 'Workshop'], tracks: ['Theirs'] },
+      formOptionsUpdatedAt: new Date('2026-12-02T19:14:00Z'),
+    };
+    rerender(<OnPage settings={theirs} call={call} />);
+    const details = screen.getByRole('alert').querySelector('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+    expect(call.mock.calls[1][1]).toEqual({
+      formOptions: { ...SETTINGS.formOptions, tracks: ['Mine'] },
+      expected: { ...SETTINGS.formOptions, tracks: ['Theirs'] },
+    });
+
+    const merged = { ...theirs.formOptions, tracks: ['Mine'] };
+    const snapshot = { ...theirs, formOptions: merged, formOptionsUpdatedAt: new Date('2026-12-02T19:15:00Z') };
+    if (snapshotOrder === 'before') rerender(<OnPage settings={snapshot} call={call} />);
+    await act(async () => { answer({ formOptions: merged }); });
+    if (snapshotOrder === 'after') rerender(<OnPage settings={snapshot} call={call} />);
+    expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Workshop')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Mine')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+
+    addItem('Lengths in minutes', '30');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(3));
+    expect(call.mock.calls[2][1].expected).toEqual(merged);
+    expect(call.mock.calls[2][1].formOptions).toEqual({ ...merged, lengths: [30, 60] });
+  });
+
+  it('keeps a change queued after submission and still checks its unseen concurrent value on the next save', async () => {
+    let answer;
+    const call = vi.fn().mockImplementationOnce(() => {
+      // The request has started, before its disabled controls have rendered.
+      fireEvent.change(screen.getByLabelText('Co-presenters per pitch'), { target: { value: '3' } });
+      return new Promise((resolve) => { answer = resolve; });
+    }).mockImplementation(async (_name, body) => ({ formOptions: body.formOptions }));
+    render(<OnPage settings={SETTINGS} call={call} />);
+    addItem('Formats', 'Workshop');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(call.mock.calls[0][1].formOptions.maxCoPresenters).toBe(4);
+    const stored = { ...SETTINGS.formOptions, formats: ['Panel', 'Workshop'], maxCoPresenters: 2 };
+    await act(async () => { answer({ formOptions: stored }); });
+    expect(screen.getByLabelText('Co-presenters per pitch')).toHaveValue('3');
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toHaveTextContent('1 unsaved change');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    expect(call.mock.calls[1][1].formOptions.maxCoPresenters).toBe(3);
+    expect(call.mock.calls[1][1].expected).toEqual({ ...stored, maxCoPresenters: 4 });
   });
 
   it('names a wrong list before the save and sends nothing', async () => {

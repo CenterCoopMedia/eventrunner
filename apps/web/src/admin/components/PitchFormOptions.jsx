@@ -48,6 +48,7 @@ export default function PitchFormOptions({ settings, call, control }) {
   const saved = readPitchFormOptions(settings);
   const savedKey = JSON.stringify(saved);
   const [form, setForm] = useState(() => formOf(saved));
+  const edits = useRef({});
   // The option lists the form last loaded, kept while the snapshot moves on.
   const opened = useEditConflict();
   const adoptOpened = opened.adopt;
@@ -69,7 +70,7 @@ export default function PitchFormOptions({ settings, call, control }) {
 
   // A save from another tab replaces the form only while this one is
   // unchanged. Only a new snapshot acts: this form's own save moves the
-  // baseline to what it sent before the snapshot echoes it.
+  // baseline to the server's merged result before the snapshot echoes it.
   const seenKey = useRef(savedKey);
   useEffect(() => {
     if (savedKey === seenKey.current) return;
@@ -86,6 +87,7 @@ export default function PitchFormOptions({ settings, call, control }) {
   }, [savedKey, baseline, form, adoptOpened]);
 
   const edit = (field) => (value) => {
+    edits.current[field] = (edits.current[field] ?? 0) + 1;
     setForm((current) => ({ ...current, [field]: value }));
     setErrors([]);
     setResult('');
@@ -115,16 +117,27 @@ export default function PitchFormOptions({ settings, call, control }) {
       }));
       return false;
     }
+    const sentEdits = { ...edits.current };
     setBusy(true);
     setServerError(null);
     try {
-      await call('updatePitchFormOptions', { formOptions: checked.options, expected: opened.expected(OPTION_KEYS) });
-      // What was sent is now the saved state, read as the snapshot will be;
-      // the form shows it too, in its stored order and spelling.
-      const stored = readPitchFormOptions({ formOptions: checked.options });
-      opened.adopt(stored);
+      const response = await call('updatePitchFormOptions', { formOptions: checked.options, expected: opened.expected(OPTION_KEYS) });
+      // The transaction may keep another editor's changes to lists this
+      // request left alone, even when their snapshot arrived before this
+      // response. Its returned options are the saved state.
+      const stored = readPitchFormOptions({ formOptions: response.formOptions ?? checked.options });
+      const storedForm = formOf(stored);
+      const unchanged = (field) => edits.current[field] === sentEdits[field];
+      // Keep a change queued after submission. That field still compares
+      // against what was sent, so a later save cannot silently replace a
+      // concurrent value the form has never shown.
+      opened.adopt(Object.fromEntries(OPTION_KEYS.map((field) => [
+        field, unchanged(field) ? stored[field] : checked.options[field],
+      ])));
       setBaseline(JSON.stringify(stored));
-      setForm(formOf(stored));
+      setForm((current) => Object.fromEntries(OPTION_KEYS.map((field) => [
+        field, unchanged(field) ? storedForm[field] : current[field],
+      ])));
       // The boxes' text was sent, so they start empty again.
       setListsKey((key) => key + 1);
       setResult('Pitch form options saved.');
