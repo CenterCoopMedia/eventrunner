@@ -51,6 +51,7 @@ vi.mock('firebase/firestore', () => ({
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
 import { waitForListener } from '../testListeners.js';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 let currentPath = '';
 function PathProbe() {
@@ -307,19 +308,30 @@ describe('the timeline list', () => {
 
   // Codex review on #288: one listener's delivery must not clear the other's
   // failure.
-  it('keeps the drafts listener’s failure while the live listener reports', async () => {
+  it('says the list has not caught up when a listener fails after a change, until both come from the server again', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    await renderAt('/admin/timeline');
+    await screen.findByRole('heading', { level: 1, name: 'Timeline' });
+    await waitForListener(adminSubscriptions, 'cmsTimeline', 'cmsTimeline_drafts');
+    act(() => {
+      adminSubscriptions.get('cmsTimeline')(LIVE, SERVER);
+      adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, SERVER);
+    });
+    // A confirmed write (callAdminEndpoint stamps the clock).
+    act(() => { noteAdminWrite(); });
+    act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, SERVER));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+  });
+
+  it('shows no notice when a listener fails while the entries show', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
     await pushTimeline(LIVE, DRAFTS);
-    const lost = 'The timeline could not refresh. Check your connection.';
     act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
-    expect(screen.getByText(lost)).toBeInTheDocument();
-    await waitForListener(adminSubscriptions, 'cmsTimeline');
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
-    expect(screen.getByText(lost)).toBeInTheDocument();
-    await waitForListener(adminSubscriptions, 'cmsTimeline_drafts');
-    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
-    expect(screen.queryByText(lost)).toBeNull();
+    expect(screen.queryByText(/could not refresh/)).toBeNull();
   });
 
 });

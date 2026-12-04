@@ -459,14 +459,14 @@ describe('a section’s block list', () => {
     expect(within(block).getByText('Live with unpublished changes')).toBeInTheDocument();
   });
 
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
+  it('fails soft when a listener errors: rows stay, with no notice', async () => {
     sources.cmsPages = [SCHOLARSHIPS_PAGE];
     sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined }];
     listenerError = new Error('permission denied');
 
     const blocks = await openSection('scholarships', 'intro');
     expect(await blocks.findByRole('link', { name: 'Scholarships open in spring.' })).toBeInTheDocument();
-    expect(blocks.getAllByRole('status').some((el) => /lost the connection/i.test(el.textContent))).toBe(true);
+    expect(blocks.queryByText(/lost the connection/i)).not.toBeInTheDocument();
   });
 
   it('blocks creation until the failed cmsContent_drafts listener recovers', async () => {

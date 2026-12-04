@@ -11,6 +11,7 @@
 // The list is the shared RecordList, in the public feed's order (pinned
 // first, then newest first). An update opens in a side panel over it, so the
 // list keeps its search, filter and place.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -54,7 +55,10 @@ const dateOf = (row) => toPublishDate(row.current?.publishAt)?.getTime() ?? null
 
 export default function AdminUpdatesList({ creating = false }) {
   const updates = useAdminUpdates();
-  const { rows, ready, error } = updates;
+  const { rows, ready, error, lastServerRead } = updates;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready, lastServerRead });
   const { updateId: openId = null } = useParams();
   const navigate = useNavigate();
   const { eventConfig } = useEventConfig();
@@ -183,10 +187,10 @@ export default function AdminUpdatesList({ creating = false }) {
 
       <ActionFeedback message={notice?.message} tone={notice?.tone} />
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The update list could not refresh. Check your connection."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The update list could not refresh. Check your connection."}
         />
       ) : null}
 

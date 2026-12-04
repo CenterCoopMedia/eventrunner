@@ -5,6 +5,7 @@
 // The list owns the session and speaker listeners and passes them to the
 // panel, so both read one copy. A badge marks only the exception: a live,
 // visible session with no clash shows no word (direction: words).
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import AdminPendingSave from '../components/AdminPendingSave.jsx';
@@ -44,7 +45,10 @@ const NEW_SESSION = 'new/session';
 export default function AdminSessionsList({ creating = false }) {
   const { eventConfig } = useEventConfig();
   const sessions = useAdminSessions();
-  const { groups, rows, loading, error, findRow } = sessions;
+  const { groups, rows, loading, error, findRow, ready, lastServerRead } = sessions;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('sessions-listener', { error, hasRows: ready, lastServerRead });
   const speakerState = useAdminSpeakers();
   const { findSpeaker } = speakerState;
   const { sessionId: openId = null } = useParams();
@@ -259,10 +263,10 @@ export default function AdminSessionsList({ creating = false }) {
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The session list did not refresh. Reconnecting…"
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The session list did not refresh. Reconnecting…"}
         />
       ) : null}
 

@@ -8,6 +8,7 @@
 //
 // A state shows only for the exception: a live record with nothing waiting
 // shows no word. Every state is a word, never a tint alone.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -48,7 +49,10 @@ function stillNeeded({ current }) {
 
 export default function AdminOrganizationsList({ creating = false }) {
   const organizations = useAdminOrganizations();
-  const { rows, ready, error } = organizations;
+  const { rows, ready, error, lastServerRead } = organizations;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready, lastServerRead });
   const { organizationId: openId = null } = useParams();
   const navigate = useNavigate();
   // A representative's edit waiting for review (issue #334) is named on its row.
@@ -193,10 +197,10 @@ export default function AdminOrganizationsList({ creating = false }) {
       <DeletedRecordResult />
       <ActionFeedback message={result?.message} tone={result?.tone} />
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The organization list did not refresh. Reconnecting…"
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The organization list did not refresh. Reconnecting…"}
         />
       ) : null}
 

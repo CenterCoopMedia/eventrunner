@@ -752,7 +752,7 @@ export default function AdminBranding() {
         onSaveMine={() => { edit.overrule(storedTheme); publish(); }}
         onDiscardMine={() => { reseedFromTheme(theme); adoptTheme(storedTheme); }}
       />
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The theme was not published" />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The theme was not published" />
       {status ? <SaveStatus message={status} /> : null}
       {contrastFailures.length > 0 ? (
         <Notice

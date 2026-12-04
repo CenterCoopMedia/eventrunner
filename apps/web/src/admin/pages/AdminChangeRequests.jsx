@@ -202,7 +202,7 @@ function RequestForm({ call }) {
     <Panel title="Request a change" description="Staff requests join the same list as requests from the public site.">
       <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}
         onPaste={sending ? undefined : screenshots.onPaste} noValidate>
-        <ServerErrorSummary error={error} errorRef={errorRef} title="The request was not sent" />
+        <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The request was not sent" />
         <TextAreaField
           label="What should change?"
           value={message}
