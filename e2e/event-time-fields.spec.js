@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
+import { Timestamp } from 'firebase-admin/firestore';
 import { ADMIN_EMAIL, APP_BASE_URL, adminDb, callFunction, ensureUser, idTokenFor, signIn } from './helpers.mjs';
 
 const EVIDENCE = process.env.EVENT_TIME_EVIDENCE_DIR;
@@ -256,7 +257,11 @@ test.describe.serial('event-time fields', () => {
     await page.getByRole('button', { name: 'Save changes' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Call settings saved.', { exact: true })).toBeVisible();
-    await expect.poll(async () => (await ref.get()).data()).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });
+    // The public record dates this save without storing the editor's identity.
+    await expect.poll(async () => (await ref.get()).data()).toEqual({
+      enabled: true, closesAt: null, externalFormUrl: null, callUpdatedAt: expect.any(Timestamp),
+    });
+    const noDeadlineUpdatedAt = (await ref.get()).data().callUpdatedAt;
     await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0);
     expect(await fits(page), 'pitches page fits at 1280px with no deadline').toBe(true);
     await capture(page.locator('main'), 'pitch-call-no-deadline-desktop');
@@ -290,7 +295,10 @@ test.describe.serial('event-time fields', () => {
       await expect(accept).not.toBeChecked();
       await page.getByRole('button', { name: 'Save changes' }).focus();
       await page.keyboard.press('Enter');
-      await expect.poll(async () => (await ref.get()).data()).toEqual({ enabled: false, closesAt: null, externalFormUrl: null });
+      await expect.poll(async () => (await ref.get()).data()).toEqual({
+        enabled: false, closesAt: null, externalFormUrl: null, callUpdatedAt: expect.any(Timestamp),
+      });
+      expect((await ref.get()).data().callUpdatedAt.toMillis()).toBeGreaterThan(noDeadlineUpdatedAt.toMillis());
       await expect(visitor.getByText('Submissions are closed', { exact: true })).toBeVisible();
       await expect(visitor.getByText('Submissions are closed. You cannot submit a pitch now.', { exact: false })).toBeVisible();
       expect((await callFunction('submitSessionPitch', body(keys[1]), token)).status).toBe(404);
