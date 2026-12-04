@@ -1,8 +1,8 @@
 # Review guide
 
-The review script reads this page from the base commit of each pull request.
-It tells the reviewer where a finding matters in this repository and where it
-does not. Contributor rules are in [AGENTS.md](../AGENTS.md). This page does
+This page is for the reviewer of each pull request in this repository. Read
+it from the base commit of the pull request. It tells the reviewer where a
+finding matters here and where it does not. Contributor rules are in [AGENTS.md](../AGENTS.md). This page does
 not repeat them, and it does not override them.
 
 ## The project
@@ -75,7 +75,8 @@ The reviewer reads these sections when the body has them:
 - **Scope**: what the change includes and leaves out.
 - **Stack**: the previous and next pull requests. A gap that the next pull
   request names is covered.
-- **Follow-ups**: issue numbers for known gaps. A listed gap is covered.
+- **Follow-ups**: issue numbers for known gaps. A listed gap is covered,
+  unless this diff introduces it and it meets the P1 standard above.
 - **Rulings**: links to coordinator rulings on this pull request. A ruled
   finding at the same place, or a reworded copy, is not raised again.
 - **Removal**: code or behavior that the change deletes on purpose, and why
