@@ -580,6 +580,11 @@ client already past step 3 never needs it again.
   the `smoke` job and pass — it OPTIONS-preflights every endpoint in `.github/smoke-endpoints.json`
   against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
   `EVENT_PUBLIC_URL`.
+- The Hosting predeploy (`scripts/prepare-hosting-shell.cjs`) reads `asset-files.json` from
+  `EVENT_PUBLIC_URL` and ships the previous release's `assets/` files again for 48 hours
+  (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy
+  chunks. A deploy without `EVENT_PUBLIC_URL`, or with the live list unreachable, carries nothing
+  and logs why; open tabs then fall back to their one recovery reload.
 - Between `hosting` and `smoke`, the `post` job redeploys `updatesMeta` and `routeMeta`
   (`functions/src/public/og.cjs`) alone. Both self-fetch the deployed hosting `index.html` as their
   SSR template and hold it per container (issue #27; M7 issue 4). That self-fetch carries its own

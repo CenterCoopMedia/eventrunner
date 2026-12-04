@@ -3,6 +3,7 @@
 const { renameSync, statSync } = require('node:fs');
 const path = require('node:path');
 const { writeOfflinePublic } = require('./lib/offline-public.cjs');
+const { carryPreviousAssets } = require('./lib/carry-assets.cjs');
 
 function prepareHostingShell(directory) {
   if (!directory) throw new Error('Hosting resource directory is required.');
@@ -19,6 +20,12 @@ function prepareHostingShell(directory) {
   if (bytes !== undefined) console.log(`Public offline assets: ${bytes} decoded bytes`);
 }
 
-if (require.main === module) prepareHostingShell(process.argv[2]);
+if (require.main === module) {
+  prepareHostingShell(process.argv[2]);
+  carryPreviousAssets(process.argv[2], { publicUrl: process.env.EVENT_PUBLIC_URL }).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
 
 module.exports = { prepareHostingShell };
