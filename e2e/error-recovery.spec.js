@@ -174,7 +174,7 @@ for (const persists of [false, true]) {
     });
     let documents = 0;
     page.on('request', (request) => {
-      if (request.isNavigationRequest() && request.url() === `${origin}/chunk-error`) documents += 1;
+      if (request.isNavigationRequest() && new URL(request.url()).pathname === '/chunk-error') documents += 1;
     });
     // Fail the real lazy import in the first document and, for the persistent
     // case, also after the automatic reload. A modulepreload can fetch it too.
@@ -186,7 +186,9 @@ for (const persists of [false, true]) {
     });
     const saved = persists ? page.waitForResponse(`${origin}/telemetry/logClientError`) : null;
     await page.goto(`${origin}/chunk-error`, { waitUntil: 'commit' });
-    await expect(page.locator('html')).toHaveAttribute('data-navigation-type', 'reload');
+    // The recovery reload asks the network for the page, past any service
+    // worker or cached copy of the old shell.
+    await expect(page).toHaveURL(`${origin}/chunk-error?eventrunner-live=1`);
     expect(documents).toBe(2);
     expect(failedChunk).toMatch(/^RecoveryPage-.+\.js$/);
     if (persists) {
