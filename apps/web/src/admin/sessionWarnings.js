@@ -55,7 +55,7 @@ function nested(a, b) {
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, location?: string, parentId: string }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
  * @param {object} eventConfig config/event, for its venue places
- * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
+ * @returns {Array<{ id: string, title: string, dayId: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows, eventConfig) {
   const places = eventConfig?.venue?.places ?? [];
@@ -180,7 +180,7 @@ function clashes(form, rows, eventConfig, matches, extra = () => ({})) {
     const live = clashesWith(row.live, row.id);
     const draft = clashesWith(row.draft, row.id);
     const add = (revision, version) => found.push({
-      id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
+      id: row.id, title: revision.title || 'Untitled session', dayId: revision.dayId, startTime: revision.startTime, endTime: revision.endTime, version,
       ...extra(revision),
     });
     // One entry only when the two versions read the same; a renamed or
@@ -188,7 +188,7 @@ function clashes(form, rows, eventConfig, matches, extra = () => ({})) {
     // An entry's extra facts (the shared speakers) must match too, so a
     // published clash through one speaker is not hidden by a draft clash
     // through another.
-    if (live && draft && sessionSpan(row.live).join() === sessionSpan(row.draft).join()
+    if (live && draft && row.live.dayId === row.draft.dayId && sessionSpan(row.live).join() === sessionSpan(row.draft).join()
       && (row.live.title || '') === (row.draft.title || '')
       && JSON.stringify(extra(row.live)) === JSON.stringify(extra(row.draft))) {
       add(row.draft, null);

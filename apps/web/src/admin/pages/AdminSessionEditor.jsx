@@ -340,10 +340,15 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       label: track.name || `Track ${track.letter}`,
     })),
   ];
-  // Times in warnings read as the schedule does, on the 12-hour clock.
+  // Times in warnings read as the schedule does, on the 12-hour clock. A
+  // session on another day (one that meets this one across midnight) names
+  // its own day.
   const spanText = (other) => {
-    const range = formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: other.startTime, endTime: other.endTime });
-    return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
+    const dayId = other.dayId ?? form.dayId;
+    const range = formatSessionTimeRange(eventConfig, { dayId, startTime: other.startTime, endTime: other.endTime });
+    const times = range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
+    const day = dayId !== form.dayId ? dayOptions.find((option) => option.value === dayId)?.label : null;
+    return day ? `on ${day} ${times}` : times;
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
   const clashForm = { ...form, id: currentId ?? form.id };
