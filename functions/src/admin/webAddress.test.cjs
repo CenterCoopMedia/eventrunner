@@ -366,6 +366,27 @@ test('a failed sign-in revocation keeps a retryable domain record and never remo
   assert.equal(db.read('web_address', 'current').state, 'removing');
 });
 
+test('a domain persists for retry while either provider still lists it', async () => {
+  const { removeWebAddress } = require('./webAddress.cjs');
+  const { db, identity } = setup({ seed: CONNECTED });
+  const domain = 'summit.example.org';
+  const revoke = identity.removeAuthorizedDomain;
+  identity.removeAuthorizedDomain = async () => {};
+  const { client: hosting } = hostingFetch([
+    { status: 200, body: {} }, { status: 200, body: { done: false } }, { status: 200, body: {} },
+    { status: 200, body: {} }, { status: 200, body: { done: false } },
+    { status: 200, body: { deleteTime: '2026-11-04T15:00:00Z' } },
+    { status: 200, body: {} }, { status: 404, body: {} }, { status: 404, body: {} },
+  ]);
+  await assert.rejects(removeWebAddress({ db, identity, hosting, domain }), /Hosting domain removal is unconfirmed/);
+  assert.equal(db.read('web_address', 'current').state, 'removing');
+  await assert.rejects(removeWebAddress({ db, identity, hosting, domain }), /Sign-in authorization removal is unconfirmed/);
+  assert.equal(db.read('web_address', 'current').state, 'removing');
+  identity.removeAuthorizedDomain = revoke;
+  await removeWebAddress({ db, identity, hosting, domain });
+  assert.equal(db.read('web_address', 'current'), undefined);
+});
+
 test('Identity revocation preserves every unrelated authorized domain', async () => {
   const calls = [];
   const client = createIdentityClient({ projectId: 'example-event', getAccessToken: async () => 'token',
@@ -379,7 +400,17 @@ test('Identity revocation preserves every unrelated authorized domain', async ()
 });
 
 test('domain retirement can retry after Hosting was already removed', async () => {
-  const { requests, client } = hostingFetch([{ status: 404, body: {} }]);
+  const { requests, client } = hostingFetch([{ status: 200, body: {} }, { status: 404, body: {} }, { status: 404, body: {} }]);
   await client.removeDomain('summit.example.org');
-  assert.equal(requests[0][0], 'DELETE');
+  assert.deepEqual(requests, [
+    ['GET', BASE.replace(/\/customDomains$/, '')],
+    ['DELETE', `${BASE}/summit.example.org`],
+    ['GET', `${BASE}/summit.example.org`],
+  ]);
+});
+
+test('a missing Hosting site cannot confirm the domain removal', async () => {
+  const { requests, client } = hostingFetch([{ status: 404, body: {} }]);
+  await assert.rejects(client.removeDomain('summit.example.org'), /Google API answered 404/);
+  assert.deepEqual(requests, [['GET', BASE.replace(/\/customDomains$/, '')]]);
 });
