@@ -365,17 +365,22 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const liveRoomClashes = publishedOnly(liveClashes.room, formRoomClashes);
   const liveSpeakerClashes = publishedOnly(liveClashes.speaker, formSpeakerClashes);
   const versionWord = (clash) => (clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '');
-  // The site shows a clash only when the public schedule is on and both
-  // published versions are visible; a clash with another session's draft
-  // is not on the site yet.
+  // The site shows a clash only when the public schedule is on, both
+  // published versions are visible and both days are configured days (the
+  // schedule renders no other day); a clash with another session's draft
+  // is not on the site.
+  const scheduledDay = (dayId) => configuredDays.some((day) => day?.id === dayId);
   const onSite = (clash) => {
     const other = findRow(clash.id)?.live;
     return Boolean(features.schedule) && row?.live?.visible === true && other?.visible === true
+      && scheduledDay(row.live.dayId) && scheduledDay(other.dayId)
       && (clash.version === 'published' || clash.version === null);
   };
+  // A session with no published version clashes only through its draft.
+  const otherWord = (clash) => versionWord(clash) || (findRow(clash.id)?.live ? '' : ' (unpublished draft)');
   const liveNote = (clash, what) => (onSite(clash)
-    ? `Until you publish, this session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)} on the site.`
-    : `This session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)}. It is not on the site now; it would be if both were published and visible.`);
+    ? `Until you publish, this session’s published version ${what} “${clash.title}”${otherWord(clash)} ${spanText(clash)} on the site.`
+    : `This session’s published version ${what} “${clash.title}”${otherWord(clash)} ${spanText(clash)}. The public schedule does not show this clash.`);
   const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash, 'shares its room with')).join(' ');
   const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
   const placeClashes = [...formRoomClashes, ...liveRoomClashes];

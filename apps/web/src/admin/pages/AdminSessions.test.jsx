@@ -209,13 +209,23 @@ describe('admin Sessions workspace', () => {
       { id: 'workshop', title: 'Workshop', dayId: 'day-1', startTime: '16:30', endTime: '17:00', placeId: 'hall', status: 'dirty' },
     ]);
     const room = await screen.findByText(/Until you publish, this session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM on the site\./);
-    expect(room).toHaveTextContent(/This session’s published version shares its room with “Workshop” from 4:30 to 5:00 PM\. It is not on the site now; it would be if both were published and visible\./);
+    // Workshop has only a draft: the note names that draft and says the site
+    // does not show the clash, without predicting what publishing would do.
+    expect(room).toHaveTextContent(/This session’s published version shares its room with “Workshop” \(unpublished draft\) from 4:30 to 5:00 PM\. The public schedule does not show this clash\./);
     // A hidden published session is not on the site either.
     await pushSessions([
       { id: 'panel', ...published },
       { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall' },
     ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
-    expect(await screen.findByText(/This session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM\. It is not on the site now/)).toBeInTheDocument();
+    expect(await screen.findByText(/This session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM\. The public schedule does not show this clash\./)).toBeInTheDocument();
+    // The public schedule renders only configured days, so a clash on a day
+    // removed from event settings is not on the site either.
+    await pushSessions([
+      { id: 'panel', ...published, dayId: 'day-removed' },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-removed', startTime: '16:00', endTime: '16:30', placeId: 'hall', visible: true },
+    ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
+    expect(await screen.findByText(/This session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM\. The public schedule does not show this clash\./)).toBeInTheDocument();
+    expect(screen.queryByText(/on the site\./)).toBeNull();
   });
 
   it('warns about a room clash and a session past the day end, and still saves', async () => {
