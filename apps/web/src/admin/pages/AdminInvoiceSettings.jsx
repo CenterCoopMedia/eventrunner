@@ -28,6 +28,7 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const FIELDS = Object.freeze(['prefix', 'currency', 'issuerName', 'issuerAddress', 'issuerEmail', 'taxId', 'paymentInstructions']);
 
@@ -139,6 +140,7 @@ export default function AdminInvoiceSettings() {
   </div>;
 
   return (
+    <EditHold holdKey="config/invoiceSettings">
     <form
       ref={formRef}
       noValidate
@@ -260,5 +262,6 @@ export default function AdminInvoiceSettings() {
       </Panel>
       </fieldset>
     </form>
+    </EditHold>
   );
 }

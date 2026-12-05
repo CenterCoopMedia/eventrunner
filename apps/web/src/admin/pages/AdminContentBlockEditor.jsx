@@ -89,6 +89,8 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
+import { useEditHoldCanSave, useShownWhenHeld } from '../editHoldContext.js';
+import { EditHold } from '../editHold.jsx';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -413,6 +415,7 @@ function textDraftKey(form) {
 export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
   const newBlockHref = useHref('../_new', { relative: 'path' });
+  const canSavePage = useEditHoldCanSave();
   const [searchParams] = useSearchParams();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
@@ -447,7 +450,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const [status, setStatus] = useState('');
   const [savedDocId, setSavedDocId] = useState(null);
   const [resumeQueueId, setResumeQueueId] = useState(null);
-  const [settingsOpen, setSettingsOpen] = useState(mode !== 'edit');
+  const [settingsChosen, setSettingsOpen] = useState(mode !== 'edit');
+  const settingsOpen = useShownWhenHeld(settingsChosen);
   const [savedEdit, setSavedEdit] = useState(null);
   const errorRef = useRef(null);
   const unsaved = contentEditIsDirty(savedEdit, fieldId, content);
@@ -958,6 +962,9 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     </Panel>
   );
 
+  const heroImageHold = canSavePage && sectionId === 'hero' && page?.current?.path === '/' && content.blockType === 'image'
+    ? 'cmsContent/hero' : null;
+
   const blockBody = (
     <>
       {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
@@ -999,7 +1006,10 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     </>
   );
 
+  // Branding edits the home hero's picture too, so its image block holds
+  // the hero as well, taken only by someone who holds the page.
   return (
+    <EditHold holdKey={heroImageHold}>
     <form
       ref={formRef}
       noValidate
@@ -1085,5 +1095,6 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
         </>
       ) : blockBody}
     </form>
+    </EditHold>
   );
 }

@@ -62,6 +62,7 @@ import {
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 // The wording as the server compares it: its plain fields, which a refusal names.
 const openedWording = (data) => (data?.editor?.kind === 'plain' ? data.editor.fields : null);
@@ -399,12 +400,14 @@ function WordingEditor({ call, timeZone, hold = false }) {
   }
 
   return (
+    <EditHold holdKey="speaker_reminders/wording">
     <Panel help="Write the reminder text, then preview a copy for each speaker."
       title="Reminder wording"
       description="Staff can change every sentence. Save, then preview to read the message each speaker gets."
     >
       {body}
     </Panel>
+    </EditHold>
   );
 }
 

@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
 import HelpTooltip from './HelpTooltip.jsx';
+import { useShownWhenHeld } from '../editHoldContext.js';
 
 /** Mounted fields keep their draft values; a server error reveals its section. */
 export default function EditorDisclosure({ title, description, help, children, defaultOpen = false, reveal = false, headingLevel = 'h3', className = '' }) {
-  const [open, setOpen] = useState(defaultOpen || reveal);
+  const [chosen, setOpen] = useState(defaultOpen || reveal);
+  const open = useShownWhenHeld(chosen);
   const [revealed, setRevealed] = useState(reveal);
   const contentId = useId();
   const Heading = headingLevel;

@@ -1,0 +1,146 @@
+// Firestore seam of the one-editor hold (editHold.jsx); tests mock this module.
+// Each write is one firestore.rules case on edit_holds: open, take over,
+// ask, keep, give, withdraw and release.
+import { deleteField, doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../firebase.js';
+
+const randomId = () => (typeof crypto !== 'undefined' && crypto.randomUUID
+  ? crypto.randomUUID()
+  : Math.random().toString(36).slice(2));
+
+// One id per page load, so the same person in two tabs holds from the tab
+// that opened the record last, and one per open editor (`instance`), so a closing editor's late
+// release cannot end the hold the next editor in this tab took.
+const TAB = randomId();
+
+/** An id for one open editor. */
+export function newInstance() {
+  return randomId();
+}
+
+// The editors open in this tab. A claim from an editor that has closed does
+// nothing, and a hold this tab left is adopted only from an editor that closed.
+const liveInstances = new Set();
+
+/** Mark an editor open; the returned function marks it closed. */
+export function openInstance(instance) {
+  liveInstances.add(instance);
+  return () => liveInstances.delete(instance);
+}
+
+const holdRef = (key) => doc(db, 'edit_holds', key.replace('/', '__'));
+
+/** The signed-in person: { uid }, or null signed out. */
+export function holdOwner() {
+  const uid = auth.currentUser?.uid;
+  return uid ? { uid } : null;
+}
+
+/** Whether a hold or an ask is this open editor's. */
+export function isMine(entry, instance) {
+  const uid = auth.currentUser?.uid;
+  return Boolean(entry && uid && entry.uid === uid && entry.tab === TAB && entry.instance === instance);
+}
+
+// The person's own display name from their sign-in token, which the rules
+// compare; no name is stored when the token has none.
+async function me(instance) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in.');
+  const { claims } = await user.getIdTokenResult();
+  return { uid: user.uid, tab: TAB, instance, ...(typeof claims.name === 'string' ? { name: claims.name } : {}) };
+}
+
+const previous = (held) => ({
+  takenFromUid: held.uid,
+  ...(typeof held.name === 'string' ? { takenFromName: held.name } : {}),
+});
+
+// Every write below is a transaction on the one hold document. The writes
+// that put this editor on the hold (claim, take over, ask, keep, give) first
+// check that the editor is still open and write nothing once it has closed;
+// leaveHold, run on close, removes whatever this editor still has there.
+// A transaction fails rather than waits when Firestore cannot be reached.
+function write(key, instance, change) {
+  const ref = holdRef(key);
+  return runTransaction(db, async (tx) => {
+    const current = await tx.get(ref);
+    if (!liveInstances.has(instance)) return false;
+    return change(tx, ref, current.exists() ? current.data() : null);
+  });
+}
+
+/**
+ * Hold the record when no one does, or take it over from whoever does.
+ * Resolves true when this editor holds it afterwards.
+ */
+export async function claimHold(key, instance, { takeOver = false } = {}) {
+  const person = await me(instance);
+  return write(key, instance, (tx, ref, held) => {
+    if (held && isMine(held, instance)) return true;
+    // The same person's hold is adopted by writing this editor over it:
+    // one from another tab or an earlier load of this one, whose release
+    // may not have landed before the page went, or one a closed editor in
+    // this tab left. One an open editor in this tab holds is not.
+    const own = held && held.uid === person.uid
+      && (held.tab !== person.tab || !liveInstances.has(held.instance));
+    if (held && !takeOver && !own) return false;
+    tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
+    return true;
+  });
+}
+
+/** Ask the holder for the record. */
+export async function askHold(key, instance) {
+  const person = await me(instance);
+  return write(key, instance, (tx, ref, held) => {
+    if (!held || isMine(held, instance)) return false;
+    tx.update(ref, { ask: { ...person, at: serverTimestamp() }, answer: deleteField() });
+    return true;
+  });
+}
+
+/** The holder keeps the record; the asker is told. */
+export function keepHold(key, instance) {
+  return write(key, instance, (tx, ref, held) => {
+    if (!held?.ask || !isMine(held, instance)) return false;
+    tx.update(ref, { answer: 'keep' });
+    return true;
+  });
+}
+
+/** The holder gives the record to `to`, the ask the holder was shown, if it still stands. */
+export function giveHold(key, instance, to) {
+  return write(key, instance, (tx, ref, held) => {
+    const { ask } = held ?? {};
+    if (!ask || !isMine(held, instance) || ask.uid !== to?.uid || ask.tab !== to?.tab || ask.instance !== to?.instance) return false;
+    const { uid, tab, name } = ask;
+    tx.set(ref, {
+      uid, tab, instance: ask.instance, ...(typeof name === 'string' ? { name } : {}),
+      since: serverTimestamp(), ...previous(held), handedOver: true,
+    });
+    return true;
+  });
+}
+
+/**
+ * Take this editor off the hold: end its hold, or withdraw its ask. The
+ * rules let any tab of the same person do either, so the transaction checks
+ * the hold or ask still names this editor.
+ */
+export function leaveHold(key, instance) {
+  const ref = holdRef(key);
+  return runTransaction(db, async (tx) => {
+    const current = await tx.get(ref);
+    const held = current.exists() ? current.data() : null;
+    if (isMine(held, instance)) tx.delete(ref);
+    else if (isMine(held?.ask, instance)) tx.update(ref, { ask: deleteField(), answer: deleteField() });
+  });
+}
+
+/** Listen to one record's hold: `onNext(hold|null)`. */
+export function subscribeHold(key, onNext, onError) {
+  return onSnapshot(holdRef(key), (snapshot) => {
+    onNext(snapshot.exists() ? snapshot.data() : null);
+  }, onError);
+}

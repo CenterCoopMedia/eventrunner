@@ -4,6 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { ghostButtonClass } from './formControls.jsx';
 import useModalDialog, { wrapModalTab } from './useModalDialog.js';
 import './sidePanel.css';
+import { EditHoldFields, EditHoldStatus, useEditHold } from '../editHold.jsx';
 
 /**
  * A record opened beside its list: a modal dialog docked to the right, and
@@ -21,10 +22,12 @@ import './sidePanel.css';
  *   busy?: boolean,
  *   initialFocusRef?: import('react').RefObject<HTMLElement>,
  *   returnFocusRef?: import('react').RefObject<HTMLElement>,
+ *   holdKey?: string|null,
  *   children: import('react').ReactNode,
  * }} props
  */
-export default function SidePanel({ title, status, menu, footer, onClose, busy = false, initialFocusRef, returnFocusRef, children }) {
+export default function SidePanel({ title, status, menu, footer, onClose, busy = false, initialFocusRef, returnFocusRef, holdKey = null, children }) {
+  const hold = useEditHold(holdKey);
   const headingId = useId();
   const panelRef = useRef(null);
   useModalDialog(panelRef, { initialFocusRef, returnFocusRef });
@@ -63,8 +66,12 @@ export default function SidePanel({ title, status, menu, footer, onClose, busy =
                 className={`${ghostButtonClass} min-w-[var(--admin-control-height)]`} />
             </div>
           </header>
-          <div className="admin-side-panel__body">{children}</div>
-          {footer ? <footer className="admin-side-panel__foot">{footer}</footer> : null}
+          <div className="admin-side-panel__body">
+            <EditHoldStatus hold={hold} />
+            <EditHoldFields hold={hold}>{children}</EditHoldFields>
+          </div>
+          {/* Only the holder's footer acts; Close in the head still closes. */}
+          {footer ? <footer className="admin-side-panel__foot"><fieldset disabled={!hold.canSave} className="contents">{footer}</fieldset></footer> : null}
         </div>
       </dialog>
     </div>,

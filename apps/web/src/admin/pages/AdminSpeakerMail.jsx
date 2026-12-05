@@ -30,6 +30,8 @@ import {
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
+import { useShownWhenHeld } from '../editHoldContext.js';
 
 const ENDPOINT = 'speakerMailTemplates';
 
@@ -101,7 +103,8 @@ function tokenList(names) {
 
 /** A titled part that opens and closes; its title says what it holds. */
 function Disclosure({ title, defaultOpen = false, children }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [chosen, setOpen] = useState(defaultOpen);
+  const open = useShownWhenHeld(chosen);
   const contentId = useId();
   return (
     <div className="min-w-0 text-admin-sm">
@@ -253,6 +256,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     : 'The shipped wording is in use.';
 
   return (
+    <EditHold holdKey={`speaker_mail/${id}`}>
     <Panel title={title} description={description}>
       {/* The wording beside its preview on a wide screen, so an edit and its
           result are read together; one column on smaller screens. */}
@@ -348,6 +352,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       ) : null}
       </div>
     </Panel>
+    </EditHold>
   );
 }
 

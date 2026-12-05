@@ -30,18 +30,20 @@ export const panelSectionTitleClass = 'font-admin-ui text-admin-lg font-bold tex
  *   leaveGuard: ReturnType<typeof import('../useUnsavedNavigation.js').useUnsavedNavigation>,
  *   onPublish: () => void,
  *   onClose: () => void,
+ *   holdKey?: string|null,
  *   children: import('react').ReactNode,
  * }} props
  */
 export default function DraftRecordPanel({
   title, state, previewTo = null, formId, unsaved, action, saving, status, error, errorTitle,
-  leaveGuard, onPublish, onClose, children,
+  leaveGuard, onPublish, onClose, holdKey = null, children,
 }) {
   return (
     <SidePanel
       title={title}
       busy={action !== null}
       onClose={onClose}
+      holdKey={holdKey}
       status={(
         <span className="flex flex-wrap items-center gap-xs">
           <RecordState state={state} />

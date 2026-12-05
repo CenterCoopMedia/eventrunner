@@ -148,7 +148,7 @@ export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy,
         <button type="submit" className={primaryButtonClass} aria-busy={busy || undefined} aria-disabled={busy || undefined}>
           <BusyLabel busy={busy} pending="Saving the pitch…">Save</BusyLabel>
         </button>
-        <button type="button" className={secondaryButtonClass} onClick={onCancel} disabled={busy}>Cancel</button>
+        <button type="button" className={secondaryButtonClass} onClick={onCancel} disabled={busy} data-hold-exit>Cancel</button>
       </div>
       <p className="text-admin-sm text-admin-ink-secondary">The copy the person submitted is kept. Saving sends no email.</p>
     </form>

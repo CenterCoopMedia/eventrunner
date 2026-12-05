@@ -375,6 +375,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   return (
     <SidePanel
       title={name}
+      holdKey={mode === 'edit' ? `speakers/${speakerId}` : null}
       busy={action !== null || photoBusy}
       onClose={close}
       status={(

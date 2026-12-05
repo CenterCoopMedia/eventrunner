@@ -24,6 +24,7 @@ import { AddItemButton, RemoveItemButton, afterRender } from '../components/list
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import '../components/settingsLayout.css';
+import { EditHold } from '../editHold.jsx';
 
 /** The form's id, so the save bar's Save changes submits it. */
 const FORM_ID = 'admin-badge-settings';
@@ -217,6 +218,7 @@ export default function AdminBadgeSettings() {
   }
 
   return (
+    <EditHold holdKey="config/badges">
     <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Badges"
@@ -369,5 +371,6 @@ export default function AdminBadgeSettings() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

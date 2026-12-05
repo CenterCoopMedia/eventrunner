@@ -333,6 +333,7 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
       leaveGuard={leaveGuard}
       onPublish={() => save({ publish: true })}
       onClose={close}
+      holdKey={mode === 'edit' ? `cmsUpdates/${updateId}` : null}
     >
       <form
         id={formId}

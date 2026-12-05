@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { useEditHoldCanSave } from '../editHoldContext.js';
 import './saveBar.css';
 
 /**
@@ -21,6 +22,8 @@ import './saveBar.css';
  */
 export default function SaveBar({ count, where, form, onSave, onDiscard, busy = false }) {
   const barRef = useRef(null);
+  // Another editor holds the record (editHold.jsx): Save is shown but refused.
+  const held = !useEditHoldCanSave();
   const shown = count > 0;
 
   // Line the bar up with the workspace, whatever the rail beside it does,
@@ -58,10 +61,10 @@ export default function SaveBar({ count, where, form, onSave, onDiscard, busy = 
             type={form ? 'submit' : 'button'}
             form={form}
             className="admin-save-bar__button admin-save-bar__button--save"
-            aria-disabled={busy || undefined}
+            aria-disabled={busy || held || undefined}
             // Stays focusable while busy, so focus never drops from the pressed button.
             onClick={(event) => {
-              if (busy) event.preventDefault();
+              if (busy || held) event.preventDefault();
               else if (!form) onSave?.();
             }}
           >

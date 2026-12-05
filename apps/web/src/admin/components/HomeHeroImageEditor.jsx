@@ -13,6 +13,8 @@ import { Notice, Panel, ServerErrorSummary, TextField, primaryButtonClass, secon
 import ImagePicker from './media/ImagePicker.jsx';
 import { ImagePlacementFields, ImagePlacementPreview } from './media/ImagePlacementEditor.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditHold } from '../editHold.jsx';
+import { useEditHoldCanSave } from '../editHoldContext.js';
 import { MAX_CREDIT_LENGTH } from 'shared/imageCaption';
 import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
 
@@ -156,7 +158,11 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
     }
   }
 
+  // Branding and the home page editor both edit these hero records, so the
+  // hero has its own hold, taken only by someone who holds the surface it is in.
+  const heroHold = useEditHoldCanSave() ? 'cmsContent/hero' : null;
   return (
+    <EditHold holdKey={heroHold}>
     <Panel help="Choose the picture shown at the top of the home page." title={branding ? 'Homepage hero image' : 'Hero image'}>
       <fieldset
         disabled={busy || disabled || unavailable}
@@ -243,5 +249,6 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The image was not saved or published" />
       <EditorActionFeedback status={status} error={error} />
     </Panel>
+    </EditHold>
   );
 }

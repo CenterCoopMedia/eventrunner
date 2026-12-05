@@ -32,6 +32,7 @@ import { FEATURE_CHOICES } from '../featureChoices.js';
 import { SOCIAL_FEED_RELEASED } from '../socialFeedRelease.js';
 import '../components/switch.css';
 import { badgeReportContact } from '../../lib/badgeReportContact.js';
+import { EditHold } from '../editHold.jsx';
 
 
 const FEATURE_GROUPS = [
@@ -224,6 +225,7 @@ export default function AdminFeatureSettings() {
   const onCount = VISIBLE_KEYS.filter((key) => form[key]).length;
 
   return (
+    <EditHold holdKey="config/features">
     <form id={FORM_ID} className="flex flex-col gap-md" onSubmit={submit}>
       <AdminPageHeader
         title="Features"
@@ -289,5 +291,6 @@ export default function AdminFeatureSettings() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

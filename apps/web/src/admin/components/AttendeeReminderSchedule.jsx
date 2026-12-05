@@ -41,6 +41,7 @@ import {
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
@@ -352,6 +353,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const zone = timeZone ? describeTimeZone(timeZone) : 'the event’s time zone';
 
   return (
+    <EditHold holdKey="reminder_schedules/attendees">
     <Panel
       title="Attendees"
       description="Remind attendees before the event, with the date, venue and their ticket link."
@@ -498,5 +500,6 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         <NextRun data={data} headingId={nextRunId} />
       </div>
     </Panel>
+    </EditHold>
   );
 }

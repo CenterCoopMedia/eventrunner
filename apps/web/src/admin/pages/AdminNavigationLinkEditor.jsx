@@ -120,6 +120,7 @@ function NavigationLinkForm({ initial, rows, creating, state }) {
   return (
     <SidePanel
       title={creating ? 'Add a navigation link' : initial.label}
+      holdKey={creating ? null : `cmsPages/${initial.id}`}
       busy={busy !== null}
       onClose={() => leave.leave(PAGES_PATH, KEEP_SCROLL)}
       status={(

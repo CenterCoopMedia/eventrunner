@@ -33,6 +33,7 @@ import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import '../components/settingsLayout.css';
 import { OrderAnnouncement, ReorderControls, bindReorderDrop } from '../components/ReorderControls.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const FORM_ID = 'registration-form-editor';
 
@@ -245,6 +246,7 @@ export default function AdminRegistrationForm() {
   }
 
   return (
+    <EditHold holdKey="config/registrationForm">
     <div className="flex flex-col gap-md [overflow-wrap:anywhere]">
       <AdminPageHeader
         title="Registration form"
@@ -362,5 +364,6 @@ export default function AdminRegistrationForm() {
         document.body,
       ) : null}
     </div>
+    </EditHold>
   );
 }

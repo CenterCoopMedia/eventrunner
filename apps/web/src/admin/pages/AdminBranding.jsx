@@ -115,6 +115,8 @@ import { state } from '../recordState.js';
 import ThemeProof from '../components/ThemeProof.jsx';
 import PaneSplitter from '../components/PaneSplitter.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import { EditHold } from '../editHold.jsx';
+import { ShownWhenHeld } from '../editHoldContext.js';
 
 const LOGO_SLOTS = ['primary', 'mark', 'footer', 'ogDefault', 'favicon'];
 
@@ -721,6 +723,7 @@ export default function AdminBranding() {
   }
 
   return (
+    <EditHold holdKey="config/theme">
     <form className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Branding"
@@ -877,18 +880,19 @@ export default function AdminBranding() {
                 />
               </div>
               <div className="mt-sm">
+                <ShownWhenHeld open={moreLogosOpen}>{(shown) => (<>
                 <button
                   type="button"
                   className={secondaryButtonClass}
-                  aria-expanded={moreLogosOpen}
+                  aria-expanded={shown}
                   aria-controls="admin-theme-more-logos"
                   onClick={() => setMoreLogosOpen((open) => !open)}
                 >
-                  {moreLogosOpen ? 'Hide the other image slots' : 'More image slots'}
+                  {shown ? 'Hide the other image slots' : 'More image slots'}
                 </button>
                 <div
                   id="admin-theme-more-logos"
-                  hidden={!moreLogosOpen}
+                  hidden={!shown}
                   className="admin-branding-grid mt-sm grid gap-md"
                 >
                   {EXTRA_LOGO_SLOTS.map((slot) => (
@@ -905,6 +909,7 @@ export default function AdminBranding() {
                     />
                   ))}
                 </div>
+                </>)}</ShownWhenHeld>
               </div>
             </Panel>
 
@@ -1390,5 +1395,6 @@ export default function AdminBranding() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

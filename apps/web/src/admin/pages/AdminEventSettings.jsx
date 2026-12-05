@@ -75,6 +75,7 @@ import EventTracksEditor, {
   submittedTrackLetters,
   tracksPayload,
 } from '../components/EventTracksEditor.jsx';
+import { EditHold } from '../editHold.jsx';
 
 /** The form's id, so the save bar's Save changes submits it and its checks run. */
 const FORM_ID = 'admin-event-settings';
@@ -814,6 +815,7 @@ export default function AdminEventSettings() {
     // the browser, a url or email field it calls invalid stops the submit
     // with a bubble, so this form's check never runs and nothing is marked.
     // The fields keep their types for the keyboard each one brings up.
+    <EditHold holdKey="config/event">
     <form id={FORM_ID} ref={formRef} className="flex flex-col gap-md" onSubmit={submit} noValidate>
       <AdminPageHeader
         title="Event"
@@ -1208,5 +1210,6 @@ export default function AdminEventSettings() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

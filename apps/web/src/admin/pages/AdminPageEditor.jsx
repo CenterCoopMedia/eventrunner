@@ -94,6 +94,8 @@ import AdminPageHeader, {
   RecordState,
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditHold } from '../editHold.jsx';
+import { useShownWhenHeld } from '../editHoldContext.js';
 
 // THE OPERATOR PICKS A TASK, NOT A LAYOUT (this review).
 //
@@ -254,10 +256,20 @@ const AdminContentBlockEditor = lazy(() => import('./AdminContentBlockEditor.jsx
 export default function AdminPageEditor({ mode, block = null }) {
   const { user } = useAuth();
   const { pageId } = useParams();
-  return <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} block={block} />;
+  const editorKey = JSON.stringify([user?.uid, mode, pageId]);
+  // A new page stays on the create route after its first save; from then
+  // on it is held like any other page.
+  const [created, setCreated] = useState({ editorKey: null, id: null });
+  const heldId = mode === 'edit' ? pageId : created.editorKey === editorKey ? created.id : null;
+  // One hold for the page and its blocks, so moving between them keeps it.
+  return (
+    <EditHold holdKey={heldId ? `cmsPages/${heldId}` : null}>
+      <PageEditor key={editorKey} mode={mode} block={block} onCreated={(id) => setCreated({ editorKey, id })} />
+    </EditHold>
+  );
 }
 
-function PageEditor({ mode, block }) {
+function PageEditor({ mode, block, onCreated }) {
   const { pageId, sectionId: blockSectionId } = useParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -458,7 +470,10 @@ function PageEditor({ mode, block }) {
   const [expectedRevision, setExpectedRevision] = useState(null);
   // The individual layout variants, behind their own disclosure. Closed by
   // default: the template above is the answer for almost every page.
-  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [layoutChosen, setLayoutOpen] = useState(false);
+  const layoutOpen = useShownWhenHeld(layoutChosen);
+  // Sections and their settings show open to someone who does not hold the page.
+  const shownToReader = useShownWhenHeld(false);
   const [spoken, setSpoken] = useState('');
   // Set when a publish fails part-way: the queue row the retry must resume.
   const [resumeQueueId, setResumeQueueId] = useState(null);
@@ -558,7 +573,8 @@ function PageEditor({ mode, block }) {
   const [selectedSectionKey, setSelectedSectionKey] = useState(null);
   // Changes when the outline selects a section, so the preview scrolls to it.
   const [previewRevealRequest, setPreviewRevealRequest] = useState(0);
-  const [pageSettingsOpen, setPageSettingsOpen] = useState(mode === 'create');
+  const [pageSettingsChosen, setPageSettingsOpen] = useState(mode === 'create');
+  const pageSettingsOpen = useShownWhenHeld(pageSettingsChosen);
   // Phones show one pane at a time: the outline or the preview.
   const [pane, setPane] = useState('edit');
   // Leaving a block for the outline (a section picked in the preview) shows
@@ -784,6 +800,7 @@ function PageEditor({ mode, block }) {
       // because retrying under a different id would create a second document
       // and orphan the draft that just landed.
       setSavedId(payload.id);
+      onCreated(payload.id);
       loadedIdRef.current = payload.id;
       setSavedSnapshot(pageSnapshot(savedPage));
       if (!publish) {
@@ -1136,8 +1153,8 @@ function PageEditor({ mode, block }) {
             {page.sections.map((section, sectionIndex) => {
               const at = `sections[${sectionIndex}]`;
               const key = section[EDITOR_SECTION_KEY];
-              const open = openSections.has(key);
-              const settingsOpen = openSectionSettings.has(key);
+              const open = shownToReader || openSections.has(key);
+              const settingsOpen = shownToReader || openSectionSettings.has(key);
               return (
                 <li
                   key={key}
