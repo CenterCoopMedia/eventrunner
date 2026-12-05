@@ -135,10 +135,12 @@ function browserFixture({ escapedAsset = false } = {}) {
     },
     request: {
       async get(url, { maxRedirects }) {
-        assert.equal(maxRedirects, 0);
+        // The manifest must answer directly; an icon may redirect once to its fallback file.
+        assert.equal(maxRedirects, url.endsWith('.webmanifest') ? 0 : 1);
         assert(url.startsWith(base));
         return {
           ok: () => true,
+          url: () => url,
           json: async () => ({ start_url: './', scope: './', icons: [{ src: 'icon-192.png' }, { src: 'icon-512.png' }] }),
           headers: () => ({ 'content-type': 'image/png' }),
         };

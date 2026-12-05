@@ -258,13 +258,14 @@ alone does not decide what is public: a system page's own feature flag (`feature
 (`Attendees.jsx`) additionally requires the viewer be signed in whenever
 `features.publicAttendeeProfiles` is off — the default — so that route is excluded from the
 sitemap and disallowed in robots.txt until an operator turns the flag on. The manifest lists two
-raster app icons, `branding/app-icon-192.png` and `branding/app-icon-512.png`, which the same step
-writes beside it (`scripts/lib/app-icons.cjs`). When the live `config/theme.logos.mark` names an
-uploaded square PNG (`branding/{assetId}/{name}.png`, 512 to 4096 pixels), the job reads it from
-`EVENT_STORAGE_BUCKET` over its public download URL and resamples it; the icons are then listed for
-purpose `any`. In every other case the committed neutral placeholders ship, listed as
-`any maskable`, and the log line `app icons: neutral placeholder: <reason>` says why. An icon
-problem never fails the publish; only a failed file write does (exit `6`).
+raster app icons for purpose `any`, `app-icon-192.png` and `app-icon-512.png`. The `appIcon`
+function serves them from the live `config/theme.logos.mark` (`functions/src/public/appIcon.cjs`),
+so a new upload needs no deploy. The same step writes the fallback files the function redirects to,
+`branding/app-icon-192.png` and `branding/app-icon-512.png` (`scripts/lib/app-icons.cjs`). When the
+slot names an uploaded square PNG (`branding/{assetId}/{name}.png`, 512 to 4096 pixels), the job reads
+it from `EVENT_STORAGE_BUCKET` over its public download URL and resamples it. In every other case the
+committed neutral placeholders ship, and the log line `app icons: neutral placeholder: <reason>` says
+why. An icon problem never fails the publish; only a failed file write does (exit `6`).
 
 This job only runs when a CMS publish triggers it (`functions/src/cms/publisher.cjs`) — a fresh
 deployment, and every ordinary code deploy, never runs it at all. `write-site-files.cjs`, below,

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { hasStalePublicReads, recordPublicRead } from './savedPublicBuild.js';
+import { hasStalePublicReads, recordPublicRead, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
 import { isNetworkOnlyPath, needsNetworkDocument } from './offlineRoutes.js';
 
 it('tracks current server confirmation for each dataset and ages interrupted reads', () => {
@@ -37,4 +37,24 @@ it('uses the network for account routes and keeps My schedule code usable within
   expect(needsNetworkDocument('/schedule/session', '?lang=es')).toBe(false);
   expect(isNetworkOnlyPath('/schedule/mine')).toBe(true);
   expect(needsNetworkDocument('/schedule/mine', '')).toBe(false);
+});
+
+it('reloads from the network, even when the address already asks for it', () => {
+  const navigate = (href) => {
+    const location = { href, replace: vi.fn(), reload: vi.fn() };
+    vi.stubGlobal('location', location);
+    reloadPublicPageFromNetwork();
+    return location;
+  };
+  try {
+    const first = navigate('https://event.example/sessionpitch#faq');
+    expect(String(first.replace.mock.calls[0][0])).toBe('https://event.example/sessionpitch?eventrunner-live=1#faq');
+    expect(first.reload).not.toHaveBeenCalled();
+    // Replacing a fragment URL with itself only scrolls, so it reloads.
+    const again = navigate('https://event.example/sessionpitch?eventrunner-live=1#faq');
+    expect(again.replace).not.toHaveBeenCalled();
+    expect(again.reload).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -59,9 +59,9 @@ describe('Header treatments', () => {
     expect(container.querySelector('.font-semibold')).toBeNull();
   });
 
-  it('masthead keeps the identity and navigation in its compact site bar', () => {
+  it('masthead keeps the identity and navigation in the shared site bar', () => {
     const { container } = renderHeader({ variant: 'masthead' });
-    const bar = container.querySelector('.site-masthead__bar');
+    const bar = container.querySelector('.site-header--masthead .site-header-bar');
     expect(bar).not.toBeNull();
     expect(bar.querySelector('.site-masthead__identity')).not.toBeNull();
     expect(bar.querySelector('nav[aria-label="Main"]')).not.toBeNull();

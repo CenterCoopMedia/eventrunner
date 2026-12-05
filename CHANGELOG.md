@@ -1096,6 +1096,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every public site header uses one bar. The logo or name, the navigation, the sign-in
+  control and the ticket button share one row from 1024px, with one rule under the header.
+  Uploaded logos run taller so a small second line can be read, the dates and place use
+  the body face, and header buttons share one height.
+
 - Postmark acceptance instructions use an approved writable target and preserve
   the historical demo's console email and read-only policy (#91).
 - `live_updates` is no longer readable by everyone. A row with no audience, which is every

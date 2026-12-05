@@ -350,10 +350,10 @@ async function readSiteDocs({ db }) {
  * the two deploy stages, so the files ship as ordinary hosting files with
  * no separate rewrite or function.
  *
- * The icons come first because the manifest says whether they are
- * maskable. When the live `config/theme.logos.mark` names an uploaded PNG,
- * it is fetched from `storageBucket` over its public download URL; in any
- * other case the committed placeholders ship (scripts/lib/app-icons.cjs).
+ * The fallback icon files: when the live `config/theme.logos.mark` names
+ * an uploaded PNG, it is fetched from `storageBucket` over its public
+ * download URL; in any other case the committed placeholders ship
+ * (scripts/lib/app-icons.cjs).
  *
  * @param {{ db: object, distDir: string, publicUrl: string,
  *           storageBucket?: string, fetchImpl?: typeof fetch,
@@ -369,12 +369,11 @@ async function generateSiteFiles({
   } = await readSiteDocs({ db });
 
   fs.mkdirSync(distDir, { recursive: true });
-  const icons = await writeAppIcons({
+  await writeAppIcons({
     distDir, theme, bucket: storageBucket, fetchImpl, log,
   });
   const artifacts = buildSiteArtifacts({
     event, features, theme, pages, sessions, speakers, organizations, updates, blocks, publicUrl,
-    maskable: icons.maskable,
   });
 
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), artifacts.sitemapXml);

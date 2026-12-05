@@ -89,12 +89,13 @@ A public page renders one of four headers (design brief §2.5.1). `config/theme.
 
 | Treatment | What it draws |
 |---|---|
-| `standard` | The event name at heading size, the dates and place beside it, the navigation under a hairline. The base. |
+| `standard` | The event name or logo at heading size with the dates and place under it in the body face, then the navigation and the header actions. The base. |
 | `masthead` | A compact event identity beside the navigation. |
 | `compact` | The nameplate device at running-header size: Short name and dates on one baseline. |
 | `minimal` | The client's mark and the navigation, and nothing else. |
 
 - Every treatment carries the site identity **and** the navigation. Dropping either fails review.
+- Every treatment uses one header bar: The identity, the navigation and the actions (sign-in and the ticket button) share one row from 1024px. From 640px to 1023px the actions stay beside the identity and the navigation takes a second row. Below 640px the Menu control sits beside the identity and the ticket button runs the full width under it. One hairline under the whole header, and no rule between its parts. Header controls share one height: A ticket button set to large keeps the standard size in the header. An uploaded logo runs at 3.5rem (4rem under a masthead) so a small second line in a wordmark can be read.
 - The identity repeats on every page, so it is never a heading. Every page owns its own `<h1>`.
 - `masthead` places a compact event name beside navigation. The home page keeps its visible h1 in its own hero.
 - No treatment puts text over an image, and none of them is a hero banner.

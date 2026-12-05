@@ -26,7 +26,7 @@ import { STEP_FIELDS, checkPitch, readPitchFormOptions } from 'shared/pitchForm'
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import SignInPanel, { FormError } from '../components/SignInPanel.jsx';
-import { focusFirstError } from '../components/forms/publicForm.jsx';
+import { useFocusFirstError } from '../components/forms/publicForm.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
 import PitchStepFields, { PITCH_STEPS } from '../components/pitch/PitchStepFields.jsx';
 import { primaryActionClass, secondaryActionClass, secondaryButtonClass } from '../components/controlClasses.js';
@@ -106,7 +106,7 @@ export default function SessionPitch() {
   }, [draft, saved]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (saved) savedRef.current?.focus(); }, [saved]);
-  useEffect(() => { if (validationAttempt) focusFirstError(formRef.current); }, [validationAttempt]);
+  useFocusFirstError(formRef, validationAttempt);
   // The lead presenter's name starts from the account, once, while it is empty.
   useEffect(() => {
     if (user?.displayName) setDraft((current) => (current.leadName ? current : { ...current, leadName: user.displayName }));

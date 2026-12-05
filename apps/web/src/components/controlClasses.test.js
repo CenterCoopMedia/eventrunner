@@ -232,9 +232,9 @@ describe('the ticket button', () => {
     expect(external).toEqual(expect.arrayContaining(['bg-text-primary', 'text-surface', 'rounded-none']));
     // Size alone on the external header keeps its quiet colors.
     const quiet = ticketButtonClass({ ...unset, size: 'large' }, { native: false, header: true }).split(' ');
-    expect(quiet).toEqual(expect.arrayContaining(['border-control', 'font-medium', 'lg:px-lg', 'lg:py-sm', 'rounded-brand']));
-    // Large grows in the header only from 1024px, where the header has room for it.
-    expect(quiet).toContain('px-md');
+    expect(quiet).toEqual(expect.arrayContaining(['border-control', 'font-medium', 'px-md', 'py-xs', 'text-caption', 'rounded-brand']));
+    // Large keeps the standard size in the header, the height of the other header controls.
+    expect(quiet.some((name) => name.startsWith('lg:'))).toBe(false);
     expect(ticketButtonClass({ ...unset, size: 'large' }).split(' ')).toEqual(expect.arrayContaining(['px-lg', 'py-sm', 'text-body']));
     expect(quiet).not.toContain('bg-accent');
   });

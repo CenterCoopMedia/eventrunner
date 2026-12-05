@@ -49,6 +49,13 @@
         }
       },
       {
+        "source": "/app-icon-*.png",
+        "function": {
+          "functionId": "appIcon",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "function": {
           "functionId": "routeMeta",
@@ -146,6 +153,10 @@
       },
       {
         "source": "/offline-policy.json",
+        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      },
+      {
+        "source": "/asset-files.json",
         "headers": [{ "key": "Cache-Control", "value": "no-store" }]
       },
       {
