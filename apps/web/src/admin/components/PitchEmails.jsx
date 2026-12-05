@@ -174,7 +174,9 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved, onBus
   const [checkedLog, setCheckedLog] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  useReportBusy(onBusy, `email-${slot}`, busy);
+  // Only the send writes. A preview only reads, so it must not hold Close.
+  const [sending, setSending] = useState(false);
+  useReportBusy(onBusy, `email-${slot}`, sending);
   const errorRef = useRef(null);
   const previewRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -191,7 +193,7 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved, onBus
     e.preventDefault();
     const ready = confirmed && (!preview?.mayHaveBeenSent || checkedLog);
     if (busy || disabled || !preview || !ready) return;
-    setBusy(true); setError(null);
+    setBusy(true); setSending(true); setError(null);
     try {
       // The send names the settings revision of this preview, so the server
       // refuses it if an operator changed the wording in between.
@@ -208,7 +210,7 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved, onBus
       // A refused send needs a fresh preview: the wording or the record changed.
       if (err?.code === 'settings-changed' || err?.code === 'delivery-unknown') setPreview(null);
     }
-    finally { setConfirmed(false); setCheckedLog(false); setBusy(false); }
+    finally { setConfirmed(false); setCheckedLog(false); setBusy(false); setSending(false); }
   }
   const name = slotNames[slot].toLowerCase();
   return <form onSubmit={send} className="mt-sm space-y-sm">

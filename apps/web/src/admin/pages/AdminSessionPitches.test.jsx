@@ -603,6 +603,24 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
   });
 
+  it('leaves Close free while an email preview loads, and holds it while the email sends', async () => {
+    openPitch(PITCH);
+    fireEvent.click(screen.getByText('Prepare the acceptance email'));
+    let finishPreview;
+    call.mockImplementationOnce(() => new Promise((resolve) => { finishPreview = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview the acceptance email' }));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+    await act(async () => finishPreview({ preview: { to: PITCH.email, addressVerified: true, templateId: 'pitch.accepted', subject: 'Accepted', text: 'Hello', settingsRevision: 5, mayHaveBeenSent: false, otherDecisionSent: null } }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: `I reviewed this email. Send it to ${PITCH.email}.` }));
+    let finishSend;
+    call.mockImplementationOnce(() => new Promise((resolve) => { finishSend = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send the acceptance email' }));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+    await act(async () => finishSend({ state: 'sent', templateId: 'pitch.accepted', attempt: 1 }));
+    expect(await screen.findByText(`Acceptance email sent to ${PITCH.email}.`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+  });
+
   it('closes at once when nothing in the panel is unsaved', () => {
     openPitch({ ...PITCH, status: 'new' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit pitch' }));
