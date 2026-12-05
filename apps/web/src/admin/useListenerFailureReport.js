@@ -101,6 +101,8 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
   const stale = staleAtRead !== null && staleAtRead === read;
 
   if (error && !hasRows) return 'blocked';
+  // A failure with no own write is reported, not shown (#1704 error
+  // standard, kept by ruling); the attendee export case is #1726.
   if (behind && (error || failedBehind || stale)) return 'behind';
   return false;
 }

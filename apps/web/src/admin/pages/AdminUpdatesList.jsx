@@ -98,6 +98,8 @@ export default function AdminUpdatesList({ creating = false }) {
     }
     const ids = dirtyIds;
     if (ids.length === 0) {
+      // A drafts listener that failed with no own write may be stale here;
+      // the wording is tracked in #1726.
       setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
       return;
     }

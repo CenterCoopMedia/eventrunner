@@ -138,6 +138,8 @@ export function EditConflictNotice({ conflict, latest: given, read, labels = {},
   const latestAt = timeOf(latest?.updatedAt);
   const conflictAt = timeOf(conflict.updatedAt);
   const behind = conflictAt !== null && (latestAt === null ? !read : latestAt < conflictAt);
+  // A record deleted while open leaves no latest row, so the notice keeps
+  // reading; known gap, ruled to ship without it (#1724).
   const pendingListener = !read && !latest;
   const waiting = (read ? read.status !== 'ready' : pendingListener) || behind;
   const who = conflict.updatedBy ?? (typeof latest?.updatedBy === 'string' ? latest.updatedBy : null);
