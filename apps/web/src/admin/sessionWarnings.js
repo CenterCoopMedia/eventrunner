@@ -71,7 +71,7 @@ export function shownRoomKey(session, places) {
  * a place ID the venue no longer lists, so sessions left on one removed
  * place clash whatever location text each shows (#1692).
  */
-function roomKeys(session, places) {
+export function roomKeys(session, places) {
   const shown = shownRoomKey(session, places);
   if (!shown) return [];
   const place = session.placeId ? `place:${session.placeId}` : null;

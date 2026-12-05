@@ -33,7 +33,7 @@ import {
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
-import { endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
+import { endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
@@ -238,7 +238,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
-  const { eventConfig, features } = useEventConfig();
+  const { eventConfig } = useEventConfig();
   const { rows, ready, error: listenerError, findRow } = sessions;
   // The room check states its own limits (roomWarning); a lasting failure is reported.
   useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
@@ -365,23 +365,38 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const liveRoomClashes = publishedOnly(liveClashes.room, formRoomClashes);
   const liveSpeakerClashes = publishedOnly(liveClashes.speaker, formSpeakerClashes);
   const versionWord = (clash) => (clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '');
-  // The site shows a clash only when the public schedule is on, both
-  // published versions are visible and both days are configured days (the
-  // schedule renders no other day); a clash with another session's draft
-  // is not on the site.
-  const scheduledDay = (dayId) => configuredDays.some((day) => day?.id === dayId);
-  const onSite = (clash) => {
-    const other = findRow(clash.id)?.live;
-    return Boolean(features.schedule) && row?.live?.visible === true && other?.visible === true
-      && scheduledDay(row.live.dayId) && scheduledDay(other.dayId)
-      && (clash.version === 'published' || clash.version === null);
+  // A published-version clash names both sessions, the version of each, and
+  // the room, day and times read from those versions' own fields. It makes
+  // no claim about what the public site shows (#1692).
+  const places = eventConfig.venue?.places ?? [];
+  const dayName = (dayId) => {
+    const index = configuredDays.findIndex((day) => day.id === dayId);
+    return index >= 0 ? resolveDayLabel(configuredDays[index], index, eventConfig.timezone) : 'a day the event no longer lists';
   };
-  // A session with no published version clashes only through its draft.
-  const otherWord = (clash) => versionWord(clash) || (findRow(clash.id)?.live ? '' : ' (unpublished draft)');
-  const liveNote = (clash, what) => (onSite(clash)
-    ? `Until you publish, this session’s published version ${what} “${clash.title}”${otherWord(clash)} ${spanText(clash)} on the site.`
-    : `This session’s published version ${what} “${clash.title}”${otherWord(clash)} ${spanText(clash)}. The public schedule does not show this clash.`);
-  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash, 'shares its room with')).join(' ');
+  const timesOf = (revision) => {
+    const range = formatSessionTimeRange(eventConfig, { dayId: revision.dayId, startTime: revision.startTime, endTime: revision.endTime });
+    return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${revision.startTime} to ${revision.endTime}`;
+  };
+  const roomName = (key) => (key?.startsWith('location:')
+    ? key.slice('location:'.length)
+    : places.find((place) => `place:${place.id}` === key)?.name ?? 'a room the venue no longer lists');
+  const clashVersion = (clash) => {
+    const other = findRow(clash.id);
+    if (clash.version === 'published' || (!clash.version && other?.live && !other?.draft)) {
+      return { word: 'published version', revision: other?.live };
+    }
+    if (clash.version === 'draft' || (!clash.version && !other?.live)) return { word: 'unpublished draft', revision: other?.draft };
+    return { word: 'published version and draft', revision: other?.draft };
+  };
+  const liveNote = (clash, shared) => {
+    const mine = row.live;
+    const { word, revision } = clashVersion(clash);
+    const theirs = revision ?? clash;
+    const what = shared ?? `are both in ${roomName(roomKeys(theirs, places).find((key) => roomKeys(mine, places).includes(key)))}`;
+    const theirDay = theirs.dayId && theirs.dayId !== mine.dayId ? `on ${dayName(theirs.dayId)} ` : '';
+    return `This session’s published version and “${clash.title}” (${word}) ${what} on ${dayName(mine.dayId)}: this session ${timesOf(mine)}, “${clash.title}” ${theirDay}${timesOf(theirs)}.`;
+  };
+  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash)).join(' ');
   const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
   const placeClashes = [...formRoomClashes, ...liveRoomClashes];
   const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
@@ -423,7 +438,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       }).join('')}
       {liveSpeakerClashes.map((clash) => {
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
-        return `${liveNote(clash, `shares ${names} with`)} `;
+        return `${liveNote(clash, `both list ${names}`)} `;
       }).join('')}
       You can still save.
       <ClashLinks clashes={peopleClashes} search={search} />
