@@ -33,7 +33,7 @@ import {
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
-import { endsAfterDay, roomClashes, roomWarning, speakerClashes } from '../sessionWarnings.js';
+import { endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
@@ -347,13 +347,59 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   };
   const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
   const clashForm = { ...form, id: currentId ?? form.id };
-  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, span: spanText });
-  const placeClashes = ready ? roomClashes(clashForm, rows) : [];
+  const formRoomWarning = roomWarning(clashForm, rows, { ready, error: listenerError, eventConfig, span: spanText });
+  const formRoomClashes = ready ? roomClashes(clashForm, rows, eventConfig) : [];
   // A speaker picked but not yet added is saved with the session, so the
   // clash check counts them too.
-  const peopleClashes = ready
+  const formSpeakerClashes = ready
     ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows)
     : [];
+  // The site shows this session's published version until this form is
+  // published, so its clashes are named too, once each (#1692).
+  const sameClash = (a) => (b) => a.id === b.id && a.version === b.version && a.startTime === b.startTime
+    && JSON.stringify(a.speakerIds ?? null) === JSON.stringify(b.speakerIds ?? null);
+  const publishedOnly = (list, formList) => list.filter((clash) => !formList.some(sameClash(clash)));
+  const liveClashes = ready && row?.live
+    ? rowClashes({ id: row.id, current: row.live }, rows, eventConfig)
+    : { room: [], speaker: [] };
+  const liveRoomClashes = publishedOnly(liveClashes.room, formRoomClashes);
+  const liveSpeakerClashes = publishedOnly(liveClashes.speaker, formSpeakerClashes);
+  const versionWord = (clash) => (clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '');
+  // A published-version clash names both sessions, the version of each, and
+  // the room, day and times read from those versions' own fields. It makes
+  // no claim about what the public site shows (#1692).
+  const places = eventConfig.venue?.places ?? [];
+  const dayName = (dayId) => {
+    const index = configuredDays.findIndex((day) => day.id === dayId);
+    return index >= 0 ? resolveDayLabel(configuredDays[index], index, eventConfig.timezone) : 'a day the event no longer lists';
+  };
+  const timesOf = (revision) => {
+    const range = formatSessionTimeRange(eventConfig, { dayId: revision.dayId, startTime: revision.startTime, endTime: revision.endTime });
+    return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${revision.startTime} to ${revision.endTime}`;
+  };
+  const roomName = (key) => (key?.startsWith('location:')
+    ? key.slice('location:'.length)
+    : places.find((place) => `place:${place.id}` === key)?.name ?? 'a room the venue no longer lists');
+  const clashVersion = (clash) => {
+    const other = findRow(clash.id);
+    if (clash.version === 'published' || (!clash.version && other?.live && !other?.draft)) {
+      return { word: 'published version', revision: other?.live };
+    }
+    if (clash.version === 'draft' || (!clash.version && !other?.live)) return { word: 'unpublished draft', revision: other?.draft };
+    return { word: 'published version and draft', revision: other?.draft };
+  };
+  const liveNote = (clash, shared) => {
+    const mine = row.live;
+    const { word, revision } = clashVersion(clash);
+    const theirs = revision ?? clash;
+    const what = shared ?? `are both in ${roomName(roomKeys(theirs, places).find((key) => roomKeys(mine, places).includes(key)))}`;
+    const theirDay = theirs.dayId && theirs.dayId !== mine.dayId ? `on ${dayName(theirs.dayId)} ` : '';
+    return `This session’s published version and “${clash.title}” (${word}) ${what} on ${dayName(mine.dayId)}: this session ${timesOf(mine)}, “${clash.title}” ${theirDay}${timesOf(theirs)}.`;
+  };
+  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash)).join(' ');
+  const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
+  const placeClashes = [...formRoomClashes, ...liveRoomClashes];
+  const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
   const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
     { value: '', label: 'No room' },
@@ -386,10 +432,13 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   ];
   const speakerWarning = peopleClashes.length ? (
     <>
-      {peopleClashes.map((clash) => {
+      {formSpeakerClashes.map((clash) => {
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
-        const which = clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '';
-        return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${which} ${spanText(clash)}. `;
+        return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${versionWord(clash)} ${spanText(clash)}. `;
+      }).join('')}
+      {liveSpeakerClashes.map((clash) => {
+        const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
+        return `${liveNote(clash, `both list ${names}`)} `;
       }).join('')}
       You can still save.
       <ClashLinks clashes={peopleClashes} search={search} />

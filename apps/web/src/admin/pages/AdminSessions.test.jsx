@@ -191,6 +191,42 @@ describe('admin Sessions workspace', () => {
     });
   });
 
+  it('names the clashes of this session’s published version by version, room, day and times', async () => {
+    await renderAt('/admin/sessions/panel');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    await waitFor(() => expect(configSubscriptions.has('features')).toBe(true));
+    act(() => configSubscriptions.get('features')({ schedule: true }));
+    const published = { title: 'Panel', dayId: 'day-1', startTime: '16:00', endTime: '17:00', placeId: 'hall', visible: true };
+    await pushSessions([
+      { id: 'panel', ...published },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall', visible: true },
+    ], [
+      { id: 'panel', ...published, placeId: 'loft', status: 'dirty' },
+      { id: 'workshop', title: 'Workshop', dayId: 'day-1', startTime: '16:30', endTime: '17:00', placeId: 'hall', status: 'dirty' },
+    ]);
+    // The note states the facts of both versions and makes no claim about
+    // what the public site shows.
+    const room = await screen.findByText(/This session’s published version and “Keynote” \(published version\) are both in Hall on Day one: this session from 4:00 to 5:00 PM, “Keynote” from 4:00 to 4:30 PM\./);
+    expect(room).toHaveTextContent(/This session’s published version and “Workshop” \(unpublished draft\) are both in Hall on Day one: this session from 4:00 to 5:00 PM, “Workshop” from 4:30 to 5:00 PM\./);
+    expect(room).not.toHaveTextContent(/on the site|public schedule/);
+    // Sessions left on one removed place share it whatever location text each shows.
+    await pushSessions([
+      { id: 'panel', ...published, placeId: 'gone', location: 'North wing' },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'gone', location: 'South wing' },
+    ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
+    expect(await screen.findByText(/This session’s published version and “Keynote” \(published version\) are both in a room the venue no longer lists on Day one: this session from 4:00 to 5:00 PM, “Keynote” from 4:00 to 4:30 PM\./)).toBeInTheDocument();
+    // A day removed from event settings is named as such, with stored times.
+    await pushSessions([
+      { id: 'panel', ...published, dayId: 'day-removed' },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-removed', startTime: '16:00', endTime: '16:30', placeId: 'hall', visible: true },
+    ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
+    expect(await screen.findByText(/This session’s published version and “Keynote” \(published version\) are both in Hall on a day the event no longer lists: this session from 16:00 to 17:00, “Keynote” from 16:00 to 16:30\./)).toBeInTheDocument();
+  });
+
   it('warns about a room clash and a session past the day end, and still saves', async () => {
     await renderAt('/admin/sessions/panel');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));

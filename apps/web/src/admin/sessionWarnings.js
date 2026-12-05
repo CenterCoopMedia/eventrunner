@@ -38,28 +38,44 @@ function nested(a, b) {
  * the version when the two differ; each clashing version is listed. A draft
  * parent that is published along with this session is not checked (#1572).
  *
- * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, parentId: string }} form
+ * @param {{ id: string, dayId: string, startTime: string, endTime: string, placeId: string, location?: string, parentId: string }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ * @param {object} eventConfig config/event, for its venue places
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
-export function roomClashes(form, rows) {
-  const room = roomKey(form);
-  if (!room) return [];
-  return clashes(form, rows, (revision) => roomKey(revision) === room);
+export function roomClashes(form, rows, eventConfig) {
+  const places = eventConfig?.venue?.places ?? [];
+  const own = roomKeys(form, places);
+  if (own.length === 0) return [];
+  return clashes(form, rows, (revision) => roomKeys(revision, places).some((key) => own.includes(key)));
 }
 
 /**
- * The room a session is in: its venue place, configured or not, else the
- * location attendees see, else none. Two sessions with one place ID share a
- * room whatever their location text says. The schedule grid draws a column
- * for each.
+ * The room attendees see a session in: its venue place while the venue
+ * lists it, else the location text, else a place the venue no longer lists
+ * (Removed room), else none. The schedule grid draws a column for each.
  *
  * @param {{ placeId?: string, location?: string }} session
+ * @param {Array<{ id: string }>} places config/event venue places
  */
-export function roomKey(session) {
-  if (session.placeId) return `place:${session.placeId}`;
+export function shownRoomKey(session, places) {
+  const placeId = session.placeId || '';
+  if (placeId && places.some((place) => place.id === placeId)) return `place:${placeId}`;
   const location = String(session.location ?? '').trim();
-  return location ? `location:${location}` : null;
+  if (location) return `location:${location}`;
+  return placeId ? `place:${placeId}` : null;
+}
+
+/**
+ * Every key that puts two sessions in one room: the room attendees see, and
+ * a place ID the venue no longer lists, so sessions left on one removed
+ * place clash whatever location text each shows (#1692).
+ */
+export function roomKeys(session, places) {
+  const shown = shownRoomKey(session, places);
+  if (!shown) return [];
+  const place = session.placeId ? `place:${session.placeId}` : null;
+  return place && place !== shown ? [shown, place] : [shown];
 }
 
 /**
@@ -79,16 +95,56 @@ export function speakerClashes(form, rows) {
 }
 
 /**
- * Every clash of one session's stored version with the others: its room or
- * one of its speakers, for the list and the schedule grid.
+ * Every clash of one session with the others, its room or one of its
+ * speakers, for the list and the schedule grid. Until a draft is published
+ * the public schedule shows the published version, so both of the row's
+ * versions are checked. `own` names the row's version that clashes when the
+ * two differ; a clash of both versions is listed once (#1692).
  *
- * @param {{ id: string, current: object }} row
+ * @param {{ id: string, live?: object|null, draft?: object|null, current: object }} row
  * @param {Array<object>} rows every session row
+ * @param {object} eventConfig config/event
  * @returns {{ room: Array<object>, speaker: Array<object> }}
  */
-export function rowClashes(row, rows) {
-  const form = { id: row.id, ...row.current };
-  return { room: roomClashes(form, rows), speaker: speakerClashes(form, rows) };
+export function rowClashes(row, rows, eventConfig) {
+  const versions = row.live && row.draft
+    ? [[row.live, 'published'], [row.draft, 'draft']]
+    : [[row.current, null]];
+  const found = { room: [], speaker: [] };
+  const seen = { room: new Map(), speaker: new Map() };
+  for (const [revision, own] of versions) {
+    const form = { id: row.id, ...revision };
+    const each = { room: roomClashes(form, rows, eventConfig), speaker: speakerClashes(form, rows) };
+    for (const kind of ['room', 'speaker']) {
+      for (const clash of each[kind]) {
+        const key = JSON.stringify(clash);
+        const earlier = seen[kind].get(key);
+        if (earlier) {
+          earlier.own = null;
+          continue;
+        }
+        const entry = { ...clash, own };
+        seen[kind].set(key, entry);
+        found[kind].push(entry);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * The status word for a row's clashes of one kind: "Room clash", or with
+ * the row's version when only one of its versions clashes.
+ *
+ * @param {Array<{ own?: 'published'|'draft'|null }>} list
+ * @param {string} word "Room clash" or "Speaker clash"
+ */
+export function clashWord(list, word) {
+  if (list.length === 0) return null;
+  const owns = new Set(list.map((clash) => clash.own ?? null));
+  if (owns.size === 1 && owns.has('published')) return `${word} (published version)`;
+  if (owns.size === 1 && owns.has('draft')) return `${word} (unpublished draft)`;
+  return word;
 }
 
 function clashes(form, rows, matches, extra = () => ({})) {
@@ -130,8 +186,8 @@ function clashes(form, rows, matches, extra = () => ({})) {
  * An empty string keeps the field's live region mounted with nothing to say.
  * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
-export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
-  if (!roomKey(form)) return '';
+export function roomWarning(form, rows, { ready, error, eventConfig, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
+  if (roomKeys(form, eventConfig?.venue?.places ?? []).length === 0) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
   if (!ready) {
@@ -139,7 +195,7 @@ export function roomWarning(form, rows, { ready, error, span: spanText = (other)
       ? 'Other sessions could not be loaded, so a room clash cannot be checked. Reconnecting.'
       : 'Checking this room against other sessions…';
   }
-  const named = roomClashes(form, rows).map((other) => {
+  const named = roomClashes(form, rows, eventConfig).map((other) => {
     const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
     return `“${other.title}”${which} is in this room ${spanText(other)}.`;
   });
