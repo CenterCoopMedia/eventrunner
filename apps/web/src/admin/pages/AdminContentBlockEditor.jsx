@@ -89,6 +89,7 @@ import AdminPageHeader, {
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
+import { useShownWhenHeld } from '../editHoldContext.js';
 
 // Quill stays outside both the public entry and the general content-editor
 // route. It loads only when the registry says this particular field is rich
@@ -447,7 +448,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const [status, setStatus] = useState('');
   const [savedDocId, setSavedDocId] = useState(null);
   const [resumeQueueId, setResumeQueueId] = useState(null);
-  const [settingsOpen, setSettingsOpen] = useState(mode !== 'edit');
+  const [settingsChosen, setSettingsOpen] = useState(mode !== 'edit');
+  const settingsOpen = useShownWhenHeld(settingsChosen);
   const [savedEdit, setSavedEdit] = useState(null);
   const errorRef = useRef(null);
   const unsaved = contentEditIsDirty(savedEdit, fieldId, content);

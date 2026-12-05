@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { registerEditHold } from '../lib/editHoldRegistry.js';
-import { EditHoldContext } from './editHoldContext.js';
+import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import { linkButtonClass } from './components/formControls.jsx';
 import {
   askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, subscribeHold,
@@ -227,16 +227,18 @@ export function EditHoldFields({ hold, children }) {
     }
   };
   return (
-    <EditHoldContext.Provider value={{ locked: hold.locked, canSave: hold.canSave }}>
-      <fieldset
-        disabled={hold.locked}
-        className="m-0 contents min-w-0 border-0 p-0"
-        onSubmitCapture={stop}
-        onClickCapture={stop}
-        onInputCapture={hold.noteTyping}
-      >
-        {children}
-      </fieldset>
+    <EditHoldContext.Provider value={hold.locked}>
+      <EditHoldSaveContext.Provider value={hold.canSave}>
+        <fieldset
+          disabled={hold.locked}
+          className="m-0 contents min-w-0 border-0 p-0"
+          onSubmitCapture={stop}
+          onClickCapture={stop}
+          onInputCapture={hold.noteTyping}
+        >
+          {children}
+        </fieldset>
+      </EditHoldSaveContext.Provider>
     </EditHoldContext.Provider>
   );
 }

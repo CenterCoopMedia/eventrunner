@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
+import EditorDisclosure from './components/EditorDisclosure.jsx';
 import { EditHold } from './editHold.jsx';
 import { askHold, claimHold, giveHold, keepHold, leaveHold, subscribeHold } from './editHoldSource.js';
 
@@ -233,5 +234,32 @@ describe('one editor at a time', () => {
     expect(onToggle).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Section' }));
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a reader every collapsed part, and the holder the parts as they chose', async () => {
+    render(
+      <EditHold holdKey="cmsUpdates/u1">
+        <EditorDisclosure title="Section settings"><p>Hidden setting</p></EditorDisclosure>
+      </EditHold>,
+    );
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.getByText('Hidden setting')).not.toBeVisible();
+    push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name });
+    expect(screen.getByText('Hidden setting')).not.toBeVisible();
+    push(null);
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      push = (hold) => act(() => onNext(hold));
+      return () => {};
+    });
+    render(
+      <EditHold holdKey="cmsUpdates/u2">
+        <EditorDisclosure title="Other settings"><p>Reader setting</p></EditorDisclosure>
+      </EditHold>,
+    );
+    await act(async () => {});
+    push({ ...QUINN, since: at(9, 5) });
+    expect(screen.getByText('Reader setting')).toBeVisible();
+    expect(screen.getByRole('button', { name: /Other settings/ })).toHaveAttribute('aria-expanded', 'true');
   });
 });

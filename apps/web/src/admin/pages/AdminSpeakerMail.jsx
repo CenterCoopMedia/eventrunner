@@ -31,6 +31,7 @@ import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.js
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
+import { useShownWhenHeld } from '../editHoldContext.js';
 
 const ENDPOINT = 'speakerMailTemplates';
 
@@ -102,7 +103,8 @@ function tokenList(names) {
 
 /** A titled part that opens and closes; its title says what it holds. */
 function Disclosure({ title, defaultOpen = false, children }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [chosen, setOpen] = useState(defaultOpen);
+  const open = useShownWhenHeld(chosen);
   const contentId = useId();
   return (
     <div className="min-w-0 text-admin-sm">
