@@ -17,17 +17,42 @@ let beforeOrigin;
 let base;
 const unexpectedRequests = new WeakMap();
 
+/** The names a module source exports, read from its export statements. */
+function exportNames(source) {
+  const names = new Set();
+  for (const [, name] of source.matchAll(/export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/g)) names.add(name);
+  for (const [, list] of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of list.split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop();
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
 test.use({ timezoneId: 'UTC' });
 test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
+  const baseline = base ? new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
+    execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })])) : new Map();
+  // A base whose owners lack a name the PR's owners export predates this
+  // specimen (the redesign's own PR into main), so its presentation cannot
+  // mount here; the run then has no before view, as a local run has none.
+  const missing = [];
+  for (const [file, source] of baseline) {
+    const have = exportNames(source);
+    for (const name of exportNames(await fs.readFile(file, 'utf8'))) if (!have.has(name)) missing.push(`${path.basename(file)} ${name}`);
+  }
+  if (missing.length > 0) {
+    test.info().annotations.push({ type: 'no before view', description: `the base lacks ${missing.join(', ')}` });
+    base = undefined;
+  }
   if (base) {
     // The before server gets the app server's client config (VITE_*), which
     // playwright.config.js gives only to that server's process. Without it, a
     // specimen example whose imports start Firebase fails on an empty API key.
     Object.assign(process.env, test.info().config.webServer?.env);
-    const baseline = new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
-      execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })]));
     const { createServer } = await import('vite');
     const { default: tailwindcss } = await import('tailwindcss');
     const { default: autoprefixer } = await import('autoprefixer');
