@@ -74,6 +74,7 @@ function fakeCloud(options = {}) {
     firebase: false,
     firestore: null,
     bucket: null,
+    hostingConfig: { maxVersions: '999999', cloudLoggingEnabled: true },
     webApp: null,
     auth: null,
     policies: {},
@@ -218,6 +219,14 @@ function fakeCloud(options = {}) {
       // v1beta1 only. The v1beta path answers 404, as it did in the rehearsal.
       if (!p.startsWith('/v1beta1/')) return answer({ error: { message: 'not found' } }, 404);
       if (p.endsWith('/sites')) return answer({ sites: [{ name: `projects/${PROJECT}/sites/${PROJECT}`, type: 'DEFAULT_SITE' }] });
+      if (p === `/v1beta1/projects/${PROJECT}/sites/${PROJECT}/config`) {
+        if (method === 'PATCH') {
+          assert.equal(url.searchParams.get('updateMask'), 'maxVersions');
+          assert.deepEqual(body, { maxVersions: '10' });
+          state.hostingConfig.maxVersions = body.maxVersions;
+        }
+        return answer(state.hostingConfig);
+      }
       if (method === 'POST') state.customDomain = true;
       if (method === 'POST') return done();
       return state.customDomain ? answer(domainView()) : answer({}, 404);
@@ -879,6 +888,20 @@ test('a retry on a project an earlier run made leaves the compute Editor grant',
   assert.ok(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`));
   const step = fake.db.read('console_builds/a1').steps.find((entry) => entry.id === 'deploy-identity');
   assert.match(step.detail, /left any automatic compute Editor grant/);
+});
+
+test('provisioning limits Hosting versions and preserves a tighter retention limit', async () => {
+  const fake = setup();
+  const isRetentionWrite = ({ method, url }) => method === 'PATCH' && url.includes('/config?updateMask=maxVersions');
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(fake.state.hostingConfig, { maxVersions: '10', cloudLoggingEnabled: true });
+  assert.equal(fake.calls.filter(isRetentionWrite).length, 1);
+
+  fake.state.hostingConfig.maxVersions = '5';
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.hostingConfig.maxVersions, '5');
+  assert.equal(fake.calls.filter(isRetentionWrite).length, 1);
 });
 
 test('a new project provisions compute secret access and actAs without an appspot account', async () => {
