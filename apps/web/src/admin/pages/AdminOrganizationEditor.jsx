@@ -288,6 +288,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
           navigate(`${ORGANIZATIONS_LIST}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
         }
       } else {
+        editConflict.refuseReverts(fields, row?.current);
         const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
         await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
         if (isCurrentRecord()) {

@@ -17,6 +17,19 @@ function plain(value) {
   return value;
 }
 
+// The server's sameValue: map key order and undefined entries do not count.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => [key, canonical(value[key])]);
+  }
+  return value;
+}
+
+function sameValue(a, b) {
+  return JSON.stringify(canonical(plain(a))) === JSON.stringify(canonical(plain(b)));
+}
+
 /** The opened record's values for `keys`, as JSON the server compares. */
 export function openedValues(record, keys) {
   return Object.fromEntries(keys.map((key) => [key, plain(record?.[key])]));
@@ -64,6 +77,32 @@ export function useEditConflict() {
       : undefined),
     [],
   );
+  // The server keeps the stored value of a sent field that still equals the
+  // opened one, as a field this editor left alone. An editor that sends only
+  // the fields the person changed, and keeps the opened value of a field its
+  // listener refreshed under an edit, calls this before the save with the
+  // record as its listener has it now. A field changed back to its opened
+  // value after someone else saved it would be dropped while the save says
+  // saved (#1725), so it is refused here as the conflict it is.
+  const refuseReverts = useCallback((sent, latest) => {
+    if (!opened.current || !latest) return;
+    const fields = Object.keys(sent).filter((key) => (
+      sameValue(sent[key], opened.current[key]) && !sameValue(sent[key], latest[key])
+    ));
+    if (fields.length === 0) return;
+    throw Object.assign(new Error(
+      'Someone else changed this after you opened it, so your changes were not saved. '
+      + 'Your changes are still on this screen. Look at their version, then save again.',
+    ), {
+      status: 409,
+      code: 'edit-conflict',
+      conflict: {
+        fields,
+        updatedBy: typeof latest.updatedBy === 'string' ? latest.updatedBy : null,
+        updatedAt: plain(latest.updatedAt) ?? null,
+      },
+    });
+  }, []);
   const capture = useCallback((error) => {
     if (!isEditConflict(error)) return false;
     setConflict({ message: error.message, fields: [], updatedBy: null, updatedAt: null, ...(error.conflict ?? {}) });
@@ -93,7 +132,7 @@ export function useEditConflict() {
   }, []);
   const retryRead = useCallback(() => { if (reader.current) readLatest(reader.current); }, [readLatest]);
   return {
-    conflict, adopt, merge, expected, expectedWhole, capture, clear, overrule,
+    conflict, adopt, merge, expected, expectedWhole, refuseReverts, capture, clear, overrule,
     read: { ...read, retry: retryRead }, readLatest,
   };
 }
