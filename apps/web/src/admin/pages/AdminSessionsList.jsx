@@ -17,7 +17,7 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { summarizePublish } from '../publishResult.js';
 import { hiddenFromSite, publishSetForSession, sessionTimeText } from '../sessionDoc.js';
-import { rowClashes } from '../sessionWarnings.js';
+import { clashWord, rowClashes } from '../sessionWarnings.js';
 import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
@@ -79,11 +79,11 @@ export default function AdminSessionsList({ creating = false }) {
     let order = 0;
     for (const group of groups) {
       for (const row of group.rows) {
-        map.set(row.id, { day: group.label, order: order++, clashes: rowClashes(row, rows) });
+        map.set(row.id, { day: group.label, order: order++, clashes: rowClashes(row, rows, eventConfig) });
       }
     }
     return map;
-  }, [groups, rows]);
+  }, [groups, rows, eventConfig]);
   const clashCount = (row) => {
     const clashes = facts.get(row.id)?.clashes;
     return clashes ? clashes.room.length + clashes.speaker.length : 0;
@@ -192,8 +192,8 @@ export default function AdminSessionsList({ creating = false }) {
     const words = [];
     if (row.state.id !== 'live') words.push(<RecordState key="state" state={row.state} />);
     if (hiddenFromSite(row)) words.push(<StatusBadge key="hidden" tone="neutral">Hidden from site</StatusBadge>);
-    if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">Room clash</StatusBadge>);
-    if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">Speaker clash</StatusBadge>);
+    if (clashes.room.length) words.push(<StatusBadge key="room" tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge>);
+    if (clashes.speaker.length) words.push(<StatusBadge key="speaker" tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge>);
     return words.length
       ? <span className="flex flex-wrap items-start gap-3xs">{words}</span>
       : <span className="sr-only">Live</span>;

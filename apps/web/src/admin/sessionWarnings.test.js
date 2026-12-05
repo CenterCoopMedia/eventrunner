@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from './sessionWarnings.js';
+import { clashWord, endsAfterDay, roomClashes, roomWarning, rowClashes, speakerClashes } from './sessionWarnings.js';
 
 const form = { id: 'new', dayId: 'day-1', startTime: '14:15', endTime: '15:15', placeId: 'room-4', parentId: '' };
 const rev = (id, patch) => ({ dayId: 'day-1', placeId: 'room-4', startTime: '14:15', endTime: '15:15', title: id, ...patch });
@@ -28,13 +28,15 @@ describe('roomClashes', () => {
     expect(roomClashes({ ...atAnnex, location: '' }, [row('none', { placeId: '', location: '' })])).toEqual([]);
   });
 
-  it('keeps one room for one place ID, configured or not, whatever the location text says', () => {
+  it('puts a place the venue no longer lists in the room attendees see, and keeps one room for its place ID', () => {
     // The venue does not list 'gone'.
-    const places = [{ id: 'room-4' }];
+    const config = { venue: { places: [{ id: 'room-4' }] } };
     const removed = { ...form, placeId: 'gone', location: 'Annex' };
-    expect(roomClashes(removed, [row('same', { placeId: 'gone', location: '' })], places).map((other) => other.id)).toEqual(['same']);
-    expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], places)).toEqual([]);
-    expect(roomClashes(form, [row('ai')], places).map((other) => other.id)).toEqual(['ai']);
+    expect(roomClashes(removed, [row('same', { placeId: 'gone', location: '' })], config).map((other) => other.id)).toEqual(['same']);
+    expect(roomClashes(removed, [row('annex', { placeId: '', location: 'Annex' })], config).map((other) => other.id)).toEqual(['annex']);
+    expect(roomClashes(form, [row('ai')], config).map((other) => other.id)).toEqual(['ai']);
+    // A listed place is the room attendees see, whatever stale location text it keeps.
+    expect(roomClashes({ ...form, location: 'Annex' }, [row('annex', { placeId: '', location: 'Annex' })], config)).toEqual([]);
   });
 
   it('runs an end before the start into the next day', () => {
@@ -94,6 +96,24 @@ describe('speakerClashes', () => {
     expect(rowClashes(self, [self, row('ai', { speakerIds: ['pat'] })])).toMatchObject({
       room: [{ id: 'ai' }], speaker: [{ id: 'ai', speakerIds: ['pat'] }],
     });
+  });
+});
+
+describe('rowClashes', () => {
+  it('flags two published sessions that overlap while their drafts move them apart, naming the version', () => {
+    const keynote = { id: 'keynote', live: rev('keynote'), draft: rev('keynote', { startTime: '09:00', endTime: '10:00' }) };
+    const panel = { id: 'panel', live: rev('panel'), draft: rev('panel', { placeId: 'room-6' }) };
+    for (const each of [keynote, panel]) each.current = each.draft;
+    const { room } = rowClashes(keynote, [keynote, panel]);
+    expect(room).toEqual([{ id: 'panel', title: 'panel', startTime: '14:15', endTime: '15:15', version: 'published', own: 'published' }]);
+    expect(clashWord(room, 'Room clash')).toBe('Room clash (published version)');
+  });
+  it('lists a clash of both versions once, with no version word', () => {
+    const both = { id: 'both', live: rev('both'), draft: rev('both', { title: 'Renamed' }) };
+    both.current = both.draft;
+    const { room } = rowClashes(both, [both, row('ai')]);
+    expect(room).toMatchObject([{ id: 'ai', own: null }]);
+    expect(clashWord(room, 'Room clash')).toBe('Room clash');
   });
 });
 

@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { sessionClockMinutes } from 'shared/time';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
 import { hiddenFromSite, sessionTimeText } from '../sessionDoc.js';
-import { roomKey, sessionSpan } from '../sessionWarnings.js';
+import { clashWord, sessionSpan, shownRoomKey } from '../sessionWarnings.js';
 import { RecordState, StatusBadge } from './adminChrome.jsx';
 import './sessionScheduleGrid.css';
 
@@ -25,17 +25,16 @@ const NO_ROOM = '__no-room__';
 const DAY = 24 * 60;
 
 /**
- * A session's column: the room the clash checks use (roomKey), named by its
- * venue place; a place no longer configured is named by the session's
- * location, else Removed room; a session with only a location is named by it;
- * else No room.
+ * A session's column: the room attendees see (shownRoomKey), named by its
+ * venue place, else by its location, else Removed room for a place the
+ * venue no longer lists; else No room.
  */
 function roomOf(session, places) {
-  const id = roomKey(session);
+  const id = shownRoomKey(session, places);
   if (!id) return { id: NO_ROOM, name: 'No room' };
   if (id.startsWith('location:')) return { id, name: id.slice('location:'.length) };
   const place = places.find((candidate) => `place:${candidate.id}` === id);
-  return { id, name: place ? place.name : String(session.location ?? '').trim() || 'Removed room' };
+  return { id, name: place ? place.name : 'Removed room' };
 }
 
 /** A session's minutes on the day, or null when it has no usable start. */
@@ -149,8 +148,8 @@ export default function SessionScheduleGrid({ groups, eventConfig, clashesOf, on
       <>
         {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
         {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
-        {clashes.room.length ? <StatusBadge tone="caution">Room clash</StatusBadge> : null}
-        {clashes.speaker.length ? <StatusBadge tone="caution">Speaker clash</StatusBadge> : null}
+        {clashes.room.length ? <StatusBadge tone="caution">{clashWord(clashes.room, 'Room clash')}</StatusBadge> : null}
+        {clashes.speaker.length ? <StatusBadge tone="caution">{clashWord(clashes.speaker, 'Speaker clash')}</StatusBadge> : null}
       </>
     );
   };
