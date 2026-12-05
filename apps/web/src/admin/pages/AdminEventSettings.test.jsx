@@ -319,6 +319,18 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     expect(saveBar()).toBeNull();
   });
 
+  it('shows the saved values on Discard before the listener brings the save', async () => {
+    render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Saved name' } });
+    save();
+    expect(await screen.findByText('Saved. The site picks the change up live.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'EX28' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Event name').value).toBe('Saved name');
+    expect(screen.getByLabelText(/^Short name/).value).toBe('EX27');
+    expect(saveBar()).toBeNull();
+  });
+
   it('holds the draft and takes the save bar away when the save result is lost', async () => {
     callMock.mockRejectedValue(new AdminApiError({ code: 'unavailable', status: 504, message: 'Gateway timeout' }));
     render(page());

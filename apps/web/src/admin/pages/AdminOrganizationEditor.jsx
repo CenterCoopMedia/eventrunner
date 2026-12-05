@@ -369,6 +369,11 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
 
   // Applied text is already in the draft. Keep any typing since Apply began.
   const adoptApplied = (fields) => {
+    // The server wrote these values, so the next save expects them.
+    const shown = editorRef.current;
+    merge(Object.fromEntries(Object.entries(fields).filter(([field]) => (
+      Object.hasOwn(EMPTY, field) && shown.savedForm[field] === savedForm[field]
+    ))));
     setEditor((current) => {
       const next = { ...current.form };
       const baseline = { ...current.savedForm };

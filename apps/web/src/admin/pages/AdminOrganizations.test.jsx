@@ -836,6 +836,26 @@ describe('organization representatives', () => {
     expect(screen.getByLabelText('Website')).toHaveValue('https://tide.example.org/new');
   });
 
+  it('expects the applied value when staff edit that field again before the listener brings it', async () => {
+    await openTideMedia();
+    const review = screen.getByRole('region', { name: 'Edit waiting for review' });
+    fetch.mockResolvedValueOnce(response({
+      organizationId: 'tide-media',
+      docPath: 'cmsOrganizations_drafts/tide-media',
+      appliedFields: ['description'],
+      applied: { description: 'A newsroom for the whole coast.' },
+    }));
+    fireEvent.click(within(review).getByRole('button', { name: 'Apply to draft' }));
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('A newsroom for the whole coast.'));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Staff wording.' } });
+    fetch.mockResolvedValueOnce(response({ docId: 'tide-media', status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1)).toEqual({
+      collection: 'cmsOrganizations', docId: 'tide-media', fields: { description: 'Staff wording.' }, expected: { description: 'A newsroom for the whole coast.' },
+    });
+  });
+
   it('asks before it overwrites a field staff changed since, then sends overwrite', async () => {
     await openTideMedia();
     const review = screen.getByRole('region', { name: 'Edit waiting for review' });

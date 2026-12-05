@@ -368,6 +368,16 @@ describe('AdminReminderSchedules', () => {
     expect(callMock).toHaveBeenLastCalledWith('reminderSchedules', { action: 'get', schedule: 'speakers' });
   });
 
+  it('says the speaker schedule on screen may be out of date when the reload after a saved change fails', async () => {
+    route({ speakers: [state(), PREVIEW, { schedule: 'speakers', state: 'on', refreshError: 'Readback failed.' }, new Error('read failed')] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve and turn on' }));
+    expect(await screen.findByText('The change is saved, but the schedule could not be loaded. Refresh the page.')).toBeInTheDocument();
+    expect(screen.queryByText('The change is saved.')).not.toBeInTheDocument();
+    expect(callsFor('speakers').map(([, { action }]) => action)).toEqual(['get', 'preview', 'approve', 'get']);
+  });
+
   it('clears validation from replaced speaker reminder settings after a reload', async () => {
     route({ speakers: [state({ state: 'on' }), { refreshError: 'Readback failed.' }, state()] });
     renderPage();
@@ -469,6 +479,17 @@ describe('AdminReminderSchedules, attendees', () => {
     expect(panel.getByText('Approved. Scheduled attendee reminders are on.')).toHaveAttribute('role', 'status');
     // The speaker panel is untouched.
     expect(screen.getByTestId('schedule-state')).toHaveTextContent('Scheduled speaker reminders are off.');
+  });
+
+  it('says the attendee schedule on screen may be out of date when the reload after a saved change fails', async () => {
+    route({ attendees: [attendeeState(), { refreshError: 'Readback failed.' }, new Error('read failed')] });
+    renderPage();
+    await screen.findByTestId('attendee-schedule-state');
+    const panel = within(attendeePanel());
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }));
+    expect(await panel.findByText('The change is saved, but the schedule could not be loaded. Refresh the page.')).toBeInTheDocument();
+    expect(panel.queryByText('The change is saved.')).not.toBeInTheDocument();
+    expect(callsFor('attendees').map(([, { action }]) => action)).toEqual(['get', 'save', 'get']);
   });
 
   it('sends the attendee settings as opened and keeps the typing when someone else changed them', async () => {

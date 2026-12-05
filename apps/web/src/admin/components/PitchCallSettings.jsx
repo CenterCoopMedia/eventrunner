@@ -117,13 +117,12 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
     }
     setFormUrlError(''); setError(null); setResult(''); setBusy(true);
     try {
-      await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl, expected: opened.expected(CALL_KEYS) });
-      adoptOpened({ enabled, closesAt: effectiveClosesAt, externalFormUrl });
-      // What was sent is now the saved state, so the save bar clears at once;
-      // the snapshot that follows matches it and changes nothing.
-      setBaseline((current) => ({ ...current, enabled, closesAt: effectiveClosesAt, externalFormUrl }));
-      setDeadlineEdited(false);
-      setSavedElsewhere(false);
+      const response = await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl, expected: opened.expected(CALL_KEYS) });
+      // The transaction may keep another editor's change to a setting this
+      // save left alone, even when their snapshot arrived before this
+      // response. Its returned call is the saved state, so the save bar
+      // clears at once and the snapshot that follows changes nothing.
+      load({ ...baseline, enabled, closesAt: effectiveClosesAt, externalFormUrl, ...response }, false);
       setResult('Call settings saved.');
       return true;
     } catch (err) {

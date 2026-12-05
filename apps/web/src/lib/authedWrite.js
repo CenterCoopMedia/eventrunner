@@ -21,7 +21,7 @@ export const REFUSED = 'refused';
 export const UNCONFIRMED = 'unconfirmed';
 
 /** The heading for an unconfirmed change. */
-export const UNCONFIRMED_TITLE = 'We could not tell if this was saved';
+export const UNCONFIRMED_TITLE = 'This could not be confirmed';
 
 /**
  * The generic sentence for an unconfirmed change that cannot be re-read. It

@@ -146,7 +146,7 @@ describe('the query', () => {
       />,
     );
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/could not tell if this was saved/i);
+    expect(alert).toHaveTextContent('This could not be confirmed');
     expect(alert).toHaveTextContent('Open this page in a new tab to check.');
     expect(alert).not.toHaveTextContent(/not saved/);
   });

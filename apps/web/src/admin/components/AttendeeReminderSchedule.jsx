@@ -194,6 +194,8 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     previewRevision.current = null;
   }, [adoptOpened]);
 
+  // False when the read failed, so a saved change can say the schedule on
+  // screen is out of date.
   const load = useCallback(async () => {
     setLoading(true);
     const revision = formRevision.current;
@@ -204,8 +206,10 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
       // otherwise wipe what was typed.
       if (revision === formRevision.current) apply(next);
       setLoadError(null);
+      return true;
     } catch (err) {
       setLoadError(communicationsError(err, 'The schedule could not be loaded. Try again.'));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -260,7 +264,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         // re-read is ours to fix and is reported.
         show('ok', 'The change is saved.');
         reportListenerFailure('reminder-schedule-refresh', next.refreshError);
-        await load();
+        if (!(await load())) show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
         return;
       }
       onDone(next);

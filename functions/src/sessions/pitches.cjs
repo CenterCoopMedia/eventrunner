@@ -382,7 +382,8 @@ function createSubmitSessionPitchHandler({ db, auth, getConfig, sendEmail, now =
 function pitchCallFields(call) {
   const deadline = call.closesAt === undefined ? null : readPitchDeadline(call.closesAt);
   return {
-    enabled: call.enabled,
+    // A document the option lists created has no enabled field; the editor shows it closed.
+    enabled: call.enabled === true,
     closesAt: deadline?.ok ? deadline.closesAt : call.closesAt,
     externalFormUrl: readPitchFormUrl(call.externalFormUrl),
   };

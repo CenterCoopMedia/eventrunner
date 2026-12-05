@@ -253,8 +253,13 @@ test.describe.serial('event-time fields', () => {
       'radio: Open until I close it (checked)',
       'select: Where people pitch',
     ]);
-    // The change raised the save bar; Enter on its Save changes saves the call.
-    await page.getByRole('button', { name: 'Save changes' }).focus();
+    // The change raised the save bar. Tab goes on from the select, past the
+    // option lists and the emails, to the bar's Save changes, at most 80
+    // presses; Enter there saves the call.
+    const saveChanges = page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' });
+    const onSave = () => saveChanges.evaluate((button) => button === globalThis.document.activeElement);
+    for (let presses = 0; presses < 80 && !(await onSave()); presses += 1) await page.keyboard.press('Tab');
+    await expect(saveChanges).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Call settings saved.', { exact: true })).toBeVisible();
     // The public record dates this save without storing the editor's identity.

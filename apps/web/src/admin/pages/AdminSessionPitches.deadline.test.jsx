@@ -149,6 +149,24 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByText(/The saved call settings changed/)).toBeNull();
   });
 
+  it('shows the merged save, not the submitted values, when another operator closed the call first', async () => {
+    let resolve;
+    call.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    open();
+    fireEvent.change(timeField(), { target: { value: '22:00' } });
+    fireEvent.click(saveButton());
+    // The server kept the other operator's closed call beside this deadline,
+    // and the snapshot of that result arrives before the response.
+    const merged = { enabled: false, closesAt: '2027-02-01T03:00:00.000Z', externalFormUrl: null };
+    act(() => pushCall(merged));
+    await act(async () => resolve(merged));
+    expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Accept session pitches')).not.toBeChecked();
+    expect(timeField()).toHaveValue('22:00');
+    expect(screen.queryByText(/The saved call settings changed/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
   it('keeps unsaved edits after a failed save', async () => {
     call.mockRejectedValue(Object.assign(new Error('The session pitch call could not be saved.'), {}));
     open();

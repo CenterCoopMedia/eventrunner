@@ -462,9 +462,8 @@ export default function AdminEventSettings() {
   const baseline = useRef({ form, stored: liveEventConfig ?? eventConfig });
   // Each live event document is merged in once, field by field.
   const mergedLive = useRef(sources.event === 'live' ? (liveEventConfig ?? eventConfig) : null);
-  // What Discard shows: the latest live settings. Right after a save it
-  // shows them as they were until the listener brings the saved document,
-  // which then fills every untouched field.
+  // What Discard shows: the latest live settings, with the fields a
+  // confirmed save sent until the listener brings the saved document.
   const discardTarget = useRef(baseline.current);
   const formNow = useRef(form);
   const stampProblemsNow = useRef({});
@@ -740,6 +739,10 @@ export default function AdminEventSettings() {
         baseline.current = {
           form: overlaySent(baseline.current.form, loaded.form, savedForm),
           stored: applySettingsChanges(baseline.current.stored, edit.changes),
+        };
+        discardTarget.current = {
+          form: overlaySent(discardTarget.current.form, loaded.form, savedForm),
+          stored: applySettingsChanges(discardTarget.current.stored, edit.changes),
         };
       }
       setForm((current) => ({

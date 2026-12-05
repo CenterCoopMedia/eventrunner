@@ -161,3 +161,19 @@ test('a first pitch call save, opened with no stored call, writes enabled true i
   assert.equal(res.statusCode, 200);
   assert.equal(db.read('config', 'pitch_call').enabled, true);
 });
+
+test('a pitch call save after the option lists created the document opens the call instead of a conflict', async () => {
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: [] },
+    'config/event': { historicalDemo: false },
+  });
+  const formOptions = { formats: ['Panel'], lengths: [30], tracks: ['News'], maxCoPresenters: 3 };
+  assert.equal((await operatorCall(createUpdatePitchFormOptionsHandler, db)({ formOptions })).statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, undefined);
+
+  const opened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const res = await operatorCall(createUpdatePitchCallHandler, db)({ ...opened, enabled: true, expected: opened });
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, true);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel']);
+});
