@@ -205,7 +205,8 @@ function recordsToChange(domain) {
 
 /** Firebase Hosting custom domains (v1beta1) for this project's site. */
 function createHostingClient({ projectId, site, fetchImpl = globalThis.fetch, getAccessToken }) {
-  const base = `${HOSTING_API}/projects/${encodeURIComponent(projectId)}/sites/${encodeURIComponent(site)}/customDomains`;
+  const siteUrl = `${HOSTING_API}/projects/${encodeURIComponent(projectId)}/sites/${encodeURIComponent(site)}`;
+  const base = `${siteUrl}/customDomains`;
   // Null while Hosting has no such domain, or has not finished making it.
   const read = (domain) => googleCall({ fetchImpl, getAccessToken, url: `${base}/${encodeURIComponent(domain)}`, missingOk: true });
   return {
@@ -233,7 +234,10 @@ function createHostingClient({ projectId, site, fetchImpl = globalThis.fetch, ge
       return { live, records: recordsToChange(found) };
     },
     async removeDomain(domain) {
+      await googleCall({ fetchImpl, getAccessToken, url: siteUrl });
       await googleCall({ fetchImpl, getAccessToken, method: 'DELETE', url: `${base}/${encodeURIComponent(domain)}`, missingOk: true });
+      const after = await read(domain);
+      if (after && !after.deleteTime) throw new Error('Hosting domain removal is unconfirmed');
     },
   };
 }
@@ -262,7 +266,7 @@ function createIdentityClient({ projectId, fetchImpl = globalThis.fetch, getAcce
   };
 }
 
-/** Operator tooling only. Preserve the record until both revocations succeed. */
+/** Operator tooling only. Preserve the record until readback confirms both revocations. */
 async function removeWebAddress({ db, hosting, identity, domain }) {
   const ref = db.collection(COLLECTION).doc(DOC);
   await db.runTransaction(async (tx) => {
@@ -272,6 +276,7 @@ async function removeWebAddress({ db, hosting, identity, domain }) {
   });
   await identity.removeAuthorizedDomain(domain);
   await hosting.removeDomain(domain);
+  if (await identity.hasAuthorizedDomain(domain)) throw new Error('Sign-in authorization removal is unconfirmed');
   await db.runTransaction(async (tx) => {
     const current = await tx.get(ref);
     if (current.exists && current.data().domain === domain && current.data().state === 'removing') tx.delete(ref);
