@@ -37,12 +37,13 @@ beforeEach(() => {
   });
 });
 
-function Editor({ onSubmit = vi.fn() }) {
+function Editor({ onSubmit = vi.fn(), onLeave = vi.fn() }) {
   return (
-    <EditHold holdKey="cmsUpdates/u1">
+    <EditHold holdKey="cmsUpdates/u1" onLeave={onLeave}>
       <form onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
         <label>Title<input defaultValue="Draft title" /></label>
         <button type="submit">Save</button>
+        <button type="button" data-hold-exit onClick={onLeave}>Cancel</button>
       </form>
     </EditHold>
   );
@@ -105,12 +106,14 @@ describe('one editor at a time', () => {
 
     push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 25) } });
     await press('Give it to Quinn Ash');
-    expect(giveHold).toHaveBeenCalledWith('cmsUpdates/u1');
+    // The ask the holder was shown, so a newer ask cannot take its place.
+    expect(giveHold).toHaveBeenCalledWith('cmsUpdates/u1', expect.objectContaining({ uid: 'quinn', tab: 'tab-9' }));
   });
 
   it('keeps the words of whoever lost it on screen, refuses their save, and lets them ask back', async () => {
     const onSubmit = vi.fn();
-    await open({ onSubmit });
+    const onLeave = vi.fn();
+    await open({ onSubmit, onLeave });
     push({ ...ME, since: at(14, 14) });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Unsaved words' } });
 
@@ -124,6 +127,8 @@ describe('one editor at a time', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.submit(title.form);
     expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
     await press('Ask to edit');
     expect(askHold).toHaveBeenCalledTimes(1);
   });
@@ -134,6 +139,36 @@ describe('one editor at a time', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Another organizer has been editing this since 9:05 AM.');
     push({ ...ME, tab: 'tab-2', since: at(8, 0) });
     expect(screen.getByRole('status')).toHaveTextContent('You are editing this in another tab since 8:00 AM.');
+  });
+
+  it('gives a reader Close, and keeps words typed before the hold was known selectable', async () => {
+    const onLeave = vi.fn();
+    await open({ onLeave });
+    push({ ...QUINN, since: at(9, 5) });
+    await press('Close');
+    expect(onLeave).toHaveBeenCalledTimes(1);
+
+    vi.mocked(subscribeHold).mockImplementation((key, onNext) => {
+      push = (hold) => act(() => onNext(hold));
+      return () => {};
+    });
+    const typedFirst = render(<Editor />);
+    fireEvent.input(screen.getAllByLabelText('Title')[1], { target: { value: 'Early words' } });
+    push({ ...QUINN, since: at(9, 5) });
+    expect(screen.getAllByLabelText('Title')[1]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: 'Save' })[1]).toBeEnabled();
+    typedFirst.unmount();
+  });
+
+  it('lets go of a claim that lands after the editor closed', async () => {
+    let finish;
+    vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const view = render(<Editor />);
+    await act(async () => {});
+    view.unmount();
+    expect(releaseHold).not.toHaveBeenCalled();
+    await act(async () => finish(true));
+    expect(releaseHold).toHaveBeenCalledWith('cmsUpdates/u1');
   });
 
   it('offers Edit to a reader once the holder leaves', async () => {
@@ -176,9 +211,17 @@ describe('one editor at a time', () => {
     expect(releaseHold).toHaveBeenCalledTimes(2);
     expect(withdrawAsk).not.toHaveBeenCalled();
 
-    push({ ...QUINN, since: at(14, 30), ask: { ...ME, at: at(14, 35) } });
+    // Offline, sign-out does not wait on a release that cannot reach Firestore.
+    push({ ...ME, since: at(14, 32) });
+    vi.mocked(releaseHold).mockReturnValueOnce(new Promise(() => {}));
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    await releaseAllEditHolds();
+    online.mockRestore();
+    expect(releaseHold).toHaveBeenCalledTimes(3);
+
+    push({ ...QUINN, since: at(14, 40), ask: { ...ME, at: at(14, 45) } });
     view.unmount();
     expect(withdrawAsk).toHaveBeenCalledTimes(1);
-    expect(releaseHold).toHaveBeenCalledTimes(2);
+    expect(releaseHold).toHaveBeenCalledTimes(3);
   });
 });

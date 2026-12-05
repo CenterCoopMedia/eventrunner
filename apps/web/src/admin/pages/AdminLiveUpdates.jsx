@@ -226,7 +226,7 @@ export default function AdminLiveUpdates() {
       ) : null}
 
       <Panel title={editingId ? 'Edit update' : 'Post an update'}>
-        <EditHold holdKey={editingId ? `live_updates/${editingId}` : null}>
+        <EditHold holdKey={editingId ? `live_updates/${editingId}` : null} onLeave={cancelEdit}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
@@ -278,7 +278,7 @@ export default function AdminLiveUpdates() {
               <BusyLabel busy={saving} pending={editingId ? 'Saving the update…' : 'Posting the update…'}>{editingId ? 'Save changes' : 'Post update'}</BusyLabel>
             </button>
             {editingId ? (
-              <button type="button" className={secondaryButtonClass} onClick={cancelEdit} disabled={saving || Boolean(deletingId)}>
+              <button type="button" data-hold-exit className={secondaryButtonClass} onClick={cancelEdit} disabled={saving || Boolean(deletingId)}>
                 Cancel
               </button>
             ) : null}

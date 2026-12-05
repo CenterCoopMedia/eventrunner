@@ -9,7 +9,18 @@ export function registerEditHold(release) {
   return () => releases.delete(release);
 }
 
-/** End every hold this tab owns. A failed release leaves that hold for Take over. */
+/**
+ * End every hold this tab owns. A release that fails, or that cannot finish
+ * because the browser is offline, leaves that hold for someone to take over;
+ * sign-out goes on either way.
+ */
 export function releaseAllEditHolds() {
-  return Promise.allSettled([...releases].map((release) => release()));
+  const settled = Promise.allSettled([...releases].map((release) => release()));
+  if (typeof window === 'undefined') return settled;
+  if (window.navigator?.onLine === false) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { window.removeEventListener('offline', done); resolve(); };
+    window.addEventListener('offline', done);
+    settled.then(done);
+  });
 }

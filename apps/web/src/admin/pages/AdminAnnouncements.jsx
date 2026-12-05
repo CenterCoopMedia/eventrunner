@@ -265,7 +265,7 @@ export default function AdminAnnouncements() {
           title={editingId ? 'Edit announcement' : 'Create an announcement'}
           description="Banners appear on your site between the start and end times. A banner that starts now appears as soon as you save."
         >
-          <EditHold holdKey={editingId ? `announcements/${editingId}` : null}>
+          <EditHold holdKey={editingId ? `announcements/${editingId}` : null} onLeave={cancelEdit}>
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
             <EditConflictNotice
@@ -334,7 +334,7 @@ export default function AdminAnnouncements() {
                 <BusyLabel busy={saving} pending="Saving the announcement…">Save</BusyLabel>
               </button>
               {editingId ? (
-                <button type="button" className={secondaryButtonClass} disabled={saving} onClick={cancelEdit}>Cancel</button>
+                <button type="button" data-hold-exit className={secondaryButtonClass} disabled={saving} onClick={cancelEdit}>Cancel</button>
               ) : null}
             </div>
           </form>

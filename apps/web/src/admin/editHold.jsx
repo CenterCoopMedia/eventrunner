@@ -33,23 +33,34 @@ export function useEditHold(key) {
   const [seen, setSeen] = useState(NO_HOLD);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Typed into the form before the hold was known: those words stay
+  // selectable even if someone else turns out to hold the record.
+  const [typedEarly, setTypedEarly] = useState(false);
   // What this tab holds or asked for, read by the cleanup.
   const mine = useRef({ hold: false, ask: false });
+  // The record whose editor is open, so a claim that lands after it closed
+  // is let go.
+  const openKey = useRef(null);
 
   // Only a failed claim lets the person edit unchecked; a failed ask,
   // answer or give leaves the line as it was.
   const run = useCallback((write, { claim = false } = {}) => {
     setPending(true);
     Promise.resolve().then(write).then(
-      () => setPending(false),
+      (holds) => {
+        setPending(false);
+        if (claim && holds === true && openKey.current !== key) releaseHold(key).catch(() => {});
+      },
       () => { setPending(false); if (claim) setFailed(true); },
     );
-  }, []);
+  }, [key]);
 
   useEffect(() => {
     if (!key) return undefined;
+    openKey.current = key;
     mine.current = { hold: false, ask: false };
     setFailed(false);
+    setTypedEarly(false);
     setSeen(NO_HOLD);
     run(() => claimHold(key), { claim: true });
     const unsubscribe = subscribeHold(key, (hold) => {
@@ -68,6 +79,7 @@ export function useEditHold(key) {
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     return () => {
+      openKey.current = null;
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
       unregister();
@@ -101,11 +113,12 @@ export function useEditHold(key) {
     canSave: state === 'off' || state === 'mine' || state === 'failed',
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
-    locked: state === 'held' || (state === 'free' && !hadIt),
+    locked: (state === 'held' || (state === 'free' && !hadIt)) && !typedEarly,
+    noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
     claim: () => run(() => claimHold(key), { claim: true }),
     takeOver: () => run(() => claimHold(key, { takeOver: true })),
     ask: () => run(() => askHold(key)),
-    give: () => run(() => giveHold(key)),
+    give: () => run(() => giveHold(key, hold?.ask)),
     keep: () => run(() => keepHold(key)),
   };
 }
@@ -166,7 +179,7 @@ function Action({ onClick, disabled, children }) {
  * The one line that says who holds the record. It keeps one height in every
  * state, from the first render, so nothing under it moves.
  */
-export function EditHoldStatus({ hold }) {
+export function EditHoldStatus({ hold, onLeave }) {
   if (hold.state === 'off') return null;
   const reading = hold.state === 'held' || hold.state === 'taken';
   return (
@@ -188,27 +201,38 @@ export function EditHoldStatus({ hold }) {
         </button>
       ) : null}
       {hold.state === 'free' ? <Action onClick={hold.claim} disabled={hold.busy}>Edit</Action> : null}
+      {/* A reader's fields, Cancel among them, are disabled; this leaves. */}
+      {hold.locked && onLeave ? <Action onClick={onLeave}>Close</Action> : null}
     </div>
   );
 }
 
 /**
  * The fields of a held record. A reader's fields are disabled; while this
- * tab cannot save, no submit or button inside reaches the form's handlers,
- * so a typed Enter or a Delete press does nothing.
+ * tab cannot save, no submit or button among the fields reaches the form's
+ * handlers, so a typed Enter or a Delete press does nothing. A dialog the
+ * fields open in a portal (leave without saving) and a button marked
+ * data-hold-exit (Cancel) still work.
  */
 export function EditHoldFields({ hold, children }) {
   const blocked = !hold.canSave;
   const stop = (event) => {
-    if (!blocked) return;
-    if (event.type === 'submit' || event.target.closest?.('button, [role="button"]')) {
+    if (!blocked || !event.currentTarget.contains(event.target)) return;
+    const button = event.target.closest?.('button, [role="button"]');
+    if (event.type === 'submit' || (button && !button.closest('[data-hold-exit]'))) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
   return (
     <EditHoldContext.Provider value={{ locked: hold.locked, canSave: hold.canSave }}>
-      <fieldset disabled={hold.locked} className="m-0 contents min-w-0 border-0 p-0" onSubmitCapture={stop} onClickCapture={stop}>
+      <fieldset
+        disabled={hold.locked}
+        className="m-0 contents min-w-0 border-0 p-0"
+        onSubmitCapture={stop}
+        onClickCapture={stop}
+        onInputCapture={hold.noteTyping}
+      >
         {children}
       </fieldset>
     </EditHoldContext.Provider>
@@ -220,12 +244,12 @@ export function EditHoldFields({ hold, children }) {
  * panel (a settings page, the page editor). A save bar rendered inside reads
  * the hold through context.
  */
-export function EditHold({ holdKey, children }) {
+export function EditHold({ holdKey, onLeave, children }) {
   const hold = useEditHold(holdKey);
   // One shape in every state, so opening a hold does not remount the fields.
   return (
     <>
-      <EditHoldStatus hold={hold} />
+      <EditHoldStatus hold={hold} onLeave={onLeave} />
       <EditHoldFields hold={hold}>{children}</EditHoldFields>
     </>
   );

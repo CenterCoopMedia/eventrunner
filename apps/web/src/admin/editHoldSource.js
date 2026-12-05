@@ -1,7 +1,7 @@
 // Firestore seam of the one-editor hold (editHold.jsx); tests mock this module.
 // Each write is one firestore.rules case on edit_holds: open, take over,
 // ask, keep, give, withdraw and release.
-import { deleteDoc, deleteField, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase.js';
 
 // One id per page load, so the same person in two tabs holds from one tab only.
@@ -35,15 +35,20 @@ const previous = (held) => ({
   ...(typeof held.name === 'string' ? { takenFromName: held.name } : {}),
 });
 
-/** Hold the record when no one does, or take it over from whoever does. */
+/**
+ * Hold the record when no one does, or take it over from whoever does.
+ * Resolves true when this tab holds it afterwards.
+ */
 export async function claimHold(key, { takeOver = false } = {}) {
   const person = await me();
   const ref = holdRef(key);
-  await runTransaction(db, async (tx) => {
+  return runTransaction(db, async (tx) => {
     const current = await tx.get(ref);
     const held = current.exists() ? current.data() : null;
-    if (held && (isMine(held, person) || !takeOver)) return;
+    if (held && isMine(held, person)) return true;
+    if (held && !takeOver) return false;
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
+    return true;
   });
 }
 
@@ -58,13 +63,13 @@ export function keepHold(key) {
   return updateDoc(holdRef(key), { answer: 'keep' });
 }
 
-/** The holder gives the record to whoever asked. */
-export async function giveHold(key) {
+/** The holder gives the record to `to`, the ask the holder was shown, if it still stands. */
+export async function giveHold(key, to) {
   const ref = holdRef(key);
   await runTransaction(db, async (tx) => {
     const current = await tx.get(ref);
     const held = current.exists() ? current.data() : null;
-    if (!held?.ask || !isMine(held)) return;
+    if (!held?.ask || !isMine(held) || held.ask.uid !== to?.uid || held.ask.tab !== to?.tab) return;
     const { uid, tab, name } = held.ask;
     tx.set(ref, {
       uid, tab, ...(typeof name === 'string' ? { name } : {}),
@@ -78,9 +83,16 @@ export function withdrawAsk(key) {
   return updateDoc(holdRef(key), { ask: deleteField(), answer: deleteField() });
 }
 
-/** Delete the hold. Call only while the listener shows it as this tab's. */
+/**
+ * End this tab's hold. The rules let any tab of the same person delete, so
+ * the transaction checks it is still this tab's.
+ */
 export function releaseHold(key) {
-  return deleteDoc(holdRef(key));
+  const ref = holdRef(key);
+  return runTransaction(db, async (tx) => {
+    const current = await tx.get(ref);
+    if (current.exists() && isMine(current.data())) tx.delete(ref);
+  });
 }
 
 /** Listen to one record's hold: `onNext(hold|null)`. */
