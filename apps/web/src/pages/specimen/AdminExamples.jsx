@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import AdminAccessList from '../../admin/components/AdminAccessList.jsx';
 import AdminInvoiceTable from '../../admin/components/AdminInvoiceTable.jsx';
 import EmailLogTable, { EmailLogFigure } from '../../admin/components/EmailLogTable.jsx';
 import InvoiceDetailsFields from '../../admin/components/InvoiceDetailsFields.jsx';
 import MaterialsTable, { DEFAULT_SORT, SORTS, MaterialRowView, MaterialsFilters, filterMaterials } from '../../admin/components/MaterialsTable.jsx';
-import PendingChangesNotice from '../../admin/components/PendingChangesNotice.jsx';
+import { PendingChangesCountView } from '../../admin/components/PendingChangesCount.jsx';
 import PublishRunRow from '../../admin/components/PublishRunRow.jsx';
 import RichTextEditor from '../../admin/components/RichTextEditor.jsx';
 import VersionEntry from '../../admin/components/VersionEntry.jsx';
-import { AdminEmptyState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
-import { Notice, Panel, SelectField, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import AdminPageHeader, { AdminEmptyState, AdminLoadingState, RecordState } from '../../admin/components/adminChrome.jsx';
+import { Notice, Panel, SelectField, linkButtonClass, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { INVOICE_LIMITS, blankAdjustment, blankInvoiceForm, blankLine, prefillFromOrganization, previewTotals } from '../../admin/invoiceDoc.js';
 import { EXAMPLE_ACCOUNTS, EXAMPLE_INVOICES, EXAMPLE_MATERIALS, EXAMPLE_MESSAGES, EXAMPLE_MESSAGE_BODY, EXAMPLE_RUNS, EXAMPLE_SESSIONS, EXAMPLE_TIME, EXAMPLE_VERSIONS } from './adminExampleData.js';
 
@@ -17,7 +18,7 @@ const STATES = ['ready', 'loading', 'empty', 'error', 'busy', 'result'];
 const RICH_TEXT = '<p>An example <strong>reporting workshop</strong> with a short introduction.</p>';
 const sessionById = new Map(EXAMPLE_SESSIONS.map((session, index) => [session.id, { ...session, index }]));
 
-function Example({ id, title, files, children }) {
+export function Example({ id, title, files, children }) {
   return (
     <section aria-labelledby={`admin-example-${id}`} data-admin-specimen={id} className="flex min-w-0 flex-col gap-md border-t-admin-strong border-admin-rule-strong pt-lg">
       <h2 id={`admin-example-${id}`} className="font-admin-ui text-admin-xl font-bold text-admin-ink">{title}</h2>
@@ -185,10 +186,12 @@ function VersionsExample() {
 function PendingExample() {
   const [state, setState] = useState('ready');
   return (
-    <Example id="pending" title="Pending changes banner" files={['admin/components/PendingChangesNotice.jsx']}>
-      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'error']} onChange={setState} />
-      <PendingChangesNotice failed={state === 'error'} total={state === 'single' ? 1 : 3}
-        sentence={state === 'single' ? '1 change is saved but not published.' : '3 changes are saved but not published.'} />
+    <Example id="pending" title="Unpublished changes count" files={['admin/components/PendingChangesCount.jsx']}>
+      <StateChoice name="Pending count" value={state} choices={['ready', 'single', 'none']} onChange={setState} />
+      {/* The rail ground it sits on in the shell. */}
+      <div className="inline-flex rounded-admin bg-admin-rail-ground p-xs">
+        <PendingChangesCountView total={{ ready: 12, single: 1, none: 0 }[state]} />
+      </div>
     </Example>
   );
 }
@@ -274,6 +277,41 @@ function RichTextExample() {
   );
 }
 
+function PageHeaderExample() {
+  const program = { label: 'Program' };
+  return (
+    <Example id="page-header" title="Page header" files={['admin/components/adminChrome.jsx', 'admin/components/ActionMenu.jsx']}>
+      <AdminPageHeader
+        as="h2"
+        title="Speakers"
+        breadcrumb={[program]}
+        description="The speaker directory is public."
+        actions={<><button type="button" className={secondaryButtonClass}>Send reminders</button><button type="button" className={primaryButtonClass}>Add speaker</button></>}
+        more={[{ label: 'Import speakers', onSelect: () => {} }, { label: 'Export the list', onSelect: () => {} }]}
+      />
+      <AdminPageHeader
+        as="h2"
+        title="Ada Lovelace"
+        breadcrumb={[program, { label: 'Speakers', to: '/specimen/admin' }]}
+        state={<RecordState state={{ id: 'draft', label: 'Draft' }} />}
+        identifiers="2 sessions"
+        actions={<button type="button" className={secondaryButtonClass}>View on site</button>}
+        more={[{ label: 'Duplicate', onSelect: () => {} }, { label: 'Delete', onSelect: () => {}, tone: 'danger' }]}
+      />
+      <div className="admin-dock-sample">
+        <AdminPageHeader
+          as="h2"
+          title="Home"
+          breadcrumb={[{ label: 'Website' }, { label: 'Pages', to: '/specimen/admin' }]}
+          state={<RecordState state={{ id: 'dirty', label: 'Live with unpublished changes' }} />}
+          feedback={null}
+          actions={<><Link to="/specimen/admin" className={linkButtonClass}>Back to pages</Link><button type="button" className={secondaryButtonClass}>Preview</button><button type="button" className={primaryButtonClass}>Publish</button></>}
+        />
+      </div>
+    </Example>
+  );
+}
+
 export default function AdminExamples() {
-  return <><MaterialsExample /><QueueExample /><FigureExample /><EmailExample /><VersionsExample /><PendingExample /><AccessExample /><InvoicesExample /><RichTextExample /></>;
+  return <><PageHeaderExample /><MaterialsExample /><QueueExample /><FigureExample /><EmailExample /><VersionsExample /><PendingExample /><AccessExample /><InvoicesExample /><RichTextExample /></>;
 }

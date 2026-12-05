@@ -187,6 +187,7 @@ test.describe.serial('custom badge reports', () => {
     await staff.goto('/admin/attendees');
     const endTour = staff.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
+    await staff.getByRole('button', { name: 'Review reports', exact: true }).click();
     const reports = staff.getByRole('list', { name: 'Custom badge reports' });
     const row = reports.getByRole('listitem').filter({ hasText: `“${label}” on ${targetName}` });
     await expect(row.getByText('Open', { exact: true })).toBeVisible();
@@ -231,6 +232,7 @@ test.describe.serial('custom badge reports', () => {
   test('staff record "kept", and an operator reverses the removal', async ({ page }) => {
     await staff.setViewportSize(DESKTOP);
     await staff.goto('/admin/attendees');
+    await staff.getByRole('button', { name: 'Review reports', exact: true }).click();
     const reports = staff.getByRole('list', { name: 'Custom badge reports' });
     const kept = reports.getByRole('listitem').filter({ hasText: `“${second}” on ${targetName}` });
     await kept.getByRole('button', { name: 'Keep badge', exact: true }).click();
@@ -241,6 +243,7 @@ test.describe.serial('custom badge reports', () => {
 
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/attendees');
+    await page.getByRole('button', { name: 'Review reports', exact: true }).click();
     const row = page.getByRole('list', { name: 'Custom badge reports' }).getByRole('listitem')
       .filter({ hasText: `“${label}” on ${targetName}` });
     await row.getByRole('button', { name: 'Reverse removal', exact: true }).click();

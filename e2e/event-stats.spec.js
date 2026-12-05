@@ -54,16 +54,9 @@ function figureCards(stats) {
       href: '/admin/attendees',
     },
     {
-      title: 'System health',
-      total: `${stats.errors.unresolved} unresolved ${one(stats.errors.unresolved, 'error', 'errors')}`,
-      breakdown: [],
-      action: 'Review system errors',
-      href: '/admin/system-errors',
-    },
-    {
       title: 'Tickets',
       total: `${t.total} ${one(t.total, 'ticket', 'tickets')}`,
-      breakdown: TICKET_STATUSES.map((status) => `${t.byStatus[status]} ${status === 'pending_info' ? 'waiting for details' : status}`),
+      breakdown: TICKET_STATUSES.map((status) => `${t.byStatus[status]} ${{ pending_info: 'waiting for details', cancelled: 'canceled' }[status] ?? status}`),
       action: 'Open ticketing',
       href: '/admin/ticketing',
     },
@@ -161,9 +154,6 @@ test.describe.serial('the event statistics endpoint', () => {
           drafts: await countDocs(`${name}_drafts`, (data) => data.status === 'dirty'),
         });
       }
-      expect(stats.errors).toEqual({
-        unresolved: await countDocs('system_errors', (data) => data.resolved === false),
-      });
       // The funnel nests, summed by the server from the same counts.
       expect(stats.funnel).toEqual([
         { id: 'accounts', count: users.total },
@@ -241,7 +231,7 @@ test.describe.serial('the event statistics endpoint', () => {
       ]) {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-        await expect(page.getByRole('article')).toHaveCount(5);
+        await expect(page.getByRole('article')).toHaveCount(4);
         const overflow = await page.locator('html').evaluate((element) => element.scrollWidth > element.ownerDocument.defaultView.innerWidth + 1);
         expect(overflow, `Overview must fit at ${viewport.width}px`).toBe(false);
         await page.locator('.admin-rail').evaluate((element) => { element.scrollTop = 0; });
@@ -270,7 +260,7 @@ test.describe.serial('the event statistics endpoint', () => {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(stored.name);
     };
     const saveEventPage = async () => {
-      await page.getByRole('button', { name: 'Save event settings' }).click();
+      await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
       await expect(page.getByText('Saved. The site picks the change up live.')).toBeVisible();
     };
     try {

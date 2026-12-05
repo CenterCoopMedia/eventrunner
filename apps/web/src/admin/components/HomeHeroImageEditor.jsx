@@ -2,6 +2,7 @@ import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { isDrawable } from '../../contexts/ContentContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { DELETE_FIELD_SENTINEL, toEditableContent, validateRequiredContent } from '../contentDoc.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { uniqueEditorialId } from '../editorialId.js';
@@ -36,6 +37,9 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
   const observedImage = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  const lastPublish = useRef(false);
   const errorRef = useRef(null);
   const values = edit ?? toEditableContent(image?.current, 'image').values;
   const dirty = edit !== null && EDITED_FIELDS.some((field) => edit[field] !== baseline?.[field]);
@@ -67,7 +71,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
   }, [ready, busy, imageId, dirty]);
 
   function change(name, value) {
-    if (edit === null) setBaseline(values);
+    if (edit === null) {
+      setBaseline(values);
+      adopt(image?.current);
+    }
     setEdit((current) => ({ ...(current ?? values), [name]: value }));
     setStatus('');
   }
@@ -108,7 +115,11 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       return;
     }
     if (!beginSave(true)) return;
+    lastPublish.current = publish;
+    // A save with no edit sends the values on screen, which are the latest.
+    if (edit === null) adopt(image?.current);
     const existingField = image?.current?.field ?? savedField;
+    const expected = existingField ? editConflict.expected(Object.keys(fields)) : undefined;
     const field = existingField ?? uniqueEditorialId('image', blocks.map((row) => row.current.field));
     let draftSaved = false;
     try {
@@ -119,7 +130,10 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         // is meant to show, so a hidden one is shown again.
         fields: existingField ? fields : { blockType: 'image', ...fields, order: nextStoredOrder(blocks) },
         ...(!existingField ? { pageId: page.id, visible: true } : image?.current?.visible === false ? { visible: true } : {}),
+        ...(expected ? { expected } : {}),
       });
+      editConflict.merge(fields);
+      editConflict.clear();
       setSavedField(field);
       setBaseline(cleanValues);
       setEdit((current) => current === values ? cleanValues : current);
@@ -135,6 +149,7 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
       setStatus(verdict.message);
     } catch (err) {
       if (captureUnconfirmed(err)) return;
+      if (editConflict.capture(err)) return;
       setError(draftSaved ? { ...err, message: `The image draft is saved, but it was not published. ${err.message}` } : err);
     } finally {
       setBusy(false);
@@ -209,7 +224,23 @@ export default function HomeHeroImageEditor({ page, rows, ready, disabled = fals
         ? 'Loading the home page…'
         : 'This home page has no place for a picture at the top.'} /> : null}
       <AdminPendingSave busy={busy} unconfirmed={unconfirmed} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title="The image was not saved or published" />
+      <EditConflictNotice
+        conflict={editConflict.conflict}
+        latest={image?.current}
+        labels={{ url: branding ? 'Homepage hero image' : 'Hero image', alt: 'Alt text', caption: 'Caption (optional)', credit: 'Credit (optional)' }}
+        timeZone={eventConfig?.timezone}
+        busy={busy || unconfirmed}
+        onSaveMine={() => {
+          editConflict.overrule(image?.current);
+          save(lastPublish.current);
+        }}
+        onDiscardMine={() => {
+          setEdit(null);
+          setBaseline(null);
+          adopt(image?.current);
+        }}
+      />
+      <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The image was not saved or published" />
       <EditorActionFeedback status={status} error={error} />
     </Panel>
   );

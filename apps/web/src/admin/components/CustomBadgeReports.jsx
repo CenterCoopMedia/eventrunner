@@ -1,5 +1,7 @@
 // Custom badge reports on the Attendees screen (ADR 0011 section 6, issue
-// #1081). AdminAttendees loads this panel lazily. It reads the private
+// #1081). Above the attendee list the reports take one line of fixed height
+// (how many are open, and Review reports), so their arrival never moves the
+// list; the reports themselves open in a side panel. It reads the private
 // custom_badge_reports store (staff and operators only, whatever the
 // customBadges, attendeeDirectory, socialFeed and feedbackInbox flags say)
 // and records one disposition per report:
@@ -27,9 +29,13 @@ import {
   BADGE_REPORT_LIMIT, loadCustomBadgeReport, loadCustomBadgeReports,
 } from '../customBadgeReportSource.js';
 import { StatusBadge } from './adminChrome.jsx';
+import SidePanel from './SidePanel.jsx';
 import {
-  DestructiveConfirm, Notice, Panel, SaveStatus, SelectField, rowMetaClass, secondaryButtonClass,
+  DestructiveConfirm, Notice, SaveStatus, SelectField, secondaryButtonClass,
 } from './formControls.jsx';
+
+/** Secondary lines: names, dates and counts use the interface font. */
+const META = 'text-admin-sm text-admin-ink-secondary';
 
 /** No answer, or a gateway answer: the call may have committed. */
 function ambiguous(err) {
@@ -50,11 +56,13 @@ function stillStored(row, labelKey) {
   return row.customBadges.some((entry) => typeof entry === 'string' && foldCustomBadgeLabel(entry) === labelKey);
 }
 
-function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccessDenied }) {
+function BadgeReport({ report, row, isOperator, call, outcome, onOutcome, onStatus, onBusy, onAccessDenied }) {
   const [reason, setReason] = useState('listed-term');
   const [busy, setBusy] = useState(null);
-  const [error, setError] = useState(null);
-  const [result, setResult] = useState('');
+  // The outcome lives with the list too, so closing the panel or paging
+  // away and back still shows a result or an unconfirmed warning.
+  const [error, setError] = useState(outcome?.error ?? null);
+  const [result, setResult] = useState(outcome?.result ?? '');
   const heading = useRef(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -67,26 +75,34 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
   const received = toDate(report.createdAt);
   const shown = stillStored(row, report.labelKey);
 
+  // The list outlives this row, so the status and outcome always reach it;
+  // only this row's own state waits for it to be on screen.
+  function settle({ status, error: nextError = null, result: nextResult = '', unconfirmed = false }) {
+    if (status) onStatus(report.id, status);
+    onOutcome(report.id, { error: nextError, result: nextResult, unconfirmed });
+    if (!mounted.current) return;
+    setError(nextError);
+    setResult(nextResult);
+    if (nextResult) heading.current?.focus();
+  }
+
   async function run(action, endpoint, body, status, done) {
     if (busy) return;
     setBusy(action);
     onBusy(1);
     setError(null);
     setResult('');
+    onOutcome(report.id, null);
     try {
       await call(endpoint, body);
-      if (!mounted.current) return;
-      onStatus(report.id, status);
-      setResult(done);
-      heading.current?.focus();
+      settle({ status, result: done });
     } catch (err) {
-      if (!mounted.current) return;
       if (err.status === 401) {
         onAccessDenied();
         return;
       }
       if (!ambiguous(err)) {
-        setError(`${plannerMessage(err.message)} The report is unchanged; you can try again.`);
+        settle({ error: `${plannerMessage(err.message)} The report is unchanged; you can try again.` });
         return;
       }
       // The request may have committed before its answer was lost.
@@ -96,15 +112,12 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
       } catch {
         stored = undefined;
       }
-      if (!mounted.current) return;
       if (stored && stored.status !== report.status) {
-        onStatus(report.id, stored.status);
-        setResult(`The answer was lost, but the report is stored as ${STATUS_LABELS[stored.status]}.`);
-        heading.current?.focus();
+        settle({ status: stored.status, result: `The answer was lost, but the report is stored as ${STATUS_LABELS[stored.status]}.` });
       } else if (stored) {
-        setError(`${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.`);
+        settle({ error: `${plannerMessage(err.message)} The stored report is still ${STATUS_LABELS[stored.status]}; you can try again.` });
       } else {
-        setError(`${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.`);
+        settle({ error: `${plannerMessage(err.message)} The outcome could not be confirmed. Refresh reports before trying again.`, unconfirmed: true });
       }
     } finally {
       onBusy(-1);
@@ -122,7 +135,7 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
 
   const canDecide = report.status === 'open' || report.status === 'kept';
   return (
-    <li className="border-b-admin-hairline border-admin-rule-hairline px-md py-md last:border-b-0">
+    <li className="border-b-admin-hairline border-admin-rule-hairline py-md first:pt-0 last:border-b-0">
       <div className="flex flex-col gap-sm">
         <div className="flex flex-wrap items-center gap-sm">
           <h3 ref={heading} tabIndex={-1} className="break-words text-admin-base font-bold text-admin-ink">
@@ -130,11 +143,11 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
           </h3>
           <StatusBadge tone={STATUS_TONES[report.status]}>{STATUS_LABELS[report.status]}</StatusBadge>
           {received ? (
-            <time dateTime={received.toISOString()} className={rowMetaClass}>Reported {received.toLocaleString()}</time>
+            <time dateTime={received.toISOString()} className={META}>Reported {received.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
           ) : null}
         </div>
         {report.status === 'open' && !shown ? (
-          <p className={rowMetaClass}>The account no longer stores this badge. Record “Keep” if no action is needed.</p>
+          <p className={META}>The account no longer stores this badge. Record “Keep” if no action is needed.</p>
         ) : null}
         {error ? <Notice tone="error" message={error} /> : null}
         {result ? <SaveStatus message={result} /> : null}
@@ -197,14 +210,27 @@ function BadgeReport({ report, row, isOperator, call, onStatus, onBusy, onAccess
 export default function CustomBadgeReports({ rows, call, isOperator }) {
   const [cursor, setCursor] = useState(null);
   const [reports, setReports] = useState(null);
+  // The cursor that produced `reports`, which may trail `cursor` while the
+  // next page loads.
+  const [shownCursor, setShownCursor] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
   const [inFlight, setInFlight] = useState(0);
+  const [open, setOpen] = useState(false);
   const denied = useRef(false);
   // Decisions made on this screen: id -> { status, seq }. A read that
   // started before a decision's seq keeps that decision's status.
   const decisions = useRef(new Map());
   const seq = useRef(0);
+  // Each row's last result or warning: id -> { error, result, unconfirmed, seq }.
+  const outcomes = useRef(new Map());
+  // Bumped when a read clears a row's warning, so only that row remounts.
+  const remounts = useRef(new Map());
+  const setOutcome = useCallback((id, value) => {
+    seq.current += 1;
+    if (value) outcomes.current.set(id, { ...value, seq: seq.current });
+    else outcomes.current.delete(id);
+  }, []);
 
   const denyAccess = useCallback(() => {
     denied.current = true;
@@ -217,10 +243,20 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
     const startedAt = seq.current;
     loadCustomBadgeReports(cursor).then((next) => {
       if (!live || denied.current) return;
+      // A read that started after an unconfirmed warning has the stored
+      // status, so the warning goes. A row with a decision in flight has no
+      // outcome (run clears it first), so no busy row remounts.
+      for (const entry of next) {
+        const outcome = outcomes.current.get(entry.id);
+        if (!outcome?.unconfirmed || outcome.seq > startedAt) continue;
+        outcomes.current.delete(entry.id);
+        remounts.current.set(entry.id, (remounts.current.get(entry.id) ?? 0) + 1);
+      }
       setReports(next.map((entry) => {
         const local = decisions.current.get(entry.id);
         return local && local.seq > startedAt ? { ...entry, status: local.status } : entry;
       }));
+      setShownCursor(cursor);
       setError(null);
     }, (err) => {
       if (!live) return;
@@ -243,36 +279,64 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
   const trackBusy = useCallback((delta) => setInFlight((count) => count + delta), []);
 
   const last = reports?.length === BADGE_REPORT_LIMIT ? reports[reports.length - 1] : null;
+  const openCount = reports?.filter((report) => report.status === 'open').length ?? 0;
+  // The count covers only the page on screen, so when more reports may
+  // exist the line says which page it counts.
+  const scope = shownCursor ? ' on this page of older reports' : last ? ` in the newest ${reports.length}` : '';
+  const summary = error
+    ? 'The reports could not be read.'
+    : reports === null
+      ? 'Checking for reports…'
+      : openCount
+        ? `${openCount} open ${openCount === 1 ? 'report' : 'reports'}${scope}`
+        : `No open reports${scope}`;
   return (
-    <Panel
-      title="Custom badge reports"
-      description="Attendees report a custom badge from its profile. Review each report within one business day, and the same day during the event."
-      actions={
-        <button
-          type="button"
-          className={secondaryButtonClass}
-          disabled={inFlight > 0}
-          onClick={() => { denied.current = false; setReload((value) => value + 1); }}
+    <>
+      {/* Two lines at every width, title over its count, so the count's
+          arrival never changes the line's height. */}
+      <div className="flex items-center justify-between gap-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised px-md py-xs">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-admin-base font-bold text-admin-ink">Custom badge reports</span>
+          <span role="status" className={`text-admin-sm tabular-nums ${openCount && !error ? 'font-semibold text-admin-state-caution' : 'text-admin-ink-secondary'}`}>{summary}</span>
+        </div>
+        <button type="button" className={`${secondaryButtonClass} shrink-0`} onClick={() => setOpen(true)}>Review reports</button>
+      </div>
+      {open ? (
+        <SidePanel
+          title="Custom badge reports"
+          busy={inFlight > 0}
+          onClose={() => setOpen(false)}
         >
-          Refresh reports
-        </button>
-      }
-      flush
-    >
-      {error ? <div className="px-md py-sm"><Notice tone="error" message={error} /></div> : null}
-      {!error && reports === null ? <p className={`px-md py-sm ${rowMetaClass}`}>Loading badge reports…</p> : null}
+          <div className="flex flex-col gap-md">
+            <div className="flex flex-wrap items-center justify-between gap-sm">
+              <p className="min-w-0 basis-64 grow text-admin-sm text-admin-ink-secondary">
+                Attendees report a custom badge from its profile. Review each report within one business day, and the same day during the event.
+              </p>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                disabled={inFlight > 0}
+                onClick={() => { denied.current = false; setReload((value) => value + 1); }}
+              >
+                Refresh reports
+              </button>
+            </div>
+      {error ? <div><Notice tone="error" message={error} /></div> : null}
+      {!error && reports === null ? <p className={META}>Loading badge reports…</p> : null}
       {reports && reports.length === 0 ? (
-        <p className={`px-md py-sm ${rowMetaClass}`}>{cursor ? 'No older reports.' : 'No badge reports.'}</p>
+        <p className={META}>{cursor ? 'No older reports.' : 'No badge reports.'}</p>
       ) : null}
       {reports && reports.length > 0 ? (
         <ul aria-label="Custom badge reports">
           {reports.map((report) => (
             <BadgeReport
-              key={report.id}
+              key={`${report.id}:${remounts.current.get(report.id) ?? 0}`}
               report={report}
               row={rowsById.get(report.targetUid)}
               isOperator={isOperator}
               call={call}
+              outcome={outcomes.current.get(report.id)}
+              onOutcome={setOutcome}
               onStatus={setStatus}
               onBusy={trackBusy}
               onAccessDenied={denyAccess}
@@ -281,14 +345,16 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
         </ul>
       ) : null}
       {last || cursor ? (
-        <div className="flex flex-wrap gap-xs px-md py-sm">
+        <div className="flex flex-wrap gap-xs pt-sm">
           {cursor ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setCursor(null)}>Newest reports</button>
+            <button type="button" className={secondaryButtonClass} disabled={inFlight > 0} onClick={() => setCursor(null)}>Newest reports</button>
           ) : null}
           {last ? (
             <button
               type="button"
               className={secondaryButtonClass}
+              // Paging during a decision would remount its row mid-request.
+              disabled={inFlight > 0}
               onClick={() => setCursor({ createdAt: last.createdAt, id: last.id })}
             >
               Older reports
@@ -296,6 +362,9 @@ export default function CustomBadgeReports({ rows, call, isOperator }) {
           ) : null}
         </div>
       ) : null}
-    </Panel>
+          </div>
+        </SidePanel>
+      ) : null}
+    </>
   );
 }

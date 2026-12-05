@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { useContent } from '../contexts/ContentContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
+import { useViewport } from '../lib/viewport.js';
 import { mountToolSet, resolveModelContext } from './registration.js';
 import { PUBLIC_TOOL_DEFINITIONS } from './publicTools.js';
 
@@ -33,9 +34,13 @@ export default function PublicWebMcpRegistration() {
   };
 
   const enabled = publicToolsEnabled({ demoMode: IS_DEMO, features, readSource });
+  // The tools belong to the window the page is drawn in. An admin preview
+  // frame draws the public page with the frame's window as its viewport, so
+  // it registers nothing in the admin document around it.
+  const view = useViewport();
   useEffect(() => {
     if (!enabled) return undefined;
-    const modelContext = resolveModelContext();
+    const modelContext = resolveModelContext(view);
     if (!modelContext) return undefined;
     return mountToolSet({
       modelContext,
@@ -43,7 +48,7 @@ export default function PublicWebMcpRegistration() {
       definitions: PUBLIC_TOOL_DEFINITIONS,
       stateRef,
     });
-  }, [enabled]);
+  }, [enabled, view]);
 
   return null;
 }

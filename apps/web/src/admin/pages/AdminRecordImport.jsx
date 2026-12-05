@@ -19,10 +19,15 @@ import '../plannerFields.css';
 //
 // The preview is a ruled table (RuledTable): each verdict a word in a badge
 // whose tint agrees with it, never colour alone and never a pill.
-import AdminIconControl from '../components/AdminIconControl.jsx';
+//
+// On the December 2026 page anatomy: no help text repeats a label, the
+// template download is an icon beside its words, and the Preview and Import
+// controls hold their width while their words change.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { parseCsvFile } from '../../lib/csv.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import AdminIcon from '../components/AdminIcon.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { saveTextFile } from '../downloadFile.js';
 import { subscribeRegistrationForm } from '../../lib/registrationFormSource.js';
@@ -94,7 +99,7 @@ function MappingFields({ type, headers, mapping, onChange }) {
   return (
     <div className="planner-fields grid grid-cols-1 gap-sm sm:grid-cols-2">
       {type.fields.map((field) => (
-        <SelectField help="Choose the CSV column that supplies this detail. Leave optional details unmatched if they are absent."
+        <SelectField
           key={`${type.id}-${field.id}`}
           label={field.required ? `${field.label} (required)` : field.label}
           value={mapping[field.id] ?? ''}
@@ -280,26 +285,29 @@ export default function AdminRecordImport() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Import speakers, sessions, organizations or registrations from a CSV file. Nothing is published or emailed; registration rows create tickets."
+      <AdminPageHeader
         title="Import records"
         description="Add or update speakers, sessions, organizations and registrations from a CSV file. Speakers, sessions and organizations are saved as drafts only; registrations make tickets. The import publishes nothing and sends no email."
       />
 
       <fieldset  disabled={busy === 'import'} className="flex min-w-0 flex-col gap-md">
       <legend className="sr-only">Import inputs </legend>
-      <Panel help="Choose the record type and a CSV file with column names in its first row."
+      <Panel
         title="File"
         description="Choose the record type, then the CSV file. The first row of the file names the columns."
       >
         <div className="flex flex-col gap-md">
           <div className="flex flex-wrap items-end gap-sm">
-            <SelectField help="Choose what the CSV contains so the import offers the matching fields."
+            <SelectField
               label="Record type"
               value={typeId}
               onChange={chooseType}
               options={RECORD_IMPORT_TYPES.map((t) => ({ value: t.id, label: t.label }))}
             />
-            <AdminIconControl label={`Download ${type.noun} template`} icon="download" className={secondaryButtonClass} onClick={() => saveTextFile(`${type.id}-import-template.csv`, templateCsv(type))} />
+            <button type="button" className={secondaryButtonClass} onClick={() => saveTextFile(`${type.id}-import-template.csv`, templateCsv(type))}>
+              <AdminIcon name="download" />
+              <span>Download {type.noun} template</span>
+            </button>
           </div>
           <div className="flex flex-col gap-3xs">
             <label htmlFor="record-import-file" className={fieldLabelClass}>
@@ -308,7 +316,7 @@ export default function AdminRecordImport() {
             <p id="record-import-file-hint" className={fieldHintClass}>
               Up to {MAX_ROWS} rows. Use the same reference for each person or item when you import updates.
             </p>
-            <input data-help-skip="File chooser; the File section explains the required CSV."
+            <input
               id="record-import-file"
               type="file"
               accept=".csv,text/csv"
@@ -326,7 +334,7 @@ export default function AdminRecordImport() {
       </Panel>
 
       {parsed ? (
-        <Panel help="Match each record detail to a column from the uploaded CSV file."
+        <Panel
           title="Columns"
           description={`Choose the file column for each detail. Leave unused details as "Not in this file".`}
         >
@@ -340,7 +348,7 @@ export default function AdminRecordImport() {
                 aria-busy={busy === 'preview' ? 'true' : undefined}
                 aria-disabled={busy ? 'true' : undefined}
               >
-                {busy === 'preview' ? 'Checking…' : 'Preview import'}
+                <BusyLabel busy={busy === 'preview'} pending="Checking…">Preview import</BusyLabel>
               </button>
             </div>
           </div>
@@ -351,7 +359,7 @@ export default function AdminRecordImport() {
       {notice ? <div ref={noticeRef} tabIndex={-1} className="admin-operation-result"><Notice tone={notice.tone} message={notice.message} /></div> : null}
 
       {result ? (
-        <Panel help="Review what happened to each row, including rows skipped because of errors."
+        <Panel
           title={result.dryRun ? 'Preview' : 'Result'}
           description={
             result.dryRun
@@ -382,9 +390,9 @@ export default function AdminRecordImport() {
                       aria-busy={busy === 'import' ? 'true' : undefined}
                       aria-disabled={busy ? 'true' : undefined}
                     >
-                      {busy === 'import'
-                        ? 'Importing…'
-                        : `Import ${writes} ${writes === 1 ? type.noun : type.plural}${type.asDrafts === false ? '' : ' as drafts'}`}
+                      <BusyLabel busy={busy === 'import'} pending="Importing…">
+                        {`Import ${writes} ${writes === 1 ? type.noun : type.plural}${type.asDrafts === false ? '' : ' as drafts'}`}
+                      </BusyLabel>
                     </button>
                   </div>
                 </div>

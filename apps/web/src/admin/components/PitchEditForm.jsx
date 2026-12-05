@@ -9,11 +9,12 @@ import '../plannerFields.css';
 // format, length or track the pitch already holds stays a choice here after
 // staff take it off the call's list, as it does on the server.
 import { useState } from 'react';
+import { useReportUnsaved } from '../pitchUnsaved.js';
 import { AUDIENCE_LEVELS, MAX_CO_PRESENTERS, readPitchFormOptions, readPresenters } from 'shared/pitchForm';
 import {
   Notice, SelectField, TextAreaField, TextField, primaryButtonClass, secondaryButtonClass,
 } from './formControls.jsx';
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { AddItemButton } from './listItemControls.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
@@ -71,8 +72,9 @@ let rowCount = 0;
  * @param {{ pitch: object, settings: object|null, onSave: (pitch: object) => Promise<void>,
  *   onCancel: () => void, busy: boolean, error: Error|null }} props
  */
-export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy, error }) {
+export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy, error, onUnsaved }) {
   const [form, setForm] = useState(() => formOf(pitch));
+  useReportUnsaved(onUnsaved, 'proposal', JSON.stringify(form) !== JSON.stringify(formOf(pitch)));
   const options = readPitchFormOptions(settings);
   // A choice list only when the call sets one; with none, format is free
   // text on the server too, so staff can correct it here.
@@ -124,7 +126,7 @@ export default function PitchEditForm({ pitch, settings, onSave, onCancel, busy,
               <TextField data-help-skip="The label names this co-presenter’s name, email or organization." label={`Co-presenter ${index + 1} email`} required type="email" maxLength={254} value={row.email} onChange={(email) => editRow(row.key, { email })} />
               <TextField data-help-skip="The label names this co-presenter’s name, email or organization." label={`Co-presenter ${index + 1} organization`} maxLength={200} value={row.organization} onChange={(organization) => editRow(row.key, { organization })} />
               <TextField help="Enter this co-presenter’s job title, such as reporter or executive director." label={`Co-presenter ${index + 1} role`} maxLength={120} value={row.role} onChange={(role) => editRow(row.key, { role })} />
-              <AdminIconControl icon="remove" className={secondaryButtonClass} label={`Remove co-presenter ${index + 1}`} onClick={() => setForm((current) => ({ ...current, presenters: current.presenters.filter((other) => other.key !== row.key) }))} />
+              <RemoveItemButton name={`Remove co-presenter ${index + 1}`} onClick={() => setForm((current) => ({ ...current, presenters: current.presenters.filter((other) => other.key !== row.key) }))} />
             </div>
           ))}
           <div>

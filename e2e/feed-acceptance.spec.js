@@ -2,7 +2,7 @@
 // Fictional emulator data only; posts and replies use the attendee UI.
 import { test, expect } from '@playwright/test';
 import {
-  ADMIN_EMAIL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, signIn,
+  ADMIN_EMAIL, PROJECT_ID, adminAuth, adminDb, callFunction, ensureUser, idTokenFor, openAttendeeRecord, signIn,
 } from './helpers.mjs';
 
 function syntheticDb() {
@@ -73,7 +73,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
     await expect(operator.getByRole('switch', { name: 'Attendee feed', exact: true })).toBeChecked({ checked: !enabled });
     await operator.getByRole('switch', { name: 'Attendee directory', exact: true }).setChecked(enabled);
     await operator.getByRole('switch', { name: 'Attendee feed', exact: true }).setChecked(enabled);
-    await operator.getByRole('button', { name: 'Save', exact: true }).click();
+    await operator.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
     await expect(operator.getByRole('status').filter({ hasText: 'Features saved.' })).toBeVisible();
     expect((await db.doc('config/features').get()).data()).toMatchObject({
       attendeeDirectory: enabled, socialFeed: enabled,
@@ -91,7 +91,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
 
   async function removeInModeration(postId, text) {
     await staff.goto('/admin/feed-moderation');
-    const row = staff.getByRole('listitem').filter({ hasText: `Post ${postId}` });
+    const row = staff.locator(`li[data-post-id="${postId}"]`);
     await expect(row.getByText(text, { exact: true })).toBeVisible();
     const original = (await db.doc(`social_posts/${postId}`).get()).data();
     await row.getByRole('button', { name: 'Remove post', exact: true }).click();
@@ -214,8 +214,7 @@ test.describe.serial('attendee feed switch-on acceptance', () => {
 
   test('account removal clears its active roots, replies and submitted reports while retaining the tombstone', async () => {
     await staff.goto('/admin/attendees');
-    await staff.getByLabel('Search', { exact: true }).fill(authorName);
-    await staff.getByRole('button', { name: 'Edit attendee record', exact: true }).click();
+    await openAttendeeRecord(staff, authorName);
     const panel = staff.getByRole('region', { name: `Record for ${authorName}` });
     await panel.getByRole('button', { name: 'Delete account', exact: true }).click();
     await panel.getByRole('button', { name: 'Delete this account', exact: true }).click();

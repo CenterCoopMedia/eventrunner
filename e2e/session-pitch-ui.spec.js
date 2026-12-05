@@ -127,9 +127,11 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     await page.goto('/admin/pitches');
     await expect(page.getByRole('heading', { name: 'Session pitches', exact: true })).toBeVisible();
     if (await page.getByRole('button', { name: 'End tour', exact: true }).isVisible()) await page.getByRole('button', { name: 'End tour', exact: true }).click();
-    await expect(page.getByText('1 pitch', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: fixture.title, exact: true }).click();
+    // The title band's count; the list's result sentence says the same.
+    await expect(page.locator('.admin-job-line').getByText('1 pitch', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: fixture.title, exact: false }).first().click();
     await expect(page).toHaveURL(new RegExp(`/admin/pitches/${id}$`));
+    await expect(page.getByRole('dialog')).toBeVisible();
     for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
       await page.setViewportSize(viewport);
       await shot(page, 'queue-after-' + name);
@@ -138,7 +140,7 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     const longRef = db.collection('session_pitches').doc('pitch-ui-long-title');
     await longRef.set({ ...fixture, title: 'X'.repeat(160), email, status: 'new', reviewRevision: 0 });
     await page.goto('/admin/pitches/pitch-ui-long-title');
-    await expect(page.getByRole('heading', { level: 1, name: 'X'.repeat(160), exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'X'.repeat(160), exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await longRef.delete();
     await page.goto(`/admin/pitches/${id}`);
@@ -157,7 +159,7 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     await page.getByLabel('Title', { exact: true }).fill(`${fixture.title} (edited)`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Changes saved. The submitted copy is kept. No email was sent.')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: `${fixture.title} (edited)` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: `${fixture.title} (edited)` })).toBeVisible();
     expect((await ref.get()).data()).toMatchObject({ title: `${fixture.title} (edited)`, submitted: { title: fixture.title } });
     await page.getByLabel('Title', { exact: true }).waitFor({ state: 'detached' });
     const decisionSince = mailFileSize();
@@ -184,17 +186,20 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     expect(accepted.text).toContain('Plan for 45 minutes.');
     expect(`${accepted.subject} ${accepted.text} ${accepted.html}`).not.toContain('PRIVATE-STAFF-NOTE');
     await expect(page.getByText('Prepare the acceptance email', { exact: true })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Back to the queue' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: 'Session pitches', exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('accepted');
-    await expect(page.getByRole('link', { name: `${fixture.title} (edited)`, exact: true })).toBeVisible();
+    await page.getByRole('group', { name: 'Show pitches' }).getByRole('button', { name: /^Accepted/ }).click();
+    const row = page.getByRole('button', { name: `${fixture.title} (edited)`, exact: false }).first();
+    await expect(row).toBeVisible();
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download pitches' }).click();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Download pitches' }).click();
     const file = await download;
     const text = await fs.readFile(await file.path(), 'utf8');
     expect(text).toContain(fixture.title);
     expect(text).not.toMatch(/PRIVATE-STAFF-NOTE|privateNotes|uid|reviewedBy/);
-    await page.getByRole('link', { name: `Review ${fixture.title} (edited)` }).click();
+    await row.click();
     await expect(page.getByRole('heading', { name: 'Create session and speaker drafts' })).toBeVisible();
     await expect(page.getByLabel('Lead presenter first name', { exact: true })).not.toHaveValue('');
     await page.getByLabel('Lead presenter first name', { exact: true }).fill('Example');
@@ -288,7 +293,8 @@ test('an Airtable grid CSV previews mapped answers and updates a pitch by source
     expect((await original.ref.get()).data()).toMatchObject({ title: changed.title, reviewRevision: 1 });
     expect((await pitches.get()).size).toBe(2);
     await page.getByRole('link', { name: 'Back to the queue' }).click();
-    const updated = page.getByRole('listitem').filter({ hasText: changed.title });
+    // The queue is a table at this width; its phone cards are hidden.
+    const updated = page.getByRole('row').filter({ hasText: changed.title });
     await expect(updated.getByText('Updated from source')).toBeVisible();
   } finally {
     await Promise.all((await pitches.get()).docs.map((doc) => doc.ref.delete()));

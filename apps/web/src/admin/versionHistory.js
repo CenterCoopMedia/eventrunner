@@ -17,7 +17,7 @@ import { COLLECTION_CHOICES } from './collectionWords.js';
 
 /**
  * The six publishable collections and their words, from the one list the
- * unpublished changes page and its banner read (collectionWords.js, issue
+ * unpublished changes page and the shell's count read (collectionWords.js, issue
  * #196), so the two pages cannot name a collection two ways.
  */
 export { COLLECTION_CHOICES };

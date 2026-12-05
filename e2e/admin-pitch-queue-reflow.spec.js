@@ -16,15 +16,16 @@ test('staff can read full pitch details in the queue at narrow widths and enlarg
     const endTour = page.getByRole('button', { name: 'End tour', exact: true });
     if (await endTour.isVisible()) await endTour.click();
 
-    const queue = page.getByRole('list', { name: 'Session pitches' });
-    const details = queue.getByText(`${contact} · Workshop · Community reporting`, { exact: true });
+    // Phone cards carry the contact address and the detail line.
+    const cards = page.locator('.admin-record-list__cards');
     for (const profile of [{ width: 320 }, { width: 720, rootSize: 32 }]) {
       await setReflowProfile(page, profile);
-      await expectTextFits(details);
+      await expectTextFits(cards.getByText(contact, { exact: true }));
+      await expectTextFits(cards.getByText('Workshop · Community reporting', { exact: true }));
       await expectPageFits(page);
     }
 
-    await queue.getByRole('link', { name: `Review ${title}`, exact: true }).press('Enter');
+    await cards.getByRole('button', { name: new RegExp(title) }).press('Enter');
     await expect(page).toHaveURL(/\/admin\/pitches\/pitch-ui-queue-details$/);
   } finally {
     await ref.delete();

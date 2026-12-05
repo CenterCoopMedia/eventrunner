@@ -1,7 +1,8 @@
 import { plannerError } from '../plannerErrors.js';
-// One attendee's organizer record (issue #185), opened from a row on the
-// Attendees page: the fields an organizer owns and the attendee cannot
-// change, and the account delete.
+// One attendee's record (issue #185), the body of the side panel that a row
+// on the Attendees page opens: contact facts, custom badges, registration
+// answers, the fields an organizer owns and the attendee cannot change, and
+// the account delete.
 //
 // Both go through server endpoints (functions/src/users/records.cjs). The
 // rules give an admin no client write on `users` at all, and deny
@@ -16,9 +17,11 @@ import { plannerError } from '../plannerErrors.js';
 // the page decides where it shows: a refusal made before anything was
 // deleted comes back here as `deleteError`; everything else, including a
 // failure the server never shaped, stays on the page with a retry.
-import AdminIconControl from './AdminIconControl.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAdminApi } from '../adminApi.js';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { plannerMessage } from '../plannerErrors.js';
+import { StatusBadge } from './adminChrome.jsx';
 import {
   DestructiveConfirm,
   Notice,
@@ -26,7 +29,6 @@ import {
   ServerErrorSummary,
   AddOneListField,
   fieldHintClass,
-  linkButtonClass,
   primaryButtonClass,
 } from './formControls.jsx';
 import { AttendeeAnswers } from './RegistrationAnswers.jsx';
@@ -35,11 +37,6 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 /** The name a person reads for a row: display name, then address, then id. */
 export function attendeeName(row) {
   return row?.displayName || row?.email || 'Unnamed attendee';
-}
-
-/** A DOM id for the panel of one account. */
-export function recordPanelId(uid) {
-  return `attendee-record-${String(uid).replace(/[^A-Za-z0-9_-]/g, '_')}`;
 }
 
 /** The stored list as the text area's lines. */
@@ -53,6 +50,8 @@ function toLines(pastAttendance) {
 function toList(lines) {
   return lines.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
+
+export const ENTITLEMENT_LOST_NOTE = 'A valid ticket restores ticket access. Revoke access to keep this account blocked.';
 
 export const SPEAKER_LINKED_REASON = 'This account is linked to a speaker. Delete the speaker record first.';
 
@@ -79,39 +78,45 @@ export function refusedBeforeDelete(error) {
 }
 
 /**
- * The quiet control on the row face that opens and closes the panel.
- *
- * @param {{ open: boolean, uid: string, onToggle: () => void }} props
- */
-export function AttendeeRecordToggle({ open, uid, onToggle }) {
-  return (
-    <AdminIconControl
-      label={open ? "Close attendee record" : "Edit attendee record"}
-      icon={open ? "close" : "edit"}
-      className={linkButtonClass}
-      aria-expanded={open ? 'true' : 'false'}
-      aria-controls={recordPanelId(uid)}
-      onClick={onToggle}
-    />
-  );
-}
-
-/**
  * @param {object} props
  * @param {object} props.row the account, as the page's `users` listener delivers it
  * @param {Error|null} [props.deleteError] a refusal the page hands back to this row
+ * @param {(busy: boolean) => void} [props.onBusyChange] whether a write is in flight, so Close waits
  * @param {(uid: string) => void} [props.onDeleteStart]
  * @param {(result: { uid: string, name: string }) => void} props.onDeleted
  * @param {(result: { uid: string, name: string, error: Error }) => void} props.onDeleteFailed
  *   every failure, whatever its shape; the page decides where it shows
  */
 export default function AttendeeRecordPanel({
-  row, registrationForm = null, answers = [], deleteError = null, onDeleteStart, onDeleted, onDeleteFailed,
+  row, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
   const call = useAdminApi();
+  const { showToast } = useToast();
   const name = attendeeName(row);
+  const badges = Array.isArray(row.customBadges)
+    ? row.customBadges.filter((badge) => typeof badge === 'string' && badge.trim())
+    : [];
+  const [removingBadges, setRemovingBadges] = useState([]);
+  const [badgeResult, setBadgeResult] = useState(null);
 
-  const [lines, setLines] = useState(() => toLines(row.pastAttendance));
+  // An unsaved list lives with the page (`draft`), so closing the side
+  // panel by Escape or the dimmed page does not lose it.
+  const [lines, setLines] = useState(() => draft ?? toLines(row.pastAttendance));
+  const changeLines = (next) => { setLines(next); onDraftChange?.(next); };
+  // An edition still typed in the field is not in `lines` yet. However the
+  // panel closes (Escape, Close, the dimmed page), and whether or not the
+  // field lost focus first, it goes to the draft before the field unmounts.
+  const formRef = useRef(null);
+  const latest = useRef({ lines, onDraftChange });
+  useEffect(() => { latest.current = { lines, onDraftChange }; });
+  useLayoutEffect(() => () => {
+    const typed = formRef.current?.querySelector('input[type="text"]')?.value ?? '';
+    // As the field's own Add does: one edition a line, none listed twice.
+    const items = toList(latest.current.lines);
+    const next = [...items];
+    for (const item of toList(typed)) if (!next.includes(item)) next.push(item);
+    if (next.length !== items.length) latest.current.onDraftChange?.(next.join('\n'));
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
@@ -128,6 +133,27 @@ export default function AttendeeRecordPanel({
     if (deleteError) deleteErrorRef.current?.focus();
   }, [deleteError]);
 
+  const busy = saving || deleting || removingBadges.length > 0;
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+
+  async function removeCustomBadge(badge) {
+    setRemovingBadges((current) => [...current, badge]);
+    setBadgeResult(null);
+    try {
+      await call('removeUserCustomBadge', { uid: row.id, badge });
+      setBadgeResult({ tone: 'ok', message: `“${badge}” was removed.` });
+      showToast('Custom badge removed.');
+    } catch (err) {
+      setBadgeResult({ tone: 'error', message: plannerMessage(err.message) });
+      showToast(plannerMessage(err.message), { tone: 'error' });
+    } finally {
+      setRemovingBadges((current) => current.filter((key) => key !== badge));
+    }
+  }
+
   const fieldError = (error?.fieldErrors ?? []).find((segment) =>
     segment.field?.startsWith('pastAttendance'),
   )?.message;
@@ -142,6 +168,7 @@ export default function AttendeeRecordPanel({
     try {
       const result = await call('updateAttendee', { uid: row.id, pastAttendance });
       setLines(toLines(Array.isArray(result?.pastAttendance) ? result.pastAttendance : pastAttendance));
+      onDraftChange?.(null);
       setStatus('Past attendance saved.');
     } catch (err) {
       setError(plannerError(err));
@@ -164,20 +191,64 @@ export default function AttendeeRecordPanel({
   }
 
   return (
-    <section
-      id={recordPanelId(row.id)}
-      aria-label={`Record for ${name}`}
-      className="flex flex-col gap-md border-admin-rule-hairline border-t-admin-hairline px-md py-sm"
-    >
+    <section aria-label={`Record for ${name}`} className="flex flex-col gap-lg">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-md gap-y-xs text-admin-base">
+        <dt className="text-admin-ink-secondary">Email</dt>
+        <dd className="min-w-0 break-all">{row.email || 'Not given'}</dd>
+        <dt className="text-admin-ink-secondary">Organization</dt>
+        <dd className="min-w-0">{row.organization || 'Not given'}</dd>
+        {row.speakerId ? (
+          <>
+            <dt className="text-admin-ink-secondary">Speaker</dt>
+            <dd className="min-w-0"><StatusBadge tone="info">Speaker</StatusBadge></dd>
+          </>
+        ) : null}
+        {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost' ? (
+          <>
+            <dt className="text-admin-ink-secondary">Access</dt>
+            <dd className="min-w-0">{ENTITLEMENT_LOST_NOTE}</dd>
+          </>
+        ) : null}
+      </dl>
+
+      {badges.length ? (
+        <div className="flex flex-col gap-xs">
+          <h3 className="text-admin-base font-bold">Custom badges</h3>
+          <ul className="flex flex-wrap gap-xs">
+            {badges.map((badge, index) => (
+              <li key={`${badge}-${index}`} className="flex items-center gap-2xs">
+                <StatusBadge>{badge}</StatusBadge>
+                <DestructiveConfirm
+                  trigger={`Remove “${badge}”`}
+                  title={`Remove “${badge}”`}
+                  confirmLabel={`Remove “${badge}”`}
+                  busyLabel="Removing…"
+                  busy={removingBadges.includes(badge)}
+                  disabled={removingBadges.includes(badge)}
+                  consequence="This custom badge disappears from the attendee’s profile, and the attendee cannot add it again unless an operator reverses the removal."
+                  onConfirm={() => removeCustomBadge(badge)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {/* Outside the list: removing the last badge removes the list, not its result. */}
+      {badgeResult ? <Notice tone={badgeResult.tone} message={badgeResult.message} /> : null}
+
       <AttendeeAnswers form={registrationForm} records={answers} />
-      <form className="flex flex-col gap-sm" onSubmit={save}>
+      <form
+        className="flex flex-col gap-sm"
+        onSubmit={save}
+        ref={formRef}
+      >
         <ServerErrorSummary error={error} errorRef={errorRef} />
         <AddOneListField help="Add past events this person attended, such as 2024."
           label="Past attendance"
           itemName="edition"
           
           items={toList(lines)}
-          onChange={(items) => setLines(items.join('\n'))}
+          onChange={(items) => changeLines(items.join('\n'))}
           error={fieldError}
         />
         <div className="flex flex-wrap items-center gap-sm">
@@ -198,7 +269,6 @@ export default function AttendeeRecordPanel({
         <div>
           <DestructiveConfirm
             trigger="Delete account"
-            triggerIcon="delete"
             title={`Delete the account for ${name}`}
             confirmLabel="Delete this account"
             busyLabel="Deleting…"

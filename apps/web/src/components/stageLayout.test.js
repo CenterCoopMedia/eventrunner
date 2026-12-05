@@ -100,7 +100,7 @@ describe('the stage', () => {
     // Joe, Nov. 30, 2026: text that stops halfway under a full-width rule
     // looks like a two-column page with one column filled. Every public
     // source file is read, so a cap added in a new file fails here too.
-    // The admin keeps its own measure (--admin-measure-text).
+    // The admin fills its workspace too, by its own rules (admin/).
     const src = path.resolve(here, '..');
     const files = fs.readdirSync(src, { recursive: true })
       .filter((file) => /\.(js|jsx|css)$/.test(file) && !/\.test\./.test(file))

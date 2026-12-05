@@ -12,7 +12,7 @@ import { bundledDemoAssetUrl } from '../../lib/bundledAssets.js';
 import { applyThemePreview, releaseThemePreviewTarget } from '../themePreview.js';
 import { moveItem } from '../reorder.js';
 import { contentFieldHelp } from '../contentFieldHelp.js';
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import ModalShell from './media/ModalShell.jsx';
 import MediaLibrary from './media/MediaLibrary.jsx';
 import { ReorderControls, OrderAnnouncement, bindReorderDrop } from './ReorderControls.jsx';
@@ -154,12 +154,7 @@ export default function GalleryFields({ values, onChange, errorFor }) {
                   />
                   <FieldError id={`${id}-picture-${index + 1}-error`} message={errorFor(`images.${index + 1}.url`)} />
                 </div>
-                <AdminIconControl
-                  label={`Remove picture ${index + 1}`}
-                  icon="remove"
-                  className={secondaryButtonClass}
-                  onClick={() => remove(index)}
-                />
+                <RemoveItemButton name={`Remove picture ${index + 1}`} onClick={() => remove(index)} />
               </li>
             ))}
           </ol>

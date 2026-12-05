@@ -1,0 +1,84 @@
+/* SidePanel.jsx. A floating layer: a strong rule and the admin's one shadow. */
+.admin-side-panel {
+  --font-heading: var(--admin-font-ui);
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(40rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-inline-start: var(--admin-rule-strong-width) solid rgb(var(--admin-rule-strong-rgb));
+  background: rgb(var(--admin-ground-raised-rgb));
+  box-shadow: var(--admin-shadow-float);
+  overflow: hidden;
+}
+
+/* Focus lands on the panel itself on open; its edge rule already marks it. */
+dialog.admin-side-panel:focus-visible { outline: none; }
+
+.admin-side-panel::backdrop { background: rgb(var(--admin-ink-rgb) / 0.2); }
+
+.admin-side-panel__box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.admin-side-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
+}
+
+/* A long record title wraps: the panel is where it is read in full. Past
+   a third of the screen it scrolls in place, so the body and the footer's
+   actions stay in view on a short or zoomed screen. */
+.admin-side-panel__title {
+  max-height: 33dvh;
+  overflow-y: auto;
+  font-size: var(--admin-text-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.admin-side-panel__body {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-lg);
+}
+
+.admin-side-panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid rgb(var(--admin-rule-hairline-rgb));
+}
+
+@media (max-width: 47.5rem) {
+  .admin-side-panel { width: 100vw; border-inline-start: 0; }
+  .admin-side-panel__head { padding-inline-start: var(--space-md); }
+  .admin-side-panel__body { padding: var(--space-md); }
+  .admin-side-panel__foot { padding-inline: var(--space-md); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-side-panel[open] { animation: admin-side-panel-in var(--motion-base) var(--motion-ease); }
+  @keyframes admin-side-panel-in {
+    from { opacity: 0; transform: translateX(1.5rem); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+}
+
+@media (forced-colors: active) {
+  .admin-side-panel { border-inline-start: 2px solid CanvasText; }
+}

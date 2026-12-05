@@ -1,14 +1,14 @@
 import AdminPendingSave from './AdminPendingSave.jsx';
 import { plannerMessage } from '../plannerErrors.js';
 import '../plannerFields.css';
-import AdminIconControl from './AdminIconControl.jsx';
-import PlannerSwitch from './PlannerSwitch.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
+import Switch from './Switch.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
 import { currencyDigits, formatTicketMoney } from '../../lib/ticketingDetails.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
 import { validateTicketCatalog } from 'shared/ticketCommerce';
-import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField, dangerButtonClass } from './formControls.jsx';
+import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 
 function emptyCatalog() {
   return { schemaVersion: 1, revision: 0, published: false, salesPaused: true, currency: 'usd', capacity: 100, maxPerOrder: 10,
@@ -240,9 +240,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
         <Checkbox tone="admin" label="Commercial terms are approved for this event" checked={draft.commercialTermsConfirmed} onChange={(event) => changed('commercialTermsConfirmed', event.target.checked)} />
         <FieldError message={issue('commercialTermsConfirmed')} />
         <p className="text-admin-sm text-admin-ink-secondary">Confirm the organizer’s merchant account, currency, taxes, refund/support responsibilities, and fee allocation before opening sales.</p>
-        <PlannerSwitch label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
+        <Switch label="Publish tickets" checked={draft.published} onChange={(value) => changed('published', value)} />
         <FieldError message={issue('published')} />
-        <PlannerSwitch label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
+        <Switch label="Ticket sales" checked={!draft.salesPaused} onChange={(value) => changed('salesPaused', !value)} />
         <div className="space-y-md">
           <h3 className="text-admin-lg font-bold">Ticket types</h3>
           {draft.ticketTypes.map((type, index) => <fieldset key={type.id} className="min-w-0 space-y-sm rounded-admin-panel border-admin-hairline border-admin-rule-hairline p-md">
@@ -260,9 +260,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
             <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
-            <PlannerSwitch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />
+            <Switch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />
             <FieldError message={issue(`ticketTypes.${index}`) || issue(`ticketTypes.${index}.active`)} />
-            {!data.catalog?.ticketTypes?.some((saved) => saved.id === type.id) ? <AdminIconControl label={`Remove ${type.name || 'ticket type'}`} icon="remove" className={dangerButtonClass} onClick={() => setDraft((previous) => ({
+            {!data.catalog?.ticketTypes?.some((saved) => saved.id === type.id) ? <RemoveItemButton name={`Remove ${type.name || 'ticket type'}`} onClick={() => setDraft((previous) => ({
               ...previous,
               ticketTypes: previous.ticketTypes.filter((_, current) => current !== index),
               addOns: previous.addOns.map((addOn) => ({ ...addOn, ticketTypeIds: addOn.ticketTypeIds.filter((id) => id !== type.id) })),
@@ -292,9 +292,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               {draft.ticketTypes.map((type) => <Checkbox key={type.id} tone="admin" label={type.name || type.id} checked={addOn.ticketTypeIds.includes(type.id)} onChange={(event) => updateAddOn(index, 'ticketTypeIds', event.target.checked ? [...addOn.ticketTypeIds, type.id] : addOn.ticketTypeIds.filter((id) => id !== type.id))} />)}
               <FieldError message={issue(`addOns.${index}.ticketTypeIds`)} />
             </fieldset>
-            <PlannerSwitch label="Add-on is on sale" checked={addOn.active} onChange={(value) => updateAddOn(index, 'active', value)} />
+            <Switch label="Add-on is on sale" checked={addOn.active} onChange={(value) => updateAddOn(index, 'active', value)} />
             <FieldError message={issue(`addOns.${index}`) || issue(`addOns.${index}.active`)} />
-            {!data.catalog?.addOns?.some((saved) => saved.id === addOn.id) ? <AdminIconControl label={`Remove ${addOn.name || 'add-on'}`} icon="remove" className={dangerButtonClass} onClick={() => changed('addOns', draft.addOns.filter((_, current) => current !== index))} /> : <p className="text-admin-sm text-admin-ink-secondary">To stop selling this add-on, turn it off. Orders keep the add-ons they were sold with.</p>}
+            {!data.catalog?.addOns?.some((saved) => saved.id === addOn.id) ? <RemoveItemButton name={`Remove ${addOn.name || 'add-on'}`} onClick={() => changed('addOns', draft.addOns.filter((_, current) => current !== index))} /> : <p className="text-admin-sm text-admin-ink-secondary">To stop selling this add-on, turn it off. Orders keep the add-ons they were sold with.</p>}
           </fieldset>)}
           <button type="button" className={secondaryButtonClass} aria-disabled={draft.addOns.length >= MAX_ADD_ONS} onClick={() => {
             if (draft.addOns.length >= MAX_ADD_ONS) return;

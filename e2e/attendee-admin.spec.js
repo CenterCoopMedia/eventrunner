@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { getStorage } from 'firebase-admin/storage';
 import {
-  PROJECT_ID, adminApp, adminAuth, adminDb, ensureUser, signIn,
+  PROJECT_ID, adminApp, adminAuth, adminDb, ensureUser, openAttendeeRecord, signIn,
 } from './helpers.mjs';
 
 const HEADER = [
@@ -119,11 +119,7 @@ test.describe.serial('attendee export and administration', () => {
 
   test('a staff organizer records past attendance; it reaches the account, never the directory', async () => {
     await page.goto('/admin/attendees');
-    await page.getByLabel('Search').fill(name);
-    const toggle = page.getByRole('button', { name: 'Edit attendee record' });
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.click();
-    await expect(page.getByRole('button', { name: 'Close attendee record' })).toHaveAttribute('aria-expanded', 'true');
+    await openAttendeeRecord(page, name);
 
     const panel = page.getByRole('region', { name: `Record for ${name}` });
     for (const edition of ['2024', ' 2025 ']) {
@@ -136,7 +132,7 @@ test.describe.serial('attendee export and administration', () => {
     const ref = adminDb().collection('users').doc(uid);
     await expect.poll(async () => (await ref.get()).data()?.pastAttendance).toEqual(['2024', '2025']);
     // The row face shows it; the public projection never carries it.
-    await expect(page.getByText('Past attendance: 2024; 2025')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Attendees' }).getByText('Past attendance: 2024; 2025')).toBeVisible();
     const projection = adminDb().collection('users_public').doc(uid);
     await expect.poll(async () => (await projection.get()).data()?.displayName).toBe(name);
     expect(Object.hasOwn((await projection.get()).data(), 'pastAttendance')).toBe(false);
@@ -216,8 +212,7 @@ test.describe.serial('attendee export and administration', () => {
 
     // The staff organizer deletes the account from its record.
     await page.goto('/admin/attendees');
-    await page.getByLabel('Search').fill(name);
-    await page.getByRole('button', { name: 'Edit attendee record' }).click();
+    await openAttendeeRecord(page, name);
     const panel = page.getByRole('region', { name: `Record for ${name}` });
     await panel.getByRole('button', { name: 'Delete account' }).click();
     await expect(panel.getByRole('heading', { name: `Delete the account for ${name}` })).toBeVisible();

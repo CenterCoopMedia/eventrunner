@@ -5,12 +5,22 @@
 
 import { sessionClockMinutes } from 'shared/time';
 
-// Stored sessions may hold a legacy 12-hour clock or an ISO datetime, so
-// times are compared as minutes after midnight, never as strings.
-function span(revision) {
+const DAY = 24 * 60;
+
+/**
+ * A session's [start, end] in minutes after its day's midnight, or null
+ * without a start and a distinct end. Stored sessions may hold a legacy
+ * 12-hour clock or an ISO datetime, so times are compared as minutes, never
+ * as strings. An end before the start is on the next day ("23:30"–"00:15"),
+ * as the public schedule and the schedule grid read it.
+ *
+ * @param {{ startTime?: string, endTime?: string }} revision
+ */
+export function sessionSpan(revision) {
   const start = sessionClockMinutes(revision.startTime);
   const end = sessionClockMinutes(revision.endTime);
-  return start !== null && end !== null && start < end ? [start, end] : null;
+  if (start === null || end === null || end === start) return null;
+  return [start, end > start ? end : end + DAY];
 }
 
 function overlaps([startA, endA], [startB, endB]) {
@@ -33,11 +43,60 @@ function nested(a, b) {
  * @returns {Array<{ id: string, title: string, startTime: string, endTime: string, version: 'published'|'draft'|null }>}
  */
 export function roomClashes(form, rows) {
-  const formSpan = span(form);
-  if (!form.placeId || !form.dayId || !formSpan) return [];
+  const room = roomKey(form);
+  if (!room) return [];
+  return clashes(form, rows, (revision) => roomKey(revision) === room);
+}
+
+/**
+ * The room a session is in: its venue place, configured or not, else the
+ * location attendees see, else none. Two sessions with one place ID share a
+ * room whatever their location text says. The schedule grid draws a column
+ * for each.
+ *
+ * @param {{ placeId?: string, location?: string }} session
+ */
+export function roomKey(session) {
+  if (session.placeId) return `place:${session.placeId}`;
+  const location = String(session.location ?? '').trim();
+  return location ? `location:${location}` : null;
+}
+
+/**
+ * Other sessions at an overlapping time on the same day that name one of
+ * this session's speakers, checked like `roomClashes`. A speaker in a block
+ * and in a talk inside that block is not a clash. Each entry adds
+ * `speakerIds`, the shared speakers in this session's order.
+ *
+ * @param {{ id: string, dayId: string, startTime: string, endTime: string, parentId: string, speakerIds?: string[] }} form
+ * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ */
+export function speakerClashes(form, rows) {
+  const own = Array.isArray(form.speakerIds) ? form.speakerIds : [];
+  if (own.length === 0) return [];
+  const shared = (revision) => own.filter((id) => Array.isArray(revision.speakerIds) && revision.speakerIds.includes(id));
+  return clashes(form, rows, (revision) => shared(revision).length > 0, (revision) => ({ speakerIds: shared(revision) }));
+}
+
+/**
+ * Every clash of one session's stored version with the others: its room or
+ * one of its speakers, for the list and the schedule grid.
+ *
+ * @param {{ id: string, current: object }} row
+ * @param {Array<object>} rows every session row
+ * @returns {{ room: Array<object>, speaker: Array<object> }}
+ */
+export function rowClashes(row, rows) {
+  const form = { id: row.id, ...row.current };
+  return { room: roomClashes(form, rows), speaker: speakerClashes(form, rows) };
+}
+
+function clashes(form, rows, matches, extra = () => ({})) {
+  const formSpan = sessionSpan(form);
+  if (!form.dayId || !formSpan) return [];
   const clashesWith = (revision, id) => {
-    if (!revision || revision.placeId !== form.placeId || revision.dayId !== form.dayId) return false;
-    const other = span(revision);
+    if (!revision || !matches(revision) || revision.dayId !== form.dayId) return false;
+    const other = sessionSpan(revision);
     return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
   };
   const found = [];
@@ -47,11 +106,16 @@ export function roomClashes(form, rows) {
     const draft = clashesWith(row.draft, row.id);
     const add = (revision, version) => found.push({
       id: row.id, title: revision.title || 'Untitled session', startTime: revision.startTime, endTime: revision.endTime, version,
+      ...extra(revision),
     });
     // One entry only when the two versions read the same; a renamed or
     // retimed draft lists both, so the published name stays findable.
-    if (live && draft && span(row.live).join() === span(row.draft).join()
-      && (row.live.title || '') === (row.draft.title || '')) {
+    // An entry's extra facts (the shared speakers) must match too, so a
+    // published clash through one speaker is not hidden by a draft clash
+    // through another.
+    if (live && draft && sessionSpan(row.live).join() === sessionSpan(row.draft).join()
+      && (row.live.title || '') === (row.draft.title || '')
+      && JSON.stringify(extra(row.live)) === JSON.stringify(extra(row.draft))) {
       add(row.draft, null);
       continue;
     }
@@ -64,9 +128,10 @@ export function roomClashes(form, rows) {
 /**
  * The warning under Room: the clashes, or why they cannot be checked yet.
  * An empty string keeps the field's live region mounted with nothing to say.
+ * `span` words another session's times, "from 9:00 to 10:00 AM".
  */
-export function roomWarning(form, rows, { ready, error }) {
-  if (!form.placeId) return '';
+export function roomWarning(form, rows, { ready, error, span: spanText = (other) => `from ${other.startTime} to ${other.endTime}` }) {
+  if (!roomKey(form)) return '';
   // The listeners keep their last rows after a failure, so an error after
   // the first load still means the check can miss a recent change.
   if (!ready) {
@@ -76,7 +141,7 @@ export function roomWarning(form, rows, { ready, error }) {
   }
   const named = roomClashes(form, rows).map((other) => {
     const which = other.version === 'published' ? ' (published version)' : other.version === 'draft' ? ' (unpublished draft)' : '';
-    return `“${other.title}”${which} is in this room from ${other.startTime} to ${other.endTime}.`;
+    return `“${other.title}”${which} is in this room ${spanText(other)}.`;
   });
   const notes = named.length ? [...named, 'You can still save, but the sessions will list the same room at the same time.'] : [];
   if (error) notes.push('Other sessions could not be refreshed, so this check may miss a recent change. Reconnecting.');

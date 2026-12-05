@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError } from '../plannerErrors.js';
 // Email an issued or paid invoice (issue #208, part 4).
 //
@@ -29,7 +28,7 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { messageOf } from '../invoiceDoc.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** One id per preview, sent with every press of Send for it. */
@@ -60,7 +59,7 @@ function EmailPreview({ preview }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-xs rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground px-md py-sm">
-      <div className="flex items-center gap-2xs"><h4 id={headingId} className="text-admin-base font-bold text-admin-ink">Email preview</h4><HelpTooltip label="Email preview">Review the message and invoice link the recipient will receive.</HelpTooltip></div>
+      <h4 id={headingId} className="text-admin-base font-bold text-admin-ink">Email preview</h4>
       <dl className="grid max-w-[40rem] grid-cols-[minmax(6rem,auto)_1fr] gap-x-md gap-y-3xs text-admin-sm">
         <dt className={termClass}>To</dt>
         <dd className={valueClass}>{preview.to}</dd>
@@ -111,9 +110,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
   // address or the note is dropped, so Send never carries stale input.
   const inputVersion = useRef(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
 
   // The button that opened the form is gone, so the keyboard starts here.
   useEffect(() => {
@@ -191,26 +188,25 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
 
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className="flex flex-col gap-sm border-admin-rule-hairline border-t-admin-hairline pt-sm">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">{`Email ${invoice.number}`}</h3><HelpTooltip label={`Email ${invoice.number}`}>Review who will receive this invoice email before sending.</HelpTooltip></div>
+      <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">{`Email ${invoice.number}`}</h3>
       <p className="text-admin-sm text-admin-ink">
         {'The PDF goes to the billing email on the invoice: '}
         <strong className="font-semibold">{to}</strong>
         {'. Preview the email before you send it.'}
       </p>
-      <ServerErrorSummary error={serverError} title="The invoice was not emailed" />
-      <TextField help="Optional. One more address that gets the same email, such as your finance team."
+      <ServerErrorSummary error={serverError} refusedTitle="The invoice was not emailed" />
+      <TextField
         hint="Optional. One more address that gets the same email, such as your finance team."
         label="Copy to"
         type="email"
         autoComplete="off"
-        
         value={input.cc}
         onChange={(value) => change({ cc: value })}
         error={errors.get('cc')}
         maxLength={INVOICE_LIMITS.email}
         className="sm:max-w-[28rem]"
       />
-      <TextAreaField help="Add a note to the recipient below the invoice details in this email."
+      <TextAreaField
         label="Note"
         hint={`Optional. Shown in the email under the line that names the invoice. Up to ${INVOICE_LIMITS.sendNote} characters.`}
         value={input.note}
@@ -242,7 +238,7 @@ export default function InvoiceEmailForm({ invoice, busy, onPreview, onSend, onC
                 tone="caution"
                 message={`${invoice.number} was emailed to ${preview.recentSend.to} less than ${preview.resendWindowMinutes} minutes ago.`}
               />
-              <CheckboxField help="Send another copy even though an earlier email may already have been delivered."
+              <CheckboxField
                 label="Send it again anyway"
                 checked={confirm}
                 onChange={(value) => {

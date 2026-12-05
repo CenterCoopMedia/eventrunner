@@ -1,4 +1,4 @@
-// Full rows for the Unpublished changes page. The shell's banner uses
+// Full rows for the Unpublished changes page. The shell's count mark uses
 // pendingCountsSource and never opens these collection listeners.
 //
 // A saved draft that is not live is a `<collection>_drafts` document with

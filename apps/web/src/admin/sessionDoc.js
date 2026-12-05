@@ -1,4 +1,4 @@
-import { formatDayDate } from '../lib/eventTime.js';
+import { formatDayDate, formatSessionTimeRange } from '../lib/eventTime.js';
 import { lockEditorialId } from './editorialId.js';
 import { recordStateOf } from './recordState.js';
 
@@ -14,6 +14,33 @@ const byTimeAndTitle = (a, b) =>
 // found config/event skips writing it. There is no day record to read a
 // label or a date from here, so this is a different case from "the day
 // has no label": a plain, shared heading, never the raw dayId.
+/**
+ * A session's times as the admin shows them: on the event's 12-hour clock
+ * where the formatter can place them, otherwise as stored. A stored end the
+ * formatter cannot place (a legacy clock, a day no longer set up, a time
+ * in a daylight-saving gap) is still shown, so no end time is lost.
+ *
+ * @param {object} eventConfig
+ * @param {{ dayId?: string, startTime?: string, endTime?: string }} session
+ * @returns {string}
+ */
+export function sessionTimeText(eventConfig, session) {
+  const range = formatSessionTimeRange(eventConfig, session);
+  const start = range?.startLabel ?? session.startTime;
+  if (!start) return 'Time not set';
+  const end = range?.endLabel ?? session.endTime;
+  return end ? `${start}–${end}` : start;
+}
+
+/**
+ * The public schedule lists only a session stored with visible true. A
+ * published session is read from its published revision, since a draft
+ * changes nothing on the site until it is published.
+ *
+ * @param {{ live: object|null, current: object }} row
+ */
+export const hiddenFromSite = (row) => (row.live ?? row.current).visible !== true;
+
 export const UNKNOWN_DAY_LABEL = 'Not on a configured day';
 
 /**

@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, APP_BASE_URL, adminDb, ensureUser, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, APP_BASE_URL, adminDb, endTourAt, ensureUser, signIn } from './helpers.mjs';
 
 const VIEWPORTS = [
   { width: 640, height: 900 }, { width: 768, height: 900 },
@@ -16,7 +16,9 @@ async function focusGeometry(page) {
     const rect = active.getBoundingClientRect();
     const band = document.querySelector('.admin-job-line');
     let boundary = 0;
-    if (band && !band.contains(active) && getComputedStyle(band).position === 'sticky') {
+    // A modal side panel draws above the page, so the page's sticky band
+    // cannot cover a control inside it.
+    if (band && !band.contains(active) && !active.closest('dialog[open]') && getComputedStyle(band).position === 'sticky') {
       boundary = Math.max(boundary, band.getBoundingClientRect().bottom);
     }
     const table = active.closest('.admin-table-scroll');
@@ -59,6 +61,7 @@ for (const kind of ['page', 'invoice', 'session']) {
       await signIn(page, ADMIN_EMAIL);
       if (kind === 'page') {
         await page.goto('/admin/pages/home');
+        await page.getByRole('button', { name: /^Page settings/ }).click();
         await page.getByLabel('Navigation label', { exact: true }).fill('A guide to attending the local news and information summit with your community');
       } else if (kind === 'invoice') {
         await page.goto('/admin/invoices/new/invoice');
@@ -72,12 +75,14 @@ for (const kind of ['page', 'invoice', 'session']) {
       } else {
         const sessions = await db.collection('cmsSchedule').limit(1).get();
         expect(sessions.empty).toBe(false);
+        await endTourAt(page, '/admin/sessions');
         await page.goto(`/admin/sessions/${encodeURIComponent(sessions.docs[0].id)}`);
         await page.getByLabel('Public title', { exact: true }).fill('Local reporting partnerships that reach every community: Lessons from shared investigations and sustained public service across North Carolina'.padEnd(160, '.'));
       }
       const endTour = page.getByRole('button', { name: 'End tour', exact: true });
       if (await endTour.isVisible()) await endTour.click();
-      const form = page.locator('#admin-content form').first();
+      // A session's form sits in its side panel, outside the page content.
+      const form = kind === 'session' ? page.locator('.admin-side-panel form') : page.locator('#admin-content form').first();
       const measurements = [];
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
@@ -90,7 +95,7 @@ for (const kind of ['page', 'invoice', 'session']) {
       }
       if (kind === 'session') {
         await page.getByLabel('Public description', { exact: true }).fill('');
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: 'Save draft', exact: true }).click();
         await expect(page.getByLabel('Public description', { exact: true })).toBeFocused();
         await expect.poll(() => focusGeometry(page)).toMatchObject({ clear: true });
       }

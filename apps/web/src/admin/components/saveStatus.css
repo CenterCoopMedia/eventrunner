@@ -1,0 +1,24 @@
+/* SaveStatus.jsx. The dot repeats the words; the words carry the state. */
+.admin-save-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
+  min-inline-size: 10.5rem;
+  font-size: var(--admin-text-sm);
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+.admin-save-status__dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: rgb(var(--admin-state-live-rgb));
+}
+.admin-save-status[data-state='saving'] .admin-save-status__dot { background: rgb(var(--admin-state-draft-rgb)); }
+.admin-save-status[data-state='error'] { color: rgb(var(--admin-state-error-rgb)); }
+.admin-save-status[data-state='error'] .admin-save-status__dot { background: rgb(var(--admin-state-error-rgb)); }
+
+@media (forced-colors: active) {
+  .admin-save-status__dot { background: CanvasText; }
+}

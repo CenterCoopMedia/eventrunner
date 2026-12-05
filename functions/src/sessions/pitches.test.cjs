@@ -107,6 +107,10 @@ test('two operators who edit the pitch form options: different lists both saved,
   const refused = await save({ formOptions: { ...opened, formats: ['Talk'] }, expected: opened });
   assert.equal(refused.statusCode, 409);
   assert.deepEqual(refused.body.error.fields, ['formats']);
+  // The refusal dates the lists' last save, which the editor's listener also
+  // reads: the test clock's time, as stored.
+  assert.equal(refused.body.error.updatedAt, '2026-12-01T12:00:00.000Z');
+  assert.equal(db.read('config', 'pitch_call').formOptionsUpdatedAt.toISOString(), '2026-12-01T12:00:00.000Z');
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
 
   assert.equal((await save({ formOptions: { ...opened, formats: ['Talk'] } })).statusCode, 200);
@@ -145,4 +149,31 @@ test('a retried pitch save merges the request again, not the first attempt', asy
   const answer = await saveCall({ ...callOpened, externalFormUrl: 'https://forms.example.org/pitch', expected: callOpened });
   assert.equal(answer.statusCode, 200);
   assert.equal(callDb.read('config', 'pitch_call').enabled, false);
+});
+
+test('a first pitch call save, opened with no stored call, writes enabled true instead of a conflict', async () => {
+  const opened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: [] },
+    'config/event': { historicalDemo: false },
+  });
+  const res = await operatorCall(createUpdatePitchCallHandler, db)({ ...opened, enabled: true, expected: opened });
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, true);
+});
+
+test('a pitch call save after the option lists created the document opens the call instead of a conflict', async () => {
+  const db = makeFakeDb({
+    'config/bootstrap': { adminEmails: ['operator@example.org'], staffEmails: [] },
+    'config/event': { historicalDemo: false },
+  });
+  const formOptions = { formats: ['Panel'], lengths: [30], tracks: ['News'], maxCoPresenters: 3 };
+  assert.equal((await operatorCall(createUpdatePitchFormOptionsHandler, db)({ formOptions })).statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, undefined);
+
+  const opened = { enabled: false, closesAt: null, externalFormUrl: null };
+  const res = await operatorCall(createUpdatePitchCallHandler, db)({ ...opened, enabled: true, expected: opened });
+  assert.equal(res.statusCode, 200);
+  assert.equal(db.read('config', 'pitch_call').enabled, true);
+  assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel']);
 });

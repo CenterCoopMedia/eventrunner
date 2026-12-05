@@ -6,9 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 let rowsCallback;
+let rowsError;
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (_name, onNext) => {
+  subscribeAdminCollection: (_name, onNext, onError) => {
     rowsCallback = onNext;
+    rowsError = onError;
     return () => {};
   },
 }));
@@ -25,6 +27,7 @@ let features = { liveUpdates: true };
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ features }) }));
 
 import AdminLiveUpdates from './AdminLiveUpdates.jsx';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 function pushRows(rows) {
   act(() => rowsCallback(rows));
@@ -47,6 +50,21 @@ describe('AdminLiveUpdates', () => {
     });
   });
 
+  it('says the list has not caught up when it fails after a post, until a server delivery', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    // The real endpoint call stamps the write clock (adminApi.js).
+    callMock.mockImplementationOnce(async () => { noteAdminWrite(); return { id: 'auto1' }; });
+    render(<AdminLiveUpdates />);
+    act(() => rowsCallback([], SERVER));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Doors open at 9am.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
+    await act(async () => { await Promise.resolve(); });
+    act(() => rowsError(new Error('unavailable')));
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    act(() => rowsCallback([{ id: 'auto1', message: 'Doors open at 9am.', pinned: false }], SERVER));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+  });
+
   it('edits an existing entry via saveLiveUpdate with its id', async () => {
     callMock.mockResolvedValueOnce({ id: 'u1' });
     render(<AdminLiveUpdates />);
@@ -62,6 +80,7 @@ describe('AdminLiveUpdates', () => {
     expect(callMock).toHaveBeenCalledWith('saveLiveUpdate', {
       id: 'u1',
       update: { message: 'Fixed message', pinned: false, category: null, audience: 'everyone' },
+      expected: { message: 'Old message', pinned: false, audience: 'everyone' },
     });
   });
 
@@ -139,6 +158,7 @@ describe('AdminLiveUpdates', () => {
     expect(callMock).toHaveBeenCalledWith('saveLiveUpdate', {
       id: 'old',
       update: { message: 'From before audiences', pinned: false, category: null, audience: 'everyone' },
+      expected: { message: 'From before audiences', pinned: false },
     });
   });
 });
@@ -177,6 +197,24 @@ describe('live update action feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
     expect(screen.getByLabelText('Message')).toHaveValue('Keep this message');
+  });
+
+  it('sends the update as opened and keeps the typing when someone else changed it', async () => {
+    callMock.mockRejectedValueOnce(Object.assign(new Error('message: changed since you opened it.'), {
+      status: 409, code: 'edit-conflict', conflict: { fields: ['message'], updatedBy: null, updatedAt: null },
+    }));
+    render(<AdminLiveUpdates />);
+    pushRows([{ id: 'a', message: 'Opened', pinned: false, audience: 'everyone' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    pushRows([{ id: 'a', message: 'Theirs', pinned: false, audience: 'everyone' }]);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(callMock.mock.calls[0][1].expected).toEqual({ message: 'Opened', pinned: false, audience: 'everyone' });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('Mine');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Message')).toHaveValue('Theirs');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('keeps a delete failure beside its row after the toast disappears', async () => {

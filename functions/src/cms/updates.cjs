@@ -186,16 +186,22 @@ function createSaveUpdateHandler({ db, auth, getConfig, store, now = Date.now, l
           if (expectedFields) {
             // writeDraft replaces the draft, so every update key is checked,
             // sent or not, and stored values get the defaults the save writes.
-            const raw = draftSnap.exists ? draftSnap.data() : liveSnap.data();
-            const stored = raw && {
-              ...raw,
-              category: typeof raw.category === 'string' ? raw.category.trim() : null,
-              featured: raw.featured === true,
-              // A seeded update stores an ISO string; a timestamp stays as stored.
-              publishAt: normalizePublishAt(raw.publishAt) ?? raw.publishAt,
-            };
+            const stored = draftSnap.exists ? draftSnap.data() : liveSnap.data();
             const sent = Object.fromEntries(UPDATE_KEYS.map((key) => [key, contentFields[key]]));
-            fields = mergeOpenedFields({ sent, expected: expectedFields, stored });
+            fields = mergeOpenedFields({
+              sent,
+              expected: expectedFields,
+              stored,
+              // A restore writes an update whose draft and live docs are gone.
+              missing: restore === true ? 'create' : 'refuse',
+              view: (raw) => ({
+                ...raw,
+                category: typeof raw.category === 'string' ? raw.category.trim() : null,
+                featured: raw.featured === true,
+                // A seeded update stores an ISO string; a timestamp stays as stored.
+                publishAt: normalizePublishAt(raw.publishAt) ?? raw.publishAt,
+              }),
+            });
           }
         }
         await store.writeDraft({

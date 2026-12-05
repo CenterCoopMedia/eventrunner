@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 import { plannerError } from '../plannerErrors.js';
 // Card payment through a Stripe pay link (issue #519), in the invoice record.
 //
@@ -27,7 +26,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import BusyLabel from '../../components/BusyLabel.jsx';
 
 const NO_STRIPE = 'Card payments are not connected. Contact support to connect Stripe.';
@@ -148,7 +147,7 @@ export function PayByCard({ invoice, cardPayments, timeZone, busy, onCreatePayLi
   const total = formatMoney(invoice.totals?.total ?? 0, invoice.currency);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-xs border-admin-rule-hairline border-t-admin-hairline pt-sm">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Pay by card</h3><HelpTooltip label="Pay by card">Review the invoice’s card payment options and current payment status.</HelpTooltip></div>
+      <h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Pay by card</h3>
       {issued && !available ? (
         <p className="text-admin-sm text-admin-ink-secondary">{cardPayments?.reason || NO_STRIPE}</p>
       ) : null}
@@ -180,7 +179,7 @@ export function PayByCard({ invoice, cardPayments, timeZone, busy, onCreatePayLi
           <p className="text-admin-sm text-admin-ink">
             {`Make a Stripe link the billing contact can use to pay ${total} by card. It works for 23 hours. When Stripe confirms the payment, the invoice is marked paid.`}
           </p>
-          <ServerErrorSummary error={error} title="The link was not made" />
+          <ServerErrorSummary error={error} refusedTitle="The link was not made" />
           <div>
             <button
               type="button"
@@ -205,7 +204,7 @@ function EarlierLinks({ links, timeZone }) {
   const headingId = useId();
   return (
     <div className="flex flex-col gap-3xs">
-      <div className="flex items-center gap-2xs"><h4 id={headingId} className="text-admin-sm font-bold text-admin-ink">Earlier card payment links</h4><HelpTooltip label="Earlier card payment links">Review payment links already created for this invoice and whether they can still be used.</HelpTooltip></div>
+      <h4 id={headingId} className="text-admin-sm font-bold text-admin-ink">Earlier card payment links</h4>
       <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-3xs ps-5 text-admin-sm text-admin-ink">
         {[...links].reverse().map((link, index) => (
           <li key={link.linkId ?? index}>{linkHistoryText(link, timeZone)}</li>
@@ -223,9 +222,7 @@ function ReviewForm({ busy, onSubmit, onCancel }) {
   const [serverError, setServerError] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(sectionRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(sectionRef, focusRequest);
   useEffect(() => {
     sectionRef.current?.querySelector('input')?.focus();
   }, []);
@@ -249,10 +246,9 @@ function ReviewForm({ busy, onSubmit, onCancel }) {
 
   return (
     <div ref={sectionRef} className="flex flex-col gap-xs">
-      <ServerErrorSummary error={serverError} title="The review was not saved" />
-      <TextField hint="Required. What was done, such as a refund in the Stripe Dashboard. Kept with the payment and in the audit log." help="Explain why this payment needed review and what you did to resolve it."
+      <ServerErrorSummary error={serverError} refusedTitle="The review was not saved" />
+      <TextField hint="Required. What was done, such as a refund in the Stripe Dashboard. Kept with the payment and in the audit log."
         label="Review note"
-        
         value={note}
         onChange={setNote}
         error={error}
@@ -297,8 +293,8 @@ export function PaymentReviews({ invoice, canResolve, busy, onResolve }) {
           aria-labelledby={headingId}
           className="flex flex-col gap-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm"
         >
-          <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-state-error">
-            {waiting.length === 1 ? 'A card payment needs review' : `${waiting.length} card payments need review`}</h3><HelpTooltip label="Card payments needing review">Review these card payments before deciding how they affect the invoice balance.</HelpTooltip></div>
+          <h3 id={headingId} className="text-admin-base font-bold text-admin-state-error">
+            {waiting.length === 1 ? 'A card payment needs review' : `${waiting.length} card payments need review`}</h3>
           {waiting.map((entry) => (
             <div key={entry.reviewId} className="flex flex-col gap-3xs text-admin-sm text-admin-ink">
               <p className="font-bold">{`Stripe took ${money(entry)} for this invoice ${reviewPhrase(entry)}.`}</p>
@@ -334,7 +330,7 @@ export function PaymentReviews({ invoice, canResolve, busy, onResolve }) {
       ) : null}
       {done.length ? (
         <div className="flex flex-col gap-3xs">
-          <div className="flex items-center gap-2xs"><h3 id={doneId} className="text-admin-base font-bold text-admin-ink">Reviewed card payments</h3><HelpTooltip label="Reviewed card payments">Review the decisions recorded for earlier card payments.</HelpTooltip></div>
+          <h3 id={doneId} className="text-admin-base font-bold text-admin-ink">Reviewed card payments</h3>
           <ul aria-labelledby={doneId} className="flex list-disc flex-col gap-3xs ps-5 text-admin-sm text-admin-ink">
             {done.map((entry) => (
               <li key={entry.reviewId}>{`${money(entry)}, ${reviewPhrase(entry)}. Reviewed: ${entry.note || 'no note'}`}</li>

@@ -199,14 +199,17 @@ export default {
         'admin-folio': 'var(--admin-tracking-folio)',
       },
       minHeight: {
-        // A control's height on every pointer (desk amendment, part k).
+        // A control's height: 36px with a mouse, 44px on touch.
         'admin-control': 'var(--admin-control-height)',
+      },
+      boxShadow: {
+        // The one admin shadow, for a layer that floats over the work.
+        'admin-float': 'var(--admin-shadow-float)',
       },
       width: {
         'admin-rail': 'var(--admin-rail-width)',
       },
       maxWidth: {
-        'admin-canvas': 'var(--admin-canvas-max)',
         // The stage (design/tokens/components.json, the page contract).
         // Running text fills it, so the app sets no `max-w-prose`; the
         // stage layout test refuses one (issue #1469).

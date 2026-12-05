@@ -11,7 +11,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const require = createRequire(import.meta.url);
@@ -204,8 +204,8 @@ describe('pitch call configuration', () => {
     expect(response.body).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null });
 
     const stored = (await db.collection('config').doc('pitch_call').get()).data();
-    expect(stored).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null });
-    expect(Object.keys(stored).sort()).toEqual(['closesAt', 'enabled', 'externalFormUrl']);
+    expect(stored).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null, callUpdatedAt: Timestamp.fromMillis(T0) });
+    expect(Object.keys(stored).sort()).toEqual(['callUpdatedAt', 'closesAt', 'enabled', 'externalFormUrl']);
 
     const logs = await db.collection('admin_logs').where('action', '==', 'updatePitchCall').get();
     expect(logs.size).toBe(1);
@@ -222,7 +222,7 @@ describe('pitch call with no deadline', () => {
     expect(response.statusCode).toBe(200);
     expect(response.body).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });
     const stored = (await db.collection('config').doc('pitch_call').get()).data();
-    expect(stored).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });
+    expect(stored).toEqual({ enabled: true, closesAt: null, externalFormUrl: null, callUpdatedAt: Timestamp.fromMillis(T0) });
     const logs = await db.collection('admin_logs').where('action', '==', 'updatePitchCall').get();
     expect(logs.size).toBe(1);
     expect(logs.docs[0].data().details).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });

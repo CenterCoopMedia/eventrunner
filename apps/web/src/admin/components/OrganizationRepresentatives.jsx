@@ -1,4 +1,5 @@
 import { plannerError } from '../plannerErrors.js';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import '../plannerFields.css';
 // Organization representatives in the organization editor (issue #334).
 //
@@ -96,7 +97,7 @@ function EditReview({ organizationId, request, current, isUnsaved, onApplied, on
 
   return (
     <div role="region" aria-label="Edit waiting for review">
-      <Panel help="Review the representative’s suggested changes. Applying them updates the draft; publish separately to update the site."
+      <Panel
         title="Edit waiting for review"
         description={`From ${sender}${sentAt ? `, ${sentAt}` : ''}. Apply copies it into the draft. It reaches the site when you publish.`}
       >
@@ -239,9 +240,9 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
       )}
       <form id={formId} className="mt-sm flex flex-wrap items-end gap-xs" onSubmit={add} noValidate>
         <div className="min-w-[16rem] flex-1">
-          <TextField help="The address they sign in with. They must have signed in to the site once."
+          <TextField
             label="Account address"
-            
+            hint="The address they sign in with. They must have signed in to the site once."
             type="email"
             autoComplete="off"
             value={email}
@@ -259,12 +260,15 @@ function RepresentativeList({ organizationId, grants, request, onResult }) {
 
 /**
  * @param {{ organizationId: string, current: object|null, grants: object[], request: object|null,
- *           listenerError: unknown, isUnsaved: (field: string) => boolean,
+ *           listenerError: unknown, listenerReady?: boolean, listenerServerRead?: number, isUnsaved: (field: string) => boolean,
  *           onApplied: (fields: object) => void }} props
  */
 export default function OrganizationRepresentatives({
-  organizationId, current, grants, request, listenerError, isUnsaved, onApplied,
+  organizationId, current, grants, request, listenerError, listenerReady = false, listenerServerRead, isUnsaved, onApplied,
 }) {
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // it may miss the organizer's own change.
+  const listenerFailed = useListenerFailureReport('representatives-listener', { error: listenerError, hasRows: listenerReady, lastServerRead: listenerServerRead });
   const { showToast } = useToast();
   const [result, setResult] = useState(null);
 
@@ -275,10 +279,12 @@ export default function OrganizationRepresentatives({
 
   return (
     <div className="flex flex-col gap-md">
-      {listenerError ? (
+      {listenerFailed ? (
         <Notice
           tone="caution"
-          message="The representative list did not refresh. Reconnecting…"
+          message={listenerFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Reconnecting…`
+            : 'The representative list did not refresh. Reconnecting…'}
         />
       ) : null}
       {result && result.where !== 'representatives' ? <Notice tone={result.tone} message={result.message} /> : null}
@@ -293,7 +299,7 @@ export default function OrganizationRepresentatives({
         />
       ) : null}
       <div role="region" aria-label="Representatives">
-        <Panel help="Representatives can suggest changes to the organization’s description and website. You review each change before publishing."
+        <Panel
           title="Representatives"
           description="Representatives can suggest changes to the organization’s description and website. You review each change before publishing."
         >

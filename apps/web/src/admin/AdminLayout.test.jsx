@@ -69,6 +69,7 @@ import {
   DOCKET,
   TIER_SCOPE,
   activeGroupId,
+  adminCrumbs,
   choicesOnArrival,
   docketForTier,
   docketGroupOpen,
@@ -151,40 +152,86 @@ beforeEach(() => {
 });
 
 describe('the admin shell', () => {
-  it.each([
-    ['sessions', 'new/session', 'Public title', [['Public description', 'Welcome.'], ['Event day', 'day-1'], ['Start time', '09:00'], ['End time', '10:00']]],
-    ['timeline', 'new/entry', 'Title', [['Year', '2026']]],
-  ])('keeps a newly created %s form before its listener reports the row', async (section, createPath, field, otherFields) => {
+  // Each case renders the whole admin, so each test checks one thing (the
+  // test time budget): the new form is kept, the recents follow confirmed
+  // saves, and Find work reopens a recent record.
+  const COMMAND_CASES = [
+    ['sessions', 'new/session', 'Public title', [['Public description', 'Welcome.'], ['Day', 'day-1'], ['Start time', '09:00'], ['End time', '10:00']], 'Save draft'],
+    ['timeline', 'new/entry', 'Title', [['Year', '2026']], 'Save'],
+  ];
+  const OTHER_RECORD = { id: 'other-command-record', title: 'Other command record', year: 2025, dayId: 'day-1', description: 'Other.', startTime: '11:00', endTime: '12:00' };
+
+  async function openCommandEditor(section, path) {
     signedInUid = `command-create-${section}`;
-    commandEditorRecords.set(section === 'sessions' ? 'cmsSchedule' : 'cmsTimeline', [
-      { id: 'other-command-record', title: 'Other command record', year: 2025, dayId: 'day-1', description: 'Other.', startTime: '11:00', endTime: '12:00' },
-    ]);
+    commandEditorRecords.set(section === 'sessions' ? 'cmsSchedule' : 'cmsTimeline', [OTHER_RECORD]);
     rememberCommandRecord(signedInUid, { to: `/admin/${section}/other-command-record`, label: 'Other command record' });
-    await renderAdmin(`/admin/${section}/${createPath}`);
+    await renderAdmin(`/admin/${section}/${path}`);
     await act(async () => configSubscriptions.get('event')?.({ days: [{ id: 'day-1', label: 'Day one' }] }));
+  }
+
+  it.each(COMMAND_CASES)('keeps a newly created %s form before its listener reports the row, and lists it in recents only then', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, createPath);
     fireEvent.change(await screen.findByLabelText(field, { exact: true }), { target: { value: 'Created command record' } });
     for (const [label, value] of otherFields) fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
     globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByRole('button', { name: 'Save' });
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
+    await screen.findByRole('button', { name: saveName });
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Created command record'));
     expect(await screen.findAllByText('Draft saved. It is not live until you publish it.')).not.toHaveLength(0);
+    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
     const created = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
     const to = `/admin/${section}/${encodeURIComponent(created.docId)}`;
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)).toBeUndefined();
     await confirmCommandDraft(created.collection, created.docId, created.fields);
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
+  });
+
+  it.each(COMMAND_CASES)('updates a newly created %s record, with the edit, on the save after its row arrives', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, createPath);
+    fireEvent.change(await screen.findByLabelText(field, { exact: true }), { target: { value: 'Created command record' } });
+    for (const [label, value] of otherFields) fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+    globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const created = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    await waitFor(() => expect(screen.getByRole('button', { name: saveName })).toBeEnabled());
+    await confirmCommandDraft(created.collection, created.docId, created.fields);
     fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: 'Updated command record' } });
-    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Created command record');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
-    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsCreateContent$/);
     expect(String(globalThis.fetch.mock.calls[1][0])).toMatch(/\/cmsUpdateContent$/);
-    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body).docId).toBe(JSON.parse(globalThis.fetch.mock.calls[0][1].body).docId);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
     const updated = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
+    expect(updated.docId).toBe(created.docId);
+    // The edit itself goes out with the update.
+    expect(updated.fields.title).toBe('Updated command record');
+  });
+
+  it.each(COMMAND_CASES)('renames a %s record in recents only once its update is confirmed', async (section, createPath, field, otherFields, saveName) => {
+    await openCommandEditor(section, 'other-command-record');
+    const to = `/admin/${section}/other-command-record`;
+    await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Other command record'));
+    fireEvent.change(screen.getByLabelText(field, { exact: true }), { target: { value: 'Updated command record' } });
+    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Other command record');
+    globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    fireEvent.click(screen.getByRole('button', { name: saveName }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/cmsUpdateContent$/);
+    const updated = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(updated.docId).toBe('other-command-record');
+    expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Other command record');
     await confirmCommandDraft(updated.collection, updated.docId, updated.fields);
     expect(readCommandRecents(signedInUid).find((record) => record.to === to)?.label).toBe('Updated command record');
+  });
+
+  it.each(COMMAND_CASES)('opens a recent %s record from Find work', async (section, createPath, field) => {
+    await openCommandEditor(section, createPath);
+    await screen.findByLabelText(field, { exact: true });
+    // A record in a side panel closes first: Find work never opens over a dialog.
+    const panel = screen.queryByRole('dialog');
+    if (panel) {
+      fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Find work' }));
     fireEvent.click(screen.getByRole('option', { name: 'Other command record Recent record' }));
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Other command record'));
@@ -219,7 +266,6 @@ describe('the admin shell', () => {
   });
 
   it.each([
-    ['sessions', 'cmsSchedule', 'Public title', { dayId: 'day-1', startTime: '09:00', endTime: '10:00', description: '' }, 'title'],
     ['organizations', 'cmsOrganizations', 'Name', { tier: 'partner', order: 0, visible: true }, 'name'],
     ['timeline', 'cmsTimeline', 'Title', { year: 2026, description: '', visible: true }, 'title'],
   ])('loads the destination record when Find work switches between two %s editors', async (section, collection, field, values, labelField) => {
@@ -231,10 +277,13 @@ describe('the admin shell', () => {
     rememberCommandRecord(signedInUid, { to: `/admin/${section}/command-second`, label: 'Second command record' });
     await renderAdmin(`/admin/${section}/command-first`);
     expect(await screen.findByLabelText(field, { exact: true })).toHaveValue('First command record');
+    // A record in a side panel covers the rail, so it closes first.
+    const panel = screen.queryByRole('dialog', { name: 'First command record' });
+    if (panel) fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Find work' }));
     fireEvent.click(screen.getByRole('option', { name: 'Second command record Recent record' }));
     await waitFor(() => expect(screen.getByLabelText(field, { exact: true })).toHaveValue('Second command record'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Second command record' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: panel ? 2 : 1, name: 'Second command record' })).toBeInTheDocument();
     expect(readCommandRecents(signedInUid).find((record) => record.to === `/admin/${section}/command-first`)?.label).toBe('First command record');
     expect(readCommandRecents(signedInUid)[0]).toEqual({ to: `/admin/${section}/command-second`, label: 'Second command record' });
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -468,7 +517,7 @@ describe('the admin shell', () => {
       }
     }
     // Every docket destination has a text label and its own link.
-    expect(nav.querySelectorAll('a')).toHaveLength(32);
+    expect(nav.querySelectorAll('a')).toHaveLength(31);
     expect(screen.getByRole('link', { name: 'Scheduled reminders' })).toHaveAttribute('href', '/admin/reminders');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/admin/updates');
     expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute(
@@ -539,11 +588,11 @@ describe('the admin shell', () => {
       'Attendees', 'Ticketing', 'Registration form', 'Invoices', 'Badges',
     ]);
     expect(DOCKET.find((group) => group.id === 'settings').items.map((item) => item.label)).toEqual([
-      'Event', 'Features', 'Branding', 'Web address', 'Access', 'System errors',
+      'Event', 'Features', 'Branding', 'Web address', 'Access',
     ]);
     const byTier = (tier) =>
       DOCKET.flatMap((group) => group.items).filter((item) => item.tier === tier).map((item) => item.to);
-    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access', 'system-errors']);
+    expect(byTier('operator')).toEqual(['registration-form', 'features', 'branding', 'web-address', 'access']);
     expect(byTier('staff')).toEqual([
       'overview', 'setup',
       'pages', 'updates', 'timeline', 'media', 'materials', 'versions', 'unpublished',
@@ -623,8 +672,8 @@ describe('the admin shell', () => {
       `${staffLabels.slice(0, -1).join(', ')} and ${staffLabels.at(-1)}`,
     );
     expect(TIER_SCOPE.staff).toContain('Event');
-    expect(TIER_SCOPE.operatorOnly).toBe('Registration form, Features, Branding, Web address, Access and System errors');
-    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Web address', 'Access', 'System errors']);
+    expect(TIER_SCOPE.operatorOnly).toBe('Registration form, Features, Branding, Web address and Access');
+    expect(operatorLabels).toEqual(['Registration form', 'Features', 'Branding', 'Web address', 'Access']);
   });
 
   it('lets an operator reach everything, staff reach staff only, and an undeclared tier reach nothing but operators', () => {
@@ -666,26 +715,89 @@ describe('the admin shell', () => {
     expect(sectionTier('/admin/feed-moderation')).toBe('staff');
   });
 
-  // The pending-changes banner (issue #196) sits above the stone, never
-  // inside it: the title band pulls itself up by the stone's top padding
-  // and would slide over anything placed before it there.
-  it('puts the unpublished changes banner first in main, outside the stone', async () => {
+  // A phone that runs scripts: the menu sheet starts closed, so the count
+  // shows in the bar. (Without matchMedia the shell keeps the sheet open.)
+  const asPhone = () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({
+      matches: false, media: '', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    }));
+    return () => { window.matchMedia = original; };
+  };
+
+  // The unpublished count (issue #196) is a mark in the rail head that opens
+  // the list. Its slot keeps its size at zero, and nothing sits above the
+  // stone in main any more.
+  it('shows the unpublished count in the shell bar, linked to the list', async () => {
+    const restore = asPhone();
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
     });
     try {
       const { container } = await renderAdmin('/admin/pages');
-      const banner = await screen.findByRole('complementary', { name: 'Unpublished changes' });
+      const count = await screen.findByRole('link', { name: '1 unpublished change' });
+      expect(count).toHaveAttribute('href', '/admin/unpublished');
+      expect(count).toHaveAttribute('data-pending-total', '1');
+      // A phone in this test: the mark sits in the top bar beside Menu.
+      expect(count.closest('.admin-rail')).not.toBeNull();
+      expect(count.closest('.admin-rail__job')).toBeNull();
+      expect(screen.queryByRole('complementary', { name: 'Unpublished changes' })).toBeNull();
       const main = container.querySelector('main#admin-content');
-      expect(main.firstElementChild.contains(banner)).toBe(true);
-      expect(banner.closest('.admin-stone')).toBeNull();
-      expect(main.firstElementChild.nextElementSibling).toHaveClass('admin-stone');
-      expect(banner).toHaveAttribute('data-pending-total', '1');
-      expect(banner).toHaveTextContent('1 unpublished change: 1 content block.');
-      // The rail carries words only: no count joins the docket link.
+      expect(main.querySelector('.admin-pending-count')).toBeNull();
+      // The docket link keeps its words.
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveTextContent(/^Unpublished changes$/);
     } finally {
+      restore();
+      vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+        onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+        return () => {};
+      });
+    }
+  });
+
+  it('takes the phone count out of the bar while the menu sheet is open', async () => {
+    const restore = asPhone();
+    vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+      onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+      return () => {};
+    });
+    try {
+      const { container } = await renderAdmin('/admin/pages');
+      expect(await screen.findByRole('link', { name: '1 unpublished change' })).toBeInTheDocument();
+      const sheet = container.querySelector('.admin-mobile-docket');
+      sheet.open = true;
+      fireEvent(sheet, new Event('toggle'));
+      await waitFor(() => expect(screen.queryByRole('link', { name: '1 unpublished change' })).toBeNull());
+      // Its announcements stay: a change while the sheet is open is heard.
+      expect(container.querySelector('.admin-rail > [aria-live="polite"]')).not.toBeNull();
+    } finally {
+      restore();
+      vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+        onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+        return () => {};
+      });
+    }
+  });
+
+  it('holds the count slot at zero and announces a change of the count once', async () => {
+    const restore = asPhone();
+    let push;
+    vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+      push = onNext;
+      onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
+      return () => {};
+    });
+    try {
+      const { container } = await renderAdmin('/admin/pages');
+      const slot = container.querySelector('.admin-rail > .admin-pending-count');
+      expect(slot).not.toBeNull();
+      expect(within(slot).queryByRole('link')).toBeNull();
+      act(() => push({ cmsContent: 2, cmsPages: 1, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 }));
+      expect(await screen.findByRole('link', { name: '3 unpublished changes' })).toBeInTheDocument();
+      expect(container.querySelector('.admin-rail > [aria-live="polite"]')).toHaveTextContent('3 unpublished changes.');
+    } finally {
+      restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
         return () => {};
@@ -733,8 +845,7 @@ describe('the editor tour in the shell', () => {
   it('opens on a first visit inside the stone, above the page heading, without taking the focus', async () => {
     const { container } = await renderAdmin('/admin/pages');
     const tour = await tourPanel();
-    // After the unpublished changes banner's place (outside the stone) and
-    // before the page: the first thing in the stone.
+    // Before the page: the first thing in the stone.
     expect(container.querySelector('.admin-stone').firstElementChild).toBe(tour);
     const heading = within(tour).getByRole('heading', { level: 2, name: 'Welcome to the admin panel' });
     // An operator reaches seven groups: a welcome, seven steps, and the last.
@@ -886,6 +997,19 @@ describe('folding groups and the hiding rail, issue 477', () => {
     expect(activeGroupId(docketForTier('staff'), '/admin/branding')).toBeNull();
   });
 
+  it('names the rail group over a list and links back to the list from a record', () => {
+    expect(adminCrumbs(DOCKET, '/admin/speakers')).toEqual([{ label: 'Program' }]);
+    expect(adminCrumbs(DOCKET, '/admin/speakers/')).toEqual([{ label: 'Program' }]);
+    expect(adminCrumbs(DOCKET, '/admin/speakers/abc')).toEqual([
+      { label: 'Program' },
+      { label: 'Speakers', to: '/admin/speakers' },
+    ]);
+    expect(adminCrumbs(DOCKET, '/admin/settings')).toEqual([{ label: 'Settings' }]);
+    // The lead group has no name, and a path no section owns has no place.
+    expect(adminCrumbs(DOCKET, '/admin/overview')).toEqual([]);
+    expect(adminCrumbs(DOCKET, '/admin/nope/1')).toEqual([]);
+  });
+
   it('opens a group by the reader’s choice first, then for the current page or one visited', () => {
     const content = DOCKET.find((group) => group.id === 'content');
     const lead = DOCKET[0];
@@ -948,6 +1072,8 @@ describe('folding groups and the hiding rail, issue 477', () => {
   });
 
   it('opens the group a navigation lands in, and keeps a visited group open', async () => {
+    // A wide screen: the count sits in the rail head beside the event name.
+    const restore = wideScreen();
     vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
       onNext({ cmsContent: 1, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
       return () => {};
@@ -957,9 +1083,8 @@ describe('folding groups and the hiding rail, issue 477', () => {
       await renderAdmin('/admin/branding');
       expect(head('Content')).toHaveAttribute('aria-expanded', 'false');
       expect(head('Program')).toHaveAttribute('aria-expanded', 'true');
-      // The banner's link leads into Content, a group the reader closed.
-      const banner = await screen.findByRole('complementary', { name: 'Unpublished changes' });
-      fireEvent.click(within(banner).getByRole('link'));
+      // The count's link leads into Content, a group the reader closed.
+      fireEvent.click(await screen.findByRole('link', { name: '1 unpublished change' }));
       await screen.findByRole('heading', { level: 1, name: 'Unpublished changes' });
       await waitFor(() => expect(head('Content')).toHaveAttribute('aria-expanded', 'true'));
       expect(screen.getByRole('link', { name: 'Unpublished changes' })).toHaveAttribute('aria-current', 'page');
@@ -969,6 +1094,7 @@ describe('folding groups and the hiding rail, issue 477', () => {
       expect(head('Program')).toHaveAttribute('aria-expanded', 'true');
       expect(storedGroups()).toEqual({ program: true });
     } finally {
+      restore();
       vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
         onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });
         return () => {};

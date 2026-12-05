@@ -1,13 +1,12 @@
 // The timeline list (issue #194): every past edition, live and draft, in the
 // order it appears in a Timeline block or the history on Home.
 //
-// A galley of rows, as the sessions list draws, not a ruled table: an entry
-// is a year and a title, and there is nothing to compare across columns.
-// Each row states its record state as a word, and an entry the page will
-// not draw says "Hidden" beside it, so no state is left to the tint.
-//
+// The list is the shared RecordList, and an entry opens in a side panel over
+// it, so the list keeps its search, filter and place. A live entry with
+// nothing waiting shows no status; every other state is a word.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useContent } from '../../contexts/ContentContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -15,16 +14,13 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult } from '../deletionUndo.jsx';
 import { contentError } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
+import { hiddenFromSite } from '../siteVisibility.js';
 import { useAdminTimeline } from '../useAdminTimeline.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
 import {
   Notice,
-  Panel,
   primaryButtonClass,
-  rowClass,
-  rowMetaClass,
-  rowTitleLinkClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import AdminPageHeader, {
@@ -32,15 +28,27 @@ import AdminPageHeader, {
   AdminLoadingState,
   RecordState,
   StatusBadge,
-  proofRowClass,
 } from '../components/adminChrome.jsx';
+import { ActionFeedback } from '../components/ActionFeedback.jsx';
+import RecordList from '../components/RecordList.jsx';
+import '../components/draftRows.css';
+import AdminTimelineEditor from './AdminTimelineEditor.jsx';
 
 const COLLECTION = 'cmsTimeline';
 
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-export default function AdminTimelineList() {
-  const { rows, loading, error } = useAdminTimeline();
+const titleOf = (row) => text(row.current?.title) ?? 'Untitled entry';
+const yearOf = (row) => (Number.isInteger(row.current?.year) ? row.current.year : null);
+
+export default function AdminTimelineList({ creating = false }) {
+  const timeline = useAdminTimeline();
+  const { rows, ready, error, lastServerRead } = timeline;
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change (adminWriteClock).
+  const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready, lastServerRead });
+  const { entryId: openId = null } = useParams();
+  const navigate = useNavigate();
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();
   const { features } = useEventConfig();
   const { publish, run } = usePublishRun(useAdminApi());
@@ -69,7 +77,17 @@ export default function AdminTimelineList() {
   }
 
   async function publishAll() {
+    if (publishing) return;
+    // Before both revisions arrive an empty list says nothing about drafts.
+    if (!ready) {
+      setNotice({ tone: 'error', message: 'The timeline entries have not loaded yet, so nothing was published. Wait for the list, then try again.' });
+      return;
+    }
     const ids = pendingIds;
+    if (ids.length === 0) {
+      setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      return;
+    }
     setPublishing('all');
     setNotice(null);
     setResume(null);
@@ -83,7 +101,7 @@ export default function AdminTimelineList() {
   }
 
   async function resumePublish() {
-    if (!resume) return;
+    if (!resume || publishing) return;
     const { queueId, ids } = resume;
     setPublishing('resume');
     try {
@@ -98,17 +116,24 @@ export default function AdminTimelineList() {
   }
 
   const addLink = (
-    <Link to="new/entry" className={primaryButtonClass}>
+    <Link to="/admin/timeline/new/entry" state={{ keepScroll: true }} className={primaryButtonClass}>
       Add an entry
     </Link>
   );
 
+  const statusCell = (row) => (
+    <span className="flex flex-wrap items-center gap-2xs">
+      {row.state.id === 'live' ? <span className="sr-only">{row.state.label}</span> : <RecordState state={row.state} />}
+      {hiddenFromSite(row) ? <StatusBadge tone="neutral">Hidden from site</StatusBadge> : null}
+    </span>
+  );
+
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Add a Timeline block in a page’s content editor to show these entries."
+      <AdminPageHeader
         title="Timeline"
         identifiers={`${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}`}
-        description="Published entries appear in Timeline blocks and in the History section on Home when that section is present."
+        description="Published entries appear in Timeline blocks and in the History section on Home when that section is present. Add a Timeline block in a page’s content editor to show these entries."
         actions={
           <>
             {resume ? (
@@ -116,23 +141,23 @@ export default function AdminTimelineList() {
                 type="button"
                 className={secondaryButtonClass}
                 onClick={resumePublish}
-                disabled={publishing !== null}
+                aria-disabled={publishing !== null || undefined}
                 aria-busy={publishing === 'resume' || undefined}
               >
                 {publishing === 'resume' ? 'Resuming…' : 'Resume publish'}
               </button>
             ) : null}
-            {pendingIds.length > 0 ? (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={publishAll}
-                disabled={publishing !== null}
-                aria-busy={publishing === 'all' || undefined}
-              >
-                {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
-              </button>
-            ) : null}
+            {/* Always here, so the title row does not move when the drafts
+                arrive. With nothing to publish, a press says so. */}
+            <button
+              type="button"
+              className={`${secondaryButtonClass} tabular-nums`}
+              onClick={publishAll}
+              aria-disabled={publishing !== null || undefined}
+              aria-busy={publishing === 'all' || undefined}
+            >
+              {publishing === 'all' ? 'Publishing…' : `Publish all (${pendingIds.length})`}
+            </button>
             {addLink}
           </>
         }
@@ -140,7 +165,7 @@ export default function AdminTimelineList() {
       <PublishRunProgress run={run} />
 
       <DeletedRecordResult />
-      {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
+      <ActionFeedback message={notice?.message} tone={notice?.tone} />
 
       {showPlacementNotice ? (
         <Notice tone="caution" message={(
@@ -148,51 +173,63 @@ export default function AdminTimelineList() {
         )} />
       ) : null}
 
-      {error ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The timeline could not refresh. Check your connection."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "The timeline could not refresh. Check your connection."}
         />
       ) : null}
 
-      {loading ? (
-        <AdminLoadingState recover label="Loading timeline…" />
-      ) : rows.length === 0 ? (
-        <AdminEmptyState
-          title="No timeline entries yet"
-          description="An entry describes one past edition. To display published entries on a page, add a Timeline block in its content editor."
-          action={addLink}
-        />
+      {/* One listener can fail while the other has rows: those stay readable
+          under the notice. Nothing publishes until both have arrived. */}
+      {!ready && !(error && rows.length) ? (
+        error ? null : <AdminLoadingState recover label="Loading timeline…" rows={4} />
       ) : (
-        <Panel flush>
-          <ul>
-            {rows.map((row) => {
-              const entry = row.current ?? {};
-              return (
-                <li
-                  key={row.id}
-                  className={`border-admin-rule-hairline border-b-admin-hairline last:border-b-0 ${proofRowClass(row.state.id)}`}
-                >
-                  <div className={rowClass}>
-                    <div className="min-w-0">
-                      <Link to={encodeURIComponent(row.id)} className={rowTitleLinkClass}>
-                        {text(entry.title) ?? 'Untitled entry'}
-                      </Link>
-                      <p className={`mt-3xs ${rowMetaClass}`}>
-                        {Number.isInteger(entry.year) ? String(entry.year) : 'No year'}
-                      </p>
-                    </div>
-                    <span className="flex flex-wrap items-center gap-2xs">
-                      <RecordState state={row.state} />
-                      {entry.visible === false ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
+        <RecordList
+          name="Timeline entries"
+          noun={{ one: 'entry', other: 'entries' }}
+          items={rows}
+          getKey={(row) => row.id}
+          itemName={titleOf}
+          columns={[
+            {
+              id: 'title', header: 'Title', sort: (a, b) => titleOf(a).localeCompare(titleOf(b)),
+              cell: (row) => <b className="text-admin-base wrap-anywhere">{titleOf(row)}</b>,
+            },
+            {
+              id: 'year', header: 'Year', sort: (a, b) => yearOf(a) - yearOf(b), blank: (row) => yearOf(row) === null, sortWords: ['Oldest first', 'Newest first'],
+              cell: (row) => <span className="tabular-nums">{yearOf(row) ?? 'No year'}</span>,
+            },
+            { id: 'status', header: 'Status', cell: statusCell },
+          ]}
+          search={{ placeholder: 'Search by title or year', text: (row) => `${titleOf(row)} ${yearOf(row) ?? ''}` }}
+          filters={[
+            { id: 'unpublished', label: 'Unpublished changes', match: (row) => row.state.id !== 'live' },
+            { id: 'hidden', label: 'Hidden', match: hiddenFromSite },
+          ]}
+          onOpen={(row) => navigate(`/admin/timeline/${encodeURIComponent(row.id)}`, { state: { keepScroll: true } })}
+          openKey={openId}
+          card={(row) => (
+            <span className="flex min-w-0 flex-col gap-3xs">
+              <b className="wrap-anywhere">{titleOf(row)}</b>
+              <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{yearOf(row) ?? 'No year'}</span>
+              {statusCell(row)}
+            </span>
+          )}
+          empty={(
+            <AdminEmptyState
+              title="No timeline entries yet"
+              description="An entry describes one past edition. To display published entries on a page, add a Timeline block in its content editor."
+              action={addLink}
+            />
+          )}
+        />
       )}
+      {/* Not keyed by the record: a create moves to the entry's own address,
+          and the form must live through it. */}
+      {creating || openId ? (
+        <AdminTimelineEditor mode={creating ? 'create' : 'edit'} entryId={openId} timeline={timeline} />
+      ) : null}
     </div>
   );
 }

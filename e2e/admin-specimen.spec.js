@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 const ROOT = process.cwd();
 const COMPONENTS = path.join(ROOT, 'apps/web/src/admin/components');
 const EVIDENCE = path.join(ROOT, 'test-results/admin-visual-evidence');
-const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text'];
+const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text', 'form-kit', 'record-list', 'feedback'];
 const BASE_OWNERS = ['adminChrome.jsx', 'AdminTableScroll.jsx', 'AdminAccessList.jsx', 'EmailLogTable.jsx', 'VersionEntry.jsx'];
 const loadedBaseOwners = new Set();
 let server;
@@ -22,6 +22,10 @@ test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
   if (base) {
+    // The before server gets the app server's client config (VITE_*), which
+    // playwright.config.js gives only to that server's process. Without it, a
+    // specimen example whose imports start Firebase fails on an empty API key.
+    Object.assign(process.env, test.info().config.webServer?.env);
     const baseline = new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
       execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })]));
     const { createServer } = await import('vite');
@@ -95,7 +99,9 @@ for (const width of [1440, 390]) {
           const draft = main.querySelector('[data-record-state="draft"]');
           const dirty = main.querySelector('[data-record-state="dirty"]');
           const header = main.querySelector('.admin-job-line');
-          const description = header.nextElementSibling;
+          // The page's sentence sits in the header's status line; a build from
+          // before the page anatomy set it after the header.
+          const description = header.querySelector('.admin-job-line__status p') ?? header.nextElementSibling;
           const style = (node) => globalThis.getComputedStyle(node);
           const bounds = (node) => {
             const rect = node.getBoundingClientRect();
@@ -147,10 +153,11 @@ for (const width of [1440, 390]) {
         await page.getByRole('button', { name: 'Show short description' }).click();
         await expect(page.getByText('Real Admin devices with synthetic data and local example actions.')).toBeVisible();
         if (width === 390) {
-          const invoices = page.getByRole('region', { name: 'Invoices, newest first', exact: true });
-          await invoices.focus();
-          await page.keyboard.press('ArrowRight');
-          await expect.poll(() => invoices.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+          // The invoice list stacks as cards at 390, so it has nothing to
+          // scroll sideways; it must fit the page instead.
+          const invoices = page.getByRole('list', { name: 'Invoices, newest first', exact: true });
+          await expect(invoices).toBeVisible();
+          expect(await invoices.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
           expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         }
       }
@@ -274,12 +281,11 @@ test('publish, access and pending examples cover held, failed, empty and complet
 
   const pending = page.locator('[data-admin-specimen="pending"]');
   await pending.getByLabel('Pending count example state').selectOption('single');
-  const banner = pending.getByRole('complementary', { name: 'Unpublished changes' });
-  await expect(banner).toHaveAttribute('data-pending-total', '1');
-  await expect(banner).not.toHaveAttribute('aria-live');
-  await pending.getByLabel('Pending count example state').selectOption('error');
-  await expect(banner).not.toHaveAttribute('data-pending-total');
-  await expect(banner.getByText('We could not count the unpublished changes. We will try again.')).toBeVisible();
+  const count = pending.getByRole('link', { name: '1 unpublished change' });
+  await expect(count).toHaveAttribute('data-pending-total', '1');
+  await expect(count).toHaveAttribute('href', '/admin/unpublished');
+  await pending.getByLabel('Pending count example state').selectOption('none');
+  await expect(pending.getByRole('link', { name: /unpublished/ })).toHaveCount(0);
 });
 
 test('invoice fields use real arithmetic, errors, row controls and busy disabling', async ({ page }) => {
@@ -301,6 +307,68 @@ test('invoice fields use real arithmetic, errors, row controls and busy disablin
   await invoice.getByLabel('Invoices example state').selectOption('error');
   await invoice.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(invoice.getByRole('table', { name: 'Invoices, newest first' })).toBeVisible();
+});
+
+test('form kit, record list, side panel and feedback examples keep their real controls', async ({ page }) => {
+  await openSpecimen(page, '/specimen/admin');
+  const form = page.locator('[data-admin-specimen="form-kit"]');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  const summary = form.getByRole('alert');
+  await expect(summary).toBeFocused();
+  await summary.getByRole('button', { name: 'Enter the event name.' }).click();
+  await expect(form.getByLabel('Event name', { exact: true })).toBeFocused();
+  await form.getByLabel('Event name', { exact: true }).fill('Example summit');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(form.getByRole('status')).toHaveText('Example saved. Nothing was stored.');
+  const sales = form.getByRole('switch', { name: 'Ticket sales' });
+  await sales.uncheck();
+  await expect(sales).not.toBeChecked();
+  await form.getByRole('button', { name: 'Remove day two' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(form.getByText('Day two', { exact: true })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'Remove day one' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form.getByRole('button', { name: 'Add day' })).toBeFocused();
+
+  const list = page.locator('[data-admin-specimen="record-list"]');
+  await list.getByRole('searchbox').fill('Radio');
+  await expect(list.getByRole('button', { name: /^Example Speaker Three/ })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^Example Speaker One/ })).toHaveCount(0);
+  await list.getByRole('searchbox').fill('');
+  const opener = list.getByRole('button', { name: /^Example Speaker Two/ });
+  await opener.click();
+  const panel = page.getByRole('dialog', { name: 'Example Speaker Two' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  const feedback = page.locator('[data-admin-specimen="feedback"]');
+  await expect(feedback.getByText('Not saved.')).toBeVisible();
+  await feedback.getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toContainText('1 unsaved change');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(bar).toHaveCount(0);
+  await feedback.getByRole('button', { name: 'Show a toast' }).click();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts.getByText('Example speaker hidden.')).toBeVisible();
+  await toasts.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(toasts.getByText('Example speaker hidden.')).toHaveCount(0);
+  await expect(feedback.getByRole('link', { name: 'Go to the overview' })).toBeVisible();
+});
+
+test('the phone save bar leaves the end of the specimen clear', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSpecimen(page, '/specimen/admin');
+  await page.locator('[data-admin-specimen="feedback"]').getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toBeVisible();
+  const content = page.locator('#admin-content');
+  await content.evaluate((node) => node.ownerDocument.defaultView.scrollTo(0, node.ownerDocument.documentElement.scrollHeight));
+  const barTop = (await bar.boundingBox()).y;
+  const lastBottom = await content.evaluate((node) => node.getBoundingClientRect().bottom);
+  expect(lastBottom).toBeLessThanOrEqual(barTop + 1);
 });
 
 test('the public book contains an interactive separate document and keeps its own style', async ({ page }) => {
@@ -368,9 +436,14 @@ for (const mode of ['light', 'dark']) {
     proof.actionLines = await textLines(instructions);
     expect(proof.addressLines).toBe(1);
     expect(proof.actionLines).toBe(1);
+    // On a phone each account is a card with its actions under it, so the
+    // table needs no sideways scroll and every action is on screen.
     const accounts = access.getByRole('region', { name: 'Admin accounts and their roles', exact: true });
-    await scrollWithKeyboard(page, accounts);
-    for (let index = 0; index < 3; index += 1) await page.keyboard.press('Tab');
+    expect(await accounts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(instructions).toBeVisible();
+    await accounts.focus();
+    // Change to staff, then Send sign-in instructions.
+    for (let index = 0; index < 2; index += 1) await page.keyboard.press('Tab');
     await expect(instructions).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(access.getByText(/Example request for operator@example\.test:/)).toBeVisible();

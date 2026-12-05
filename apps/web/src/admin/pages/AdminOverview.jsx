@@ -14,24 +14,38 @@
 // ignores the press, so the focus stays on it and a second press sends
 // nothing (interface guidelines, Busy).
 //
-// Three states, each stated in place: the first load is a stated line; a
-// failure with nothing to show is an error notice with the server's words
-// and no figures; a failure after figures arrived keeps them on the page
-// under a caution notice that says when they were read.
+// Three states, each stated in place: on the first load the status line
+// under the title says the figures are being read and every panel draws at
+// its final size with a still bar for each number, so nothing moves when
+// they land; a failure with nothing to show replaces the panels with an
+// error and Try again, which stays in place and states its work while it
+// runs; a failure after figures arrived keeps them on the
+// page under a caution notice that says when they were read.
 //
 // Under the figures: content readiness, with milestones and the goal from
-// config/event (issue #180), the registration funnel, and system health
-// beside it. All server figures come from the same response.
+// config/event (issue #180), and the registration funnel. Site errors are the
+// Event Runner team's work and do not appear here. All server figures come
+// from the same response.
+//
+// INVOICES WITH A PAYMENT TO REVIEW: a card payment that came late or with
+// the wrong amount waits on its invoice (functions/src/admin/invoicePayLink.cjs).
+// The status line adds "N invoices have a payment to review", linked to the
+// Invoices list's Needs review filter, only when N is above 0. The count is its own
+// read (invoiceAdmin reviewCount) beside the figures, so neither holds back
+// the other. A failed count read keeps the last count shown, says nothing on
+// the page, and is reported to the team.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useAuth } from '../../contexts/AuthContext.jsx';
+import { reportClientError } from '../../lib/errorReporting.js';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { zoneLabel } from '../../lib/eventTime.js';
 import { useAdminApi } from '../adminApi.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import useLoadingStage from '../../lib/useLoadingStage.js';
+import '../../components/loadingState.css';
 import { Notice, primaryButtonClass, secondaryButtonClass } from '../components/formControls.jsx';
-import AdminPageHeader, { AdminLoadingState, IDENTIFIERS_PENDING } from '../components/adminChrome.jsx';
-import EventFigures, { SystemHealth } from '../overview/EventFigures.jsx';
+import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
+import EventFigures from '../overview/EventFigures.jsx';
 import MilestonesPanel from '../overview/MilestonesPanel.jsx';
 import FunnelPanel from '../overview/FunnelPanel.jsx';
 import ReadinessPanel from '../overview/ReadinessPanel.jsx';
@@ -57,26 +71,76 @@ export function formatReadAt(iso, timeZone) {
   }
 }
 
+/**
+ * The first read's words in the status line, with the admin's ring in a slot
+ * held from the first frame: empty under one second, the ring from one
+ * second (Waiting and progress), static under reduced motion by the shared
+ * loading styles. The slow notice below the header takes over at ten.
+ */
+function ReadingLine() {
+  const { stage } = useLoadingStage({ report: false });
+  return (
+    // `loading-status` and its stage attribute carry the shared ring motion
+    // and its reduced-motion rule; this span's own layout wins.
+    <span className="admin-overview-reading loading-status" data-loading-stage={stage}>
+      <span className="loading-status__activity-slot" aria-hidden="true">
+        {stage === 'initial' ? null : (
+          <svg className="loading-status__activity" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9" className="loading-status__track" />
+            <path d="M12 3a9 9 0 0 1 9 9" />
+          </svg>
+        )}
+      </span>
+      Reading the event figures…
+    </span>
+  );
+}
+
+/** "1 invoice has a payment to review", "3 invoices have a payment to review". */
+export function invoiceReviewWords(count) {
+  return count === 1 ? '1 invoice has a payment to review' : `${count} invoices have a payment to review`;
+}
+
 export default function AdminOverview() {
   const call = useAdminApi();
-  const { isOperator } = useAuth();
   const { eventConfig } = useEventConfig();
   const [stats, setStats] = useState(null);
+  const [reviewCount, setReviewCount] = useState(0);
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // Busy from the first frame: the mount effect starts the first read, and
+  // the status line must say so before that effect runs.
+  const [busy, setBusy] = useState(true);
   // The press guard lives in a ref, not in state: a second press in the same
   // tick must see the first one's request already running.
   const busyRef = useRef(false);
   const request = useRef(0);
+  // A successful Try again removes itself; the focus then goes to Refresh
+  // figures rather than falling to the page.
+  const refreshButton = useRef(null);
+  const refocus = useRef(false);
 
   const refresh = useCallback(async (retry = false) => {
     if (busyRef.current && !retry) return;
     const id = ++request.current;
     busyRef.current = true;
     setBusy(true);
-    setError(null);
+    // The count runs beside the figures and lands on its own, so a slow or
+    // failed read of either never holds back or hides the other.
+    const figures = call('getEventStats', {});
+    call('invoiceAdmin', { action: 'reviewCount' }).then((result) => {
+      if (request.current === id && Number.isInteger(result?.count)) setReviewCount(result.count);
+    }, (err) => {
+      // No answer (offline) and no access are not ours to fix.
+      if ([0, 401, 403].includes(err?.status)) return;
+      void reportClientError({
+        message: `The overview could not count the invoice payments that need review (${err?.code ?? 'unknown'}).`,
+        context: { source: 'overview-invoice-review' },
+      });
+    });
+    // The error stays until an answer replaces it, so a retry pressed in the
+    // error keeps its control, and the focus on it, while the request runs.
     try {
-      const next = await call('getEventStats', {});
+      const next = await figures;
       if (request.current !== id) return;
       setStats(next);
       setError(null);
@@ -94,59 +158,104 @@ export default function AdminOverview() {
     refresh();
   }, [refresh]);
 
+  const failed = !stats && error;
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // Only when the focus fell to the page with the removed button; a person
+    // who moved on to another control keeps their place.
+    const dropped = !document.activeElement || document.activeElement === document.body;
+    if (!failed && dropped) refreshButton.current?.focus();
+  }, [busy, failed]);
+
   const readAt = stats ? formatReadAt(stats.readAt, eventConfig.timezone) : null;
+  const pending = !stats && !error;
+  // One status line, held from the first frame, so the work below it never
+  // moves when the figures arrive.
+  const status = readAt
+    ? `Figures read at ${readAt}.`
+    : failed ? 'The figures are not available.' : <ReadingLine />;
 
   return (
     <div className="admin-overview admin-overview-workspace flex flex-col gap-md">
-      <AdminPageHeader help="Review event progress, upcoming dates and content that needs attention."
+      <AdminPageHeader
         title="Overview"
-        identifiers={readAt ? `Read at ${readAt}` : error ? null : IDENTIFIERS_PENDING}
-        description={`${eventConfig.shortName || eventConfig.name || 'Your event'} at a glance. Check attendance, tickets, and event progress.`}
+        identifiers={reviewCount > 0 ? (
+          <>
+            {status}{' '}
+            <Link to="/admin/invoices?status=review" className="font-semibold text-admin-ink-link underline underline-offset-2">
+              {invoiceReviewWords(reviewCount)}
+            </Link>
+          </>
+        ) : status}
         actions={
           <>
-            <AdminIconControl
+            <button
+              ref={refreshButton}
+              type="button"
               className={secondaryButtonClass}
               onClick={() => refresh()}
               aria-busy={busy || undefined}
               aria-disabled={busy || undefined}
-              busy={busy}
-              label={busy ? 'Refreshing…' : 'Refresh figures'}
-              icon="refresh"
-            />
+            >
+              <BusyLabel busy={busy} pending="Refreshing…" late="Still working…">Refresh figures</BusyLabel>
+            </button>
             <Link to="/admin/unpublished" className={primaryButtonClass}>Review changes</Link>
           </>
         }
       />
 
-      {busy && (stats || !error) ? (
-        <AdminLoadingState label="Loading the event figures…" quiet={Boolean(stats)} onRetry={() => refresh(true)} />
-      ) : null}
-      {!stats && error ? <Notice tone="error" message={error.message} /> : null}
+      {/* Quiet: nothing until ten seconds, then the slow notice with a Try
+          again that replaces a stalled request, a retry's included.
+          Known and not fixed here: pressing that notice's Try again removes
+          the notice (AdminLoadingState's restart), so the focus falls to the
+          page. The shared component owns that; it is on the base already and
+          its owner has the request (review of this branch, Dec. 2). */}
+      {busy ? <AdminLoadingState label="Loading the event figures…" quiet onRetry={() => refresh(true)} /> : null}
       {stats && error ? (
         <Notice
           tone="caution"
           message={`The figures could not be refreshed. Showing the figures from ${readAt}; refresh to try again.`}
         />
       ) : null}
-      {stats && !error ? <p role="status" className="sr-only">Figures read at {readAt}.</p> : null}
+      {/* One live region from the first frame: it says what is loading, then when the figures were read. */}
+      <p role="status" className="sr-only">
+        {pending ? 'Loading the event figures…' : stats && !error ? `Figures read at ${readAt}.` : ''}
+      </p>
 
-      {stats ? <EventFigures stats={stats} /> : null}
+      {failed ? (
+        <Notice tone="error" message="The event figures could not be loaded. ">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => {
+              if (!busyRef.current) refocus.current = true;
+              refresh();
+            }}
+            aria-busy={busy || undefined}
+            aria-disabled={busy || undefined}
+          >
+            <BusyLabel busy={busy} pending="Trying again…">Try again</BusyLabel>
+          </button>
+        </Notice>
+      ) : <EventFigures stats={stats} />}
 
-      <div className={stats ? 'admin-overview-working-grid' : undefined}>
-        {stats ? <ReadinessPanel content={stats.content} /> : null}
+      <div className={failed ? undefined : 'admin-overview-working-grid'}>
+        {failed ? null : <ReadinessPanel content={stats?.content} pending={pending} />}
         <div className="admin-overview-support">
           <MilestonesPanel
             milestones={eventConfig.milestones}
             goal={eventConfig.registration?.goal}
             approved={stats?.registrations?.byStatus?.approved}
             timezone={eventConfig.timezone}
+            pending={pending}
           />
-          {stats ? (
-            <>
-              <FunnelPanel funnel={stats.funnel} revoked={stats.registrations?.byStatus?.revoked} />
-              <SystemHealth errors={stats.errors} isOperator={isOperator} />
-            </>
-          ) : null}
+          {failed ? null : (
+            // The funnel goes last: an empty event's funnel is one sentence,
+            // shorter than its three pending stages, and last it moves nothing
+            // when it lands.
+            <FunnelPanel funnel={stats?.funnel} revoked={stats?.registrations?.byStatus?.revoked} pending={pending} />
+          )}
         </div>
       </div>
     </div>

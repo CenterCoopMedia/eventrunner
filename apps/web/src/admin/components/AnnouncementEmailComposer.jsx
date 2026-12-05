@@ -116,6 +116,8 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 const CONTENT_FIELDS = Object.freeze(['subject', 'message', 'linkUrl', 'linkLabel']);
 const contentKey = (draft) => JSON.stringify(CONTENT_FIELDS.map((field) => draft[field]));
+// Matches no draft: saved content that could not be read back.
+const UNREAD_BASELINE = 'unread';
 const hasContent = (draft) => CONTENT_FIELDS.some((field) => draft[field].trim() !== '');
 
 function draftBody(draft) {
@@ -616,9 +618,12 @@ export default function AnnouncementEmailComposer() {
     setLoaded({ id: message.id, name: message.name });
   }
 
-  function savedMessageSaved(message) {
+  // `stored` is the content an update read back, or null when that read
+  // failed: the draft stays unsaved until it matches what is stored.
+  function savedMessageSaved(message, stored) {
     setLoaded(message);
-    setBaseline(contentKey(draft));
+    if (stored === undefined) setBaseline(contentKey(draft));
+    else setBaseline(stored ? contentKey(stored) : UNREAD_BASELINE);
   }
 
   function cancelRetry() {

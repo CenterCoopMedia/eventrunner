@@ -147,6 +147,8 @@ const hoverGuarded = (node) => inQuery(node, 'hover: hover');
 
 /** Every declaration in the stylesheet, with its node. */
 const DECLARATIONS = [];
+/** A stylesheet of the admin, the one surface that may cast a shadow. */
+const ADMIN_FILE = /[\\/]src[\\/]admin[\\/]/;
 STYLESHEETS.forEach((root) => root.walkDecls((decl) => DECLARATIONS.push(decl)));
 
 /** Every rule selector, with its node. */
@@ -227,15 +229,16 @@ describe('the stylesheet', () => {
     expect(reduced.filter((decl) => decl.prop === 'animation-duration').map(place)).toEqual([]);
   });
 
-  it('draws no shadow and no blurred panel', () => {
+  it('draws no shadow but the admin floating layer, and no blurred panel', () => {
     const offenders = DECLARATIONS.filter(
       (decl) =>
-        decl.prop === 'box-shadow'
+        (decl.prop === 'box-shadow' && !(decl.value === 'var(--admin-shadow-float)' && ADMIN_FILE.test(decl.source?.input.file ?? '')))
         || decl.prop === 'backdrop-filter'
         || decl.prop === '-webkit-backdrop-filter',
     ).map(place);
     // Shadow decorates nothing (§2.1) and a frosted panel is glassmorphism
-    // (§2.4). Elevation is the rule and the ground, everywhere.
+    // (§2.4). Elevation is the rule and the ground, except the one admin
+    // shadow on a layer that floats over the work (a menu, a side panel).
     expect(offenders, 'use a rule and a ground instead').toEqual([]);
   });
 
@@ -490,6 +493,10 @@ describe('every class string the app ships', () => {
 
   it('draws no shadow and no blurred panel', () => {
     expect(hits(/\b(shadow-(sm|md|lg|xl|2xl|inner)|backdrop-blur[\w-]*)\b/)).toEqual([]);
+  });
+
+  it('casts the admin floating-layer shadow inside the admin only', () => {
+    expect(hits(/\bshadow-admin-float\b/).filter((hit) => !hit.startsWith('admin/'))).toEqual([]);
   });
 
   it('paints no gradient', () => {

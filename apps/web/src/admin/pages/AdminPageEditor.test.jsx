@@ -6,7 +6,7 @@
 //   • Publish      → cmsSavePage then cmsPublish { collection: 'cmsPages' }.
 //   • Server 400   → shows how to fix each field in plain words.
 //   • System page  → delete refused in the UI, matching cmsDeletePage.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
@@ -71,6 +71,7 @@ import { NAV_PLACEMENT_LABELS } from '../../lib/themeRuntime.js';
 // Load the route modules with the fixture so the first case measures the editor.
 import '../AdminApp.jsx';
 import './AdminPageEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const SCHOLARSHIPS_DRAFT = {
   id: 'scholarships',
@@ -106,6 +107,22 @@ function okResponse(body = {}) {
 }
 function errorResponse(status, code, message) {
   return { ok: false, status, json: async () => ({ error: { code, message } }) };
+}
+
+// Page settings and each section's structure settings sit behind their own
+// buttons in the outline (redesign slice A1).
+async function openPageSettings() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Page settings/ }));
+}
+// Section fields share their words; each is found inside its own section.
+function sectionItem(number) {
+  return within(document.querySelectorAll('[data-editor-section]')[number - 1]);
+}
+function sectionField(number, label) {
+  return sectionItem(number).getByLabelText(label, { exact: true });
+}
+function openSectionSettings(index = 0) {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Section settings' })[index]);
 }
 
 async function renderAt(path, { waitForHeading = true } = {}) {
@@ -160,6 +177,7 @@ describe('page editor server adoption', () => {
   it('saves and removes a paired translation through the existing draft action without changing English', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
     const page = within(screen.getByRole('heading', { name: 'Page', level: 2 }).closest('section'));
     const saveDraft = screen.getByRole('button', { name: 'Save draft', exact: true });
     fireEvent.click(page.getByRole('button', { name: 'Spanish translation', exact: true }));
@@ -182,7 +200,9 @@ describe('page editor server adoption', () => {
     await waitFor(() => expect(adminSubscriptions.has('cmsPages_drafts')).toBe(true));
     const live = { ...SCHOLARSHIPS_DRAFT, label: 'Published label', status: undefined };
     const draft = { ...SCHOLARSHIPS_DRAFT, label: 'Saved draft label' };
+    await waitForListener(adminSubscriptions, 'cmsPages');
     const nextLive = adminSubscriptions.get('cmsPages');
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     const nextDrafts = adminSubscriptions.get('cmsPages_drafts');
     act(() => {
       nextLive([live], { fromCache: true });
@@ -324,24 +344,87 @@ describe('page list', () => {
     expect(screen.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // Publish all waits for the order, and says so.
+    fireEvent.click(screen.getByRole('button', { name: /^Publish all/ }));
+    expect(screen.getByText(/Publish or cancel them first/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(
       screen.getAllByRole('link').map((link) => link.textContent).filter((text) => text === 'FAQ' || text === 'Scholarships'),
     ).toEqual(['FAQ', 'Scholarships']);
   });
 
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
+  it('opens a navigation link over the list, and drops an order that was discarded to get there', async () => {
+    liveDocs = [
+      { id: 'faq', label: 'FAQ', path: '/faq', order: 0, visible: true, sections: [] },
+      { id: 'map', label: 'Map', url: 'https://example.org/map', order: 1, visible: true, systemPage: false },
+    ];
+    await renderAt('/admin/pages');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Map up' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Edit Map' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Map' });
+    expect(within(panel).getByLabelText('Menu label')).toHaveValue('Map');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Move FAQ up' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Publish menu order' })).toBeNull();
+  });
+
+  it('adds a navigation link from the menu, asks first about a moved order, and returns focus to the menu', async () => {
+    liveDocs = [
+      { id: 'faq', label: 'FAQ', path: '/faq', order: 0, visible: true, sections: [] },
+      { id: 'scholarships', label: 'Scholarships', path: '/scholarships', order: 1, visible: true, sections: [] },
+    ];
+    // A desktop screen: without one the phone menu opens and holds the page inert.
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    onTestFinished(() => vi.unstubAllGlobals());
+    await renderAt('/admin/pages');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Scholarships up' }));
+    const more = screen.getByRole('button', { name: 'More actions' });
+    const add = () => {
+      fireEvent.click(more);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Add a navigation link' }));
+    };
+    add();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    add();
+    const panel = await screen.findByRole('dialog', { name: 'Add a navigation link' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull());
+    expect(more).toHaveFocus();
+
+    // The same after the order is discarded on the way in.
+    fireEvent.click(screen.getByRole('button', { name: 'Move Scholarships up' }));
+    add();
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add a navigation link' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a navigation link' })).toBeNull());
+    expect(more).toHaveFocus();
+  });
+
+  it('fails soft when a listener errors: rows stay, with no notice', async () => {
     liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
     listenerError = new Error('permission denied');
     await renderAt('/admin/pages');
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
-      // The page list and its unplaced-blocks panel (issue #1153) each say so.
-      const notices = screen.getAllByRole('status').map((status) => status.textContent);
-      expect(notices).toContain('The page list could not refresh. Check your connection.');
-      expect(notices).toContain('Blocks could not refresh. Check your connection.');
+      // The page list and its unplaced-blocks panel (issue #1153) report it instead.
+      expect(screen.queryByText(/could not refresh/)).not.toBeInTheDocument();
     });
+  });
+
+  it('says the blocks not on any page did not load when their first read fails', async () => {
+    liveDocs = [{ ...SCHOLARSHIPS_DRAFT, status: undefined }];
+    // The content listeners fail before any rows arrive.
+    silentCollections = ['cmsContent', 'cmsContent_drafts'];
+    listenerError = new Error('permission denied');
+    await renderAt('/admin/pages');
+    expect(await screen.findByRole('link', { name: 'Scholarships' })).toBeInTheDocument();
+    expect(await screen.findByText('The blocks not on any page did not load. Trying again…')).toBeInTheDocument();
   });
 
   it('marks a live page with a dirty draft as having unpublished changes', async () => {
@@ -391,22 +474,214 @@ describe('page list', () => {
 });
 
 describe('page editor', () => {
-  it('previews the unsaved page in a dialog without saving anything', async () => {
+  it('previews the unsaved page beside the outline without saving anything', async () => {
     draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
     await renderAt('/admin/pages/scholarships');
+    expect(screen.queryByRole('button', { name: 'Preview', pressed: false })).toBeInTheDocument();
+    await openPageSettings();
     fireEvent.change(await screen.findByLabelText('Navigation label'), { target: { value: 'Grants' } });
 
-    const button = screen.getByRole('button', { name: 'Preview' });
-    fireEvent.click(button);
-    const dialog = await screen.findByRole('dialog', { name: 'Preview: Grants' });
-    expect(within(dialog).getByRole('region', { name: 'Grants page preview' })).toHaveAttribute('tabindex', '0');
-    expect(within(dialog).getByTitle('Grants page preview')).toHaveAttribute('inert');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Phone' }));
-    expect(within(dialog).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true');
+    const preview = screen.getByRole('region', { name: 'Grants page preview' });
+    expect(preview).toHaveAttribute('tabindex', '0');
+    expect(within(preview).getByTitle('Grants page preview')).toHaveAttribute('inert');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const pane = preview.closest('section');
+    fireEvent.click(within(pane).getByRole('button', { name: 'Phone' }));
+    expect(within(pane).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('switches between the outline and the preview on a phone', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    const panes = screen.getByRole('group', { name: 'Show' });
+    const workspace = document.querySelector('.admin-page-workspace');
+    expect(within(panes).getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+    expect(workspace).toHaveAttribute('data-pane', 'edit');
+    fireEvent.click(within(panes).getByRole('button', { name: 'Preview' }));
+    expect(within(panes).getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+    expect(workspace).toHaveAttribute('data-pane', 'preview');
+  });
+
+  it('selects a section from the outline and from the preview', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, sections: ['Intro', 'Details'].map((label, index) => ({ ...SCHOLARSHIPS_DRAFT.sections[0], id: `section-${index}`, label })) }];
+    await renderAt('/admin/pages/scholarships');
+    const intro = await screen.findByRole('button', { name: 'Intro 0 blocks' });
+    const details = screen.getByRole('button', { name: 'Details 0 blocks' });
+    fireEvent.click(intro);
+    expect(intro.closest('li')).toHaveAttribute('data-selected', 'true');
+    // Fields repeat their words in every section; the group names the section.
+    expect(screen.getByRole('group', { name: 'Intro' })).toContainElement(sectionField(1, 'Section name'));
+
+    // The preview's section boxes are measured from the frame's document;
+    // a test document lays nothing out, so draw the box the click lands on.
+    const frame = screen.getByTitle('Scholarships page preview');
+    await waitFor(() => expect(frame.contentDocument?.body).toBeTruthy());
+    const doc = frame.contentDocument;
+    const section = doc.createElement('section');
+    section.setAttribute('aria-labelledby', 'section-section-1');
+    section.getBoundingClientRect = () => ({ top: 10, left: 0, width: 300, height: 120, right: 300, bottom: 130 });
+    doc.body.append(section);
+    const box = await waitFor(() => {
+      const found = document.querySelector('[data-section-box="section-1"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    fireEvent.click(box);
+    expect(details).toHaveAttribute('aria-expanded', 'true');
+    expect(details.closest('li')).toHaveAttribute('data-selected', 'true');
+    expect(intro.closest('li')).not.toHaveAttribute('data-selected');
+    expect(box).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('shows the outline again when a save from the phone preview refuses a field', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
+    fireEvent.change(screen.getByLabelText('Path'), { target: { value: 'grants' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    const workspace = document.querySelector('.admin-page-workspace');
+    expect(workspace).toHaveAttribute('data-pane', 'preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(workspace).toHaveAttribute('data-pane', 'edit');
+    expect(screen.getByLabelText('Path')).toHaveAttribute('aria-invalid', 'true');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the preview loading, with no notice, while a failed content read retries', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    silentCollections = ['cmsContent_drafts'];
+    await renderAt('/admin/pages/scholarships');
+    await screen.findByRole('button', { name: /^Page settings/ });
+    act(() => adminErrors.get('cmsContent_drafts')(new Error('permission denied')));
+    const pane = document.querySelector('.admin-page-workspace__preview');
+    expect(within(pane).getByText('Loading the preview…')).toBeInTheDocument();
+    expect(within(pane).queryByRole('alert')).toBeNull();
+  });
+
+  it('says the timeline is loading only while it has never loaded', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, id: 'home', label: 'Home page', systemPage: true }];
+    silentCollections = ['cmsTimeline'];
+    await renderAt('/admin/pages/home');
+    await screen.findByRole('region', { name: 'Home page page preview' });
+    const pane = document.querySelector('.admin-page-workspace__preview');
+    // A first read that fails keeps the loading line and names no failure.
+    act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
+    expect(within(pane).getByText(/The timeline is still loading/)).toBeInTheDocument();
+    expect(within(pane).queryByText(/could not/)).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
+    act(() => adminSubscriptions.get('cmsTimeline')([], { fromCache: false }));
+    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    // A later failure keeps the loaded entries and shows no text.
+    act(() => adminErrors.get('cmsTimeline')(new Error('unavailable')));
+    expect(within(pane).queryByText(/The timeline is still loading/)).toBeNull();
+    expect(within(pane).queryByText(/could not|out of date/)).toBeNull();
+  });
+
+  it('keeps Resume publish in view when a publish fails part-way from the phone preview', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT }];
+    await renderAt('/admin/pages/scholarships');
+    fetch
+      .mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty', revision: 2 }))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          error: { code: 'publish-failed', message: 'Publish failed part-way.' },
+          queueId: 'queue-page',
+        }),
+      });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    const resume = await screen.findByRole('button', { name: 'Resume publish' });
+    // Above both panes, not inside the hidden edit pane.
+    expect(resume.closest('.admin-page-workspace')).toBeNull();
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
+  });
+
+  it('frames each block with its type and one menu, and duplicates it as a draft', async () => {
+    draftDocs = [
+      { ...SCHOLARSHIPS_DRAFT, sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], maxBlocks: 4 }] },
+      { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true },
+    ];
+    await renderAt('/admin/pages/scholarships');
+    fireEvent.click(await screen.findByRole('button', { name: 'Intro 1 block' }));
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    expect(blocks.getByRole('link', { name: 'Apply by May 1' }).closest('p')).toHaveTextContent('Short text: Apply by May 1');
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Apply by May 1' }));
+    expect(blocks.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
+    fetch.mockResolvedValueOnce(okResponse({ docId: 'intro__body-copy' }));
+    fireEvent.click(blocks.getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(urlOf(0)).toMatch(/\/cmsCreateContent$/);
+    expect(bodyOf(0)).toMatchObject({ section: 'intro', field: 'body-copy', pageId: 'scholarships', visible: true, fields: { blockType: 'text', value: 'Apply by May 1', order: 1 } });
+    expect(await blocks.findByText('A copy of Apply by May 1 is saved as a draft at the end of this section.')).toBeInTheDocument();
+  });
+
+  it('offers a copy in the Home hero only of a call to action, the one hero block a copy of would show', async () => {
+    draftDocs = [
+      { ...SCHOLARSHIPS_DRAFT, id: 'home', path: '/', systemPage: true,
+        sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], id: 'hero', label: 'Hero', allowedBlocks: ['text', 'cta', 'image'], defaultBlocks: [], maxBlocks: 6 }] },
+      { id: 'hero__title', section: 'hero', field: 'title', blockType: 'text', value: 'Summit 2026', order: 0, visible: true },
+      { id: 'hero__register', section: 'hero', field: 'register', blockType: 'cta', label: 'Register now', url: '/register', order: 1, visible: true },
+    ];
+    await renderAt('/admin/pages/home');
+    fireEvent.click(await screen.findByRole('button', { name: /^Hero 2 blocks/ }));
+    const blocks = within(screen.getByRole('region', { name: 'Blocks' }));
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Summit 2026' }));
+    expect(blocks.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.click(blocks.getByRole('button', { name: 'More actions for Register now' }));
+    expect(blocks.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+  });
+
+  it('opens a block in the outline pane beside the preview, at its own address', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    const pane = await waitFor(() => {
+      const found = document.querySelector('.admin-block-pane');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(pane.closest('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+    expect(screen.getByRole('region', { name: 'Scholarships page preview' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Save draft' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Sections' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    expect(pane.closest('.admin-page-workspace')).toHaveAttribute('data-pane', 'preview');
+  });
+
+  it('draws the open block as typed in the preview, and shows the outline after leaving the block', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships/sections/intro/blocks/body');
+    const text = await screen.findByRole('textbox', { name: 'Text' });
+    await waitFor(() => expect(text).toHaveValue('Apply by May 1'));
+    const frame = screen.getByTitle('Scholarships page preview');
+    fireEvent.change(text, { target: { value: 'Apply by June 1' } });
+    await waitFor(() => expect(frame.contentDocument.body).toHaveTextContent('Apply by June 1'));
     expect(fetch).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    await screen.findByRole('heading', { name: 'Sections' });
+    expect(document.querySelector('.admin-page-workspace')).toHaveAttribute('data-pane', 'edit');
+  });
+
+  it('puts the stored page back when unsaved page edits are discarded to open a block', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT, { id: 'intro__body', section: 'intro', field: 'body', blockType: 'text', value: 'Apply by May 1', order: 0, visible: true }];
+    await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Navigation label' }), { target: { value: 'Grants' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Intro 1 block' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Apply by May 1' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(document.querySelector('.admin-block-pane')).not.toBeNull());
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the page' }));
+    // The editor stayed mounted, Page settings still open, with the stored label.
+    expect(await screen.findByRole('textbox', { name: 'Navigation label' })).toHaveValue('Scholarships');
   });
 
   it('waits for both revisions before it fills the form and saves the draft values', async () => {
@@ -419,6 +694,7 @@ describe('page editor', () => {
     expect(screen.getByText('Loading page…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Navigation label')).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')(draftDocs));
     expect(await screen.findByLabelText('Navigation label')).toHaveValue('Unpublished label');
 
@@ -445,6 +721,7 @@ describe('page editor', () => {
     await renderAt('/admin/pages/scholarships');
     expect(await screen.findByLabelText('Navigation label')).toHaveValue('Scholarships');
 
+    await waitForListener(adminSubscriptions, 'cmsPages');
     act(() => adminSubscriptions.get('cmsPages')([]));
 
     expect(await screen.findByRole('heading', { name: 'No such page' })).toBeInTheDocument();
@@ -463,7 +740,7 @@ describe('page editor', () => {
 
     // One section. It takes blocks once a save has stored it.
     fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Intro' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Intro' } });
     expect(screen.queryByLabelText('Section 1 id')).not.toBeInTheDocument();
     expect(screen.getByText('Save the page, then add blocks to this section.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Add a block' })).toBeNull();
@@ -522,7 +799,7 @@ describe('page editor', () => {
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'FAQ' } });
     fireEvent.change(screen.getByLabelText('Path'), { target: { value: '/faq' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Questions' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Questions' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].id).toBe('questions-2');
@@ -574,6 +851,7 @@ describe('page editor', () => {
 
     const label = await screen.findByLabelText('Navigation label');
     fireEvent.change(label, { target: { value: 'My unsaved label' } });
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([newerDraft]));
     fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
 
@@ -677,7 +955,7 @@ describe('page editor', () => {
     expect(screen.getByLabelText('Path')).toHaveAccessibleDescription(
       /Another page already uses \/parking/,
     );
-    expect(screen.getByLabelText('Section 1 label')).toHaveAttribute('aria-invalid', 'true');
+    expect(sectionField(1, 'Section name')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('shows a real address conflict response at the web address field', async () => {
@@ -828,12 +1106,12 @@ describe('page editor', () => {
     expect(section).toHaveAttribute('aria-expanded', 'false');
     // Hidden number constraints must not stop the server validation path.
     expect(section.closest('form')).toHaveAttribute('novalidate');
-    expect(screen.getByLabelText('Section 1 label')).not.toBeVisible();
+    expect(sectionField(1, 'Section name')).not.toBeVisible();
     fireEvent.click(section);
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Introduction' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Introduction' } });
     fireEvent.click(section);
     fireEvent.click(section);
-    expect(screen.getByLabelText('Section 1 label')).toHaveValue('Introduction');
+    expect(sectionField(1, 'Section name')).toHaveValue('Introduction');
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).toBeNull();
   });
 
@@ -851,7 +1129,7 @@ describe('page editor', () => {
     expect(document.activeElement).toBe(move);
     expect(move).toHaveAccessibleName('Move section 2 down');
     fireEvent.click(move);
-    expect(screen.getByLabelText('Section 3 label')).toHaveValue('Intro');
+    expect(sectionField(3, 'Section name')).toHaveValue('Intro');
     expect(intro).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -862,7 +1140,7 @@ describe('page editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Intro 0 blocks' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByLabelText('Section 1 max blocks')).toBeVisible();
+    expect(sectionField(1, 'Most blocks in this section')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Allowed block types/ })).not.toBeInTheDocument();
   });
 
@@ -914,7 +1192,7 @@ describe('page editor', () => {
     await renderAt('/admin/pages/scholarships');
     const add = await screen.findByRole('button', { name: 'Add section' });
     fireEvent.click(add);
-    expect(screen.getByLabelText('Section 2 label')).toHaveFocus();
+    expect(sectionField(2, 'Section name')).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Remove section 2' }));
     const intro = screen.getByRole('button', { name: 'Intro 0 blocks' });
     expect(intro).toHaveFocus();
@@ -926,7 +1204,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    const shown = screen.getByLabelText('Show section 1 on the site');
+    const shown = sectionField(1, 'Show this section on the site');
     expect(shown).toBeChecked();
     fireEvent.click(shown);
     expect(screen.getByRole('button', { name: 'Intro Off, not on the site · 0 blocks' })).toBeInTheDocument();
@@ -947,7 +1225,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Introduction' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Introduction' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -963,6 +1241,7 @@ describe('page editor', () => {
     fetch.mockResolvedValue(okResponse({ id: 'scholarships', status: 'dirty' }));
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
+    openSectionSettings();
     const layout = screen.getByRole('group', { name: 'Layout' });
     expect(within(layout).getAllByRole('radio').map((radio) => radio.value)).toEqual(['reading', 'columns']);
     expect(within(layout).getByRole('radio', { name: 'One column' })).toBeChecked();
@@ -982,12 +1261,14 @@ describe('page editor', () => {
   // THE OPERATOR PICKS A TASK. The individual variants are still reachable,
   // behind a disclosure, for the page that genuinely needs to differ.
   async function openIndividualSettings() {
+    await openPageSettings();
     fireEvent.click(await screen.findByRole('button', { name: 'Change the individual settings' }));
   }
 
   it('names six tasks and no design-system parts in the main editor', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
+    await openPageSettings();
 
     const template = await screen.findByLabelText('Template');
     expect(within(template).getAllByRole('option').map((o) => o.textContent)).toEqual([
@@ -1145,11 +1426,12 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'home', status: 'dirty' }));
     await renderAt('/admin/pages/home');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
+    openSectionSettings();
 
     // A section stored before this schema landed carries no slot; it reads
     // as main, which is where it has always rendered — and "after the main
     // feature" is what that position IS, in the operator's words.
-    const position = await screen.findByLabelText('Section 1 position');
+    const position = await waitFor(() => sectionField(1, 'Place on the page'));
     expect(within(position).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Before the main feature',
       'After the main feature',
@@ -1180,7 +1462,7 @@ describe('page editor', () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'home', status: 'dirty' }));
     await renderAt('/admin/pages/home');
 
-    expect(await screen.findByLabelText('Section 1 position')).toHaveValue('main');
+    expect(await waitFor(() => sectionField(1, 'Place on the page'))).toHaveValue('main');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].slot).toBe('below');
@@ -1190,7 +1472,7 @@ describe('page editor', () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
     await screen.findByLabelText('Template');
-    expect(screen.queryByLabelText('Section 1 position')).toBeNull();
+    expect(sectionItem(1).queryByLabelText('Place on the page')).toBeNull();
   });
 
   // The page editor owns a section's blocks (issue #1153). The section counts
@@ -1232,7 +1514,7 @@ describe('page editor', () => {
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: '' } });
     expect(screen.getByRole('heading', { level: 1, name: 'Page' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Support' } });
-    fireEvent.change(screen.getByLabelText('Section 1 label'), { target: { value: 'Apply' } });
+    fireEvent.change(sectionField(1, 'Section name'), { target: { value: 'Apply' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page).toMatchObject({ id: 'scholarships', icon: 'book-open', sections: [{ id: 'intro', allowedBlocks: [] }] });
@@ -1242,16 +1524,17 @@ describe('page editor', () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
     await renderAt('/admin/pages/scholarships');
     fireEvent.click(await screen.findByRole('button', { name: 'Intro 0 blocks' }));
-    for (const label of ['Navigation label', 'Page heading', 'Path', 'Section 1 label', 'Section 1 max blocks']) {
-      const input = screen.getByLabelText(label);
+    for (const label of ['Navigation label', 'Page heading', 'Path', 'Section name', 'Most blocks in this section']) {
+      const input = screen.getByLabelText(label, { exact: true });
       const field = input.closest('.admin-field');
       expect(field.querySelector('.admin-field__label')).toHaveTextContent(label);
       expect(input).toHaveClass('admin-field__control');
       const descriptionIds = input.getAttribute('aria-describedby').split(' ');
       for (const id of descriptionIds) expect(document.getElementById(id).textContent.trim()).not.toBe('');
-      expect(field.querySelector('.admin-help-trigger')).toHaveAccessibleName(`Help with ${label}`);
+      // Help reads as the field's description; no help button sits on the label.
+      expect(field.querySelector('.admin-help-trigger')).toBeNull();
     }
-    expect(screen.getByLabelText('Section 1 is reorderable').closest('.admin-field-toggle')).toBeInTheDocument();
+    expect(sectionField(1, 'Staff can reorder its blocks').closest('.admin-field-toggle')).toBeInTheDocument();
   });
 
 });
@@ -1282,6 +1565,7 @@ describe('publish results and recovery', () => {
 
     // A page outside the failed run gains a draft before the operator
     // resumes. It remains pending, but it was not one of the attempted ids.
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([
       SCHOLARSHIPS_DRAFT,
       { ...latePage, label: 'Late unpublished edit', status: 'dirty' },
@@ -1312,7 +1596,10 @@ describe('publish results and recovery', () => {
 
     expect(screen.getByText('Loading pages…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByText('Draft')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Publish all/ })).toBeNull();
+    // The button keeps its place, counts nothing yet and publishes nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Publish all' }));
+    expect(screen.getByText(/The pages have not loaded yet, so nothing was published/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('still resolves the wait when a listener errors, rather than spinning', async () => {

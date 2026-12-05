@@ -18,6 +18,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByLabel('Navigation label', { exact: true })).toHaveValue('Visit');
       const endTour = page.getByRole('button', { name: 'End tour', exact: true });
       if (await endTour.isVisible()) await endTour.click();
+      await page.getByRole('button', { name: /^Page settings/ }).click();
       const disclosure = page.getByRole('button', { name: 'Spanish translation', exact: true });
       await disclosure.focus();
       await page.keyboard.press('Enter');

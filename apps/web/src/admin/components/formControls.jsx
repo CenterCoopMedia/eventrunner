@@ -16,11 +16,15 @@
 // that clears 3:1, and the error under the field with a mark and a word.
 // `aria-invalid` plus `aria-describedby` carry the failure to a screen
 // reader; nothing is signalled by colour alone.
-import { useEffect, useId, useRef, useState } from 'react';
+import { Suspense, createContext, lazy, useContext, useEffect, useId, useRef, useState } from 'react';
+import AdminIcon from './AdminIcon.jsx';
 import AdminIconControl from './AdminIconControl.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 import './adminControls.css';
 import { UNCONFIRMED_TITLE, isUnconfirmedError } from '../../lib/authedWrite.js';
+
+// Loaded on press: the dialog imports this file, and a static import back
+// would make a cycle.
+const ReportProblemDialog = lazy(() => import('./ReportProblemDialog.jsx'));
 
 // The field boundary is --admin-rule-control, not the hairline: a form
 // control's boundary is non-text user interface under WCAG 1.4.11 and needs
@@ -49,7 +53,7 @@ export const inputClass =
 // hierarchy is in the fill: one filled action per surface, quiet secondary
 // controls beside it. An oversized primary action is the pattern §2.4
 // rejects, and the room never shouts (admin story part 5).
-const buttonBase =
+export const buttonBase =
   'admin-button inline-flex min-h-admin-control items-center justify-center gap-2xs rounded-admin ' +
   'border-admin-hairline px-md py-xs font-admin-ui text-admin-base leading-tight ' +
   'disabled:cursor-not-allowed';
@@ -117,6 +121,82 @@ export const rowMetaClass = 'font-admin-data text-admin-xs text-admin-ink-data';
 /** One list row's inner padding, so every galley in the room keeps one rhythm. */
 export const rowClass = 'flex flex-wrap items-center justify-between gap-sm px-md py-sm';
 
+/**
+ * A form that shows its errors only after the first save attempt. Pass every
+ * current problem as `errors: [{ name, message }]`; each field finds its own
+ * by `name`, and a summary at the top links to it. Submit with problems
+ * focuses the summary and does not call `onSubmit`. Outside an AdminForm a
+ * field shows its `error` prop at once.
+ */
+const FormAttempt = createContext(null);
+
+export function AdminForm({ errors = [], onSubmit, children, ...rest }) {
+  const formRef = useRef(null);
+  const summaryRef = useRef(null);
+  const [attempted, setAttempted] = useState(false);
+  // Counts blocked saves only, so each one moves focus to the summary again.
+  const [blocked, setBlocked] = useState(0);
+  useEffect(() => {
+    if (blocked) summaryRef.current?.focus();
+  }, [blocked]);
+  const submit = (event) => {
+    event.preventDefault();
+    setAttempted(true);
+    if (errors.length) setBlocked((count) => count + 1);
+    else onSubmit(event);
+  };
+  return (
+    <FormAttempt.Provider value={{ attempted, errors }}>
+      <form ref={formRef} noValidate onSubmit={submit} {...rest}>
+        {attempted && errors.length ? (
+          <div ref={summaryRef} tabIndex={-1} role="alert" className="mb-md grid grid-cols-[auto_1fr] gap-xs rounded-admin border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm text-admin-sm text-admin-state-error focus:outline-none">
+            <AdminIcon name="alert" />
+            <span>
+              <span className="font-bold">Fix {errors.length === 1 ? '1 thing' : `${errors.length} things`} before saving.</span>{' '}
+              {errors.map(({ name, message }) => (
+                <button key={name} type="button" className="me-xs font-semibold text-admin-ink-link underline underline-offset-2"
+                  onClick={() => formRef.current?.elements.namedItem(name)?.focus()}>{message}</button>
+              ))}
+            </span>
+          </div>
+        ) : null}
+        {children}
+      </form>
+    </FormAttempt.Provider>
+  );
+}
+
+function useFieldError(name, error) {
+  const form = useContext(FormAttempt);
+  if (!form) return error;
+  if (!form.attempted) return undefined;
+  return error || form.errors.find((item) => item.name === name)?.message;
+}
+
+/**
+ * Label help no longer opens a tooltip: its text joins the hint until each
+ * area rewrites its labels, so no guidance is lost meanwhile.
+ */
+export function withHelp(hint, help) {
+  if (!help || help === hint) return hint;
+  if (!hint) return help;
+  return <>{hint} {help}</>;
+}
+
+/** Field widths sized to the answer; no width fills the column. */
+const FIELD_WIDTHS = Object.freeze({ xs: 'max-w-[7rem]', sm: 'max-w-[12rem]', md: 'max-w-[22rem]', lg: 'max-w-[36rem]' });
+
+function FieldLabel({ id, label, optional }) {
+  return (
+    <div className="admin-field__label flex items-center gap-2xs">
+      <label htmlFor={id} className={fieldLabelClass}>
+        {label}
+        {optional ? <span className="font-normal text-admin-ink-secondary"> optional</span> : null}
+      </label>
+    </div>
+  );
+}
+
 /*
  * A warning does not block the save. It states a consequence of the
  * value in words, under the field, and the field names it. It can
@@ -153,24 +233,25 @@ export function TextField({
   hint,
   help,
   warning,
+  optional,
+  width,
   type = 'text',
   className = '',
   ...rest
 }) {
   const id = useId();
+  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  const helpText = help?.text ?? help;
+  hint = withHelp(hint, help?.text ?? help);
   const fieldWarning = warning || (help?.warningForValue?.(value) ?? warning);
-  const describedBy = [hint ? hintId : null, fieldWarning ? warningId : null, error ? errorId : null, helpText && helpText !== hint ? `${id}-help` : null]
+  const describedBy = [hint ? hintId : null, fieldWarning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
   return (
     <div className="admin-field flex min-w-0 flex-col gap-3xs">
-      <div className="admin-field__label flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>
-        {label}
-        </label><HelpTooltip label={label} id={`${id}-help`} descriptionId={helpText === hint ? hintId : undefined}>{helpText}</HelpTooltip></div>
+      <FieldLabel id={id} label={label} optional={optional} />
       {hint ? (
         <p id={hintId} className={`${fieldHintClass} admin-field__hint`}>
           {hint}
@@ -179,7 +260,7 @@ export function TextField({
       <input
         id={id}
         type={type}
-        className={`${inputClass} admin-field__control ${className}`}
+        className={`${inputClass} admin-field__control ${FIELD_WIDTHS[width] ?? ''} ${className}`}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? 'true' : undefined}
@@ -199,21 +280,22 @@ export function TextAreaField({
   error,
   hint,
   help,
+  optional,
   rows = 3,
   className = '',
   ...rest
 }) {
   const id = useId();
+  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null, help && help !== hint ? `${id}-help` : null]
+  hint = withHelp(hint, help);
+  const describedBy = [hint ? hintId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
   return (
     <div className="admin-field flex min-w-0 flex-col gap-3xs">
-      <div className="admin-field__label flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label><HelpTooltip label={label} id={`${id}-help`} descriptionId={help === hint ? hintId : undefined}>{help}</HelpTooltip></div>
+      <FieldLabel id={id} label={label} optional={optional} />
       {hint ? (
         <p id={hintId} className={`${fieldHintClass} admin-field__hint`}>
           {hint}
@@ -244,21 +326,23 @@ export function SelectField({
   hint,
   help,
   warning,
+  optional,
+  width,
   className = '',
   ...rest
 }) {
   const id = useId();
+  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const warningId = `${id}-warning`;
-  const describedBy = [hint ? hintId : null, warning ? warningId : null, error ? errorId : null, help && help !== hint ? `${id}-help` : null]
+  hint = withHelp(hint, help);
+  const describedBy = [hint ? hintId : null, warning ? warningId : null, error ? errorId : null]
     .filter(Boolean)
     .join(' ');
   return (
     <div className="admin-field flex min-w-0 flex-col gap-3xs">
-      <div className="admin-field__label flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label><HelpTooltip label={label} id={`${id}-help`} descriptionId={help === hint ? hintId : undefined}>{help}</HelpTooltip></div>
+      <FieldLabel id={id} label={label} optional={optional} />
       {hint ? (
         <p id={hintId} className={`${fieldHintClass} admin-field__hint`}>
           {hint}
@@ -266,7 +350,7 @@ export function SelectField({
       ) : null}
       <select
         id={id}
-        className={`${inputClass} admin-field__control ${className}`}
+        className={`${inputClass} admin-field__control ${FIELD_WIDTHS[width] ?? ''} ${className}`}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? 'true' : undefined}
@@ -294,14 +378,16 @@ export function SelectField({
  *           itemName: string, hint?: string, error?: string }} props
  *   Other props go to the input, for example `inputMode`.
  */
-export function AddOneListField({ label, items, onChange, itemName, hint, help, error, ...rest }) {
+export function AddOneListField({ label, items, onChange, itemName, hint, help, error, optional, ...rest }) {
   const id = useId();
+  error = useFieldError(rest.name, error);
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const [draft, setDraft] = useState('');
   const [heldRows, setHeldRows] = useState(null);
   const mouseIsDown = useRef(false);
-  const describedBy = [hint ? hintId : null, error ? errorId : null, help && help !== hint ? `${id}-help` : null].filter(Boolean).join(' ');
+  hint = withHelp(hint, help);
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   // A click on Save blurs this input first. A new row drawn at that moment
   // would move Save away from the pointer and lose the click, so the row
@@ -334,7 +420,7 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
 
   return (
     <div className="flex min-w-0 flex-col gap-3xs">
-      <div className="flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>{label}</label><HelpTooltip label={label} id={`${id}-help`} descriptionId={help === hint ? hintId : undefined}>{help}</HelpTooltip></div>
+      <FieldLabel id={id} label={label} optional={optional} />
       {hint ? <p id={hintId} className={fieldHintClass}>{hint}</p> : null}
       <div className="flex items-center gap-2xs">
         <input
@@ -384,6 +470,7 @@ export function AddOneListField({ label, items, onChange, itemName, hint, help, 
 /** A labelled checkbox. */
 export function CheckboxField({ label, checked, onChange, hint, help, ...rest }) {
   const id = useId();
+  hint = withHelp(hint, help);
   const hintId = `${id}-hint`;
   return (
     <div className="admin-field-toggle">
@@ -394,13 +481,13 @@ export function CheckboxField({ label, checked, onChange, hint, help, ...rest })
           className="mt-3xs h-5 w-5 shrink-0 rounded-admin-small border-admin-rule-control bg-admin-ground-input accent-admin-action"
           checked={Boolean(checked)}
           onChange={(event) => onChange(event.target.checked)}
-          aria-describedby={[hint ? hintId : null, rest['aria-describedby'], help && help !== hint ? `${id}-help` : null].filter(Boolean).join(' ') || undefined}
+          aria-describedby={[hint ? hintId : null, rest['aria-describedby']].filter(Boolean).join(' ') || undefined}
           {...Object.fromEntries(Object.entries(rest).filter(([key]) => key !== 'aria-describedby'))}
         />
         <div className="flex flex-col">
           <div className="flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>
             {label}
-          </label><HelpTooltip label={label} id={`${id}-help`} descriptionId={help === hint ? hintId : undefined}>{help}</HelpTooltip></div>
+          </label></div>
           {hint ? (
             <p id={hintId} className={fieldHintClass}>
               {hint}
@@ -447,12 +534,19 @@ export function FieldError({ id, message, role }) {
  * case the guidelines reserve it for, and `tabIndex -1` so a submit handler
  * can move focus here. The failed value is never discarded.
  */
-export function ServerErrorSummary({ error, errorRef, title = 'This was not saved' }) {
+export function ServerErrorSummary({ error, errorRef, title, refusedTitle, report = false }) {
   if (!error) return null;
   // A write whose answer was lost may be stored (#1525), so its title never
   // says "not saved"; the message says how to check.
   const unconfirmed = isUnconfirmedError(error);
-  const heading = unconfirmed ? UNCONFIRMED_TITLE : title;
+  // A 5xx failed without refusing and may have stored the change. A title
+  // that says a write did not happen (refusedTitle, "The email was not sent")
+  // is true only for a refusal, so over a 5xx it gives way to "This did not
+  // finish". A title that stays true either way ("The materials did not
+  // load") is `title`.
+  const unknownOutcome = error.status >= 500;
+  const heading = unconfirmed ? UNCONFIRMED_TITLE
+    : title ?? (unknownOutcome ? 'This did not finish' : refusedTitle ?? 'This was not saved');
   const segments = unconfirmed ? [] : (error.fieldErrors ?? []);
   return (
     <div
@@ -471,7 +565,29 @@ export function ServerErrorSummary({ error, errorRef, title = 'This was not save
       ) : (
         <p className="mt-3xs text-admin-sm">{segments.length === 1 ? segments[0].message : error.message}</p>
       )}
+      {report || error.report ? <div className="mt-xs"><ReportProblemButton /></div> : null}
     </div>
+  );
+}
+
+/**
+ * "Report a problem" as a control, for a failure whose fix is ours. It opens
+ * the same dialog as the rail's button; the report carries this page's address.
+ */
+export function ReportProblemButton() {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+  return (
+    <>
+      <button ref={buttonRef} type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>
+        Report a problem
+      </button>
+      {open ? (
+        <Suspense fallback={null}>
+          <ReportProblemDialog onClose={() => setOpen(false)} returnFocusRef={buttonRef} />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
 
@@ -497,9 +613,11 @@ const NOTICE_TONES = Object.freeze({
  * stays. A toast may repeat it; a toast may never be the only record of what
  * happened (admin story part 5).
  *
- * @param {{ tone?: 'info'|'ok'|'caution'|'error', message: React.ReactNode }} props
+ * `report` adds a Report a problem button, for a failure whose fix is ours.
+ *
+ * @param {{ tone?: 'info'|'ok'|'caution'|'error', message: React.ReactNode, report?: boolean }} props
  */
-export function Notice({ tone = 'info', message, children }) {
+export function Notice({ tone = 'info', message, children, report = false }) {
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
@@ -509,6 +627,7 @@ export function Notice({ tone = 'info', message, children }) {
     >
       {message}
       {children}
+      {report ? <>{' '}<ReportProblemButton /></> : null}
     </p>
   );
 }
@@ -594,7 +713,7 @@ export function DestructiveConfirm({
         event.stopPropagation();
         if (!busy) setOpen(false);
       }}
-      className={`flex flex-col gap-xs rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm ${className}`}
+      className={`flex flex-col gap-xs min-w-[min(18rem,60vw)] whitespace-normal text-start rounded-admin-panel border-admin-alarm border-admin-rule-alarm bg-admin-ground-alarm px-md py-sm ${className}`}
     >
       <h2 ref={headingRef} id={headingId} tabIndex={-1} aria-describedby={consequenceId} className="text-admin-base font-bold text-admin-state-error">
         {title ?? trigger}
@@ -648,6 +767,7 @@ export function Panel({
   flush = false,
 }) {
   const descriptionId = useId();
+  description = withHelp(description, help);
   return (
     <section
       className={`admin-panel min-w-0 rounded-admin-panel border-admin-hairline border-admin-rule-hairline bg-admin-ground-raised ${
@@ -661,7 +781,7 @@ export function Panel({
           }admin-panel__heading mb-sm flex flex-wrap items-start justify-between gap-sm border-admin-rule-hairline border-b-admin-hairline pb-sm`}
         >
           <div className="min-w-0 flex-auto">
-            <div className="flex items-center gap-2xs"><h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink">{title}</h2><HelpTooltip label={title} descriptionId={help === description ? descriptionId : undefined}>{help}</HelpTooltip></div>
+            <div className="flex items-center gap-2xs"><h2 className="font-admin-ui text-admin-lg font-bold text-admin-ink">{title}</h2></div>
             {description ? (
               <p id={descriptionId} className="admin-prose mt-3xs text-admin-sm text-admin-ink-secondary">
                 {description}

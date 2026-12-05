@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, FUNCTIONS_ORIGIN, adminDb, callFunction, signIn } from './helpers.mjs';
+import { adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, 'apps/web/test-fixtures/error-recovery');
@@ -134,7 +134,7 @@ test('production healthy step navigation retains the answer', async ({ page }) =
   expect(reports).toHaveLength(0);
 });
 
-test('a production caught error reaches the emulator and the real System errors page once', async ({ page }) => {
+test('a production caught error reaches the emulator once and the team reads it through the endpoint', async ({ page }) => {
   const reports = await intercept(page, async (report) => {
     const response = await callFunction('logClientError', report);
     expect(response.status).toBe(201);
@@ -150,19 +150,11 @@ test('a production caught error reaches the emulator and the real System errors 
   expect(record.data().kind).toBe('client-error');
   expect(JSON.parse(record.data().context).source).toBe('react-boundary');
 
-  await page.unrouteAll({ behavior: 'wait' });
-  await signIn(page, ADMIN_EMAIL);
-  const listed = page.waitForResponse((response) => response.url() === `${FUNCTIONS_ORIGIN}/listSystemErrors` && response.request().method() === 'POST');
-  await page.goto('/admin/system-errors');
-  const payload = await (await listed).json();
-  expect(payload.rows.some((row) => row.id === record.id)).toBe(true);
-  // The synthetic route has no known activity. Locate its card by the safe
-  // fallback, rather than assuming every browser error gets the same title.
-  const cards = page.getByRole('main').getByRole('listitem').filter({
-    has: page.getByRole('button', { name: 'Resolve', exact: true }),
-  });
-  await expect(cards).toHaveCount(payload.rows.filter((row) => !row.resolved).length);
-  await expect(cards.getByRole('heading', { name: 'A browser error occurred', exact: true }).first()).toBeVisible();
+  // Site errors are the Event Runner team's work: the team reads them through
+  // listSystemErrors, and the client admin has no page for them.
+  const listed = await callFunction('listSystemErrors', { limit: 100 }, await adminIdToken());
+  expect(listed.status).toBe(200);
+  expect(listed.body.rows.some((row) => row.id === record.id)).toBe(true);
 });
 
 for (const persists of [false, true]) {

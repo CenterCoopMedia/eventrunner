@@ -4,6 +4,30 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES, pendingSentence } from './collectionWords.js';
 import { subscribePendingCounts } from './pendingCountsSource.js';
+import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
+
+// A count that keeps failing is ours to fix, not the organizer's: the page
+// shows nothing for it and reports it once per browser session. One failure
+// can be a blip the retry heals, so the report waits for a second one in a
+// row with no count between them. A report that does not arrive leaves the
+// session free to report the next lasting failure; one in flight holds back
+// a second.
+let reportState = 'idle'; // 'idle' | 'sending' | 'sent'
+
+/** For tests: forget that this session already reported. */
+export function resetPendingCountReportForTest() {
+  reportState = 'idle';
+}
+
+function reportLastingFailure(error) {
+  if (reportState !== 'idle' || !isClientErrorReportingEnabled()) return;
+  reportState = 'sending';
+  void reportClientError({
+    message: 'The unpublished changes count keeps failing to load.',
+    url: globalThis.location?.pathname ?? null,
+    context: { source: 'pending-count', code: typeof error?.code === 'string' ? error.code : null },
+  }).then((delivered) => { reportState = delivered ? 'sent' : 'idle'; });
+}
 
 const PendingChangesContext = createContext(null);
 const OUTSIDE = { ready: false, total: 0 };
@@ -14,10 +38,18 @@ export function PendingChangesProvider({ children }) {
 
   useEffect(() => {
     setState({ counts: null, error: null });
+    let failuresInARow = 0;
     return subscribePendingCounts(
       () => call('cmsEnsurePendingCounts', {}),
-      (counts) => setState({ counts, error: null }),
-      (error) => setState((current) => ({ ...current, error })),
+      (counts) => {
+        failuresInARow = 0;
+        setState({ counts, error: null });
+      },
+      (error) => {
+        failuresInARow += 1;
+        if (failuresInARow >= 2) reportLastingFailure(error);
+        setState((current) => ({ ...current, error }));
+      },
     );
   }, [call]);
 
@@ -33,7 +65,7 @@ export function PendingChangesProvider({ children }) {
   return <PendingChangesContext.Provider value={value}>{children}</PendingChangesContext.Provider>;
 }
 
-/** The banner's count; outside a provider it is never ready. */
+/** The shell's unpublished count; outside a provider it is never ready. */
 export function usePendingChanges() {
   return useContext(PendingChangesContext) ?? OUTSIDE;
 }
@@ -48,7 +80,7 @@ const RECOUNT_SETTLE_MS = 3000;
  * recounts once. The stored count drifts only through writes outside the CMS
  * functions (an older function during a deploy, a direct database edit), and
  * the server repairs only a count that would go below zero, so without this
- * an overcount stays on the banner. Pass null until the rows are complete.
+ * an overcount stays on the count mark. Pass null until the rows are complete.
  */
 export function useRecountWhenDrifted(liveCounts) {
   const { counts, recount } = usePendingChanges();

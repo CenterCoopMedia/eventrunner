@@ -10,10 +10,13 @@
 // saved before the audience field existed has none, and the rules show it
 // to admins only: the list names it, and saving it again gives it one.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
-import { toDate } from '../versionHistory.js';
+import { formatPublishedAt, toDate } from '../versionHistory.js';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import {
   Notice,
   Panel,
@@ -34,11 +37,13 @@ import AdminPageHeader, {
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
-import OperationIcon from '../components/OperationIcon.jsx';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
+const SAVED_KEYS = ['message', 'pinned', 'category', 'audience'];
+const FIELD_LABELS = { message: 'Message', pinned: 'Pinned', category: 'Category', audience: 'Who can read it' };
 
 /** The audience choices, widest first, and the badge word each row shows. */
 const AUDIENCE_OPTIONS = [
@@ -52,12 +57,32 @@ function audienceBadge(audience) {
   return Object.hasOwn(AUDIENCE_BADGE, audience ?? '') ? AUDIENCE_BADGE[audience] : null;
 }
 
+function formOf(row) {
+  return {
+    message: row.message ?? '',
+    pinned: row.pinned === true,
+    category: typeof row.category === 'string' ? row.category : '',
+    // A row with no audience (saved before #200) opens on Everyone, what
+    // it meant when it was written; the save stores that choice.
+    audience: audienceBadge(row.audience) ? row.audience : 'everyone',
+  };
+}
+
+function shownField(field, value) {
+  if (field === 'audience') return AUDIENCE_OPTIONS.find((option) => option.value === value)?.label ?? 'Everyone, signed in or not';
+  if (field === 'pinned') return value === true ? 'Yes' : 'No';
+  return typeof value === 'string' && value ? value : 'Empty';
+}
+
 export default function AdminLiveUpdates() {
   const call = useAdminApi();
   const { showToast } = useToast();
+  const { eventConfig } = useEventConfig();
 
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(null);
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('live-updates-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -70,6 +95,7 @@ export default function AdminLiveUpdates() {
   const errorRef = useRef(null);
   const removedRef = useRef(null);
   const writeRef = useRef(false);
+  const edit = useEditConflict();
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (removed) removedRef.current?.focus(); }, [removed]);
@@ -81,7 +107,7 @@ export default function AdminLiveUpdates() {
   useEffect(() => {
     return subscribeAdminCollection(
       'live_updates',
-      (docs) => { setRows(docs); setListError(null); },
+      (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
       setListError,
     );
   }, []);
@@ -95,19 +121,14 @@ export default function AdminLiveUpdates() {
     });
   }, [rows]);
 
+  const latest = editingId ? rows?.find((row) => row.id === editingId) ?? null : null;
   const withoutAudience = ordered.filter((row) => !audienceBadge(row.audience)).length;
 
   function startEdit(row) {
     if (writeRef.current) return;
     setEditingId(row.id);
-    setForm({
-      message: row.message ?? '',
-      pinned: row.pinned === true,
-      category: typeof row.category === 'string' ? row.category : '',
-      // A row with no audience (saved before #200) opens on Everyone, what
-      // it meant when it was written; the save stores that choice.
-      audience: audienceBadge(row.audience) ? row.audience : 'everyone',
-    });
+    setForm(formOf(row));
+    edit.adopt(row);
     setError(null);
     setOutcome(null);
     focusComposer();
@@ -117,13 +138,18 @@ export default function AdminLiveUpdates() {
     if (writeRef.current) return;
     setEditingId(null);
     setForm(EMPTY_FORM);
+    edit.adopt(null);
     setError(null);
     setOutcome(null);
     focusComposer();
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (writeRef.current) return;
     writeRef.current = true;
     setSaving(true);
@@ -138,13 +164,16 @@ export default function AdminLiveUpdates() {
           category: form.category.trim() ? form.category.trim() : null,
           audience: form.audience,
         },
+        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       const message = editingId ? 'Live update saved.' : 'Live update posted.';
       setOutcome({ message, id: editingId });
       showToast(message, { announce: false });
       setEditingId(null);
       setForm(EMPTY_FORM);
+      edit.adopt(null);
     } catch (err) {
+      if (edit.capture(err)) return;
       setError(err);
     } finally {
       writeRef.current = false;
@@ -165,6 +194,7 @@ export default function AdminLiveUpdates() {
       if (editingId === id) {
         setEditingId(null);
         setForm(EMPTY_FORM);
+        edit.adopt(null);
         setError(null);
         setOutcome(null);
       }
@@ -194,12 +224,12 @@ export default function AdminLiveUpdates() {
         />
       ) : null}
 
-      <Panel help="Write an update attendees can read during the event and choose its audience." title={editingId ? 'Edit update' : 'Post an update'}>
+      <Panel title={editingId ? 'Edit update' : 'Post an update'}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
           <div className="admin-live-composer__message min-w-0">
-          <TextAreaField help="Write the live update attendees should see during the event."
+          <TextAreaField
             label="Message"
             value={form.message}
             onChange={(value) => setForm((f) => ({ ...f, message: value }))}
@@ -214,7 +244,7 @@ export default function AdminLiveUpdates() {
             onChange={(value) => setForm((f) => ({ ...f, category: value }))}
             maxLength={UPDATE_CATEGORY_MAX}
           />
-          <SelectField help="Choose which attendees can open this live update."
+          <SelectField
             label="Who can read it"
             hint="The database enforces this. A reader outside the audience cannot load the update, not only cannot see it."
             value={form.audience}
@@ -229,6 +259,16 @@ export default function AdminLiveUpdates() {
           />
           </div>
           </fieldset>
+          <EditConflictNotice
+            conflict={edit.conflict}
+            latest={latest}
+            labels={FIELD_LABELS}
+            format={shownField}
+            timeZone={eventConfig?.timezone}
+            busy={saving}
+            onSaveMine={() => { edit.overrule(latest); save(); }}
+            onDiscardMine={() => { if (latest) setForm(formOf(latest)); edit.adopt(latest); }}
+          />
           <ServerErrorSummary error={error} errorRef={errorRef} />
           {outcome ? <Notice tone="ok" message={outcome.message} /> : null}
           <div className="flex flex-wrap gap-xs">
@@ -246,10 +286,10 @@ export default function AdminLiveUpdates() {
 
       {removed ? <div ref={removedRef} tabIndex={-1} className="admin-operation-result"><Notice tone="ok" message={removed} /></div> : null}
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="We lost the connection to the live updates list; showing the last values we received and retrying."
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "We lost the connection to the live updates list; showing the last values we received and retrying."}
         />
       ) : null}
 
@@ -269,7 +309,7 @@ export default function AdminLiveUpdates() {
                 {/* The galley rhythm, but aligned to the top rather than
                     centred: an update is a message of any length beside a
                     fixed column of controls. */}
-                <div className="flex flex-wrap items-start justify-between gap-sm px-md py-sm">
+                <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
                       {row.pinned ? <StatusBadge tone="info">Pinned</StatusBadge> : null}
@@ -281,15 +321,15 @@ export default function AdminLiveUpdates() {
                       {typeof row.category === 'string' && row.category ? (
                         <StatusBadge tone="neutral">{row.category}</StatusBadge>
                       ) : null}
-                      <span className="font-admin-data text-admin-xs text-admin-ink-secondary">
-                        {toDate(row.postedAt)?.toLocaleString() ?? ''}
+                      <span className="text-admin-sm tabular-nums text-admin-ink-secondary">
+                        {formatPublishedAt(toDate(row.postedAt)?.getTime(), eventConfig?.timezone) ?? ''}
                       </span>
                     </div>
                     <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>
                   </div>
-                  <div className="flex shrink-0 gap-xs">
-                    <button type="button" className={`${secondaryButtonClass} admin-operation-icon`} aria-label="Edit" title="Edit this update" disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)}>
-                      <OperationIcon name="edit" />
+                  <div className="flex flex-wrap items-center gap-xs">
+                    <button type="button" className={secondaryButtonClass} disabled={saving || Boolean(deletingId)} onClick={() => startEdit(row)}>
+                      Edit
                     </button>
                     <DestructiveConfirm
                       trigger="Remove"

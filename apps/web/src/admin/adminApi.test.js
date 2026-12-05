@@ -3,6 +3,7 @@
 // the parts a UI test cannot see.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminApiError, callAdminEndpoint, fieldErrorsOf } from './adminApi.js';
+import { lastAdminWrite } from './adminWriteClock.js';
 
 const getIdToken = async () => 'id-token';
 
@@ -21,6 +22,18 @@ describe('callAdminEndpoint', () => {
     await callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
     expect(fetch.mock.calls[0][1].method).toBe('POST');
+  });
+
+  it('stamps the write clock after a confirmed write, and not after a read or a failure', async () => {
+    fetch.mockResolvedValueOnce(response(200, { ok: true }));
+    await callAdminEndpoint('listAdminAccess', {}, getIdToken);
+    const afterRead = lastAdminWrite();
+    fetch.mockResolvedValueOnce(response(400, { error: { code: 'invalid', message: 'No.' } }));
+    await expect(callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken)).rejects.toBeInstanceOf(AdminApiError);
+    expect(lastAdminWrite()).toBe(afterRead);
+    fetch.mockResolvedValueOnce(response(200, { ok: true }));
+    await callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken);
+    expect(lastAdminWrite()).toBeGreaterThan(afterRead);
   });
 
   it('preserves a part-way publish’s queueId on the error', async () => {
@@ -42,6 +55,20 @@ describe('callAdminEndpoint', () => {
     });
   });
 
+  it('carries an edit conflict’s fields and last save on the error', async () => {
+    fetch.mockResolvedValueOnce(response(409, { error: {
+      code: 'edit-conflict', message: 'title: changed since you opened it.',
+      fields: ['title'], updatedBy: 'staff@example.org', updatedAt: '2026-12-02T19:14:00.000Z',
+    } }));
+    await expect(callAdminEndpoint('cmsSaveUpdate', {}, getIdToken)).rejects.toMatchObject({
+      status: 409,
+      code: 'edit-conflict',
+      conflict: { fields: ['title'], updatedBy: 'staff@example.org', updatedAt: '2026-12-02T19:14:00.000Z' },
+    });
+    fetch.mockResolvedValueOnce(response(409, { error: { code: 'stale-confirmation', message: 'm' } }));
+    await expect(callAdminEndpoint('cmsSaveUpdate', {}, getIdToken)).rejects.toMatchObject({ conflict: null });
+  });
+
   it('leaves queueId null for failures that carry none', async () => {
     fetch.mockResolvedValueOnce(response(400, { error: { code: 'bad-request', message: 'nope' } }));
     await expect(callAdminEndpoint('cmsPublish', {}, getIdToken)).rejects.toMatchObject({
@@ -53,7 +80,9 @@ describe('callAdminEndpoint', () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
     const error = await callAdminEndpoint('cmsSavePage', {}, getIdToken).catch((caught) => caught);
     expect(error).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed', status: 0 });
-    expect(error.message).toMatch(/did not confirm/);
+    expect(error.message).toMatch(/may or may not have gone through/);
+    expect(error.message).toMatch(/new tab/);
+    expect(error.message).not.toMatch(/not saved|nothing changed/i);
     expect(error.message).not.toMatch(/not saved/i);
   });
 
@@ -67,7 +96,7 @@ describe('callAdminEndpoint', () => {
   it('reports a read with no answer as a load failure, not an unconfirmed change', async () => {
     fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('invoiceAdmin', { action: 'settings' }, getIdToken))
-      .rejects.toMatchObject({ code: 'unreachable', status: 0, message: expect.stringMatching(/could not reach the server/) });
+      .rejects.toMatchObject({ code: 'unreachable', status: 0, message: expect.stringMatching(/could not connect/) });
     for (const action of ['orders', 'tickets', 'promoCodes', 'promoRedemptions']) {
       fetch.mockRejectedValueOnce(new Error('offline'));
       await expect(callAdminEndpoint('ticketingCommerceAdmin', { action }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });

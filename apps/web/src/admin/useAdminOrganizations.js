@@ -1,35 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { subscribeAdminCollection } from './adminSource.js';
+import { useRevisionPair } from './useRevisionPair.js';
+import { useMemo } from 'react';
 import { mergeOrganizationRevisions } from './organizationDoc.js';
 
 /** The organizations, live and draft, in the order the sponsors page draws them (issue #192). */
 export function useAdminOrganizations() {
-  const [live, setLive] = useState(null);
-  const [drafts, setDrafts] = useState(null);
-  const [liveError, setLiveError] = useState(null);
-  const [draftsError, setDraftsError] = useState(null);
-
-  useEffect(() => {
-    const unsubscribers = [
-      subscribeAdminCollection('cmsOrganizations', (docs, metadata) => {
-        if (metadata?.fromCache) return;
-        setLive(docs);
-        setLiveError(null);
-      }, setLiveError),
-      subscribeAdminCollection('cmsOrganizations_drafts', (docs, metadata) => {
-        if (metadata?.fromCache) return;
-        setDrafts(docs);
-        setDraftsError(null);
-      }, setDraftsError),
-    ];
-    return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe?.();
-    };
-  }, []);
+  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsOrganizations', 'cmsOrganizations_drafts');
 
   const rows = useMemo(() => mergeOrganizationRevisions(live, drafts), [live, drafts]);
-  const error = liveError ?? draftsError ?? null;
-  const ready = live !== null && drafts !== null;
 
   return {
     rows,
@@ -38,6 +15,7 @@ export function useAdminOrganizations() {
     ready,
     loading: !ready && !error,
     error,
+    lastServerRead,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

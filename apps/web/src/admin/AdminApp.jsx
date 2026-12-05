@@ -14,22 +14,19 @@
 // from answering before the probe has. Which TIER the admin holds is
 // AdminLayout's concern: each docket item declares the tier it needs, and
 // the layout hides the rest and refuses their routes (issue #186).
-import { Fragment, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
 import { clearReloadFlag } from '../lib/chunkReload.js';
 import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { AdminEmptyState, AdminLoadingState } from './components/adminChrome.jsx';
-import { secondaryButtonClass } from './components/formControls.jsx';
+import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import AdminSpeakersList from './pages/AdminSpeakersList.jsx';
-import AdminSpeakerEditor from './pages/AdminSpeakerEditor.jsx';
 import AdminLiveUpdates from './pages/AdminLiveUpdates.jsx';
 import AdminFeedback from './pages/AdminFeedback.jsx';
-import AdminSystemErrors from './pages/AdminSystemErrors.jsx';
 import AdminAccess from './pages/AdminAccess.jsx';
 import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
 
@@ -39,9 +36,7 @@ import AdminWebMcpRegistration from '../webmcp/AdminWebMcpRegistration.jsx';
 const AdminSessionPitches = lazy(() => import('./pages/AdminSessionPitches.jsx'), 'AdminSessionPitches');
 const AdminPagesList = lazy(() => import('./pages/AdminPagesList.jsx'), 'AdminPagesList');
 const AdminPageEditor = lazy(() => import('./pages/AdminPageEditor.jsx'), 'AdminPageEditor');
-const AdminNavigationLinkEditor = lazy(() => import('./pages/AdminNavigationLinkEditor.jsx'), 'AdminNavigationLinkEditor');
 const AdminWebAddress = lazy(() => import('./pages/AdminWebAddress.jsx'), 'AdminWebAddress');
-const AdminSessionPitch = lazy(() => import('./pages/AdminSessionPitch.jsx'), 'AdminSessionPitch');
 const AdminPitchSettings = lazy(() => import('./pages/AdminPitchSettings.jsx'), 'AdminPitchSettings');
 const AdminRegistrationForm = lazy(() => import('./pages/AdminRegistrationForm.jsx'), 'AdminRegistrationForm');
 const AdminBadgeSettings = lazy(() => import('./pages/AdminBadgeSettings.jsx'), 'AdminBadgeSettings');
@@ -53,7 +48,6 @@ const AdminSpeakerMail = lazy(() => import('./pages/AdminSpeakerMail.jsx'), 'Adm
 const AdminOverview = lazy(() => import('./pages/AdminOverview.jsx'), 'AdminOverview');
 const AdminSetup = lazy(() => import('./pages/AdminSetup.jsx'), 'AdminSetup');
 const AdminSessionsList = lazy(() => import('./pages/AdminSessionsList.jsx'), 'AdminSessionsList');
-const AdminSessionEditor = lazy(() => import('./pages/AdminSessionEditor.jsx'), 'AdminSessionEditor');
 // Event settings is the largest page in this area — the whole config/event
 // form plus the venue editor, which now carries the map panel and its
 // markers. Statically imported it rode into the admin entry chunk that every
@@ -70,7 +64,6 @@ const AdminMedia = lazy(() => import('./pages/AdminMedia.jsx'), 'AdminMedia');
 // The block editor carries a form for every block type, and each new type
 // (the fact and the quote, design wave 2) added its fields to the entry
 // chunk. It opens from one link in a section list, so it loads the same way.
-const AdminContentBlockEditor = lazy(() => import('./pages/AdminContentBlockEditor.jsx'), 'AdminContentBlockEditor');
 // Branding is the largest page left in the entry chunk (the style picker,
 // the option groups and the preview frame), and only an operator opens it.
 const AdminBranding = lazy(() => import('./pages/AdminBranding.jsx'), 'AdminBranding');
@@ -90,15 +83,13 @@ const AdminFeedModeration = lazy(() => import('./pages/AdminFeedModeration.jsx')
 // Materials gained the table, the archive and the coverage panel (issue
 // 189). One screen behind one link, loaded the same way.
 const AdminMaterialsTab = lazy(() => import('./pages/AdminMaterialsTab.jsx'), 'AdminMaterialsTab');
-// The organizations list and editor (issue #192) load the same way.
+// The organizations list (issue #192), which opens its editor, loads the same way.
 const AdminOrganizationsList = lazy(() => import('./pages/AdminOrganizationsList.jsx'), 'AdminOrganizationsList');
-const AdminOrganizationEditor = lazy(() => import('./pages/AdminOrganizationEditor.jsx'), 'AdminOrganizationEditor');
 // Import records (speakers, sessions and organizations from a CSV): one
 // screen behind one link, loaded the same way.
 const AdminRecordImport = lazy(() => import('./pages/AdminRecordImport.jsx'), 'AdminRecordImport');
-// The updates list and editor (issue #190), loaded the same way.
+// The updates list (issue #190), which opens its editor, loaded the same way.
 const AdminUpdatesList = lazy(() => import('./pages/AdminUpdatesList.jsx'), 'AdminUpdatesList');
-const AdminUpdateEditor = lazy(() => import('./pages/AdminUpdateEditor.jsx'), 'AdminUpdateEditor');
 // Version history (issue #195): the record list and one record's versions,
 // with their formatters, load when somebody opens them.
 const AdminVersionRecords = lazy(() => import('./pages/AdminVersionRecords.jsx'), 'AdminVersionRecords');
@@ -106,9 +97,8 @@ const AdminVersionHistory = lazy(() => import('./pages/AdminVersionHistory.jsx')
 // Unpublished changes (issue #196): its tables and publish runs load on
 // demand; only the count and the banner that read it live in this chunk.
 const AdminUnpublishedChanges = lazy(() => import('./pages/AdminUnpublishedChanges.jsx'), 'AdminUnpublishedChanges');
-// The timeline list and editor (issue #194) load the same way.
+// The timeline list (issue #194), which opens its editor, loads the same way.
 const AdminTimelineList = lazy(() => import('./pages/AdminTimelineList.jsx'), 'AdminTimelineList');
-const AdminTimelineEditor = lazy(() => import('./pages/AdminTimelineEditor.jsx'), 'AdminTimelineEditor');
 // Invoices (issue #208): the list, the editor and the settings page load
 // when somebody opens them, the same way.
 const AdminInvoicesList = lazy(() => import('./pages/AdminInvoicesList.jsx'), 'AdminInvoicesList');
@@ -143,11 +133,6 @@ function AdminPageBoundary() {
       <Outlet />
     </ErrorBoundary>
   );
-}
-
-function RecordRoute({ children }) {
-  const { pathname } = useLocation();
-  return <Fragment key={pathname}>{children}</Fragment>;
 }
 
 // The page editor owns a page's blocks (issue #1153). Staff bookmarks still
@@ -201,10 +186,12 @@ export function AdminGate({ children }) {
       <div className="admin-room min-h-screen min-h-svh bg-admin-ground font-admin-ui text-admin-ink">
         <div className="w-full px-md py-lg">
           {adminCheckFailed ? (
-            <AdminEmptyState
+            <AdminErrorState
               title="We could not check your admin access"
               description="Check your connection and try again."
-              action={<button type="button" className={secondaryButtonClass} onClick={refreshAdminStatus}>Check again</button>}
+              onRetry={refreshAdminStatus}
+              retryLabel="Check again"
+              exit={{ to: '/', label: 'Go to the event site' }}
             />
           ) : (
             <AdminEmptyState
@@ -255,10 +242,12 @@ export default function AdminApp({ routeAttempt }) {
           <Route path="pitches" element={<DeferredAdminPage label="session pitches"><AdminSessionPitches /></DeferredAdminPage>} />
           <Route path="pitches/settings" element={<DeferredAdminPage label="pitch call settings"><AdminPitchSettings /></DeferredAdminPage>} />
           <Route path="pitches/import" element={<DeferredAdminPage label="pitch import"><AdminPitchImport /></DeferredAdminPage>} />
-          <Route path="pitches/:pitchId" element={<DeferredAdminPage label="session pitch"><AdminSessionPitch /></DeferredAdminPage>} />
+          {/* A pitch opens in a side panel over the queue. */}
+          <Route path="pitches/:pitchId" element={<DeferredAdminPage label="session pitches"><AdminSessionPitches /></DeferredAdminPage>} />
           <Route path="pages" element={<DeferredAdminPage label="pages"><AdminPagesList /></DeferredAdminPage>} />
           <Route path="pages/new" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="create" /></DeferredAdminPage>} />
-          <Route path="pages/links/:linkId" element={<DeferredAdminPage label="navigation link editor"><AdminNavigationLinkEditor /></DeferredAdminPage>} />
+          {/* The list opens a link in its side panel, so it owns the link route. */}
+          <Route path="pages/links/:linkId" element={<DeferredAdminPage label="pages"><AdminPagesList /></DeferredAdminPage>} />
           <Route path="pages/:pageId" element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" /></DeferredAdminPage>} />
           {/* '_new', not 'new': a cmsContent field id may legitimately BE
               'new' (SECTION_FIELD_RE only requires an alnum first
@@ -267,11 +256,11 @@ export default function AdminApp({ routeAttempt }) {
               route can never collide with one. */}
           <Route
             path="pages/:pageId/sections/:sectionId/blocks/_new"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="create" /></RecordRoute></DeferredAdminPage>}
+            element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" block="create" /></DeferredAdminPage>}
           />
           <Route
             path="pages/:pageId/sections/:sectionId/blocks/:field"
-            element={<DeferredAdminPage label="the block editor"><RecordRoute><AdminContentBlockEditor mode="edit" /></RecordRoute></DeferredAdminPage>}
+            element={<DeferredAdminPage label="page editor"><AdminPageEditor mode="edit" block="edit" /></DeferredAdminPage>}
           />
           <Route
             path="sessions"
@@ -279,12 +268,14 @@ export default function AdminApp({ routeAttempt }) {
           />
           <Route
             path="sessions/new/session"
-            element={<DeferredAdminPage label="session"><AdminSessionEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="sessions"><AdminSessionsList creating /></DeferredAdminPage>}
           />
           <Route
             path="sessions/:sessionId"
-            element={<DeferredAdminPage label="session"><AdminSessionEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="sessions"><AdminSessionsList /></DeferredAdminPage>}
           />
+          {/* An organization opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="organizations"
             element={<DeferredAdminPage label="organizations"><AdminOrganizationsList /></DeferredAdminPage>}
@@ -294,12 +285,14 @@ export default function AdminApp({ routeAttempt }) {
               single segment such as 'new' or '_new' is a valid id. */}
           <Route
             path="organizations/new/organization"
-            element={<DeferredAdminPage label="organization"><AdminOrganizationEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="organizations"><AdminOrganizationsList creating /></DeferredAdminPage>}
           />
           <Route
             path="organizations/:organizationId"
-            element={<DeferredAdminPage label="organization"><AdminOrganizationEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="organizations"><AdminOrganizationsList /></DeferredAdminPage>}
           />
+          {/* A timeline entry opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="timeline"
             element={<DeferredAdminPage label="timeline"><AdminTimelineList /></DeferredAdminPage>}
@@ -308,14 +301,16 @@ export default function AdminApp({ routeAttempt }) {
               sessions/new/session. */}
           <Route
             path="timeline/new/entry"
-            element={<DeferredAdminPage label="entry"><AdminTimelineEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="timeline"><AdminTimelineList creating /></DeferredAdminPage>}
           />
           <Route
             path="timeline/:entryId"
-            element={<DeferredAdminPage label="entry"><AdminTimelineEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="timeline"><AdminTimelineList /></DeferredAdminPage>}
           />
+          {/* A speaker opens in a side panel over the list: all three addresses
+              render the list, which opens the record the address names. */}
           <Route path="speakers" element={<StaticAdminPage><AdminSpeakersList /></StaticAdminPage>} />
-          <Route path="speakers/new" element={<StaticAdminPage><RecordRoute><AdminSpeakerEditor mode="create" /></RecordRoute></StaticAdminPage>} />
+          <Route path="speakers/new" element={<StaticAdminPage><AdminSpeakersList creating /></StaticAdminPage>} />
           {/* Two segments, so no speaker id can shadow it: an id holds no slash. */}
           <Route
             path="speakers/reminders/send"
@@ -325,7 +320,7 @@ export default function AdminApp({ routeAttempt }) {
             path="speakers/mail/wording"
             element={<DeferredAdminPage label="speaker email wording"><AdminSpeakerMail /></DeferredAdminPage>}
           />
-          <Route path="speakers/:speakerId" element={<StaticAdminPage><RecordRoute><AdminSpeakerEditor mode="edit" /></RecordRoute></StaticAdminPage>} />
+          <Route path="speakers/:speakerId" element={<StaticAdminPage><AdminSpeakersList /></StaticAdminPage>} />
           {/* The rail links to the section; the attendee schedule (#518)
               joins the same page, so the section opens on it. */}
           <Route path="reminders" element={<Navigate to="scheduled" replace />} />
@@ -333,6 +328,8 @@ export default function AdminApp({ routeAttempt }) {
             path="reminders/scheduled"
             element={<DeferredAdminPage label="scheduled reminders"><AdminReminderSchedules /></DeferredAdminPage>}
           />
+          {/* An update opens in a side panel over the list: all three addresses
+              render the list. */}
           <Route
             path="updates"
             element={<DeferredAdminPage label="updates"><AdminUpdatesList /></DeferredAdminPage>}
@@ -341,11 +338,11 @@ export default function AdminApp({ routeAttempt }) {
               edit route for it would always open this creation form. */}
           <Route
             path="updates/new/update"
-            element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="create" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="updates"><AdminUpdatesList creating /></DeferredAdminPage>}
           />
           <Route
             path="updates/:updateId"
-            element={<DeferredAdminPage label="update"><AdminUpdateEditor mode="edit" /></DeferredAdminPage>}
+            element={<DeferredAdminPage label="updates"><AdminUpdatesList /></DeferredAdminPage>}
           />
           <Route
             path="settings"
@@ -428,15 +425,14 @@ export default function AdminApp({ routeAttempt }) {
             path="data-export"
             element={<DeferredAdminPage label="data export"><AdminDataExport /></DeferredAdminPage>}
           />
-          <Route path="system-errors" element={<StaticAdminPage><AdminSystemErrors /></StaticAdminPage>} />
           <Route path="access" element={<StaticAdminPage><AdminAccess /></StaticAdminPage>} />
           <Route path="web-address" element={<DeferredAdminPage label="web address"><AdminWebAddress /></DeferredAdminPage>} />
           <Route
             path="*"
             element={
-              <StaticAdminPage><AdminEmptyState
+              <StaticAdminPage><AdminErrorState
                 title="Admin page not found"
-                description="That admin screen doesn’t exist. Pick a section from the docket."
+                description="That admin page doesn’t exist, or its address has changed."
               /></StaticAdminPage>
             }
           />

@@ -1,0 +1,67 @@
+/* PendingChangesCount.jsx: the unpublished-changes mark in the rail head
+   and the phone's top bar. The slot keeps one touch target's size whether
+   or not the mark shows, so its arrival moves nothing. The target is 44px
+   at any root size, so a large text setting does not swell the bar. */
+.admin-pending-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  block-size: 44px;
+  align-self: center;
+}
+
+.admin-pending-count__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--admin-radius);
+  text-decoration: none;
+}
+
+/* The banner's own pair, in small: the proof ground with the ink on it. */
+.admin-pending-count__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-block-size: 1.75rem;
+  padding-inline: 0.25rem;
+  border: 1px solid rgb(var(--admin-state-caution-rgb));
+  border-radius: var(--admin-radius-small);
+  background: rgb(var(--admin-ground-proof-rgb));
+  color: rgb(var(--admin-ink-rgb));
+}
+.admin-pending-count__mark svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: rgb(var(--admin-state-caution-rgb));
+}
+.admin-pending-count__number {
+  font-size: var(--admin-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* The rail head holds the logo, the event name, this mark and the rail
+   toggle. Tight gaps leave a short name ("NC Local") one line beside a
+   count of up to 99+; a long name wraps as before. */
+@media (min-width: 1024px) {
+  .admin-rail .admin-rail__job { column-gap: var(--space-2xs); padding-inline: var(--space-sm); }
+}
+
+/* A phone bar that stacks the event name on its own row puts the count
+   and Menu together at the end of the next row. */
+.admin-rail[data-phone-reflow='stacked'] > .admin-pending-count { margin-inline-start: auto; }
+.admin-rail[data-phone-reflow='stacked'] > .admin-pending-count ~ .admin-mobile-docket { margin-inline-start: 0; }
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-pending-count__link:hover .admin-pending-count__mark { border-color: rgb(var(--admin-rail-ink-rgb)); }
+}
+
+@media (forced-colors: active) {
+  .admin-pending-count__mark { border-color: CanvasText; }
+}

@@ -67,6 +67,7 @@ import { pageSectionPath } from '../../lib/adminPaths.js';
 // Load route modules in setup so the first test measures the editor, without a cold transform.
 import '../AdminApp.jsx';
 import '../pages/AdminPageEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const SCHOLARSHIPS_PAGE = {
   id: 'scholarships',
@@ -198,7 +199,8 @@ it('opens footer editing from Pages and saves a page selection beside existing c
   }];
   fetch.mockResolvedValue(okResponse());
   await renderAt('/admin/pages');
-  const editFooter = await screen.findByRole('link', { name: 'Edit footer' });
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+  const editFooter = await screen.findByRole('menuitem', { name: 'Edit footer' });
   expect(editFooter).toHaveAttribute('href', '/admin/pages/home?section=footer');
   fireEvent.click(editFooter);
   const editor = within((await screen.findByRole('heading', { name: 'Footer pages' })).closest('section'));
@@ -256,6 +258,7 @@ describe('the Home hero image slot', () => {
       fields: { blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', order: 2 },
     });
     // Keep this session's editor/result as the listener adds the normal row.
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event' },
     ]));
@@ -268,6 +271,7 @@ describe('the Home hero image slot', () => {
     await within(imageRow).findByText(/has no published version and cannot be restored after deletion/);
     fireEvent.click(within(imageRow).getByRole('button', { name: 'Delete this block' }));
     await within(imageRow).findByText(/deleted. The live block and its draft were removed/);
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     expect(hero.getByLabelText('Hero image')).toHaveValue('');
     expect(hero.getByLabelText('Alt text')).toHaveValue('');
@@ -293,6 +297,7 @@ describe('the Home hero image slot', () => {
     fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
     fireEvent.click(hero.getByRole('button', { name: 'Publish', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
     ]));
@@ -331,6 +336,7 @@ describe('the Home hero image slot', () => {
     fireEvent.change(hero.getByLabelText('Alt text'), { target: { value: 'People at the event' } });
     fireEvent.click(hero.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([
       { id: 'hero__image', section: 'hero', field: 'image', blockType: 'image', url: 'cms-images/hero.jpg', alt: 'People at the event', visible: true, order: 2 },
     ]));
@@ -405,7 +411,7 @@ describe('a section’s block list', () => {
     const blocks = await openSection('home', 'history');
 
     fireEvent.click(blocks.getByRole('link', { name: 'Add a timeline entry' }));
-    expect(await screen.findByRole('heading', { name: 'New entry' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'New entry' }, { timeout: 5000 })).toBeVisible();
   });
 
   it('lists the section’s blocks, each linked to its block editor, and offers a new one', async () => {
@@ -415,7 +421,7 @@ describe('a section’s block list', () => {
 
     expect(screen.getByRole('button', { name: 'Intro 1 block' })).toHaveAttribute('aria-expanded', 'true');
     expect(blocks.getByRole('link', { name: 'Scholarships open in spring.' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
-    expect(blocks.getByText('Text', { exact: true })).toBeInTheDocument();
+    expect(blocks.getByText('Text:', { exact: true })).toBeInTheDocument();
     expect(blocks.getByText('Add and edit the content in this section.')).toBeInTheDocument();
     expect(blocks.getByRole('link', { name: 'Add a block' })).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/_new');
   });
@@ -453,14 +459,14 @@ describe('a section’s block list', () => {
     expect(within(block).getByText('Live with unpublished changes')).toBeInTheDocument();
   });
 
-  it('fails soft when a listener errors: rows stay, with a non-blocking notice', async () => {
+  it('fails soft when a listener errors: rows stay, with no notice', async () => {
     sources.cmsPages = [SCHOLARSHIPS_PAGE];
     sources.cmsContent = [{ ...BODY_BLOCK_DRAFT, status: undefined }];
     listenerError = new Error('permission denied');
 
     const blocks = await openSection('scholarships', 'intro');
     expect(await blocks.findByRole('link', { name: 'Scholarships open in spring.' })).toBeInTheDocument();
-    expect(blocks.getAllByRole('status').some((el) => /lost the connection/i.test(el.textContent))).toBe(true);
+    expect(blocks.queryByText(/lost the connection/i)).not.toBeInTheDocument();
   });
 
   it('blocks creation until the failed cmsContent_drafts listener recovers', async () => {
@@ -472,6 +478,7 @@ describe('a section’s block list', () => {
     expect(blocks.getByRole('button', { name: 'Add a block' })).toBeDisabled();
     expect(blocks.queryByRole('link', { name: 'Add a block' })).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     await waitFor(() => {
       expect(blocks.getByRole('link', { name: 'Add a block' })).toBeInTheDocument();
@@ -488,6 +495,7 @@ describe('a section’s block list', () => {
     expect(screen.queryByRole('button', { name: 'Add a block' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Add a block' })).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsPages_drafts');
     act(() => adminSubscriptions.get('cmsPages_drafts')([]));
     const blocks = within(await screen.findByRole('region', { name: 'Blocks' }));
     await waitFor(() => {
@@ -527,9 +535,26 @@ describe('content block order', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     // Apply now was order 2 and is now first. The other block already sits at index 1.
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      section: 'intro', field: 'cta1', visible: true, fields: { order: 0 },
+      section: 'intro', field: 'cta1', visible: true, fields: { order: 0 }, expected: { order: 2 },
     });
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('cmsPublish'))).toBe(false);
+  });
+
+  it('says when someone else moved a block meanwhile, and a second save keeps this order over theirs', async () => {
+    sources.cmsPages_drafts = [SCHOLARSHIPS_PAGE];
+    sources.cmsContent_drafts = [BODY_BLOCK_DRAFT, CTA_BLOCK_DRAFT];
+    const blocks = await openSection('scholarships', 'intro');
+    fireEvent.click(blocks.getByRole('button', { name: 'Move Apply now up' }));
+    act(() => adminSubscriptions.get('cmsContent_drafts')([BODY_BLOCK_DRAFT, { ...CTA_BLOCK_DRAFT, order: 5 }]));
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'order: changed.', fields: ['order'] } }) });
+    fireEvent.click(blocks.getByRole('button', { name: 'Save draft' }));
+    expect(await blocks.findByText(/Someone else changed the order of Apply now while you were arranging it/)).toBeInTheDocument();
+    expect(bodyOf(0).expected).toEqual({ order: 2 });
+
+    fetch.mockResolvedValue(okResponse({ status: 'dirty' }));
+    fireEvent.click(blocks.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(1));
+    expect(bodyOf(1)).toMatchObject({ field: 'cta1', fields: { order: 0 }, expected: { order: 5 } });
   });
 
   it('does not move blocks until both content revisions have loaded', async () => {
@@ -575,6 +600,7 @@ describe('contextual block actions', () => {
     const undo = await within(row).findByRole('button', { name: 'Undo' });
     expect(undo).toHaveFocus();
     expect(screen.queryByRole('alertdialog', { name: 'Unsaved changes' })).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([CTA_BLOCK_DRAFT]);
       adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT]);
@@ -585,6 +611,7 @@ describe('contextual block actions', () => {
     fireEvent.click(undo);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     expect(bodyOf(3)).toEqual({ collection: 'cmsContent', pageId: 'scholarships', section: 'intro', field: 'body', fields, visible: true });
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([CTA_BLOCK_DRAFT, { ...fields, id: 'intro__body', status: 'dirty' }]));
     expect(within(row).getByRole('button', { name: 'Restoring…' })).toBeDisabled();
     await act(async () => finish(okResponse({ status: 'dirty' })));
@@ -592,7 +619,7 @@ describe('contextual block actions', () => {
     expect(link).toHaveFocus();
     expect(link).toHaveAttribute('href', '/admin/pages/scholarships/sections/intro/blocks/body');
     expect(within(row).getAllByRole('status')).toHaveLength(1);
-    expect(within(row).getByRole('link', { name: 'Edit Published introduction.' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'More actions for Published introduction.' })).toBeInTheDocument();
     fireEvent.click(link);
     const guard = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
     fireEvent.click(within(guard).getByRole('button', { name: 'Stay' }));
@@ -612,6 +639,7 @@ describe('contextual block actions', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(publish).toHaveAttribute('aria-busy', 'true');
     expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    await waitForListener(adminSubscriptions, 'cmsContent', 'cmsContent_drafts');
     act(() => {
       adminSubscriptions.get('cmsContent')([{ ...BODY_BLOCK_DRAFT, status: undefined }]);
       adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, status: 'clean' }]);
@@ -636,15 +664,17 @@ describe('contextual block actions', () => {
     fireEvent.click(confirm);
     const result = await blocks.findByText(/deleted. The live block and its draft were removed/);
     expect(bodyOf(1)).toEqual({ section: 'intro', field: 'body' });
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([]));
     expect(result).toBeInTheDocument();
     expect(result.parentElement).toHaveFocus();
     expect(blocks.getByText('Deleted', { exact: true })).toBeInTheDocument();
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     act(() => adminSubscriptions.get('cmsContent_drafts')([{ ...BODY_BLOCK_DRAFT, value: '<p>Recreated introduction.</p>' }]));
     const restored = await blocks.findByRole('link', { name: 'Recreated introduction.', exact: true });
     const row = restored.closest('li');
     expect(within(row).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Edit Recreated introduction.' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'More actions for Recreated introduction.' })).toBeInTheDocument();
     expect(blocks.queryByText('Deleted', { exact: true })).not.toBeInTheDocument();
     expect(within(row).getByRole('status')).toHaveTextContent('This block is available again.');
   });

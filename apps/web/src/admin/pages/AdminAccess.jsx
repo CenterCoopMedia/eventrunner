@@ -4,8 +4,7 @@
 // listAdminAccess / setAdminAccess) refuse anyone else.
 //
 // `config/bootstrap` is server-only in both directions, so there is no live
-// listener here: a plain fetch on mount and after every accepted change, the
-// same shape AdminSystemErrors takes for its server-only rows. A first load
+// listener here: a plain fetch on mount and after every accepted change. A first load
 // that fails is an error state with one retry, never an empty list: an
 // empty list would say "nobody has access", which is not what happened. The
 // retry control stays mounted and busy while it runs, so the keyboard stays
@@ -56,6 +55,8 @@
 // end time does not make the account read-only: until it comes, staff
 // edit and publish like any staff account, and the confirmation says so.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { readStamp } from '../adminWriteClock.js';
 import BusyLabel, { useBusyLate } from '../../components/BusyLabel.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -300,11 +301,16 @@ export default function AdminAccess() {
   const { user, refreshAdminStatus } = useAuth();
 
   // null until the first load answers; then the list, even when a LATER
-  // reload fails (those keep the last values and say so).
+  // reload fails (those keep the last values).
   const [accounts, setAccounts] = useState(null);
   const [callerEmail, setCallerEmail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  // A failed refresh while the list shows is reported, not shown; a first load
+  // that fails shows below. One after the organizer's own change is shown,
+  // with a way to read again: this read does not retry by itself.
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('access-list-refresh', { error: loadError, hasRows: accounts !== null, lastServerRead });
   const [form, setForm] = useState({ email: '', tier: 'staff', endsAt: '' });
   const [formError, setFormError] = useState(null);
   const [endsError, setEndsError] = useState(null);
@@ -334,6 +340,8 @@ export default function AdminAccess() {
   const load = useCallback(async ({ focusList = false } = {}) => {
     const reads = loadRef.current;
     const attempt = ++reads.started;
+    // Only a read that started after the organizer's own change shows it.
+    const stamp = readStamp();
     setLoading(true);
     try {
       const response = await call('listAdminAccess', {});
@@ -343,6 +351,7 @@ export default function AdminAccess() {
       setAccounts(Array.isArray(response?.accounts) ? response.accounts : []);
       setCallerEmail(typeof response?.callerEmail === 'string' ? response.callerEmail : null);
       setLoadError(null);
+      setLastServerRead((latest) => Math.max(latest ?? 0, stamp));
     } catch (err) {
       if (attempt < reads.landed) return;
       reads.landed = attempt;
@@ -573,16 +582,20 @@ export default function AdminAccess() {
             ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}, ${operatorCount} operator${operatorCount === 1 ? '' : 's'}`
             : undefined
         }
-        description={`Choose who can manage your event. Operators can manage ${TIER_SCOPE.operatorOnly}. Staff can manage ${TIER_SCOPE.staff}.`}
+        description={`Choose who can manage your event. Operators can open every section, including ${TIER_SCOPE.operatorOnly}. Staff can open every other section.`}
       />
 
       <Panel
         title="Grant access"
         description={`Add a team member by email. Staff access can end within ${MAX_STAFF_ACCESS_DAYS} days; leave the end time empty for ongoing access. Times use your time zone.`}
       >
-        <form ref={formRef} onSubmit={submitGrant} className="flex max-w-3xl flex-col gap-sm" noValidate>
+        <details className="admin-access-roles mb-sm text-admin-sm text-admin-ink-secondary">
+          <summary className="cursor-pointer font-semibold text-admin-ink">What each role can open</summary>
+          <p className="mt-2xs">Operators can manage {TIER_SCOPE.operatorOnly}. Staff can manage {TIER_SCOPE.staff}.</p>
+        </details>
+        <form ref={formRef} onSubmit={submitGrant} className="flex flex-col gap-sm" noValidate>
           <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-sm">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 w-full sm:w-[22rem]">
               <TextField
                 label="Email address"
                 type="email"
@@ -671,11 +684,19 @@ export default function AdminAccess() {
         </div>
       ) : (
         <>
-          {loadError ? (
-            <Notice
-              tone="caution"
-              message="We could not refresh the access list; showing the last values we received."
-            />
+          {listFailed === 'behind' ? (
+            <div className="flex flex-col gap-xs">
+              <Notice tone="caution" message={CATCH_UP_MESSAGE} />
+              <div>
+                {/* A read is safe to repeat and an older answer is ignored, so a
+                    read that hangs never stops another; the list takes the
+                    keyboard when one lands. */}
+                <button type="button" className={secondaryButtonClass} aria-busy={loading || undefined}
+                  onClick={() => load({ focusList: true })}>
+                  <BusyLabel busy={loading} pending="Loading the access list…">Check again</BusyLabel>
+                </button>
+              </div>
+            </div>
           ) : null}
           {accounts.length === 0 ? (
             <AdminEmptyState

@@ -1,4 +1,3 @@
-import HelpTooltip from './HelpTooltip.jsx';
 // Saved announcement messages (issue #496), listed beside the email
 // composer on the Announcements page.
 //
@@ -21,6 +20,7 @@ import AdminPendingSave, { useAdminSaveState } from './AdminPendingSave.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import { communicationsError } from './communicationsErrors.js';
 import {
   Notice,
@@ -33,8 +33,17 @@ import {
 } from './formControls.jsx';
 import { AdminLoadingState } from './adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const MAX_NAME_LENGTH = 80;
+const CONTENT_FIELDS = ['subject', 'message', 'linkUrl', 'linkLabel'];
+const FIELD_LABELS = {
+  name: 'Name for this message',
+  subject: 'Subject',
+  message: 'Email message',
+  linkUrl: 'Button link (optional)',
+  linkLabel: 'Button label (optional)',
+};
 
 /** One open question in a row: replace the draft, rename, or remove. */
 function RowQuestion({ title, children, headingRef }) {
@@ -43,8 +52,9 @@ function RowQuestion({ title, children, headingRef }) {
       aria-label={title}
       className="mt-xs flex flex-col gap-xs rounded-admin-panel border-admin-strong border-admin-rule-strong px-md py-sm"
     >
-      <div className="flex items-center gap-2xs"><h3 ref={headingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
-        {title}</h3><HelpTooltip label={title}>Review this saved message before reusing, renaming or removing it.</HelpTooltip></div>
+      <h3 ref={headingRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink focus:outline-none">
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -56,7 +66,7 @@ function RowQuestion({ title, children, headingRef }) {
  *   dirty: boolean,
  *   loaded: { id: string, name: string } | null,
  *   onLoad: (message: { id: string, name: string, draft: object }) => void,
- *   onSaved: (message: { id: string, name: string }) => void,
+ *   onSaved: (message: { id: string, name: string }, stored?: object | null) => void,
  *   onRenamed: (message: { id: string, name: string }) => void,
  *   onRemoved: (id: string) => void,
  *   formatTime: (ms: number) => string | null,
@@ -84,6 +94,9 @@ export default function AnnouncementSavedMessages({
   const renameRef = useRef(null);
   const controls = useRef(new Map());
   const listRead = useRef(0);
+  // The saved message as this editor opened it, in the stored fields' flat
+  // shape, so a refusal's field names find their values.
+  const edit = useEditConflict();
 
   const loadList = useCallback(async () => {
     const id = ++listRead.current;
@@ -130,24 +143,68 @@ export default function AnnouncementSavedMessages({
   async function save(id) {
     if (!beginSave(id ? 'update' : 'save')) return;
     setError(null);
+    const sentName = name;
     try {
       const response = await call('announcementMessages', {
         action: 'save',
         ...(id ? { id } : {}),
         name,
         draft: draftBody(draft),
+        ...(id ? { expected: openedExpected() } : {}),
       });
       const saved = response.message;
-      setName(saved.name);
-      onSaved({ id: saved.id, name: saved.name });
-      showToast(`Saved "${saved.name}".`);
+      const sent = flat(saved.name, draftBody(draft));
+      // An update keeps someone else's change to a field this editor left
+      // alone. When the stored message differs from what was sent, or cannot
+      // be read back, the composer keeps the person's text (they may still be
+      // typing) and stays marked unsaved; Load shows the stored version. What
+      // was sent becomes the opened version, so the next save keeps their
+      // change to a field this editor still has not touched.
+      const stored = id ? await call('announcementMessages', { action: 'load', id: saved.id })
+        .then((loadedBack) => loadedBack.message, () => null) : null;
+      const same = !id || (stored && JSON.stringify(flat(stored.name, stored.draft)) === JSON.stringify(sent));
+      edit.adopt(sent);
+      // A name typed while the save and its readback ran stays as typed.
+      setName((current) => (current === sentName ? saved.name : current));
+      // An update passes the content read back (null when the read failed),
+      // so the composer compares the draft with what is stored.
+      onSaved({ id: saved.id, name: saved.name }, id ? (stored ? flat(stored.name, stored.draft) : null) : undefined);
+      showToast(same ? `Saved "${saved.name}".`
+        : stored ? `Saved "${saved.name}". Someone else's change to another part of it was kept. Load it again to see the whole message.`
+          : `Saved "${saved.name}". Load it again to see the saved version.`);
       loadList();
     } catch (err) {
+      if (edit.capture(err)) {
+        edit.readLatest(() => call('announcementMessages', { action: 'load', id })
+          .then(({ message }) => ({ ...message, ...flat(message.name, message.draft) })));
+        return;
+      }
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
       setBusy(null);
     }
+  }
+
+  function flat(messageName, content) {
+    return { name: messageName, ...Object.fromEntries(CONTENT_FIELDS.map((field) => [field, content?.[field] ?? ''])) };
+  }
+
+  function openedExpected() {
+    const opened = edit.expected(['name', ...CONTENT_FIELDS]);
+    return opened && { name: opened.name, draft: draftBody(opened) };
+  }
+
+  function adoptMessage(message) {
+    edit.adopt(message ? flat(message.name, draftBody(message.draft)) : null);
+  }
+
+  function discardMine() {
+    const { latest } = edit.read;
+    if (!latest) return;
+    setName(latest.name);
+    onLoad(latest);
+    adoptMessage(latest);
   }
 
   async function load(message) {
@@ -158,6 +215,7 @@ export default function AnnouncementSavedMessages({
       const response = await call('announcementMessages', { action: 'load', id: message.id });
       setName(response.message.name);
       onLoad(response.message);
+      adoptMessage(response.message);
     } catch (err) {
       setError(err);
     } finally {
@@ -197,6 +255,7 @@ export default function AnnouncementSavedMessages({
         messages: current.messages.map((m) => (m.id === id ? { ...m, ...renamed } : m)),
       }));
       if (loaded?.id === id) setName(renamed.name);
+      if (loaded?.id === id && edit.expected(['name'])) edit.merge({ name: renamed.name });
       onRenamed({ id, name: renamed.name });
       setQuestion(null);
       setFocus({ id, control: 'rename' });
@@ -233,19 +292,27 @@ export default function AnnouncementSavedMessages({
 
   return (
     <div ref={wrapRef}>
-      <Panel help="Save messages you send often and reuse them in a new email."
+      <Panel
         title="Saved messages"
         description="Save messages you send often and reuse them in a new email."
       >
         <div className="flex flex-col gap-sm">
           <AdminPendingSave busy={saving} unconfirmed={unconfirmed} offline={offline} />
-          <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} title="This message was not saved" />
+          <EditConflictNotice
+            conflict={edit.conflict}
+            read={edit.read}
+            labels={FIELD_LABELS}
+            busy={Boolean(busy)}
+            onSaveMine={() => { const { latest } = edit.read; edit.overrule(latest); save(loaded?.id ?? latest.id); }}
+            onDiscardMine={discardMine}
+          />
+          <ServerErrorSummary error={error ? { code: error.code, status: error.status, message: communicationsError(error, 'The message could not be saved. Check the message and try again.') } : null} errorRef={errorRef} refusedTitle="This message was not saved" />
           {loaded ? (
             <p className="text-admin-sm text-admin-ink">
               {`Using “${loaded.name}”. Save changes to update the saved message.`}
             </p>
           ) : null}
-          <TextField help="Give this saved message a name staff can recognize when reusing it."
+          <TextField
             label="Name for this message"
             value={name}
             maxLength={MAX_NAME_LENGTH}
@@ -294,7 +361,7 @@ export default function AnnouncementSavedMessages({
                   <li key={message.id} className="flex flex-col gap-3xs border-b-admin-hairline border-admin-rule-hairline py-sm last:border-b-0">
                     <span className="font-semibold text-admin-ink">{message.name}</span>
                     <span className="text-admin-sm text-admin-ink">{message.subject}</span>
-                    {when ? <span className="font-admin-data text-admin-xs text-admin-ink-data">{`Changed ${when}`}</span> : null}
+                    {when ? <span className="text-admin-sm tabular-nums text-admin-ink-secondary">{`Changed ${when}`}</span> : null}
                     <div className="flex flex-wrap gap-xs">
                       <button
                         type="button"
@@ -306,7 +373,7 @@ export default function AnnouncementSavedMessages({
                         Load
                       </button>
                       <AdminIconControl ref={controlRef('rename', message.id)} className={linkButtonClass} onClick={() => askRename(message)} label="Rename" icon="edit" />
-                      <AdminIconControl ref={controlRef('remove', message.id)} className={linkButtonClass} onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} label="Remove" icon="remove" />
+                      <RemoveItemButton ref={controlRef('remove', message.id)} name="Remove" onClick={() => { if (!busy) setQuestion({ kind: 'remove', id: message.id, name: message.name }); }} />
                     </div>
                     {open?.kind === 'replace' ? (
                       <RowQuestion title={`Replace your draft with "${open.name}"?`} headingRef={questionRef}>

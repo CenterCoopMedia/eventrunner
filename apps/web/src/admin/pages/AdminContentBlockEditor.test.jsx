@@ -81,6 +81,7 @@ import { BLOCK_TYPE_IDS } from '../blockTypes.js';
 // Load route modules in setup so the first test measures the editor, without a cold transform.
 import '../AdminApp.jsx';
 import './AdminContentBlockEditor.jsx';
+import { waitForListener } from '../testListeners.js';
 
 const HOME_PAGE = {
   id: 'home',
@@ -776,6 +777,7 @@ describe('content editing workspace', () => {
     const draft = { ...contentLive[0], status: 'dirty', translations: { es: { label: 'Inscríbete' } } };
     contentDrafts = [draft];
     await renderAt('/admin/pages/home/sections/hero/blocks/register');
+    await waitForListener(adminSubscriptions, 'cmsContent_drafts');
     await act(async () => {
       adminSubscriptions.get('cmsContent_drafts')([{ ...draft, translations: { es: { label: 'Reserva tu plaza' } } }]);
     });
@@ -798,6 +800,59 @@ describe('content editing workspace', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Spanish translation' }));
     expect((await saveFields()).translations).toBe('__cms_delete_field__');
+  });
+
+  it('sends the block as opened, and keeps the typing on an edit conflict until theirs is loaded', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
+    await waitForListener(adminSubscriptions, 'cmsContent');
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([{ ...contentLive[0], label: 'Their label' }]);
+    });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    const [, request] = fetch.mock.calls.find(([url]) => String(url).includes('cmsUpdateContent'));
+    expect(JSON.parse(request.body).expected).toMatchObject({ label: 'Register now', url: 'https://example.org/register', order: 2 });
+    expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Button text')).toHaveValue('Their label');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
+  });
+
+  it('holds both conflict choices for a seeded block until the listener receives the refusing version', async () => {
+    contentLive = contentLive.map((row) => ({ ...row, seededAt: new Date('2026-11-13T12:00:00Z') }));
+    await renderAt('/admin/pages/home/sections/hero/blocks/register');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Reserve a place' } });
+    const updatedAt = '2026-12-02T19:14:00.000Z';
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'], updatedAt } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fireEvent.click(screen.getByText('See their version'));
+    expect(await screen.findByRole('button', { name: 'Save mine anyway' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');
+
+    await waitForListener(adminSubscriptions, 'cmsContent');
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([{ ...contentLive[0], label: 'Their label', updatedAt: new Date(updatedAt) }]);
+    });
+    expect(screen.getByRole('button', { name: 'Save mine anyway' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeEnabled();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Reserve a place');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Button text')).toHaveValue('Their label');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('keeps creation setup visible before the value and retains it after saving', async () => {
@@ -828,7 +883,7 @@ describe('content editing workspace', () => {
       json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
     const first = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));
     expect(JSON.parse(first[1].body).field).toBe('register-now');
 
@@ -842,6 +897,55 @@ describe('content editing workspace', () => {
     expect(JSON.parse(creates[1][1].body).fields.label).toBe('Join us');
   });
 
+  it('on the creation route, a conflict after the first save uses the saved block', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
+    fetch.mockImplementationOnce(() => Promise.resolve(okResponse({ docId: 'hero__join-us' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    const saved = { id: 'hero__join-us', section: 'hero', field: 'join-us', blockType: 'cta', url: 'https://example.org/join', order: 3, visible: true };
+    await act(async () => {
+      adminSubscriptions.get('cmsContent')([...contentLive, { ...saved, label: 'Their label' }]);
+    });
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us now' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fireEvent.click(screen.getByText('See their version'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save mine anyway' }));
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).includes('cmsUpdateContent'))).toHaveLength(2));
+    const retry = JSON.parse(fetch.mock.calls.filter(([url]) => String(url).includes('cmsUpdateContent'))[1][1].body);
+    expect(retry.fields.label).toBe('Join us now');
+    expect(retry.expected).toMatchObject({ label: 'Their label', url: 'https://example.org/join' });
+  });
+
+  it('on the creation route, a conflict before the saved block arrives keeps the draft and holds both choices', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    await chooseBlockType('Button');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us' } });
+    fireEvent.change(screen.getByLabelText('Destination'), { target: { value: 'https://example.org/join' } });
+    fetch.mockImplementationOnce(() => Promise.resolve(okResponse({ docId: 'hero__join-us' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft saved. It is not public until you publish.');
+    fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Join us now' } });
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'edit-conflict', message: 'label: changed.', fields: ['label'] } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Someone else changed this while you were editing');
+    expect(screen.getByText('Reading their version…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard mine and load theirs' })).toBeDisabled();
+    expect(screen.getByLabelText('Button text')).toHaveValue('Join us now');
+  });
+
   it('gives a recovery message without exposing a setting people cannot change', async () => {
     await renderAt('/admin/pages/home/sections/hero/blocks/register');
     fetch.mockImplementation((url) => Promise.resolve(String(url).includes('cmsUpdateContent')
@@ -849,7 +953,7 @@ describe('content editing workspace', () => {
       : okResponse({})));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
-    expect(screen.getByRole('alert')).toHaveTextContent('The change could not be saved. Try again.');
+    expect(screen.getByRole('alert')).toHaveTextContent(/The change was not saved/);
     expect(screen.queryByLabelText('Order')).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit block settings' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByLabelText('Button text')).toHaveValue('Register now');
@@ -903,7 +1007,7 @@ describe('content editing workspace', () => {
       json: async () => ({ error: { code: 'unavailable', message: 'The draft service is down.' } }),
     }));
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
     expect(label).toHaveValue('Reserve a place');
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });

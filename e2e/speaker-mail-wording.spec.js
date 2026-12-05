@@ -40,7 +40,8 @@ test.describe.serial('Speaker email wording', () => {
   test('staff save new invitation wording, and the next invitation uses it', async ({ page }) => {
     await signIn(page, STAFF_EMAIL);
     await page.goto('/admin/speakers');
-    await page.getByRole('link', { name: 'Edit email wording' }).click();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Edit email wording' }).click();
     await expect(page).toHaveURL(/\/admin\/speakers\/mail\/wording$/);
 
     const form = page.getByRole('form', { name: 'Invitation wording' });

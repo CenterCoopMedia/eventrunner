@@ -17,21 +17,24 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { UPDATE_CATEGORY_MAX, validUpdateCategory } from 'shared/update';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
-import { NewTabNote } from '../../components/ExternalLink.jsx';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { contentError } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
-import { useAdminUpdates } from '../useAdminUpdates.js';
+import { nowhereNote } from '../siteVisibility.js';
+import { useCommandRecent } from '../commandMenuRecents.js';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import {
   UPDATES_ROOT,
   blankUpdateForm,
   categoriesIn,
+  dayInZone,
   toUpdateForm,
   toUpdatePayload,
 } from '../updatesDoc.js';
@@ -39,25 +42,31 @@ import {
   CheckboxField,
   DestructiveConfirm,
   Notice,
-  Panel,
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  linkButtonClass,
-  primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
-import FeatureSwitch from '../components/FeatureSwitch.jsx';
-import AdminPageHeader, {
+import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
+import SidePanel from '../components/SidePanel.jsx';
+import {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
 } from '../components/adminChrome.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** A server field name → the form field it marks. */
 const SERVER_FIELD = Object.freeze({ title: 'title', body: 'body', publishAt: 'date', category: 'category' });
+
+// The server checks every update key against the opened update (functions/src/cms/updates.cjs).
+const UPDATE_KEYS = Object.freeze(['title', 'body', 'publishAt', 'pinned', 'category', 'featured', 'featuredImage', 'content']);
+const CONFLICT_LABELS = Object.freeze({
+  title: 'Title',
+  body: 'Text',
+  publishAt: 'Date',
+  category: 'Category',
+  pinned: 'Pin this update to the top of the list',
+  featured: 'Feature this update at the head of the list',
+});
 
 /**
  * A new update's id: one per form, resent unchanged on every attempt. The
@@ -94,19 +103,29 @@ export function validateUpdateForm(form, { dateIncomplete = false } = {}) {
   return errors;
 }
 
-export default function AdminUpdateEditor({ mode }) {
-  const { updateId } = useParams();
+/**
+ * Mounted by the list while an update, or the new one, is open. The list
+ * owns both listeners, so the panel and the rows read one record. The same
+ * instance stays through the move from the create address to the update's
+ * own.
+ *
+ * @param {{ mode: 'create'|'edit', updateId: string|null, updates: object }} props
+ */
+export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const navigate = useNavigate();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { features, eventConfig } = useEventConfig();
   const timeZone = eventConfig?.timezone;
-  const { rows, ready, error: listenerError, findRow } = useAdminUpdates();
+  const { rows, ready, error: listenerError, findRow } = updates;
+  const formId = useId();
   const categoryListId = useId();
   const row = mode === 'edit' ? findRow(updateId) : null;
 
   const [form, setForm] = useState(blankUpdateForm);
+  // The form as last filled or saved. A difference is an unsaved edit.
+  const [savedForm, setSavedForm] = useState(form);
   // A date can have a part missing even when its control value is empty.
   const [dateIncomplete, setDateIncomplete] = useState(false);
   const [attempted, setAttempted] = useState(false);
@@ -114,7 +133,6 @@ export default function AdminUpdateEditor({ mode }) {
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
   const [status, setStatus] = useState('');
-  const [feedbackSnapshot, setFeedbackSnapshot] = useState(null);
   // The id this form created, once its first save lands. The route then
   // moves to the update's own address. The router keeps this component
   // (the two routes render the same element), and the draft listener may
@@ -135,6 +153,10 @@ export default function AdminUpdateEditor({ mode }) {
   const awaitingCreatedRow = adoptedId === null && createdId === updateId;
   const errorRef = useRef(null);
   const formRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  // The action the last save was for, so "Save mine anyway" resumes a publish.
+  const lastPublishRef = useRef(false);
 
   useEffect(() => {
     if (mode !== 'edit' || !ready || !row) return;
@@ -144,15 +166,17 @@ export default function AdminUpdateEditor({ mode }) {
     // listener would replace it. Adoption still happens, so a later delete
     // closes this form the same way it closes any other loaded update.
     if (awaitingCreatedRow) return;
-    setForm(toUpdateForm(row, timeZone));
+    adopt(row.current);
+    const filled = toUpdateForm(row, timeZone);
+    setForm(filled);
+    setSavedForm(filled);
     setDateIncomplete(false);
     setAttempted(false);
     setFocusRequest(0);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-    setFeedbackSnapshot(null);
-  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone]);
+  }, [mode, ready, row, updateId, adoptedId, awaitingCreatedRow, timeZone, adopt]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -160,9 +184,7 @@ export default function AdminUpdateEditor({ mode }) {
 
   // After a refused save the marks render first, then focus moves to the
   // first one.
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(() => validateUpdateForm(form, { dateIncomplete }), [form, dateIncomplete]);
   const serverErrors = useMemo(() => {
@@ -174,6 +196,16 @@ export default function AdminUpdateEditor({ mode }) {
     return map;
   }, [error]);
   const errorFor = (field) => (attempted ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
+  // A delete that lands after the form was filled used to leave the form
+  // open, and the next save wrote the update back. A create stays open
+  // only until the listener reports that draft. Adoption then makes a
+  // later delete close the form.
+  const missing = mode === 'edit' && ready && !row && (adoptedId === updateId || !awaitingCreatedRow);
+  // A record that is gone has nothing to save, so leaving it never asks.
+  const unsaved = !missing && (dateIncomplete || Object.keys(form).some((field) => form[field] !== savedForm[field]));
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const close = () => leaveGuard.leave(UPDATES_ROOT, { state: { keepScroll: true } });
+  useCommandRecent(row?.current?.title);
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   async function save({ publish = false } = {}) {
@@ -189,19 +221,26 @@ export default function AdminUpdateEditor({ mode }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
     let stage = 'save';
     try {
+      const update = toUpdatePayload(form, row, timeZone);
+      const expected = mode === 'edit' ? editConflict.expected(UPDATE_KEYS) : undefined;
       await call('cmsSaveUpdate', {
         id,
-        update: toUpdatePayload(form, row, timeZone),
+        update,
         visible: form.visible,
+        ...(expected ? { expected } : {}),
       });
       if (mode === 'create' && isCurrentRecord()) setCreatedId(id);
       let message = 'Draft saved. It is not live until you publish it.';
-      if (isCurrentRecord()) setFeedbackSnapshot(JSON.stringify(form));
+      if (isCurrentRecord()) {
+        setSavedForm(form);
+        adopt(update);
+      }
       if (publish) {
         stage = 'publish';
         const response = await call('cmsPublish', { collection: 'cmsUpdates', docIds: [id] });
@@ -213,15 +252,16 @@ export default function AdminUpdateEditor({ mode }) {
       setStatus(message);
       if (mode === 'create') {
         showToast(message, { announce: false });
-        navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true });
+        navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') {
         setErrorTitle('The draft is saved, and it is not published');
         if (mode === 'create') {
-          navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true });
+          navigate(`${UPDATES_ROOT}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
         }
       }
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: { title: 'Title', body: 'Text', publishAt: 'Date', category: 'Category' } }));
@@ -247,189 +287,178 @@ export default function AdminUpdateEditor({ mode }) {
     }
   }
 
-  // A delete that lands after the form was filled used to leave the form
-  // open, and the next save wrote the update back. A create stays open
-  // only until the listener reports that draft. Adoption then makes a
-  // later delete close the form.
-  if (mode === 'edit' && ready && !row && adoptedId === updateId) {
+  if (missing || (mode === 'edit' && adoptedId !== updateId && !awaitingCreatedRow)) {
     return (
-      <AdminEmptyState
-        title="No such update"
-        description="This update is no longer available. Choose another update."
-        action={<Link to={UPDATES_ROOT} className={secondaryButtonClass}>Back to updates</Link>}
-      />
+      <SidePanel title="Update" onClose={close}>
+        {missing ? (
+          <AdminEmptyState
+            title="No such update"
+            description="This update is no longer available. Choose another update."
+            action={<Link to={UPDATES_ROOT} className={secondaryButtonClass}>Back to updates</Link>}
+          />
+        ) : !ready && listenerError ? (
+          // A listener failed before both had reported. The form stays closed
+          // rather than opening on one revision; the listener retries, and the
+          // form opens when both are in.
+          <Notice tone="caution" message="This update could not load. Check your connection and try again." />
+        ) : <AdminLoadingState recover label="Loading update…" />}
+      </SidePanel>
     );
   }
 
-  if (mode === 'edit' && adoptedId !== updateId && !awaitingCreatedRow) {
-    if (ready && !row) {
-      return (
-        <AdminEmptyState
-          title="No such update"
-          description="This update is no longer available. Choose another update."
-          action={<Link to={UPDATES_ROOT} className={secondaryButtonClass}>Back to updates</Link>}
-        />
-      );
-    }
-    // A listener failed before both had reported. The form stays closed
-    // rather than opening on one revision; the listener retries, and the
-    // form opens when both are in.
-    if (!ready && listenerError) {
-      return (
-        <Notice
-          tone="caution"
-          message="This update could not load. Check your connection and try again."
-        />
-      );
-    }
-    return <AdminLoadingState recover label="Loading update…" />;
+  const latest = row?.current ?? null;
+  function discardMine() {
+    const filled = toUpdateForm(row, timeZone);
+    setForm(filled);
+    setSavedForm(filled);
+    setDateIncomplete(false);
+    setAttempted(false);
+    adopt(latest);
   }
 
+  const nowhere = nowhereNote(row?.live ?? null, features && !features.updates ? 'written updates are off.' : null);
+
   return (
-    <form
-      ref={formRef}
-      noValidate
-      className="flex flex-col gap-md"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
+    <DraftRecordPanel
+      title={mode === 'create' ? 'New update' : form.title.trim() || 'Untitled update'}
+      state={mode === 'edit' ? row?.state : null}
+      previewTo={mode === 'edit' && features?.updates ? `/updates/${encodeURIComponent(updateId)}?preview=1` : null}
+      formId={formId}
+      unsaved={unsaved}
+      action={action}
+      saving={saving}
+      status={status}
+      error={error}
+      errorTitle={errorTitle}
+      leaveGuard={leaveGuard}
+      onPublish={() => save({ publish: true })}
+      onClose={close}
     >
-      <AdminPageHeader help="Write an update for attendees. Save a draft or publish it to the Updates page."
-        title={mode === 'create' ? 'New update' : form.title.trim() || 'Untitled update'}
-        recentTitle={row?.current?.title}
-        state={mode === 'edit' ? <RecordState state={row?.state} /> : null}
-        feedback={status || error ? <EditorActionFeedback unsaved={feedbackSnapshot !== null && JSON.stringify(form) !== feedbackSnapshot} status={status} error={error} errorTitle={errorTitle} /> : null}
-        actions={
-          <>
-            {mode === 'edit' && features?.updates ? (
-              <Link
-                to={`/updates/${encodeURIComponent(updateId)}?preview=1`}
-                target="_blank"
-                rel="noreferrer"
-                className={linkButtonClass}
-              >
-                Preview draft
-                <NewTabNote />
-              </Link>
-            ) : null}
-            <button
-              type="submit"
-              className={secondaryButtonClass}
+      <form
+        id={formId}
+        ref={formRef}
+        noValidate
+        className="flex flex-col gap-md"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          // The date as the form shows it, not a stored timestamp.
+          latest={latest && { ...latest, publishAt: dayInZone(latest.publishAt, timeZone) }}
+          labels={CONFLICT_LABELS}
+          timeZone={timeZone}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(latest);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={discardMine}
+        />
+        {!features || features.updates ? null : (
+          <Notice tone="caution" message="Written updates are off, so the site shows no updates page. An operator turns them on from the updates list." />
+        )}
+
+        <TextField
+          label="Title"
+          hint="The headline attendees see above this update."
+          value={form.title}
+          onChange={(value) => set({ title: value })}
+          error={errorFor('title')}
+          required
+        />
+        <TextAreaField
+          label="Text"
+          hint="The news attendees read on the Updates page."
+          rows={8}
+          value={form.body}
+          onChange={(value) => set({ body: value })}
+          error={errorFor('body')}
+          required
+        />
+        <TextField
+          label="Date"
+          type="date"
+          width="sm"
+          hint="The date shown to readers. A future date does not delay publishing."
+          name="date"
+          value={form.date}
+          onChange={(value) => set({ date: value })}
+          // A partly filled date moves the value from '' to '' and React
+          // reports no change, so the input event is read as well.
+          onInput={(event) => setDateIncomplete(event.currentTarget.validity?.badInput === true)}
+          error={errorFor('date')}
+        />
+        <TextField
+          label="Category"
+          hint="An optional topic, such as Travel or Program."
+          value={form.category}
+          onChange={(value) => set({ category: value })}
+          error={errorFor('category')}
+          maxLength={UPDATE_CATEGORY_MAX}
+          list={categoryListId}
+        />
+        {/* The categories other updates use, offered as suggestions so
+            one topic is spelt one way. */}
+        <datalist id={categoryListId}>
+          {categoriesIn(rows).map((category) => (
+            <option key={category} value={category} />
+          ))}
+        </datalist>
+
+        <h3 className={panelSectionTitleClass}>Placement</h3>
+        <CheckboxField
+          label="Pin this update to the top of the list"
+          hint="Keep this update ahead of newer unpinned updates."
+          checked={form.pinned}
+          onChange={(value) => set({ pinned: value })}
+        />
+        <CheckboxField
+          label="Feature this update at the head of the list"
+          hint="The first featured update appears above the list."
+          checked={form.featured}
+          onChange={(value) => set({ featured: value })}
+        />
+        <CheckboxField
+          label="Show this update when it is published"
+          hint="Include this update on the public site after publishing."
+          checked={form.visible}
+          onChange={(value) => set({ visible: value })}
+        />
+      </form>
+
+      {mode === 'edit' ? (
+        <div className="mt-md flex flex-col gap-md">
+          <section aria-labelledby="update-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="update-where" className={panelSectionTitleClass}>Where this update shows</h3>
+            {nowhere ? <p className="text-admin-sm text-admin-ink-secondary">{nowhere}</p> : null}
+            <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+              <li>The Updates page</li>
+              <li>Its own page, at <code className="font-admin-data text-admin-sm wrap-anywhere">/updates/{updateId}</code></li>
+            </ul>
+            <p className="text-admin-sm text-admin-ink-secondary">Publish to update each of these places.</p>
+          </section>
+          <section aria-labelledby="update-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="update-remove" className={panelSectionTitleClass}>Delete</h3>
+            <DestructiveConfirm
+              trigger="Delete this update"
+              triggerIcon="delete"
+              title={`Delete ${form.title.trim() || 'Untitled update'}`}
+              confirmLabel="Delete this update"
+              busyLabel="Deleting…"
+              busy={action === 'delete'}
               disabled={saving}
-              aria-busy={action === 'draft' || undefined}
-            >
-              <BusyLabel busy={action === 'draft'} pending="Saving the update…">Save</BusyLabel>
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              aria-busy={action === 'publish' || undefined}
-              onClick={() => save({ publish: true })}
-            >
-              <BusyLabel busy={action === 'publish'} pending="Publishing the update…">Publish</BusyLabel>
-            </button>
-          </>
-        }
-      />
-
-      <FeatureSwitch featureKeys={['updates']} />
-
-      <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/updates' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-
-      <Panel help="Write the news and date attendees should see on the Updates page." title="Public update">
-        <div className="flex flex-col gap-sm">
-          <TextField help="Use the headline attendees should see above this update."
-            label="Title"
-            value={form.title}
-            onChange={(value) => set({ title: value })}
-            error={errorFor('title')}
-            required
-          />
-          <TextAreaField help="Write the news attendees should read on the Updates page."
-            label="Text"
-            rows={8}
-            value={form.body}
-            onChange={(value) => set({ body: value })}
-            error={errorFor('body')}
-            required
-          />
-          <TextField help="The date shown to readers. A future date does not delay publishing."
-            label="Date"
-            type="date"
-            
-            name="date"
-            value={form.date}
-            onChange={(value) => set({ date: value })}
-            // A partly filled date moves the value from '' to '' and React
-            // reports no change, so the input event is read as well.
-            onInput={(event) => setDateIncomplete(event.currentTarget.validity?.badInput === true)}
-            error={errorFor('date')}
-            className="sm:max-w-[16rem]"
-          />
-          <TextField help="An optional topic, such as Travel or Program."
-            label="Category"
-            
-            value={form.category}
-            onChange={(value) => set({ category: value })}
-            error={errorFor('category')}
-            maxLength={UPDATE_CATEGORY_MAX}
-            list={categoryListId}
-            className="sm:max-w-[20rem]"
-          />
-          {/* The categories other updates use, offered as suggestions so
-              one topic is spelt one way. */}
-          <datalist id={categoryListId}>
-            {categoriesIn(rows).map((category) => (
-              <option key={category} value={category} />
-            ))}
-          </datalist>
+              consequence="The live update and its draft are removed together. Its version history stays."
+              permanence={<RecordRecovery collection="cmsUpdates" docId={id} />}
+              onConfirm={remove}
+            />
+          </section>
         </div>
-      </Panel>
-
-      <Panel help="Choose where this update appears after publishing." title="Placement">
-        <div className="flex flex-col gap-sm">
-          <CheckboxField help="Keep this update ahead of newer unpinned updates."
-            label="Pin this update to the top of the list"
-            checked={form.pinned}
-            onChange={(value) => set({ pinned: value })}
-          />
-          <CheckboxField help="The first featured update appears above the list."
-            label="Feature this update at the head of the list"
-            
-            checked={form.featured}
-            onChange={(value) => set({ featured: value })}
-          />
-          <CheckboxField help="Include this update on the public site after publishing."
-            label="Show this update when it is published"
-            checked={form.visible}
-            onChange={(value) => set({ visible: value })}
-          />
-        </div>
-      </Panel>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        <button type="button" className={secondaryButtonClass} onClick={() => navigate(UPDATES_ROOT)}>
-          Cancel
-        </button>
-        {mode === 'edit' ? (
-          <DestructiveConfirm
-            className="ms-auto"
-            trigger="Delete this update"
-            triggerIcon="delete"
-            title={`Delete ${form.title.trim() || 'Untitled update'}`}
-            confirmLabel="Delete this update"
-            busyLabel="Deleting…"
-            busy={action === 'delete'}
-            disabled={saving}
-            consequence="The live update and its draft are removed together. Its version history stays."
-            permanence={<RecordRecovery collection="cmsUpdates" docId={id} />}
-            onConfirm={remove}
-          />
-        ) : null}
-      </div>
-    </form>
+      ) : null}
+    </DraftRecordPanel>
   );
 }

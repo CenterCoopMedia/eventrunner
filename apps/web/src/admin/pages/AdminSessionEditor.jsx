@@ -1,17 +1,29 @@
+// A session opens in a side panel over the sessions list (direction:
+// record editors), so the list keeps its search, filter and place. The list
+// owns the session and speaker listeners and passes them in, so the panel
+// and the list read one copy of each.
+//
+// Fields run in one column; the day and its two times share a row, and so
+// do the room and track. Clashes of room or speaker are warnings with a link
+// to the other session, and never block a save (direction: sessions). The
+// panel ends with "Where this shows" and Delete.
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
-import PlannerSwitch from '../components/PlannerSwitch.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import Switch from '../components/Switch.jsx';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { isSafeUrl } from 'shared/urlSafety';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
+import SidePanel from '../components/SidePanel.jsx';
 import { summarizePublish } from '../publishResult.js';
 import {
   lockSessionId,
@@ -21,31 +33,31 @@ import {
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
-import { useAdminSessions } from '../useAdminSessions.js';
-import { useAdminSpeakers } from '../useAdminSpeakers.js';
-import { endsAfterDay, roomWarning } from '../sessionWarnings.js';
+import { endsAfterDay, roomClashes, roomWarning, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
+import { formatSessionTimeRange } from '../../lib/eventTime.js';
 import {
   DestructiveConfirm,
   Notice,
-  Panel,
   SelectField,
   ServerErrorSummary,
   TextAreaField,
   TextField,
+  fieldLabelClass,
   linkButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
 import { AddItemButton, RemoveItemButton } from '../components/listItemControls.jsx';
-import AdminPageHeader, {
+import {
   AdminEmptyState,
   AdminLoadingState,
   RecordState,
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { useCommandRecent } from '../commandMenuRecents.js';
 
 const EMPTY = {
   id: '',
@@ -85,6 +97,21 @@ function toForm(row) {
   };
 }
 
+const CONFLICT_LABELS = Object.freeze({
+  title: 'Public title',
+  description: 'Public description',
+  dayId: 'Day',
+  startTime: 'Start time',
+  endTime: 'End time',
+  placeId: 'Room',
+  track: 'Track',
+  location: 'Location shown to attendees',
+  parentId: 'Part of',
+  speakerIds: 'Speakers',
+  recordingUrl: 'Recording link',
+  materialsNotNeeded: 'Request speaker materials',
+});
+
 function editorSnapshot(form) {
   return JSON.stringify(form);
 }
@@ -116,20 +143,106 @@ function validateForm(form, { requireFilled = true } = {}) {
   return errors;
 }
 
-// Where every exit from the editor goes. The editor's route is a sibling of
-// the list under the admin layout, so a relative '..' is the admin index,
-// not the list.
+// Where every exit from the editor goes: closing the panel shows the list
+// it opened over.
 const SESSIONS_LIST = '/admin/sessions';
+const sessionPath = (id) => `${SESSIONS_LIST}/${encodeURIComponent(id)}`;
+const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink';
+const inlineLinkClass = 'text-admin-ink-link underline underline-offset-2';
 
-export default function AdminSessionEditor({ mode }) {
-  const { sessionId } = useParams();
+/** Links that open each clashing session in this panel's place. */
+function ClashLinks({ clashes, search = '' }) {
+  if (clashes.length === 0) return null;
+  return (
+    <span className="mt-3xs flex flex-wrap gap-x-sm gap-y-3xs">
+      {[...new Map(clashes.map((clash) => [clash.id, clash])).values()].map((clash) => (
+        <Link key={clash.id} to={`${sessionPath(clash.id)}${search}`} state={{ keepScroll: true }} className={inlineLinkClass}>
+          Open “{clash.title}”
+        </Link>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * The public places this session appears once published, so an edit says
+ * what it changes (direction: "Where this shows").
+ */
+function WhereThisShows({ row, form, speakers }) {
+  const { features } = useEventConfig();
+  const live = Boolean(row?.live);
+  // What the site shows now can differ from the draft until it is published.
+  // The public schedule lists only a session stored with visible true.
+  const shownNow = live && row.live.visible === true;
+  const listed = speakers.filter((speaker) => speaker?.status === 'approved' && speaker.slug);
+  const places = (
+    <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+      <li>The schedule</li>
+      <li>Its own page, at <code className="font-admin-data text-admin-sm">/schedule/{row?.id ?? form.id ?? '…'}</code></li>
+      {/* A speaker's page exists only while the speaker directory is on. */}
+      {features.speakers ? listed.map((speaker) => (
+        <li key={speaker.id}>{speaker.displayName}’s page, at <code className="font-admin-data text-admin-sm">/speakers/{speaker.slug}</code></li>
+      )) : null}
+    </ul>
+  );
+  // With the schedule feature off, the site shows no session anywhere, published or not.
+  if (!features.schedule) {
+    return (
+      <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+        <h3 id="session-where" className={sectionTitleClass}>Where this session shows</h3>
+        <p className="text-admin-base">Nowhere on the site: the schedule is turned off for this event, so the site shows no sessions.</p>
+        {form.visible ? (
+          <>
+            <p className="text-admin-sm text-admin-ink-secondary">Once the schedule is on, a published session shows in these places:</p>
+            {places}
+          </>
+        ) : null}
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="session-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+      <h3 id="session-where" className={sectionTitleClass}>Where this session shows</h3>
+      {!live ? (
+        <p className="text-admin-sm text-admin-ink-secondary">Nowhere yet. Once published, the session shows in the places below.</p>
+      ) : null}
+      {form.visible && live && !shownNow ? (
+        <p className="text-admin-sm text-admin-ink-secondary">Hidden from the site now. It shows in these places once you publish.</p>
+      ) : null}
+      {form.visible ? places : (
+        <p className="text-admin-base">
+          {shownNow
+            ? 'On the site until you publish; then hidden from it.'
+            : 'Hidden from the site. Turn on Show on the schedule and publish to list it.'}
+        </p>
+      )}
+      <p className="text-admin-sm text-admin-ink-secondary">A change shows in each of these places once you publish it.</p>
+    </section>
+  );
+}
+
+/**
+ * @param {{
+ *   mode: 'create' | 'edit',
+ *   sessionId: string | null,
+ *   onCreated?: (docId: string) => void, told the new id, so the list keeps this panel as the address moves to it,
+ *   sessions: { rows: object[], ready: boolean, error: unknown, findRow: (id: string) => object | null },
+ *   speakers: { speakers: object[], loading: boolean, error: unknown, findSpeaker: (id: string) => object | null },
+ * }} props
+ */
+export default function AdminSessionEditor({ mode, sessionId, onCreated, sessions, speakers: speakerState }) {
   const navigate = useNavigate();
+  // The list's view (list or schedule) rides in the address; every way back keeps it.
+  const { search } = useLocation();
+  const formId = useId();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig } = useEventConfig();
-  const { rows, ready, error: listenerError, findRow } = useAdminSessions();
-  const { speakers, loading: speakersLoading, error: speakersError, findSpeaker } = useAdminSpeakers();
+  const { rows, ready, error: listenerError, findRow } = sessions;
+  // The room check states its own limits (roomWarning); a lasting failure is reported.
+  useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
+  const { speakers, loading: speakersLoading, error: speakersError, findSpeaker } = speakerState;
   const [createdId, setCreatedId] = useState(null);
   const creating = mode === 'create' && !createdId;
   const currentId = mode === 'edit' ? sessionId : createdId;
@@ -139,7 +252,7 @@ export default function AdminSessionEditor({ mode }) {
   const [speakerToAdd, setSpeakerToAdd] = useState('');
   const [error, setError] = useState(null);
   const [errorTitle, setErrorTitle] = useState(undefined);
-  // Keep the creation lock through the edit route that creation opens.
+  // Keep the creation lock through the edit address that creation opens.
   const saveScope = currentId === createdId ? null : currentId;
   const { action, set: setAction, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline, isCurrentRecord } = useAdminSaveState(null, saveScope);
   const saving = action !== null || unconfirmedSave;
@@ -148,6 +261,9 @@ export default function AdminSessionEditor({ mode }) {
   const formRef = useRef(null);
   const speakerFieldRef = useRef(null);
   const adoptedRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  const lastPublishRef = useRef(false);
   const availableSpeakers = speakers.filter((speaker) => (
     speaker.status !== 'removed' && !form.speakerIds.includes(speaker.id)
   ));
@@ -167,8 +283,8 @@ export default function AdminSessionEditor({ mode }) {
     setSpeakerToAdd('');
     setError(null);
     setErrorTitle(undefined);
-    setStatus('');
-  }, [mode, currentId, ready, row]);
+    adopt(row.current);
+  }, [mode, currentId, ready, row, adopt]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -210,31 +326,44 @@ export default function AdminSessionEditor({ mode }) {
     // config/event — #248 review follow-up). A <select> whose value matches
     // none of its <option>s silently shows the first option instead, which
     // reads as "no day chosen" even though the stored value is something
-    // else. Naming the actual stored value here — never a bare id standing
-    // alone as if it were a real day's name — keeps the control honest and
-    // gives the operator the one thing they need to fix it.
+    // else, so the stored value gets an option that says to choose again.
     ...(form.dayId && !configuredDays.some((day) => day.id === form.dayId)
       ? [{ value: form.dayId, label: 'Choose a different event day' }]
       : []),
   ];
+  // A session that is part of another takes that session's track unless
+  // it names its own.
   const trackOptions = [
-    { value: '', label: 'No track' },
+    { value: '', label: form.parentId ? 'Same as the session it is part of' : 'No track' },
     ...(eventConfig.tracks ?? []).map((track) => ({
       value: track.letter,
       label: track.name || `Track ${track.letter}`,
     })),
   ];
-  const placeWarning = roomWarning(form, rows, { ready, error: listenerError });
+  // Times in warnings read as the schedule does, on the 12-hour clock.
+  const spanText = (other) => {
+    const range = formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: other.startTime, endTime: other.endTime });
+    return range?.endLabel ? `from ${range.startLabel} to ${range.endLabel}` : `from ${other.startTime} to ${other.endTime}`;
+  };
+  const clockOf = (time) => formatSessionTimeRange(eventConfig, { dayId: form.dayId, startTime: time, endTime: null })?.startLabel ?? time;
+  const clashForm = { ...form, id: currentId ?? form.id };
+  const placeWarning = roomWarning(clashForm, rows, { ready, error: listenerError, span: spanText });
+  const placeClashes = ready ? roomClashes(clashForm, rows) : [];
+  // A speaker picked but not yet added is saved with the session, so the
+  // clash check counts them too.
+  const peopleClashes = ready
+    ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows)
+    : [];
   const dayEnd = endsAfterDay(form, configuredDays);
   const placeOptions = [
-    { value: '', label: 'No recorded place' },
+    { value: '', label: 'No room' },
     ...(eventConfig.venue?.places ?? []).map((place) => ({
       value: place.id,
       label: place.name,
     })),
   ];
   const parentOptions = [
-    { value: '', label: 'No parent session' },
+    { value: '', label: 'Not part of another session' },
     ...rows
       .filter((candidate) =>
         candidate.id !== currentId
@@ -255,6 +384,18 @@ export default function AdminSessionEditor({ mode }) {
     { value: '', label: availableSpeakers.length ? 'Choose a speaker' : 'No speakers to add' },
     ...availableSpeakers.map((speaker) => ({ value: speaker.id, label: speakerLabel(speaker) })),
   ];
+  const speakerWarning = peopleClashes.length ? (
+    <>
+      {peopleClashes.map((clash) => {
+        const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
+        const which = clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '';
+        return `${names} ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${which} ${spanText(clash)}. `;
+      }).join('')}
+      You can still save.
+      <ClashLinks clashes={peopleClashes} search={search} />
+    </>
+  ) : '';
+
   function addSpeaker() {
     set({ speakerIds: [...form.speakerIds, availableChoice] });
     setSpeakerToAdd('');
@@ -286,6 +427,7 @@ export default function AdminSessionEditor({ mode }) {
     const docId = creating ? nextForm.id : currentId;
     const endpoint = creating ? 'cmsCreateContent' : 'cmsUpdateContent';
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -300,16 +442,24 @@ export default function AdminSessionEditor({ mode }) {
       if (creating || editorSnapshot(nextForm.speakerIds) !== editorSnapshot(savedForm?.speakerIds)) {
         fields.speakerIds = nextForm.speakerIds;
       }
+      const expected = creating ? undefined : editConflict.expected(Object.keys(fields));
       await call(endpoint, {
         collection: 'cmsSchedule',
         docId,
         fields,
         visible: nextForm.visible,
+        ...(expected ? { expected } : {}),
       });
       if (isCurrentRecord()) {
+        if (creating) adopt(fields);
+        else {
+          editConflict.merge(fields);
+          editConflict.clear();
+        }
         if (creating) {
           adoptedRef.current = docId;
           setCreatedId(docId);
+          onCreated?.(docId);
         }
         setSavedForm(nextForm);
       }
@@ -329,16 +479,39 @@ export default function AdminSessionEditor({ mode }) {
       setStatus(message);
       if (mode === 'create') {
         showToast(publish ? message : 'Session draft saved.', { announce: false });
-        navigate(`/admin/sessions/${encodeURIComponent(docId)}`, { replace: true });
+        navigate(`${sessionPath(docId)}${search}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {
       setAction(null);
     }
+  }
+
+  function discardMine() {
+    const latest = toForm(row);
+    setForm(latest);
+    setSavedForm(latest);
+    setSpeakerToAdd('');
+    adopt(row?.current);
+  }
+
+  // Their version in the words the form uses: a day, room or session by name.
+  function conflictValue(field, value) {
+    const named = (options) => options.find((option) => option.value === (value ?? ''))?.label;
+    if (field === 'dayId') return named(dayOptions) ?? 'Empty';
+    if (field === 'placeId') return named(placeOptions) ?? 'Empty';
+    if (field === 'track') return named(trackOptions) ?? 'Empty';
+    if (field === 'parentId') return value ? findRow(value)?.current?.title || 'Untitled session' : 'Empty';
+    if (field === 'speakerIds') {
+      return Array.isArray(value) && value.length > 0 ? value.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(', ') : 'Empty';
+    }
+    if (field === 'materialsNotNeeded') return value === true ? 'No' : 'Yes';
+    return typeof value === 'string' && value.trim() ? value : 'Empty';
   }
 
   async function remove() {
@@ -348,7 +521,7 @@ export default function AdminSessionEditor({ mode }) {
     try {
       const deleted = await call('cmsDeleteContent', { collection: 'cmsSchedule', docId: currentId });
       if (!isCurrentRecord()) return;
-      reportDeleted({ ...deleted, collection: 'cmsSchedule', docId: currentId, editorPath: `${SESSIONS_LIST}/${encodeURIComponent(currentId)}` }, SESSIONS_LIST);
+      reportDeleted({ ...deleted, collection: 'cmsSchedule', docId: currentId, editorPath: sessionPath(currentId) }, SESSIONS_LIST);
     } catch (err) {
       if (!isCurrentRecord()) return;
       setErrorTitle('The session was not deleted');
@@ -358,71 +531,72 @@ export default function AdminSessionEditor({ mode }) {
     }
   }
 
+  const close = () => leaveGuard.leave(`${SESSIONS_LIST}${search}`, { state: { keepScroll: true } });
+  // The command menu's recent records name the session as it is stored.
+  useCommandRecent(row?.current?.title ?? null);
+
   if (mode === 'edit' && createdId !== currentId && ready && !row) {
     return (
-      <AdminEmptyState
-        title="No such session"
-        description="That session may have been deleted. Open the list to choose another."
-        action={<Link to={SESSIONS_LIST} className={secondaryButtonClass}>Back to sessions</Link>}
-      />
+      <SidePanel title="Session not found" onClose={close}>
+        <AdminEmptyState
+          title="No such session"
+          description="That session may have been deleted. Close this panel to choose another."
+          action={<Link to={SESSIONS_LIST} state={{ keepScroll: true }} className={secondaryButtonClass}>Back to sessions</Link>}
+        />
+      </SidePanel>
     );
   }
 
   if (mode === 'edit' && adoptedRef.current !== currentId) {
-    if (!ready && listenerError) {
-      return (
-        <Notice
-          tone="caution"
-          message="The session did not load. Reconnecting…"
-        />
-      );
-    }
-    return <AdminLoadingState recover label="Loading session…" />;
+    return (
+      <SidePanel title="Session" onClose={close}>
+        {!ready && listenerError
+          ? <Notice tone="caution" message="The session did not load. Reconnecting…" />
+          : <AdminLoadingState recover label="Loading session…" />}
+      </SidePanel>
+    );
   }
 
+  const selectedSpeakers = form.speakerIds.map((id) => findSpeaker(id)).filter(Boolean);
+
   return (
-    <form
-      ref={formRef}
-      className="flex flex-col gap-md"
-      noValidate
-      onSubmit={(event) => { event.preventDefault(); save(); }}
-    >
-      <AdminPageHeader help="Edit session details for the public schedule."
-        title={creating ? 'New session' : form.title || 'Session'}
-        recentTitle={row?.current?.title}
-        state={(
-          <>
-            {mode === 'edit' ? <RecordState state={row?.state} /> : null}
-            {unsaved ? <UnsavedEditBadge /> : null}
-          </>
-        )}
-        identifiers={null}
-        description="Edit session details for the public schedule."
-        feedback={status || error ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} /> : null}
-        actions={
-          <>
-            {mode === 'edit' ? (
-              <Link
-                to={`/schedule/${encodeURIComponent(sessionId)}?preview=1`}
-                target="_blank"
-                rel="noreferrer"
-                className={linkButtonClass}
-              >
-                Preview draft
-                {/* The preview opens a tab, so it says so inside its own
-                    name (issue 236). The note is beside the words rather
-                    than through ExternalLink because this link is internal
-                    and takes the admin's own control shape. */}
-                <NewTabNote />
-              </Link>
-            ) : null}
+    <SidePanel
+      title={creating ? 'New session' : form.title || 'Session'}
+      busy={action !== null}
+      onClose={close}
+      status={(
+        <span className="flex flex-wrap items-center gap-xs">
+          {mode === 'edit' ? <RecordState state={row?.state} /> : null}
+          {unsaved ? <UnsavedEditBadge /> : null}
+        </span>
+      )}
+      menu={mode === 'edit' ? (
+        <Link
+          to={`/schedule/${encodeURIComponent(sessionId)}?preview=1`}
+          target="_blank"
+          rel="noreferrer"
+          className={linkButtonClass}
+        >
+          Preview draft
+          {/* The preview opens a tab, so it says so inside its own name
+              (issue 236). */}
+          <NewTabNote />
+        </Link>
+      ) : null}
+      footer={(
+        <>
+          {status || error
+            ? <EditorActionFeedback unsaved={unsaved} status={status} error={error} errorTitle={errorTitle} />
+            : <span className="text-admin-sm text-admin-ink-secondary">{creating ? 'Save a draft, or publish it to the schedule.' : 'Changes stay in the draft until you publish.'}</span>}
+          <span className="flex shrink-0 items-center gap-xs">
             <button
               type="submit"
+              form={formId}
               className={secondaryButtonClass}
               disabled={saving}
               aria-busy={action === 'draft' || undefined}
             >
-              <BusyLabel busy={action === 'draft'} pending="Saving the session…">Save</BusyLabel>
+              <BusyLabel busy={action === 'draft'} pending="Saving the session…">Save draft</BusyLabel>
             </button>
             <button
               type="button"
@@ -433,201 +607,202 @@ export default function AdminSessionEditor({ mode }) {
             >
               <BusyLabel busy={action === 'publish'} pending="Publishing the session…">Publish</BusyLabel>
             </button>
-          </>
-        }
-      />
+          </span>
+        </>
+      )}
+    >
+      <form
+        id={formId}
+        ref={formRef}
+        className="flex flex-col gap-md"
+        noValidate
+        onSubmit={(event) => { event.preventDefault(); save(); }}
+      >
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? SESSIONS_LIST : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={CONFLICT_LABELS}
+          format={conflictValue}
+          timeZone={eventConfig.timezone}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={discardMine}
+        />
+        {leaveGuard.pending ? createPortal(
+          <UnsavedChangesDialog
+            onStay={leaveGuard.stay}
+            onDiscard={leaveGuard.discard}
+            canDiscard={leaveGuard.canDiscard}
+          />,
+          document.body,
+        ) : null}
 
-      <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/sessions' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-      {leaveGuard.pending ? createPortal(
-        <UnsavedChangesDialog
-          onStay={leaveGuard.stay}
-          onDiscard={leaveGuard.discard}
-          canDiscard={leaveGuard.canDiscard}
-        />,
-        document.body,
-      ) : null}
+        <TextField
+          label="Public title"
+          value={form.title}
+          onChange={(value) => set({ title: value })}
+          error={errorFor('title')}
+          required
+        />
+        <TextAreaField
+          label="Public description"
+          hint="What attendees will learn or do."
+          rows={5}
+          value={form.description}
+          onChange={(value) => set({ description: value })}
+          error={errorFor('description')}
+          required
+        />
+        <ContentTranslations kind="session" record={form} onChange={(translations) => set({ translations })}
+          labels={{ title: 'public title', description: 'public description' }} errorFor={errorFor} />
 
-      <div className="admin-editor-layout admin-editor-layout--session">
-        <Panel help="The title, description, and recording attendees see."
-          title="Public session"
-          description="The title, description, and recording attendees see."
-          className="admin-editor-card--primary"
-        >
-          <div className="flex flex-col gap-sm">
-            <TextField help="Use the session name attendees should see in the schedule."
-              label="Public title"
-              value={form.title}
-              onChange={(value) => set({ title: value })}
-              error={errorFor('title')}
-              required
-            />
-            <TextAreaField help="Explain what attendees will learn or do in this session."
-              label="Public description"
-              rows={5}
-              value={form.description}
-              onChange={(value) => set({ description: value })}
-              error={errorFor('description')}
-              required
-            />
-            <ContentTranslations kind="session" record={form} onChange={(translations) => set({ translations })}
-              labels={{ title: 'public title', description: 'public description' }} errorFor={errorFor} />
-            {speakersLoading ? <Notice message="Loading speakers…" /> : speakersError ? (
-              <Notice tone="caution" message="Speakers could not be loaded. Reconnecting." />
-            ) : (
-              <div ref={speakerFieldRef} className="flex flex-col gap-3xs">
-                <div className="flex flex-wrap items-end gap-xs">
-                  <div className="min-w-0 flex-1">
-                    <SelectField
-                      label="Speaker to add"
-                      help="Choose an existing speaker. This change goes live when you publish the session."
-                      value={availableChoice}
-                      onChange={setSpeakerToAdd}
-                      options={speakerOptions}
-                      error={errorFor('speakerIds')}
-                      disabled={saving}
-                    />
-                  </div>
-                  <AddItemButton unavailable={saving || !availableChoice} onClick={addSpeaker}>Add speaker</AddItemButton>
-                </div>
-                {form.speakerIds.length > 0 ? (
-                  <ul className="flex flex-col gap-3xs" aria-label="Session speakers">
-                    {form.speakerIds.map((id) => {
-                      const speaker = findSpeaker(id);
-                      const name = speaker ? speakerLabel(speaker) : 'Unavailable speaker';
-                      return (
-                        <li key={id} className="flex items-center justify-between gap-xs text-admin-base text-admin-ink">
-                          <span className="min-w-0 break-words">{name}</span>
-                          <RemoveItemButton name={`Remove ${name}`} unavailable={saving} onClick={() => removeSpeaker(id)} />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </div>
-            )}
-            <TextField help="Add the public recording when it is ready to watch."
-              label="Recording link"
-              type="url"
-              
-              value={form.recordingUrl}
-              onChange={(value) => set({ recordingUrl: value })}
-              error={errorFor('recordingUrl')}
-            />
-          </div>
-        </Panel>
+        <div className="admin-session-when planner-fields grid gap-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <SelectField
+            label="Day"
+            value={form.dayId}
+            onChange={(value) => set({ dayId: value, parentId: '' })}
+            options={dayOptions}
+            error={errorFor('dayId')}
+          />
+          <TextField
+            label="Start time"
+            type="time"
+            value={form.startTime}
+            onChange={(value) => set({ startTime: value })}
+            error={errorFor('startTime')}
+          />
+          <TextField
+            label="End time"
+            type="time"
+            value={form.endTime}
+            onChange={(value) => set({ endTime: value })}
+            error={errorFor('endTime')}
+            warning={dayEnd ? `This session ends at ${clockOf(form.endTime)}, after the event day ends at ${clockOf(dayEnd)}. You can still save it.` : ''}
+          />
+        </div>
+        <div className="planner-fields grid gap-sm sm:grid-cols-2">
+          <SelectField
+            label="Room"
+            value={form.placeId}
+            onChange={(value) => set({ placeId: value })}
+            options={placeOptions}
+            error={errorFor('placeId')}
+            warning={placeWarning ? <>{placeWarning}<ClashLinks clashes={placeClashes} search={search} /></> : ''}
+          />
+          <SelectField
+            label="Track"
+            value={form.track}
+            onChange={(value) => set({ track: value })}
+            options={trackOptions}
+            error={errorFor('track')}
+          />
+        </div>
+        <TextField
+          label="Location shown to attendees"
+          optional
+          width="lg"
+          placeholder="Main hall, second floor"
+          value={form.location}
+          onChange={(value) => set({ location: value })}
+          error={errorFor('location')}
+        />
+        <SelectField
+          label="Part of"
+          optional
+          width="md"
+          hint="For a talk inside a block, such as a breakout in a workshop afternoon."
+          value={form.parentId}
+          onChange={(value) => set({ parentId: value })}
+          options={parentOptions}
+          error={errorFor('parentId')}
+        />
 
-        <div className="admin-editor-stack">
-          <Panel help="Place this session in the event day and programme."
-            title="Time and structure"
-            description="Place this session in the event day and programme."
-          >
-            <div className="admin-editor-fields planner-fields grid gap-sm sm:grid-cols-2">
-              <SelectField help="Place this session on one of the days set up in Event settings."
-                label="Event day"
-                value={form.dayId}
-                onChange={(value) => set({ dayId: value, parentId: '' })}
-                options={dayOptions}
-                error={errorFor('dayId')}
-              />
-              <SelectField help="Choose the session this belongs to."
-                label="Parent session"
-                
-                value={form.parentId}
-                onChange={(value) => set({ parentId: value })}
-                options={parentOptions}
-                error={errorFor('parentId')}
-              />
-              <TextField help="Enter when the session begins on the event’s local clock."
-                label="Start time"
-                type="time"
-                value={form.startTime}
-                onChange={(value) => set({ startTime: value })}
-                error={errorFor('startTime')}
-              />
-              <TextField help="Enter when the session ends on the event’s local clock."
-                label="End time"
-                type="time"
-                value={form.endTime}
-                onChange={(value) => set({ endTime: value })}
-                error={errorFor('endTime')}
-                warning={dayEnd ? `This session ends at ${form.endTime}, after the event day ends at ${dayEnd}. You can still save it.` : ''}
-              />
-                <SelectField help="Choose the parallel schedule line for this session."
-                label="Track"
-                hint="Leave empty to use the parent session’s track."
-                value={form.track}
-                onChange={(value) => set({ track: value })}
-                options={trackOptions}
-                error={errorFor('track')}
-              />
-            </div>
-          </Panel>
-
-          <Panel help="Choose a room and the location attendees see." title="Location" description="Choose a room and the location attendees see.">
-            <div className="flex flex-col gap-sm">
-              <SelectField help="Choose a place set up in Event settings so attendees can find this session."
-                label="Room"
-                value={form.placeId}
-                onChange={(value) => set({ placeId: value })}
-                options={placeOptions}
-                error={errorFor('placeId')}
-                warning={placeWarning}
-              />
-              <div>
-                <TextField help="For example: Main hall, second floor."
-                  label="Location label"
-                  
-                  value={form.location}
-                  onChange={(value) => set({ location: value })}
-                  error={errorFor('location')}
+        {speakersLoading ? <Notice message="Loading speakers…" /> : speakersError ? (
+          <Notice tone="caution" message="Speakers could not be loaded. Reconnecting." />
+        ) : (
+          <div ref={speakerFieldRef} className="flex flex-col gap-3xs">
+            <span className={fieldLabelClass} id={`${formId}-speakers`}>Speakers</span>
+            {form.speakerIds.length > 0 ? (
+              <ul className="flex flex-col gap-3xs" aria-label="Session speakers">
+                {form.speakerIds.map((id) => {
+                  const speaker = findSpeaker(id);
+                  const name = speaker ? speakerLabel(speaker) : 'Unavailable speaker';
+                  return (
+                    <li key={id} className="flex items-center justify-between gap-xs text-admin-base text-admin-ink">
+                      <span className="min-w-0 break-words">{name}</span>
+                      <RemoveItemButton name={`Remove ${name}`} unavailable={saving} onClick={() => removeSpeaker(id)} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="text-admin-sm text-admin-ink-secondary">No speakers yet.</p>}
+            <div className="flex flex-wrap items-end gap-xs">
+              <div className="min-w-0 flex-1">
+                <SelectField
+                  label="Speaker to add"
+                  width="md"
+                  value={availableChoice}
+                  onChange={setSpeakerToAdd}
+                  options={speakerOptions}
+                  error={errorFor('speakerIds')}
+                  warning={speakerWarning}
+                  disabled={saving}
                 />
               </div>
+              <AddItemButton unavailable={saving || !availableChoice} onClick={addSpeaker}>Add speaker</AddItemButton>
             </div>
-          </Panel>
+          </div>
+        )}
 
-          <Panel help="Most sessions need slides or other materials from their speakers."
-            title="Speaker materials"
-            description="Most sessions need slides or other materials from their speakers."
-          >
-            <PlannerSwitch help="Turn off for sessions that do not need slides or other files."
-              label="Request speaker materials"
-              
-              checked={!form.materialsNotNeeded}
-              onChange={(value) => set({ materialsNotNeeded: !value })}
-            />
-          </Panel>
+        <TextField
+          label="Recording link"
+          optional
+          width="lg"
+          type="url"
+          hint="Add the public recording when it is ready to watch."
+          value={form.recordingUrl}
+          onChange={(value) => set({ recordingUrl: value })}
+          error={errorFor('recordingUrl')}
+        />
+        <Switch
+          hint="Turn off for sessions that do not need slides or other files."
+          label="Request speaker materials"
+          checked={!form.materialsNotNeeded}
+          onChange={(value) => set({ materialsNotNeeded: !value })}
+        />
+        <Switch
+          hint="Takes effect when you publish."
+          label="Show on the schedule"
+          checked={form.visible}
+          onChange={(value) => set({ visible: value })}
+        />
+      </form>
 
-          <Panel help="Visibility takes effect when this draft is published." title="Publishing" description="Visibility takes effect when this draft is published.">
-            <PlannerSwitch help="Include this session on the public schedule after publishing."
-              label="Show on the schedule"
-              checked={form.visible}
-              onChange={(value) => set({ visible: value })}
+      {mode === 'edit' ? (
+        <div className="mt-md flex flex-col gap-md">
+          <WhereThisShows row={row} form={form} speakers={selectedSpeakers} />
+          <section aria-labelledby="session-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="session-remove" className={sectionTitleClass}>Delete</h3>
+            <DestructiveConfirm
+              trigger="Delete this session"
+              triggerIcon="delete"
+              title={`Delete ${form.title || 'this session'}`}
+              confirmLabel="Delete this session"
+              busyLabel="Deleting…"
+              busy={action === 'delete'}
+              disabled={saving}
+              consequence="The live session and its draft are removed. A session that others are part of cannot be deleted until they are moved."
+              permanence={<RecordRecovery collection="cmsSchedule" docId={currentId} />}
+              onConfirm={remove}
             />
-          </Panel>
+          </section>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        <button type="button" className={secondaryButtonClass} onClick={() => navigate(SESSIONS_LIST)}>
-          Cancel
-        </button>
-        {mode === 'edit' ? (
-          <DestructiveConfirm
-            className="ms-auto"
-            trigger="Delete this session"
-            triggerIcon="delete"
-            title={`Delete ${form.title || 'this session'}`}
-            confirmLabel="Delete this session"
-            busyLabel="Deleting…"
-            busy={action === 'delete'}
-            disabled={saving}
-            consequence="The live session and its draft are removed. A parent session cannot be deleted while it has children."
-            permanence={<RecordRecovery collection="cmsSchedule" docId={currentId} />}
-            onConfirm={remove}
-          />
-        ) : null}
-      </div>
-    </form>
+      ) : null}
+    </SidePanel>
   );
 }

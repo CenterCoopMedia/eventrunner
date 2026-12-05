@@ -57,7 +57,7 @@ function selectionSentence(count) {
   return count === 0 ? 'No files selected' : `${fileCount(count)} selected`;
 }
 
-/** The format AdminSystemErrors.jsx gives a stored time. */
+/** A stored time in the reader's own date and time format. */
 function formatWhen(ms) {
   if (!Number.isFinite(ms)) return 'Unknown';
   return new Date(ms).toLocaleString();

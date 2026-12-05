@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { settingsTag, test } from './browser-text-settings.mjs';
 import { ADMIN_EMAIL, signIn } from './helpers.mjs';
-import { expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
+import { adminControlTarget, expectControlFits, expectPageFits, expectTextFits } from './reflow.mjs';
 
 const pageWidth = (page) =>
   page.evaluate(() => ({
@@ -63,7 +63,9 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   const toggle = page.getByRole('button', { name: 'Hide menu' });
   await expect(toggle).toHaveText('');
   await expect(toggle.locator('svg')).toBeVisible();
-  expect((await toggle.boundingBox()).width).toBeGreaterThanOrEqual(44);
+  // A mouse on a wide screen gets the 36px control (direction: 36px with a
+  // mouse, 44px on touch); the touch test below keeps 44px.
+  expect((await toggle.boundingBox()).width).toBeGreaterThanOrEqual(36);
   await page.screenshot({ path: await evidencePath('navigation-expanded-desktop.png'), animations: 'disabled' });
   await page.locator('body').focus();
   await page.keyboard.press('Tab');
@@ -89,7 +91,8 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(page).toHaveURL(/\/admin\/sessions$/);
   const railBox = await page.locator('.admin-rail').boundingBox();
   expect(railBox.width).toBeLessThanOrEqual(68);
-  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // The collapsed toggle is the same 36px mouse control on a wide screen.
+  expect((await show.boundingBox()).height).toBeGreaterThanOrEqual(36);
   await page.screenshot({ path: await evidencePath('navigation-collapsed-desktop.png'), animations: 'disabled' });
   expect((await page.locator('#admin-content').boundingBox()).width).toBeGreaterThan(wideMain + 100);
   // The global reduce block disables transitions, so the width changes immediately.
@@ -106,6 +109,47 @@ test('the rail folds and hides by keyboard, and remembers it', async ({ page }) 
   await expect(page.getByRole('tooltip', { name: 'Take the tour' })).toBeVisible();
   await expect(tour).toHaveText('');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+
+  // A hovered name stays while the pointer rests in the gap and on the
+  // tooltip (WCAG 1.4.13), and closes once the pointer leaves both.
+  await tour.blur();
+  const box = await tour.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const hint = page.getByRole('tooltip', { name: 'Take the tour' });
+  await expect(hint).toBeVisible();
+  const hintBox = await hint.boundingBox();
+  const side = await hint.getAttribute('data-side');
+  expect(await hint.getAttribute('data-pass-through')).toBeNull();
+  // The open tooltip leaves its rail neighbours to themselves.
+  const nameAt = ([x, y]) => document.elementFromPoint(x, y)?.closest('a, button')?.getAttribute('aria-label');
+  for (const neighbour of [page.getByRole('button', { name: 'Report a problem' }), page.getByRole('link', { name: 'View site' })]) {
+    const at = await neighbour.boundingBox();
+    expect(await page.evaluate(nameAt, [at.x + at.width / 2, at.y + at.height / 2]))
+      .toBe(await neighbour.getAttribute('aria-label'));
+  }
+  // Leave from near the control's top or left edge, not the tooltip's middle.
+  const gap = {
+    beside: { x: (box.x + box.width + hintBox.x) / 2, y: box.y + 2 },
+    below: { x: box.x + 2, y: (box.y + box.height + hintBox.y) / 2 },
+    above: { x: box.x + 2, y: (hintBox.y + hintBox.height + box.y) / 2 },
+  }[side];
+  // The bridge ends at the control, so the control's own edge stays the
+  // control's (at its middle: a rounded corner is not part of the button).
+  const edge = {
+    beside: [box.x + box.width - 1, box.y + box.height / 2],
+    below: [box.x + box.width / 2, box.y + box.height - 1],
+    above: [box.x + box.width / 2, box.y + 1],
+  }[side];
+  expect(await page.evaluate(nameAt, edge)).toBe('Take the tour');
+  await page.mouse.move(gap.x, gap.y);
+  await page.waitForTimeout(400);
+  await expect(hint).toBeVisible();
+  await page.mouse.move(hintBox.x + hintBox.width / 2, hintBox.y + hintBox.height / 2);
+  await page.waitForTimeout(400);
+  await expect(hint).toBeVisible();
+  const main = await page.locator('#admin-content').boundingBox();
+  await page.mouse.move(main.x + main.width - 20, main.y + main.height / 2);
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 });
 
@@ -137,6 +181,8 @@ test('the phone menu uses a compact named icon and keeps the current destination
   }
 
   await checkReflow(heading, async ({ minimumTarget }) => {
+    // The sheet's rows are admin controls: 36px with a mouse at 720.
+    const target = Math.min(minimumTarget, await adminControlTarget(page));
     await expectPageFits(page);
     await expectTextFits(heading);
     await expect(summary).toHaveAccessibleName('Open menu');
@@ -148,10 +194,10 @@ test('the phone menu uses a compact named icon and keeps the current destination
     await expect(page.locator('#admin-content')).toHaveAttribute('inert');
     const nav = page.getByRole('navigation', { name: 'Admin sections' });
     const operations = nav.getByRole('button', { name: 'Operations', exact: true });
-    await expectControlFits(operations, minimumTarget);
+    await expectControlFits(operations, target);
     if (await operations.getAttribute('aria-expanded') === 'false') await operations.press('Enter');
     const feedback = nav.getByRole('link', { name: 'Feedback', exact: true });
-    await expectControlFits(feedback, minimumTarget);
+    await expectControlFits(feedback, target);
     await expectTextFits(feedback);
     await expectPageFits(page);
     await feedback.press('Escape');
@@ -240,4 +286,20 @@ test('the Branding bar resizes the panes by keyboard, keeps the frame width, and
   const linkBox = await link.boundingBox();
   expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(321);
   expect((await operations.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
+
+test.describe('with a touch pointer', () => {
+  test.use({ hasTouch: true });
+
+  test('a coarse pointer on a wide screen keeps 44px controls', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, ADMIN_EMAIL);
+    await page.goto('/admin/pages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Pages' })).toBeVisible();
+    expect(await page.evaluate(() => globalThis.matchMedia('(any-pointer: coarse)').matches)).toBe(true);
+    const box = await page.getByRole('button', { name: 'Hide menu' }).boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
 });
