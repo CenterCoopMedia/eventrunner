@@ -8,8 +8,8 @@ const randomId = () => (typeof crypto !== 'undefined' && crypto.randomUUID
   ? crypto.randomUUID()
   : Math.random().toString(36).slice(2));
 
-// One id per page load, so the same person in two tabs holds from one tab
-// only, and one per open editor (`instance`), so a closing editor's late
+// One id per page load, so the same person in two tabs holds from the tab
+// that opened the record last, and one per open editor (`instance`), so a closing editor's late
 // release cannot end the hold the next editor in this tab took.
 const TAB = randomId();
 
@@ -78,10 +78,13 @@ export async function claimHold(key, instance, { takeOver = false } = {}) {
   const person = await me(instance);
   return write(key, instance, (tx, ref, held) => {
     if (held && isMine(held, instance)) return true;
-    // A hold a closed editor in this tab left is adopted by writing this
-    // editor's instance over it; one an open editor here holds is not.
-    const left = held && held.uid === person.uid && held.tab === person.tab && !liveInstances.has(held.instance);
-    if (held && !takeOver && !left) return false;
+    // The same person's hold is adopted by writing this editor over it:
+    // one from another tab or an earlier load of this one, whose release
+    // may not have landed before the page went, or one a closed editor in
+    // this tab left. One an open editor in this tab holds is not.
+    const own = held && held.uid === person.uid
+      && (held.tab !== person.tab || !liveInstances.has(held.instance));
+    if (held && !takeOver && !own) return false;
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return true;
   });

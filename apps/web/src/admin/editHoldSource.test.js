@@ -51,6 +51,17 @@ describe('edit hold claims in one tab', () => {
     closeSecond();
   });
 
+  it('adopts the same person\'s hold from another tab or an earlier page load, and not someone else\'s', async () => {
+    const close = openInstance('here');
+    stored = { uid: 'rowan', tab: 'earlier-load', instance: 'gone', since: 1 };
+    expect(await claimHold('cmsUpdates/u1', 'here')).toBe(true);
+    expect(stored).toMatchObject({ uid: 'rowan', instance: 'here', name: 'Rowan Field', takenFromUid: 'rowan' });
+    stored = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1 };
+    expect(await claimHold('cmsUpdates/u1', 'here')).toBe(false);
+    expect(stored.uid).toBe('quinn');
+    close();
+  });
+
   it('writes nothing from an editor that has closed, and leaving withdraws only its own ask', async () => {
     stored = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1 };
     const closeReader = openInstance('reader');

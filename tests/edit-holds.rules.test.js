@@ -34,8 +34,8 @@ function claim(db, person, { takeOver = false } = {}) {
     const current = await tx.get(ref);
     const held = current.exists() ? current.data() : null;
     if (held && held.uid === person.uid && held.tab === person.tab && held.instance === person.instance) return 'mine';
-    const thisTab = held && held.uid === person.uid && held.tab === person.tab;
-    if (held && !takeOver && !thisTab) return 'held';
+    const own = held && held.uid === person.uid;
+    if (held && !takeOver && !own) return 'held';
     tx.set(ref, { ...self(person), since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return held ? 'taken' : 'claimed';
   });
@@ -121,11 +121,14 @@ describe('edit holds', () => {
     expect(await read(rowan)).not.toHaveProperty('takenFromName');
   });
 
-  it('lets a later editor in the same tab adopt the hold under its own instance', async () => {
+  it('lets the same person\'s later editor or page load adopt the hold', async () => {
     const rowan = client(ROWAN);
     await claim(rowan, ROWAN);
     expect(await claim(rowan, { ...ROWAN, instance: 'rowan-editor-2' })).toBe('taken');
     expect((await read(rowan)).instance).toBe('rowan-editor-2');
+    // A later page load, after a release that never landed, adopts it too.
+    expect(await claim(rowan, { ...ROWAN, tab: 'rowan-tab-2' })).toBe('taken');
+    expect(await read(rowan)).toMatchObject({ tab: 'rowan-tab-2', takenFromUid: 'rowan', takenFromName: 'Rowan Field' });
     await assertFails(setDoc(doc(client(QUINN), 'edit_holds/cmsUpdates__u5'), { uid: 'quinn', tab: 'quinn-tab', since: serverTimestamp() }));
   });
 

@@ -142,7 +142,7 @@ function lineFor(hold) {
   switch (hold.state) {
     case 'checking': return 'Checking whether anyone else is editing this…';
     case 'mine': return hold.asker
-      ? `${hold.asker.name} wants to edit this.`
+      ? `${hold.asker.name === 'You' ? 'Your other tab' : hold.asker.name} wants to edit this.`
       : 'You are editing this. Anyone else who opens it can only read it.';
     case 'held':
     case 'taken': {

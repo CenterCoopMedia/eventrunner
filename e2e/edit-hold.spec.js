@@ -40,6 +40,8 @@ async function slowNetwork(context, page) {
 
 const shift = (page) => page.evaluate(() => globalThis.__shift);
 const line = (page, text) => page.locator('.admin-edit-hold').filter({ hasText: text });
+// The app shell loads for most of a minute on Slow 4G with the cache off.
+const SLOW_LOAD = { timeout: 90_000 };
 
 test.describe.serial('one editor at a time', () => {
   let seededBootstrap;
@@ -61,6 +63,8 @@ test.describe.serial('one editor at a time', () => {
     const updateId = updates.docs[0].id;
     updatePath = `/admin/updates/${encodeURIComponent(updateId)}`;
     holdRef = adminDb().collection('edit_holds').doc(`cmsUpdates__${updateId}`);
+    // An earlier spec's browser closed before its release could land.
+    await holdRef.delete();
 
     operator = await browser.newContext();
     staff = await browser.newContext();
@@ -76,6 +80,7 @@ test.describe.serial('one editor at a time', () => {
   });
 
   test('a reader asks, the holder gives it or keeps it, and a reader who asked can take it over now', async () => {
+    test.setTimeout(240_000);
     const first = operator.pages()[0];
     await first.goto(updatePath);
     await expect(line(first, EDITING)).toBeVisible();
@@ -87,7 +92,7 @@ test.describe.serial('one editor at a time', () => {
     await second.addInitScript(watchShift);
     await slowNetwork(staff, second);
     await second.goto(updatePath);
-    await expect(second.getByRole('status').filter({ hasText: `${NO_NAME} has been editing this since` })).toBeVisible();
+    await expect(second.getByRole('status').filter({ hasText: `${NO_NAME} has been editing this since` })).toBeVisible(SLOW_LOAD);
     const secondTitle = second.getByRole('textbox', { name: 'Title' });
     await expect(secondTitle).toBeDisabled();
     await expect(second.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
@@ -130,12 +135,13 @@ test.describe.serial('one editor at a time', () => {
   });
 
   test('the hold line keeps its place at phone width on a slow network', async () => {
+    test.setTimeout(180_000);
     const phone = await staff.newPage();
     await phone.setViewportSize({ width: 390, height: 844 });
     await phone.addInitScript(watchShift);
     await slowNetwork(staff, phone);
     await phone.goto(updatePath);
-    await expect(line(phone, EDITING)).toBeVisible();
+    await expect(line(phone, EDITING)).toBeVisible(SLOW_LOAD);
     const loaded = await shift(phone);
     console.log(`edit hold phone load CLS ${loaded.load.toFixed(4)}`);
     expect(loaded.load).toBe(0);
