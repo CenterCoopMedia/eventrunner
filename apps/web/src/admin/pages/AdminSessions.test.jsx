@@ -191,6 +191,25 @@ describe('admin Sessions workspace', () => {
     });
   });
 
+  it('names the clashes of this session’s published version, saying which are on the site', async () => {
+    await renderAt('/admin/sessions/panel');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    const published = { title: 'Panel', dayId: 'day-1', startTime: '16:00', endTime: '17:00', placeId: 'hall', visible: true };
+    await pushSessions([
+      { id: 'panel', ...published },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall' },
+    ], [
+      { id: 'panel', ...published, placeId: 'loft', status: 'dirty' },
+      { id: 'workshop', title: 'Workshop', dayId: 'day-1', startTime: '16:30', endTime: '17:00', placeId: 'hall', status: 'dirty' },
+    ]);
+    const room = await screen.findByText(/Until you publish, the site shows this session’s published version sharing its room with “Keynote” from 4:00 to 4:30 PM\./);
+    expect(room).toHaveTextContent(/“Workshop” is an unpublished draft\. If it is published before this session, the site will show this session’s published version sharing its room with it from 4:30 to 5:00 PM\./);
+  });
+
   it('warns about a room clash and a session past the day end, and still saves', async () => {
     await renderAt('/admin/sessions/panel');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
