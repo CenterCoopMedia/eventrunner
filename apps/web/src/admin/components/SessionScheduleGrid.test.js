@@ -27,6 +27,16 @@ describe('layoutDay', () => {
     expect(blocks.filter((block) => block.column === 1).map((block) => block.row.id)).toEqual(['a', 'c']);
   });
 
+  it('gives sessions on one removed place a column for each location attendees see', () => {
+    const { columns, blocks } = layoutDay([
+      row('a', { startTime: '09:00', endTime: '10:00', placeId: 'gone', location: 'Annex' }),
+      row('b', { startTime: '09:00', endTime: '10:00', placeId: 'gone', location: 'Loft annex' }),
+      row('c', { startTime: '11:00', endTime: '12:00', location: 'Annex' }),
+    ], places);
+    expect(columns.map((column) => column.name)).toEqual(['Annex', 'Loft annex']);
+    expect(blocks.filter((block) => block.column === 0).map((block) => block.row.id)).toEqual(['a', 'c']);
+  });
+
   it('runs the time range from the hour at or before the first start to the hour at or after the last end', () => {
     const { from, slots, blocks } = layoutDay([
       row('a', { startTime: '09:30', endTime: '10:15', placeId: 'hall' }),
