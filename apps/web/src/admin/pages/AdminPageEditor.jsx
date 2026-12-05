@@ -255,15 +255,20 @@ const AdminContentBlockEditor = lazy(() => import('./AdminContentBlockEditor.jsx
 export default function AdminPageEditor({ mode, block = null }) {
   const { user } = useAuth();
   const { pageId } = useParams();
+  const editorKey = JSON.stringify([user?.uid, mode, pageId]);
+  // A new page stays on the create route after its first save; from then
+  // on it is held like any other page.
+  const [created, setCreated] = useState({ editorKey: null, id: null });
+  const heldId = mode === 'edit' ? pageId : created.editorKey === editorKey ? created.id : null;
   // One hold for the page and its blocks, so moving between them keeps it.
   return (
-    <EditHold holdKey={mode === 'edit' ? `cmsPages/${pageId}` : null}>
-      <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} block={block} />
+    <EditHold holdKey={heldId ? `cmsPages/${heldId}` : null}>
+      <PageEditor key={editorKey} mode={mode} block={block} onCreated={(id) => setCreated({ editorKey, id })} />
     </EditHold>
   );
 }
 
-function PageEditor({ mode, block }) {
+function PageEditor({ mode, block, onCreated }) {
   const { pageId, sectionId: blockSectionId } = useParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -790,6 +795,7 @@ function PageEditor({ mode, block }) {
       // because retrying under a different id would create a second document
       // and orphan the draft that just landed.
       setSavedId(payload.id);
+      onCreated(payload.id);
       loadedIdRef.current = payload.id;
       setSavedSnapshot(pageSnapshot(savedPage));
       if (!publish) {

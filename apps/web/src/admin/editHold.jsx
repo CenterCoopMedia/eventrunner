@@ -3,7 +3,7 @@ import { registerEditHold } from '../lib/editHoldRegistry.js';
 import { EditHoldContext } from './editHoldContext.js';
 import { linkButtonClass } from './components/formControls.jsx';
 import {
-  askHold, claimHold, giveHold, holdOwner, isMine, keepHold, newInstance, openInstance, releaseHold, subscribeHold, withdrawAsk,
+  askHold, claimHold, giveHold, holdOwner, isMine, keepHold, leaveHold, newInstance, openInstance, subscribeHold,
 } from './editHoldSource.js';
 
 // One editor at a time (#1708). The first staff member to open a record
@@ -36,12 +36,10 @@ export function useEditHold(key) {
   // Typed into the form before the hold was known: those words stay
   // selectable even if someone else turns out to hold the record.
   const [typedEarly, setTypedEarly] = useState(false);
-  // What this tab holds or asked for, read by the cleanup.
-  const mine = useRef({ hold: false, ask: false });
-  // The record whose editor is open, so a claim that lands after it closed
-  // is let go.
+  // The record whose editor is open, so a write that lands after it closed
+  // is taken back.
   const openKey = useRef(null);
-  // This editor's id in the hold; a release ends only a hold that still names it.
+  // This editor's id in the hold; leaving ends only what still names it.
   const [instance] = useState(newInstance);
 
   // Only a failed claim lets the person edit unchecked; a failed ask,
@@ -49,9 +47,9 @@ export function useEditHold(key) {
   const run = useCallback((write, { claim = false } = {}) => {
     setPending(true);
     Promise.resolve().then(write).then(
-      (holds) => {
+      (wrote) => {
         setPending(false);
-        if (claim && holds === true && openKey.current !== key) releaseHold(key, instance).catch(() => {});
+        if (wrote === true && openKey.current !== key) leaveHold(key, instance).catch(() => {});
       },
       () => { setPending(false); if (claim) setFailed(true); },
     );
@@ -63,20 +61,16 @@ export function useEditHold(key) {
     if (!key) return undefined;
     const closeInstance = openInstance(instance);
     openKey.current = key;
-    mine.current = { hold: false, ask: false };
     setFailed(false);
     setTypedEarly(false);
     setSeen(NO_HOLD);
     run(() => claimHold(key, instance), { claim: true });
     const unsubscribe = subscribeHold(key, (hold) => {
-      mine.current = { hold: isMine(hold, instance), ask: isMine(hold?.ask, instance) };
-      setSeen((previous) => ({ key, hold, hadIt: (previous.key === key && previous.hadIt) || mine.current.hold }));
+      setSeen((previous) => ({ key, hold, hadIt: (previous.key === key && previous.hadIt) || isMine(hold, instance) }));
     }, () => setFailed(true));
-    const leave = () => {
-      if (mine.current.hold) return releaseHold(key, instance);
-      if (mine.current.ask) return withdrawAsk(key, instance);
-      return Promise.resolve();
-    };
+    // Reads the hold itself, so a hold or ask that landed after the last
+    // snapshot is taken back too.
+    const leave = () => leaveHold(key, instance);
     const unregister = registerEditHold(leave);
     const onHide = () => { leave().catch(() => {}); };
     // A page restored from the back-forward cache opens the editor again.
@@ -125,7 +119,7 @@ export function useEditHold(key) {
     takeOver: () => run(() => claimHold(key, instance, { takeOver: true })),
     ask: () => run(() => askHold(key, instance)),
     give: () => run(() => giveHold(key, instance, hold?.ask)),
-    keep: () => run(() => keepHold(key)),
+    keep: () => run(() => keepHold(key, instance)),
   };
 }
 
@@ -217,15 +211,17 @@ export function EditHoldStatus({ hold, onLeave }) {
  * The fields of a held record. A reader's fields are disabled; while this
  * tab cannot save, no submit or button among the fields reaches the form's
  * handlers, so a typed Enter or a Delete press does nothing. A dialog the
- * fields open in a portal (leave without saving) and a button marked
- * data-hold-exit (Cancel) still work.
+ * fields open in a portal (leave without saving), a button marked
+ * data-hold-exit (Cancel) and a disclosure (aria-expanded) still work.
  */
 export function EditHoldFields({ hold, children }) {
   const blocked = !hold.canSave;
   const stop = (event) => {
     if (!blocked || !event.currentTarget.contains(event.target)) return;
     const button = event.target.closest?.('button, [role="button"]');
-    if (event.type === 'submit' || (button && !button.closest('[data-hold-exit]'))) {
+    // A control that only shows or hides part of the form stays usable.
+    const passes = button && (button.closest('[data-hold-exit]') || button.hasAttribute('aria-expanded'));
+    if (event.type === 'submit' || (button && !passes)) {
       event.preventDefault();
       event.stopPropagation();
     }

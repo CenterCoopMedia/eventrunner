@@ -131,8 +131,7 @@ vi.mock('@/admin/editHoldSource.js', () => {
     askHold: vi.fn(async () => {}),
     keepHold: vi.fn(async () => {}),
     giveHold: vi.fn(async () => {}),
-    withdrawAsk: vi.fn(async () => {}),
-    releaseHold: vi.fn(async () => {}),
+    leaveHold: vi.fn(async () => {}),
     subscribeHold: vi.fn((key, onNext) => { onNext({ ...owner, since: null }); return () => {}; }),
   };
 });

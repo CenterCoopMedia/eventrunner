@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import { EditHold } from './editHold.jsx';
-import { askHold, claimHold, giveHold, keepHold, releaseHold, subscribeHold, withdrawAsk } from './editHoldSource.js';
+import { askHold, claimHold, giveHold, keepHold, leaveHold, subscribeHold } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
 const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1', instance: 'editor-1' };
@@ -17,8 +17,7 @@ vi.mock('./editHoldSource.js', () => ({
   askHold: vi.fn(),
   keepHold: vi.fn(),
   giveHold: vi.fn(),
-  withdrawAsk: vi.fn(),
-  releaseHold: vi.fn(),
+  leaveHold: vi.fn(),
   subscribeHold: vi.fn(),
 }));
 
@@ -30,7 +29,7 @@ const at = (hours, minutes) => {
 
 let push;
 beforeEach(() => {
-  for (const write of [claimHold, askHold, keepHold, giveHold, withdrawAsk, releaseHold]) {
+  for (const write of [claimHold, askHold, keepHold, giveHold, leaveHold]) {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
@@ -102,7 +101,7 @@ describe('one editor at a time', () => {
     push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) } });
     expect(screen.getByRole('alert')).toHaveTextContent('Quinn Ash wants to edit this.');
     await press('Keep editing');
-    expect(keepHold).toHaveBeenCalledWith('cmsUpdates/u1');
+    expect(keepHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
     push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 20) }, answer: 'keep' });
     expect(screen.queryByRole('alert')).toBeNull();
 
@@ -162,15 +161,20 @@ describe('one editor at a time', () => {
     typedFirst.unmount();
   });
 
-  it('lets go of a claim that lands after the editor closed', async () => {
+  it('takes back a take over or an ask that lands after the editor closed', async () => {
     let finish;
+    const view = await open();
+    push({ ...QUINN, since: at(9, 5) });
+    await press('Ask to edit');
+    push({ ...QUINN, since: at(9, 5), ask: { ...ME, at: at(9, 6) } });
     vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    const view = render(<Editor />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take over now' }));
     await act(async () => {});
     view.unmount();
-    expect(releaseHold).not.toHaveBeenCalled();
+    expect(leaveHold).toHaveBeenCalledTimes(1);
     await act(async () => finish(true));
-    expect(releaseHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+    expect(leaveHold).toHaveBeenCalledTimes(2);
+    expect(leaveHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
   });
 
   it('offers Edit to a reader once the holder leaves', async () => {
@@ -200,28 +204,34 @@ describe('one editor at a time', () => {
     expect(screen.getByLabelText('Title')).toBeDisabled();
   });
 
-  it('releases its own hold on close, page exit and sign-out, withdraws its ask, and never ends a hold it lost', async () => {
+  it('leaves the hold on close, page exit and sign-out, and sign-out goes on when leaving fails', async () => {
     const view = await open();
     push({ ...ME, since: at(14, 14) });
     window.dispatchEvent(new Event('pagehide'));
-    expect(releaseHold).toHaveBeenCalledTimes(1);
-    await releaseAllEditHolds();
-    expect(releaseHold).toHaveBeenCalledTimes(2);
-
-    push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name });
-    await releaseAllEditHolds();
-    expect(releaseHold).toHaveBeenCalledTimes(2);
-    expect(withdrawAsk).not.toHaveBeenCalled();
-
-    // A release that fails (Firestore unreachable) does not stop sign-out.
-    push({ ...ME, since: at(14, 32) });
-    vi.mocked(releaseHold).mockRejectedValueOnce(new Error('unavailable'));
+    expect(leaveHold).toHaveBeenCalledTimes(1);
+    vi.mocked(leaveHold).mockRejectedValueOnce(new Error('unavailable'));
     await expect(releaseAllEditHolds()).resolves.toEqual([expect.objectContaining({ status: 'rejected' })]);
-    expect(releaseHold).toHaveBeenCalledTimes(3);
-
-    push({ ...QUINN, since: at(14, 40), ask: { ...ME, at: at(14, 45) } });
+    expect(leaveHold).toHaveBeenCalledTimes(2);
     view.unmount();
-    expect(withdrawAsk).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
-    expect(releaseHold).toHaveBeenCalledTimes(3);
+    expect(leaveHold).toHaveBeenCalledTimes(3);
+    expect(leaveHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
+    await releaseAllEditHolds();
+    expect(leaveHold).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets a disclosure open after the hold is lost', async () => {
+    const onToggle = vi.fn();
+    render(
+      <EditHold holdKey="cmsUpdates/u1">
+        <form><button type="button" aria-expanded="false" onClick={onToggle}>Section</button><button type="button" onClick={onToggle}>Delete</button></form>
+      </EditHold>,
+    );
+    await act(async () => {});
+    push({ ...ME, since: at(14, 14) });
+    push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Section' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });

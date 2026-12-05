@@ -20,7 +20,7 @@ vi.mock('../firebase.js', () => ({
   auth: { currentUser: { uid: 'rowan', getIdTokenResult: async () => ({ claims: { name: 'Rowan Field' } }) } },
 }));
 
-const { claimHold, openInstance, releaseHold } = await vi.importActual('./editHoldSource.js');
+const { askHold, claimHold, leaveHold, openInstance } = await vi.importActual('./editHoldSource.js');
 
 beforeEach(() => {
   stored = null;
@@ -34,7 +34,7 @@ describe('edit hold claims in one tab', () => {
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(true);
     expect(await claimHold('cmsUpdates/u1', 'first')).toBe(false);
     expect(stored).toMatchObject({ uid: 'rowan', instance: 'second', name: 'Rowan Field' });
-    await releaseHold('cmsUpdates/u1', 'first');
+    await leaveHold('cmsUpdates/u1', 'first');
     expect(stored).toMatchObject({ instance: 'second' });
     closeSecond();
   });
@@ -49,5 +49,22 @@ describe('edit hold claims in one tab', () => {
     expect(await claimHold('cmsUpdates/u1', 'second')).toBe(true);
     expect(stored).toMatchObject({ instance: 'second', takenFromUid: 'rowan' });
     closeSecond();
+  });
+
+  it('writes nothing from an editor that has closed, and leaving withdraws only its own ask', async () => {
+    stored = { uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1 };
+    const closeReader = openInstance('reader');
+    closeReader();
+    expect(await askHold('cmsUpdates/u1', 'reader')).toBe(false);
+    expect(await claimHold('cmsUpdates/u1', 'reader', { takeOver: true })).toBe(false);
+    expect(stored).not.toHaveProperty('ask');
+
+    const closeAsker = openInstance('asker');
+    expect(await askHold('cmsUpdates/u1', 'asker')).toBe(true);
+    await leaveHold('cmsUpdates/u1', 'reader');
+    expect(stored.ask).toMatchObject({ uid: 'rowan', instance: 'asker' });
+    closeAsker();
+    await leaveHold('cmsUpdates/u1', 'asker');
+    expect(stored).toEqual({ uid: 'quinn', tab: 'other-tab', instance: 'theirs', since: 1, answer: { deleted: true }, ask: { deleted: true } });
   });
 });
