@@ -20,6 +20,7 @@ const unexpectedRequests = new WeakMap();
 /** The names a module source exports, read from its export statements. */
 function exportNames(source) {
   const names = new Set();
+  if (/export\s+default\b/.test(source)) names.add('default');
   for (const [, name] of source.matchAll(/export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/g)) names.add(name);
   for (const [, list] of source.matchAll(/export\s*\{([^}]*)\}/g)) {
     for (const part of list.split(',')) {
@@ -30,19 +31,52 @@ function exportNames(source) {
   return names;
 }
 
+/**
+ * The names the web source imports from each owner file, keyed by its path.
+ * Only these must exist in the base's owners for the before view to mount.
+ */
+async function importedNames(ownerFiles) {
+  const owners = [...ownerFiles];
+  const wanted = new Map(owners.map((file) => [file.replace(/\.jsx?$/, ''), new Set()]));
+  const files = (await fs.readdir(path.join(ROOT, 'apps/web/src'), { recursive: true }))
+    .filter((file) => /\.jsx?$/.test(file) && !/\.test\.jsx?$/.test(file));
+  for (const file of files) {
+    const full = path.join(ROOT, 'apps/web/src', file);
+    const source = await fs.readFile(full, 'utf8');
+    for (const [, clause, from] of source.matchAll(/(?:import|export)\s+([^;]*?)\s+from\s+['"](\.[^'"]+)['"]/g)) {
+      const names = wanted.get(path.resolve(path.dirname(full), from).replace(/\.jsx?$/, ''));
+      if (!names) continue;
+      const [first, list] = clause.split('{');
+      if (/^[\w$]+/.test(first.trim()) && !clause.startsWith('{')) names.add('default');
+      for (const part of (list ?? '').replace('}', '').split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0];
+        if (name) names.add(name);
+      }
+    }
+  }
+  return new Map(owners.map((file) => [file, wanted.get(file.replace(/\.jsx?$/, ''))]));
+}
+
+// What the evidence compares; PR only when the run has no before view.
+const COMPARISON = () => (base
+  ? 'Base shared presentation and PR shared presentation in the same synthetic specimen'
+  : 'PR shared presentation only; no before view');
+
 test.use({ timezoneId: 'UTC' });
 test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
   const baseline = base ? new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
     execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })])) : new Map();
-  // A base whose owners lack a name the PR's owners export predates this
-  // specimen (the redesign's own PR into main), so its presentation cannot
-  // mount here; the run then has no before view, as a local run has none.
+  // A base whose owners lack a name the web source imports from them predates
+  // this specimen (the redesign's own PR into main), so its presentation
+  // cannot mount here; the run then has no before view, as a local run has
+  // none, and its evidence says it compares nothing.
   const missing = [];
+  const imported = await importedNames(baseline.keys());
   for (const [file, source] of baseline) {
     const have = exportNames(source);
-    for (const name of exportNames(await fs.readFile(file, 'utf8'))) if (!have.has(name)) missing.push(`${path.basename(file)} ${name}`);
+    for (const name of imported.get(file)) if (!have.has(name)) missing.push(`${path.basename(file)} ${name}`);
   }
   if (missing.length > 0) {
     test.info().annotations.push({ type: 'no before view', description: `the base lacks ${missing.join(', ')}` });
@@ -157,7 +191,7 @@ for (const width of [1440, 390]) {
         });
         metrics.push({ source, ...measurement });
         await fs.writeFile(path.join(EVIDENCE, `admin-specimen--${mode}--${width}.json`), JSON.stringify({
-          base, baseOwners: BASE_OWNERS, comparison: 'Base shared presentation and PR shared presentation in the same synthetic specimen', width, mode, metrics,
+          base, baseOwners: BASE_OWNERS, comparison: COMPARISON(), width, mode, metrics,
         }, null, 2));
         await page.screenshot({ path: path.join(EVIDENCE, `admin-specimen--${source}--${mode}--${width}.png`), fullPage: true, animations: 'disabled' });
         if (source === 'before') {
@@ -186,7 +220,7 @@ for (const width of [1440, 390]) {
           expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         }
       }
-      const evidence = JSON.stringify({ base, baseOwners: BASE_OWNERS, comparison: 'Base shared presentation and PR shared presentation in the same synthetic specimen', width, mode, metrics }, null, 2);
+      const evidence = JSON.stringify({ base, baseOwners: BASE_OWNERS, comparison: COMPARISON(), width, mode, metrics }, null, 2);
       await fs.writeFile(path.join(EVIDENCE, `admin-specimen--${mode}--${width}.json`), evidence);
       await testInfo.attach('admin-specimen-geometry', { body: evidence, contentType: 'application/json' });
     });
