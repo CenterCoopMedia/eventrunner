@@ -4,7 +4,9 @@
 // The list is the shared RecordList, and an entry opens in a side panel over
 // it, so the list keeps its search, filter and place. A live entry with
 // nothing waiting shows no status; every other state is a word.
-import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import {
+  CATCH_UP_MESSAGE, nothingToPublishMessage, useListMayBeStale, useListenerFailureReport,
+} from '../useListenerFailureReport.js';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -47,6 +49,7 @@ export default function AdminTimelineList({ creating = false }) {
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
   const listFailed = useListenerFailureReport('timeline-listener', { error, hasRows: ready, lastServerRead });
+  const listStale = useListMayBeStale({ error, lastServerRead });
   const { entryId: openId = null } = useParams();
   const navigate = useNavigate();
   const { pages, getPublicPage, pageHasTimelineBlock, publicPagesConfirmed, contentSource } = useContent();
@@ -85,7 +88,7 @@ export default function AdminTimelineList({ creating = false }) {
     }
     const ids = pendingIds;
     if (ids.length === 0) {
-      setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      setNotice({ tone: 'ok', message: nothingToPublishMessage(listStale) });
       return;
     }
     setPublishing('all');

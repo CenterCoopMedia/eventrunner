@@ -90,19 +90,37 @@ export function useListenerFailureReport(source, { error, hasRows = false, lastS
     if (error && behind) setFailedBehind(true);
     else if (!behind) setFailedBehind(false);
   }, [error, behind]);
-  // A list that failed stays stale until its server read moves on, even if a
-  // cached delivery cleared the error first: a write made in that window
-  // finds old rows, so it shows the warning too.
+  // A write made while the list is stale finds old rows, so it shows the
+  // warning too.
+  const stale = useListMayBeStale({ error, lastServerRead });
+
+  if (error && !hasRows) return 'blocked';
+  // A failure with no own write is reported, not shown (#1704 error
+  // standard, kept by ruling). An action that relies on the whole list
+  // reads useListMayBeStale itself.
+  if (behind && (error || failedBehind || stale)) return 'behind';
+  return false;
+}
+
+/**
+ * Whether the rows on screen may miss records: the listener failed, and no
+ * server read has arrived since. A cached delivery that clears the error
+ * does not end it. An export, or a count that says nothing is left, reads
+ * this to say the list may be incomplete (#1726).
+ */
+export function useListMayBeStale({ error, lastServerRead }) {
+  const read = lastServerRead ?? 0;
   const [staleAtRead, setStaleAtRead] = useState(null);
   useEffect(() => {
     if (error) setStaleAtRead(read);
     else if (staleAtRead !== null && read !== staleAtRead) setStaleAtRead(null);
   }, [error, read, staleAtRead]);
-  const stale = staleAtRead !== null && staleAtRead === read;
+  return Boolean(error) || (staleAtRead !== null && staleAtRead === read);
+}
 
-  if (error && !hasRows) return 'blocked';
-  // A failure with no own write is reported, not shown (#1704 error
-  // standard, kept by ruling); the attendee export case is #1726.
-  if (behind && (error || failedBehind || stale)) return 'behind';
-  return false;
+/** What Publish all says when the list holds no draft. */
+export function nothingToPublishMessage(stale) {
+  return stale
+    ? 'No draft in this list is waiting to be published. The list could not refresh, so a draft saved in another window may be missing. Reload the page to check.'
+    : 'Nothing is waiting to be published.';
 }
