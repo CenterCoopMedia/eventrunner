@@ -38,8 +38,9 @@ export default function AdminPitchSettings() {
   const forms = usePitchSettingsForms();
   const leaveGuard = useUnsavedNavigation(forms.count > 0, { blocked: forms.busy });
 
+  // Staff read these settings; only an operator, who can change them, holds them.
   return (
-    <EditHold holdKey="config/pitchCall">
+    <EditHold holdKey={isOperator ? 'config/pitchCall' : null}>
     <div className="flex flex-col gap-md" inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Pitch call settings"
