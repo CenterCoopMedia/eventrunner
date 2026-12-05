@@ -364,7 +364,13 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const liveRoomClashes = publishedOnly(liveClashes.room, formRoomClashes);
   const liveSpeakerClashes = publishedOnly(liveClashes.speaker, formSpeakerClashes);
   const versionWord = (clash) => (clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '');
-  const liveRoomNote = liveRoomClashes.map((clash) => `Until you publish, the published version of this session shares its room with “${clash.title}”${versionWord(clash)} ${spanText(clash)}.`).join(' ');
+  // A clash with another session's draft is not on the site yet; it would
+  // be if that draft were published while this one is not.
+  const onSite = (clash) => clash.version === 'published' || (clash.version === null && Boolean(findRow(clash.id)?.live));
+  const liveNote = (clash, what) => (onSite(clash)
+    ? `Until you publish, the site shows this session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)}.`
+    : `“${clash.title}” is an unpublished draft. If it is published before this session, the site will show this session’s published version ${what} it ${spanText(clash)}.`);
+  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash, 'sharing its room with')).join(' ');
   const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
   const placeClashes = [...formRoomClashes, ...liveRoomClashes];
   const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
@@ -406,7 +412,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       }).join('')}
       {liveSpeakerClashes.map((clash) => {
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
-        return `Until you publish, the published version of this session has ${names}, who ${clash.speakerIds.length > 1 ? 'are' : 'is'} also in “${clash.title}”${versionWord(clash)} ${spanText(clash)}. `;
+        return `${liveNote(clash, `sharing ${names} with`)} `;
       }).join('')}
       You can still save.
       <ClashLinks clashes={peopleClashes} search={search} />
