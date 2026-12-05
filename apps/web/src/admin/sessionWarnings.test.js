@@ -8,7 +8,7 @@ const row = (id, patch) => ({ id, live: null, draft: rev(id, patch) });
 describe('roomClashes', () => {
   it('names another session in the same room at an overlapping time', () => {
     expect(roomClashes(form, [row('ai'), row('lunch', { startTime: '12:00', endTime: '13:00' })]))
-      .toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null }]);
+      .toEqual([{ id: 'ai', title: 'ai', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: null }]);
   });
 
   it('ignores the session itself, back-to-back times, other rooms, other days and its parent block', () => {
@@ -44,12 +44,23 @@ describe('roomClashes', () => {
     expect(roomClashes(late, [row('nightcap', { startTime: '23:45', endTime: '23:59' })]).map((other) => other.id)).toEqual(['nightcap']);
   });
 
+  it('meets a session early on the next configured date, and not on a later one', () => {
+    const config = { days: [{ id: 'day-1', date: '2027-06-10' }, { id: 'day-2', date: '2027-06-11' }, { id: 'day-3', date: '2027-06-13' }] };
+    const late = { ...form, startTime: '23:30', endTime: '00:15', speakerIds: ['pat'] };
+    const early = { startTime: '00:00', endTime: '00:30', speakerIds: ['pat'] };
+    const rows = [row('next', { ...early, dayId: 'day-2' }), row('later', { ...early, dayId: 'day-3' })];
+    expect(roomClashes(late, rows, config).map((other) => other.id)).toEqual(['next']);
+    expect(speakerClashes(late, rows, config).map((other) => other.id)).toEqual(['next']);
+    // A day without a readable date is compared only with its own day.
+    expect(roomClashes(late, rows, { days: [{ id: 'day-1' }, { id: 'day-2', date: '2027-06-11' }] })).toEqual([]);
+  });
+
   it('checks the published version of a session whose draft moves it elsewhere, and says which version clashes', () => {
     const moved = { id: 'ai', live: rev('ai'), draft: rev('ai', { placeId: 'room-6' }) };
-    expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
+    expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: 'published' }]);
     const movingIn = { id: 'ai', live: rev('ai', { placeId: 'room-6' }), draft: rev('ai') };
-    expect(roomClashes(form, [movingIn])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'draft' }]);
-    expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null }]);
+    expect(roomClashes(form, [movingIn])).toEqual([{ id: 'ai', title: 'ai', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: 'draft' }]);
+    expect(roomClashes(form, [{ id: 'ai', live: rev('ai'), draft: rev('ai') }])).toEqual([{ id: 'ai', title: 'ai', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: null }]);
     const renamed = { id: 'ai', live: rev('ai', { title: 'Keynote' }), draft: rev('ai', { title: 'Panel' }) };
     expect(roomClashes(form, [renamed]).map(({ version, title }) => [version, title])).toEqual([['published', 'Keynote'], ['draft', 'Panel']]);
     const retimed = { id: 'ai', live: rev('ai', { startTime: '14:00', endTime: '14:30' }), draft: rev('ai', { startTime: '15:00', endTime: '15:30' }) };
@@ -58,7 +69,7 @@ describe('roomClashes', () => {
 
   it('compares a legacy 12-hour or ISO stored time by the clock, not as text', () => {
     expect(roomClashes({ ...form, startTime: '09:30', endTime: '10:30' }, [row('legacy', { startTime: '9:00 AM', endTime: '10:00 AM' })]))
-      .toEqual([{ id: 'legacy', title: 'legacy', startTime: '9:00 AM', endTime: '10:00 AM', version: null }]);
+      .toEqual([{ id: 'legacy', title: 'legacy', dayId: 'day-1', startTime: '9:00 AM', endTime: '10:00 AM', version: null }]);
     expect(roomClashes({ ...form, startTime: '09:30', endTime: '10:30' }, [row('iso', { startTime: '2027-06-10T10:00:00', endTime: '2027-06-10T11:00:00' })]))
       .toHaveLength(1);
     expect(endsAfterDay({ dayId: 'day-1', endTime: '5:00 PM' }, [{ id: 'day-1', endTime: '16:30' }])).toBe('16:30');
@@ -74,7 +85,7 @@ describe('speakerClashes', () => {
   const withPat = { ...form, speakerIds: ['pat', 'rae'] };
   it('names another session at an overlapping time that shares a speaker, in any room, with the shared speakers', () => {
     expect(speakerClashes(withPat, [row('ai', { placeId: 'room-9', speakerIds: ['rae', 'lee'] })]))
-      .toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: null, speakerIds: ['rae'] }]);
+      .toEqual([{ id: 'ai', title: 'ai', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: null, speakerIds: ['rae'] }]);
   });
   it('ignores sessions without a shared speaker, at other times, and the block this session is part of', () => {
     expect(speakerClashes(withPat, [
@@ -105,7 +116,7 @@ describe('rowClashes', () => {
     const panel = { id: 'panel', live: rev('panel'), draft: rev('panel', { placeId: 'room-6' }) };
     for (const each of [keynote, panel]) each.current = each.draft;
     const { room } = rowClashes(keynote, [keynote, panel]);
-    expect(room).toEqual([{ id: 'panel', title: 'panel', startTime: '14:15', endTime: '15:15', version: 'published', own: 'published' }]);
+    expect(room).toEqual([{ id: 'panel', title: 'panel', dayId: 'day-1', startTime: '14:15', endTime: '15:15', version: 'published', own: 'published' }]);
     expect(clashWord(room, 'Room clash')).toBe('Room clash (published version)');
   });
   it('lists a clash of both versions once, with no version word', () => {
