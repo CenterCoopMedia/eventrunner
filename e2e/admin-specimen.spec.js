@@ -48,7 +48,7 @@ async function importedNames(ownerFiles) {
       if (!names) continue;
       const [first, list] = clause.split('{');
       if (/^[\w$]+/.test(first.trim()) && !clause.startsWith('{')) names.add('default');
-      for (const part of (list ?? '').replace('}', '').split(',')) {
+      for (const part of (list ?? '').split('}')[0].split(',')) {
         const name = part.trim().split(/\s+as\s+/)[0];
         if (name) names.add(name);
       }
