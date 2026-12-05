@@ -215,12 +215,13 @@ service cloud.firestore {
       return tab is string && tab.size() > 0 && tab.size() <= 64;
     }
 
-    // The fields of a hold with `uid` at its head since this write.
+    // The fields of a hold with `uid` at its head since this write. `tab`
+    // names the browser tab and `instance` the open editor in it.
     function heldFrom(hold) {
-      return hold.keys().hasOnly(['uid', 'name', 'tab', 'since', 'takenFromUid', 'takenFromName', 'handedOver'])
-        && hold.keys().hasAll(['uid', 'tab', 'since'])
+      return hold.keys().hasOnly(['uid', 'name', 'tab', 'instance', 'since', 'takenFromUid', 'takenFromName', 'handedOver'])
+        && hold.keys().hasAll(['uid', 'tab', 'instance', 'since'])
         && (!('name' in hold) || hold.name is string)
-        && validTab(hold.tab)
+        && validTab(hold.tab) && validTab(hold.instance)
         && hold.since == request.time;
     }
 
@@ -251,7 +252,7 @@ service cloud.firestore {
       return resource.data.uid == request.auth.uid
         && 'ask' in resource.data
         && heldFrom(hold)
-        && hold.uid == ask.uid && hold.tab == ask.tab
+        && hold.uid == ask.uid && hold.tab == ask.tab && hold.instance == ask.instance
         && hold.get('name', null) == ask.get('name', null)
         && recordsPrevious(hold) && hold.handedOver == true;
     }
@@ -263,9 +264,9 @@ service cloud.firestore {
       return 'ask' in after
         && after.diff(resource.data).affectedKeys().hasOnly(['ask', 'answer'])
         && !('answer' in after)
-        && after.ask.keys().hasOnly(['uid', 'name', 'tab', 'at'])
+        && after.ask.keys().hasOnly(['uid', 'name', 'tab', 'instance', 'at'])
         && after.ask.uid == request.auth.uid && namedAsSelf(after.ask)
-        && validTab(after.ask.tab) && after.ask.at == request.time
+        && validTab(after.ask.tab) && validTab(after.ask.instance) && after.ask.at == request.time
         && !(resource.data.uid == request.auth.uid && resource.data.tab == after.ask.tab);
     }
 

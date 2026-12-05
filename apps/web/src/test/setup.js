@@ -120,10 +120,11 @@ vi.mock('firebase/firestore', () => {
 // (editHold.test.jsx drives the other states). The listener reports the
 // hold at once, so a test that saves right after render is not refused.
 vi.mock('@/admin/editHoldSource.js', () => {
-  const owner = { uid: 'test-user', tab: 'test-tab' };
-  const isMine = (hold) => Boolean(hold && hold.uid === owner.uid && hold.tab === owner.tab);
+  const owner = { uid: 'test-user', tab: 'test-tab', instance: 'test-editor' };
+  const isMine = (hold, instance) => Boolean(hold && hold.uid === owner.uid && hold.tab === owner.tab && hold.instance === instance);
   return {
-    holdOwner: () => owner,
+    holdOwner: () => ({ uid: owner.uid }),
+    newInstance: () => owner.instance,
     isMine,
     claimHold: vi.fn(async () => {}),
     askHold: vi.fn(async () => {}),

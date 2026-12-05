@@ -5,12 +5,13 @@ import { EditHold } from './editHold.jsx';
 import { askHold, claimHold, giveHold, keepHold, releaseHold, subscribeHold, withdrawAsk } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
-const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1' };
-const QUINN = { uid: 'quinn', name: 'Quinn Ash', tab: 'tab-9' };
+const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1', instance: 'editor-1' };
+const QUINN = { uid: 'quinn', name: 'Quinn Ash', tab: 'tab-9', instance: 'editor-9' };
 
 vi.mock('./editHoldSource.js', () => ({
-  holdOwner: () => ({ uid: 'rowan', tab: 'tab-1' }),
-  isMine: (entry) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1'),
+  holdOwner: () => ({ uid: 'rowan' }),
+  newInstance: () => 'editor-1',
+  isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
   claimHold: vi.fn(),
   askHold: vi.fn(),
   keepHold: vi.fn(),
@@ -64,7 +65,7 @@ describe('one editor at a time', () => {
   it('holds a record no one holds, and lets the holder save', async () => {
     const onSubmit = vi.fn();
     await open({ onSubmit });
-    expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1');
+    expect(claimHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
     push({ ...ME, since: at(14, 14) });
     expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -80,7 +81,7 @@ describe('one editor at a time', () => {
     expect(screen.queryByRole('button', { name: 'Take over now' })).toBeNull();
 
     await press('Ask to edit');
-    expect(askHold).toHaveBeenCalledWith('cmsUpdates/u1');
+    expect(askHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
     push({ ...QUINN, since: at(14, 14), ask: { ...ME, at: at(14, 20) } });
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for Quinn Ash to answer.');
     expect(screen.queryByRole('button', { name: 'Ask to edit' })).toBeNull();
@@ -88,7 +89,7 @@ describe('one editor at a time', () => {
     push({ ...QUINN, since: at(14, 14), ask: { ...ME, at: at(14, 20) }, answer: 'keep' });
     expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is still editing this.');
     await press('Take over now');
-    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', { takeOver: true });
+    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { takeOver: true });
 
     push({ ...ME, since: at(14, 30), takenFromUid: QUINN.uid, takenFromName: QUINN.name });
     expect(screen.getByLabelText('Title')).toBeEnabled();
@@ -107,7 +108,7 @@ describe('one editor at a time', () => {
     push({ ...ME, since: at(14, 14), ask: { ...QUINN, at: at(14, 25) } });
     await press('Give it to Quinn Ash');
     // The ask the holder was shown, so a newer ask cannot take its place.
-    expect(giveHold).toHaveBeenCalledWith('cmsUpdates/u1', expect.objectContaining({ uid: 'quinn', tab: 'tab-9' }));
+    expect(giveHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1', expect.objectContaining({ uid: 'quinn', tab: 'tab-9', instance: 'editor-9' }));
   });
 
   it('keeps the words of whoever lost it on screen, refuses their save, and lets them ask back', async () => {
@@ -168,7 +169,7 @@ describe('one editor at a time', () => {
     view.unmount();
     expect(releaseHold).not.toHaveBeenCalled();
     await act(async () => finish(true));
-    expect(releaseHold).toHaveBeenCalledWith('cmsUpdates/u1');
+    expect(releaseHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
   });
 
   it('offers Edit to a reader once the holder leaves', async () => {
@@ -178,7 +179,7 @@ describe('one editor at a time', () => {
     expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
     expect(screen.getByLabelText('Title')).toBeDisabled();
     await press('Edit');
-    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1');
+    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
   });
 
   it('lets the person edit when the hold cannot be checked, but not when an ask fails', async () => {
@@ -211,12 +212,10 @@ describe('one editor at a time', () => {
     expect(releaseHold).toHaveBeenCalledTimes(2);
     expect(withdrawAsk).not.toHaveBeenCalled();
 
-    // Offline, sign-out does not wait on a release that cannot reach Firestore.
+    // Sign-out never waits for a release, even one that cannot reach Firestore.
     push({ ...ME, since: at(14, 32) });
     vi.mocked(releaseHold).mockReturnValueOnce(new Promise(() => {}));
-    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-    await releaseAllEditHolds();
-    online.mockRestore();
+    expect(releaseAllEditHolds()).toBeUndefined();
     expect(releaseHold).toHaveBeenCalledTimes(3);
 
     push({ ...QUINN, since: at(14, 40), ask: { ...ME, at: at(14, 45) } });

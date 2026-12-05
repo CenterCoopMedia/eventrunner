@@ -11,11 +11,11 @@ import {
 
 const PROJECT_ID = 'demo-run-of-show';
 const HOLD = 'edit_holds/cmsUpdates__u1';
-const ROWAN = { uid: 'rowan', email: 'rowan@example.test', name: 'Rowan Field', tab: 'rowan-tab' };
-const QUINN = { uid: 'quinn', email: 'quinn@example.test', name: 'Quinn Ash', tab: 'quinn-tab' };
+const ROWAN = { uid: 'rowan', email: 'rowan@example.test', name: 'Rowan Field', tab: 'rowan-tab', instance: 'rowan-editor' };
+const QUINN = { uid: 'quinn', email: 'quinn@example.test', name: 'Quinn Ash', tab: 'quinn-tab', instance: 'quinn-editor' };
 // A staff member whose sign-in carries no display name.
-const KIT = { uid: 'kit', email: 'kit@example.test', tab: 'kit-tab' };
-const OUTSIDER = { uid: 'out', email: 'out@example.test', name: 'Out Sider', tab: 'out-tab' };
+const KIT = { uid: 'kit', email: 'kit@example.test', tab: 'kit-tab', instance: 'kit-editor' };
+const OUTSIDER = { uid: 'out', email: 'out@example.test', name: 'Out Sider', tab: 'out-tab', instance: 'out-editor' };
 
 let testEnv;
 
@@ -24,7 +24,7 @@ function client({ uid, email, name }) {
 }
 
 // A person as a hold or an ask names them (editHoldSource.js me()).
-const self = ({ uid, name, tab }) => ({ uid, tab, ...(name ? { name } : {}) });
+const self = ({ uid, name, tab, instance }) => ({ uid, tab, instance, ...(name ? { name } : {}) });
 const previous = (held) => ({ takenFromUid: held.uid, ...(held.name ? { takenFromName: held.name } : {}) });
 
 // editHoldSource.claimHold
@@ -33,7 +33,9 @@ function claim(db, person, { takeOver = false } = {}) {
   return runTransaction(db, async (tx) => {
     const current = await tx.get(ref);
     const held = current.exists() ? current.data() : null;
-    if (held && ((held.uid === person.uid && held.tab === person.tab) || !takeOver)) return held ? 'held' : 'mine';
+    if (held && held.uid === person.uid && held.tab === person.tab && held.instance === person.instance) return 'mine';
+    const thisTab = held && held.uid === person.uid && held.tab === person.tab;
+    if (held && !takeOver && !thisTab) return 'held';
     tx.set(ref, { ...self(person), since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return held ? 'taken' : 'claimed';
   });
@@ -80,10 +82,10 @@ describe('edit holds', () => {
     expect(await claim(rowan, ROWAN)).toBe('claimed');
     expect(await claim(quinn, QUINN)).toBe('held');
     const opened = await read(quinn);
-    expect(opened).toEqual({ uid: 'rowan', name: 'Rowan Field', tab: 'rowan-tab', since: expect.any(Timestamp) });
+    expect(opened).toEqual({ uid: 'rowan', name: 'Rowan Field', tab: 'rowan-tab', instance: 'rowan-editor', since: expect.any(Timestamp) });
 
     await assertSucceeds(ask(quinn, QUINN));
-    expect((await read(rowan)).ask).toMatchObject({ uid: 'quinn', name: 'Quinn Ash', tab: 'quinn-tab' });
+    expect((await read(rowan)).ask).toMatchObject({ uid: 'quinn', name: 'Quinn Ash', tab: 'quinn-tab', instance: 'quinn-editor' });
     // Only the holder answers, and only the asker withdraws.
     await assertFails(keep(quinn));
     await assertSucceeds(keep(rowan));
@@ -96,7 +98,7 @@ describe('edit holds', () => {
     await assertFails(give(quinn));
     await assertSucceeds(give(rowan));
     expect(await read(quinn)).toEqual({
-      uid: 'quinn', name: 'Quinn Ash', tab: 'quinn-tab', since: expect.any(Timestamp),
+      uid: 'quinn', name: 'Quinn Ash', tab: 'quinn-tab', instance: 'quinn-editor', since: expect.any(Timestamp),
       takenFromUid: 'rowan', takenFromName: 'Rowan Field', handedOver: true,
     });
 
@@ -112,11 +114,19 @@ describe('edit holds', () => {
     const before = (await read(rowan)).since;
     expect(await claim(kit, KIT, { takeOver: true })).toBe('taken');
     const taken = await read(rowan);
-    expect(taken).toEqual({ uid: 'kit', tab: 'kit-tab', since: expect.any(Timestamp), takenFromUid: 'rowan', takenFromName: 'Rowan Field' });
+    expect(taken).toEqual({ uid: 'kit', tab: 'kit-tab', instance: 'kit-editor', since: expect.any(Timestamp), takenFromUid: 'rowan', takenFromName: 'Rowan Field' });
     expect(taken.since.toMillis()).toBeGreaterThanOrEqual(before.toMillis());
     // Kit's sign-in has no name, so a take over from Kit records none.
     expect(await claim(rowan, ROWAN, { takeOver: true })).toBe('taken');
     expect(await read(rowan)).not.toHaveProperty('takenFromName');
+  });
+
+  it('lets a later editor in the same tab adopt the hold under its own instance', async () => {
+    const rowan = client(ROWAN);
+    await claim(rowan, ROWAN);
+    expect(await claim(rowan, { ...ROWAN, instance: 'rowan-editor-2' })).toBe('taken');
+    expect((await read(rowan)).instance).toBe('rowan-editor-2');
+    await assertFails(setDoc(doc(client(QUINN), 'edit_holds/cmsUpdates__u5'), { uid: 'quinn', tab: 'quinn-tab', since: serverTimestamp() }));
   });
 
   it('refuses anyone who is not signed-in staff of this event', async () => {
