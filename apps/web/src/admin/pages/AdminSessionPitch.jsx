@@ -42,6 +42,7 @@ import { PitchEmailDelivery } from '../components/PitchEmails.jsx';
 import PitchSourceMarkers from './PitchSourceMarkers.jsx';
 import { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import SidePanel from '../components/SidePanel.jsx';
+import { EditHold } from '../editHold.jsx';
 import {
   CheckboxField, Notice, SaveStatus, SelectField, ServerErrorSummary, TextField,
   primaryButtonClass, secondaryButtonClass,
@@ -192,8 +193,6 @@ function PitchReview({ initial, current, call, settings }) {
   return (
     <SidePanel
       title={shown.title}
-      // Reading and reviewing a pitch is open to all staff; editing it is held.
-      holdKey={editing ? `session_pitches/${initial.id}` : null}
       onClose={onClose}
       busy={busy}
       status={(
@@ -248,7 +247,11 @@ function PitchReview({ initial, current, call, settings }) {
           actions={editing ? null : <AdminIconControl label="Edit pitch" icon="edit" className={secondaryButtonClass} onClick={() => { setEditing(true); setEditError(null); }} disabled={busy || conflict} />}
         >
           {editing ? (
-            <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} onUnsaved={reportUnsaved} />
+            // Reading, notes, emails and decisions stay open to all staff;
+            // only editing the proposal is held.
+            <EditHold holdKey={`session_pitches/${initial.id}`} onLeave={() => setEditing(false)}>
+              <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} onUnsaved={reportUnsaved} />
+            </EditHold>
           ) : (
             <div className="flex flex-col gap-sm">
               <PitchDetails pitch={shown} />

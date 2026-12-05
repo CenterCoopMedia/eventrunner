@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { registerEditHold } from '../lib/editHoldRegistry.js';
 import { EditHoldContext, EditHoldSaveContext } from './editHoldContext.js';
 import { linkButtonClass } from './components/formControls.jsx';
@@ -36,37 +36,44 @@ export function useEditHold(key) {
   // Typed into the form before the hold was known: those words stay
   // selectable even if someone else turns out to hold the record.
   const [typedEarly, setTypedEarly] = useState(false);
-  // The record whose editor is open, so a write that lands after it closed
-  // is taken back.
-  const openKey = useRef(null);
-  // This editor's id in the hold; leaving ends only what still names it.
-  const [instance] = useState(newInstance);
+  // The open editor: its record and its id in the hold. A write that lands
+  // after that editor closed is taken back.
+  const opened = useRef(null);
 
   // Only a failed claim lets the person edit unchecked; a failed ask,
   // answer or give leaves the line as it was.
-  const run = useCallback((write, { claim = false } = {}) => {
+  const run = useCallback((key, instance, write, { claim = false } = {}) => {
     setPending(true);
     Promise.resolve().then(write).then(
       (wrote) => {
         setPending(false);
-        if (wrote === true && openKey.current !== key) leaveHold(key, instance).catch(() => {});
+        if (wrote === true && opened.current?.instance !== instance) leaveHold(key, instance).catch(() => {});
       },
-      () => { setPending(false); if (claim) setFailed(true); },
+      () => {
+        setPending(false);
+        if (claim && opened.current?.instance === instance) setFailed(true);
+      },
     );
-  }, [key, instance]);
+  }, []);
 
   // Before paint, so an editor never shows a hold state its listener has
   // already answered.
   useLayoutEffect(() => {
     if (!key) return undefined;
+    // A new id each time the editor opens, even for the same mount (React
+    // runs this twice in development), so the release from an earlier open
+    // can end only that open's hold, never the one the next open claimed.
+    const instance = newInstance();
     const closeInstance = openInstance(instance);
-    openKey.current = key;
+    opened.current = { key, instance };
     setFailed(false);
     setTypedEarly(false);
     setSeen(NO_HOLD);
-    run(() => claimHold(key, instance), { claim: true });
+    run(key, instance, () => claimHold(key, instance), { claim: true });
     const unsubscribe = subscribeHold(key, (hold) => {
-      setSeen((previous) => ({ key, hold, hadIt: (previous.key === key && previous.hadIt) || isMine(hold, instance) }));
+      setSeen((previous) => ({
+        key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
+      }));
     }, () => setFailed(true));
     // Reads the hold itself, so a hold or ask that landed after the last
     // snapshot is taken back too.
@@ -74,22 +81,27 @@ export function useEditHold(key) {
     const unregister = registerEditHold(leave);
     const onHide = () => { leave().catch(() => {}); };
     // A page restored from the back-forward cache opens the editor again.
-    const onShow = (event) => { if (event.persisted) run(() => claimHold(key, instance), { claim: true }); };
+    const onShow = (event) => { if (event.persisted) run(key, instance, () => claimHold(key, instance), { claim: true }); };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     return () => {
       closeInstance();
-      openKey.current = null;
+      opened.current = null;
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
       unregister();
       unsubscribe();
       leave().catch(() => {});
     };
-  }, [key, run, instance]);
+  }, [key, run]);
 
   const current = seen.key === key ? seen : NO_HOLD;
-  const { hold, hadIt } = current;
+  const { hold, hadIt, instance } = current;
+  // A button acts for the editor open when it is pressed.
+  const act = (write, options) => {
+    const open = opened.current;
+    if (open) run(open.key, open.instance, () => write(open.key, open.instance), options);
+  };
   let state;
   if (!key) state = 'off';
   else if (failed) state = 'failed';
@@ -108,18 +120,19 @@ export function useEditHold(key) {
     asker: state === 'mine' && hold.ask && !hold.answer ? { name: nameOf(hold.ask) } : null,
     // This tab's own ask: 'waiting' for an answer, or 'kept' when the holder kept editing.
     asked: hold && !isMine(hold, instance) && isMine(hold.ask, instance) ? (hold.answer === 'keep' ? 'kept' : 'waiting') : null,
-    // Only the holder saves. A failed check does not lock anyone out: the
-    // outdated-save refusal still stands behind every save.
-    canSave: state === 'off' || state === 'mine' || state === 'failed',
+    // Only the holder saves. Neither the first moment's check nor a failed
+    // one locks anyone out, so a click while the page opens is not lost:
+    // the outdated-save refusal still stands behind every save.
+    canSave: state === 'off' || state === 'checking' || state === 'mine' || state === 'failed',
     // A reader's form is disabled. The person who lost the hold keeps
     // theirs enabled so the text can be selected and copied.
     locked: (state === 'held' || (state === 'free' && !hadIt)) && !typedEarly,
     noteTyping: () => { if (state === 'checking') setTypedEarly(true); },
-    claim: () => run(() => claimHold(key, instance), { claim: true }),
-    takeOver: () => run(() => claimHold(key, instance, { takeOver: true })),
-    ask: () => run(() => askHold(key, instance)),
-    give: () => run(() => giveHold(key, instance, hold?.ask)),
-    keep: () => run(() => keepHold(key, instance)),
+    claim: () => act(claimHold, { claim: true }),
+    takeOver: () => act((at, id) => claimHold(at, id, { takeOver: true })),
+    ask: () => act(askHold),
+    give: () => act((at, id) => giveHold(at, id, hold?.ask)),
+    keep: () => act(keepHold),
   };
 }
 
@@ -215,6 +228,10 @@ export function EditHoldStatus({ hold, onLeave }) {
  * data-hold-exit (Cancel) and a disclosure (aria-expanded) still work.
  */
 export function EditHoldFields({ hold, children }) {
+  // A hold inside another (the home hero inside a page) adds to the outer
+  // one: what the outer hold locks or keeps from saving stays so.
+  const outerLocked = useContext(EditHoldContext);
+  const outerCanSave = useContext(EditHoldSaveContext);
   const blocked = !hold.canSave;
   const stop = (event) => {
     if (!blocked || !event.currentTarget.contains(event.target)) return;
@@ -227,8 +244,8 @@ export function EditHoldFields({ hold, children }) {
     }
   };
   return (
-    <EditHoldContext.Provider value={hold.locked}>
-      <EditHoldSaveContext.Provider value={hold.canSave}>
+    <EditHoldContext.Provider value={outerLocked || hold.locked}>
+      <EditHoldSaveContext.Provider value={outerCanSave && hold.canSave}>
         <fieldset
           disabled={hold.locked}
           className="m-0 contents min-w-0 border-0 p-0"

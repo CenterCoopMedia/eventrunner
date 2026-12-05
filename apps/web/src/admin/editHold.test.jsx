@@ -1,9 +1,11 @@
+import { StrictMode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
 import { EditHold } from './editHold.jsx';
-import { askHold, claimHold, giveHold, keepHold, leaveHold, subscribeHold } from './editHoldSource.js';
+import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
+import { askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, subscribeHold } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
 const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1', instance: 'editor-1' };
@@ -11,7 +13,7 @@ const QUINN = { uid: 'quinn', name: 'Quinn Ash', tab: 'tab-9', instance: 'editor
 
 vi.mock('./editHoldSource.js', () => ({
   holdOwner: () => ({ uid: 'rowan' }),
-  newInstance: () => 'editor-1',
+  newInstance: vi.fn(),
   openInstance: () => () => {},
   isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
   claimHold: vi.fn(),
@@ -33,6 +35,7 @@ beforeEach(() => {
   for (const write of [claimHold, askHold, keepHold, giveHold, leaveHold]) {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
+  vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
     push = (hold) => act(() => onNext(hold));
     return () => {};
@@ -63,6 +66,34 @@ const press = async (name) => {
 };
 
 describe('one editor at a time', () => {
+  it('lets a save through while the first check is still out, so an early click is not lost', async () => {
+    const onSubmit = vi.fn();
+    await open({ onSubmit });
+    expect(screen.getByText('Checking whether anyone else is editing this…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+  it('keeps what the outer hold locks locked inside an inner hold that is off', async () => {
+    function Probe() {
+      return <p>{`locked ${useEditHoldLocked()}, can save ${useEditHoldCanSave()}`}</p>;
+    }
+    render(<EditHold holdKey="cmsPages/home"><EditHold holdKey={null}><Probe /></EditHold></EditHold>);
+    await act(async () => {});
+    push({ ...QUINN, since: at(9, 5) });
+    expect(screen.getByText('locked true, can save false')).toBeInTheDocument();
+    push({ ...ME, since: at(9, 5) });
+    expect(screen.getByText('locked false, can save true')).toBeInTheDocument();
+  });
+  it('gives each open its own id, so the release from an open React ran twice ends only that open\'s hold', async () => {
+    vi.mocked(newInstance).mockReturnValueOnce('editor-0').mockReturnValue('editor-1');
+    render(<StrictMode><Editor /></StrictMode>);
+    await act(async () => {});
+    expect(leaveHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-0');
+    expect(leaveHold).not.toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
+    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1');
+    push({ ...ME, since: at(9, 0) });
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+  });
   it('holds a record no one holds, and lets the holder save', async () => {
     const onSubmit = vi.fn();
     await open({ onSubmit });
