@@ -186,6 +186,29 @@ test('named review credits in current titles and bodies fail without silently ed
   }
 });
 
+test('skips comments and reviews owned by another GitHub App', async () => {
+  const body = 'Codex Review: check the scope';
+  for (const event of ['issue_comment', 'pull_request_review_comment', 'pull_request_review']) {
+    const h = harness(event, { body, user: { type: 'Bot', login: 'review-helper[bot]' } });
+    await run(h);
+    assert.deepEqual(h.state.failures, []);
+    assert.deepEqual(h.state.writes, []);
+    assert.deepEqual(h.state.notices, ['Skipped attribution cleanup for a comment or review owned by another GitHub App.']);
+    assert.equal(h.state.current.body, body);
+  }
+});
+
+test('named review credits still fail for maintainers and the workflow identity', async () => {
+  const body = 'Codex Review: check the scope';
+  for (const user of [{ type: 'User', login: 'maintainer' }, { type: 'Bot', login: 'github-actions[bot]' }]) {
+    const h = harness('issue_comment', { body, user }, 'Bot');
+    await run(h);
+    assert.deepEqual(h.state.failures, ['A named model/tool review credit remains; remove the credit line from the affected GitHub text.']);
+    assert.deepEqual(h.state.writes, []);
+    assert.deepEqual(h.state.notices, []);
+  }
+});
+
 test('checks every page of only the current PR commit range and does not print commit text', async () => {
   const h = harness('pull_request', { title: 'Useful title', body: 'Useful body' });
   h.context.payload.pull_request.base = { sha: 'c'.repeat(40) };
@@ -246,7 +269,7 @@ test('post-edit readback fails if attribution remains', async () => {
   const failures = [];
   await cleanText({
     get: async () => ({ data: { body: credit } }),
-    update: async () => {}, fields: ['body'], needsBody: true,
+    update: async () => {}, fields: ['body'], isComment: true,
     core: { setFailed: (message) => failures.push(message), notice: () => {} },
   });
   assert.equal(failures.length, 1);
