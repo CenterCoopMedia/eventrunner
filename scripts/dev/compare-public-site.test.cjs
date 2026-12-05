@@ -6,10 +6,31 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const MODULE_URL = pathToFileURL(path.resolve(__dirname, 'compare-public-site.mjs')).href;
+
+test('comparison refuses paths to the same directory before writing a capture', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-site-'));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const baseline = path.join(root, 'before');
+  fs.mkdirSync(baseline);
+  const capture = path.join(baseline, 'capture.json');
+  fs.writeFileSync(capture, 'original capture');
+  fs.symlinkSync(baseline, path.join(root, 'alias'), 'junction');
+
+  for (const output of [baseline, './before', 'alias']) {
+    const result = spawnSync(process.execPath, [path.join(__dirname, 'compare-public-site.mjs'),
+      '--url', 'file:///unused/', '--out', output, '--baseline', baseline], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 2);
+    assert.equal(result.stderr.trim(), '--out and --baseline must name different directories');
+    assert.equal(fs.readFileSync(capture, 'utf8'), 'original capture');
+  }
+});
 
 test('page names match the baseline files', async () => {
   const { pageName } = await import(MODULE_URL);
