@@ -5,13 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 let rowsCallback;
+let rowsErrorCallback;
 // One callback per collection: `users` drives the rows, `ticket_answers`
 // the registration answers (ADR 0008 §4).
 const collectionCallbacks = {};
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: (name, onNext) => {
+  subscribeAdminCollection: (name, onNext, onError) => {
     collectionCallbacks[name] = onNext;
-    if (name === 'users') rowsCallback = onNext;
+    if (name === 'users') {
+      rowsCallback = onNext;
+      rowsErrorCallback = onError;
+    }
     return () => {};
   },
 }));
@@ -313,6 +317,26 @@ describe('AdminAttendees export', () => {
     // The result stays while the list moves under it.
     pushRows(three().slice(0, 2));
     expect(exportStatus()).toHaveTextContent('Exported 3 attendees');
+  });
+
+  it('says the file may miss people when the list failed to refresh, until a server read', async () => {
+    callMock.mockReset();
+    callMock.mockResolvedValue({ filename: 'attendees.csv', csv: 'x', rowCount: 3, skipped: 0 });
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows(three());
+    act(() => rowsErrorCallback(new Error('unavailable')));
+    // A cached redelivery clears the error but not the doubt.
+    pushRows(three());
+    await act(async () => { fireEvent.click(exportButton()); });
+    expect(screen.getByText(/may be missing people who registered since/)).toHaveTextContent(
+      'Exported 3 attendees to attendees.csv. The attendee list could not refresh',
+    );
+    // A server delivery brings the list current, and the next file is complete.
+    act(() => rowsCallback(three(), { fromCache: false, hasPendingWrites: false }));
+    await act(async () => { fireEvent.click(exportButton()); });
+    expect(screen.queryByText(/may be missing people/)).toBeNull();
+    const exportStatus = screen.getAllByRole('status').find((el) => el.textContent.startsWith('Exported'));
+    expect(exportStatus).toHaveTextContent('Exported 3 attendees to attendees.csv.');
   });
 
   it('shows a refusal in the server’s words and saves nothing', async () => {

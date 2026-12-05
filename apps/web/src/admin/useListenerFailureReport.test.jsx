@@ -9,7 +9,9 @@ vi.mock('../lib/errorReporting.js', () => ({
 const { reportClientError } = await import('../lib/errorReporting.js');
 const {
   LISTENER_REPORT_DELAY_MS,
+  nothingToPublishMessage,
   resetListenerFailureReportsForTest,
+  useListMayBeStale,
   useListenerFailureReport,
 } = await import('./useListenerFailureReport.js');
 const { isServerDelivery, noteAdminWrite, readStamp } = await import('./adminWriteClock.js');
@@ -165,5 +167,26 @@ describe('useListenerFailureReport', () => {
     expect(isServerDelivery({ fromCache: true, hasPendingWrites: false })).toBe(false);
     expect(isServerDelivery({ fromCache: false, hasPendingWrites: true })).toBe(false);
     expect(isServerDelivery(undefined)).toBe(false);
+  });
+});
+
+describe('useListMayBeStale', () => {
+  it('holds from a failure, through a cached redelivery, until the next server read', () => {
+    const served = readStamp();
+    const { result, rerender } = renderHook((props) => useListMayBeStale(props), {
+      initialProps: { error: null, lastServerRead: served },
+    });
+    expect(result.current).toBe(false);
+    rerender({ error: new Error('down'), lastServerRead: served });
+    expect(result.current).toBe(true);
+    rerender({ error: null, lastServerRead: served });
+    expect(result.current).toBe(true);
+    rerender({ error: null, lastServerRead: readStamp() + 1 });
+    expect(result.current).toBe(false);
+  });
+
+  it('words an empty Publish all as unsure while the list may be stale', () => {
+    expect(nothingToPublishMessage(false)).toBe('Nothing is waiting to be published.');
+    expect(nothingToPublishMessage(true)).toMatch(/^No draft in this list is waiting to be published\. .*Reload the page to check\.$/);
   });
 });

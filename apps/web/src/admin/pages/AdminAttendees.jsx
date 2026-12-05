@@ -58,7 +58,7 @@ import { Link } from 'react-router';
 import AdminIcon from '../components/AdminIcon.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { CATCH_UP_MESSAGE, useListMayBeStale, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -153,6 +153,9 @@ export default function AdminAttendees() {
   const [view, setView] = useState({ shown: [], filter: 'all', searched: false });
   const [lastServerRead, setLastServerRead] = useState(undefined);
   const listFailed = useListenerFailureReport('attendees-listener', { error: listError, hasRows: rows !== null, lastServerRead });
+  // The export sends the rows on screen, so a list that could not refresh
+  // makes a file that may miss people who registered since (#1726).
+  const listStale = useListMayBeStale({ error: listError, lastServerRead });
   const [busyUid, setBusyUid] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState(null);
@@ -241,10 +244,13 @@ export default function AdminAttendees() {
         filter: { status: view.filter, searched: view.searched },
       });
       saveTextFile(result.filename, result.csv);
-      setExportResult({
-        tone: 'ok',
-        message: `Exported ${attendeeCount(result.rowCount)} to ${result.filename}.`,
-      });
+      const exported = `Exported ${attendeeCount(result.rowCount)} to ${result.filename}.`;
+      setExportResult(listStale
+        ? {
+          tone: 'caution',
+          message: `${exported} The attendee list could not refresh, so this file may be missing people who registered since it last loaded. Reload the page and download again to include them.`,
+        }
+        : { tone: 'ok', message: exported });
     } catch (err) {
       setExportResult({ tone: 'error', message: plannerMessage(err.message) });
     } finally {
@@ -405,6 +411,7 @@ export default function AdminAttendees() {
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
       {exportResult?.tone === 'error' ? <Notice tone="error" message={exportResult.message} /> : null}
+      {exportResult?.tone === 'caution' ? <Notice tone="caution" message={exportResult.message} /> : null}
 
       {deleteResult?.tone === 'ok' ? (
         <p

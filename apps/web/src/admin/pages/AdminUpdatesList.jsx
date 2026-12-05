@@ -11,7 +11,9 @@
 // The list is the shared RecordList, in the public feed's order (pinned
 // first, then newest first). An update opens in a side panel over it, so the
 // list keeps its search, filter and place.
-import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import {
+  CATCH_UP_MESSAGE, nothingToPublishMessage, useListMayBeStale, useListenerFailureReport,
+} from '../useListenerFailureReport.js';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -59,6 +61,7 @@ export default function AdminUpdatesList({ creating = false }) {
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
   const listFailed = useListenerFailureReport('updates-listener', { error, hasRows: ready, lastServerRead });
+  const listStale = useListMayBeStale({ error, lastServerRead });
   const { updateId: openId = null } = useParams();
   const navigate = useNavigate();
   const { eventConfig } = useEventConfig();
@@ -98,9 +101,7 @@ export default function AdminUpdatesList({ creating = false }) {
     }
     const ids = dirtyIds;
     if (ids.length === 0) {
-      // A drafts listener that failed with no own write may be stale here;
-      // the wording is tracked in #1726.
-      setNotice({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      setNotice({ tone: 'ok', message: nothingToPublishMessage(listStale) });
       return;
     }
     setPublishing('all');

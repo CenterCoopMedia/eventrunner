@@ -8,7 +8,9 @@
 //
 // A state shows only for the exception: a live record with nothing waiting
 // shows no word. Every state is a word, never a tint alone.
-import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import {
+  CATCH_UP_MESSAGE, nothingToPublishMessage, useListMayBeStale, useListenerFailureReport,
+} from '../useListenerFailureReport.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -53,6 +55,7 @@ export default function AdminOrganizationsList({ creating = false }) {
   // A failed refresh with the list on screen is reported, not shown, unless
   // the list may miss the organizer's own change (adminWriteClock).
   const listFailed = useListenerFailureReport('organizations-listener', { error, hasRows: ready, lastServerRead });
+  const listStale = useListMayBeStale({ error, lastServerRead });
   const { organizationId: openId = null } = useParams();
   const navigate = useNavigate();
   // A representative's edit waiting for review (issue #334) is named on its row.
@@ -100,7 +103,7 @@ export default function AdminOrganizationsList({ creating = false }) {
     }
     const ids = dirtyIds;
     if (ids.length === 0) {
-      setResult({ tone: 'ok', message: 'Nothing is waiting to be published.' });
+      setResult({ tone: 'ok', message: nothingToPublishMessage(listStale) });
       return;
     }
     setPublishing('all');
