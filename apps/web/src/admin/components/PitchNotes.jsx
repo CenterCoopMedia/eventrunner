@@ -5,7 +5,7 @@
 // change the pitch revision, so it never blocks a decision.
 import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { useReportUnsaved } from '../pitchUnsaved.js';
+import { useReportBusy, useReportUnsaved } from '../pitchUnsaved.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   SaveStatus, ServerErrorSummary, TextAreaField, ghostButtonClass, linkButtonClass, secondaryButtonClass,
@@ -65,11 +65,12 @@ function NoteEntry({ note, mine, busy, saving, onSave, feedback, onUnsaved }) {
 /**
  * @param {{ pitch: object, call: Function }} props pitch is the live row
  */
-export default function PitchNotes({ pitch, call, onUnsaved }) {
+export default function PitchNotes({ pitch, call, onUnsaved, onBusy }) {
   const { user } = useAuth();
   const [text, setText] = useState('');
   useReportUnsaved(onUnsaved, 'note-new', text.trim() !== '');
   const [busy, setBusy] = useState(false);
+  useReportBusy(onBusy, 'notes', busy);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
   // Which control the last result belongs to: 'add' or a note id.

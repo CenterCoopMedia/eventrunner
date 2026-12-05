@@ -591,6 +591,18 @@ describe('AdminSessionPitch decisions, notes and edits', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Session pitches' })).toBeInTheDocument();
   });
 
+  it('holds Close while a note is being saved, and shows the result', async () => {
+    openPitch({ ...PITCH, status: 'new' });
+    let finish;
+    call.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Strong fit.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+    await act(async () => finish({ note: { id: 'cccccccccccccccc', uid: 'me', email: 'me@example.test', text: 'Strong fit.', createdAt: '2026-11-05T16:00:00Z', editedAt: null } }));
+    expect(await screen.findByText('Note added.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+  });
+
   it('closes at once when nothing in the panel is unsaved', () => {
     openPitch({ ...PITCH, status: 'new' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit pitch' }));

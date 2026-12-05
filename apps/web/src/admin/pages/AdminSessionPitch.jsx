@@ -25,7 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
-import { useReportUnsaved } from '../pitchUnsaved.js';
+import { useReportBusy, useReportUnsaved } from '../pitchUnsaved.js';
 import { Link, useNavigate } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { subscribePitchCall } from '../../lib/pitchSource.js';
@@ -72,7 +72,7 @@ const DECISIONS = Object.freeze([
   { status: 'in_review', label: 'Mark in review' },
 ]);
 
-function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved }) {
+function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved, onBusy }) {
   const { eventConfig: event } = useEventConfig();
   const { speakers, loading: speakersLoading } = useAdminSpeakers();
   const candidates = speakerCandidates(pitch);
@@ -83,6 +83,7 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved }) {
   const [invite, setInvite] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  useReportBusy(onBusy, 'convert', busy);
   const [error, setError] = useState(null);
   const [startNames] = useState(names);
   useReportUnsaved(onUnsaved, 'convert', Boolean(dayId || startTime || endTime || confirmed) || invite !== true || JSON.stringify(names) !== JSON.stringify(startNames));
@@ -159,7 +160,12 @@ function PitchReview({ initial, current, call, settings }) {
   const errorRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const conflict = !current || pitchRevision(current) !== pitchRevision(baseline) || current.status !== baseline.status;
-  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy });
+  // A note, an email or the draft conversion writes on its own; Close
+  // waits for it too, so its result is shown (#1681).
+  const [busyForms, setBusyForms] = useState({});
+  const reportBusy = useCallback((key, value) => setBusyForms((forms) => (Boolean(forms[key]) === value ? forms : { ...forms, [key]: value })), []);
+  const writing = busy || Object.values(busyForms).some(Boolean);
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: writing });
   const onClose = () => leaveGuard.leave(QUEUE, { state: { keepScroll: true } });
 
   async function review(status, message) {
@@ -193,7 +199,7 @@ function PitchReview({ initial, current, call, settings }) {
     <SidePanel
       title={shown.title}
       onClose={onClose}
-      busy={busy}
+      busy={writing}
       status={(
         <span className="flex flex-wrap items-center gap-xs">
           <StatusBadge tone={PITCH_STATUS_TONES[baseline.status]}>{PITCH_STATUS_LABELS[baseline.status]}</StatusBadge>
@@ -258,11 +264,11 @@ function PitchReview({ initial, current, call, settings }) {
         </Section>
 
         <Section id="pitch-notes" title="Private notes" description="Staff only. Each note shows who wrote it. You can edit your own notes. Notes never go to the submitter or into public drafts.">
-          <PitchNotes pitch={current ?? baseline} call={call} onUnsaved={reportUnsaved} />
+          <PitchNotes pitch={current ?? baseline} call={call} onUnsaved={reportUnsaved} onBusy={reportBusy} />
         </Section>
 
         {/* The delivery block names itself ("Emails to the submitter") and draws its own rule. */}
-        <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} onUnsaved={reportUnsaved} />
+        <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} onUnsaved={reportUnsaved} onBusy={reportBusy} />
 
         {created ? (
           <Section id="pitch-drafts" title="Drafts from this pitch">
@@ -285,6 +291,7 @@ function PitchReview({ initial, current, call, settings }) {
               call={call}
               disabled={conflict}
               onUnsaved={reportUnsaved}
+              onBusy={reportBusy}
               onConverted={(response) => {
                 setBaseline((previous) => ({ ...previous, conversion: response, reviewRevision: response.revision }));
                 setResult(conversionMessage(response));
