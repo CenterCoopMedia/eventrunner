@@ -53,6 +53,27 @@ describe('useEditConflict', () => {
     });
   });
 
+  it('refuses a change back to the opened value after someone else saved it, and passes it once overruled', () => {
+    const { result } = renderHook(() => useEditConflict());
+    const updatedAt = { toDate: () => new Date('2026-12-05T18:00:00Z') };
+    act(() => result.current.adopt({ bio: 'A', title: 'T', tags: { b: 1, a: 2 } }));
+    const latest = { bio: 'B', title: 'T', tags: { a: 2, b: 1 }, updatedBy: 'catherine@example.org', updatedAt };
+    // A changed field, and a field whose stored value equals the sent one, pass.
+    expect(() => result.current.refuseReverts({ bio: 'C', tags: { a: 2, b: 1 } }, latest)).not.toThrow();
+    expect(() => result.current.refuseReverts({ bio: 'A' }, { bio: 'A' })).not.toThrow();
+    let refusal;
+    try { result.current.refuseReverts({ bio: 'A', title: 'T2' }, latest); } catch (err) { refusal = err; }
+    let captured;
+    act(() => { captured = result.current.capture(refusal); });
+    expect(captured).toBe(true);
+    expect(result.current.conflict).toMatchObject({
+      fields: ['bio'], updatedBy: 'catherine@example.org', updatedAt: '2026-12-05T18:00:00.000Z',
+    });
+    act(() => result.current.overrule(latest));
+    expect(() => result.current.refuseReverts({ bio: 'A' }, latest)).not.toThrow();
+    expect(result.current.expected(['bio'])).toEqual({ bio: 'B' });
+  });
+
   it('reads the latest record again and offers a retry when that read fails', async () => {
     const { result } = renderHook(() => useEditConflict());
     const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ title: 'Theirs' });

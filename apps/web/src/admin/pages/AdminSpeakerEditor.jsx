@@ -298,8 +298,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
       } else {
         const body = editPayload(form, baseline);
         if (Object.keys(body.speaker).length > 0) {
-          // A revert to the opened value after another editor's save is kept as
-          // untouched by the server but reported saved here (#1725).
+          conflict.refuseReverts(body.speaker, speaker);
           await call('updateSpeaker', { speakerId, ...body, expected: conflict.expected(Object.keys(body.speaker)) });
           merge(body.speaker);
         }

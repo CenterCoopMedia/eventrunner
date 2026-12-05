@@ -657,6 +657,27 @@ describe('speaker editor', () => {
     expect(screen.getByLabelText('Bio')).toHaveValue('Theirs.');
   });
 
+  it("refuses a change back to the opened bio after a teammate saved theirs, and saves it on purpose", async () => {
+    speakerDocs = [RAE];
+    api.mockResolvedValue(okResponse({ speakerId: 'rae-okonkwo' }));
+    await renderAt('/admin/speakers/rae-okonkwo');
+    fireEvent.change(screen.getByLabelText('Bio'), { target: { value: 'Mine.' } });
+    await act(async () => { pushSpeakers([{ ...RAE, bio: 'Theirs.' }]); });
+    // The server would keep "Theirs." for a bio sent as opened.
+    fireEvent.change(screen.getByLabelText('Bio'), { target: { value: RAE.bio } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(api).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Saved\./)).toBeNull();
+
+    const details = screen.getByRole('alert').querySelector('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' })); });
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0)).toMatchObject({ speaker: { bio: RAE.bio }, expected: { bio: 'Theirs.' } });
+  });
+
   it('moves the status precondition to the current status when saving a status pick over a conflict', async () => {
     speakerDocs = [RAE];
     api.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'Someone else changed this.', fields: ['status'] } }) });
