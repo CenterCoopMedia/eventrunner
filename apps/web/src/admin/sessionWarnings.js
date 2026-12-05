@@ -3,7 +3,7 @@
 // inside its parent block. The editor names the conflict and lets the
 // organizer decide.
 
-import { sessionClockMinutes } from 'shared/time';
+import { getDay, sessionClockMinutes } from 'shared/time';
 
 const DAY = 24 * 60;
 
@@ -27,12 +27,26 @@ function overlaps([startA, endA], [startB, endB]) {
   return startA < endB && startB < endA;
 }
 
+/**
+ * A session's span in minutes on its configured day's date, so a session
+ * that runs past midnight meets one early on the next configured day
+ * (#1682). Minutes count the wall clock, as the schedule reads it. Null for
+ * a day with no readable date; such a session is compared only with its
+ * own day.
+ */
+function datedSpan(span, dayId, eventConfig) {
+  const date = getDay(eventConfig, dayId)?.date;
+  const midnight = /^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ? Date.parse(`${date}T00:00:00Z`) / 60000 : NaN;
+  return Number.isFinite(midnight) ? [span[0] + midnight, span[1] + midnight] : null;
+}
+
 function nested(a, b) {
   return (a.parentId && a.parentId === b.id) || (b.parentId && b.parentId === a.id);
 }
 
 /**
- * Other sessions in the same room at an overlapping time on the same day.
+ * Other sessions in the same room at an overlapping time, on the same day
+ * or across midnight into the next configured date.
  * Publishing this session publishes no other session, so each other
  * session's published and draft versions are both checked. `version` names
  * the version when the two differ; each clashing version is listed. A draft
@@ -47,7 +61,7 @@ export function roomClashes(form, rows, eventConfig) {
   const places = eventConfig?.venue?.places ?? [];
   const own = roomKeys(form, places);
   if (own.length === 0) return [];
-  return clashes(form, rows, (revision) => roomKeys(revision, places).some((key) => own.includes(key)));
+  return clashes(form, rows, eventConfig, (revision) => roomKeys(revision, places).some((key) => own.includes(key)));
 }
 
 /**
@@ -86,12 +100,13 @@ function roomKeys(session, places) {
  *
  * @param {{ id: string, dayId: string, startTime: string, endTime: string, parentId: string, speakerIds?: string[] }} form
  * @param {Array<{ id: string, live?: object|null, draft?: object|null }>} rows every session row
+ * @param {object} eventConfig config/event, for its day dates
  */
-export function speakerClashes(form, rows) {
+export function speakerClashes(form, rows, eventConfig) {
   const own = Array.isArray(form.speakerIds) ? form.speakerIds : [];
   if (own.length === 0) return [];
   const shared = (revision) => own.filter((id) => Array.isArray(revision.speakerIds) && revision.speakerIds.includes(id));
-  return clashes(form, rows, (revision) => shared(revision).length > 0, (revision) => ({ speakerIds: shared(revision) }));
+  return clashes(form, rows, eventConfig, (revision) => shared(revision).length > 0, (revision) => ({ speakerIds: shared(revision) }));
 }
 
 /**
@@ -114,7 +129,7 @@ export function rowClashes(row, rows, eventConfig) {
   const seen = { room: new Map(), speaker: new Map() };
   for (const [revision, own] of versions) {
     const form = { id: row.id, ...revision };
-    const each = { room: roomClashes(form, rows, eventConfig), speaker: speakerClashes(form, rows) };
+    const each = { room: roomClashes(form, rows, eventConfig), speaker: speakerClashes(form, rows, eventConfig) };
     for (const kind of ['room', 'speaker']) {
       for (const clash of each[kind]) {
         const key = JSON.stringify(clash);
@@ -147,13 +162,17 @@ export function clashWord(list, word) {
   return word;
 }
 
-function clashes(form, rows, matches, extra = () => ({})) {
+function clashes(form, rows, eventConfig, matches, extra = () => ({})) {
   const formSpan = sessionSpan(form);
   if (!form.dayId || !formSpan) return [];
+  const formDated = datedSpan(formSpan, form.dayId, eventConfig);
   const clashesWith = (revision, id) => {
-    if (!revision || !matches(revision) || revision.dayId !== form.dayId) return false;
+    if (!revision || !matches(revision)) return false;
     const other = sessionSpan(revision);
-    return Boolean(other) && overlaps(formSpan, other) && !nested(form, { id, ...revision });
+    if (!other || nested(form, { id, ...revision })) return false;
+    if (revision.dayId === form.dayId) return overlaps(formSpan, other);
+    const otherDated = datedSpan(other, revision.dayId, eventConfig);
+    return Boolean(formDated && otherDated) && overlaps(formDated, otherDated);
   };
   const found = [];
   for (const row of rows) {

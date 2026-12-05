@@ -464,6 +464,15 @@ describe('admin Sessions workspace', () => {
     ]);
     expect(await screen.findByText('Times are in EDT or EST.')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Sessions' })).toHaveTextContent('10:00 AM EST');
+
+    // One session that runs across the change names the zone of each end.
+    act(() => configSubscriptions.get('event')({
+      timezone: 'America/New_York',
+      days: [{ id: 'day-1', date: '2026-11-01' }],
+    }));
+    await pushSessions([{ id: 'late', dayId: 'day-1', startTime: '00:30', endTime: '02:30', title: 'Late', visible: true }], []);
+    expect(await screen.findByText('Times are in EDT or EST.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Sessions' })).toHaveTextContent('12:30 AM EDT–2:30 AM EST');
   });
 
   it('creates a draft through the generic schedule endpoint', async () => {
