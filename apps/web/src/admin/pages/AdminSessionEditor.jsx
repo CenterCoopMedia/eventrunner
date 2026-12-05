@@ -352,7 +352,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   // A speaker picked but not yet added is saved with the session, so the
   // clash check counts them too.
   const formSpeakerClashes = ready
-    ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows)
+    ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows, eventConfig)
     : [];
   // The site shows this session's published version until this form is
   // published, so its clashes are named too, once each (#1692).

@@ -173,7 +173,8 @@ export function resolveSessionInstants(eventConfig, session) {
 
 /**
  * A session's time range on the event's wall clock, ready to render:
- * `{ startIso, startLabel, endIso, endLabel, zone }`. The shared AM/PM
+ * `{ startIso, startLabel, endIso, endLabel, zone, endZone }`; `zone` is
+ * the start's and `endZone` the end's, which differ across a clock change. The shared AM/PM
  * period appears once, on the end ("9:30–10:00 AM"); ranges that cross
  * noon carry it on both sides ("11:30 AM–1:00 PM"). ISO strings are
  * event-local naive datetimes for <time dateTime>. Null when the session's
@@ -193,6 +194,7 @@ export function formatSessionTimeRange(eventConfig, session, language) {
       endIso: end ? `${endDate}T${session.endTime}` : null,
       endLabel: end ? clock.format(end) : null,
       zone: zoneLabel(timeZone, start),
+      endZone: end ? zoneLabel(timeZone, end) : null,
     };
   }
 
@@ -206,6 +208,7 @@ export function formatSessionTimeRange(eventConfig, session, language) {
     endIso: end ? `${endDate}T${session.endTime}` : null,
     endLabel: e ? `${e.clock} ${e.period}`.trim() : null,
     zone: zoneLabel(timeZone, start),
+    endZone: end ? zoneLabel(timeZone, end) : null,
   };
 }
 

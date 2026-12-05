@@ -22,7 +22,7 @@ import { useAdminSessions } from '../useAdminSessions.js';
 import { useAdminSpeakers } from '../useAdminSpeakers.js';
 import usePublishRun from '../usePublishRun.js';
 import PublishRunProgress from '../components/PublishRunProgress.jsx';
-import { formatSessionTimeRange } from '../../lib/eventTime.js';
+import { formatSessionStart, formatSessionTimeRange } from '../../lib/eventTime.js';
 import {
   Notice,
   primaryButtonClass,
@@ -151,13 +151,22 @@ export default function AdminSessionsList({ creating = false }) {
     if (!panelOpen) setCreatedKey(null);
   }, [panelOpen]);
 
-  // Each time carries the zone in force on its own date. An event that
+  // Each time carries the zone in force at that instant. An event that
   // crosses a daylight saving change names both in the header and the zone
-  // on each time.
-  const zones = [...new Set(rows.map((row) => formatSessionTimeRange(eventConfig, row.current)?.zone).filter(Boolean))];
+  // on each time; a session that runs across the change names the zone of
+  // each end (#1682).
+  const rangeOf = (row) => formatSessionTimeRange(eventConfig, row.current);
+  const zones = [...new Set(rows.flatMap((row) => {
+    const range = rangeOf(row);
+    return [range?.zone, range?.endZone];
+  }).filter(Boolean))];
   const whenCell = (row) => {
-    const zone = zones.length > 1 ? formatSessionTimeRange(eventConfig, row.current)?.zone : null;
-    const time = `${sessionTimeText(eventConfig, row.current)}${zone ? ` ${zone}` : ''}`;
+    const range = zones.length > 1 ? rangeOf(row) : null;
+    const time = !range?.zone
+      ? sessionTimeText(eventConfig, row.current)
+      : range.endZone && range.endZone !== range.zone
+        ? `${formatSessionStart(eventConfig, row.current).startLabel} ${range.zone}–${range.endLabel} ${range.endZone}`
+        : `${sessionTimeText(eventConfig, row.current)} ${range.zone}`;
     return (
       <span className="flex flex-col">
         <span className="whitespace-nowrap tabular-nums">{time}</span>

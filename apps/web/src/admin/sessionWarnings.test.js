@@ -44,6 +44,17 @@ describe('roomClashes', () => {
     expect(roomClashes(late, [row('nightcap', { startTime: '23:45', endTime: '23:59' })]).map((other) => other.id)).toEqual(['nightcap']);
   });
 
+  it('meets a session early on the next configured date, and not on a later one', () => {
+    const config = { days: [{ id: 'day-1', date: '2027-06-10' }, { id: 'day-2', date: '2027-06-11' }, { id: 'day-3', date: '2027-06-13' }] };
+    const late = { ...form, startTime: '23:30', endTime: '00:15', speakerIds: ['pat'] };
+    const early = { startTime: '00:00', endTime: '00:30', speakerIds: ['pat'] };
+    const rows = [row('next', { ...early, dayId: 'day-2' }), row('later', { ...early, dayId: 'day-3' })];
+    expect(roomClashes(late, rows, config).map((other) => other.id)).toEqual(['next']);
+    expect(speakerClashes(late, rows, config).map((other) => other.id)).toEqual(['next']);
+    // A day without a readable date is compared only with its own day.
+    expect(roomClashes(late, rows, { days: [{ id: 'day-1' }, { id: 'day-2', date: '2027-06-11' }] })).toEqual([]);
+  });
+
   it('checks the published version of a session whose draft moves it elsewhere, and says which version clashes', () => {
     const moved = { id: 'ai', live: rev('ai'), draft: rev('ai', { placeId: 'room-6' }) };
     expect(roomClashes(form, [moved])).toEqual([{ id: 'ai', title: 'ai', startTime: '14:15', endTime: '15:15', version: 'published' }]);
