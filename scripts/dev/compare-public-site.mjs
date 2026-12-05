@@ -232,6 +232,13 @@ async function comparePngs(browser, before, after) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.baseline) {
+    const baseline = fs.statSync(path.resolve(args.baseline), { bigint: true });
+    const output = fs.statSync(path.resolve(args.out), { bigint: true, throwIfNoEntry: false });
+    if (output && output.dev === baseline.dev && output.ino === baseline.ino) {
+      throw new Error('--out and --baseline must name different directories');
+    }
+  }
   const site = new URL(args.url);
   site.pathname = site.pathname.replace(/\/*$/, '/');
   const response = await fetch(new URL('sitemap.xml', site));
