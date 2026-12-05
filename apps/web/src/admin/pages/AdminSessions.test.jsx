@@ -218,6 +218,20 @@ describe('admin Sessions workspace', () => {
     expect(await screen.findByText(/This session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM\. It is not on the site now/)).toBeInTheDocument();
   });
 
+  it('names the day of a session that meets this one across midnight', async () => {
+    await renderAt('/admin/sessions/late');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }, { id: 'day-2', label: 'Day two', date: '2026-03-28' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }] },
+    }));
+    await pushSessions([], [
+      { id: 'late', title: 'Late', dayId: 'day-1', startTime: '23:30', endTime: '00:15', placeId: 'hall', status: 'dirty' },
+      { id: 'early', title: 'Early', dayId: 'day-2', startTime: '00:00', endTime: '00:30', placeId: 'hall', status: 'dirty' },
+    ]);
+    expect(await screen.findByText(/“Early” is in this room on Day two from 12:00 to 12:30 AM\./)).toBeInTheDocument();
+  });
+
   it('warns about a room clash and a session past the day end, and still saves', async () => {
     await renderAt('/admin/sessions/panel');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
