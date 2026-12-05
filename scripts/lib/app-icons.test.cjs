@@ -8,19 +8,16 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const {
-  APP_ICON_SIZES,
   PLACEHOLDER_DIR,
   PLACEHOLDER_MARK,
-  REASONS,
-  appIconPath,
+  PLACEHOLDER_PATHS,
   renderPlaceholderIcon,
   readPlaceholderIcons,
-  markObjectUrl,
-  iconsFromMark,
   resolveAppIcons,
   writeAppIcons,
 } = require('./app-icons.cjs');
-const { decodePng, encodePng } = require('./png.cjs');
+const { APP_ICON_SIZES, REASONS, appIconPath, markObjectUrl, iconsFromMark } = require('shared/appIcons');
+const { decodePng, encodePng } = require('shared/png');
 const { defaultTheme } = require('./theme.cjs');
 
 const BUCKET = 'demo-run-of-show.appspot.com';
@@ -134,7 +131,7 @@ test('only an uploaded PNG in the branding folder gets a download URL', () => {
 
 test('an empty slot or a seeded placeholder never reaches the bucket', () => {
   for (const mark of [undefined, null, '', '   ', 'branding/mark.svg', 'branding/logo.svg', 42]) {
-    assert.deepEqual(markObjectUrl({ mark, bucket: BUCKET }), { reason: REASONS.placeholder }, String(mark));
+    assert.deepEqual(markObjectUrl({ mark, bucket: BUCKET, placeholders: PLACEHOLDER_PATHS }), { reason: REASONS.placeholder }, String(mark));
   }
 });
 
@@ -182,28 +179,25 @@ test('an uploaded mark gives both sizes, resampled', () => {
 
 // --- resolveAppIcons -----------------------------------------------------------------
 
-test('the seeded mark gives the committed placeholder icons, maskable, without a fetch', async () => {
+test('the seeded mark gives the committed placeholder icons without a fetch', async () => {
   const icons = await resolveAppIcons({ theme: defaultTheme(), bucket: BUCKET, fetchImpl: neverFetch });
   assert.equal(icons.source, 'placeholder');
-  assert.equal(icons.maskable, true);
   assert.equal(icons.reason, REASONS.placeholder);
   assert.deepEqual(icons.files, committed());
 });
 
 test('an empty theme gives the committed placeholder icons without a fetch', async () => {
   const icons = await resolveAppIcons({ theme: {}, bucket: BUCKET, fetchImpl: neverFetch });
-  assert.equal(icons.maskable, true);
   assert.deepEqual(icons.files, committed());
   const none = await resolveAppIcons({ fetchImpl: neverFetch });
   assert.deepEqual(none.files, committed());
 });
 
-test('an uploaded square PNG becomes both icons, not maskable', async () => {
+test('an uploaded square PNG becomes both icons', async () => {
   const bytes = twoColourMark(1024);
   const fetch = fakeFetch(() => new Response(bytes, { status: 200 }));
   const icons = await resolveAppIcons({ theme: { logos: { mark: UPLOADED } }, bucket: BUCKET, fetchImpl: fetch.impl });
   assert.equal(icons.source, 'mark');
-  assert.equal(icons.maskable, false);
   assert.equal(icons.reason, null);
   assert.equal(icons.mark, UPLOADED);
   assert.deepEqual(icons.files.map((file) => decodePng(file.bytes).width), [192, 512]);
@@ -219,7 +213,6 @@ async function placeholderFor(respond, options = {}) {
     theme: { logos: { mark: UPLOADED } }, bucket: BUCKET, fetchImpl: fakeFetch(respond).impl, ...options,
   });
   assert.equal(icons.source, 'placeholder');
-  assert.equal(icons.maskable, true);
   assert.deepEqual(icons.files, committed());
   return icons.reason;
 }
@@ -344,8 +337,7 @@ test('writeAppIcons writes the placeholder icons and says why', async (t) => {
   const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-icons-'));
   t.after(() => fs.rmSync(distDir, { recursive: true, force: true }));
   const lines = [];
-  const icons = await writeAppIcons({ distDir, theme: defaultTheme(), log: { log: (line) => lines.push(line) } });
-  assert.equal(icons.maskable, true);
+  await writeAppIcons({ distDir, theme: defaultTheme(), log: { log: (line) => lines.push(line) } });
   for (const file of committed()) assert.ok(fs.readFileSync(path.join(distDir, file.path)).equals(file.bytes));
   assert.deepEqual(lines, [`app icons: neutral placeholder: ${REASONS.placeholder}`]);
 });
@@ -355,14 +347,13 @@ test('writeAppIcons writes an uploaded mark and names the slot path', async (t) 
   t.after(() => fs.rmSync(distDir, { recursive: true, force: true }));
   const lines = [];
   const bytes = twoColourMark(512);
-  const icons = await writeAppIcons({
+  await writeAppIcons({
     distDir,
     theme: { logos: { mark: UPLOADED } },
     bucket: BUCKET,
     fetchImpl: async () => new Response(bytes, { status: 200 }),
     log: { log: (line) => lines.push(line) },
   });
-  assert.equal(icons.maskable, false);
   for (const size of APP_ICON_SIZES) {
     assert.equal(decodePng(fs.readFileSync(path.join(distDir, appIconPath(size)))).width, size);
   }

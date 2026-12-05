@@ -31,7 +31,7 @@ import {
 } from 'shared/socialPost';
 import { createSubmissionKey } from '../lib/submissionKey.js';
 import { createSocialPost } from '../lib/socialPostSource.js';
-import { TextAreaField, focusFirstError } from './forms/publicForm.jsx';
+import { TextAreaField, useFocusFirstError } from './forms/publicForm.jsx';
 import { primaryActionClass, secondaryActionClass } from './controlClasses.js';
 import BusyLabel from './BusyLabel.jsx';
 
@@ -84,11 +84,7 @@ export default function PostComposer({ user, parentPostId = null, onPosted, onUn
     };
   }, []);
 
-  useEffect(() => {
-    if (refusal.focus === 0) return;
-    if (refusal.field) focusFirstError(formRef.current);
-    else messageRef.current?.focus();
-  }, [refusal]);
+  useFocusFirstError(formRef, refusal.focus, { fallback: messageRef, toField: Boolean(refusal.field) });
 
   function refuse(field, message) {
     setRefusal((prev) => ({ field, message, focus: prev.focus + 1 }));

@@ -25,7 +25,7 @@ const {
   internals: { defaultRunStep },
 } = require('./publish-site.cjs');
 const { readPlaceholderIcons } = require('./lib/app-icons.cjs');
-const { decodePng, encodePng } = require('./lib/png.cjs');
+const { decodePng, encodePng } = require('shared/png');
 
 const ENV = {
   EVENT_SLUG: 'demo-event',
@@ -548,8 +548,8 @@ test('generateSiteFiles writes the committed placeholder icons for the default m
     }
     const manifest = JSON.parse(fs.readFileSync(path.join(distDir, 'manifest.webmanifest'), 'utf8'));
     assert.deepEqual(manifest.icons, [
-      { src: 'branding/app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-      { src: 'branding/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: 'app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
     ]);
     assert.ok(lines.some((line) => line.startsWith('app icons: neutral placeholder: ')));
     assert.ok(lines.some((line) => line.includes('manifest.webmanifest, and the two app icons')));

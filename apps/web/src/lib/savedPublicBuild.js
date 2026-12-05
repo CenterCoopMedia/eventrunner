@@ -10,7 +10,9 @@ export const LIVE_RELOAD_PARAM = 'eventrunner-live';
 export function reloadPublicPageFromNetwork() {
   const url = new URL(globalThis.location.href);
   url.searchParams.set(LIVE_RELOAD_PARAM, '1');
-  globalThis.location.replace(url);
+  // Replacing a URL with a fragment by the same URL only scrolls.
+  if (url.href === globalThis.location.href) globalThis.location.reload();
+  else globalThis.location.replace(url);
 }
 
 const confirmations = new Map();

@@ -70,6 +70,7 @@ const USAGE_BETA = 'https://serviceusage.googleapis.com/v1beta1';
 const FIREBASE = 'https://firebase.googleapis.com/v1beta1';
 // The custom domain API exists only in v1beta1.
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
+const HOSTING_VERSION_LIMIT = 10;
 const FIREBASE_STORAGE = 'https://firebasestorage.googleapis.com/v1alpha';
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
 const IDENTITY = 'https://identitytoolkit.googleapis.com';
@@ -524,6 +525,16 @@ async function stepFirebase(ctx) {
   }
   ctx.site = site.name.split('/').pop();
   await rememberResources(ctx, { site: ctx.site, buckets: [ctx.bucket] });
+  const siteConfig = `${HOSTING}/projects/${projectId}/sites/${ctx.site}/config`;
+  const hostingConfig = await google(ctx, 'read Hosting version retention', siteConfig);
+  const retained = Number(hostingConfig.maxVersions);
+  if (!Number.isInteger(retained) || retained < 1 || retained > HOSTING_VERSION_LIMIT) {
+    const updated = await google(ctx, 'limit Hosting versions', `${siteConfig}?updateMask=maxVersions`, {
+      method: 'PATCH', json: { maxVersions: String(HOSTING_VERSION_LIMIT) },
+    });
+    if (Number(updated.maxVersions) !== HOSTING_VERSION_LIMIT) throw new Error('Hosting version retention is unconfirmed');
+    notes.push(`limited Hosting to ${HOSTING_VERSION_LIMIT} versions`);
+  }
 
   const webApps = `${FIREBASE}/projects/${projectId}/webApps`;
   let app = (await google(ctx, 'read the web apps', webApps)).apps?.[0];

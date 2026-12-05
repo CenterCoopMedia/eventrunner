@@ -1892,15 +1892,21 @@
     min-inline-size: 0;
     max-inline-size: 100%;
   }
+  /* An uploaded logo is often a wordmark with a small second line, so it
+     runs up to 3.5rem tall, where that line can be read. Both sizes are
+     auto with limits, so the box keeps the image's proportions when the
+     width limit applies; the minimum scales a small file up. */
   .site-logo {
-    block-size: 1.5rem;
+    block-size: auto;
     inline-size: auto;
-    max-inline-size: 10rem;
+    min-block-size: 2.75rem;
+    max-block-size: 3.5rem;
+    max-inline-size: 16rem;
     object-fit: contain;
   }
   .site-logo--masthead {
-    block-size: 2.5rem;
-    max-inline-size: 14rem;
+    max-block-size: 4rem;
+    max-inline-size: 20rem;
   }
   .historical-demo-logo {
     inline-size: 13.75rem;
@@ -1910,12 +1916,45 @@
     padding: .25rem;
     border-radius: 4px;
   }
-  .site-masthead__bar {
-    display: flex;
+  /* One bar for every header treatment (Header.jsx). From 1024px the
+     identity, the navigation and the actions share one row; between 640px
+     and 1023px the actions stay beside the identity and the navigation takes
+     a second row; below 640px the Menu control sits beside the identity and
+     the ticket button runs the full width under it. All controls in the bar
+     share the touch-target height, and the bar is centred on that row. */
+  .site-header-bar {
+    display: grid;
+    /* The identity and the navigation each take their full width when the
+       row has room, and the empty track between them takes the rest. When
+       it does not, the two share the shortfall: A long name truncates and
+       the navigation wraps, and neither one takes all of the row. */
+    grid-template-columns: minmax(0, auto) 1fr minmax(0, auto) auto;
+    grid-template-areas: "identity . nav cta";
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-md) var(--space-xl);
-    padding-block: var(--space-md);
+    gap: var(--space-xs) var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .site-header-bar > :first-child { grid-area: identity; min-inline-size: 0; margin-inline-end: var(--space-lg); }
+  .site-header-bar > .site-header-nav { grid-area: nav; }
+  .site-header-bar > .site-header-actions { grid-area: cta; }
+  .site-header-bar > .site-header-menu { grid-area: menu; }
+  /* A label wider than the navigation's track breaks inside it rather than
+     running over the identity. Labels that fit wrap as whole links. */
+  .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-end; overflow-wrap: anywhere; }
+  .site-header-cta { display: flex; justify-content: flex-end; min-inline-size: 0; }
+  .site-header-dateline { margin-block-start: var(--space-3xs); }
+  /* The compact nameplate keeps its lockup but not its own rules (borders,
+     the double rule drawn as a background, the title-page frame): the
+     header's hairline is the only rule in the header. */
+  .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
+  .site-header-bar > .nameplate::before { content: none; }
+  .site-header-bar .nameplate__lockup { justify-content: flex-start; }
+  @media (max-width: 1023px) {
+    .site-header-bar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "identity cta" "nav nav";
+    }
+    .site-header-bar > .site-header-nav[data-placement='top'] > ul:first-child { justify-content: flex-start; }
   }
   .site-masthead__identity {
     flex: 0 0 auto;
@@ -1925,7 +1964,6 @@
     font-weight: 700;
     letter-spacing: -.025em;
   }
-  .site-masthead__bar nav { border: 0; }
   .site-header-nav[data-placement='top'] {
     display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center;
     gap: var(--space-xs) var(--space-md); min-inline-size: 0;
@@ -1937,11 +1975,9 @@
   }
   .site-header-account-actions[hidden] { display: none; }
   .site-header-actions {
-    display: flex; flex-direction: column; align-items: flex-end;
-    margin-inline-start: auto; min-inline-size: 0; max-inline-size: 100%;
+    display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm);
+    min-inline-size: 0; max-inline-size: 100%;
   }
-  .site-header-identity-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); }
-  .site-header-identity-row > .nameplate { flex: 1 1 0; min-inline-size: 0; }
   .event-hero {
     position: relative;
     isolation: isolate;
@@ -2149,29 +2185,26 @@
        beside it, so neither is cut short (#1167). The title's max-w-full
        ends a long name in an ellipsis before the Menu button. */
     .site-header-wordmark--both { flex-direction: column; }
-    .site-masthead__bar,
-    .site-header-identity-row {
-      display: flex;
-      align-items: center;
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: var(--space-xs);
+    .site-header-bar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "identity menu" "nav nav" "cta cta";
       padding-block: var(--space-xs);
     }
-    .site-header-nav { inline-size: 100%; flex-basis: 100%; }
-    .site-header-actions { inline-size: 100%; flex-basis: 100%; }
+    .site-header-actions > .site-header-cta { flex: 1 1 auto; }
+    .site-header-cta > :is(a, span) { flex: 1 1 auto; }
+    .site-header-nav { inline-size: 100%; }
+    .site-header-actions { inline-size: 100%; }
     .site-header-nav > ul { gap: 0 var(--space-sm); padding-block: var(--space-xs); }
     .site-header-treatment .site-header-identity,
     .site-header-treatment .site-masthead__identity,
-    .site-header-identity-row > .nameplate {
+    .site-header-bar > .nameplate {
       flex: 1 1 0;
       min-inline-size: 0;
       max-inline-size: none;
       font-size: var(--text-body);
     }
-    .site-header-identity-row > .nameplate { padding: 0; border: 0; }
-    .site-header-identity-row .nameplate__name { font-size: var(--text-body); }
-    .site-header-identity-row .nameplate__meta,
+    .site-header-bar .nameplate__name { font-size: var(--text-body); }
+    .site-header-bar .nameplate__meta,
     .site-header-dateline { display: none; }
     .site-header-treatment .historical-demo-logo { max-inline-size: 100%; }
     /* A banner-shaped logo fills the width left of Menu, 1.5rem to 4rem
@@ -2187,14 +2220,6 @@
       max-inline-size: 100%;
       object-position: left center;
     }
-    /* The banner's item grows into the row and takes at least half of
-       it, so actions that share the row wrap below instead of squeezing
-       the logo. */
-    .site-header-treatment :is(.site-header-identity, .site-masthead__identity, .nameplate__name):has(.site-logo--banner) {
-      flex: 1 1 50%;
-    }
-    /* Menu centres on the banner rather than on its bottom edge. */
-    .site-header-identity-row:has(.site-logo--banner) > * { align-self: center; }
     .demo-toolbar > p { flex-basis: 100%; }
     .demo-toolbar > button { flex: 1 1 auto; }
 
@@ -2235,7 +2260,15 @@
 
 @layer components {
   .site-nav-more { position: relative; }
-  .site-nav-more > summary { cursor: pointer; padding-block: var(--space-sm); }
+  .site-nav-more > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    cursor: pointer;
+    list-style: none;
+  }
+  .site-nav-more > summary::-webkit-details-marker { display: none; }
+  .site-nav-more[open] > summary > .disclosure-chevron { transform: rotate(180deg); }
   .site-nav-more .site-nav-more__links {
     position: absolute;
     inset: 100% 0 auto auto;
@@ -2260,6 +2293,14 @@
 
 .schedule-print {
   display: none;
+}
+
+/* The header's dates and place run in the body face for every treatment.
+   Unlayered so it outranks the nameplate's font-mono utility, and scoped
+   to the header bar so a page's own nameplate keeps its mono figures. */
+.site-header-bar .nameplate__meta,
+.site-header-bar .nameplate__meta .font-mono {
+  font-family: var(--font-body);
 }
 
 .ticketing-confirmation {

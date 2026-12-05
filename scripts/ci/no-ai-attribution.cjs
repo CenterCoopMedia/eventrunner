@@ -34,9 +34,16 @@ function stripAttribution(text) {
     .join('');
 }
 
-async function cleanText({ get, update, fields, needsBody, core }) {
+async function cleanText({ get, update, fields, isComment, core }) {
   // Read current text rather than overwriting a newer edit with event payload text.
   const { data: current } = await get();
+  // The workflow token acts as the GitHub Actions app.
+  const author = current.user;
+  if (isComment && author?.type === 'Bot' && author.login?.endsWith('[bot]') &&
+      author.login !== 'github-actions[bot]') {
+    core.notice('Skipped attribution cleanup for a comment or review owned by another GitHub App.');
+    return current;
+  }
   const patch = {};
   const removals = [];
   for (const field of fields) {
@@ -47,7 +54,7 @@ async function cleanText({ get, update, fields, needsBody, core }) {
       core.setFailed('Attribution fills the title; replace it with a meaningful title.');
       continue;
     }
-    patch[field] = needsBody && !after.trim() ? `${after}<!-- attribution removed -->` : after;
+    patch[field] = isComment && !after.trim() ? `${after}<!-- attribution removed -->` : after;
     removals.push({ field, lines: before.split(/\r\n|\r|\n/).filter((line) => attribution.test(line)).length });
   }
   if (Object.keys(patch).length) {
@@ -67,7 +74,7 @@ async function cleanText({ get, update, fields, needsBody, core }) {
 
 async function run({ github, context, core }) {
   const { payload, eventName, repo } = context;
-  const options = { core, fields: ['body'], needsBody: true };
+  const options = { core, fields: ['body'], isComment: true };
   const issues = github.rest.issues;
   const pulls = github.rest.pulls;
   if (eventName === 'pull_request') {
@@ -75,13 +82,13 @@ async function run({ github, context, core }) {
     options.get = () => pulls.get(params);
     options.update = (patch) => pulls.update({ ...params, ...patch });
     options.fields = ['title', 'body'];
-    options.needsBody = false;
+    options.isComment = false;
   } else if (eventName === 'issues') {
     const params = { ...repo, issue_number: payload.issue.number };
     options.get = () => issues.get(params);
     options.update = (patch) => issues.update({ ...params, ...patch });
     options.fields = ['title', 'body'];
-    options.needsBody = false;
+    options.isComment = false;
   } else if (eventName === 'issue_comment') {
     const params = { ...repo, comment_id: payload.comment.id };
     options.get = () => issues.getComment(params);

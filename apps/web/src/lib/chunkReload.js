@@ -14,7 +14,7 @@
 // to show as a retry panel instead.
 
 import { eventStorageKey } from './eventBrowserState.js';
-import { readSavedPublicBuild } from './savedPublicBuild.js';
+import { readSavedPublicBuild, reloadPublicPageFromNetwork } from './savedPublicBuild.js';
 
 export const RELOAD_FLAG = eventStorageKey('eventrunner:chunk-reload');
 
@@ -203,7 +203,9 @@ export function reloadOnce({ storage = safeStorage(), reload, error } = {}) {
     return false;
   }
   reloadStartedHere = build;
-  (reload || (() => globalThis.location.reload()))();
+  // A plain reload can get the same old shell back from a service worker or
+  // a cache, which still names the deleted chunks (ncsummit, Dec. 3, 2026).
+  (reload || reloadPublicPageFromNetwork)();
   return true;
 }
 

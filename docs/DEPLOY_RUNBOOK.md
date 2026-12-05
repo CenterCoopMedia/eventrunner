@@ -580,6 +580,11 @@ client already past step 3 never needs it again.
   the `smoke` job and pass — it OPTIONS-preflights every endpoint in `.github/smoke-endpoints.json`
   against `https://<EVENT_FIREBASE_REGION>-<EVENT_FIREBASE_PROJECT_ID>.cloudfunctions.net` and GETs
   `EVENT_PUBLIC_URL`.
+- The Hosting predeploy (`scripts/prepare-hosting-shell.cjs`) reads `asset-files.json` from
+  `EVENT_PUBLIC_URL` and ships the previous release's `assets/` files again for 48 hours
+  (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy
+  chunks. A deploy without `EVENT_PUBLIC_URL`, or with the live list unreachable, carries nothing
+  and logs why; open tabs then fall back to their one recovery reload.
 - Between `hosting` and `smoke`, the `post` job redeploys `updatesMeta` and `routeMeta`
   (`functions/src/public/og.cjs`) alone. Both self-fetch the deployed hosting `index.html` as their
   SSR template and hold it per container (issue #27; M7 issue 4). That self-fetch carries its own
@@ -998,8 +1003,10 @@ demo copy), through the same builders in `scripts/lib/site-manifest.cjs` — so 
 goes without these files between its first deploy and its first content publish, whether or not the
 site publisher is enabled at all.
 
-**App icons.** Both paths also write two raster app icons beside the manifest,
-`branding/app-icon-192.png` and `branding/app-icon-512.png` (#218). When the square icon slot
+**App icons.** The manifest lists `app-icon-192.png` and `app-icon-512.png`, which the `appIcon`
+function serves from the live square icon slot (#1696), so a new upload needs no deploy. Both paths
+also write the fallback icons the function redirects to, `branding/app-icon-192.png` and
+`branding/app-icon-512.png` (#218). When the square icon slot
 (`config/theme.logos.mark`) names an uploaded square PNG, the job reads it from
 `EVENT_STORAGE_BUCKET` over its public download URL and resamples it. `branding/` is public read in
 `storage.rules`, so neither the publisher nor the `build` job needs an IAM change or a credential

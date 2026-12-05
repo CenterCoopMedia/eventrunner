@@ -449,7 +449,7 @@ describe('Layout header', () => {
   it('takes the header the theme names, on every page alike', () => {
     for (const path of ['/', '/schedule']) {
       const { container } = renderShell({}, { path, header: 'masthead' });
-      expect(container.querySelector('header .site-masthead__bar')).not.toBeNull();
+      expect(container.querySelector('header .site-header--masthead .site-header-bar')).not.toBeNull();
       expect(container.querySelector('header .nameplate')).toBeNull();
       expect(container.querySelector('header .event-hero')).toBeNull();
     }
@@ -522,21 +522,19 @@ describe('Layout navigation (built from page documents)', () => {
 
   it('reads the labels and the order from the page documents', () => {
     const { container } = renderShell({});
-    // The page documents in their own order, then the account control the
-    // shell adds at the end of the list (M7 issue 2).
+    // The page documents in their own order. The account control the shell
+    // adds (M7 issue 2) sits in the header actions, after the list.
     expect(navLabels(container)).toEqual([
       'Home',
       'Schedule',
       'Travel',
       'FAQ',
-      'Sign in',
     ]);
     expect([...container.querySelectorAll(MAIN_NAV)].map((a) => a.getAttribute('href'))).toEqual([
       '/',
       '/schedule',
       '/travel',
       '/faq',
-      '/signin',
     ]);
   });
 
@@ -667,7 +665,9 @@ describe('Layout navigation (built from page documents)', () => {
   // empty — and a visitor of a site with no visible pages can still sign in.
   it('keeps the account control when no page document is navigable', () => {
     const { container } = renderShell({}, { pageDocs: [] });
-    expect(navLabels(container)).toEqual(['Sign in']);
+    // No empty navigation landmark; the account control stays in the header.
+    expect(container.querySelector('nav[aria-label="Main"]')).toBeNull();
+    expect(container.querySelector('header .site-header-account-actions a')).toHaveTextContent('Sign in');
     // The identity still links home, so the site is never a dead end.
     expect(container.querySelector('header a[href="/"]')).not.toBeNull();
   });
@@ -799,10 +799,11 @@ describe('Layout account control', () => {
     expect(accountLink(container)).toHaveAttribute('href', '/signin');
   });
 
-  it('sits at the end of the navigation, after every page', () => {
+  it('follows every page in reading order', () => {
     const { container } = renderShell({});
-    const links = [...container.querySelectorAll('nav[aria-label="Main"] a')];
-    expect(links.at(-1)).toBe(accountLink(container));
+    const links = [...container.querySelectorAll('header a')];
+    const lastPage = [...container.querySelectorAll('nav[aria-label="Main"] a')].at(-1);
+    expect(links.indexOf(accountLink(container))).toBeGreaterThan(links.indexOf(lastPage));
   });
 
   it.each(['standard', 'masthead', 'compact', 'minimal'])('%s keeps account and registration actions at the header end for either nav placement', (header) => {
@@ -821,15 +822,13 @@ describe('Layout account control', () => {
       const registration = container.querySelector('header a[href="https://register.example.org/tickets"]');
       expect(registration).not.toBeNull();
       expect(registration.closest('nav')).toBeNull();
-      if (navPlacement === 'side') {
-        expect(nav).not.toContainElement(actions);
-        const group = actions.parentElement;
-        expect(group).toHaveClass('site-header-actions', 'no-print');
-        expect(group).toContainElement(registration);
-        expect(actions.nextElementSibling).toBe(registration.parentElement);
-      } else {
-        expect(actions.previousElementSibling).toContainElement(within(nav).getByRole('link', {name:'Schedule'}));
-      }
+      // One actions group for both placements, so the account control and
+      // the ticket button share a row.
+      expect(nav).not.toContainElement(actions);
+      const group = actions.parentElement;
+      expect(group).toHaveClass('site-header-actions', 'no-print');
+      expect(group).toContainElement(registration);
+      expect(actions.nextElementSibling).toBe(registration.parentElement);
       fireEvent.click(signIn);
       expect(signIn).toHaveAttribute('aria-current','page');
       unmount();
@@ -1448,7 +1447,7 @@ describe('Layout variants (brief §6.1)', () => {
       {},
       { path: '/schedule', pageDoc: { path: '/schedule', layout: { header: 'nameplate' } } },
     );
-    expect(full.querySelector('.site-masthead__bar')).not.toBeNull();
+    expect(full.querySelector('.site-header--masthead')).not.toBeNull();
     expect(full.querySelector('.nameplate')).toBeNull();
     expect(full.querySelector('.site-masthead__identity').textContent).toContain(
       '[Fixture] Example Conference 2027',
@@ -1485,7 +1484,7 @@ describe('Layout variants (brief §6.1)', () => {
     // not an instruction to render no header: the theme's own answer stands,
     // the same way an unrecognized theme value falls to the base rather than
     // to nothing (shared/theme resolveHeader).
-    expect(container.querySelector('.site-masthead__bar')).not.toBeNull();
+    expect(container.querySelector('.site-header--masthead')).not.toBeNull();
     expect(container.querySelector('.nameplate')).toBeNull();
   });
 
@@ -1598,7 +1597,7 @@ describe('Layout registration action (M7 issue 8)', () => {
 
   it('keeps its own distance from the navigation in the one row treatment', () => {
     // `minimal` puts the identity, the navigation and this control in ONE
-    // flex row, and the shell's sign-in control goes at the END of that
+    // header bar row, and the shell's sign-in control goes at the END of that
     // navigation — so a register control with no separation of its own
     // would sit one gap from a sign-in link and the two would read as one
     // pair. It is a sibling of the nav, never inside it, and it takes the
@@ -1612,9 +1611,9 @@ describe('Layout registration action (M7 issue 8)', () => {
     );
     const link = container.querySelector('header a[href="https://register.example.org/tickets"]');
     expect(link.closest('nav')).toBeNull();
-    expect(link.parentElement.className).toContain('ms-auto');
+    expect(link.parentElement).toHaveClass('site-header-cta');
     const row = container.querySelector('header nav').parentElement;
-    expect(row.className).toContain('flex');
+    expect(row).toHaveClass('site-header-bar');
     expect(row).toContainElement(link);
   });
 

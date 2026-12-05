@@ -41,7 +41,7 @@
  * refusal below names the page path anyway, because a page written before
  * it can, and renaming that page is the fix.
  *
- * The app icons (scripts/lib/app-icons.cjs) come from the snapshot's
+ * The fallback app icon files (scripts/lib/app-icons.cjs) come from the snapshot's
  * `theme.logos.mark`. When it names an uploaded PNG and `--storage-bucket`
  * is given, the file is fetched anonymously over its public download URL
  * and resampled; the deploy workflow passes the client's bucket. With no
@@ -279,14 +279,13 @@ async function main(argv, { importModule = importGenerated, log = console, fetch
     return 4;
   }
 
-  // The icons are resolved after the route check, so a refused sitemap
-  // writes nothing, and before the manifest, which says whether they are
-  // maskable.
+  // The icons are written after the route check, so a refused sitemap
+  // writes nothing.
   fs.mkdirSync(distDir, { recursive: true });
-  const icons = await writeAppIcons({
+  await writeAppIcons({
     distDir, theme: snapshot.theme, bucket: parsed['storage-bucket'], fetchImpl, log,
   });
-  const manifest = buildWebManifest({ event: snapshot.event, theme: snapshot.theme, maskable: icons.maskable });
+  const manifest = buildWebManifest({ event: snapshot.event, theme: snapshot.theme });
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), artifacts.sitemapXml);
   fs.writeFileSync(path.join(distDir, 'robots.txt'), artifacts.robotsTxt);
   fs.writeFileSync(

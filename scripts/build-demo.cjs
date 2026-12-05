@@ -75,6 +75,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { main: writeSiteFiles } = require('./write-site-files.cjs');
+const { appIconPath } = require('shared/appIcons');
 const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { main: checkBundleBudget } = require('./ci/bundle-budget.cjs');
 const { pagesSite } = require('./lib/pages-site.cjs');
@@ -117,9 +118,10 @@ async function writeDemoSiteFiles({ base, origin = DEMO_ORIGIN }) {
       path.join(DIST_DIR, 'branding', `app-icon-${size}.png`),
     );
   }
+  // GitHub Pages has no appIcon function, so the manifest names the files.
   const manifestPath = path.join(DIST_DIR, 'manifest.webmanifest');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  manifest.icons = manifest.icons.map((icon) => ({ ...icon, purpose: 'any' }));
+  manifest.icons = manifest.icons.map((icon) => ({ ...icon, src: appIconPath(Number(icon.sizes.split('x')[0])) }));
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   const indexPath = path.join(DIST_DIR, 'index.html');
   fs.writeFileSync(indexPath, demoHeadMetadata(fs.readFileSync(indexPath, 'utf8'), snapshot, publicUrl));

@@ -14,8 +14,9 @@ const {
   DEFAULT_GENERATED_DIR,
   NEVER_IN_SITEMAP,
 } = require('./write-site-files.cjs');
-const { REASONS, readPlaceholderIcons } = require('./lib/app-icons.cjs');
-const { decodePng, encodePng } = require('./lib/png.cjs');
+const { readPlaceholderIcons } = require('./lib/app-icons.cjs');
+const { REASONS } = require('shared/appIcons');
+const { decodePng, encodePng } = require('shared/png');
 
 const quiet = { log() {}, error() {} };
 
@@ -221,14 +222,14 @@ function assertCommittedIcons(distDir) {
   }
 }
 
-test('a run writes both placeholder icons, byte for byte, and the manifest lists them as maskable', async (t) => {
+test('a run writes both placeholder icons, byte for byte, and the manifest lists the live icon paths', async (t) => {
   const { distDir, lines, manifest } = await runWithTheme(
     t, { logos: { mark: 'branding/mark.svg' } }, [], { fetchImpl: neverFetch },
   );
   assertCommittedIcons(distDir);
   assert.deepEqual(manifest.icons.map((icon) => [icon.src, icon.sizes, icon.purpose]), [
-    ['branding/app-icon-192.png', '192x192', 'any maskable'],
-    ['branding/app-icon-512.png', '512x512', 'any maskable'],
+    ['app-icon-192.png', '192x192', 'any'],
+    ['app-icon-512.png', '512x512', 'any'],
   ]);
   assert.ok(lines.includes(`app icons: neutral placeholder: ${REASONS.placeholder}`));
 });
@@ -247,14 +248,14 @@ test('an empty --storage-bucket gives the placeholder with the no-bucket reason'
   assert.ok(lines.includes('app icons: neutral placeholder: no storage bucket was given'));
 });
 
-test('--storage-bucket with an uploaded square PNG writes resampled icons listed for purpose any', async (t) => {
+test('--storage-bucket with an uploaded square PNG writes resampled icons', async (t) => {
   const upload = encodePng({ width: 600, height: 600, rgba: Buffer.alloc(600 * 600 * 4, 128) });
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
     return new Response(upload, { status: 200 });
   };
-  const { distDir, lines, manifest } = await runWithTheme(
+  const { distDir, lines } = await runWithTheme(
     t, { logos: { mark: UPLOADED_MARK } }, ['--storage-bucket', BUCKET], { fetchImpl },
   );
   assert.equal(calls.length, 1);
@@ -265,17 +266,15 @@ test('--storage-bucket with an uploaded square PNG writes resampled icons listed
     assert.equal(icon.width, size);
     assert.equal(icon.height, size);
   }
-  assert.deepEqual(manifest.icons.map((icon) => icon.purpose), ['any', 'any']);
   assert.ok(lines.includes(`app icons: from the square icon slot (${UPLOADED_MARK})`));
 });
 
 test('an upload that fails to download still ships the placeholder and exits 0', async (t) => {
-  const { distDir, lines, manifest } = await runWithTheme(
+  const { distDir, lines } = await runWithTheme(
     t, { logos: { mark: UPLOADED_MARK } }, ['--storage-bucket', BUCKET],
     { fetchImpl: async () => new Response('gone', { status: 404 }) },
   );
   assertCommittedIcons(distDir);
-  assert.equal(manifest.icons[0].purpose, 'any maskable');
   assert.ok(lines.includes('app icons: neutral placeholder: the square icon could not be downloaded (HTTP 404)'));
 });
 
