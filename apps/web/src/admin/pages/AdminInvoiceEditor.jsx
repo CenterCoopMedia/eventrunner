@@ -68,6 +68,7 @@ import AdminPageHeader, {
   StatusBadge,
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditHold } from '../editHold.jsx';
 
 export default function AdminInvoiceEditor({ mode }) {
   const params = useParams();
@@ -536,6 +537,7 @@ export default function AdminInvoiceEditor({ mode }) {
   const timeZone = eventConfig?.timezone;
 
   return (
+    <EditHold holdKey={mode === 'edit' ? `invoices/${invoiceId}` : null}>
     <form
       ref={formRef}
       noValidate
@@ -668,6 +670,7 @@ export default function AdminInvoiceEditor({ mode }) {
         ) : null}
       </div>
     </form>
+    </EditHold>
   );
 }
 

@@ -562,6 +562,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   return (
     <SidePanel
       title={creating ? 'New session' : form.title || 'Session'}
+      holdKey={creating ? null : `cmsSchedule/${currentId}`}
       busy={action !== null}
       onClose={close}
       status={(

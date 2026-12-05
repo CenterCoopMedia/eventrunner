@@ -300,6 +300,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
 
   return (
     <DraftRecordPanel
+      holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New entry' : form.title.trim() || 'Untitled entry'}
       state={!creating && row ? row.state : null}
       formId={formId}

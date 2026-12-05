@@ -29,6 +29,7 @@ import AnnouncementEmailComposer from '../components/AnnouncementEmailComposer.j
 import '../communicationsWorkspace.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const EMPTY_FORM = {
   message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
@@ -264,6 +265,7 @@ export default function AdminAnnouncements() {
           title={editingId ? 'Edit announcement' : 'Create an announcement'}
           description="Banners appear on your site between the start and end times. A banner that starts now appears as soon as you save."
         >
+          <EditHold holdKey={editingId ? `announcements/${editingId}` : null}>
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
             <EditConflictNotice
@@ -336,6 +338,7 @@ export default function AdminAnnouncements() {
               ) : null}
             </div>
           </form>
+          </EditHold>
         </Panel>
 
         {listFailed ? (

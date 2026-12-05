@@ -52,6 +52,7 @@ import {
 import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
@@ -328,6 +329,7 @@ function SpeakerSchedule({ call, onSettled }) {
   }
 
   return (
+    <EditHold holdKey="reminder_schedules/speakers">
     <Panel
       title="Speakers"
       description="Remind speakers about missing items before the due date. Each speaker can receive one reminder every 24 hours."
@@ -471,6 +473,7 @@ function SpeakerSchedule({ call, onSettled }) {
         <NextRunPanel data={data} />
       </div>
     </Panel>
+    </EditHold>
   );
 }
 

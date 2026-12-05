@@ -116,6 +116,25 @@ vi.mock('firebase/firestore', () => {
 });
 
 // The shell reads one count document; full draft rows load on their page.
+// Every editor holds its record at once unless a test says otherwise
+// (editHold.test.jsx drives the other states). The listener reports the
+// hold at once, so a test that saves right after render is not refused.
+vi.mock('@/admin/editHoldSource.js', () => {
+  const owner = { uid: 'test-user', tab: 'test-tab' };
+  const isMine = (hold) => Boolean(hold && hold.uid === owner.uid && hold.tab === owner.tab);
+  return {
+    holdOwner: () => owner,
+    isMine,
+    claimHold: vi.fn(async () => {}),
+    askHold: vi.fn(async () => {}),
+    keepHold: vi.fn(async () => {}),
+    giveHold: vi.fn(async () => {}),
+    withdrawAsk: vi.fn(async () => {}),
+    releaseHold: vi.fn(async () => {}),
+    subscribeHold: vi.fn((key, onNext) => { onNext({ ...owner, since: null }); return () => {}; }),
+  };
+});
+
 vi.mock('@/admin/pendingCountsSource.js', () => ({
   subscribePendingCounts: vi.fn((_initialize, onNext) => {
     onNext({ cmsContent: 0, cmsPages: 0, cmsSchedule: 0, cmsOrganizations: 0, cmsUpdates: 0, cmsTimeline: 0 });

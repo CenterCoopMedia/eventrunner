@@ -30,6 +30,7 @@ import {
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const ENDPOINT = 'speakerMailTemplates';
 
@@ -253,6 +254,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
     : 'The shipped wording is in use.';
 
   return (
+    <EditHold holdKey={`speaker_mail/${id}`}>
     <Panel title={title} description={description}>
       {/* The wording beside its preview on a wide screen, so an edit and its
           result are read together; one column on smaller screens. */}
@@ -348,6 +350,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
       ) : null}
       </div>
     </Panel>
+    </EditHold>
   );
 }
 

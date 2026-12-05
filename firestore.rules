@@ -199,6 +199,94 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // One editor at a time (#1708). edit_holds/{collection__recordId} names
+    // the staff member whose open editor holds a record; everyone else reads
+    // it (apps/web/src/admin/editHold.jsx). A reader may ask for it; the
+    // holder answers by giving it to them or keeping it; a reader who asked
+    // may take it over. The holder deletes it on close, page exit or
+    // sign-out. A person is named only by their own display name.
+    function namedAsSelf(entry) {
+      return 'name' in request.auth.token
+        ? entry.get('name', null) == request.auth.token.name
+        : !('name' in entry);
+    }
+
+    function validTab(tab) {
+      return tab is string && tab.size() > 0 && tab.size() <= 64;
+    }
+
+    // The fields of a hold with `uid` at its head since this write.
+    function heldFrom(hold) {
+      return hold.keys().hasOnly(['uid', 'name', 'tab', 'since', 'takenFromUid', 'takenFromName', 'handedOver'])
+        && hold.keys().hasAll(['uid', 'tab', 'since'])
+        && (!('name' in hold) || hold.name is string)
+        && validTab(hold.tab)
+        && hold.since == request.time;
+    }
+
+    // The previous holder, as the replacing hold records it.
+    function recordsPrevious(hold) {
+      return hold.takenFromUid == resource.data.uid
+        && hold.get('takenFromName', null) == resource.data.get('name', null);
+    }
+
+    function opensHold() {
+      let hold = request.resource.data;
+      return heldFrom(hold) && hold.uid == request.auth.uid && namedAsSelf(hold)
+        && !('takenFromUid' in hold) && !('takenFromName' in hold) && !('handedOver' in hold);
+    }
+
+    // A take over by the signed-in person, from anyone, including their own
+    // other tab.
+    function takesOver() {
+      let hold = request.resource.data;
+      return heldFrom(hold) && hold.uid == request.auth.uid && namedAsSelf(hold)
+        && recordsPrevious(hold) && !('handedOver' in hold);
+    }
+
+    // The holder gives the record to whoever asked for it.
+    function handsOver() {
+      let hold = request.resource.data;
+      let ask = resource.data.ask;
+      return resource.data.uid == request.auth.uid
+        && 'ask' in resource.data
+        && heldFrom(hold)
+        && hold.uid == ask.uid && hold.tab == ask.tab
+        && hold.get('name', null) == ask.get('name', null)
+        && recordsPrevious(hold) && hold.handedOver == true;
+    }
+
+    // A reader asks: only `ask` changes, it names the asker, and the
+    // holder's own tab cannot ask itself.
+    function asks() {
+      let after = request.resource.data;
+      return 'ask' in after
+        && after.diff(resource.data).affectedKeys().hasOnly(['ask', 'answer'])
+        && !('answer' in after)
+        && after.ask.keys().hasOnly(['uid', 'name', 'tab', 'at'])
+        && after.ask.uid == request.auth.uid && namedAsSelf(after.ask)
+        && validTab(after.ask.tab) && after.ask.at == request.time
+        && !(resource.data.uid == request.auth.uid && resource.data.tab == after.ask.tab);
+    }
+
+    // The holder keeps it, or the asker withdraws.
+    function answers() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return 'ask' in resource.data && (
+        (resource.data.uid == request.auth.uid
+          && changed.hasOnly(['answer']) && request.resource.data.answer == 'keep')
+        || (resource.data.ask.uid == request.auth.uid
+          && changed.hasOnly(['ask', 'answer'])
+          && !('ask' in request.resource.data) && !('answer' in request.resource.data)));
+    }
+
+    match /edit_holds/{holdId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && opensHold();
+      allow update: if isAdmin() && (takesOver() || handsOver() || asks() || answers());
+      allow delete: if isAdmin() && resource.data.uid == request.auth.uid;
+    }
+
     // Attendee accounts and their public projection.
     //
     // users/{uid} is the account record. The owner reads and edits their own

@@ -55,6 +55,7 @@ import { secondaryButtonClass } from '../components/controlClasses.js';
 import { clearLocalDrafts } from '../lib/localDraft.js';
 import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
+import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 
 const AuthContext = createContext(null);
 
@@ -381,6 +382,8 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     const { auth, signOut } = await loadFirebase();
+    // End this tab's edit holds while the session can still delete them.
+    await releaseAllEditHolds();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);
     await signOut(auth);
     rememberSignedIn(false);

@@ -40,6 +40,7 @@ import { UPDATE_CATEGORY_MAX } from 'shared/update';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
 const SAVED_KEYS = ['message', 'pinned', 'category', 'audience'];
@@ -225,6 +226,7 @@ export default function AdminLiveUpdates() {
       ) : null}
 
       <Panel title={editingId ? 'Edit update' : 'Post an update'}>
+        <EditHold holdKey={editingId ? `live_updates/${editingId}` : null}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
@@ -282,6 +284,7 @@ export default function AdminLiveUpdates() {
             ) : null}
           </div>
         </form>
+        </EditHold>
       </Panel>
 
       {removed ? <div ref={removedRef} tabIndex={-1} className="admin-operation-result"><Notice tone="ok" message={removed} /></div> : null}

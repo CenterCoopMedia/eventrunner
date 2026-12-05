@@ -22,6 +22,7 @@ import SaveBar from '../components/SaveBar.jsx';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
 import AdminPageHeader, { AdminLoadingState } from '../components/adminChrome.jsx';
 import { Notice } from '../components/formControls.jsx';
+import { EditHold } from '../editHold.jsx';
 
 export default function AdminPitchSettings() {
   const call = useAdminApi();
@@ -38,6 +39,7 @@ export default function AdminPitchSettings() {
   const leaveGuard = useUnsavedNavigation(forms.count > 0, { blocked: forms.busy });
 
   return (
+    <EditHold holdKey="config/pitchCall">
     <div className="flex flex-col gap-md" inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Pitch call settings"
@@ -60,5 +62,6 @@ export default function AdminPitchSettings() {
         document.body,
       ) : null}
     </div>
+    </EditHold>
   );
 }

@@ -94,6 +94,7 @@ import AdminPageHeader, {
   RecordState,
 } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditHold } from '../editHold.jsx';
 
 // THE OPERATOR PICKS A TASK, NOT A LAYOUT (this review).
 //
@@ -254,7 +255,12 @@ const AdminContentBlockEditor = lazy(() => import('./AdminContentBlockEditor.jsx
 export default function AdminPageEditor({ mode, block = null }) {
   const { user } = useAuth();
   const { pageId } = useParams();
-  return <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} block={block} />;
+  // One hold for the page and its blocks, so moving between them keeps it.
+  return (
+    <EditHold holdKey={mode === 'edit' ? `cmsPages/${pageId}` : null}>
+      <PageEditor key={JSON.stringify([user?.uid, mode, pageId])} mode={mode} block={block} />
+    </EditHold>
+  );
 }
 
 function PageEditor({ mode, block }) {

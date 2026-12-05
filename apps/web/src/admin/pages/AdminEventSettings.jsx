@@ -75,6 +75,7 @@ import EventTracksEditor, {
   submittedTrackLetters,
   tracksPayload,
 } from '../components/EventTracksEditor.jsx';
+import { EditHold } from '../editHold.jsx';
 
 /** The form's id, so the save bar's Save changes submits it and its checks run. */
 const FORM_ID = 'admin-event-settings';
@@ -810,6 +811,7 @@ export default function AdminEventSettings() {
   const descriptionLength = form.seo.description.trim().length;
 
   return (
+    <EditHold holdKey="config/event">
     // noValidate: the form answers for its own fields (issue #219). Left to
     // the browser, a url or email field it calls invalid stops the submit
     // with a bubble, so this form's check never runs and nothing is marked.
@@ -1208,5 +1210,6 @@ export default function AdminEventSettings() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

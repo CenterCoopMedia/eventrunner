@@ -388,6 +388,7 @@ export default function AdminOrganizationEditor({ mode, organizationId, organiza
 
   return (
     <DraftRecordPanel
+      holdKey={creating ? null : `${COLLECTION}/${docId}`}
       title={creating ? 'New organization' : form.name || 'Unnamed organization'}
       state={!creating && row ? row.state : null}
       previewTo={creating ? null : `/sponsors/${encodeURIComponent(docId)}?preview=1`}

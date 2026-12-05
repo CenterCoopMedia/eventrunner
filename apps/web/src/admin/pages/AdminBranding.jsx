@@ -115,6 +115,7 @@ import { state } from '../recordState.js';
 import ThemeProof from '../components/ThemeProof.jsx';
 import PaneSplitter from '../components/PaneSplitter.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import { EditHold } from '../editHold.jsx';
 
 const LOGO_SLOTS = ['primary', 'mark', 'footer', 'ogDefault', 'favicon'];
 
@@ -721,6 +722,7 @@ export default function AdminBranding() {
   }
 
   return (
+    <EditHold holdKey="config/theme">
     <form className="flex flex-col gap-md" onSubmit={submit} inert={leaveGuard.pending ? '' : undefined}>
       <AdminPageHeader
         title="Branding"
@@ -1390,5 +1392,6 @@ export default function AdminBranding() {
         document.body,
       ) : null}
     </form>
+    </EditHold>
   );
 }

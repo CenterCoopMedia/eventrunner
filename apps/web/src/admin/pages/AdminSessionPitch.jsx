@@ -192,6 +192,8 @@ function PitchReview({ initial, current, call, settings }) {
   return (
     <SidePanel
       title={shown.title}
+      // Reading and reviewing a pitch is open to all staff; editing it is held.
+      holdKey={editing ? `session_pitches/${initial.id}` : null}
       onClose={onClose}
       busy={busy}
       status={(

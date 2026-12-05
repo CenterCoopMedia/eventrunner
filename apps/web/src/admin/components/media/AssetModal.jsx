@@ -235,6 +235,7 @@ export default function AssetModal({
   return (
     <SidePanel
       title={asset.title || asset.filename || 'Asset'}
+      holdKey={asset.id ? `media/${asset.id}` : null}
       status={unsaved ? <UnsavedEditBadge /> : null}
       onClose={close}
       busy={busy}

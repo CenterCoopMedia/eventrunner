@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import HelpTooltip from './HelpTooltip.jsx';
+import { useEditHoldLocked } from '../editHoldContext.js';
 import Quill, { Delta } from 'quill/core.js';
 import { BlockEmbed } from 'quill/blots/block.js';
 import Bold from 'quill/formats/bold.js';
@@ -143,6 +144,8 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
   const noticeId = `${editorId}-notice`;
   const mountRef = useRef(null);
   const quillRef = useRef(null);
+  // A fieldset cannot disable Quill's editing area; a reader's form reads the hold.
+  const locked = useEditHoldLocked();
   const callbacksRef = useRef({ onChange, onNormalize });
   const lastValueRef = useRef(null);
   const lastSelectionRef = useRef({ index: 0, length: 0 });
@@ -260,6 +263,10 @@ export default function RichTextEditor({ label, value, onChange, onNormalize, er
       mount.replaceChildren();
     };
   }, [editorId, labelId, required]);
+
+  useEffect(() => {
+    quillRef.current?.enable(!locked);
+  }, [locked, editorId, labelId, required]);
 
   // Adopt the value and its form baseline before the editor can receive input.
   useLayoutEffect(() => {
