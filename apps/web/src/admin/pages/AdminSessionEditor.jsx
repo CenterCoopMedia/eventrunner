@@ -238,7 +238,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const { rows, ready, error: listenerError, findRow } = sessions;
   // The room check states its own limits (roomWarning); a lasting failure is reported.
   useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
@@ -356,7 +356,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     : [];
   // The site shows this session's published version until this form is
   // published, so its clashes are named too, once each (#1692).
-  const sameClash = (a) => (b) => a.id === b.id && a.version === b.version && a.startTime === b.startTime;
+  const sameClash = (a) => (b) => a.id === b.id && a.version === b.version && a.startTime === b.startTime
+    && JSON.stringify(a.speakerIds ?? null) === JSON.stringify(b.speakerIds ?? null);
   const publishedOnly = (list, formList) => list.filter((clash) => !formList.some(sameClash(clash)));
   const liveClashes = ready && row?.live
     ? rowClashes({ id: row.id, current: row.live }, rows, eventConfig)
@@ -364,13 +365,18 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const liveRoomClashes = publishedOnly(liveClashes.room, formRoomClashes);
   const liveSpeakerClashes = publishedOnly(liveClashes.speaker, formSpeakerClashes);
   const versionWord = (clash) => (clash.version === 'published' ? ' (published version)' : clash.version === 'draft' ? ' (unpublished draft)' : '');
-  // A clash with another session's draft is not on the site yet; it would
-  // be if that draft were published while this one is not.
-  const onSite = (clash) => clash.version === 'published' || (clash.version === null && Boolean(findRow(clash.id)?.live));
+  // The site shows a clash only when the public schedule is on and both
+  // published versions are visible; a clash with another session's draft
+  // is not on the site yet.
+  const onSite = (clash) => {
+    const other = findRow(clash.id)?.live;
+    return Boolean(features.schedule) && row?.live?.visible === true && other?.visible === true
+      && (clash.version === 'published' || clash.version === null);
+  };
   const liveNote = (clash, what) => (onSite(clash)
-    ? `Until you publish, the site shows this session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)}.`
-    : `“${clash.title}” is an unpublished draft. If it is published before this session, the site will show this session’s published version ${what} it ${spanText(clash)}.`);
-  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash, 'sharing its room with')).join(' ');
+    ? `Until you publish, this session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)} on the site.`
+    : `This session’s published version ${what} “${clash.title}”${versionWord(clash)} ${spanText(clash)}. It is not on the site now; it would be if both were published and visible.`);
+  const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash, 'shares its room with')).join(' ');
   const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
   const placeClashes = [...formRoomClashes, ...liveRoomClashes];
   const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
@@ -412,7 +418,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
       }).join('')}
       {liveSpeakerClashes.map((clash) => {
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
-        return `${liveNote(clash, `sharing ${names} with`)} `;
+        return `${liveNote(clash, `shares ${names} with`)} `;
       }).join('')}
       You can still save.
       <ClashLinks clashes={peopleClashes} search={search} />

@@ -198,16 +198,24 @@ describe('admin Sessions workspace', () => {
       days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }],
       venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
     }));
+    await waitFor(() => expect(configSubscriptions.has('features')).toBe(true));
+    act(() => configSubscriptions.get('features')({ schedule: true }));
     const published = { title: 'Panel', dayId: 'day-1', startTime: '16:00', endTime: '17:00', placeId: 'hall', visible: true };
     await pushSessions([
       { id: 'panel', ...published },
-      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall' },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall', visible: true },
     ], [
       { id: 'panel', ...published, placeId: 'loft', status: 'dirty' },
       { id: 'workshop', title: 'Workshop', dayId: 'day-1', startTime: '16:30', endTime: '17:00', placeId: 'hall', status: 'dirty' },
     ]);
-    const room = await screen.findByText(/Until you publish, the site shows this session’s published version sharing its room with “Keynote” from 4:00 to 4:30 PM\./);
-    expect(room).toHaveTextContent(/“Workshop” is an unpublished draft\. If it is published before this session, the site will show this session’s published version sharing its room with it from 4:30 to 5:00 PM\./);
+    const room = await screen.findByText(/Until you publish, this session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM on the site\./);
+    expect(room).toHaveTextContent(/This session’s published version shares its room with “Workshop” from 4:30 to 5:00 PM\. It is not on the site now; it would be if both were published and visible\./);
+    // A hidden published session is not on the site either.
+    await pushSessions([
+      { id: 'panel', ...published },
+      { id: 'keynote', title: 'Keynote', dayId: 'day-1', startTime: '16:00', endTime: '16:30', placeId: 'hall' },
+    ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
+    expect(await screen.findByText(/This session’s published version shares its room with “Keynote” from 4:00 to 4:30 PM\. It is not on the site now/)).toBeInTheDocument();
   });
 
   it('warns about a room clash and a session past the day end, and still saves', async () => {
