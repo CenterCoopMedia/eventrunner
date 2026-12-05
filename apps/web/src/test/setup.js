@@ -125,6 +125,7 @@ vi.mock('@/admin/editHoldSource.js', () => {
   return {
     holdOwner: () => ({ uid: owner.uid }),
     newInstance: () => owner.instance,
+    openInstance: () => () => {},
     isMine,
     claimHold: vi.fn(async () => {}),
     askHold: vi.fn(async () => {}),

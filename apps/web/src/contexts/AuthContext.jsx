@@ -382,8 +382,8 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     const { auth, signOut } = await loadFirebase();
-    // Start ending this tab's edit holds while the session can still delete them.
-    releaseAllEditHolds();
+    // End this tab's edit holds while the session can still delete them.
+    await releaseAllEditHolds();
     clearLocalDrafts(auth.currentUser?.uid ?? user?.uid);
     await signOut(auth);
     rememberSignedIn(false);

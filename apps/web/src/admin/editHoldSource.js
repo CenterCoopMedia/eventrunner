@@ -18,6 +18,16 @@ export function newInstance() {
   return randomId();
 }
 
+// The editors open in this tab. A claim from an editor that has closed does
+// nothing, and a hold this tab left is adopted only from an editor that closed.
+const liveInstances = new Set();
+
+/** Mark an editor open; the returned function marks it closed. */
+export function openInstance(instance) {
+  liveInstances.add(instance);
+  return () => liveInstances.delete(instance);
+}
+
 const holdRef = (key) => doc(db, 'edit_holds', key.replace('/', '__'));
 
 /** The signed-in person: { uid }, or null signed out. */
@@ -56,11 +66,12 @@ export async function claimHold(key, instance, { takeOver = false } = {}) {
   return runTransaction(db, async (tx) => {
     const current = await tx.get(ref);
     const held = current.exists() ? current.data() : null;
+    if (!liveInstances.has(instance)) return false;
     if (held && isMine(held, instance)) return true;
-    // A hold an earlier editor in this tab left is adopted by writing this
-    // editor's instance over it.
-    const thisTab = held && held.uid === person.uid && held.tab === person.tab;
-    if (held && !takeOver && !thisTab) return false;
+    // A hold a closed editor in this tab left is adopted by writing this
+    // editor's instance over it; one an open editor here holds is not.
+    const left = held && held.uid === person.uid && held.tab === person.tab && !liveInstances.has(held.instance);
+    if (held && !takeOver && !left) return false;
     tx.set(ref, { ...person, since: serverTimestamp(), ...(held ? previous(held) : {}) });
     return true;
   });
@@ -93,9 +104,18 @@ export async function giveHold(key, instance, to) {
   });
 }
 
-/** An asker leaving withdraws the ask. */
-export function withdrawAsk(key) {
-  return updateDoc(holdRef(key), { ask: deleteField(), answer: deleteField() });
+/**
+ * An asker leaving withdraws the ask, if it is still this editor's. A
+ * transaction, so sign-out waiting on it ends when Firestore is unreachable.
+ */
+export function withdrawAsk(key, instance) {
+  const ref = holdRef(key);
+  return runTransaction(db, async (tx) => {
+    const current = await tx.get(ref);
+    if (current.exists() && isMine(current.data().ask, instance)) {
+      tx.update(ref, { ask: deleteField(), answer: deleteField() });
+    }
+  });
 }
 
 /**

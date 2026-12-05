@@ -11,6 +11,7 @@ const QUINN = { uid: 'quinn', name: 'Quinn Ash', tab: 'tab-9', instance: 'editor
 vi.mock('./editHoldSource.js', () => ({
   holdOwner: () => ({ uid: 'rowan' }),
   newInstance: () => 'editor-1',
+  openInstance: () => () => {},
   isMine: (entry, instance) => Boolean(entry && entry.uid === 'rowan' && entry.tab === 'tab-1' && entry.instance === instance),
   claimHold: vi.fn(),
   askHold: vi.fn(),
@@ -212,15 +213,15 @@ describe('one editor at a time', () => {
     expect(releaseHold).toHaveBeenCalledTimes(2);
     expect(withdrawAsk).not.toHaveBeenCalled();
 
-    // Sign-out never waits for a release, even one that cannot reach Firestore.
+    // A release that fails (Firestore unreachable) does not stop sign-out.
     push({ ...ME, since: at(14, 32) });
-    vi.mocked(releaseHold).mockReturnValueOnce(new Promise(() => {}));
-    expect(releaseAllEditHolds()).toBeUndefined();
+    vi.mocked(releaseHold).mockRejectedValueOnce(new Error('unavailable'));
+    await expect(releaseAllEditHolds()).resolves.toEqual([expect.objectContaining({ status: 'rejected' })]);
     expect(releaseHold).toHaveBeenCalledTimes(3);
 
     push({ ...QUINN, since: at(14, 40), ask: { ...ME, at: at(14, 45) } });
     view.unmount();
-    expect(withdrawAsk).toHaveBeenCalledTimes(1);
+    expect(withdrawAsk).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
     expect(releaseHold).toHaveBeenCalledTimes(3);
   });
 });

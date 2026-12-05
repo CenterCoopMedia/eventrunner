@@ -1,5 +1,5 @@
-// The edit holds this tab owns (admin/editHold.jsx), so sign-out can start
-// ending them while the session can still delete its own hold. It imports nothing
+// The edit holds this tab owns (admin/editHold.jsx), so sign-out can end
+// them while the session can still delete its own hold. It imports nothing
 // from Firebase, so the signed-in shell can call it without loading admin code.
 const releases = new Set();
 
@@ -10,9 +10,11 @@ export function registerEditHold(release) {
 }
 
 /**
- * Start ending every hold this tab owns. Sign-out does not wait for them: a
- * hold left behind is for someone to ask for or take over.
+ * End every hold this tab owns. Each release is a Firestore transaction,
+ * which fails rather than waits when Firestore cannot be reached, so
+ * sign-out waits for all of them to settle and then goes on. A hold left
+ * behind is for someone to ask for or take over.
  */
 export function releaseAllEditHolds() {
-  for (const release of releases) release().catch(() => {});
+  return Promise.allSettled([...releases].map((release) => release()));
 }

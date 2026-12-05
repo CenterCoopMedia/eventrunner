@@ -3,7 +3,7 @@ import { registerEditHold } from '../lib/editHoldRegistry.js';
 import { EditHoldContext } from './editHoldContext.js';
 import { linkButtonClass } from './components/formControls.jsx';
 import {
-  askHold, claimHold, giveHold, holdOwner, isMine, keepHold, newInstance, releaseHold, subscribeHold, withdrawAsk,
+  askHold, claimHold, giveHold, holdOwner, isMine, keepHold, newInstance, openInstance, releaseHold, subscribeHold, withdrawAsk,
 } from './editHoldSource.js';
 
 // One editor at a time (#1708). The first staff member to open a record
@@ -61,6 +61,7 @@ export function useEditHold(key) {
   // already answered.
   useLayoutEffect(() => {
     if (!key) return undefined;
+    const closeInstance = openInstance(instance);
     openKey.current = key;
     mine.current = { hold: false, ask: false };
     setFailed(false);
@@ -73,7 +74,7 @@ export function useEditHold(key) {
     }, () => setFailed(true));
     const leave = () => {
       if (mine.current.hold) return releaseHold(key, instance);
-      if (mine.current.ask) return withdrawAsk(key);
+      if (mine.current.ask) return withdrawAsk(key, instance);
       return Promise.resolve();
     };
     const unregister = registerEditHold(leave);
@@ -83,6 +84,7 @@ export function useEditHold(key) {
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     return () => {
+      closeInstance();
       openKey.current = null;
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
