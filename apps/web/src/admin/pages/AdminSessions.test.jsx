@@ -241,6 +241,21 @@ describe('admin Sessions workspace', () => {
     expect(await screen.findByText(/“Early” is in this room on Day two from 12:00 to 12:30 AM\./)).toBeInTheDocument();
   });
 
+  it('names the other day of a published-version clash across midnight', async () => {
+    await renderAt('/admin/sessions/late');
+    await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
+    act(() => configSubscriptions.get('event')({
+      days: [{ id: 'day-1', label: 'Day one', date: '2026-03-27' }, { id: 'day-2', label: 'Day two', date: '2026-03-28' }],
+      venue: { places: [{ id: 'hall', name: 'Hall' }, { id: 'loft', name: 'Loft' }] },
+    }));
+    const late = { title: 'Late', dayId: 'day-1', startTime: '23:30', endTime: '00:15', placeId: 'hall', visible: true };
+    await pushSessions([
+      { id: 'late', ...late },
+      { id: 'early', title: 'Early', dayId: 'day-2', startTime: '00:00', endTime: '00:30', placeId: 'hall', visible: true },
+    ], [{ id: 'late', ...late, placeId: 'loft', status: 'dirty' }]);
+    expect(await screen.findByText(/This session’s published version and “Early” \(published version\) are both in Hall on Day one: this session from 11:30 PM to 12:15 AM, “Early” on Day two from 12:00 to 12:30 AM\./)).toBeInTheDocument();
+  });
+
   it('warns about a room clash and a session past the day end, and still saves', async () => {
     await renderAt('/admin/sessions/panel');
     await waitFor(() => expect(adminSubscriptions.has('cmsSchedule_drafts')).toBe(true));
