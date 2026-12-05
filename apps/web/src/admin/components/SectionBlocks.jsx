@@ -5,6 +5,7 @@
 //
 // The page editor owns the leave guard: this list reports an unsaved order
 // or a running inline edit through onEditStateChange.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -15,17 +16,20 @@ import { useAdminApi } from '../adminApi.js';
 import { DeletedRecordResult, useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from './RecordRecovery.jsx';
 import { BLOCK_TYPE_IDS, blockTypeLabel } from '../blockTypes.js';
-import { contentBlockTitle } from '../contentDoc.js';
-import { byStoredOrder, orderSaveMessage, ordersToWrite, saveOrderWrites, useDraftOrder } from '../reorder.js';
+import { contentBlockTitle, copiedContentFields } from '../contentDoc.js';
+import { uniqueEditorialId } from '../editorialId.js';
+import { byStoredOrder, nextStoredOrder, orderSaveMessage, ordersToWrite, saveOrderWrites, useDraftOrder } from '../reorder.js';
 import { summarizePublish } from '../publishResult.js';
+import ActionMenu from './ActionMenu.jsx';
 import AdminPendingSave from './AdminPendingSave.jsx';
+import BlockTypeIcon from './BlockTypeIcon.jsx';
+import './sectionBlocks.css';
 import HomeHeroImageEditor from './HomeHeroImageEditor.jsx';
 import {
   DestructiveConfirm,
   Notice,
   primaryButtonClass,
   rowClass,
-  rowTitleLinkClass,
   secondaryButtonClass,
 } from './formControls.jsx';
 import {
@@ -34,7 +38,7 @@ import {
   ReorderControls,
   bindReorderDrop,
 } from './ReorderControls.jsx';
-import { ActionFeedback, EditRecordLink, useActionResultFocus } from './ActionFeedback.jsx';
+import { ActionFeedback, useActionResultFocus } from './ActionFeedback.jsx';
 import { AdminLoadingState, RecordState, StatusBadge, proofRowClass } from './adminChrome.jsx';
 
 const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
@@ -48,10 +52,14 @@ const FooterPagesEditor = lazy(() => import('./FooterPagesEditor.jsx'));
  *   contentRows: object[],
  *   contentReady: boolean,
  *   contentError: unknown,
+ *   contentServerRead?: number,
  *   onEditStateChange: (sectionId: string, state: { dirty: boolean, busy: boolean }) => void,
  * }} props
  */
-export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, onEditStateChange }) {
+export default function SectionBlocks({ page, section, pageRows, pagesReady, contentRows, contentReady, contentError, contentServerRead, onEditStateChange }) {
+  // A failed refresh with the blocks on screen is reported, not shown, unless
+  // they may miss the organizer's own change (adminWriteClock).
+  const contentFailed = useListenerFailureReport('content-blocks-listener', { error: contentError, hasRows: Boolean(contentReady), lastServerRead: contentServerRead });
   const pageId = page.id;
   const sectionId = section.id;
   const call = useAdminApi();
@@ -155,19 +163,18 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
     const writes = ordersToWrite(blocks);
     setSavingOrder(true);
     setNotice(null);
-    const failed = await saveOrderWrites(
+    const verdict = orderSaveMessage(await saveOrderWrites(
       writes,
-      async ({ row, order }) => {
-        await call('cmsUpdateContent', {
-          section: sectionId,
-          field: row.current.field,
-          visible: row.current.visible !== false,
-          fields: { order },
-        });
-      },
+      ({ row, order, expected }) => call('cmsUpdateContent', {
+        section: sectionId,
+        field: row.current.field,
+        visible: row.current.visible !== false,
+        fields: { order },
+        expected,
+      }),
       (row) => contentBlockTitle(row.current),
-    );
-    const verdict = orderSaveMessage(failed);
+      draft.opened,
+    ));
     setNotice(verdict);
     showToast(verdict.message, verdict.tone === 'ok' ? { announce: false } : { tone: 'error', announce: false });
     setSavingOrder(false);
@@ -205,6 +212,42 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
       const deleted = await call('cmsDeleteContent', { section: sectionId, field: row.current.field });
       setRowResult(row.id, { tone: 'ok', message: `${label} deleted. The live block and its draft were removed.`, removed: true, label, position });
       reportDeleted({ ...deleted, collection: 'cmsContent', docId: row.id, pageId, message: `${label} deleted. The live block and its draft were removed.`, editorPath: blockEditorPath(pageId, sectionId, row.current.field) });
+    } catch (err) {
+      setRowResult(row.id, { tone: 'error', message: err.message });
+    } finally {
+      requestPending.current = false;
+      setBusy(null);
+    }
+  }
+
+  // A copy is a new draft block at the end of the section, under a new field
+  // id, through the same create call the block editor uses. Only a block a
+  // copy of would show can be copied: the home hero (Home.jsx) draws its
+  // title and subtitle by field id and its photo once, so of its blocks only
+  // a call to action has a copy.
+  const copyWouldShow = (row) => !homeHeroSection || row.current?.blockType === 'cta';
+  const canDuplicate = (row) => !atMax && !writeBlocked && !draft.dirty && copyWouldShow(row)
+    && allowed.includes(row.current?.blockType);
+  async function duplicate(row) {
+    if (requestPending.current || inlineEdit.busy) return;
+    requestPending.current = true;
+    actionFocus.remember(row.id);
+    setBusy({ id: row.id, action: 'duplicate' });
+    setRowResult(row.id, null);
+    const label = contentBlockTitle(row.current);
+    const taken = new Set(contentRows.flatMap((entry) => [entry.current, entry.live, entry.draft])
+      .filter((revision) => revision?.section === sectionId)
+      .map((revision) => revision.field));
+    const field = uniqueEditorialId(`${row.current.field}-copy`, taken, 'block');
+    try {
+      await call('cmsCreateContent', {
+        section: sectionId,
+        field,
+        pageId,
+        visible: row.current.visible !== false,
+        fields: copiedContentFields(row.current, nextStoredOrder(serverBlocks)),
+      });
+      setRowResult(row.id, { tone: 'ok', message: `A copy of ${label} is saved as a draft at the end of this section.` });
     } catch (err) {
       setRowResult(row.id, { tone: 'error', message: err.message });
     } finally {
@@ -275,10 +318,12 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
           receipt shows here once, not in every section of the page. */}
       {opened ? <DeletedRecordResult owningPageId={pageId} /> : null}
       <OrderAnnouncement message={spoken} />
-      {contentError ? (
+      {contentFailed ? (
         <Notice
           tone="caution"
-          message="We lost the connection to the content list; showing the last values we received and retrying."
+          message={contentFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Trying again…`
+            : 'We lost the connection to the content list; showing the last values we received and retrying.'}
         />
       ) : null}
 
@@ -312,6 +357,8 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
           {displayed.map(({ row, result }) => {
             const index = blocks.findIndex((block) => block.id === row.id);
             const label = result?.removed ? result.label : contentBlockTitle(row.current);
+            const typeLabel = homeFooterSection && typeof row.current?.group === 'string' && row.current.group.trim()
+              ? row.current.group : blockTypeLabel(row.current?.blockType);
             if (result?.removed) return (
               <li key={row.id} className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0">
                 <div className={rowClass}><p className="font-admin-ui text-admin-base font-semibold text-admin-ink">{label}</p><StatusBadge tone="neutral">Deleted</StatusBadge></div>
@@ -327,33 +374,31 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                 )}`}
                 {...(contentReady ? bindReorderDrop(`content:${sectionId}:`, index, moveRow) : {})}
               >
-                <div className={rowClass}>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-                      <Link to={blockEditorPath(pageId, sectionId, row.current.field)} className={rowTitleLinkClass}>
-                        {label}
-                      </Link>
-                      <RecordState state={row.state} />
-                      <StatusBadge tone="info">
-                        {homeFooterSection && typeof row.current.group === 'string' && row.current.group.trim()
-                          ? row.current.group : blockTypeLabel(row.current.blockType)}
-                      </StatusBadge>
-                      {row.current.visible === false ? (
-                        <StatusBadge tone="neutral">Hidden</StatusBadge>
-                      ) : isStarterContent(row.current) ? (
-                        <StatusBadge tone="caution">Hidden until filled in</StatusBadge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 flex-wrap items-center gap-xs">
-                    <ReorderControls
-                      label={label}
-                      index={index}
-                      count={blocks.length}
-                      dragToken={`content:${sectionId}:${index}`}
-                      onMove={moveRow}
-                      disabled={!contentReady || writeBlocked}
-                    />
+                {/* One frame per block (redesign slice A2): its type icon, a
+                    one-line summary that opens it, the exception badges and
+                    one menu. Publish stays visible while the block has
+                    unpublished changes, until the page publishes as one. */}
+                <div className="admin-block-row">
+                  <ReorderControls
+                    label={label}
+                    index={index}
+                    count={blocks.length}
+                    dragToken={`content:${sectionId}:${index}`}
+                    onMove={moveRow}
+                    disabled={!contentReady || writeBlocked}
+                  />
+                  <BlockTypeIcon type={row.current.blockType} />
+                  <p className="admin-block-row__summary">
+                    <span className="admin-block-row__type">{typeLabel}:</span>{' '}
+                    <Link to={blockEditorPath(pageId, sectionId, row.current.field)} className="admin-block-row__link">{label}</Link>
+                  </p>
+                  <div className="admin-block-row__actions">
+                    {row.state.id !== 'live' ? <RecordState state={row.state} /> : null}
+                    {row.current.visible === false ? (
+                      <StatusBadge tone="neutral">Hidden</StatusBadge>
+                    ) : isStarterContent(row.current) ? (
+                      <StatusBadge tone="caution">Hidden until filled in</StatusBadge>
+                    ) : null}
                     {row.state.id !== 'live' && !draft.dirty ? (
                       <button
                         type="button"
@@ -366,7 +411,6 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                         {busy?.id === row.id && busy.action === 'publish' ? 'Publishing…' : 'Publish'}
                       </button>
                     ) : null}
-                    <EditRecordLink to={blockEditorPath(pageId, sectionId, row.current.field)} label={`Edit ${label}`} />
                     <DestructiveConfirm
                       trigger="Delete"
                       title={`Delete ${contentBlockTitle(row.current)}`}
@@ -377,6 +421,13 @@ export default function SectionBlocks({ page, section, pageRows, pagesReady, con
                       consequence="The live revision and its draft both go, and the section renders without this block."
                       permanence={<RecordRecovery collection="cmsContent" docId={row.id} />}
                       onConfirm={() => remove(row)}
+                    />
+                    <ActionMenu
+                      label={`More actions for ${label}`}
+                      items={[
+                        { label: 'Edit', to: blockEditorPath(pageId, sectionId, row.current.field) },
+                        ...(canDuplicate(row) ? [{ label: 'Duplicate', onSelect: () => duplicate(row) }] : []),
+                      ]}
                     />
                   </div>
                 </div>

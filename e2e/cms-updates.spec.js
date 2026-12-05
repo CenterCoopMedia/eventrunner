@@ -67,7 +67,7 @@ test.describe.serial('the updates editor', () => {
     await expect(page.getByRole('link', { name: 'Updates', exact: true })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('link', { name: 'Write an update' }).first().click();
     await expect(page).toHaveURL(/\/admin\/updates\/new\/update$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'New update' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'New update' })).toBeVisible();
 
     await page.getByLabel('Title', { exact: true }).fill(title);
     await page.getByLabel('Text', { exact: true }).fill('The workshop list for next year is on the schedule page.');
@@ -77,7 +77,7 @@ test.describe.serial('the updates editor', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Draft saved. It is not live until you publish it.' })).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/updates\/[A-Za-z0-9_-]{8,}$/);
     updateId = new URL(page.url()).pathname.split('/').pop();
-    await expect(page.locator('header [data-record-state]')).toHaveText('Draft');
+    await expect(page.locator('.admin-side-panel__head [data-record-state]')).toHaveText('Draft');
 
     // The database holds a dirty draft and no live doc.
     const draft = await adminDb().collection('cmsUpdates_drafts').doc(updateId).get();
@@ -85,19 +85,21 @@ test.describe.serial('the updates editor', () => {
     expect(draft.data()).toMatchObject({ title, status: 'dirty', pinned: false, visible: true });
     expect((await adminDb().collection('cmsUpdates').doc(updateId).get()).exists).toBe(false);
 
-    // The list shows the draft on the proof ground, each word under its own
-    // head, and Enter on its title opens the editor again.
+    // The list shows the draft on the proof ground, each word under its own head, and Enter on
+    // its title opens the editor again.
     await page.goto('/admin/updates');
-    const row = page.locator('tbody tr', { has: page.getByRole('link', { name: title }) });
-    await expect(row.getByRole('cell').nth(1)).toHaveText('Draft');
-    await expect(row.getByRole('cell').nth(2)).toHaveText(`October 15, ${nextYear}`);
-    await expect(row.getByRole('cell').first()).toHaveClass(/admin-proof-row/);
-    for (const [index, head] of ['Update', 'State', 'Date', 'Category', 'Placement'].entries()) {
+    const row = page.locator('tbody tr', { has: page.getByRole('button', { name: title }) });
+    await expect(row.getByRole('cell').nth(1)).toHaveText(`October 15, ${nextYear}`);
+    await expect(row.getByRole('cell').nth(4)).toHaveText('Draft');
+    // The proof ground is the second signal, on every cell of the row.
+    await expect.poll(() => row.getByRole('cell').evaluateAll((cells) => cells.map((cell) => globalThis.getComputedStyle(cell, '::before').opacity)))
+      .toEqual(['1', '1', '1', '1', '1']);
+    for (const [index, head] of ['Title', 'Date', 'Category', 'Placement', 'Status'].entries()) {
       const headBox = await page.getByRole('columnheader', { name: head, exact: true }).boundingBox();
       const cellBox = await row.getByRole('cell').nth(index).boundingBox();
       expect(Math.abs(cellBox.x - headBox.x), `${head} lines up with its head`).toBeLessThan(1);
     }
-    await row.getByRole('link', { name: title }).focus();
+    await row.getByRole('button', { name: title }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/admin/updates/${updateId}$`));
     await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
@@ -154,7 +156,7 @@ test.describe.serial('the updates editor', () => {
     await expect(publish).toBeEnabled();
     await publish.click();
     await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
-    await expect(page.locator('header [data-record-state]')).toHaveText('Live');
+    await expect(page.locator('.admin-side-panel__head [data-record-state]')).toHaveText('Live');
 
     const live = await adminDb().collection('cmsUpdates').doc(updateId).get();
     expect(live.exists).toBe(true);

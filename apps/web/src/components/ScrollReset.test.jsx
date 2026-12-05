@@ -437,3 +437,23 @@ describe('ScrollReset itself', () => {
     ).not.toThrow();
   });
 });
+
+describe('an admin side panel over its list', () => {
+  it('keeps the list where it was when a panel opens or closes', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/speakers']}>
+        <ScrollReset />
+        <Link to="/admin/speakers/rae" state={{ keepScroll: true }}>Open Rae</Link>
+        <Link to="/admin/speakers" state={{ keepScroll: true }}>Close</Link>
+        <Link to="/admin/sessions">Sessions</Link>
+      </MemoryRouter>,
+    );
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByText('Open Rae'));
+    fireEvent.click(screen.getByText('Close'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    // Any other page still opens at its top.
+    fireEvent.click(screen.getByText('Sessions'));
+    expect(scrollTo).toHaveBeenCalled();
+  });
+});

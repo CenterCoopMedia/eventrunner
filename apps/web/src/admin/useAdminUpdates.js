@@ -5,37 +5,14 @@
 // draft listener reports the write back (save → server → listener → UI;
 // nothing optimistic). Listener failures fail soft: `error` is set for a
 // notice and the last known rows keep rendering.
-import { useEffect, useMemo, useState } from 'react';
-import { subscribeAdminCollection } from './adminSource.js';
+import { useRevisionPair } from './useRevisionPair.js';
+import { useMemo } from 'react';
 import { mergeUpdateRevisions } from './updatesDoc.js';
 
 export function useAdminUpdates() {
-  const [live, setLive] = useState(null);
-  const [drafts, setDrafts] = useState(null);
-  const [liveError, setLiveError] = useState(null);
-  const [draftsError, setDraftsError] = useState(null);
-
-  useEffect(() => {
-    const unsubscribers = [
-      subscribeAdminCollection('cmsUpdates', (docs, metadata) => {
-        if (metadata?.fromCache) return;
-        setLive(docs);
-        setLiveError(null);
-      }, setLiveError),
-      subscribeAdminCollection('cmsUpdates_drafts', (docs, metadata) => {
-        if (metadata?.fromCache) return;
-        setDrafts(docs);
-        setDraftsError(null);
-      }, setDraftsError),
-    ];
-    return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe?.();
-    };
-  }, []);
+  const { live, drafts, error, ready, lastServerRead } = useRevisionPair('cmsUpdates', 'cmsUpdates_drafts');
 
   const rows = useMemo(() => mergeUpdateRevisions(live, drafts), [live, drafts]);
-  const error = liveError ?? draftsError ?? null;
-  const ready = live !== null && drafts !== null;
 
   return {
     rows,
@@ -49,6 +26,7 @@ export function useAdminUpdates() {
     // form only once this is true, so it never opens on one revision.
     ready,
     error,
+    lastServerRead,
     findRow: (id) => rows.find((row) => row.id === id) ?? null,
   };
 }

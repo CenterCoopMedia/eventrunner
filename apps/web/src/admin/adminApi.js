@@ -15,17 +15,19 @@
 // A request that got no answer, or an answer that does not say whether the
 // change was stored, throws AdminApiError('unconfirmed') with a sentence
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
+import { noteAdminWrite } from './adminWriteClock.js';
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
+import { REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
 
 /** Leading context the server prepends before the joined field errors. */
 const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
 const FIELD_SEGMENT_RE = /^([A-Za-z0-9_$[\].]+):\s*(.+)$/;
 
 export class AdminApiError extends Error {
-  constructor({ code, message, status, queueId = null, usage = null }) {
+  constructor({ code, message, status, queueId = null, usage = null, conflict = null }) {
     super(message);
     this.name = 'AdminApiError';
     this.code = code;
@@ -43,6 +45,9 @@ export class AdminApiError extends Error {
     // the error rather than being normalized away — same reasoning as
     // queueId above.
     this.usage = usage;
+    // A 409 edit-conflict names the fields another editor changed and the
+    // last save of the record (functions/src/core/confirmation.cjs).
+    this.conflict = conflict;
     this.fieldErrors = fieldErrorsOf(message);
   }
 }
@@ -84,8 +89,6 @@ export function fieldErrorsOf(message) {
     });
 }
 
-const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
-
 // Calls that only read. Their lost answer is a load failure, not an
 // unconfirmed change (#1525). The actions match the servers' own read sets:
 // ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
@@ -95,7 +98,7 @@ const UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connectio
 const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
 const READ_ACTIONS = new Set([
   'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'settings', 'status', 'template', 'templates', 'tickets',
+  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
 ]);
 
 // A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
@@ -148,12 +151,23 @@ export async function callAdminEndpoint(name, body, getIdToken) {
       message:
         typeof error.message === 'string' && error.message
           ? error.message
-          : 'The request could not be completed. Try again.',
+          : REFUSED_MESSAGE,
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
       usage: Array.isArray(payload?.usage) ? payload.usage : null,
+      conflict: error.code === 'edit-conflict' ? conflictOf(error) : null,
     });
   }
+  // A confirmed write: every list now waits for a server read after it.
+  if (!isReadCall(name, body)) noteAdminWrite();
   return payload ?? {};
+}
+
+function conflictOf(error) {
+  return {
+    fields: Array.isArray(error.fields) ? error.fields.filter((field) => typeof field === 'string') : [],
+    updatedBy: typeof error.updatedBy === 'string' ? error.updatedBy : null,
+    updatedAt: typeof error.updatedAt === 'string' ? error.updatedAt : null,
+  };
 }
 
 /**

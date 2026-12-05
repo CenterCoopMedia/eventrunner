@@ -85,6 +85,8 @@ const ROWS = [
 ];
 
 const items = () => screen.queryAllByRole('listitem');
+/** One filter tab in the Show row, by its word (the count follows it). */
+const tab = (name) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name });
 const rowFor = (id) => items().find((li) => li.textContent.includes(`Message ${id}`));
 
 async function flush() {
@@ -117,19 +119,30 @@ describe('AdminChangeRequests: the list', () => {
   it('reads the filter from ?status= and writes it back when the reader changes it', () => {
     renderPage('/admin/change-requests?status=done');
     pushRows(ROWS);
-    const select = screen.getByLabelText('Show');
-    expect(select).toHaveValue('done');
+    expect(tab(/^Done/)).toHaveAttribute('aria-pressed', 'true');
     expect(items().map((li) => li.textContent).join()).toContain('Message finished');
     expect(items()).toHaveLength(1);
 
-    fireEvent.change(select, { target: { value: 'all' } });
+    fireEvent.click(tab(/^All/));
     expect(currentSearch).toBe('?status=all');
     expect(items()).toHaveLength(4);
     expect(items()[0].textContent).toContain('Message refused');
 
     // Open is the default and leaves the address clean.
-    fireEvent.change(select, { target: { value: 'open' } });
+    fireEvent.click(tab(/^Open/));
     expect(currentSearch).toBe('');
+  });
+
+  it('keeps a failed status change in view when the filter hides its row', async () => {
+    let fail;
+    callMock.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    renderPage();
+    pushRows([request('one')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark in progress' }));
+    fireEvent.click(tab(/^Done/));
+    await act(async () => { fail(new Error('Refused.')); });
+    expect(rowFor('one')).toBeUndefined();
+    expect(screen.getByText('This did not save. Refused.')).toBeInTheDocument();
   });
 
   it('reads an unknown ?status= as Open', () => {
@@ -137,7 +150,7 @@ describe('AdminChangeRequests: the list', () => {
     expect(readFilter(null)).toBe('open');
     renderPage('/admin/change-requests?status=nope');
     pushRows(ROWS);
-    expect(screen.getByLabelText('Show')).toHaveValue('open');
+    expect(tab(/^Open/)).toHaveAttribute('aria-pressed', 'true');
     expect(items()).toHaveLength(2);
   });
 
@@ -201,11 +214,11 @@ describe('AdminChangeRequests: the list', () => {
     expect(items()).toHaveLength(1);
   });
 
-  it('keeps the last rows when the listener fails, and says so', () => {
+  it('keeps the last rows with no notice when the listener fails', () => {
     renderPage();
     pushRows([request('kept')]);
     act(() => errorCallback(new Error('offline')));
-    expect(screen.getByText(/lost the connection to the change requests/)).toBeInTheDocument();
+    expect(screen.queryByText(/lost the connection to the change requests/)).not.toBeInTheDocument();
     expect(rowFor('kept')).toBeTruthy();
   });
 });
@@ -242,7 +255,7 @@ describe('AdminChangeRequests: status changes', () => {
     expect(callMock).toHaveBeenCalledTimes(5);
   });
 
-  it('shows the saving words with aria-busy on the pressed control and disables the row’s others', async () => {
+  it('shows the saving words with aria-busy on the pressed control and holds the row’s others', async () => {
     let settle;
     callMock.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
     renderPage();
@@ -252,10 +265,13 @@ describe('AdminChangeRequests: status changes', () => {
     const saving = screen.getByRole('button', { name: 'Saving the status…' });
     expect(saving).toHaveAttribute('aria-busy', 'true');
     expect(saving).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled();
+    // Decline stays focusable and says it is unavailable; Remove's confirm is disabled.
+    const decline = screen.getByRole('button', { name: 'Decline' });
+    expect(decline).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
-    // A second press while it saves sends nothing more.
+    // A second press while it saves, on either control, sends nothing more.
     fireEvent.click(saving);
+    fireEvent.click(decline);
     expect(callMock).toHaveBeenCalledTimes(1);
 
     await act(async () => { settle({}); });
@@ -303,7 +319,7 @@ describe('AdminChangeRequests: status changes', () => {
     expect(pressed).toHaveAttribute('aria-busy', 'true');
     expect(pressed).toHaveFocus();
     // The following step is drawn, but it is not the pressed control.
-    expect(screen.getByRole('button', { name: 'Reopen' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reopen' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Reopen' })).not.toHaveAttribute('aria-busy');
 
     await act(async () => { settle({}); });

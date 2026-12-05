@@ -1,12 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { routePage } from '../lib/routePage.jsx';
 import { useAdminApi } from './adminApi.js';
 import { COLLECTION_CHOICES } from './collectionWords.js';
+import AdminIconControl from './components/AdminIconControl.jsx';
 import { Notice, linkButtonClass, secondaryButtonClass } from './components/formControls.jsx';
 import { plannerMessage } from './plannerErrors.js';
+import './components/toast.css';
 
 const DeletionContext = createContext(null);
+const ToastContext = createContext(null);
+/** How long a toast stays while the pointer and focus are elsewhere. */
+const TOAST_MS = 8000;
 
 export function DeletionUndoProvider({ children }) {
   const { key, pathname, search } = useLocation();
@@ -33,7 +39,74 @@ export function DeletionUndoProvider({ children }) {
   }, [key, pathname, search]);
 
   const value = useMemo(() => ({ result: result?.key === key ? result : null, reportDeleted }), [result, key, reportDeleted]);
-  return <DeletionContext.Provider value={value}>{children}</DeletionContext.Provider>;
+
+  const [toasts, setToasts] = useState([]);
+  const toastCount = useRef(0);
+  const showToast = useCallback((message, action = null) => {
+    toastCount.current += 1;
+    const id = toastCount.current;
+    // A toast belongs to the page that raised it, so leaving drops it.
+    setToasts((list) => [...list.filter((toast) => toast.key === key).slice(-2), { id, key, message, action }]);
+  }, [key]);
+  const dismissToast = useCallback((id) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
+  // Drop the last page's toasts, but keep one raised as this page opened
+  // (its effect runs before this one), and never bring one back on Back.
+  useEffect(() => { setToasts((list) => list.filter((toast) => toast.key === key)); }, [key]);
+  const shown = toasts.filter((toast) => toast.key === key);
+
+  return (
+    <DeletionContext.Provider value={value}>
+      <ToastContext.Provider value={showToast}>
+        {children}
+        {shown.length ? createPortal(
+          <div className="admin-room">
+            <section aria-label="Notifications" className="admin-toasts font-admin-ui">
+              {shown.map((toast) => <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />)}
+            </section>
+          </div>,
+          document.body,
+        ) : null}
+      </ToastContext.Provider>
+    </DeletionContext.Provider>
+  );
+}
+
+/**
+ * Raise a toast: `showToast(message, { label: 'Undo', run })`. A toast only
+ * repeats a result the page already states in place, so it carries no live
+ * role and one result is announced once. It leaves after a while unless the
+ * pointer or focus is on it, and when the person leaves the page.
+ */
+export function useToast() {
+  const value = useContext(ToastContext);
+  if (!value) throw new Error('DeletionUndoProvider is required.');
+  return value;
+}
+
+function Toast({ toast, onDismiss }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const { id, message, action } = toast;
+  useEffect(() => {
+    if (hovered || focused) return undefined;
+    const timer = setTimeout(() => onDismiss(id), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [hovered, focused, id, onDismiss]);
+  return (
+    <div
+      className="admin-toast"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+    >
+      <span className="admin-toast__message">{message}</span>
+      {action ? (
+        <button type="button" className="admin-toast__action" onClick={() => { action.run(); onDismiss(id); }}>{action.label}</button>
+      ) : null}
+      <AdminIconControl icon="close" label="Dismiss" className="admin-toast__dismiss" onClick={() => onDismiss(id)} />
+    </div>
+  );
 }
 
 function useDeletion() {

@@ -1,0 +1,5 @@
+/* More columns past an edge: that edge draws a rule, so the table reads as
+   scrollable. Both edges always hold the border, so the cue moves nothing. */
+.admin-table-scroll { border-inline: 3px solid transparent; }
+.admin-table-scroll[data-more~='start'] { border-inline-start-color: rgb(var(--admin-rule-strong-rgb)); }
+.admin-table-scroll[data-more~='end'] { border-inline-end-color: rgb(var(--admin-rule-strong-rgb)); }

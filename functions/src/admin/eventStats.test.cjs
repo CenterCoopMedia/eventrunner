@@ -135,12 +135,12 @@ test('getEventStats admits staff as well as operators', async () => {
   }
 });
 
-test('getEventStats runs thirty count() aggregates and reads no document body', async () => {
+test('getEventStats runs twenty-nine count() aggregates and reads no document body', async () => {
   const { db, counted } = instrument(await seeded());
   const res = await call(db);
   assert.equal(res.statusCode, 200);
-  assert.equal(counted.length, 30);
-  assert.equal(new Set(counted).size, 30);
+  assert.equal(counted.length, 29);
+  assert.equal(new Set(counted).size, 29);
   // Whole collections and one == filter each: single-field indexes serve them.
   for (const label of counted) assert.ok(label.split(' ').length <= 2, label);
 });
@@ -175,7 +175,7 @@ test('getEventStats reads every aggregate inside one read-only transaction', asy
   assert.equal(res.statusCode, 200);
   assert.equal(transactions.length, 1);
   assert.deepEqual(transactions[0].options, { readOnly: true });
-  assert.equal(transactions[0].reads.length, 30);
+  assert.equal(transactions[0].reads.length, 29);
 });
 
 test('getEventStats returns the counts for the seeded demo event', async () => {
@@ -196,9 +196,6 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
   await addDocs(db, 'speakers', 'invited', 2, { status: 'invited' });
   await addDocs(db, 'speakers', 'accepted', 3, { status: 'accepted' });
   await addDocs(db, 'speakers', 'removed', 4, { status: 'removed' });
-  // One resolved error and two unresolved.
-  await addDocs(db, 'system_errors', 'resolved', 1, { resolved: true });
-  await addDocs(db, 'system_errors', 'open', 2, { resolved: false });
   // One session with unpublished changes, and one taken off the site.
   const [changed, hidden] = db.ids('cmsSchedule_drafts');
   await db.collection('cmsSchedule_drafts').doc(changed).update({ status: 'dirty' });
@@ -224,7 +221,6 @@ test('getEventStats returns the counts for the seeded demo event', async () => {
       cmsUpdates: { published: 1, drafts: 0 },
       cmsPages: { published: 14, drafts: 0 },
     },
-    errors: { unresolved: 2 },
     funnel: [
       { id: 'accounts', count: 10 },
       { id: 'ticketed-or-approved', count: 5 },
@@ -276,7 +272,6 @@ test('getEventStats answers exactly these key paths, integers and a timestamp on
     'content.cmsSchedule.drafts', 'content.cmsSchedule.published',
     'content.cmsTimeline.drafts', 'content.cmsTimeline.published',
     'content.cmsUpdates.drafts', 'content.cmsUpdates.published',
-    'errors.unresolved',
     'funnel',
     'readAt',
     'registrations.byStatus.approved', 'registrations.byStatus.pending',

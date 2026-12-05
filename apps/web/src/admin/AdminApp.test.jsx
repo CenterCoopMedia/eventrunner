@@ -352,7 +352,6 @@ describe('admin route gating', () => {
       'Email log',
       'Version history',
       'Change requests',
-      'System errors',
       'Unpublished changes',
     ]) {
       expect(navigation.getByRole('link', { name: tab })).toBeInTheDocument();
@@ -365,6 +364,7 @@ describe('admin route gating', () => {
   it('keeps unknown admin routes inside the admin shell', async () => {
     await renderAt('/admin/nope');
     expect(screen.getByRole('heading', { name: 'Admin page not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/admin');
     expect(screen.getByRole('navigation', { name: 'Admin sections' })).toBeInTheDocument();
   });
 
@@ -539,7 +539,7 @@ describe('admin route gating', () => {
     for (const tab of ['Overview', 'Pages', 'Sessions', 'Organizations', 'Updates', 'Timeline', 'Media', 'Materials', 'Version history', 'Unpublished changes', 'Speakers', 'Attendees', 'Badges', 'Scheduled reminders', 'Live updates', 'Ticketing', 'Invoices', 'Import records', 'Feedback', 'Email log', 'Change requests', 'Event', 'Data export']) {
       expect(navigation.getByRole('link', { name: tab })).toBeInTheDocument();
     }
-    for (const tab of ['Registration form', 'Features', 'Branding', 'Access', 'System errors']) {
+    for (const tab of ['Registration form', 'Features', 'Branding', 'Access']) {
       expect(navigation.queryByRole('link', { name: tab })).toBeNull();
     }
     // The tier is said in a word beside the address, never left to inference.
@@ -594,7 +594,7 @@ describe('admin route gating', () => {
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Organizations' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getAllByRole('link', { name: 'Add an organization' })[0]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'New organization' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'New organization' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
   });
 
@@ -633,7 +633,7 @@ describe('admin route gating', () => {
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getAllByRole('link', { name: 'Add an entry' })[0]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'New entry' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New entry' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
 
     // The editor's calls go through the shell's admin call mock.
@@ -673,9 +673,11 @@ describe('admin route gating', () => {
     currentUser = { uid: 'staff-1', email: 'staff@example.org', getIdToken: async () => 'id-token' };
     await renderAt('/admin/updates/new/update');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'New update' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New update' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'This section needs operator access' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('aria-current', 'page');
+    // The breadcrumb also links to Updates; the rail marks the current page.
+    const rail = screen.getByRole('navigation', { name: 'Admin sections' });
+    expect(within(rail).getByRole('link', { name: 'Updates' })).toHaveAttribute('aria-current', 'page');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Staff post' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Written by staff.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -792,7 +794,7 @@ describe('admin route gating', () => {
     });
     await renderAt('/admin/access');
     const row = (await screen.findByText('admin@example.org', { selector: 'span' })).closest('tr');
-    fireEvent.click(within(row).getByRole('button', { name: 'Change admin@example.org to staff' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Change to staff: admin@example.org' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Change admin@example.org to staff' })).getByRole('button', { name: 'Change to staff' }));
 
     expect(await screen.findByRole('heading', { name: 'This section needs operator access' })).toBeInTheDocument();

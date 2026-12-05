@@ -3,7 +3,7 @@ import '../plannerFields.css';
 // One promo code's form (ADR 0004). It checks the
 // fields with the shared validator before sending; the server checks again
 // and owns the use count, which this form never sends.
-import PlannerSwitch from './PlannerSwitch.jsx';
+import Switch from './Switch.jsx';
 import { useState } from 'react';
 import { validatePromoCode } from 'shared/promoCodes';
 import { currencyDigits } from '../../lib/ticketingDetails.js';
@@ -35,7 +35,7 @@ function readValue(kind, text, currency) {
  * @param {{ promo: object, creating: boolean, catalog: object, timezone: string,
  *   busy: boolean, onSave: (promo: object) => void, onCancel: () => void }} props
  */
-export default function StripePromoCodeEditor({ promo, creating, catalog, timezone, busy, onSave, onCancel }) {
+export default function StripePromoCodeEditor({ formRef, promo, creating, catalog, timezone, busy, onSave, onCancel }) {
   const currency = catalog?.currency || 'usd';
   const [draft, setDraft] = useState(() => ({ ...EMPTY_PROMO, ...promo }));
   const [texts, setTexts] = useState(() => ({
@@ -72,7 +72,7 @@ export default function StripePromoCodeEditor({ promo, creating, catalog, timezo
 
   const valueLabel = draft.kind === 'percent' ? 'Percent off' : `Amount off each ticket (${currency.toUpperCase()})`;
   return (
-    <form className="space-y-md" onSubmit={submit} noValidate aria-label={creating ? 'New promo code' : `Edit ${draft.code}`}>
+    <form ref={formRef} className="space-y-md" onSubmit={submit} noValidate aria-label={creating ? 'New promo code' : `Edit ${draft.code}`}>
       <div className="planner-fields grid gap-md sm:grid-cols-2">
         {creating ? <TextField help="Attendees enter this at checkout." label="Code" value={draft.code} onChange={(value) => change('code', value)} error={errors.code}
           maxLength={32} autoCapitalize="characters"  /> : <p className="text-admin-base font-semibold">{draft.code}</p>}
@@ -105,7 +105,7 @@ export default function StripePromoCodeEditor({ promo, creating, catalog, timezo
           <FieldError message={errors.addOnIds} />
         </fieldset>
       ) : null}
-      <PlannerSwitch help="Allow attendees to use this code during its start and end dates." label="Code is active" checked={draft.active} onChange={(value) => change('active', value)} />
+      <Switch hint="Allow attendees to use this code during its start and end dates." label="Code is active" checked={draft.active} onChange={(value) => change('active', value)} />
       <div className="flex flex-wrap gap-sm">
         <button type="submit" className={primaryButtonClass} aria-label={busy ? 'Saving promo code…' : 'Save promo code'} aria-busy={busy} aria-disabled={busy}>{busy ? 'Saving promo code…' : 'Save'}</button>
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>Cancel</button>

@@ -71,13 +71,19 @@ function audit(tx, db, { action, actor, code, at, details = {} }) {
 }
 
 /** Every code, by code. A deployment has a handful; the cap only bounds a read. */
+/** A stored code as the list shows it: a code from before add-ons has none. */
+function promoView(data) {
+  return { ...data, ticketTypeIds: data.ticketTypeIds || [], addOnIds: data.addOnIds || [] };
+}
+
 async function listPromoCodes({ db }) {
   const snap = await db.collection(PROMO_CODES).limit(MAX_LISTED).get();
   const codes = snap.docs.map((doc) => {
     const data = doc.data();
+    const shown = promoView(data);
     return {
       confirmationVersion: confirmationVersion(doc.ref.path, data),
-      code: doc.id, kind: data.kind, value: data.value, ticketTypeIds: data.ticketTypeIds || [], addOnIds: data.addOnIds || [],
+      code: doc.id, kind: data.kind, value: data.value, ticketTypeIds: shown.ticketTypeIds, addOnIds: shown.addOnIds,
       maxUses: data.maxUses ?? null, maxPerOrder: data.maxPerOrder ?? null,
       startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null, active: data.active === true,
       used: Number.isSafeInteger(data.used) ? data.used : 0,
@@ -111,7 +117,7 @@ async function savePromoCode({ db, actor, body, now }) {
     let next = verdict.value;
     if (opened && snap.exists) {
       // updatedBy holds a uid, which a message must not show.
-      next = mergeOpenedFields({ sent: next, expected: opened, stored: { ...snap.data(), updatedBy: null } });
+      next = mergeOpenedFields({ sent: next, expected: opened, stored: { ...snap.data(), updatedBy: null }, view: promoView });
       const merged = validatePromoCode(next);
       if (!merged.ok) throw new CommerceError('bad-request', `Another editor changed this code: ${Object.values(merged.errors)[0]}`, 400);
       next = merged.value;

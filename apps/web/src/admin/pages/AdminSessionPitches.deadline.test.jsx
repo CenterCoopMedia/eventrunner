@@ -7,6 +7,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router';
 
 let pitchCall;
+// The call as the form opened it, sent as `expected` (#1645).
+const opened = () => ({ enabled: pitchCall.enabled, closesAt: pitchCall.closesAt, externalFormUrl: pitchCall.externalFormUrl });
 let pushCall;
 let operator = true;
 const call = vi.fn();
@@ -27,7 +29,8 @@ import AdminPitchSettings from './AdminPitchSettings.jsx';
 const STORED = '2027-02-01T04:59:59.000Z';
 const dateField = () => screen.getByLabelText('Deadline Date');
 const timeField = () => screen.getByLabelText('Deadline Time');
-const saveButton = () => screen.getByRole('button', { name: 'Save call settings' });
+// The page's save bar saves every changed form.
+const saveButton = () => screen.getByRole('button', { name: 'Save changes' });
 
 // The call settings live on /admin/pitches/settings (ADR 0008, admin review).
 function open() {
@@ -57,14 +60,14 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(dateField(), { target: { value: '2027-01-15' } });
     fireEvent.change(timeField(), { target: { value: '23:59' } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-01-16T04:59:00.000Z', externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-01-16T04:59:00.000Z', externalFormUrl: null, expected: opened() }));
   });
 
   it('keeps the stored deadline as it was when only another setting changes', async () => {
     open();
     fireEvent.click(screen.getByLabelText('Accept session pitches'));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: STORED, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: STORED, externalFormUrl: null, expected: opened() }));
   });
 
   it('refuses a cleared deadline before calling the server and moves focus to it', async () => {
@@ -110,23 +113,21 @@ describe('AdminSessionPitches deadline', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /EDT/ })).toHaveFocus());
     fireEvent.click(screen.getByRole('radio', { name: /EST/ }));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-11-07T06:30:00.000Z', externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: '2027-11-07T06:30:00.000Z', externalFormUrl: null, expected: opened() }));
   });
 
   it('shows "Call settings saved." after the saved values come back through the snapshot', async () => {
     open();
-    const button = saveButton();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
     fireEvent.change(timeField(), { target: { value: '22:00' } });
-    button.focus();
-    fireEvent.click(button);
+    fireEvent.click(saveButton());
     await waitFor(() => expect(call).toHaveBeenCalled());
     const saved = { enabled: true, closesAt: '2027-02-01T03:00:00.000Z', externalFormUrl: null };
     act(() => pushCall(saved));
     expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
-    // The same panel, not a remount: the button the person pressed keeps focus.
-    expect(saveButton()).toBe(button);
-    expect(button).toHaveFocus();
+    // The same panel, not a remount, and nothing is left to save.
     expect(timeField()).toHaveValue('22:00');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('keeps the message when the snapshot lands before the save response', async () => {
@@ -136,7 +137,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(timeField(), { target: { value: '22:00' } });
     fireEvent.click(saveButton());
     // The button keeps focus while the save runs: it says it is busy instead of going disabled.
-    const busyButton = screen.getByRole('button', { name: 'Save call settings' });
+    const busyButton = screen.getByRole('button', { name: /Save changes|Saving your changes/ });
     expect(busyButton).not.toBeDisabled();
     expect(busyButton).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(busyButton);
@@ -146,6 +147,24 @@ describe('AdminSessionPitches deadline', () => {
     await act(async () => resolve(saved));
     expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
     expect(screen.queryByText(/The saved call settings changed/)).toBeNull();
+  });
+
+  it('shows the merged save, not the submitted values, when another operator closed the call first', async () => {
+    let resolve;
+    call.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    open();
+    fireEvent.change(timeField(), { target: { value: '22:00' } });
+    fireEvent.click(saveButton());
+    // The server kept the other operator's closed call beside this deadline,
+    // and the snapshot of that result arrives before the response.
+    const merged = { enabled: false, closesAt: '2027-02-01T03:00:00.000Z', externalFormUrl: null };
+    act(() => pushCall(merged));
+    await act(async () => resolve(merged));
+    expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Accept session pitches')).not.toBeChecked();
+    expect(timeField()).toHaveValue('22:00');
+    expect(screen.queryByText(/The saved call settings changed/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('keeps unsaved edits after a failed save', async () => {
@@ -187,11 +206,14 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByText('The session pitch call could not be saved.')).toBeNull();
     expect(screen.queryByText('Enter a time.')).toBeNull();
     expect(timeField()).toHaveValue('12:00');
+    fireEvent.change(timeField(), { target: { value: '13:00' } });
     fireEvent.click(saveButton());
     await screen.findByText('Call settings saved.');
-    expect(call).toHaveBeenLastCalledWith('updatePitchCall', {
-      enabled: false, closesAt: '2027-03-01T17:00:00.000Z', externalFormUrl: null,
-    });
+    // The loaded settings, with the hour this test changed after loading them.
+    const [name, body] = call.mock.calls.at(-1);
+    expect(name).toBe('updatePitchCall');
+    expect(body).toMatchObject({ enabled: false, externalFormUrl: null });
+    expect(Date.parse(body.closesAt)).toBe(Date.parse('2027-03-01T18:00:00.000Z'));
   });
 
   it('reads a saved call with no deadline as "Open until I close it"', () => {
@@ -203,14 +225,18 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.getByText('Turn off “Accept session pitches” to close the call.')).toBeInTheDocument();
   });
 
-  it('clears a save error when a newer set of pitch options replaces the clean form', async () => {
+  it('clears a save error when Discard puts the saved pitch options back, and then takes a newer set', async () => {
     call.mockRejectedValueOnce(new Error('The pitch options could not be saved.'));
     open();
-    fireEvent.click(screen.getByRole('button', { name: 'Save pitch form options' }));
+    fireEvent.change(screen.getByLabelText('Formats'), { target: { value: 'Panel' } });
+    fireEvent.keyDown(screen.getByLabelText('Formats'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('The pitch options could not be saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByText('The pitch options could not be saved.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
     act(() => pushCall({ ...pitchCall, formOptions: { formats: ['Field demonstration'] } }));
     expect(await screen.findByText('Field demonstration')).toBeInTheDocument();
-    expect(screen.queryByText('The pitch options could not be saved.')).toBeNull();
   });
 
   it('saves "Open until I close it" as a null deadline without asking for a date', async () => {
@@ -220,7 +246,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Open until I close it' }));
     expect(screen.queryByLabelText('Deadline Date')).toBeNull();
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: null, expected: opened() }));
     expect(await screen.findByText('Call settings saved.')).toBeInTheDocument();
   });
 
@@ -231,7 +257,7 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.change(screen.getByLabelText('Where people pitch'), { target: { value: 'external' } });
     fireEvent.change(screen.getByLabelText('External form address'), { target: { value: 'https://airtable.com/appExample/shrExample' } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample', expected: opened() }));
   });
 
   it('closes a no-deadline call by hand: clear "Accept session pitches" and save', async () => {
@@ -240,7 +266,7 @@ describe('AdminSessionPitches deadline', () => {
     open();
     fireEvent.click(screen.getByLabelText('Accept session pitches'));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: null, externalFormUrl: null }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: false, closesAt: null, externalFormUrl: null, expected: opened() }));
   });
 
   it('brings the earlier date back when staff return to a set deadline', async () => {
@@ -249,8 +275,8 @@ describe('AdminSessionPitches deadline', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'At a set date and time' }));
     expect(dateField()).toHaveValue('2027-01-31');
     expect(timeField()).toHaveValue('23:59:59');
-    fireEvent.click(saveButton());
-    await waitFor(() => expect(call).toHaveBeenCalledWith('updatePitchCall', { enabled: true, closesAt: STORED, externalFormUrl: null }));
+    // Back where it started, so there is nothing to save.
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('asks for a date when staff move a no-deadline call to a set deadline', async () => {
@@ -280,10 +306,34 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByRole('link', { name: 'Call settings' })).toBeNull();
   });
 
-  it('aligns the filter and search fields on their inputs at wide widths', () => {
+  it('says the call closed once its deadline passes while the queue is open', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T23:58:00-05:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
+      expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(2 * 60 * 1000); });
+      expect(screen.getByText(/The call closed/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says the call closed when a saved deadline arrives already in the past', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T23:58:00-05:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
+      vi.setSystemTime(new Date('2027-02-01T00:30:00-05:00'));
+      act(() => pushCall({ enabled: true, closesAt: '2027-02-01T00:10:00-05:00', externalFormUrl: null }));
+      expect(screen.getByText(/The call closed/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('states the call in one line above the queue and keeps its form on its own page (issue 1582)', () => {
     render(<MemoryRouter><AdminSessionPitches /></MemoryRouter>);
-    const row = screen.getByLabelText('Decision').closest('.grid');
-    expect(row).toContainElement(screen.getByLabelText('Search'));
-    expect(row.className).toMatch(/\bsm:items-end\b/);
+    expect(screen.getByText(/Accepting pitches on this site’s form until/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change call settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 });

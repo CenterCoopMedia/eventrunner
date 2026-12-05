@@ -268,3 +268,14 @@ test('two editors of one announcement: different fields both saved, the same fie
   assert.equal((await save(input({ message: 'Last.' }))).statusCode, 200);
   assert.equal(db.docs.get('announcements/a1').message, 'Last.');
 });
+
+test('a stale announcement save after another editor deleted it is refused and writes nothing', async () => {
+  const db = fakeDb({ 'announcements_public/current': { announcements: [] } });
+  const before = new Map(db.docs);
+  const response = res();
+  await createSaveAnnouncementHandler(deps(db))(req({ id: 'gone', announcement: input({ message: 'Edited.' }), expected: input() }), response);
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.body.error.code, 'edit-conflict');
+  assert.match(response.body.error.message, /deleted/);
+  assert.deepEqual(db.docs, before);
+});

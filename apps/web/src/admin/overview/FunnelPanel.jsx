@@ -22,42 +22,49 @@ const STAGE_WORDS = Object.freeze({
   approved: 'Approved',
 });
 
-function Stage({ stage, total }) {
+function Stage({ stage, total, pending }) {
   const lineId = useId();
   return (
     <li className="flex flex-col gap-2xs">
       <p id={lineId} className="text-admin-base text-admin-ink">
         <span className="font-semibold">{STAGE_WORDS[stage.id] ?? 'Registration progress'}:</span>{' '}
-        <Figure value={stage.count} /> of <Figure value={total} />
+        <Figure value={stage.count} pending={pending} /> of <Figure value={total} pending={pending} />
       </p>
-      <progress
-        aria-labelledby={lineId}
-        value={Math.min(stage.count, total)}
-        max={total}
-        className="h-2 w-full max-w-xl accent-admin-action"
-      />
+      {/* A still track while pending: an empty <progress> is indeterminate,
+          and browsers animate that. */}
+      {pending ? <span aria-hidden="true" className="admin-overview-track" /> : (
+        <progress
+          aria-labelledby={lineId}
+          value={Math.min(stage.count, total)}
+          max={total}
+          className="admin-overview-progress"
+        />
+      )}
     </li>
   );
 }
 
+/** The three stages, drawn at size before the figures arrive. */
+const PENDING_STAGES = Object.keys(STAGE_WORDS).map((id) => ({ id, count: 0 }));
+
 /**
- * @param {{ funnel: Array<{ id: string, count: number }>|undefined, revoked: number|undefined }} props
+ * @param {{ funnel: Array<{ id: string, count: number }>|undefined, revoked: number|undefined, pending?: boolean }} props
  */
-export default function FunnelPanel({ funnel, revoked = 0 }) {
-  const stages = Array.isArray(funnel) ? funnel : [];
+export default function FunnelPanel({ funnel, revoked = 0, pending = false }) {
+  const stages = pending ? PENDING_STAGES : Array.isArray(funnel) ? funnel : [];
   const total = stages[0]?.count ?? 0;
   return (
-    <Panel help="See how many attendees have signed up, got tickets, and been approved."
+    <Panel
       title="Registration funnel"
-      description="See how many attendees have signed up, got tickets, and been approved."
+      description="How many attendees have signed up, got tickets, and been approved."
     >
-      {total === 0 ? (
+      {total === 0 && !pending ? (
         <p className="text-admin-base text-admin-ink">No one has signed up yet.</p>
       ) : (
         <div className="flex flex-col gap-sm">
           <ol className="flex flex-col gap-sm">
             {stages.map((stage) => (
-              <Stage key={stage.id} stage={stage} total={total} />
+              <Stage key={stage.id} stage={stage} total={total} pending={pending} />
             ))}
           </ol>
           {revoked > 0 ? (

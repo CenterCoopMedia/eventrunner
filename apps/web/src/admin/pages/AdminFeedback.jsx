@@ -7,19 +7,25 @@ import PlannerFeatureControls from '../components/PlannerFeatureControls.jsx';
 // status write goes through the admin endpoint (updateFeedbackStatus),
 // because firestore.rules deny every client write to the collection.
 //
-// Restyled onto the fixed admin identity (docs/plans/2026-08-27-admin-
-// identity-story.md): the job line via AdminPageHeader, the galley for the
-// row list (hairline rows, mono data, no zebra, no row cards), and the
-// status word set in a badge whose tinted ground and ink agree with it,
+// On the December 2026 page anatomy: the header's status line counts the
+// open messages, Share feedback sits with the title, filter tabs with counts
+// and a result sentence sit above the galley (hairline rows, no zebra, no
+// row cards), dates are on the event's clock, busy controls stay focusable
+// (aria-disabled, the write guard refuses), and the
+// status word is set in a badge whose tinted ground and ink agree with it,
 // because a state is always a word first and colour is never the only
 // signal (§8.1). An archived row is dead matter: it takes the dead tone and
 // keeps its word.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useSearchParams } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection } from '../adminSource.js';
-import { toDate } from '../versionHistory.js';
+import { formatPublishedAt, toDate } from '../versionHistory.js';
+import BusyLabel from '../../components/BusyLabel.jsx';
+import ListFilters from '../components/ListFilters.jsx';
 import FeedbackModal from '../../components/FeedbackModal.jsx';
 import RequestScreenshots from '../components/RequestScreenshots.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -27,7 +33,6 @@ import { useRequestAnchor } from '../useRequestAnchor.js';
 import {
   Notice,
   Panel,
-  inputClass,
   linkButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
@@ -43,11 +48,14 @@ const STATUS_OPTIONS = [
   { value: 'archived', label: 'Archived' },
 ];
 
+// The tabs after "All" (ListFilters draws "All" first). Open is every
+// message not archived, and the page opens on it.
 const STATUS_FILTERS = [
-  { value: 'open', label: 'Open' },
-  { value: 'all', label: 'All' },
-  ...STATUS_OPTIONS,
+  { id: 'open', label: 'Open', match: (row) => row.status !== 'archived' },
+  ...STATUS_OPTIONS.map((option) => ({ id: option.value, label: option.label, match: (row) => (row.status ?? 'new') === option.value })),
 ];
+
+const CATEGORY_WORDS = Object.freeze({ bug: 'Bug report', feature: 'Suggestion', general: 'Feedback', feedback: 'Feedback' });
 
 /** A mailto recipient keeps its one @. Each side is encoded so a ? or & cannot add a header. */
 function feedbackMailtoHref(email) {
@@ -77,14 +85,25 @@ const STATUS_LABELS = Object.freeze(
 export default function AdminFeedback() {
   const call = useAdminApi();
   const { showToast } = useToast();
-  const { features } = useEventConfig();
+  const { features, eventConfig } = useEventConfig();
   const [searchParams] = useSearchParams();
   const requestId = searchParams.get('request');
 
   const [rows, setRows] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [listError, setListError] = useState(null);
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('feedback-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [filter, setFilter] = useState(() => requestId ? 'all' : 'open');
+  // Counts filter choices, read by a write that settles later: a person who
+  // chose a filter meanwhile (even back to the same one) keeps the focus
+  // where they put it.
+  const filterChoices = useRef(0);
+  const chooseFilter = (next) => {
+    filterChoices.current += 1;
+    focusAfterRef.current = null;
+    setFilter(next);
+  };
   useRequestAnchor(requestId, rows);
   const [updating, setUpdating] = useState(null);
   const writeRef = useRef(false);
@@ -103,34 +122,32 @@ export default function AdminFeedback() {
   useEffect(() => {
     return subscribeAdminCollection(
       'feedback',
-      (docs) => { setRows(docs); setListError(null); },
+      (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
       setListError,
     );
   }, []);
 
   const ordered = useMemo(() => {
     if (!rows) return [];
-    const filtered = rows.filter((row) => {
-      if (filter === 'all') return true;
-      if (filter === 'open') return row.status !== 'archived';
-      return row.status === filter;
-    });
+    const match = STATUS_FILTERS.find((item) => item.id === filter)?.match ?? (() => true);
+    const filtered = rows.filter(match);
     return filtered.sort((a, b) => (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0));
   }, [rows, filter]);
 
   // A successful status change can remove the active control or its whole
   // row. Wait for the listener and the write to settle before handing focus
-  // to the nearest surviving row, or the filter when the list is empty.
+  // to the nearest surviving row, or the chosen filter tab when the list is
+  // empty.
   useEffect(() => {
     const request = focusAfterRef.current;
     if (!request || updating || !statusResult) return;
     const source = rows?.find((row) => row.id === request.id);
     if (source && source.status !== request.status) return;
     const target = [request.id, ...request.neighbours]
-      .map((id) => rowRefs.current.get(id)?.querySelector('button:not(:disabled)'))
+      .map((id) => rowRefs.current.get(id)?.querySelector('button'))
       .find(Boolean);
     focusAfterRef.current = null;
-    (target ?? filterRef.current)?.focus();
+    (target ?? filterRef.current?.querySelector('[aria-pressed="true"]'))?.focus();
   }, [ordered, rows, updating, statusResult]);
 
   const resultAnchorId = statusResult
@@ -144,6 +161,7 @@ export default function AdminFeedback() {
     const index = ordered.findIndex((row) => row.id === id);
     const neighbours = [...ordered.slice(index + 1), ...ordered.slice(0, index).reverse()]
       .map((row) => row.id);
+    const startChoices = filterChoices.current;
     setUpdating({ id, status });
     setStatusError(null);
     setStatusResult(null);
@@ -153,7 +171,7 @@ export default function AdminFeedback() {
       const message = status === 'archived'
         ? 'Feedback archived.'
         : status === 'reviewed' ? 'Feedback marked reviewed.' : 'Feedback restored.';
-      focusAfterRef.current = { id, status, neighbours };
+      if (filterChoices.current === startChoices) focusAfterRef.current = { id, status, neighbours };
       setStatusResult({ id, neighbours, message });
       showToast(message, { announce: false });
     } catch (err) {
@@ -165,152 +183,142 @@ export default function AdminFeedback() {
     }
   }
 
+  const openCount = rows ? rows.filter((row) => row.status !== 'archived').length : 0;
+  const filterWord = filter === 'all' ? '' : ` ${(STATUS_FILTERS.find((item) => item.id === filter)?.label ?? '').toLowerCase()}`;
+  const busy = (id, status) => updating?.id === id && updating.status === status;
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Bug reports and feedback submitted through the public site."
+      <AdminPageHeader
         title="Feedback"
+        identifiers={rows === null ? 'Loading feedback…' : `${openCount} open ${openCount === 1 ? 'message' : 'messages'}`}
         description="Bug reports and feedback submitted through the public site."
-        actions={
-          // The filter lives in the title band, so its label sits beside the
-          // control rather than over it: a stacked label would make the band
-          // two lines tall on one page alone.
-          <label className="flex items-center gap-xs text-admin-sm font-semibold text-admin-ink">
-            Show
-            <select data-help-skip="Read-status filter; its label and options fully describe the filter."
-              ref={filterRef}
-              className={`${inputClass} w-auto min-w-[14rem]`}
-              value={filter}
-              disabled={Boolean(updating)}
-              onChange={(event) => {
-                focusAfterRef.current = null;
-                setFilter(event.target.value);
-              }}
-            >
-              {STATUS_FILTERS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        }
+        actions={features.feedbackInbox ? (
+          <button type="button" className={secondaryButtonClass} onClick={() => setSharing(true)}>Share feedback</button>
+        ) : null}
       />
       <PlannerFeatureControls choices={[{ key: 'feedbackInbox', label: 'Collect feedback' }]} />
-      {features.feedbackInbox ? (
-        <div>
-          <button type="button" className={secondaryButtonClass} onClick={() => setSharing(true)}>Share feedback</button>
-        </div>
-      ) : null}
       {sharing && features.feedbackInbox ? <FeedbackModal onClose={() => setSharing(false)} /> : null}
 
-      {listError ? (
+      {listFailed ? (
         <Notice
           tone="caution"
-          message="The feedback list did not refresh. Reconnecting…"
+          message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Reconnecting…` : "The feedback list did not refresh. Reconnecting…"}
         />
       ) : null}
-
-      {statusResult && !resultAnchorId ? (
-        <Notice tone="ok" message={statusResult.message} />
-      ) : null}
-
       {rows === null ? (
-        <AdminLoadingState label="Loading feedback…" />
-      ) : ordered.length === 0 ? (
-        <AdminEmptyState title="No feedback here" description="Show all feedback to check other messages." action={<button type="button" className={secondaryButtonClass} onClick={() => setFilter('all')}>Show all feedback</button>} />
+        <AdminLoadingState label="Loading feedback…" rows={3} />
       ) : (
-        <Panel flush>
-          <ul>
-            {ordered.map((row) => (
-              <li
-                key={row.id}
-                id={`request-${row.id}`}
-                tabIndex={-1}
-                ref={(node) => {
-                  if (node) rowRefs.current.set(row.id, node);
-                  else rowRefs.current.delete(row.id);
-                }}
-                className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0"
-              >
-                {/* The galley rhythm, but aligned to the top rather than
-                    centred: a submission is a message of any length beside a
-                    fixed column of controls. */}
-                <div className="flex flex-wrap items-start justify-between gap-sm px-md py-sm">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-                      <StatusBadge tone={STATUS_TONE[row.status] ?? STATUS_TONE.new}>
-                        {STATUS_LABELS[row.status] ?? STATUS_LABELS.new}
-                      </StatusBadge>
-                      <span className="font-admin-data text-admin-xs text-admin-ink-secondary">
-                        {{ bug: 'Bug report', feature: 'Suggestion', general: 'Feedback', feedback: 'Feedback' }[row.category] ?? 'Feedback'}
-                      </span>
-                      <span className="font-admin-data text-admin-xs text-admin-ink-secondary">
-                        {toDate(row.createdAt)?.toLocaleString() ?? ''}
-                      </span>
+        <div className="flex flex-col gap-sm">
+          <div ref={filterRef} className="flex flex-col gap-xs">
+            <ListFilters
+              label="Show"
+              filters={STATUS_FILTERS}
+              value={filter}
+              items={rows}
+              onChange={chooseFilter}
+            />
+            <p role="status" className="text-admin-sm tabular-nums text-admin-ink-secondary">
+              {`${ordered.length} of ${rows.length} ${rows.length === 1 ? 'message' : 'messages'}${filterWord ? ` shown:${filterWord}` : ''}`}
+            </p>
+          </div>
+          {statusResult && !resultAnchorId ? (
+            <Notice tone="ok" message={statusResult.message} />
+          ) : null}
+          {/* The tabs stay live during a write, so a failed row can be outside
+              the chosen filter; its failure then shows here, where it is seen. */}
+          {statusError && !ordered.some((row) => row.id === statusError.id) ? (
+            <Notice tone="error" message={`A status change did not save. ${statusError.message}`} />
+          ) : null}
+          {ordered.length === 0 ? (
+            <AdminEmptyState title="No feedback here" description="Show all feedback to check other messages." action={<button type="button" className={secondaryButtonClass} onClick={() => chooseFilter('all')}>Show all feedback</button>} />
+          ) : (
+            <Panel flush>
+              <ul aria-label="Feedback messages">
+                {ordered.map((row) => (
+                  <li
+                    key={row.id}
+                    id={`request-${row.id}`}
+                    tabIndex={-1}
+                    ref={(node) => {
+                      if (node) rowRefs.current.set(row.id, node);
+                      else rowRefs.current.delete(row.id);
+                    }}
+                    className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0"
+                  >
+                    {/* A message of any length beside a fixed column of
+                        controls; on a phone the controls go under it. */}
+                    <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-admin-sm text-admin-ink-secondary">
+                          <StatusBadge tone={STATUS_TONE[row.status] ?? STATUS_TONE.new}>
+                            {STATUS_LABELS[row.status] ?? STATUS_LABELS.new}
+                          </StatusBadge>
+                          <span className="font-semibold text-admin-ink">{CATEGORY_WORDS[row.category] ?? 'Feedback'}</span>
+                          <span className="tabular-nums">{formatPublishedAt(toDate(row.createdAt)?.getTime(), eventConfig?.timezone) ?? ''}</span>
+                        </div>
+                        <p className="mt-2xs whitespace-pre-wrap text-admin-base text-admin-ink wrap-anywhere">
+                          {row.message}
+                        </p>
+                        <RequestScreenshots row={row} source="feedback" call={call} />
+                        {row.email ? (
+                          <a href={feedbackMailtoHref(row.email)} className={`mt-3xs ${linkButtonClass}`}>
+                            {row.email}
+                          </a>
+                        ) : null}
+                      </div>
+                      <div className="flex min-w-0 flex-col items-start gap-2xs sm:items-end">
+                        {statusResult && resultAnchorId === row.id ? (
+                          <Notice tone="ok" message={statusResult.message} />
+                        ) : null}
+                        {/* The failure stays beside the buttons that caused it,
+                            on the row it belongs to, until the next attempt. */}
+                        {statusError?.id === row.id ? (
+                          <Notice tone="error" message={`This did not save. ${statusError.message}`} />
+                        ) : null}
+                        <div className="flex flex-wrap gap-xs">
+                          {/* Only a `new` row offers "Mark reviewed" — showing it on
+                              an archived row would silently unarchive on click. */}
+                          {row.status === 'new' || !row.status ? (
+                            <button
+                              type="button"
+                              className={secondaryButtonClass}
+                              onClick={() => setStatus(row.id, 'reviewed')}
+                              aria-disabled={updating ? 'true' : undefined}
+                              aria-busy={busy(row.id, 'reviewed') || undefined}
+                            >
+                              <BusyLabel busy={busy(row.id, 'reviewed')} pending="Marking reviewed…">Mark reviewed</BusyLabel>
+                            </button>
+                          ) : null}
+                          {row.status !== 'archived' ? (
+                            <button
+                              type="button"
+                              className={secondaryButtonClass}
+                              onClick={() => setStatus(row.id, 'archived')}
+                              aria-disabled={updating ? 'true' : undefined}
+                              aria-busy={busy(row.id, 'archived') || undefined}
+                            >
+                              <BusyLabel busy={busy(row.id, 'archived')} pending="Archiving…">Archive</BusyLabel>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={secondaryButtonClass}
+                              onClick={() => setStatus(row.id, 'new')}
+                              aria-disabled={updating ? 'true' : undefined}
+                              aria-busy={busy(row.id, 'new') || undefined}
+                            >
+                              <BusyLabel busy={busy(row.id, 'new')} pending="Restoring…">Restore</BusyLabel>
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <p className="mt-3xs whitespace-pre-wrap text-admin-base text-admin-ink">
-                      {row.message}
-                    </p>
-                    <RequestScreenshots row={row} source="feedback" call={call} />
-                    {row.email ? (
-                      <a href={feedbackMailtoHref(row.email)} className={`mt-3xs ${linkButtonClass}`}>
-                        {row.email}
-                      </a>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2xs">
-                    {statusResult && resultAnchorId === row.id ? (
-                      <Notice tone="ok" message={statusResult.message} />
-                    ) : null}
-                    {/* The failure stays beside the buttons that caused it,
-                        on the row it belongs to, until the next attempt. */}
-                    {statusError?.id === row.id ? (
-                      <Notice tone="error" message={`This did not save. ${statusError.message}`} />
-                    ) : null}
-                    <div className="flex flex-wrap gap-xs">
-                      {/* Only a `new` row offers "Mark reviewed" — showing it on
-                          an archived row would silently unarchive on click
-                          (status would jump straight to reviewed with no
-                          intermediate state to undo it from). */}
-                      {row.status === 'new' ? (
-                        <button
-                          type="button"
-                          className={secondaryButtonClass}
-                          onClick={() => setStatus(row.id, 'reviewed')}
-                          disabled={Boolean(updating)}
-                          aria-busy={updating?.id === row.id && updating.status === 'reviewed'}
-                        >
-                          {updating?.id === row.id && updating.status === 'reviewed' ? 'Marking reviewed…' : 'Mark reviewed'}
-                        </button>
-                      ) : null}
-                      {row.status !== 'archived' ? (
-                        <button
-                          type="button"
-                          className={secondaryButtonClass}
-                          onClick={() => setStatus(row.id, 'archived')}
-                          disabled={Boolean(updating)}
-                          aria-busy={updating?.id === row.id && updating.status === 'archived'}
-                        >
-                          {updating?.id === row.id && updating.status === 'archived' ? 'Archiving…' : 'Archive'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={secondaryButtonClass}
-                          onClick={() => setStatus(row.id, 'new')}
-                          disabled={Boolean(updating)}
-                          aria-busy={updating?.id === row.id && updating.status === 'new'}
-                        >
-                          {updating?.id === row.id && updating.status === 'new' ? 'Restoring…' : 'Restore'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
       )}
     </div>
   );

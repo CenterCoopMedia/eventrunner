@@ -1,8 +1,10 @@
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
-// One session pitch (/admin/pitches/:pitchId): its answers, the decision,
-// staff edits, private notes, the emails to the submitter, and the drafts
-// an accepted pitch becomes (ADR 0008, admin review).
+// One session pitch, in a side panel over the queue (/admin/pitches/:pitchId):
+// its answers, the decision, staff edits, private notes, the emails to the
+// submitter, and the drafts an accepted pitch becomes (ADR 0008, admin
+// review). The decision buttons sit in the panel's foot, so they stay in
+// reach while the proposal scrolls.
 //
 // DECISIONS ARE BUTTONS. Accept, Decline and Mark in review each save at
 // once through reviewSessionPitch, with the expected status and revision,
@@ -19,8 +21,12 @@ import '../plannerFields.css';
 // notice offers the current version. Notes (PitchNotes) do not move the
 // revision, so they never cause a conflict.
 import AdminIconControl from '../components/AdminIconControl.jsx';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
+import { useReportUnsaved } from '../pitchUnsaved.js';
+import { Link, useNavigate } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { subscribePitchCall } from '../../lib/pitchSource.js';
 import { speakerCandidates } from 'shared/pitchForm';
@@ -34,11 +40,31 @@ import PitchEditForm from '../components/PitchEditForm.jsx';
 import PitchNotes from '../components/PitchNotes.jsx';
 import { PitchEmailDelivery } from '../components/PitchEmails.jsx';
 import PitchSourceMarkers from './PitchSourceMarkers.jsx';
-import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
+import SidePanel from '../components/SidePanel.jsx';
 import {
-  CheckboxField, Notice, Panel, SaveStatus, SelectField, ServerErrorSummary, TextField,
+  CheckboxField, Notice, SaveStatus, SelectField, ServerErrorSummary, TextField,
   primaryButtonClass, secondaryButtonClass,
 } from '../components/formControls.jsx';
+
+const QUEUE = '/admin/pitches';
+const sectionTitleClass = 'font-admin-ui text-admin-lg font-bold text-admin-ink';
+
+/** A titled part of the panel, ruled from the one above it. */
+function Section({ id, title, description, actions, children }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md first:border-t-0 first:pt-0">
+      <div className="flex flex-wrap items-start justify-between gap-xs">
+        <div className="flex min-w-0 flex-col gap-3xs">
+          <h3 id={id} className={sectionTitleClass}>{title}</h3>
+          {description ? <p className="text-admin-sm text-admin-ink-secondary">{description}</p> : null}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 const DECISIONS = Object.freeze([
   { status: 'accepted', label: 'Accept' },
@@ -46,7 +72,7 @@ const DECISIONS = Object.freeze([
   { status: 'in_review', label: 'Mark in review' },
 ]);
 
-function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
+function ConvertToDrafts({ pitch, call, disabled, onConverted, onUnsaved }) {
   const { eventConfig: event } = useEventConfig();
   const { speakers, loading: speakersLoading } = useAdminSpeakers();
   const candidates = speakerCandidates(pitch);
@@ -58,6 +84,8 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [startNames] = useState(names);
+  useReportUnsaved(onUnsaved, 'convert', Boolean(dayId || startTime || endTime || confirmed) || invite !== true || JSON.stringify(names) !== JSON.stringify(startNames));
   // The server links a presenter whose email is already on a speaker.
   const known = (presenter) => (presenter.email ? speakers.find((speaker) => speaker.email === presenter.email.toLowerCase()) : null) ?? null;
   const setName = (index, part, value) => setNames((previous) => previous.map((pair, i) => (i === index ? (part === 0 ? [value, pair[1]] : [pair[0], value]) : pair)));
@@ -112,6 +140,11 @@ function ConvertToDrafts({ pitch, call, disabled, onConverted }) {
 
 function PitchReview({ initial, current, call, settings }) {
   const { eventConfig: event } = useEventConfig();
+  // Each form in the panel reports unsaved text; closing the panel, or any
+  // other way out, asks first while one does.
+  const [unsavedForms, setUnsavedForms] = useState({});
+  const reportUnsaved = useCallback((key, value) => setUnsavedForms((forms) => (Boolean(forms[key]) === value ? forms : { ...forms, [key]: value })), []);
+  const unsaved = Object.values(unsavedForms).some(Boolean);
   const [baseline, setBaseline] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -126,6 +159,8 @@ function PitchReview({ initial, current, call, settings }) {
   const errorRef = useRef(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const conflict = !current || pitchRevision(current) !== pitchRevision(baseline) || current.status !== baseline.status;
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: busy });
+  const onClose = () => leaveGuard.leave(QUEUE, { state: { keepScroll: true } });
 
   async function review(status, message) {
     if (busy || conflict) return;
@@ -155,101 +190,110 @@ function PitchReview({ initial, current, call, settings }) {
   const shown = !conflict && current ? current : baseline;
   const created = shown.conversion;
   return (
-    <div className="flex flex-col gap-md [overflow-wrap:anywhere]">
-      <AdminPageHeader help="A private proposal. Deciding or editing it sends no email and publishes nothing."
-        title={shown.title}
-        state={<StatusBadge tone={PITCH_STATUS_TONES[baseline.status]}>{PITCH_STATUS_LABELS[baseline.status]}</StatusBadge>}
-        identifiers={shown.email}
-        description="A private proposal. Deciding or editing it sends no email and publishes nothing."
-        actions={<Link to="/admin/pitches" className={secondaryButtonClass}>Back to the queue</Link>}
-      />
-      {conflict ? (
-        <div className="flex flex-col gap-xs">
-          <Notice tone="caution" message="Someone else changed this pitch while you had it open. Load the current version to continue." />
-          <div><button type="button" className={secondaryButtonClass} onClick={reload} disabled={busy || !current}>Load the current version</button></div>
+    <SidePanel
+      title={shown.title}
+      onClose={onClose}
+      busy={busy}
+      status={(
+        <span className="flex flex-wrap items-center gap-xs">
+          <StatusBadge tone={PITCH_STATUS_TONES[baseline.status]}>{PITCH_STATUS_LABELS[baseline.status]}</StatusBadge>
+          <span>{shown.email}</span>
+        </span>
+      )}
+      footer={(
+        <div className="flex min-w-0 flex-col gap-xs">
+          {created ? (
+            <p className="text-admin-sm text-admin-ink-secondary">This pitch is already a draft session, so the decision stays Accepted. To change it, delete that session first.</p>
+          ) : (
+            <div className="flex flex-wrap gap-xs" role="group" aria-label="Decision">
+              {DECISIONS.filter((choice) => choice.status !== baseline.status).map((choice) => (
+                <button
+                  key={choice.status}
+                  type="button"
+                  className={choice.status === 'accepted' ? primaryButtonClass : secondaryButtonClass}
+                  onClick={() => review(choice.status, `${PITCH_STATUS_LABELS[choice.status]}. No email was sent.`)}
+                  disabled={busy || conflict}
+                >
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {result?.where === 'decision'
+            ? <SaveStatus message={result.message} />
+            : <p className="text-admin-sm text-admin-ink-secondary">A decision sends no email and publishes nothing. You can change it.</p>}
         </div>
-      ) : null}
-      <ServerErrorSummary error={error} errorRef={errorRef} />
-      {result?.where === 'top' ? <SaveStatus message={result.message} /> : null}
-
-      <Panel help="Set the proposal’s review outcome. Send an email separately if you want to notify the submitter."
-        title="Decision"
-        description={created
-          ? 'This pitch is already a draft session, so the decision stays Accepted. To change it, delete that session first. Send an email separately below.'
-          : 'You can change this decision. Send an email separately below.'}
-      >
-        {created ? null : (
-        <div className="flex flex-wrap gap-xs" role="group" aria-label="Decision">
-          {DECISIONS.filter((choice) => choice.status !== baseline.status).map((choice) => (
-            <button
-              key={choice.status}
-              type="button"
-              className={choice.status === 'accepted' ? primaryButtonClass : secondaryButtonClass}
-              onClick={() => review(choice.status, `${PITCH_STATUS_LABELS[choice.status]}. No email was sent.`)}
-              disabled={busy || conflict}
-            >
-              {choice.label}
-            </button>
-          ))}
-        </div>
-        )}
-        {result?.where === 'decision' ? <div className="mt-sm"><SaveStatus message={result.message} /></div> : null}
-      </Panel>
-
-      <Panel help="Review the proposed session and presenter details. The original submission is kept."
-        title="Proposal"
-        description={shown.submitted ? 'Edited by staff. The original proposal is kept.' : 'As submitted.'}
-        actions={editing ? null : <AdminIconControl label="Edit pitch" icon="edit" className={secondaryButtonClass} onClick={() => { setEditing(true); setEditError(null); }} disabled={busy || conflict} />}
-      >
-        {editing ? (
-          <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} />
-        ) : (
-          <div className="flex flex-col gap-sm">
-            <PitchDetails pitch={shown} />
-            <p className="text-admin-sm text-admin-ink-secondary">Consent: {shown.consent ? 'Recorded for organizer review' : 'Not recorded. Ask the submitter to confirm before you use this pitch.'}</p>
-            <PitchSourceMarkers row={shown} detailed timeZone={event.timezone} />
-            {result?.where === 'proposal' ? <SaveStatus message={result.message} /> : null}
+      )}
+    >
+      <div className="flex flex-col gap-md">
+        {leaveGuard.pending ? createPortal(
+          <UnsavedChangesDialog onStay={leaveGuard.stay} onDiscard={leaveGuard.discard} canDiscard={leaveGuard.canDiscard} />,
+          document.body,
+        ) : null}
+        {conflict ? (
+          <div className="flex flex-col gap-xs">
+            <Notice tone="caution" message="Someone else changed this pitch while you had it open. Load the current version to continue." />
+            <div><button type="button" className={secondaryButtonClass} onClick={reload} disabled={busy || !current}>Load the current version</button></div>
           </div>
-        )}
-      </Panel>
+        ) : null}
+        <ServerErrorSummary error={error} errorRef={errorRef} />
+        {result?.where === 'top' ? <SaveStatus message={result.message} /> : null}
 
-      <Panel help="Write private notes that only event staff can read, and edit your own notes. Notes are never sent to the submitter or copied into public drafts." title="Private notes" description="Staff only. Each note shows who wrote it. You can edit your own notes. Notes never go to the submitter or into public drafts.">
-        <PitchNotes pitch={current ?? baseline} call={call} />
-      </Panel>
+        <Section
+          id="pitch-proposal"
+          title="Proposal"
+          description={shown.submitted ? 'Edited by staff. The original proposal is kept.' : 'As submitted.'}
+          actions={editing ? null : <AdminIconControl label="Edit pitch" icon="edit" className={secondaryButtonClass} onClick={() => { setEditing(true); setEditError(null); }} disabled={busy || conflict} />}
+        >
+          {editing ? (
+            <PitchEditForm pitch={shown} settings={settings} busy={busy} error={editError} onSave={saveEdit} onCancel={() => setEditing(false)} onUnsaved={reportUnsaved} />
+          ) : (
+            <div className="flex flex-col gap-sm">
+              <PitchDetails pitch={shown} />
+              <p className="text-admin-sm text-admin-ink-secondary">Consent: {shown.consent ? 'Recorded for organizer review' : 'Not recorded. Ask the submitter to confirm before you use this pitch.'}</p>
+              <PitchSourceMarkers row={shown} detailed timeZone={event.timezone} />
+              {result?.where === 'proposal' ? <SaveStatus message={result.message} /> : null}
+            </div>
+          )}
+        </Section>
 
-      {/* The delivery block names itself ("Emails to the submitter"). */}
-      <Panel>
-        <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} />
-      </Panel>
+        <Section id="pitch-notes" title="Private notes" description="Staff only. Each note shows who wrote it. You can edit your own notes. Notes never go to the submitter or into public drafts.">
+          <PitchNotes pitch={current ?? baseline} call={call} onUnsaved={reportUnsaved} />
+        </Section>
 
-      {created ? (
-        <Panel help="Open the session and speaker drafts already created from this proposal." title="Drafts from this pitch">
-          <div className="flex flex-wrap gap-sm">
-            <Link to={`/admin/sessions/${created.sessionId}`} className={secondaryButtonClass}>Review session draft</Link>
-            {(Array.isArray(created.speakerIds) ? created.speakerIds : [created.speakerId]).map((speakerId, index, all) => (
-              <Link key={speakerId} to={`/admin/speakers/${speakerId}`} className={secondaryButtonClass}>
-                {all.length === 1 ? 'Review speaker draft' : `Review speaker ${index + 1}`}
-              </Link>
-            ))}
-          </div>
-        </Panel>
-      ) : baseline.status === 'accepted' ? (
-        <Panel help="Turn an accepted proposal into drafts you can review and publish separately." title="Create session and speaker drafts">
-          {/* The saved proposal, so a staff edit to the presenters shows here;
-              a change to them starts the names and confirmation again. */}
-          <ConvertToDrafts
-            key={`${loads}:${presentersKey(shown)}`}
-            pitch={shown}
-            call={call}
-            disabled={conflict}
-            onConverted={(response) => {
-              setBaseline((previous) => ({ ...previous, conversion: response, reviewRevision: response.revision }));
-              setResult(conversionMessage(response));
-            }}
-          />
-        </Panel>
-      ) : null}
-    </div>
+        {/* The delivery block names itself ("Emails to the submitter") and draws its own rule. */}
+        <PitchEmailDelivery pitch={baseline} notices={current?.notices} disabled={busy || conflict} call={call} onUnsaved={reportUnsaved} />
+
+        {created ? (
+          <Section id="pitch-drafts" title="Drafts from this pitch">
+            <div className="flex flex-wrap gap-sm">
+              <Link to={`/admin/sessions/${encodeURIComponent(created.sessionId)}`} className={secondaryButtonClass}>Review session draft</Link>
+              {(Array.isArray(created.speakerIds) ? created.speakerIds : [created.speakerId]).map((speakerId, index, all) => (
+                <Link key={speakerId} to={`/admin/speakers/${encodeURIComponent(speakerId)}`} className={secondaryButtonClass}>
+                  {all.length === 1 ? 'Review speaker draft' : `Review speaker ${index + 1}`}
+                </Link>
+              ))}
+            </div>
+          </Section>
+        ) : baseline.status === 'accepted' ? (
+          <Section id="pitch-convert" title="Create session and speaker drafts" description="Turn the accepted proposal into drafts you review and publish separately.">
+            {/* The saved proposal, so a staff edit to the presenters shows here;
+                a change to them starts the names and confirmation again. */}
+            <ConvertToDrafts
+              key={`${loads}:${presentersKey(shown)}`}
+              pitch={shown}
+              call={call}
+              disabled={conflict}
+              onUnsaved={reportUnsaved}
+              onConverted={(response) => {
+                setBaseline((previous) => ({ ...previous, conversion: response, reviewRevision: response.revision }));
+                setResult(conversionMessage(response));
+              }}
+            />
+          </Section>
+        ) : null}
+      </div>
+    </SidePanel>
   );
 }
 
@@ -262,16 +306,21 @@ function isDocumentId(id) {
     && !/^__.*__$/.test(id) && new TextEncoder().encode(id).length <= 1500;
 }
 
-export default function AdminSessionPitch() {
+/**
+ * The pitch the address names, read as one document (not the whole queue),
+ * in a side panel over the queue.
+ *
+ * @param {{ pitchId: string }} props
+ */
+export function SessionPitchPanel({ pitchId }) {
   const call = useAdminApi();
-  const { pitchId } = useParams();
+  const navigate = useNavigate();
   const readable = isDocumentId(pitchId);
   // Each state names the pitch it belongs to, so a new address never shows
   // the last pitch while its own document loads.
   const [loaded, setLoaded] = useState(null);
   const [failedId, setFailedId] = useState(null);
   const [settings, setSettings] = useState(null);
-  // One pitch's document, not the whole queue.
   useEffect(() => {
     if (!readable) return undefined;
     return subscribeAdminDoc(`session_pitches/${pitchId}`, (data) => {
@@ -280,15 +329,24 @@ export default function AdminSessionPitch() {
     }, () => setFailedId(pitchId));
   }, [pitchId, readable]);
   useEffect(() => subscribePitchCall(setSettings, () => {}), []);
+  const close = () => navigate(QUEUE, { state: { keepScroll: true } });
   const current = !readable ? null : loaded?.pitchId === pitchId ? loaded.row : undefined;
-  if (current === undefined) return failedId === pitchId ? <Notice tone="caution" message="This pitch did not load. Trying again…" /> : <AdminLoadingState label="Loading the pitch…" />;
+  if (current === undefined) {
+    return (
+      <SidePanel title="Pitch" onClose={close}>
+        {failedId === pitchId ? <Notice tone="caution" message="This pitch did not load. Trying again…" /> : <AdminLoadingState label="Loading the pitch…" />}
+      </SidePanel>
+    );
+  }
   if (!current) {
     return (
-      <AdminEmptyState
-        title="No such pitch"
-        description="It may have been removed, or the address is wrong."
-        action={<Link to="/admin/pitches" className={secondaryButtonClass}>Back to the queue</Link>}
-      />
+      <SidePanel title="Pitch not found" onClose={close}>
+        <AdminEmptyState
+          title="No such pitch"
+          description="It may have been removed, or the address is wrong. Close this panel to choose another."
+          action={<Link to={QUEUE} state={{ keepScroll: true }} className={secondaryButtonClass}>Back to the queue</Link>}
+        />
+      </SidePanel>
     );
   }
   return <PitchReview key={current.id} initial={current} current={current} call={call} settings={settings} />;

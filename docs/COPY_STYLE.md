@@ -38,6 +38,43 @@ Use the same term in the interface, documentation, email, and support text.
 
 Do not switch between near-synonyms to make the text sound varied.
 
+## The admin's words
+
+These words are the standard for the admin redesign approved on December 2, 2026. A screen adopts them when it moves to the redesign (interface-guidelines.md, The admin surface); until then its current labels stand, including **Find work** and the reason a full section gives for refusing another item.
+
+Admin labels use the organizer's words, not the system's. A rail item takes the name the public site's menu gives the same thing. Write the label so it needs no hint; add a hint under the field only when it cannot.
+
+| Write | Not |
+|---|---|
+| Web address | Path, slug, URL path |
+| Replies go to | Reply-to |
+| Rooms | Places |
+| Going public | Phase, Phase now |
+| Main session (for a session another session sits under) | Parent session |
+| The page's own name (Schedule, Speakers) | Built-in page, system page |
+| Sections can be moved | Is reorderable |
+| (no label: the redesign removes authoring limits from the client's view) | Max blocks, Section 1 max blocks |
+| Find anything | Docket, Find work |
+| Hidden from site | Not visible, visible: false |
+
+Developer terms never reach an organizer: no field names, collection names, ids or schema words in a label, hint, badge or message. Keep the code face for codes, file names and web addresses; names, dates, times and counts are written in the interface face. Write times on the 12-hour clock (2:14 PM) and name the event's time zone once per screen.
+
+### Errors the admin shows
+
+This standard was set on December 2, 2026. It covers every error, warning and "try again" message in the admin panel.
+
+1. Show an error only when something the organizer tried to do went wrong, or when they cannot reach their goal.
+2. Say what went wrong in plain words. Where it matters, say what did not happen or what is still safe. Give the cause or the impact in a few words, and one next step that helps: wait for a fix, press **Report a problem**, or try again in a minute.
+3. When nothing blocks the organizer's goal, show nothing. Report our own background failures with `reportClientError` (`lib/errorReporting.js`) so that we can fix them. A list that stops refreshing while its rows are on screen uses `admin/useListenerFailureReport.js`.
+4. Do not show codes, system terms or "Something went wrong" on its own. Do not offer "try again" where a repeat cannot help. When the fix is ours, give a **Report a problem** button (the `report` prop on `Notice` and `ServerErrorSummary`), not only the words.
+
+Claim only what the code knows:
+
+- Write "was not saved", "nothing changed" or "is still on the site" only when the server answered with a refusal. A lost answer, a timeout, or a 5xx with no reason can mean that the change was stored. Write "We could not tell if this was saved" (or sent, or deleted) and say how to check.
+- Never say the team was told, is being told, or knows. Whether a report arrives is not known when the words appear. Offer Report a problem instead.
+
+`admin/userMessage.js` turns an error into these words. Use it instead of a new copy of the same rules.
+
 ## Keep sentences short
 
 Use one main instruction or fact in each sentence. Split a sentence when it contains several conditions, results, or exceptions.

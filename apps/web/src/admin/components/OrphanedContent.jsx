@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
@@ -13,6 +14,8 @@ import { Notice, Panel, SelectField, primaryButtonClass, secondaryButtonClass } 
 const recoveryCopy = {
   en: {
     heading: 'Not on any page', hidden: 'Hidden', draft: RECORD_STATE_WORDS.draft,
+    loadError: 'The blocks not on any page did not load. Trying again…',
+    behind: 'The blocks not on any page have not caught up with your change yet. Trying again…',
     open: 'Move to section…', destination: 'Destination section', choose: 'Choose a section',
     help: 'Only sections with room for this block are listed.',
     noRoom: 'Add a section with room for this block type.',
@@ -24,11 +27,12 @@ const recoveryCopy = {
     movedPublish: (title) => <>Moved “{title}” and published the block.</>,
     publishPage: 'Publish the page to show this section.',
     openSection: 'Open',
-    refreshError: 'Blocks could not refresh. Check your connection.',
     untitledPage: 'Untitled page', untitledSection: 'Untitled section',
   },
   es: {
     heading: 'Sin página asignada', hidden: 'Oculto', draft: 'Borrador',
+    loadError: 'No se cargaron los bloques sin página asignada. Lo intentamos de nuevo…',
+    behind: 'Los bloques sin página asignada todavía no muestran tu cambio. Lo intentamos de nuevo…',
     open: 'Mover a una sección…', destination: 'Sección de destino', choose: 'Elige una sección',
     help: 'Solo se muestran las secciones con espacio para este bloque.',
     noRoom: 'Añade una sección con espacio para este tipo de bloque.',
@@ -40,7 +44,6 @@ const recoveryCopy = {
     movedPublish: (title) => <>Se movió y publicó el bloque «{title}».</>,
     publishPage: 'Publica la página para mostrar esta sección.',
     openSection: 'Abrir',
-    refreshError: 'No se pudieron actualizar los bloques. Comprueba tu conexión.',
     untitledPage: 'Página sin título', untitledSection: 'Sección sin título',
   },
 };
@@ -145,7 +148,11 @@ function RecoveryRow({ row, destinations, copy, onMoved }) {
 }
 
 export default function OrphanedContent({ pages, pagesReady }) {
-  const { rows, ready, error } = useAdminContent();
+  const { rows, ready, error, lastServerRead } = useAdminContent();
+  // A failed refresh with the rows on screen blocks nothing, so it is only
+  // reported; a failed first load leaves staff unable to tell whether any
+  // block needs recovering, so it is shown.
+  const loadFailed = useListenerFailureReport('orphaned-content-listener', { error, hasRows: ready, lastServerRead });
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
   const headingId = useId();
@@ -156,7 +163,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
   // Home reads hero blocks even when its page document has no hero section.
   const ownedSections = new Set(['hero', ...pages.flatMap(({ live, draft }) =>
     [...sectionsOf(live), ...sectionsOf(draft)].map((section) => section?.id))]);
-  const orphans = ready && pagesReady && !error
+  const orphans = ready && pagesReady
     ? rows.filter(({ live, draft }) => ![live, draft].some((block) => block?.section && ownedSections.has(block.section)))
     : [];
   const destinations = orphans.length ? pages.flatMap((page) =>
@@ -179,7 +186,7 @@ export default function OrphanedContent({ pages, pagesReady }) {
   const movedTitle = result && <span lang="">{result.title}</span>;
   return (
     <>
-      {error ? <div lang={language}><Notice tone="caution" message={copy.refreshError} /></div> : null}
+      {loadFailed ? <div lang={language}><Notice tone="caution" message={loadFailed === 'behind' ? copy.behind : copy.loadError} /></div> : null}
       {result ? (
         <div ref={resultRef} tabIndex={-1} lang={language}>
           <Notice tone="ok" message={<>

@@ -638,6 +638,16 @@ test('the admin marker takes the resolved brand colour, with its floor intact', 
   // A document that resolves no palette at all leaves the token on its
   // declared default.
   assert.deepEqual(resolveAdminAccent({}, 'light'), { rgb: null, ratio: null, fellBack: false });
+
+  // The header sits on the canvas, so the floor is measured there: a grey
+  // that clears 3:1 on a white panel but not on the canvas steps aside.
+  const grey = rgbToHex([148, 148, 148]);
+  const canvas = ADMIN_TOKEN_SET.colors['--admin-ground-rgb'].light;
+  const panel = ADMIN_TOKEN_SET.colors['--admin-ground-raised-rgb'].light;
+  assert.ok(contrastRatio([148, 148, 148], panel) >= 3 && contrastRatio([148, 148, 148], canvas) < 3);
+  const onCanvas = resolveAdminAccent({ colors: { primary: grey } }, 'light');
+  assert.equal(onCanvas.fellBack, true);
+  assert.equal(onCanvas.ratio, contrastRatio([148, 148, 148], canvas));
 });
 
 // ------------------------------------------- the admin colour scheme (desk amendment)

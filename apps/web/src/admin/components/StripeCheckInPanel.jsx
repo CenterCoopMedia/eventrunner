@@ -8,7 +8,7 @@ import TicketingConfirmation from './TicketingConfirmation.jsx';
 const RESULT_MESSAGES = {
   checked_in: 'Checked in. Admit this attendee.',
   already_checked_in: 'This attendee is already checked in.',
-  invalid: 'Do not admit. This ticket is invalid, cancelled, refunded, or unavailable.',
+  invalid: 'Do not admit. This ticket is invalid, canceled, refunded, or unavailable.',
   corrected: 'Check-in corrected. The ticket can be checked in again if it remains valid.',
 };
 

@@ -1,5 +1,4 @@
 import HelpDisclosure from '../components/HelpDisclosure.jsx';
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Scheduled reminders (issue #518, ADR 0006): reminders that go out on
 // their own, on a schedule staff set, with wording staff approved.
 // functions/src/reminders/schedules.cjs is the one staff endpoint.
@@ -18,6 +17,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // AttendeeReminderSchedule.jsx). It follows the same path, with wording
 // and the event facts in place of the due date and the items.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { reportListenerFailure } from '../useListenerFailureReport.js';
 import useLoadingStage from '../../lib/useLoadingStage.js';
 import { Link } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
@@ -25,6 +25,7 @@ import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { itemLabels } from '../speakerReminders.js';
 import {
+  dayCount,
   eventTime,
   lastRunWords,
   nextRunWords,
@@ -35,8 +36,8 @@ import {
 import { describeTimeZone } from '../../lib/eventDateTime.js';
 import EventDateTimeField from '../components/EventDateTimeField.jsx';
 import AttendeeReminderSchedule from '../components/AttendeeReminderSchedule.jsx';
-import AdminIconControl from '../components/AdminIconControl.jsx';
-import ReminderScheduleSwitch from '../components/ReminderScheduleSwitch.jsx';
+import { RemoveItemButton } from '../components/listItemControls.jsx';
+import Switch from '../components/Switch.jsx';
 import { communicationsError } from '../components/communicationsErrors.js';
 import {
   CheckboxField,
@@ -50,9 +51,17 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
+const SETTING_KEYS = ['offsetsDays', 'sendTime', 'dueAt', 'topics'];
+const SETTING_LABELS = { offsetsDays: 'Days before the due date', sendTime: 'Send time', dueAt: 'Due date', topics: 'Items to remind about' };
+
+/** A schedule's settings, with who saved them last, as the conflict notice reads them. */
+function settingsOf(data) {
+  return data ? { ...data.settings, updatedBy: data.updatedBy } : null;
+}
 
 function formFrom(data) {
   return {
@@ -75,7 +84,7 @@ function SampleMessage({ sample, timeZone }) {
     <section aria-label={`${sample.offsetDays}-day reminder`} className="flex flex-col gap-xs border-admin-rule-hairline border-t-admin-hairline pt-sm">
       <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">
         {sample.offsetDays}-day reminder
-      </h4><HelpTooltip label={`${sample.offsetDays}-day reminder`}>Review this reminder’s message for the selected day before enabling the schedule.</HelpTooltip></div>
+      </h4></div>
       <p className="text-admin-sm text-admin-ink">
         Sends from {eventTime(sample.opensAt, timeZone)}.
         {sample.state === 'closed' ? ' This reminder date has passed, so it will not send.' : ''}
@@ -112,7 +121,7 @@ function NextRunPanel({ data }) {
   const reach = nextRun?.reach;
   return (
     <section aria-labelledby="next-run-heading" className="flex flex-col gap-xs">
-      <div className="flex items-center gap-2xs"><h3 id="next-run-heading" className="text-admin-base font-bold text-admin-ink">Next run</h3><HelpTooltip label="Next run">Check when the schedule will next look for people who need a reminder.</HelpTooltip></div>
+      <div className="flex items-center gap-2xs"><h3 id="next-run-heading" className="text-admin-base font-bold text-admin-ink">Next run</h3></div>
       {state !== 'on' ? (
         <p className="text-admin-sm text-admin-ink">Nothing sends while the schedule is {state === 'paused' ? 'paused' : 'off'}. This is what it would do when on.</p>
       ) : null}
@@ -155,6 +164,8 @@ function SpeakerSchedule({ call, onSettled }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
+  const edit = useEditConflict();
+  const adoptOpened = edit.adopt;
 
   const show = useCallback((tone, message) => {
     setResult((current) => ({ tone, message, seq: (current?.seq ?? 0) + 1 }));
@@ -162,22 +173,31 @@ function SpeakerSchedule({ call, onSettled }) {
 
   const apply = useCallback((next) => {
     formRevision.current += 1;
+    adoptOpened(next.settings);
     setData(next);
     setForm({ ...formFrom(next), loadedVersion: formRevision.current });
     setDueProblem(null);
     setOffsetsProblem(null);
     setPreview(null);
     previewRevision.current = null;
-  }, []);
+  }, [adoptOpened]);
 
+  // False when the read failed, so a saved change can say the schedule on
+  // screen is out of date.
   const load = useCallback(async () => {
     setLoading(true);
+    const revision = formRevision.current;
     try {
       const next = await call('reminderSchedules', { action: 'get', schedule: 'speakers' });
-      apply(next);
+      // An edit or a newer answer since this read began wins. React runs the
+      // mount effect twice in development, and the later answer would
+      // otherwise wipe what was typed.
+      if (revision === formRevision.current) apply(next);
       setLoadError(null);
+      return true;
     } catch (err) {
       setLoadError(communicationsError(err, 'The schedule could not be loaded. Try again.'));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -215,16 +235,25 @@ function SpeakerSchedule({ call, onSettled }) {
       const next = await call('reminderSchedules', { schedule: 'speakers', ...body });
       if (kind === 'preview' && revision !== formRevision.current) return;
       if (next?.refreshError) {
-        // The change is stored; only the read after it failed. Say so, and
-        // read the schedule again.
+        // The change is stored; only the read after it failed. Read the
+        // schedule again.
         setPreview(null);
-        show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
-        await load();
+        // The organizer's change is done, so they see that; the failed
+        // re-read is ours to fix and is reported.
+        show('ok', 'The change is saved.');
+        reportListenerFailure('reminder-schedule-refresh', next.refreshError);
+        if (!(await load())) show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
         return;
       }
       onDone(next);
     } catch (err) {
       if (kind === 'preview' && revision !== formRevision.current) return;
+      if (edit.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        setResult(null);
+        edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'speakers' }));
+        return;
+      }
       show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
     } finally {
       busyRef.current = false;
@@ -233,7 +262,7 @@ function SpeakerSchedule({ call, onSettled }) {
   }
 
   function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (busyRef.current) return;
     const offsets = readOffsetInputs(form.offsets, data.limits);
     setOffsetsProblem(offsets.problem);
@@ -247,6 +276,7 @@ function SpeakerSchedule({ call, onSettled }) {
       sendTime: form.sendTime,
       dueAt: form.dueAt || null,
       topics: READINESS_ITEMS.filter((item) => form.topics.has(item)),
+      expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
       show(next.state === 'paused' && data.state === 'on' ? 'caution' : 'ok', next.state === 'paused' && data.state === 'on'
@@ -290,15 +320,21 @@ function SpeakerSchedule({ call, onSettled }) {
   }
 
   const zone = timeZone ? describeTimeZone(timeZone) : 'the event’s time zone';
+  function shownSetting(field, value) {
+    if (field === 'offsetsDays') return (value ?? []).map(dayCount).join(', ') || 'Empty';
+    if (field === 'dueAt') return value ? eventTime(value, timeZone) : 'Empty';
+    if (field === 'topics') return (value ?? []).map((item) => READINESS_ITEM_LABELS[item] ?? item).join(', ') || 'Empty';
+    return value || 'Empty';
+  }
 
   return (
-    <Panel help="Choose when speakers receive reminders about missing items."
+    <Panel
       title="Speakers"
       description="Remind speakers about missing items before the due date. Each speaker can receive one reminder every 24 hours."
       actions={<StatusBadge tone={STATE_TONES[data.state]}>{STATE_LABELS[data.state]}</StatusBadge>}
     >
       <div className="flex flex-col gap-md">
-        <ReminderScheduleSwitch help="Send reminders automatically to speakers who still owe the selected items." label="Scheduled speaker reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty) approve(); else runPreview(); }} />
+        <Switch hint="Send reminders automatically to speakers who still owe the selected items." label="Scheduled speaker reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty) approve(); else runPreview(); }} />
         <p className="text-admin-base font-semibold text-admin-ink" data-testid="schedule-state">
           {stateWords(data.state)}
           {data.state !== 'off' && data.approval?.at ? ` Approved ${eventTime(data.approval.at, timeZone)}.` : ''}
@@ -316,13 +352,13 @@ function SpeakerSchedule({ call, onSettled }) {
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Speaker reminder settings </legend>
           <fieldset aria-label={["Days before the due date "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
-            <legend className="text-admin-base font-semibold text-admin-ink">Days before the due date <HelpTooltip label="Days before the due date">Choose how many days before the deadline each reminder is due.</HelpTooltip></legend>
+            <legend className="text-admin-base font-semibold text-admin-ink">Days before the due date</legend>
             <p id={`${offsetsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Choose how many days before the due date to send each reminder.
             </p>
             {form.offsets.map((value, index) => (
               <div key={index} className="flex flex-wrap items-end gap-xs">
-                <TextField help="Enter a whole number of days before the speaker deadline for this reminder."
+                <TextField
                   label={`Reminder ${index + 1}, days before`}
                   type="number"
                   inputMode="numeric"
@@ -332,7 +368,7 @@ function SpeakerSchedule({ call, onSettled }) {
                   onChange={(next) => update({ offsets: form.offsets.map((old, i) => (i === index ? next : old)) })}
                 />
                 {form.offsets.length > 1 ? (
-                  <AdminIconControl className={linkButtonClass} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} label={`Remove reminder ${index + 1}`} icon="remove" />
+                  <RemoveItemButton name={`Remove reminder ${index + 1}`} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} />
                 ) : null}
               </div>
             ))}
@@ -358,7 +394,7 @@ function SpeakerSchedule({ call, onSettled }) {
             clearable
           />
 
-          <TextField help="Choose a send time on the event’s local clock. Reminders due overnight wait until 8:00 AM."
+          <TextField width="sm"
             label="Send time"
             type="time"
             value={form.sendTime}
@@ -367,12 +403,12 @@ function SpeakerSchedule({ call, onSettled }) {
           />
 
           <fieldset aria-label={["Items to remind about "].join('').trim()} aria-describedby={`${topicsId}-hint`} className="flex flex-col gap-xs">
-            <legend className="text-admin-base font-semibold text-admin-ink">Items to remind about <HelpTooltip label="Items to remind about">Choose the missing profile or session items that should trigger a reminder.</HelpTooltip></legend>
+            <legend className="text-admin-base font-semibold text-admin-ink">Items to remind about</legend>
             <p id={`${topicsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Each speaker’s message names only the chosen items that speaker still owes.
             </p>
             {READINESS_ITEMS.map((item) => (
-              <CheckboxField help="Include speakers who still need to provide this item."
+              <CheckboxField
                 key={item}
                 label={READINESS_ITEM_LABELS[item]}
                 checked={form.topics.has(item)}
@@ -387,6 +423,16 @@ function SpeakerSchedule({ call, onSettled }) {
           </fieldset>
 
           </fieldset>
+          <EditConflictNotice
+            conflict={edit.conflict}
+            read={{ ...edit.read, latest: settingsOf(edit.read.latest) }}
+            labels={SETTING_LABELS}
+            format={shownSetting}
+            timeZone={timeZone}
+            busy={Boolean(busy)}
+            onSaveMine={() => { edit.overrule(edit.read.latest.settings); save(); }}
+            onDiscardMine={() => apply(edit.read.latest)}
+          />
           <div className="flex flex-wrap items-center gap-xs">
             <button type="submit" className={primaryButtonClass} aria-disabled={Boolean(busy) || undefined} aria-busy={busy === 'save'}>
               <BusyLabel busy={busy === 'save'} pending="Saving the schedule…">Save</BusyLabel>
@@ -400,14 +446,14 @@ function SpeakerSchedule({ call, onSettled }) {
         {result ? (
           <section aria-labelledby="schedule-result-heading" className="flex flex-col gap-2xs">
             <div className="flex items-center gap-2xs"><h3 id="schedule-result-heading" ref={resultRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink">
-              Result</h3><HelpTooltip label="Result">Review the outcome of the last action and any items that need attention.</HelpTooltip></div>
+              Result</h3></div>
             <Notice tone={result.tone} message={result.message} />
           </section>
         ) : null}
 
         {preview ? (
           <section aria-labelledby="schedule-preview-heading" className="flex flex-col gap-sm">
-            <div className="flex items-center gap-2xs"><h3 id="schedule-preview-heading" className="text-admin-base font-bold text-admin-ink">Preview</h3><HelpTooltip label="Preview">Review what the recipient or attendee will see before continuing.</HelpTooltip></div>
+            <div className="flex items-center gap-2xs"><h3 id="schedule-preview-heading" className="text-admin-base font-bold text-admin-ink">Preview</h3></div>
             {preview.usedFallback ? (
               <Notice tone="caution" message="The saved message could not be used. Review the default message below before turning reminders on." />
             ) : null}

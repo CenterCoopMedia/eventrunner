@@ -12,7 +12,7 @@ async function firstId(collection) {
   return snapshot.docs[0].id;
 }
 
-test('admin workspaces bound their reading width and group readable cards without narrow overflow', async ({ page }) => {
+test('admin workspaces fill the workspace and group readable cards without narrow overflow', async ({ page }) => {
   test.setTimeout(180_000);
   const [sessionId, organizationId, speakerId, event] = await Promise.all([
     firstId('cmsSchedule'), firstId('cmsOrganizations'), firstId('speakers'),
@@ -22,20 +22,28 @@ test('admin workspaces bound their reading width and group readable cards withou
   const evidenceDir = path.resolve('test-results/admin-visual-evidence');
   await fs.mkdir(evidenceDir, { recursive: true });
   const tasks = [
-    { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-basics', cards: '.admin-page-basics > .admin-panel', count: 2 },
+    { name: 'page-editor', route: '/admin/pages/home', ready: '.admin-page-outline', open: /^Page settings/, cards: '.admin-page-basics > .admin-panel', count: 2 },
     { name: 'content-editor', route: '/admin/pages/home/sections/hero/blocks/title', ready: '.admin-content-editor-layout', cards: '.admin-content-editor-layout > .admin-panel', count: 2 },
-    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-editor-layout--session', cards: '.admin-editor-layout--session .admin-panel', count: 5 },
-    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-editor-layout--speaker', cards: '.admin-editor-layout--speaker .admin-panel', count: 5 }, // Name, Contact and status, Logistics (ADR 0008 §3), Profile, Sessions (confirmations)
-    { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-editor-layout--organization', cards: '.admin-editor-layout--organization .admin-panel', count: 3 },
-    { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-groups' },
-    { name: 'feature-settings', route: '/admin/features', ready: '.admin-feature-groups' },
+    // A session opens in a side panel over the list, its fields in one column.
+    // The panel opens before its form loads, so the check waits for both
+    // time inputs it measures.
+    { name: 'session-editor', route: `/admin/sessions/${encodeURIComponent(sessionId)}`, ready: '.admin-side-panel', inputs: '.admin-side-panel input[type="time"]', inputCount: 2 },
+    // The record opens in a side panel over the list; its fields sit in one
+    // column, and two cards follow them: Logistics (ADR 0008 §3) and Sessions
+    // (confirmations).
+    { name: 'speaker-editor', route: `/admin/speakers/${encodeURIComponent(speakerId)}`, ready: '.admin-side-panel', cards: '.admin-side-panel .admin-panel', count: 2 },
+    { name: 'organization-editor', route: `/admin/organizations/${encodeURIComponent(organizationId)}`, ready: '.admin-side-panel form >> nth=0', cards: '.admin-side-panel .admin-panel', count: 1 },
+    { name: 'event-settings', route: '/admin/settings', ready: '.admin-settings-layout' },
+    { name: 'feature-settings', route: '/admin/features', ready: '.admin-settings-layout' },
     { name: 'branding', route: '/admin/branding', ready: '.admin-branding-workspace' },
   ];
   for (const task of tasks) {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(task.route);
     await expect(page.locator(task.ready)).toBeVisible();
+    if (task.open) await page.getByRole('button', { name: task.open }).click();
     if (task.cards) await expect(page.locator(task.cards)).toHaveCount(task.count);
+    if (task.inputs) await expect(page.locator(task.inputs)).toHaveCount(task.inputCount);
     if (task.name === 'event-settings') {
       await expect(page.getByLabel('Event name', { exact: true })).toHaveValue(event.data().name);
       // An additional unsaved day exercises nested row-card widths; no save occurs.
@@ -55,7 +63,7 @@ test('admin workspaces bound their reading width and group readable cards withou
       await page.locator('.admin-rail').evaluate((element) => { element.scrollTop = 0; });
       await page.locator('html').evaluate((element) => element.ownerDocument.fonts.ready);
       await page.screenshot({ path: path.join(evidenceDir, 'page-editor-collapsed-desktop-1920.png'), fullPage: true, animations: 'disabled' });
-      await page.locator('.admin-page-section-list > li > .admin-editor-disclosure .admin-editor-disclosure__toggle').first().click();
+      await page.locator('.admin-page-outline__toggle').first().click();
     }
     for (const viewport of [
       { name: 'desktop', width: 1920, height: 1080 },
@@ -72,13 +80,13 @@ test('admin workspaces bound their reading width and group readable cards withou
         const main = document.getElementById('admin-content').getBoundingClientRect();
         const canvasElement = document.querySelector('.admin-stone');
         const canvas = canvasElement.getBoundingClientRect();
-        const canvasToken = document.defaultView.getComputedStyle(canvasElement).getPropertyValue('--admin-canvas-max').trim();
-        const controls = [...document.querySelectorAll('#admin-content input, #admin-content select, #admin-content textarea, #admin-content button')]
+        // A side panel draws outside #admin-content; its controls count too.
+        const controls = [...document.querySelectorAll(['#admin-content', '.admin-side-panel__box']
+          .flatMap((scope) => ['input', 'select', 'textarea', 'button'].map((tag) => `${scope} ${tag}`)).join(', '))]
           .filter((control) => control.getClientRects().length > 0);
         return {
           canvasWidth: canvas.width, mainWidth: main.width,
-          canvasLeft: canvas.left, mainLeft: main.left, canvasToken,
-          canvasLimit: Number.parseFloat(canvasToken) * Number.parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize),
+          canvasLeft: canvas.left, mainLeft: main.left,
           viewportWidth: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
           cardsFit: [...document.querySelectorAll('#admin-content .admin-panel')]
             .filter((card) => card.getClientRects().length > 0)
@@ -98,14 +106,22 @@ test('admin workspaces bound their reading width and group readable cards withou
             const box = control.getBoundingClientRect();
             return box.left >= -1 && box.right <= document.documentElement.clientWidth + 1;
           }),
+          // A side panel draws outside #admin-content, so its controls are
+          // checked against the panel itself.
+          panelControlsFit: [...document.querySelectorAll('.admin-side-panel__box')].every((panel) => {
+            const boundary = panel.getBoundingClientRect();
+            return [...panel.querySelectorAll('input, select, textarea, button')]
+              .filter((control) => control.getClientRects().length > 0)
+              .every((control) => {
+                const box = control.getBoundingClientRect();
+                return box.left >= boundary.left - 1 && box.right <= boundary.right + 1;
+              });
+          }),
         };
       });
-      expect(geometry.canvasToken, 'the organizer canvas uses the approved width token').toBe('64rem');
-      // Editors that draw the site use the whole workspace; forms keep the
-      // bound (apps/web/src/admin/screenWidth.js, issue #1153).
-      const wide = ['branding', 'page-editor', 'content-editor'].includes(task.name);
-      const expectedWidth = wide ? geometry.mainWidth : Math.min(geometry.mainWidth, geometry.canvasLimit);
-      expect(Math.abs(geometry.canvasWidth - expectedWidth), `${task.name} uses its bounded workspace or the whole workspace`).toBeLessThanOrEqual(1);
+      // Admin pages fill the workspace and set no maximum width
+      // (docs/interface-guidelines.md, The admin surface).
+      expect(Math.abs(geometry.canvasWidth - geometry.mainWidth), `${task.name} fills the workspace`).toBeLessThanOrEqual(1);
       expect(Math.abs(geometry.canvasLeft - geometry.mainLeft), `${task.name} keeps its leading grid edge`).toBeLessThanOrEqual(1);
       expect(geometry.pageWidth, `${task.name} page overflow at ${viewport.width}`).toBeLessThanOrEqual(geometry.viewportWidth + 1);
       expect(geometry.cardsFit, `${task.name} cards contain their content at ${viewport.width}`).toBe(true);
@@ -113,6 +129,7 @@ test('admin workspaces bound their reading width and group readable cards withou
       expect(geometry.timeInputsReadable, `${task.name} native time controls remain readable at ${viewport.width}`).toBe(true);
       expect(geometry.singleContentFieldUsesReadingWidth, `${task.name} single content fields use their reading width at ${viewport.width}`).toBe(true);
       expect(geometry.controlsInside, `${task.name} controls fit at ${viewport.width}`).toBe(true);
+      expect(geometry.panelControlsFit, `${task.name} side panel controls fit at ${viewport.width}`).toBe(true);
       await page.screenshot({ path: path.join(evidenceDir, `${task.name}-${viewport.name}-${viewport.width}.png`), fullPage: true, animations: 'disabled' });
     }
   }

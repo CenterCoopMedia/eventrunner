@@ -1,0 +1,35 @@
+/* A record with unpublished changes sits on the proof ground in the shared
+   RecordList (docs/interface-guidelines.md, "Three state words"). The badge's
+   word is the first signal and this tint the second. When a publish clears the
+   state, the tint resolves on opacity alone. The layer sits under the cell's
+   own content, so bare text stays above it. */
+.admin-record-list__table tbody td,
+.admin-record-list__cards > li {
+  position: relative;
+  isolation: isolate;
+}
+.admin-record-list__table tbody td::before,
+.admin-record-list__cards > li::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: rgb(var(--admin-ground-proof-rgb));
+  opacity: 0;
+  pointer-events: none;
+}
+.admin-record-list__table tbody tr:not([data-open], [aria-selected='true']):has([data-record-state='draft'], [data-record-state='dirty']) td::before,
+.admin-record-list__cards > li:not([data-open], [data-selected]):has([data-record-state='draft'], [data-record-state='dirty'])::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-record-list__table tbody td::before,
+  .admin-record-list__cards > li::before {
+    transition: opacity var(--motion-base) var(--motion-ease);
+  }
+}
+/* The tint steps aside for the row's hover ground, as it does for an open row. */
+@media (hover: hover) and (pointer: fine) {
+  .admin-record-list__table tbody tr:not([data-open], [aria-selected='true']):has([data-record-state='draft'], [data-record-state='dirty']):hover td::before { opacity: 0; }
+}

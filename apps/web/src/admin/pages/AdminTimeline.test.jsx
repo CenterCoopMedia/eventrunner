@@ -50,6 +50,8 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
+import { waitForListener } from '../testListeners.js';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 let currentPath = '';
 function PathProbe() {
@@ -84,7 +86,8 @@ async function renderAt(path) {
   }, { timeout: 10_000 });
 }
 
-function pushTimeline(live, drafts) {
+async function pushTimeline(live, drafts) {
+  await waitForListener(adminSubscriptions, 'cmsTimeline', 'cmsTimeline_drafts');
   act(() => {
     adminSubscriptions.get('cmsTimeline')(live);
     adminSubscriptions.get('cmsTimeline_drafts')(drafts);
@@ -108,7 +111,7 @@ const DRAFTS = [
 
 async function openNewEntry() {
   await renderAt('/admin/timeline/new/entry');
-  await screen.findByRole('heading', { level: 1, name: 'New entry' });
+  await screen.findByRole('heading', { level: 2, name: 'New entry' });
   await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
 }
 
@@ -120,7 +123,7 @@ function fillNewEntry({ year = '2023', title = 'A new edition' } = {}) {
 async function openEntry(id = 'edition-2024') {
   await renderAt(`/admin/timeline/${id}`);
   await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
-  pushTimeline(LIVE, DRAFTS);
+  await pushTimeline(LIVE, DRAFTS);
 }
 
 beforeEach(() => {
@@ -141,7 +144,9 @@ describe('timeline editor server adoption', () => {
     holdAdminCollections = true;
     await renderAt('/admin/timeline/edition-2025');
     await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
     const nextLive = adminSubscriptions.get('cmsTimeline');
+    await waitForListener(adminSubscriptions, 'cmsTimeline_drafts');
     const nextDrafts = adminSubscriptions.get('cmsTimeline_drafts');
     act(() => {
       nextLive(LIVE, { fromCache: true });
@@ -179,12 +184,14 @@ describe('the timeline list', () => {
       expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true);
     });
     expect(await screen.findByText('Loading timeline…', { selector: '.loading-status__label' })).toBeInTheDocument();
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE, { fromCache: false }));
     expect(screen.getByText('Loading timeline…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'The first meeting', exact: true })).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsTimeline_drafts');
     act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, { fromCache: false }));
     expect(screen.queryByText('Loading timeline…', { selector: '.loading-status__label' })).toBeNull();
-    expect(screen.getByText('4 entries')).toBeInTheDocument();
+    expect(screen.getByText('4 entries', { selector: 'span.tabular-nums' })).toBeInTheDocument();
   });
 
   it('offers the first entry when there is none', async () => {
@@ -200,7 +207,7 @@ describe('the timeline list', () => {
   it('warns when entries have no published placement and clears the warning once placed', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
-    pushTimeline(LIVE, DRAFTS);
+    await pushTimeline(LIVE, DRAFTS);
     const notice = () => screen.queryByText(/Published entries have no place to appear yet/);
     expect(notice()).toBeNull();
     const page = { id: 'archive', path: '/archive', visible: true, sections: [{ id: 'past-editions' }] };
@@ -224,31 +231,34 @@ describe('the timeline list', () => {
   it('lists the entries oldest first, each state in words, a hidden one marked Hidden', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
-    pushTimeline(LIVE, DRAFTS);
+    await pushTimeline(LIVE, DRAFTS);
 
-    expect(screen.getByText('4 entries')).toBeInTheDocument();
-    const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/admin/timeline/edition-'));
-    expect(links.map((link) => link.textContent)).toEqual([
+    expect(screen.getByText('4 entries', { selector: 'span.tabular-nums' })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    const [, ...rows] = within(table).getAllByRole('row');
+    const titles = rows.map((row) => within(row).getAllByRole('button')[0]);
+    expect(titles.map((title) => title.textContent)).toEqual([
       'A planning day', 'A hidden year', 'The first meeting', 'Two workshop tracks, edited',
     ]);
-    const rows = links.map((link) => link.closest('li'));
     expect(within(rows[0]).getByText('2019')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Draft')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Live')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Hidden')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Hidden from site')).toBeInTheDocument();
     expect(within(rows[2]).getByText('Live')).toBeInTheDocument();
-    expect(within(rows[2]).queryByText('Hidden')).toBeNull();
+    expect(within(rows[2]).queryByText('Hidden from site')).toBeNull();
     expect(within(rows[3]).getByText('Live with unpublished changes')).toBeInTheDocument();
-    // A row that is not live sits on the proof ground as a second signal.
-    expect(rows[0].className).toContain('admin-proof-row');
-    expect(rows[2].className).not.toContain('admin-proof-row');
-    expect(links[2]).toHaveAttribute('href', '/admin/timeline/edition-2024');
+    // A live entry with nothing waiting shows no badge.
+    expect(rows[2].querySelector('.admin-status-badge')).toBeNull();
+    // The row tint (draftRows.css, pinned in RecordList.test.jsx) keys on these states.
+    expect(rows.map((row) => row.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['draft', null, null, 'dirty']);
+    fireEvent.click(titles[2]);
+    expect(screen.getByRole('dialog', { name: 'The first meeting' })).toBeInTheDocument();
   });
 
   it('publishes every entry that is not live, and only those', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
-    pushTimeline(LIVE, DRAFTS);
+    await pushTimeline(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(published(['edition-2019', 'edition-2025']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish all (2)' }));
@@ -266,7 +276,7 @@ describe('the timeline list', () => {
   it('reports a resumed publish against the ids the failed run asked for', async () => {
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
-    pushTimeline(LIVE, DRAFTS);
+    await pushTimeline(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -276,26 +286,52 @@ describe('the timeline list', () => {
     const resume = await screen.findByRole('button', { name: 'Resume publish' });
 
     // A third entry gains a draft after the failed run.
-    pushTimeline(LIVE, [...DRAFTS.filter((doc) => doc.id !== 'edition-2024'), { ...DRAFTS[1], title: 'The first meeting, again', status: 'dirty' }]);
+    await pushTimeline(LIVE, [...DRAFTS.filter((doc) => doc.id !== 'edition-2024'), { ...DRAFTS[1], title: 'The first meeting, again', status: 'dirty' }]);
     fetch.mockResolvedValueOnce(published(['edition-2019', 'edition-2025']));
     fireEvent.click(resume);
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
     expect(bodyOf(1)).toEqual({ queueId: 'queue-7' });
   });
 
-  // Codex review on #288: one listener's delivery must not clear the other's
-  // failure.
-  it('keeps the drafts listener’s failure while the live listener reports', async () => {
+  it('keeps the rows that arrived readable when the other listener fails first', async () => {
+    holdAdminCollections = true;
     await renderAt('/admin/timeline');
     await screen.findByRole('heading', { level: 1, name: 'Timeline' });
-    pushTimeline(LIVE, DRAFTS);
-    const lost = 'The timeline could not refresh. Check your connection.';
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
+    act(() => {
+      adminSubscriptions.get('cmsTimeline')(LIVE, { fromCache: false });
+      adminErrors.get('cmsTimeline_drafts')(new Error('unavailable'));
+    });
+    expect(screen.getByText('The timeline could not refresh. Check your connection.')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'The first meeting' })).toBeInTheDocument();
+  });
+
+  // Codex review on #288: one listener's delivery must not clear the other's
+  // failure.
+  it('says the list has not caught up when a listener fails after a change, until both come from the server again', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    await renderAt('/admin/timeline');
+    await screen.findByRole('heading', { level: 1, name: 'Timeline' });
+    await waitForListener(adminSubscriptions, 'cmsTimeline', 'cmsTimeline_drafts');
+    act(() => {
+      adminSubscriptions.get('cmsTimeline')(LIVE, SERVER);
+      adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, SERVER);
+    });
+    // A confirmed write (callAdminEndpoint stamps the clock).
+    act(() => { noteAdminWrite(); });
     act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
-    expect(screen.getByText(lost)).toBeInTheDocument();
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS, SERVER));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+  });
+
+  it('shows no notice when a listener fails while the entries show', async () => {
+    await renderAt('/admin/timeline');
+    await screen.findByRole('heading', { level: 1, name: 'Timeline' });
+    await pushTimeline(LIVE, DRAFTS);
+    act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
-    expect(screen.getByText(lost)).toBeInTheDocument();
-    act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
-    expect(screen.queryByText(lost)).toBeNull();
+    expect(screen.queryByText(/could not refresh/)).toBeNull();
   });
 
 });
@@ -304,8 +340,11 @@ describe('the timeline entry editor', () => {
   it('creates a draft under a new UUID, and publishes nothing', async () => {
     holdAdminCollections = true;
     await openNewEntry();
-    expect(screen.getByText('An entry describes one past edition. Published entries appear in Timeline blocks and in the History section on Home when that section is present.')).toBeInTheDocument();
-    pushTimeline(LIVE, DRAFTS);
+    expect(screen.getByText('An entry describes one past edition.')).toBeInTheDocument();
+    const where = within(screen.getByRole('region', { name: 'Where this entry shows' }));
+    expect(where.getByText('Timeline blocks on your pages')).toBeInTheDocument();
+    expect(where.getByText('The History section on Home, when that section is present')).toBeInTheDocument();
+    await pushTimeline(LIVE, DRAFTS);
     fetch.mockResolvedValueOnce(response({ docId: 'x', status: 'dirty' }));
     fillNewEntry();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: '  One day of talks.  ' } });
@@ -326,7 +365,7 @@ describe('the timeline entry editor', () => {
     await waitFor(() => expect(currentPath).toBe(`/admin/timeline/${body.docId}`));
     // The entry's own address, the same form, while the listener catches up.
     expect(screen.getByLabelText('Title')).toHaveValue('A new edition');
-    expect(screen.getByRole('heading', { level: 1, name: 'A new edition' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'A new edition' })).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -398,12 +437,6 @@ describe('the timeline entry editor', () => {
     expect(screen.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
   });
 
-  it('names the record an entry in the form heading', async () => {
-    await openNewEntry();
-    const form = screen.getByLabelText('Year').closest('form');
-    expect(within(form).getByRole('heading', { level: 2, name: 'Entry' })).toBeInTheDocument();
-  });
-
   it('keeps a pasted five-digit year in the field and refuses it before any call', async () => {
     await openNewEntry();
     fillNewEntry({ year: '20245' });
@@ -422,7 +455,7 @@ describe('the timeline entry editor', () => {
     const title = screen.getByLabelText('Title');
     // Enter in a one-line field submits its form through the first submit
     // control, which is Save draft.
-    expect(title.form.querySelector('[type="submit"]')).toHaveTextContent('Save');
+    expect([...title.form.elements].find((control) => control.type === 'submit')).toHaveTextContent('Save');
     fireEvent.submit(title.form);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(endpointOf(0)).toBe('cmsCreateContent');
@@ -446,6 +479,7 @@ describe('the timeline entry editor', () => {
       docId: 'edition-2025',
       visible: false,
       fields: { description: 'Practice and planning.' },
+      expected: { description: null },
     });
   });
 
@@ -459,9 +493,11 @@ describe('the timeline entry editor', () => {
     fireEvent.change(title, { target: { value: 'Updated title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0)).toEqual({ collection: 'cmsTimeline', docId: 'edition-2025', fields: { title: 'Updated title' } });
+    expect(bodyOf(0)).toEqual({
+      collection: 'cmsTimeline', docId: 'edition-2025', fields: { title: 'Updated title' }, expected: { title: 'Two workshop tracks, edited' },
+    });
 
-    pushTimeline(LIVE, [{
+    await pushTimeline(LIVE, [{
       ...DRAFTS[0], description: 'Updated description', visible: false,
       image: 'cms-images/edition/meeting.webp', alt: 'Attendees at a table',
     }, ...DRAFTS.slice(1)]);
@@ -482,14 +518,33 @@ describe('the timeline entry editor', () => {
     expect(bodyOf(1)).toEqual({
       collection: 'cmsTimeline', docId: 'edition-2025',
       fields: { description: null, url: '/schedule', image: null, alt: null },
+      // The teammate's values the form showed, not the ones it first opened.
+      expected: { description: 'Updated description', image: 'cms-images/edition/meeting.webp', alt: 'Attendees at a table' },
     });
     expect(await screen.findByText('Draft saved. It is not live until you publish it.')).toBeInTheDocument();
+  });
+
+  it('keeps the typed title on an edit conflict and loads theirs on request', async () => {
+    await openEntry('edition-2025');
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Typed title' } });
+    await pushTimeline(LIVE, [{ ...DRAFTS[0], title: 'Their title' }, ...DRAFTS.slice(1)]);
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(0).expected).toEqual({ title: 'Two workshop tracks, edited' });
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Their title');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
   it('keeps alt text while editing an image path and clears it when removing the image', async () => {
     await renderAt('/admin/timeline/edition-2025');
     await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
-    pushTimeline(LIVE, [
+    await pushTimeline(LIVE, [
       { ...DRAFTS[0], image: 'cms-images/edition/meeting.webp', alt: 'Attendees at a table' },
       ...DRAFTS.slice(1),
     ]);
@@ -514,12 +569,14 @@ describe('the timeline entry editor', () => {
     await renderAt('/admin/timeline/edition-2025');
     await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
 
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
     // Only the live revision is in: no form yet, so nothing can be saved
     // from the live values.
     expect(screen.getByText('Loading entry…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Title')).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsTimeline_drafts');
     act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
     expect(await screen.findByLabelText('Title')).toHaveValue('Two workshop tracks, edited');
     fetch.mockResolvedValueOnce(response({ ok: true }));
@@ -532,6 +589,7 @@ describe('the timeline entry editor', () => {
     holdAdminCollections = true;
     await renderAt('/admin/timeline/edition-2025');
     await waitFor(() => expect(adminSubscriptions.has('cmsTimeline_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsTimeline');
     act(() => adminSubscriptions.get('cmsTimeline')(LIVE));
     act(() => adminErrors.get('cmsTimeline_drafts')(new Error('unavailable')));
 
@@ -539,6 +597,7 @@ describe('the timeline entry editor', () => {
       'This entry could not load. Check your connection and try again.',
     )).toBeInTheDocument();
     expect(screen.queryByLabelText('Title')).toBeNull();
+    await waitForListener(adminSubscriptions, 'cmsTimeline_drafts');
     act(() => adminSubscriptions.get('cmsTimeline_drafts')(DRAFTS));
     expect(await screen.findByLabelText('Title')).toHaveValue('Two workshop tracks, edited');
   });

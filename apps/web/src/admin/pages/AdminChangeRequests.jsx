@@ -1,4 +1,3 @@
-import HelpTooltip from '../components/HelpTooltip.jsx';
 // Change requests (issue #188) — every request sent from the public footer
 // or from the form on this page, newest first, with a status filter, status
 // changes, and an outright removal. Reads `change_requests` directly
@@ -18,12 +17,22 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 // The request text is the requester's own words: it renders as text in a
 // pre-wrapped paragraph, and the page field is text, never a link.
 //
+// On the December 2026 page anatomy: the list comes first, then the form,
+// then one Settings panel (requester emails and the feature switch); the
+// status filter is a row of tabs with counts above the list (the address
+// still carries it), a row's
+// actions go under its text on a phone, times are on the event's clock, and
+// the row's status controls stay focusable while another action runs
+// (aria-disabled; changeStatus refuses).
+//
 // Issue #330: every staff member reads which requester emails are on, and
 // an operator changes that here. Each row states the delivery of its
 // emails, with a retry where the server would allow one, and a done or
 // declined row takes the reply and the result link its requester reads
 // (components/ChangeRequestEmails.jsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -31,7 +40,8 @@ import { focusFirstError } from '../../lib/focusFirstError.js';
 import { createSubmissionKey } from '../../lib/submissionKey.js';
 import { useAdminApi } from '../adminApi.js';
 import { subscribeAdminCollection, subscribeAdminDoc } from '../adminSource.js';
-import { toDate } from '../versionHistory.js';
+import { formatPublishedAt, toDate } from '../versionHistory.js';
+import ListFilters from '../components/ListFilters.jsx';
 import {
   DestructiveConfirm,
   Notice,
@@ -40,7 +50,6 @@ import {
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  inputClass,
   linkButtonClass,
   primaryButtonClass,
   rowMetaClass,
@@ -190,11 +199,11 @@ function RequestForm({ call }) {
   }
 
   return (
-    <Panel help="Staff requests join the same list as requests from the public site." title="Request a change" description="Staff requests join the same list as requests from the public site.">
+    <Panel title="Request a change" description="Staff requests join the same list as requests from the public site.">
       <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}
         onPaste={sending ? undefined : screenshots.onPaste} noValidate>
-        <ServerErrorSummary error={error} errorRef={errorRef} title="The request was not sent" />
-        <TextAreaField help="Describe the page or content that needs updating and the result you want."
+        <ServerErrorSummary error={error} errorRef={errorRef} refusedTitle="The request was not sent" />
+        <TextAreaField
           label="What should change?"
           value={message}
           onChange={(next) => {
@@ -206,15 +215,14 @@ function RequestForm({ call }) {
           maxLength={MAX_MESSAGE_LENGTH}
           required
         />
-        <TextField help="The page the change is about, such as /travel."
+        <TextField hint="The page the change is about, such as /travel."
           label="Page (optional)"
           value={page}
           onChange={setPage}
           maxLength={MAX_PAGE_LENGTH}
           
         />
-        <AdminScreenshotField selection={screenshots} disabled={sending}
-          data-help-skip="The field explains how to choose, paste, and drop images." />
+        <AdminScreenshotField selection={screenshots} disabled={sending} />
         <div className="flex flex-wrap items-center gap-sm">
           <button
             type="submit"
@@ -233,7 +241,7 @@ function RequestForm({ call }) {
 export default function AdminChangeRequests() {
   const call = useAdminApi();
   const { isOperator } = useAuth();
-  const { features } = useEventConfig();
+  const { features, eventConfig } = useEventConfig();
   const enabled = features?.changeRequests === true;
   const [searchParams, setSearchParams] = useSearchParams();
   const requestId = searchParams.get('request');
@@ -268,7 +276,7 @@ export default function AdminChangeRequests() {
 
   useEffect(() => subscribeAdminCollection(
     'change_requests',
-    (docs) => { setRows(docs); setListError(null); },
+    (docs, metadata) => { setRows(docs); setListError(null); if (isServerDelivery(metadata)) setLastServerRead(readStamp()); },
     setListError,
   ), []);
 
@@ -277,6 +285,10 @@ export default function AdminChangeRequests() {
   // A failed settings listener leaves the email state unknown; staff are
   // told so until the next good snapshot (review finding 2 on #539).
   const [settingsError, setSettingsError] = useState(null);
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('change-requests-listener', { error: listError, hasRows: rows !== null, lastServerRead });
+  // The settings notice stays (the goal is partly blocked); the failure is also reported.
+  useListenerFailureReport('change-request-email-settings', { error: settingsError });
   useEffect(() => subscribeAdminDoc(
     'change_request_settings/notices',
     (data) => { setEmailSettings(readEmailSettings([{ id: 'notices', ...data }])); setSettingsError(null); },
@@ -347,63 +359,50 @@ export default function AdminChangeRequests() {
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Requests from staff and signed-in visitors for a change to the site."
+      <AdminPageHeader
         title="Change requests"
+        identifiers={listed === null ? 'Loading change requests…' : `${listed.filter((row) => OPEN_STATUSES.includes(statusOf(row))).length} open`}
         description="Requests from staff and signed-in visitors for a change to the site."
-        actions={
-          <label className="flex items-center gap-xs text-admin-sm font-semibold text-admin-ink">
-            Show
-            <select data-help-skip="Status filter; the label and listed statuses fully identify the filter."
-              className={`${inputClass} w-auto min-w-[14rem]`}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            >
-              {FILTERS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        }
       />
-
-      {settingsError ? (
-        <Notice
-          tone="caution"
-          message="We could not read the requester email settings, so we do not know which emails are on. Retrying."
-        />
-      ) : null}
-      {emailSettings && !settingsError ? (
-        <div className="flex flex-col gap-2xs">
-          <EmailSettingsSummary settings={emailSettings} />
-          {isOperator ? <ChangeRequestEmailSettings settings={emailSettings} call={call} /> : null}
-        </div>
-      ) : null}
-
-      <FeatureSwitch featureKeys={['changeRequests']} />
-      {enabled ? <RequestForm call={call} /> : null}
-
       <section aria-labelledby="change-requests-heading" className="flex flex-col gap-sm">
-        <div className="flex items-center gap-2xs"><h2
+        <h2
           id="change-requests-heading"
           ref={headingRef}
           tabIndex={-1}
           className="font-admin-ui text-admin-lg font-bold text-admin-ink"
         >
-          Requests</h2><HelpTooltip label="Requests">Review requested changes and record the outcome for each requester.</HelpTooltip></div>
-        {listed !== null ? <p role="status" className="text-admin-sm text-admin-ink-secondary">{countLine(shown.length, listed.length)}</p> : null}
+          Requests
+        </h2>
+        {listed !== null ? (
+          <ListFilters
+            label="Show"
+            filters={FILTERS.filter((entry) => entry.value !== 'all').map((entry) => ({
+              id: entry.value,
+              label: entry.value === 'open' ? 'Open' : entry.label,
+              match: (row) => matches(row, entry.value),
+            }))}
+            value={filter}
+            items={listed}
+            onChange={setFilter}
+          />
+        ) : null}
+        {listed !== null ? <p role="status" className="text-admin-sm tabular-nums text-admin-ink-secondary">{countLine(shown.length, listed.length)}</p> : null}
         {result ? <SaveStatus message={result} /> : null}
+        {/* A failed row can be outside the chosen filter once its call
+            settles; its failure then shows here, where it is seen. */}
+        {rowError && !shown.some((row) => row.id === rowError.id) ? (
+          <Notice tone="error" message={rowError.message} />
+        ) : null}
 
-        {listError ? (
+        {listFailed ? (
           <Notice
             tone="caution"
-            message="We lost the connection to the change requests; showing the last values we received and retrying."
+            message={listFailed === 'behind' ? `${CATCH_UP_MESSAGE} Trying again…` : "We lost the connection to the change requests; showing the last values we received and retrying."}
           />
         ) : null}
 
         {listed === null ? (
-          <AdminLoadingState label="Loading change requests…" />
+          <AdminLoadingState label="Loading change requests…" rows={3} />
         ) : listed.length === 0 ? (
           <AdminEmptyState title="No change requests" description="No one has sent a change request yet." />
         ) : shown.length === 0 ? (
@@ -436,17 +435,18 @@ export default function AdminChangeRequests() {
                 const locked = Boolean(pending);
                 return (
                   <li key={row.id} id={`request-${row.id}`} tabIndex={-1} className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0">
-                    <div className="flex flex-wrap items-start justify-between gap-sm px-md py-sm">
-                      <div className="min-w-0 flex-1">
+                    {/* The request beside its controls; on a phone the controls go under it. */}
+                    <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
                           <StatusBadge tone={STATUS_TONE[status]}>{STATUS_LABELS[status]}</StatusBadge>
                           {received ? (
-                            <time dateTime={received.toISOString()} className={rowMetaClass}>
-                              {received.toLocaleString()}
+                            <time dateTime={received.toISOString()} className="text-admin-sm tabular-nums text-admin-ink-secondary">
+                              {formatPublishedAt(received.getTime(), eventConfig?.timezone)}
                             </time>
                           ) : null}
                           {row.email ? (
-                            <a href={`mailto:${row.email}`} className={`${linkButtonClass} font-admin-data`}>
+                            <a href={`mailto:${row.email}`} className={`${linkButtonClass} wrap-anywhere`}>
                               {row.email}
                             </a>
                           ) : null}
@@ -467,14 +467,14 @@ export default function AdminChangeRequests() {
                           <OutcomeDetails key={`${row.id}-${status}`} row={{ ...row, status }} call={call} />
                         ) : null}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-2xs">
+                      <div className="flex min-w-0 flex-col items-start gap-2xs sm:items-end">
                         {rowError?.id === row.id ? <Notice tone="error" message={rowError.message} /> : null}
-                        <div className="flex flex-wrap items-center justify-end gap-xs">
+                        <div className="flex flex-wrap items-center gap-xs sm:justify-end">
                           <button
                             type="button"
                             className={secondaryButtonClass}
                             onClick={(event) => changeStatus(row, next.status, 'next', event.currentTarget)}
-                            disabled={locked && busy?.control !== 'next'}
+                            aria-disabled={locked && busy?.control !== 'next' ? 'true' : undefined}
                             aria-busy={busy?.control === 'next' ? 'true' : undefined}
                           >
                             <BusyLabel busy={busy?.control === 'next'} pending="Saving the status…">{next.label}</BusyLabel>
@@ -484,7 +484,7 @@ export default function AdminChangeRequests() {
                               type="button"
                               className={linkButtonClass}
                               onClick={(event) => changeStatus(row, 'declined', 'decline', event.currentTarget)}
-                              disabled={locked && busy?.control !== 'decline'}
+                              aria-disabled={locked && busy?.control !== 'decline' ? 'true' : undefined}
                               aria-busy={busy?.control === 'decline' ? 'true' : undefined}
                             >
                               <BusyLabel busy={busy?.control === 'decline'} pending="Declining the request…">Decline</BusyLabel>
@@ -515,6 +515,26 @@ export default function AdminChangeRequests() {
           </Panel>
         )}
       </section>
+      {enabled ? <RequestForm call={call} /> : null}
+      {/* Settings come after the work: they arrive on their own listeners,
+          and below the list their arrival moves nothing a person is using. */}
+      <Panel title="Settings">
+        <div className="flex flex-col gap-md">
+          {settingsError ? (
+            <Notice
+              tone="caution"
+              message="We could not read the requester email settings, so we do not know which emails are on. Retrying."
+            />
+          ) : null}
+          {emailSettings && !settingsError ? (
+            <div className="flex flex-col gap-2xs">
+              <EmailSettingsSummary settings={emailSettings} />
+              {isOperator ? <ChangeRequestEmailSettings settings={emailSettings} call={call} /> : null}
+            </div>
+          ) : null}
+          <FeatureSwitch featureKeys={['changeRequests']} />
+        </div>
+      </Panel>
     </div>
   );
 }

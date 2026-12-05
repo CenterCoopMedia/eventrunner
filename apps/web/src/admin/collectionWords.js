@@ -1,7 +1,7 @@
 // The words for the six publishable collections (issue #196), in the order
 // the admin lists them.
 //
-// Static and import-free on purpose: the pending-changes banner reads these
+// Static and import-free on purpose: the unpublished count reads these
 // words from the admin entry chunk, so nothing here may pull a formatter or
 // a page in with it. The ids are the server's PUBLISHABLE_COLLECTIONS
 // (functions/src/cms/blockTypes.cjs); a test pins the two sets together.

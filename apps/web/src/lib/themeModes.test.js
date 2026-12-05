@@ -256,13 +256,13 @@ describe.each(THEMES)('$id theme', ({ light: lightBlock, dark: darkBlock }) => {
   it('defines color tokens, and defines them in both mode blocks', () => {
     expect(colorTokens.length).toBeGreaterThan(20);
     // A mode block carries colors and, on the attribute-free pair, the state
-    // shares. Nothing else. A share is a number, so it cannot end in -rgb
-    // and cannot be measured for contrast; naming the exception here is what
-    // keeps a stray non-color token out of the palette.
+    // shares and the admin's floating-layer shadow. Nothing else. Neither is
+    // a color that can be measured for contrast; naming the exceptions here
+    // is what keeps a stray non-color token out of the palette.
     const other = Object.keys(lightBlock).filter(
-      (name) => !name.endsWith('-rgb') && !STATE_SHARES.includes(name),
+      (name) => !name.endsWith('-rgb') && !STATE_SHARES.includes(name) && name !== '--admin-shadow-float',
     );
-    expect(other, 'a mode block carries colors and state shares only').toEqual([]);
+    expect(other, 'a mode block carries colors, state shares and the admin shadow only').toEqual([]);
   });
 
   it('leaves no color token behind in dark mode', () => {
@@ -386,6 +386,21 @@ describe('admin identity', () => {
       const declared = RULES.filter((rule) => rule.body.includes(`${name}:`));
       expect(declared.length, `${name} is declared once per mode`).toBe(2);
     }
+  });
+
+  it('sizes controls by pointer: 36px with a mouse, 44px on touch or a phone-width screen', () => {
+    expect(baseline['--admin-control-height']).toBe('2.25rem');
+    const coarse = RULES.find((rule) => {
+      const query = rule.selectors.join(',');
+      return query.includes('(any-pointer: coarse)') && query.includes('(max-width: 639px)');
+    });
+    expect(coarse?.body).toMatch(/:root\s*\{\s*--admin-control-height:\s*2\.75rem;/);
+  });
+
+  it('gives the floating-layer shadow its own value in each mode', () => {
+    expect(lightBlock['--admin-shadow-float']).toBeTruthy();
+    expect(darkBlock['--admin-shadow-float']).toBeTruthy();
+    expect(darkBlock['--admin-shadow-float']).not.toBe(lightBlock['--admin-shadow-float']);
   });
 
   it.each([

@@ -11,6 +11,8 @@ import { blockSearchText } from '../lib/blockSearchText.js';
 import { hasRichTextContent } from 'shared/richText';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
+import { isSeedOwned } from 'shared/seed';
+import { blockWithReplacedImage } from './imageReplacement.js';
 
 /**
  * Mirrors functions/src/cms/content.cjs's DELETE_FIELD_SENTINEL exactly (a
@@ -139,6 +141,50 @@ export function blankContent(blockTypeId = '') {
  * @param {{ blockType: string, order: number|string, values: object }} content
  * @returns {object}
  */
+// A stored block's identity and the store's own bookkeeping
+// (functions/src/cms/store.cjs RESERVED_FIELDS, content.cjs SEED_FIELDS).
+// A copy takes every other stored field, so content kept outside the block
+// type's own fields, such as an image's descriptionOverride, goes with it.
+const NOT_COPIED = new Set([
+  'id', 'section', 'field', 'order', 'visible', 'status', 'revision', 'basedOnRevision', 'draftRevision',
+  'updatedAt', 'updatedBy', 'publishedAt', 'publishedBy', 'materialCount', 'blockVisible', 'seeded', 'seededAt',
+]);
+
+/** The fields a duplicate of a stored block is created with, at `order`. */
+export function copiedContentFields(doc, order) {
+  const fields = Object.fromEntries(Object.entries(doc ?? {}).filter(([key]) => !NOT_COPIED.has(key)));
+  return { ...fields, order };
+}
+
+/**
+ * A block form as the stored document a preview draws: its fields without
+ * the deletion markers a save sends, plus the stored fields the form does
+ * not edit (an image's descriptionOverride).
+ */
+export function previewContentDoc(form, { section, field, stored = null, unchanged = false }) {
+  // The preview draws what a save would send, so a replaced picture shows
+  // without the old picture's caption and credit (imageReplacement.js).
+  const content = blockWithReplacedImage(form, stored);
+  const fields = Object.fromEntries(Object.entries(toContentFields(content))
+    .filter(([, value]) => value !== DELETE_FIELD_SENTINEL));
+  const kept = stored?.blockType === content.blockType && stored.descriptionOverride
+    ? { descriptionOverride: stored.descriptionOverride } : {};
+  // A block the seed wrote and nobody edited is still the seed's on the
+  // public page (shared/seed isSeedOwned), which draws a seeded "when" fact
+  // from the live event dates. The preview keeps that only while the form
+  // is unchanged: an edit makes the block the organizer's.
+  const seed = unchanged && stored && isSeedOwned(stored) ? { seeded: true } : {};
+  return {
+    ...kept,
+    ...seed,
+    ...fields,
+    section,
+    field,
+    visible: content.visible !== false,
+    order: typeof fields.order === 'number' ? fields.order : Number.MAX_SAFE_INTEGER,
+  };
+}
+
 export function toContentFields(content) {
   const fields = { blockType: content.blockType };
   if (Object.hasOwn(content, 'translations')) {

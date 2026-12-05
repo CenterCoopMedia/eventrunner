@@ -12,35 +12,35 @@
 // update rather than as a second entry or a refusal.
 //
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { contentError } from '../contentError.js';
 import { summarizePublish } from '../publishResult.js';
+import { nowhereNote } from '../siteVisibility.js';
 import { timelineFields, validateTimelineForm } from '../timelineDoc.js';
-import { useAdminTimeline } from '../useAdminTimeline.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useCommandRecent } from '../commandMenuRecents.js';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   CheckboxField,
   DestructiveConfirm,
   Notice,
-  Panel,
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
-import AdminPageHeader, {
+import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
+import SidePanel from '../components/SidePanel.jsx';
+import {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
 } from '../components/adminChrome.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
 import ImagePicker from '../components/media/ImagePicker.jsx';
 
 const COLLECTION = 'cmsTimeline';
@@ -78,13 +78,21 @@ function mintId() {
   return globalThis.crypto.randomUUID();
 }
 
-export default function AdminTimelineEditor({ mode }) {
-  const { entryId } = useParams();
+/**
+ * Mounted by the list while an entry, or the new one, is open. The list
+ * owns both listeners, so the panel and the rows read one record. The same
+ * instance stays through the move from the create address to the entry's
+ * own.
+ *
+ * @param {{ mode: 'create'|'edit', entryId: string|null, timeline: object }} props
+ */
+export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const navigate = useNavigate();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
-  const { ready, error: listenerError, findRow } = useAdminTimeline();
+  const { ready, error: listenerError, findRow } = timeline;
+  const formId = useId();
   const [{ form, savedForm }, setEditor] = useState({ form: EMPTY, savedForm: EMPTY });
   // Minted once per form, on the first render in create mode.
   const [newId] = useState(() => (mode === 'create' ? mintId() : null));
@@ -100,6 +108,11 @@ export default function AdminTimelineEditor({ mode }) {
   const formRef = useRef(null);
   const adoptedRef = useRef(null);
   const observedRef = useRef(null);
+  const editConflict = useEditConflict();
+  const { adopt, merge } = editConflict;
+  const lastPublishRef = useRef(false);
+  const editorRef = useRef(null);
+  editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? entryId : (createdId ?? newId);
@@ -118,6 +131,14 @@ export default function AdminTimelineEditor({ mode }) {
       // An unrelated snapshot can precede the echo of our latest save.
       const changed = changedTimelineFields(incoming, observed);
       if (!changed.size) return;
+      // A field the person has not touched shows the newer value, so this
+      // form has now opened that value.
+      const shown = editorRef.current;
+      const edited = changedTimelineFields(shown.form, shown.savedForm);
+      const taken = [...changed].filter((field) => !edited.has(field));
+      if (taken.length > 0 && !shown.conflict) {
+        merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
+      }
       setEditor((current) => {
         const edited = changedTimelineFields(current.form, current.savedForm);
         const nextForm = { ...current.form };
@@ -131,21 +152,20 @@ export default function AdminTimelineEditor({ mode }) {
       return;
     }
     adoptedRef.current = docId;
+    adopt(row.current);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving]);
+  }, [mode, docId, ready, row, saving, adopt, merge]);
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(() => validateTimelineForm(form), [form]);
   const serverErrors = useMemo(() => {
@@ -160,6 +180,12 @@ export default function AdminTimelineEditor({ mode }) {
   const errorFor = (field) =>
     ((attempted || touched.has(field)) ? localErrors.get(field) : undefined) ?? serverErrors.get(field);
   const editedFields = changedTimelineFields(form, savedForm);
+  const missing = mode === 'edit' && createdId !== docId && ready && !row;
+  // A record that is gone has nothing to save, so leaving it never asks.
+  const unsaved = !missing && editedFields.size > 0;
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const close = () => leaveGuard.leave(TIMELINE_LIST, { state: { keepScroll: true } });
+  useCommandRecent(row?.current?.title);
   const setForm = (update) => setEditor((current) => ({ ...current, form: update(current.form) }));
   const set = (field, value) => {
     setTouched((current) => (current.has(field) ? current : new Set(current).add(field)));
@@ -177,6 +203,7 @@ export default function AdminTimelineEditor({ mode }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -197,9 +224,17 @@ export default function AdminTimelineEditor({ mode }) {
           setCreatedId(docId);
         }
       } else {
-        await call('cmsUpdateContent', body);
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        await call('cmsUpdateContent', { ...body, ...(expected ? { expected } : {}) });
       }
-      if (isCurrentRecord()) setEditor((current) => ({ ...current, savedForm: form }));
+      if (isCurrentRecord()) {
+        if (creating) adopt(fields);
+        else {
+          merge(fields);
+          editConflict.clear();
+        }
+        setEditor((current) => ({ ...current, savedForm: form }));
+      }
       let message = 'Draft saved. It is not live until you publish it.';
       if (publish) {
         stage = 'publish';
@@ -212,11 +247,12 @@ export default function AdminTimelineEditor({ mode }) {
       setStatus(message);
       if (mode === 'create') {
         showToast(message, { announce: false });
-        navigate(`${TIMELINE_LIST}/${encodeURIComponent(docId)}`, { replace: true });
+        navigate(`${TIMELINE_LIST}/${encodeURIComponent(docId)}`, { replace: true, state: { keepScroll: true } });
       }
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: FIELD_LABELS }));
     } finally {
@@ -241,162 +277,162 @@ export default function AdminTimelineEditor({ mode }) {
     }
   }
 
-  if (mode === 'edit' && createdId !== docId && !ready) {
-    // A listener failed before both had reported. The form stays closed
-    // rather than opening on one revision; the listener retries, and the
-    // form opens when both are in.
-    if (listenerError) {
-      return (
-        <Notice
-          tone="caution"
-          message="This entry could not load. Check your connection and try again."
-        />
-      );
-    }
-    return <AdminLoadingState recover label="Loading entry…" />;
-  }
-  if (mode === 'edit' && createdId !== docId && !row) {
+  if (missing || (mode === 'edit' && adoptedRef.current !== docId)) {
     return (
-      <AdminEmptyState
-        title="No such entry"
-        description="That entry does not exist. It may have been deleted."
-        action={
-          <Link to={TIMELINE_LIST} className={primaryButtonClass}>
-            Open the timeline list
-          </Link>
-        }
-      />
+      <SidePanel title="Timeline entry" onClose={close}>
+        {missing ? (
+          <AdminEmptyState
+            title="No such entry"
+            description="That entry does not exist. It may have been deleted."
+            action={<Link to={TIMELINE_LIST} className={secondaryButtonClass}>Open the timeline list</Link>}
+          />
+        ) : !ready && listenerError ? (
+          // A listener failed before both had reported. The form stays closed
+          // rather than opening on one revision; the listener retries, and the
+          // form opens when both are in.
+          <Notice tone="caution" message="This entry could not load. Check your connection and try again." />
+        ) : <AdminLoadingState recover label="Loading entry…" />}
+      </SidePanel>
     );
   }
 
-  if (mode === 'edit' && adoptedRef.current !== docId) {
-    return <AdminLoadingState recover label="Loading entry…" />;
-  }
+  const nowhere = nowhereNote(row?.live ?? null);
 
   return (
-    <form
-      ref={formRef}
-      className="flex flex-col gap-md"
-      noValidate
-      onSubmit={(event) => { event.preventDefault(); save(); }}
+    <DraftRecordPanel
+      title={creating ? 'New entry' : form.title.trim() || 'Untitled entry'}
+      state={!creating && row ? row.state : null}
+      formId={formId}
+      unsaved={unsaved}
+      action={action}
+      saving={saving}
+      status={status}
+      error={error}
+      errorTitle={errorTitle}
+      leaveGuard={leaveGuard}
+      onPublish={() => save({ publish: true })}
+      onClose={close}
     >
-      <AdminPageHeader
-        description={mode === 'create' ? 'An entry describes one past edition. Published entries appear in Timeline blocks and in the History section on Home when that section is present.' : undefined}
-        title={creating ? 'New entry' : form.title.trim() || 'Untitled entry'}
-        recentTitle={row?.current?.title}
-        state={!creating && row ? <RecordState state={row.state} /> : null}
-        feedback={status || error ? <EditorActionFeedback unsaved={editedFields.size > 0} status={status} error={error} errorTitle={errorTitle} /> : null}
-        actions={
-          <>
-            <button
-              type="submit"
-              className={secondaryButtonClass}
-              disabled={saving}
-              aria-busy={action === 'draft' || undefined}
-            >
-              <BusyLabel busy={action === 'draft'} pending="Saving the timeline…">Save</BusyLabel>
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              aria-busy={action === 'publish' || undefined}
-              onClick={() => save({ publish: true })}
-            >
-              <BusyLabel busy={action === 'publish'} pending="Publishing the timeline…">Publish</BusyLabel>
-            </button>
-          </>
-        }
-      />
+      <form
+        id={formId}
+        ref={formRef}
+        className="flex flex-col gap-md"
+        noValidate
+        onSubmit={(event) => { event.preventDefault(); save(); }}
+      >
+        <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
+        <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={FIELD_LABELS}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={() => {
+            const latest = toForm(row);
+            observedRef.current = latest;
+            setEditor({ form: latest, savedForm: latest });
+            adopt(row?.current);
+          }}
+        />
+        {creating ? <p className="text-admin-sm text-admin-ink-secondary">An entry describes one past edition.</p> : null}
 
-      <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={mode === 'create' ? '/admin/timeline' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
-      <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
-
-      <Panel help="Use the year and title to tell readers which past edition this was." title="Entry">
-        <div className="flex flex-col gap-sm">
-          <TextField help="Enter the year of this past event."
-            label="Year"
-            inputMode="numeric"
-            autoComplete="off"
-            value={form.year}
-            onChange={(value) => set('year', value)}
-            error={errorFor('year')}
-            className="font-admin-data"
-            required
-          />
-          <TextField help="What made this event memorable?"
-            label="Title"
-            
-            value={form.title}
-            onChange={(value) => set('title', value)}
-            error={errorFor('title')}
-            required
-          />
-          <TextAreaField help="One or two sentences about this event."
-            label="Description"
-            
-            rows={3}
-            value={form.description}
-            onChange={(value) => set('description', value)}
-            error={errorFor('description')}
-          />
+        <TextField
+          label="Year"
+          width="xs"
+          hint="The year of this past event."
+          inputMode="numeric"
+          autoComplete="off"
+          value={form.year}
+          onChange={(value) => set('year', value)}
+          error={errorFor('year')}
+          className="tabular-nums"
+          required
+        />
+        <TextField
+          label="Title"
+          hint="What made this event memorable?"
+          value={form.title}
+          onChange={(value) => set('title', value)}
+          error={errorFor('title')}
+          required
+        />
+        <TextAreaField
+          label="Description"
+          hint="One or two sentences about this event."
+          rows={3}
+          value={form.description}
+          onChange={(value) => set('description', value)}
+          error={errorFor('description')}
+        />
+        <TextField
+          label="Link"
+          hint="Make the title a link. Enter a full HTTPS address or an internal path like /schedule."
+          inputMode="url"
+          value={form.url}
+          onChange={(value) => set('url', value)}
+          error={errorFor('url')}
+        />
+        <ImagePicker
+          label="Image"
+          hint="Choose a photo or illustration for this edition from the media library."
+          value={form.image}
+          onChange={(value) => set('image', value)}
+          onSelectionChange={(value, libraryAlt) => {
+            set('image', value);
+            if (value !== form.image) setForm((current) => ({ ...current, alt: libraryAlt }));
+          }}
+          error={errorFor('image')}
+        />
+        {form.image ? (
           <TextField
-            label="Link"
-            help="Make the title a link. Enter a full HTTPS address or an internal path like /schedule."
-            inputMode="url"
-            value={form.url}
-            onChange={(value) => set('url', value)}
-            error={errorFor('url')}
-          />
-          <ImagePicker
-            label="Image"
-            help="Choose a photo or illustration for this edition from the media library."
-            value={form.image}
-            onChange={(value) => set('image', value)}
-            onSelectionChange={(value, libraryAlt) => {
-              set('image', value);
-              if (value !== form.image) setForm((current) => ({ ...current, alt: libraryAlt }));
-            }}
-            error={errorFor('image')}
-          />
-          {form.image ? (
-            <TextField
-              label="Alt text"
-              help="Describe the image for someone who cannot see it."
-              value={form.alt}
-              onChange={(value) => set('alt', value)}
-              error={errorFor('alt')}
-              required
-            />
-          ) : null}
-          <CheckboxField help="Include this past event in the public timeline after publishing."
-            label="Show this entry when it is published"
-            checked={form.visible}
-            onChange={(value) => set('visible', value)}
-          />
-        </div>
-      </Panel>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        <button type="button" className={secondaryButtonClass} onClick={() => navigate(TIMELINE_LIST)}>
-          Cancel
-        </button>
-        {!creating ? (
-          <DestructiveConfirm
-            className="ms-auto"
-            trigger="Delete this entry"
-            triggerIcon="delete"
-            title={`Delete ${form.title.trim() || 'Untitled entry'}`}
-            confirmLabel="Delete this entry"
-            busyLabel="Deleting…"
-            busy={action === 'delete'}
-            disabled={saving}
-            consequence="The live entry and its draft are removed together. Its version history stays."
-            permanence={<RecordRecovery collection="cmsTimeline" docId={docId} />}
-            onConfirm={remove}
+            label="Alt text"
+            hint="Describe the image for someone who cannot see it."
+            value={form.alt}
+            onChange={(value) => set('alt', value)}
+            error={errorFor('alt')}
+            required
           />
         ) : null}
+        <CheckboxField
+          label="Show this entry when it is published"
+          hint="Include this past event in the public timeline after publishing."
+          checked={form.visible}
+          onChange={(value) => set('visible', value)}
+        />
+      </form>
+
+      <div className="mt-md flex flex-col gap-md">
+        <section aria-labelledby="entry-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+          <h3 id="entry-where" className={panelSectionTitleClass}>Where this entry shows</h3>
+          {nowhere ? <p className="text-admin-sm text-admin-ink-secondary">{nowhere}</p> : null}
+          <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+            <li>Timeline blocks on your pages</li>
+            <li>The History section on Home, when that section is present</li>
+          </ul>
+          <p className="text-admin-sm text-admin-ink-secondary">Publish to update each of these places.</p>
+        </section>
+        {!creating ? (
+          <section aria-labelledby="entry-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="entry-remove" className={panelSectionTitleClass}>Delete</h3>
+            <DestructiveConfirm
+              trigger="Delete this entry"
+              triggerIcon="delete"
+              title={`Delete ${form.title.trim() || 'Untitled entry'}`}
+              confirmLabel="Delete this entry"
+              busyLabel="Deleting…"
+              busy={action === 'delete'}
+              disabled={saving}
+              consequence="The live entry and its draft are removed together. Its version history stays."
+              permanence={<RecordRecovery collection="cmsTimeline" docId={docId} />}
+              onConfirm={remove}
+            />
+          </section>
+        ) : null}
       </div>
-    </form>
+    </DraftRecordPanel>
   );
 }

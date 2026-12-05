@@ -29,7 +29,7 @@ test('an operator writes the registration questions, previews them, and saves th
     await expect(preview.getByLabel('Organization (required)')).toBeVisible();
     await expect(preview.getByRole('group', { name: 'T-shirt size' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Registration form saved.')).toBeVisible();
     const stored = (await ref.get()).data();
     expect(stored.revision).toBe(1);

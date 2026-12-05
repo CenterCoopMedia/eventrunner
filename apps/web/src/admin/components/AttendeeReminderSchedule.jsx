@@ -1,5 +1,4 @@
 import HelpDisclosure from './HelpDisclosure.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 // The attendee panel of the Scheduled reminders page (issue #518, ADR
 // 0006): "the event is in N days", with the time, the place and the ticket
 // link, to registered attendees before the event starts.
@@ -12,6 +11,7 @@ import HelpTooltip from './HelpTooltip.jsx';
 // binds the wording, the settings and the facts the preview showed. The
 // next-run panel gives counts only: attendee addresses never reach it.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { reportListenerFailure } from '../useListenerFailureReport.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import {
   attendeeLastRunWords,
@@ -26,8 +26,8 @@ import {
   readOffsetInputs,
 } from '../reminderSchedules.js';
 import { describeTimeZone } from '../../lib/eventDateTime.js';
-import AdminIconControl from './AdminIconControl.jsx';
-import ReminderScheduleSwitch from './ReminderScheduleSwitch.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
+import Switch from './Switch.jsx';
 import { communicationsError } from './communicationsErrors.js';
 import {
   FieldError,
@@ -35,15 +35,28 @@ import {
   Panel,
   TextAreaField,
   TextField,
-  linkButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from './formControls.jsx';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const STATE_TONES = { on: 'ok', paused: 'caution', off: 'dead' };
 const STATE_LABELS = { on: 'On', paused: 'Paused', off: 'Off' };
+const SETTING_KEYS = ['offsetsDays', 'sendTime', 'draft'];
+// The server compares the subject and the message one by one.
+const SETTING_LABELS = {
+  offsetsDays: 'Days before the event', sendTime: 'Attendee send time',
+  'draft.subject': 'Attendee reminder subject', 'draft.message': 'Attendee reminder message',
+};
+
+/** A schedule's settings as the conflict notice reads them, one entry per field the server compares. */
+function settingsOf(data) {
+  if (!data) return null;
+  const { draft, ...settings } = data.settings;
+  return { ...settings, 'draft.subject': draft.subject, 'draft.message': draft.message, updatedBy: data.updatedBy };
+}
 
 function formFrom(data) {
   return {
@@ -91,7 +104,7 @@ function SampleMessage({ sample, timeZone }) {
   const name = `Attendee reminder, ${dayCount(sample.offsetDays)} before`;
   return (
     <section aria-label={name} className="flex flex-col gap-xs border-admin-rule-hairline border-t-admin-hairline pt-sm">
-      <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">{name}</h4><HelpTooltip label={name}>Review this reminder’s date and message before enabling the schedule.</HelpTooltip></div>
+      <div className="flex items-center gap-2xs"><h4 className="text-admin-base font-bold text-admin-ink">{name}</h4></div>
       <p className="text-admin-sm text-admin-ink">
         Sends from {eventTime(sample.opensAt, timeZone)}.
         {sample.state === 'closed' ? ' This reminder date has passed, so it will not send.' : ''}
@@ -111,7 +124,7 @@ function NextRun({ data, headingId }) {
   const { nextRun, timeZone, state } = data;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-xs">
-      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Next run</h3><HelpTooltip label="Next run">Check when the schedule will next look for people who need a reminder.</HelpTooltip></div>
+      <div className="flex items-center gap-2xs"><h3 id={headingId} className="text-admin-base font-bold text-admin-ink">Next run</h3></div>
       {state !== 'on' ? (
         <p className="text-admin-sm text-admin-ink">Nothing sends while the schedule is {state === 'paused' ? 'paused' : 'off'}. This is what it would do when on.</p>
       ) : null}
@@ -163,12 +176,15 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(null); // 'save' | 'preview' | 'approve' | 'disable'
   const [result, setResult] = useState(null); // { tone, message, seq }
+  const edit = useEditConflict();
+  const adoptOpened = edit.adopt;
 
   const show = useCallback((tone, message) => {
     setResult((current) => ({ tone, message, seq: (current?.seq ?? 0) + 1 }));
   }, []);
 
   const apply = useCallback((next) => {
+    adoptOpened(next.settings);
     setData(next);
     setForm(formFrom(next));
     setOffsetsProblem(null);
@@ -176,16 +192,24 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
     setPreview(null);
     formRevision.current += 1;
     previewRevision.current = null;
-  }, []);
+  }, [adoptOpened]);
 
+  // False when the read failed, so a saved change can say the schedule on
+  // screen is out of date.
   const load = useCallback(async () => {
     setLoading(true);
+    const revision = formRevision.current;
     try {
       const next = await call('reminderSchedules', { action: 'get', schedule: 'attendees' });
-      apply(next);
+      // An edit or a newer answer since this read began wins. React runs the
+      // mount effect twice in development, and the later answer would
+      // otherwise wipe what was typed.
+      if (revision === formRevision.current) apply(next);
       setLoadError(null);
+      return true;
     } catch (err) {
       setLoadError(communicationsError(err, 'The schedule could not be loaded. Try again.'));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -236,13 +260,22 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
       if (next?.refreshError) {
         // The change is stored; only the read after it failed.
         setPreview(null);
-        show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
-        await load();
+        // The organizer's change is done, so they see that; the failed
+        // re-read is ours to fix and is reported.
+        show('ok', 'The change is saved.');
+        reportListenerFailure('reminder-schedule-refresh', next.refreshError);
+        if (!(await load())) show('caution', 'The change is saved, but the schedule could not be loaded. Refresh the page.');
         return;
       }
       onDone(next);
     } catch (err) {
       if (kind === 'preview' && revision !== formRevision.current) return;
+      if (edit.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        setResult(null);
+        edit.readLatest(() => call('reminderSchedules', { action: 'get', schedule: 'attendees' }));
+        return;
+      }
       show('error', communicationsError(err, 'The schedule could not be updated. Check the settings and preview again.'));
     } finally {
       busyRef.current = false;
@@ -251,7 +284,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   }
 
   function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     const offsets = readOffsetInputs(form.offsets, data.limits);
     const problems = draftProblems({ subject: form.subject.replaceAll('[Days until event]', '{{days_until}}'), message: form.message.replaceAll('[Days until event]', '{{days_until}}') }, data.limits);
     setOffsetsProblem(offsets.problem);
@@ -267,6 +300,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
       offsetsDays: offsets.days,
       sendTime: form.sendTime,
       draft: { subject: form.subject.trim().replaceAll('[Days until event]', '{{days_until}}'), message: form.message.trim().replaceAll('[Days until event]', '{{days_until}}') },
+      expected: edit.expected(SETTING_KEYS),
     }, (next) => {
       apply(next);
       const paused = next.state === 'paused' && data.state === 'on';
@@ -318,13 +352,13 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
   const zone = timeZone ? describeTimeZone(timeZone) : 'the event’s time zone';
 
   return (
-    <Panel help="Remind attendees before the event, with the date, venue and their ticket link."
+    <Panel
       title="Attendees"
       description="Remind attendees before the event, with the date, venue and their ticket link."
       actions={<StatusBadge tone={STATE_TONES[data.state]}>{STATE_LABELS[data.state]}</StatusBadge>}
     >
       <div className="flex flex-col gap-md">
-        <ReminderScheduleSwitch help="Send attendee reminders automatically on the days chosen below." label="Scheduled attendee reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty && preview.canSend) approve(); else runPreview(); }} />
+        <Switch hint="Send attendee reminders automatically on the days chosen below." label="Scheduled attendee reminders" checked={data.state !== 'off'} disabled={Boolean(busy)} onChange={(enabled) => { if (!enabled) turnOff(); else if (preview && !dirty && preview.canSend) approve(); else runPreview(); }} />
         <p className="text-admin-base font-semibold text-admin-ink" data-testid="attendee-schedule-state">
           {attendeeStateWords(data.state)}
           {data.state !== 'off' && data.approval?.at ? ` Approved ${eventTime(data.approval.at, timeZone)}.` : ''}
@@ -348,13 +382,13 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
           <fieldset  disabled={Boolean(busy && busy !== 'preview')} className="flex min-w-0 flex-col gap-md">
           <legend className="sr-only">Attendee reminder settings </legend>
           <fieldset aria-label={["Days before the event "].join('').trim()} aria-describedby={`${offsetsId}-hint`} className="flex flex-col gap-xs">
-            <legend className="text-admin-base font-semibold text-admin-ink">Days before the event <HelpTooltip label="Days before the event">Choose how many days before the event each reminder is due.</HelpTooltip></legend>
+            <legend className="text-admin-base font-semibold text-admin-ink">Days before the event</legend>
             <p id={`${offsetsId}-hint`} className="text-admin-sm text-admin-ink-secondary">
               Choose how many days before the event to send each reminder.
             </p>
             {form.offsets.map((value, index) => (
               <div key={index} className="flex flex-wrap items-end gap-xs">
-                <TextField help="Enter a whole number of days before the event for this reminder."
+                <TextField
                   label={`Attendee reminder ${index + 1}, days before`}
                   type="number"
                   inputMode="numeric"
@@ -364,7 +398,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
                   onChange={(next) => update({ offsets: form.offsets.map((old, i) => (i === index ? next : old)) })}
                 />
                 {form.offsets.length > 1 ? (
-                  <AdminIconControl className={linkButtonClass} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} label={`Remove attendee reminder ${index + 1}`} icon="remove" />
+                  <RemoveItemButton name={`Remove attendee reminder ${index + 1}`} onClick={() => update({ offsets: form.offsets.filter((_, i) => i !== index) })} />
                 ) : null}
               </div>
             ))}
@@ -378,7 +412,7 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             <FieldError message={offsetsProblem} />
           </fieldset>
 
-          <TextField help="Choose a send time on the event’s local clock. Reminders due overnight wait until 8:00 AM."
+          <TextField width="sm"
             label="Attendee send time"
             type="time"
             value={form.sendTime}
@@ -404,6 +438,16 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
             
           />
 
+          <EditConflictNotice
+            conflict={edit.conflict}
+            read={{ ...edit.read, latest: settingsOf(edit.read.latest) }}
+            labels={SETTING_LABELS}
+            format={(field, value) => (field === 'offsetsDays' ? (value ?? []).map(dayCount).join(', ') : value || 'Empty')}
+            timeZone={timeZone}
+            busy={Boolean(busy)}
+            onSaveMine={() => { edit.overrule(edit.read.latest.settings); save(); }}
+            onDiscardMine={() => apply(edit.read.latest)}
+          />
           <div className="flex flex-wrap items-center gap-xs">
             <button type="submit" className={primaryButtonClass} aria-disabled={Boolean(busy) || undefined} aria-busy={busy === 'save' || undefined}>
               <BusyLabel busy={busy === 'save'} pending="Saving the reminder schedule…">Save</BusyLabel>
@@ -418,14 +462,14 @@ export default function AttendeeReminderSchedule({ call, hold = false }) {
         {result ? (
           <section aria-labelledby={resultId} className="flex flex-col gap-2xs">
             <div className="flex items-center gap-2xs"><h3 id={resultId} ref={resultRef} tabIndex={-1} className="text-admin-base font-bold text-admin-ink">
-              Result</h3><HelpTooltip label="Result">Review the outcome of the last action and any items that need attention.</HelpTooltip></div>
+              Result</h3></div>
             <Notice tone={result.tone} message={result.message} />
           </section>
         ) : null}
 
         {preview ? (
           <section aria-labelledby={previewId} className="flex flex-col gap-sm">
-            <div className="flex items-center gap-2xs"><h3 id={previewId} className="text-admin-base font-bold text-admin-ink">Attendee reminder preview</h3><HelpTooltip label="Attendee reminder preview">Review the message registered attendees will receive.</HelpTooltip></div>
+            <div className="flex items-center gap-2xs"><h3 id={previewId} className="text-admin-base font-bold text-admin-ink">Attendee reminder preview</h3></div>
             <p className="text-admin-sm text-admin-ink">
               {preview.recipientCount === null
                 ? ''

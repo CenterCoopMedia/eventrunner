@@ -1,4 +1,4 @@
-// The collection words the banner and the Unpublished changes page share
+// The collection words the shell and the Unpublished changes page share
 // (issue #196).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

@@ -1,0 +1,269 @@
+/* The record list and its filter tabs (RecordList.jsx, ListFilters.jsx).
+   Tabs that do not fit wrap onto another row, so every filter stays on
+   screen at phone widths instead of scrolling out of view. */
+.admin-chipset {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--admin-radius, 6px);
+  background: rgb(var(--admin-ground-soft-rgb));
+}
+
+.admin-chipset button {
+  flex: none;
+  min-height: var(--admin-control-height);
+  padding: 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-small, 4px);
+  background: none;
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-chipset button[aria-pressed='true'] {
+  background: rgb(var(--admin-ground-raised-rgb));
+  color: rgb(var(--admin-ink-rgb));
+  border-color: rgb(var(--admin-rule-hairline-rgb));
+}
+
+.admin-chipset__count {
+  margin-inline-start: 0.25rem;
+  font-weight: 400;
+}
+
+.admin-record-list__search {
+  position: relative;
+  flex: 1 1 18rem;
+  max-width: 26rem;
+}
+
+.admin-record-list__search input {
+  padding-inline-start: 2.25rem;
+}
+
+.admin-record-list__search-icon {
+  position: absolute;
+  inset-inline-start: 0.7rem;
+  top: 50%;
+  translate: 0 -50%;
+  color: rgb(var(--admin-ink-secondary-rgb));
+  pointer-events: none;
+}
+
+.admin-record-list__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius-panel, 10px);
+  background: rgb(var(--admin-ground-raised-rgb));
+}
+
+.admin-record-list__table th {
+  height: 2.5rem;
+  padding: 0 var(--space-sm);
+  border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  color: rgb(var(--admin-ink-secondary-rgb));
+  font-size: var(--admin-text-xs);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.admin-record-list__table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--admin-control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Record text wraps anywhere, so one long unbroken name or organization
+   cannot widen the table or a phone card; headings keep whole words. */
+.admin-record-list__table td,
+.admin-record-list__cards {
+  overflow-wrap: anywhere;
+}
+
+.admin-record-list__table td {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  font-size: var(--admin-text-sm);
+  vertical-align: middle;
+}
+
+.admin-record-list__table tbody tr:last-child td { border-bottom: 0; }
+.admin-record-list__table tbody tr { cursor: pointer; }
+.admin-record-list__table tbody tr[aria-selected='true'] { background: rgb(var(--admin-action-soft-rgb)); }
+.admin-record-list__table tbody tr[data-open] { background: rgb(var(--admin-action-soft-rgb)); }
+/* The open row's bar is a border every first cell carries, so opening one moves nothing. */
+.admin-record-list__table tbody td:first-child { border-inline-start: 3px solid transparent; }
+.admin-record-list__table tbody tr[data-open] td:first-child { border-inline-start-color: rgb(var(--admin-action-rgb)); }
+
+.admin-record-list__check { width: 3rem; padding: 0 !important; }
+/* The tick stays compact; its label gives it the 44px target. */
+.admin-record-list__tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  cursor: pointer;
+}
+.admin-record-list input[type='checkbox'] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: rgb(var(--admin-action-rgb));
+  cursor: pointer;
+}
+
+.admin-record-list__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-record-list__actions { width: 1%; text-align: end; white-space: nowrap; }
+.admin-record-list__actions > span { opacity: 0; }
+.admin-record-list__table tr:focus-within .admin-record-list__actions > span { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-record-list__table tbody tr:not([aria-selected='true'], [data-open]):hover { background: rgb(var(--admin-ground-soft-rgb)); }
+  .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
+  .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
+}
+@media (pointer: coarse) {
+  .admin-record-list__actions > span { opacity: 1; }
+}
+
+.admin-record-list__cards,
+.admin-record-list__phone-bar { display: none; }
+
+/* The bulk row sits above the rows and sticks under the title band while
+   they scroll. It is drawn from the first frame, so a first tick changes its
+   colour, never the list's position; the floating shadow shows only while it
+   is stuck. */
+.admin-record-list__bulk {
+  position: sticky;
+  top: var(--admin-header-scroll-padding, 0px);
+  z-index: 20;
+  container-type: scroll-state;
+}
+.admin-record-list__bulk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  border-radius: var(--admin-radius, 6px);
+  background: rgb(var(--admin-ground-raised-rgb));
+  color: rgb(var(--admin-ink-secondary-rgb));
+}
+.admin-record-list__bulk[data-active] .admin-record-list__bulk-row {
+  border-color: rgb(var(--admin-ink-rgb));
+  background: rgb(var(--admin-ink-rgb));
+  color: rgb(var(--admin-ground-raised-rgb));
+}
+/* The actions keep their place while the count's wording changes: at the
+   row's end on a wide screen, on their own line under the count on a phone. */
+.admin-record-list__bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+@media (max-width: 47.5rem) {
+  .admin-record-list__bulk-row > p { flex-basis: 100%; }
+  .admin-record-list__bulk-actions { margin-inline-start: 0; }
+}
+@container scroll-state(stuck: top) {
+  .admin-record-list__bulk-row { box-shadow: var(--admin-shadow-float); }
+}
+/* The room's focus ring is drawn for its light grounds; on ink it inverts. */
+.admin-room .admin-record-list__bulk[data-active] :focus-visible { outline-color: rgb(var(--admin-ground-raised-rgb)); }
+
+.admin-record-list__bulk button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--admin-control-height);
+  padding: 0 var(--space-sm);
+  border: 1px solid currentColor;
+  border-radius: var(--admin-radius, 6px);
+  background: transparent;
+  color: inherit;
+  font-size: var(--admin-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-record-list__actions > span { transition: opacity var(--motion-fast) var(--motion-ease); }
+}
+
+@media (max-width: 47.5rem) {
+  .admin-record-list__search { max-width: none; flex-basis: 100%; }
+  .admin-record-list__table { display: none; }
+  .admin-record-list__cards {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid rgb(var(--admin-rule-hairline-rgb));
+    border-radius: var(--admin-radius-panel, 10px);
+    background: rgb(var(--admin-ground-raised-rgb));
+  }
+  .admin-record-list__phone-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    font-size: var(--admin-text-sm);
+    font-weight: 600;
+  }
+  .admin-record-list__phone-bar select { width: auto; }
+  .admin-record-list__cards li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--space-sm);
+    align-items: center;
+    padding: var(--space-sm);
+    border-top: 1px solid rgb(var(--admin-rule-hairline-rgb));
+  }
+  .admin-record-list__cards li:first-child { border-top: 0; }
+  .admin-record-list__cards li[data-open] { background: rgb(var(--admin-action-soft-rgb)); }
+  .admin-record-list__cards li > :first-child:not(.admin-record-list__tick) { grid-column: 1 / 3; }
+  .admin-record-list__cards li[data-selected] { background: rgb(var(--admin-action-soft-rgb)); }
+  /* A one-line card still opens from a full control-height target. */
+  .admin-record-list__cards .admin-record-list__open { min-height: var(--admin-control-height); }
+  /* Two or more actions take their own line under the record, so they never
+     squeeze its name and status into a narrow column. */
+  .admin-record-list__cards li > span:last-child:has(> :nth-child(2)) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+}

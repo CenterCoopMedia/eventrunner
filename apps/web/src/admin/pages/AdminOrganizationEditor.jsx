@@ -1,7 +1,7 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { plannerError } from '../plannerErrors.js';
 import '../plannerFields.css';
-import PlannerSwitch from '../components/PlannerSwitch.jsx';
+import Switch from '../components/Switch.jsx';
 // The organization editor (issue #192): create or edit one cmsOrganizations
 // record through the generic content endpoints, and publish it through
 // cmsPublish like every other editor.
@@ -10,7 +10,8 @@ import PlannerSwitch from '../components/PlannerSwitch.jsx';
 //   Save and publish  → the same save, then cmsPublish for this record
 //   Delete            → cmsDeleteContent, removing live and draft together
 //
-// Below the form, a saved organization lists its representatives and any
+// The editor is a side panel over the organizations list. Below the form, a
+// saved organization lists its representatives and any
 // edit one of them sent for review (issue #334,
 // components/OrganizationRepresentatives.jsx). It sits outside the form, so
 // adding a representative never saves the organization.
@@ -21,12 +22,15 @@ import PlannerSwitch from '../components/PlannerSwitch.jsx';
 // publish that fails after a create is retried as an update rather than
 // meeting the "address in use" refusal about its own record.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import { summarizePublish } from '../publishResult.js';
+import { nowhereNote } from '../siteVisibility.js';
 import {
   nextOrganizationOrder,
   organizationFields,
@@ -34,30 +38,25 @@ import {
   tiersInUse,
   validateOrganizationForm,
 } from '../organizationDoc.js';
-import { useAdminOrganizations } from '../useAdminOrganizations.js';
-import { useOrganizationRepresentatives } from '../useOrganizationRepresentatives.js';
+import { useCommandRecent } from '../commandMenuRecents.js';
+import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import OrganizationRepresentatives from '../components/OrganizationRepresentatives.jsx';
-import { focusFirstError } from '../../lib/focusFirstError.js';
-import { NewTabNote } from '../../components/ExternalLink.jsx';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import ImagePicker from '../components/media/ImagePicker.jsx';
+import SidePanel from '../components/SidePanel.jsx';
+import DraftRecordPanel, { panelSectionTitleClass } from '../components/DraftRecordPanel.jsx';
 import {
   DestructiveConfirm,
   Notice,
-  Panel,
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  linkButtonClass,
-  primaryButtonClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import { EditorActionFeedback } from '../components/ActionFeedback.jsx';
-import AdminPageHeader, {
+import {
   AdminEmptyState,
   AdminLoadingState,
-  RecordState,
 } from '../components/adminChrome.jsx';
-import BusyLabel from '../../components/BusyLabel.jsx';
 
 const COLLECTION = 'cmsOrganizations';
 const ORGANIZATIONS_LIST = '/admin/organizations';
@@ -71,6 +70,10 @@ const EMPTY = Object.freeze({
   url: '',
   description: '',
   visible: true,
+});
+
+const CONFLICT_LABELS = Object.freeze({
+  name: 'Name', logoPath: 'Logo', description: 'Description', url: 'Website', tier: 'Tier',
 });
 
 const textOf = (value) => (typeof value === 'string' ? value : '');
@@ -89,14 +92,38 @@ function toForm(row) {
   };
 }
 
-export default function AdminOrganizationEditor({ mode }) {
-  const { organizationId } = useParams();
+/** The public places this organization appears (direction: "Where this shows"). */
+function WhereThisShows({ docId, live }) {
+  const { features } = useEventConfig();
+  const nowhere = nowhereNote(live, features && !features.sponsors
+    ? 'the sponsor list is off. An operator can turn it on from the organizations list.' : null);
+  return (
+    <section aria-labelledby="organization-where" className="flex flex-col gap-xs border-t-admin-hairline border-admin-rule-hairline pt-md">
+      <h3 id="organization-where" className={panelSectionTitleClass}>Where this organization shows</h3>
+      {nowhere ? <p className="text-admin-sm text-admin-ink-secondary">{nowhere}</p> : null}
+      <ul className="flex list-disc flex-col gap-3xs ps-md text-admin-base">
+        <li>The sponsors page, with its tier</li>
+        <li>The sponsors section on Home, when Home has one</li>
+        <li>Its own page, at <code className="font-admin-data text-admin-sm wrap-anywhere">/sponsors/{docId}</code></li>
+      </ul>
+      <p className="text-admin-sm text-admin-ink-secondary">Publish to update each of these places.</p>
+    </section>
+  );
+}
+
+/**
+ * Mounted by the list while an organization, or the new one, is open. The
+ * list owns both listeners, so the panel and the rows read one record.
+ *
+ * @param {{ mode: 'create'|'edit', organizationId: string|null, organizations: object, representatives: object }} props
+ */
+export default function AdminOrganizationEditor({ mode, organizationId, organizations, representatives }) {
   const navigate = useNavigate();
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
-  const { rows, loading, ready, error: listenerError, findRow } = useAdminOrganizations();
-  const representatives = useOrganizationRepresentatives();
+  const { rows, loading, ready, error: listenerError, findRow } = organizations;
+  const formId = useId();
   const [{ form, savedForm }, setEditor] = useState({ form: EMPTY, savedForm: EMPTY });
   const [slugTouched, setSlugTouched] = useState(false);
   // The id this form created, once it has. From then on it only updates.
@@ -113,6 +140,11 @@ export default function AdminOrganizationEditor({ mode }) {
   const observedRef = useRef(null);
   const orderDefaultedRef = useRef(false);
   const tierListId = useId();
+  const editConflict = useEditConflict();
+  const { adopt, merge } = editConflict;
+  const lastPublishRef = useRef(false);
+  const editorRef = useRef(null);
+  editorRef.current = { form, savedForm, conflict: editConflict.conflict };
 
   const creating = mode === 'create' && !createdId;
   const docId = mode === 'edit' ? organizationId : createdId;
@@ -135,6 +167,13 @@ export default function AdminOrganizationEditor({ mode }) {
       // Only values that changed on the listener can replace our baseline.
       const changed = Object.keys(incoming).filter((field) => incoming[field] !== observed[field]);
       if (changed.length === 0) return;
+      // A field the person has not touched shows the newer value, so this
+      // form has now opened that value.
+      const shown = editorRef.current;
+      const taken = changed.filter((field) => shown.form[field] === shown.savedForm[field]);
+      if (taken.length > 0 && !shown.conflict) {
+        merge(Object.fromEntries(taken.map((field) => [field, row.current[field]])));
+      }
       setEditor((current) => {
         const next = { ...current.form };
         const baseline = { ...current.savedForm };
@@ -147,13 +186,14 @@ export default function AdminOrganizationEditor({ mode }) {
       return;
     }
     adoptedRef.current = docId;
+    adopt(row.current);
     setEditor({ form: incoming, savedForm: incoming });
     setTouched(new Set());
     setAttempted(false);
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
-  }, [mode, docId, ready, row, saving]);
+  }, [mode, docId, ready, row, saving, adopt, merge]);
 
   // A new organization joins the end of the wall unless the operator says
   // otherwise.
@@ -161,7 +201,11 @@ export default function AdminOrganizationEditor({ mode }) {
     if (mode !== 'create' || loading || orderDefaultedRef.current) return;
     orderDefaultedRef.current = true;
     setEditor((current) => (current.form.order === ''
-      ? { ...current, form: { ...current.form, order: String(nextOrganizationOrder(rows)) } }
+      // The default is not an edit, so it joins the saved form too.
+      ? {
+        form: { ...current.form, order: String(nextOrganizationOrder(rows)) },
+        savedForm: { ...current.savedForm, order: String(nextOrganizationOrder(rows)) },
+      }
       : current));
   }, [mode, loading, rows]);
 
@@ -169,9 +213,7 @@ export default function AdminOrganizationEditor({ mode }) {
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
 
   const localErrors = useMemo(
     () => validateOrganizationForm(form, {
@@ -195,6 +237,13 @@ export default function AdminOrganizationEditor({ mode }) {
   const savedFields = organizationFields(savedForm);
   const isUnsaved = (field) => formFields[field] !== savedFields[field];
   const visibilityChanged = form.visible !== savedForm.visible;
+  // A record that a teammate deleted has nothing left to save, so the panel
+  // closes without a question.
+  const missing = mode === 'edit' && createdId !== docId && ready && !row;
+  const unsaved = !missing && (visibilityChanged || Object.keys(formFields).some(isUnsaved) || (creating && form.slug !== savedForm.slug));
+  const leaveGuard = useUnsavedNavigation(unsaved, { blocked: action !== null });
+  const close = () => leaveGuard.leave(ORGANIZATIONS_LIST, { state: { keepScroll: true } });
+  useCommandRecent(mode === 'edit' ? row?.current?.name : null);
   const setForm = (update) => setEditor((current) => ({ ...current, form: update(current.form) }));
   const set = (field, value) => {
     setTouched((current) => (current.has(field) ? current : new Set(current).add(field)));
@@ -212,6 +261,7 @@ export default function AdminOrganizationEditor({ mode }) {
       return;
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
+    lastPublishRef.current = publish;
     setError(null);
     setErrorTitle(undefined);
     setStatus('');
@@ -227,6 +277,7 @@ export default function AdminOrganizationEditor({ mode }) {
       if (creating) {
         id = form.slug;
         await call('cmsCreateContent', { ...body, docId: id });
+        if (isCurrentRecord()) adopt(fields);
         // Created: this form never creates again, and the page moves to the
         // record's own address before the publish runs.
         if (isCurrentRecord()) {
@@ -234,10 +285,15 @@ export default function AdminOrganizationEditor({ mode }) {
           observedRef.current = form;
           setCreatedId(id);
           setEditor((current) => ({ ...current, savedForm: form }));
-          navigate(`${ORGANIZATIONS_LIST}/${encodeURIComponent(id)}`, { replace: true });
+          navigate(`${ORGANIZATIONS_LIST}/${encodeURIComponent(id)}`, { replace: true, state: { keepScroll: true } });
         }
       } else {
-        await call('cmsUpdateContent', { ...body, docId: id });
+        const expected = Object.keys(fields).length > 0 ? editConflict.expected(Object.keys(fields)) : undefined;
+        await call('cmsUpdateContent', { ...body, docId: id, ...(expected ? { expected } : {}) });
+        if (isCurrentRecord()) {
+          merge(fields);
+          editConflict.clear();
+        }
         const savedChanges = Object.fromEntries(Object.keys(fields).map((field) => [field, form[field]]));
         if ('visible' in body) savedChanges.visible = body.visible;
         if (isCurrentRecord()) setEditor((current) => ({ ...current, savedForm: { ...current.savedForm, ...savedChanges } }));
@@ -256,6 +312,7 @@ export default function AdminOrganizationEditor({ mode }) {
     } catch (err) {
       if (captureUnconfirmed(err)) return;
       if (!isCurrentRecord()) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(plannerError(err));
     } finally {
@@ -284,34 +341,39 @@ export default function AdminOrganizationEditor({ mode }) {
     // A listener failed before both had reported. The form stays closed
     // rather than opening on one revision; the listener retries, and the
     // form opens when both are in.
-    if (listenerError) {
-      return (
-        <Notice
-          tone="caution"
-          message="The organization did not load. Reconnecting…"
-        />
-      );
-    }
-    return <AdminLoadingState recover label="Loading organization…" />;
-  }
-  if (mode === 'edit' && createdId !== docId && !row) {
     return (
-      <AdminEmptyState
-        title="No such organization"
-        description="That organization may have been deleted. Open the list to choose another."
-        action={<Link to={ORGANIZATIONS_LIST} className={secondaryButtonClass}>Back to organizations</Link>}
-      />
+      <SidePanel title="Organization" onClose={close}>
+        {listenerError
+          ? <Notice tone="caution" message="The organization did not load. Reconnecting…" />
+          : <AdminLoadingState recover label="Loading organization…" />}
+      </SidePanel>
+    );
+  }
+  if (missing) {
+    return (
+      <SidePanel title="Organization" onClose={close}>
+        <AdminEmptyState
+          title="No such organization"
+          description="That organization may have been deleted. Close this panel to choose another."
+          action={<Link to={ORGANIZATIONS_LIST} className={secondaryButtonClass}>Back to organizations</Link>}
+        />
+      </SidePanel>
     );
   }
 
   if (mode === 'edit' && adoptedRef.current !== docId) {
-    return <AdminLoadingState recover label="Loading organization…" />;
+    return <SidePanel title="Organization" onClose={close}><AdminLoadingState recover label="Loading organization…" /></SidePanel>;
   }
 
   const tiers = tiersInUse(rows);
 
   // Applied text is already in the draft. Keep any typing since Apply began.
   const adoptApplied = (fields) => {
+    // The server wrote these values, so the next save expects them.
+    const shown = editorRef.current;
+    merge(Object.fromEntries(Object.entries(fields).filter(([field]) => (
+      Object.hasOwn(EMPTY, field) && shown.savedForm[field] === savedForm[field]
+    ))));
     setEditor((current) => {
       const next = { ...current.form };
       const baseline = { ...current.savedForm };
@@ -325,158 +387,141 @@ export default function AdminOrganizationEditor({ mode }) {
   };
 
   return (
-    <div className="flex flex-col gap-md">
+    <DraftRecordPanel
+      title={creating ? 'New organization' : form.name || 'Unnamed organization'}
+      state={!creating && row ? row.state : null}
+      previewTo={creating ? null : `/sponsors/${encodeURIComponent(docId)}?preview=1`}
+      formId={formId}
+      unsaved={unsaved}
+      action={action}
+      saving={saving}
+      status={status}
+      error={error}
+      errorTitle={errorTitle}
+      leaveGuard={leaveGuard}
+      onPublish={() => save({ publish: true })}
+      onClose={close}
+    >
       <form
+        id={formId}
         ref={formRef}
         className="flex flex-col gap-md"
         noValidate
         onSubmit={(event) => { event.preventDefault(); save(); }}
       >
-        <AdminPageHeader help="Edit the details attendees see on the sponsors page."
-          title={creating ? 'New organization' : form.name || 'Unnamed organization'}
-          recentTitle={row?.current?.name}
-          state={!creating && row ? <RecordState state={row.state} /> : null}
-          identifiers={null}
-          description="Edit the details attendees see on the sponsors page."
-          feedback={status || error ? <EditorActionFeedback unsaved={visibilityChanged || Object.keys(formFields).some(isUnsaved)} status={status} error={error} errorTitle={errorTitle} /> : null}
-          actions={
-            <>
-              {!creating ? (
-                <Link
-                  to={`/sponsors/${encodeURIComponent(docId)}?preview=1`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={linkButtonClass}
-                >
-                  Preview draft
-                  <NewTabNote />
-                </Link>
-              ) : null}
-              <button
-                type="submit"
-                className={secondaryButtonClass}
-                disabled={saving}
-                aria-busy={action === 'draft' || undefined}
-              >
-                <BusyLabel busy={action === 'draft'} pending="Saving the organization…">Save</BusyLabel>
-              </button>
-              <button
-                type="button"
-                className={primaryButtonClass}
-                disabled={saving}
-                aria-busy={action === 'publish' || undefined}
-                onClick={() => save({ publish: true })}
-              >
-                <BusyLabel busy={action === 'publish'} pending="Publishing the organization…">Publish</BusyLabel>
-              </button>
-          </>
-          }
-        />
-
         <AdminPendingSave busy={action === 'draft' || action === 'publish'} to={creating ? '/admin/organizations' : '.'} unconfirmed={unconfirmedSave} offline={offline} />
         <ServerErrorSummary error={error} errorRef={errorRef} title={errorTitle} />
+        <EditConflictNotice
+          conflict={editConflict.conflict}
+          latest={row?.current}
+          labels={CONFLICT_LABELS}
+          busy={saving}
+          onSaveMine={() => {
+            editConflict.overrule(row?.current);
+            save({ publish: lastPublishRef.current });
+          }}
+          onDiscardMine={() => {
+            const latest = toForm(row);
+            observedRef.current = latest;
+            setEditor({ form: latest, savedForm: latest });
+            adopt(row?.current);
+          }}
+        />
 
-        <div className="admin-editor-layout admin-editor-layout--organization">
-          <Panel help="The name, introduction, and website shown to attendees."
-            title="Public details"
-            description="The name, introduction, and website shown to attendees."
-            className="admin-editor-card--primary"
-          >
-            <div className="flex flex-col gap-sm">
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Name"
-                value={form.name}
-                onChange={(value) => {
-                  set('name', value);
-                  if (creating && !slugTouched) {
-                    setForm((current) => ({ ...current, slug: organizationSlugFromName(value) }));
-                  }
-                }}
-                error={errorFor('name')}
-                required
-              />
-              {creating ? (
-                <TextField hint="Choose the end of the page link. This is fixed after the first save." help="Choose the end of the page link. This is fixed after the first save."
-                  label="Page address"
-                  
-                  value={form.slug}
-                  onChange={(value) => {
-                    setSlugTouched(true);
-                    set('slug', value);
-                  }}
-                  error={errorFor('slug')}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  className="font-admin-data"
-                  required
-                />
-              ) : null}
-              <TextAreaField help="One or two sentences on what this organization supports."
-                label="Description"
-                
-                rows={3}
-                value={form.description}
-                onChange={(value) => set('description', value)}
-                error={errorFor('description')}
-              />
-              <TextField data-help-skip="The label directly names the requested detail; no further explanation needed."
-                label="Website"
-                type="url"
-                value={form.url}
-                onChange={(value) => set('url', value)}
-                error={errorFor('url')}
-              />
-            </div>
-          </Panel>
-
-          <div className="admin-editor-stack">
-            <Panel help="Choose the sponsor group and whether this organization appears after publishing." title="Placement" description="Set the group and visibility here. The sponsors list sets the order.">
-              <div className="admin-editor-fields planner-fields grid gap-sm sm:grid-cols-2">
-                <div>
-                  <TextField help="Choose an existing tier to group sponsors together."
-                    label="Tier"
-                    
-                    value={form.tier}
-                    onChange={(value) => set('tier', value)}
-                    error={errorFor('tier')}
-                    list={tiers.length > 0 ? tierListId : undefined}
-                  />
-                  {tiers.length > 0 ? (
-                    <datalist id={tierListId}>
-                      {tiers.map((tier) => <option key={tier} value={tier} />)}
-                    </datalist>
-                  ) : null}
-                </div>
-                <div className="sm:col-span-2">
-                  <PlannerSwitch help="Include this organization on the public sponsors page after publishing."
-                    label="Show on the sponsors page"
-                    checked={form.visible}
-                    onChange={(value) => set('visible', value)}
-                  />
-                </div>
-              </div>
-            </Panel>
-
-            <Panel help="The organization’s mark on its page and the sponsor wall." title="Logo" description="The organization’s mark on its page and the sponsor wall.">
-              <ImagePicker help="Choose or upload a logo."
-                label="Logo"
-                
-                folder="cms-images"
-                value={form.logoPath}
-                onChange={(value) => set('logoPath', value)}
-                error={errorFor('logoPath')}
-              />
-            </Panel>
-          </div>
+        <TextField
+          label="Name"
+          value={form.name}
+          onChange={(value) => {
+            set('name', value);
+            if (creating && !slugTouched) {
+              setForm((current) => ({ ...current, slug: organizationSlugFromName(value) }));
+            }
+          }}
+          error={errorFor('name')}
+          required
+        />
+        {creating ? (
+          <TextField
+            label="Page address"
+            hint="The end of this organization’s page link. It is fixed after the first save."
+            value={form.slug}
+            onChange={(value) => {
+              setSlugTouched(true);
+              set('slug', value);
+            }}
+            error={errorFor('slug')}
+            autoCapitalize="none"
+            spellCheck={false}
+            className="font-admin-data"
+            required
+          />
+        ) : null}
+        <ImagePicker
+          label="Logo"
+          hint="Shown on the sponsors page and on the organization’s own page."
+          folder="cms-images"
+          value={form.logoPath}
+          onChange={(value) => set('logoPath', value)}
+          error={errorFor('logoPath')}
+        />
+        <TextAreaField
+          label="Description"
+          hint="One or two sentences on what this organization supports."
+          rows={3}
+          value={form.description}
+          onChange={(value) => set('description', value)}
+          error={errorFor('description')}
+        />
+        <TextField
+          label="Website"
+          type="url"
+          value={form.url}
+          onChange={(value) => set('url', value)}
+          error={errorFor('url')}
+        />
+        <div>
+          <TextField
+            label="Tier"
+            hint="Organizations with the same tier show together."
+            value={form.tier}
+            onChange={(value) => set('tier', value)}
+            error={errorFor('tier')}
+            list={tiers.length > 0 ? tierListId : undefined}
+          />
+          {tiers.length > 0 ? (
+            <datalist id={tierListId}>
+              {tiers.map((tier) => <option key={tier} value={tier} />)}
+            </datalist>
+          ) : null}
         </div>
+        <Switch
+          label="Show on the sponsors page"
+          hint="Include this organization on the public sponsors page after publishing."
+          checked={form.visible}
+          onChange={(value) => set('visible', value)}
+        />
+      </form>
 
-        <div className="flex flex-wrap items-center gap-xs">
-          <button type="button" className={secondaryButtonClass} onClick={() => navigate(ORGANIZATIONS_LIST)}>
-            Cancel
-          </button>
-          {!creating ? (
+      {!creating && docId ? (
+        <div className="mt-md flex flex-col gap-md">
+          {representatives.ready || representatives.error ? (
+            <OrganizationRepresentatives
+              key={docId}
+              organizationId={docId}
+              current={row?.current ?? null}
+              grants={representatives.grantsFor(docId)}
+              request={representatives.requestFor(docId)}
+              listenerError={representatives.error}
+              listenerReady={representatives.ready}
+              listenerServerRead={representatives.lastServerRead}
+              isUnsaved={isUnsaved}
+              onApplied={adoptApplied}
+            />
+          ) : null}
+          <WhereThisShows docId={docId} live={row?.live ?? null} />
+          <section aria-labelledby="organization-remove" className="flex flex-col items-start gap-sm border-t-admin-hairline border-admin-rule-hairline pt-md">
+            <h3 id="organization-remove" className={panelSectionTitleClass}>Delete</h3>
             <DestructiveConfirm
-              className="ms-auto"
               trigger="Delete this organization"
               triggerIcon="delete"
               title={`Delete ${form.name || 'Unnamed organization'}`}
@@ -488,21 +533,9 @@ export default function AdminOrganizationEditor({ mode }) {
               permanence={<RecordRecovery collection="cmsOrganizations" docId={docId} />}
               onConfirm={remove}
             />
-          ) : null}
+          </section>
         </div>
-      </form>
-      {!creating && docId && (representatives.ready || representatives.error) ? (
-        <OrganizationRepresentatives
-          key={docId}
-          organizationId={docId}
-          current={row?.current ?? null}
-          grants={representatives.grantsFor(docId)}
-          request={representatives.requestFor(docId)}
-          listenerError={representatives.error}
-          isUnsaved={isUnsaved}
-          onApplied={adoptApplied}
-        />
       ) : null}
-    </div>
+    </DraftRecordPanel>
   );
 }

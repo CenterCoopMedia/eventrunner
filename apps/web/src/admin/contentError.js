@@ -1,22 +1,21 @@
-// Content screens keep server diagnostics out of the organizer's message.
-import { UNCONFIRMED_MESSAGE, isUnconfirmedError } from '../lib/authedWrite.js';
-export function contentError(error, { labels = {}, fallback = 'The change could not be saved. Try again.' } = {}) {
+// Content screens keep server diagnostics out of the organizer's message;
+// the words come from the shared mapping (admin/userMessage.js).
+import { isUnconfirmedError } from '../lib/authedWrite.js';
+import { describeError } from './userMessage.js';
+
+export function contentError(error, { labels = {}, fallback } = {}) {
   if (error?.clientValidation) return error;
   // A lost answer may have saved the change (#1525); say how to check.
-  if (isUnconfirmedError(error)) return { code: 'unconfirmed', message: UNCONFIRMED_MESSAGE, fieldErrors: [] };
+  if (isUnconfirmedError(error)) {
+    return { code: 'unconfirmed', message: describeError(error, { serverText: false }).message, fieldErrors: [] };
+  }
   if (error?.contentPublishResult) return { message: error.message, fieldErrors: [] };
-  const recovery = {
-    unauthenticated: 'Your session has expired. Sign in again.',
-    'permission-denied': 'You do not have access to make this change. Ask an event admin for help.',
-    forbidden: 'You do not have access to make this change. Ask an event admin for help.',
-    'request-id-in-use': 'Check Recent publishes for the status of this publish.',
-  };
   const fieldErrors = (error?.fieldErrors ?? []).filter((item) => labels[item.field]).map((item) => ({
     field: item.field,
     message: `Check ${labels[item.field].toLowerCase()} and try again.`,
   }));
-  return {
-    message: recovery[error?.code] ?? fallback,
-    fieldErrors,
-  };
+  const { message, report } = describeError(error, { serverText: false, fallback, action: 'saved', what: 'the change' });
+  // The status stays so ServerErrorSummary can tell a refusal from a 5xx.
+  const status = typeof error?.status === 'number' ? { status: error.status } : {};
+  return { message, fieldErrors, ...status, ...(report ? { report } : {}) };
 }

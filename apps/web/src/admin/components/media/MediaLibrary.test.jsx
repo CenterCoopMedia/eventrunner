@@ -6,10 +6,11 @@
 // the usage list before it destroys anything and only force-deletes after a
 // second, explicit press; and ImagePicker hands its caller the object PATH.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const call = vi.fn();
 let assets;
+let pushAssets;
 // The caller's tier (issue 186): the Branding drawer reads it to decide
 // whether it offers the write controls at all.
 let adminTier = 'operator';
@@ -23,6 +24,7 @@ vi.mock('../../adminApi.js', async () => {
 });
 vi.mock('../../adminSource.js', () => ({
   subscribeAdminCollection: (_name, onNext) => {
+    pushAssets = onNext;
     onNext(assets);
     return () => {};
   },
@@ -216,6 +218,7 @@ describe('the delete-with-usage-warning flow', () => {
       expect(call).toHaveBeenCalledWith('mediaUpdateMetadata', {
         assetId: HERO.id,
         alt: 'A wide shot',
+        expected: { alt: 'The venue' },
       }),
     );
   });
@@ -229,15 +232,36 @@ describe('the delete-with-usage-warning flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Description saved.')).toBeVisible();
     expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', {
-      assetId: HERO.id, caption: 'At the venue', credit: 'Dana Lee',
+      assetId: HERO.id, caption: 'At the venue', credit: 'Dana Lee', expected: { caption: undefined, credit: undefined },
     });
     fireEvent.change(caption, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Description saved.')).toBeVisible();
-    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, caption: '' });
+    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, caption: '', expected: { caption: 'At the venue' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('No changes to save.')).toBeVisible();
     expect(call.mock.calls.filter(([name]) => name === 'mediaUpdateMetadata')).toHaveLength(2);
+  });
+});
+
+describe('MediaLibrary edit conflicts', () => {
+  it('sends the words as opened and keeps the typing when someone else changed them', async () => {
+    call.mockImplementation(async (name) => {
+      if (name === 'scanMediaUsage') return { usage: { [HERO.path]: [] } };
+      throw Object.assign(new Error('Someone else changed this.'), {
+        status: 409, code: 'edit-conflict', conflict: { fields: ['alt'], updatedBy: null, updatedAt: null },
+      });
+    });
+    render(<MediaLibrary folder="cms-images" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Hero/ }));
+    act(() => pushAssets([{ ...HERO, alt: 'Their words' }, LOGO]));
+    fireEvent.change(await screen.findByLabelText('Image description'), { target: { value: 'My words' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(call).toHaveBeenLastCalledWith('mediaUpdateMetadata', { assetId: HERO.id, alt: 'My words', expected: { alt: 'The venue' } });
+    expect(screen.getByLabelText('Image description')).toHaveValue('My words');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Image description')).toHaveValue('Their words');
   });
 });
 
@@ -378,9 +402,9 @@ describe('ImagePicker', () => {
     );
     const frame = img.closest('.asset-slot-frame');
     expect(frame).not.toContain(status);
-    expect(frame.className).toContain('h-16');
-    expect(frame.className).toContain('w-16');
-    expect(status.className).not.toMatch(/overflow-hidden|truncate|line-clamp|h-16|w-16/);
+    expect(frame.className).toContain('h-24');
+    expect(frame.className).toContain('w-24');
+    expect(status.className).not.toMatch(/overflow-hidden|truncate|line-clamp|h-24|w-24/);
     expect(status.className).toContain('w-full');
     expect(status).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByLabelText('Primary logo')).toHaveAttribute(

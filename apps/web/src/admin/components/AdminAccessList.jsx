@@ -1,7 +1,8 @@
 import { Panel, secondaryButtonClass } from './formControls.jsx';
 import { StatusBadge } from './adminChrome.jsx';
-import AdminIconControl from './AdminIconControl.jsx';
+import { RemoveItemButton } from './listItemControls.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
+import './adminAccessList.css';
 
 /** The tier word and its badge tone. The word is always rendered; the tone agrees with it. */
 export const TIER_WORDS = Object.freeze({
@@ -48,7 +49,7 @@ function EndTimeLine({ account }) {
     : account.expiryState === 'expired'
       ? `Access ended ${formatEndTime(account.expiresAt)}. No access now.`
       : 'The end time cannot be read. No access now.';
-  return <p className="mt-3xs text-admin-xs text-admin-ink-secondary">{text}</p>;
+  return <p className="mt-2xs text-admin-sm text-admin-ink-secondary">{text}</p>;
 }
 
 function GalleyHead({ children, align = 'start' }) {
@@ -64,17 +65,22 @@ function GalleyHead({ children, align = 'start' }) {
   );
 }
 
-/** The account table; its controller owns changes, confirmations and focus. */
+/**
+ * The account table; its controller owns changes, confirmations and focus.
+ * Two columns, the account (address, role, end time) and its actions, so a
+ * phone needs no sideways scroll: below 40rem each row stacks into a card
+ * with its actions under the account (adminAccessList.css). Every action is
+ * a word; the role change names the role it gives.
+ */
 export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, listRef }) {
   return (
   <Panel flush>
     <AdminTableScroll role="region" aria-label="Admin accounts and their roles" tabIndex={0} className="overflow-auto rounded-admin-panel">
-    <table ref={listRef} tabIndex={-1} className="w-full min-w-[52rem] border-collapse text-admin-sm">
+    <table ref={listRef} tabIndex={-1} className="admin-access-table w-full border-collapse text-admin-sm">
       <caption className="sr-only">Admin accounts and their roles</caption>
       <thead>
         <tr>
           <GalleyHead>Account</GalleyHead>
-          <GalleyHead>Role</GalleyHead>
           <GalleyHead align="end">Actions</GalleyHead>
         </tr>
       </thead>
@@ -83,36 +89,40 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
           const isSelf = account.email === callerEmail;
           const word = TIER_WORDS[account.tier] ?? { label: 'Team member', tone: 'neutral' };
           const otherTier = account.tier === 'operator' ? 'staff' : 'operator';
+          const otherWord = TIER_WORDS[otherTier].label.toLowerCase();
           return (
             <tr
               key={account.email}
               className="border-b-admin-hairline border-admin-rule-hairline last:border-b-0"
             >
               <td className="px-md py-sm align-top">
-                <span className="whitespace-nowrap font-admin-data text-admin-base text-admin-ink">
-                  {account.email}
-                </span>
-                {isSelf ? (
-                  <span className="ms-xs text-admin-xs text-admin-ink-secondary">(you)</span>
-                ) : null}
-                {account.support ? (
-                  <span className="ms-xs text-admin-xs text-admin-ink-secondary">CCM support</span>
-                ) : null}
-              </td>
-              <td className="px-md py-sm align-top">
-                <StatusBadge tone={word.tone}>{word.label}</StatusBadge>
-                {isTemporary(account) && account.expiryState !== 'active' ? (
-                  <StatusBadge tone="caution" className="ms-xs">
-                    {account.expiryState === 'expired' ? 'Ended' : 'No access'}
-                  </StatusBadge>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-x-xs gap-y-3xs">
+                  <span className="font-admin-data text-admin-base text-admin-ink wrap-anywhere">
+                    {account.email}
+                  </span>
+                  {isSelf ? (
+                    <span className="text-admin-sm text-admin-ink-secondary">(you)</span>
+                  ) : null}
+                  {account.support ? (
+                    <span className="text-admin-sm text-admin-ink-secondary">CCM support</span>
+                  ) : null}
+                </div>
+                <div className="mt-2xs flex flex-wrap items-center gap-xs">
+                  <StatusBadge tone={word.tone}>{word.label}</StatusBadge>
+                  {isTemporary(account) && account.expiryState !== 'active' ? (
+                    <StatusBadge tone="caution">
+                      {account.expiryState === 'expired' ? 'Ended' : 'No access'}
+                    </StatusBadge>
+                  ) : null}
+                </div>
                 <EndTimeLine account={account} />
               </td>
-              <td className="px-md py-sm text-end align-top">
+              <td className="admin-access-table__actions px-md py-sm text-end align-top">
                 <div className="flex flex-wrap items-center justify-end gap-xs">
-                  <AdminIconControl
-                    icon="edit"
-                    label={`Change ${account.email} to ${TIER_WORDS[otherTier].label.toLowerCase()}`}
+                  <button
+                    type="button"
+                    className={`${secondaryButtonClass} whitespace-nowrap`}
+                    aria-label={`Change to ${otherWord}: ${account.email}`}
                     disabled={busy}
                     onClick={(event) => onOpen(
                       {
@@ -123,17 +133,9 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                       },
                       event.currentTarget,
                     )}
-                  />
-                  <AdminIconControl
-                    icon="remove"
-                    label={`Remove access for ${account.email}`}
-                    className="text-admin-state-error"
-                    disabled={busy}
-                    onClick={(event) => onOpen(
-                      { email: account.email, tier: 'none', previousTier: account.tier },
-                      event.currentTarget,
-                    )}
-                  />
+                  >
+                    Change to {otherWord}
+                  </button>
                   {!isTemporary(account) || account.expiryState === 'active' ? (
                     <button
                       type="button"
@@ -145,6 +147,14 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
                       Send sign-in instructions
                     </button>
                   ) : null}
+                  <RemoveItemButton
+                    name={`Remove access for ${account.email}`}
+                    unavailable={busy}
+                    onClick={(event) => onOpen(
+                      { email: account.email, tier: 'none', previousTier: account.tier },
+                      event.currentTarget,
+                    )}
+                  />
                 </div>
               </td>
             </tr>

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { ADMIN_EMAIL, adminDb, signIn } from './helpers.mjs';
+import { ADMIN_EMAIL, adminDb, endTourAt, signIn } from './helpers.mjs';
 
 const store = createRequire(import.meta.url)('../functions/src/cms/store.cjs');
 const actor = { uid: 'undo-fixture', email: 'undo-fixture@example.test' };
@@ -64,10 +64,9 @@ async function fixture(kind) {
 
 async function openEditor(page, record) {
   await signIn(page, ADMIN_EMAIL);
+  await endTourAt(page, record.list);
   await page.goto(record.route);
   await expect(page.getByLabel(record.field, { exact: true })).toHaveValue(record.dirtyTitle);
-  const tour = page.getByRole('button', { name: 'End tour', exact: true });
-  if (await tour.isVisible()) await tour.click();
 }
 
 async function remove(page, record) {
@@ -180,7 +179,8 @@ test('inline block deletion keeps its row and focuses Undo, then keeps the resto
   // brings its controls back; the same result and focus must survive both.
   const restored = page.locator('li').filter({ has: page.getByRole('link', { name: record.fields.value, exact: true }) });
   await expect(restored.getByRole('link', { name: 'Open draft', exact: true })).toBeFocused();
-  await expect(restored.getByRole('link', { name: `Edit ${record.fields.value}`, exact: true })).toBeVisible();
+  // The block row's controls: its title opens it, and one menu holds Edit and Duplicate.
+  await expect(restored.getByRole('button', { name: `More actions for ${record.fields.value}`, exact: true })).toBeVisible();
   await expect(restored.getByRole('status')).toHaveCount(1);
   await expect(page).toHaveURL(record.list);
 });

@@ -215,6 +215,10 @@ test('the list filters by status and search, pages, and cleans stored text on re
   assert.deepEqual((await call(db, { action: 'list', search: 'second' })).body.invoices.map((row) => row.id), [ids[2]]);
   assert.deepEqual((await call(db, { action: 'list', search: 'inv-0004' })).body.invoices.map((row) => row.id), [ids[4]]);
   assert.equal((await call(db, { action: 'list', status: 'lost' })).statusCode, 400);
+  // Needs review: an invoice with a card payment whose review is still open.
+  await db.collection('invoices').doc(ids[1]).set({ ...(await db.collection('invoices').doc(ids[1]).get()).data(), paymentReviews: [{ resolved: false }] });
+  await db.collection('invoices').doc(ids[0]).set({ ...(await db.collection('invoices').doc(ids[0]).get()).data(), paymentReviews: [{ resolved: true }] });
+  assert.deepEqual((await call(db, { action: 'list', needsReview: true })).body.invoices.map((row) => row.id), [ids[1]]);
 
   const first = await call(db, { action: 'list', limit: 2 });
   assert.deepEqual(first.body.invoices.map((row) => row.id), [ids[4], ids[3]]);
@@ -239,6 +243,25 @@ test('the list scans a bounded window', async () => {
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.invoices, []);
   assert.notEqual(res.body.nextCursor, null);
+});
+
+test('the review count reads every invoice, past the list window, and counts only open reviews', async () => {
+  const seed = {};
+  for (let index = 0; index < MAX_SCAN + 5; index += 1) {
+    const id = `inv_${String(index).padStart(20, '0')}`;
+    const at = new Date(NOW.getTime() + index * 1000);
+    seed[`invoices/${id}`] = { status: 'paid', billTo: { name: `Sponsor ${index}` }, createdAt: at, listKey: `${at.toISOString()}|${id}` };
+  }
+  // The oldest invoice is outside the newest MAX_SCAN; damaged review fields count as nothing.
+  seed[`invoices/inv_${'0'.repeat(20)}`].paymentReviews = [{ resolved: true }, { resolved: false }];
+  seed[`invoices/inv_${String(1).padStart(20, '0')}`].paymentReviews = [{ resolved: true }];
+  seed[`invoices/inv_${String(2).padStart(20, '0')}`].paymentReviews = 'damaged';
+  seed[`invoices/inv_${String(MAX_SCAN + 4).padStart(20, '0')}`].paymentReviews = [{}];
+  const db = dbFor(seed);
+  const res = await call(db, { action: 'reviewCount' });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { count: 2 });
+  assert.equal((await call(db, { action: 'reviewCount' }, 'stranger')).statusCode, 403);
 });
 
 test('settings default for a new deployment and an operator save keeps values out of the audit log', async () => {

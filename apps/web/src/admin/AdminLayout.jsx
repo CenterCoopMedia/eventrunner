@@ -66,7 +66,6 @@
 import './adminWorkspace.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { adminScreenWidth } from './screenWidth.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import RoleSwitcher from '../components/RoleSwitcher.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -74,10 +73,10 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { brandingSrc } from '../lib/mediaSource.js';
 import { useMediaQuery } from '../lib/viewport.js';
 import { useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
-import { AdminEmptyState } from './components/adminChrome.jsx';
+import { AdminCrumbContext, AdminEmptyState } from './components/adminChrome.jsx';
 import AdminIcon from './components/AdminIcon.jsx';
 import AdminIconControl from './components/AdminIconControl.jsx';
-import PendingChangesBanner from './components/PendingChangesBanner.jsx';
+import PendingChangesCount from './components/PendingChangesCount.jsx';
 import AdminOfflineNotice from './components/AdminOfflineNotice.jsx';
 import ReportProblemDialog from './components/ReportProblemDialog.jsx';
 import AdminTour from './components/AdminTour.jsx';
@@ -127,8 +126,13 @@ export const ADMIN_DESKTOP_VIEWPORT = '(min-width: 1024px)';
  * its group: the rail, the tier check, the tour and the Access page all read
  * it from here.
  *
- * The Overview is staff work: it shows counts only, and the rows behind the
- * unresolved error count stay on the operator-only System errors page.
+ * The Overview is staff work: it shows counts only.
+ *
+ * Site errors are not here: they are the Event Runner team's work, not the
+ * organizer's (Joe, Dec. 2, 2026). The team learns of a new error from the
+ * operator notifier and reads errors through listSystemErrors; a site whose
+ * notifier is off is read that way until the Console's site errors page
+ * exists. Showing them to the organizer is not the fallback.
  *
  * Most sections admit staff. The registration form is operator work.
  * Under Settings, the event settings admit staff (dates, venue, places and
@@ -219,7 +223,6 @@ export const DOCKET = Object.freeze([
       { to: 'branding', label: 'Branding', tier: 'operator' },
       { to: 'web-address', label: 'Web address', tier: 'operator' },
       { to: 'access', label: 'Access', tier: 'operator' },
-      { to: 'system-errors', label: 'System errors', tier: 'operator' },
     ],
   },
 ]);
@@ -318,6 +321,24 @@ export function docketForTier(held) {
 export function activeGroupId(docket, pathname) {
   const section = adminSection(pathname);
   return docket.find((group) => group.items.some((item) => item.to === section))?.id ?? null;
+}
+
+/**
+ * The breadcrumb over a page's title: the rail group's name, then, inside a
+ * record, the section's list as a link back. The lead group has no name, so
+ * its pages have no breadcrumb.
+ *
+ * @param {{ label: string|null, items: { to: string, label: string }[] }[]} docket
+ * @param {string} pathname
+ * @returns {{ label: string, to?: string }[]}
+ */
+export function adminCrumbs(docket, pathname) {
+  const section = adminSection(pathname);
+  const group = docket.find((entry) => entry.items.some((item) => item.to === section));
+  if (!group?.label) return [];
+  const item = group.items.find((entry) => entry.to === section);
+  const inRecord = String(pathname).replace(/\/+$/, '').split('/').length > 3;
+  return inRecord ? [{ label: group.label }, { label: item.label, to: `/admin/${item.to}` }] : [{ label: group.label }];
 }
 
 /**
@@ -488,7 +509,7 @@ function TierRefusal() {
 }
 
 /**
- * The shell opens one unpublished-count document for the banner. The
+ * The shell opens one unpublished-count document for the count mark. The
  * Unpublished changes page loads its own rows. The shell mounts only inside
  * AdminGate, so a non-admin opens neither listener here.
  */
@@ -543,6 +564,8 @@ function AdminDesk() {
   // closed by hand, kept in this browser; `visited` is the groups opened by
   // a navigation since this shell mounted, kept in memory only.
   const activeGroup = activeGroupId(docket, pathname);
+  // The full docket: a page renders its header only where its tier reaches.
+  const crumbs = useMemo(() => adminCrumbs(DOCKET, pathname), [pathname]);
   const [groupChoices, setGroupChoices] = useState(() =>
     choicesOnArrival(readDocketGroups(), activeGroup),
   );
@@ -705,6 +728,8 @@ function AdminDesk() {
           >
             {eventConfig.shortName}
           </p>
+          {/* The unpublished count beside the event name on a wide screen. */}
+          {wide ? <PendingChangesCount /> : null}
           {wide ? (
             <AdminIconControl
               ref={railToggleRef}
@@ -719,6 +744,12 @@ function AdminDesk() {
         </div>
 
         {railHidden ? <CollapsedDocket docket={docket} activeGroup={activeGroup} pathname={pathname} /> : null}
+
+        {/* On a phone the count sits beside Menu, out of the event name's
+            row. While the menu sheet is open it steps aside: the sheet covers
+            the page and lists Unpublished changes itself, and the event name
+            gets the whole bar. */}
+        {wide ? null : <PendingChangesCount hidden={mobileDocketOpen} />}
 
         <details
           className="admin-mobile-docket max-w-[65%] shrink-0 self-center lg:flex lg:min-h-0 lg:max-w-none lg:flex-1 lg:flex-col lg:self-auto"
@@ -876,11 +907,8 @@ function AdminDesk() {
         className="min-w-0 flex-1"
         {...(!wide && mobileDocketOpen ? { inert: '' } : null)}
       >
-        {/* Above the stone, never inside it: the title band pulls itself
-            up by the stone's top padding and would slide over it. */}
-        <PendingChangesBanner />
         <AdminOfflineNotice />
-        <div className="admin-stone w-full" data-screen-width={adminScreenWidth(pathname)}>
+        <div className="admin-stone w-full">
           {/* The tour is the one thing in the stone before the page:
               `.admin-tour` (index.css) keeps room under it for the title
               band's pull, so the band lands below it, never over it. */}
@@ -888,7 +916,9 @@ function AdminDesk() {
             <AdminTour key={tour} docket={docket} takeFocus={tour > 0} onEnd={endTour} />
           )}
           {refused ? <TierRefusal /> : (
-            <Outlet />
+            <AdminCrumbContext.Provider value={crumbs}>
+              <Outlet />
+            </AdminCrumbContext.Provider>
           )}
         </div>
       </main>

@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 const ROOT = process.cwd();
 const COMPONENTS = path.join(ROOT, 'apps/web/src/admin/components');
 const EVIDENCE = path.join(ROOT, 'test-results/admin-visual-evidence');
-const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text'];
+const FAMILIES = ['materials', 'queue', 'figures', 'email', 'versions', 'pending', 'access', 'invoices', 'rich-text', 'form-kit', 'record-list', 'feedback'];
 const BASE_OWNERS = ['adminChrome.jsx', 'AdminTableScroll.jsx', 'AdminAccessList.jsx', 'EmailLogTable.jsx', 'VersionEntry.jsx'];
 const loadedBaseOwners = new Set();
 let server;
@@ -17,13 +17,76 @@ let beforeOrigin;
 let base;
 const unexpectedRequests = new WeakMap();
 
+/** The names a module source exports, read from its export statements. */
+function exportNames(source) {
+  const names = new Set();
+  if (/export\s+default\b/.test(source)) names.add('default');
+  for (const [, name] of source.matchAll(/export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/g)) names.add(name);
+  for (const [, list] of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of list.split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop();
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
+/**
+ * The names the web source imports from each owner file, keyed by its path.
+ * Only these must exist in the base's owners for the before view to mount.
+ */
+async function importedNames(ownerFiles) {
+  const owners = [...ownerFiles];
+  const wanted = new Map(owners.map((file) => [file.replace(/\.jsx?$/, ''), new Set()]));
+  const files = (await fs.readdir(path.join(ROOT, 'apps/web/src'), { recursive: true }))
+    .filter((file) => /\.jsx?$/.test(file) && !/\.test\.jsx?$/.test(file));
+  for (const file of files) {
+    const full = path.join(ROOT, 'apps/web/src', file);
+    const source = await fs.readFile(full, 'utf8');
+    for (const [, clause, from] of source.matchAll(/(?:import|export)\s+([^;]*?)\s+from\s+['"](\.[^'"]+)['"]/g)) {
+      const names = wanted.get(path.resolve(path.dirname(full), from).replace(/\.jsx?$/, ''));
+      if (!names) continue;
+      const [first, list] = clause.split('{');
+      if (/^[\w$]+/.test(first.trim()) && !clause.startsWith('{')) names.add('default');
+      for (const part of (list ?? '').split('}')[0].split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0];
+        if (name) names.add(name);
+      }
+    }
+  }
+  return new Map(owners.map((file) => [file, wanted.get(file.replace(/\.jsx?$/, ''))]));
+}
+
+// What the evidence compares; PR only when the run has no before view.
+const COMPARISON = () => (base
+  ? 'Base shared presentation and PR shared presentation in the same synthetic specimen'
+  : 'PR shared presentation only; no before view');
+
 test.use({ timezoneId: 'UTC' });
 test.beforeAll(async () => {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await fs.readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : null;
   base = event?.pull_request?.base?.sha;
+  const baseline = base ? new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
+    execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })])) : new Map();
+  // A base whose owners lack a name the web source imports from them predates
+  // this specimen (the redesign's own PR into main), so its presentation
+  // cannot mount here; the run then has no before view, as a local run has
+  // none, and its evidence says it compares nothing.
+  const missing = [];
+  const imported = await importedNames(baseline.keys());
+  for (const [file, source] of baseline) {
+    const have = exportNames(source);
+    for (const name of imported.get(file)) if (!have.has(name)) missing.push(`${path.basename(file)} ${name}`);
+  }
+  if (missing.length > 0) {
+    test.info().annotations.push({ type: 'no before view', description: `the base lacks ${missing.join(', ')}` });
+    base = undefined;
+  }
   if (base) {
-    const baseline = new Map(BASE_OWNERS.map((file) => [path.join(COMPONENTS, file),
-      execFileSync('git', ['show', `${base}:apps/web/src/admin/components/${file}`], { encoding: 'utf8' })]));
+    // The before server gets the app server's client config (VITE_*), which
+    // playwright.config.js gives only to that server's process. Without it, a
+    // specimen example whose imports start Firebase fails on an empty API key.
+    Object.assign(process.env, test.info().config.webServer?.env);
     const { createServer } = await import('vite');
     const { default: tailwindcss } = await import('tailwindcss');
     const { default: autoprefixer } = await import('autoprefixer');
@@ -95,7 +158,9 @@ for (const width of [1440, 390]) {
           const draft = main.querySelector('[data-record-state="draft"]');
           const dirty = main.querySelector('[data-record-state="dirty"]');
           const header = main.querySelector('.admin-job-line');
-          const description = header.nextElementSibling;
+          // The page's sentence sits in the header's status line; a build from
+          // before the page anatomy set it after the header.
+          const description = header.querySelector('.admin-job-line__status p') ?? header.nextElementSibling;
           const style = (node) => globalThis.getComputedStyle(node);
           const bounds = (node) => {
             const rect = node.getBoundingClientRect();
@@ -126,7 +191,7 @@ for (const width of [1440, 390]) {
         });
         metrics.push({ source, ...measurement });
         await fs.writeFile(path.join(EVIDENCE, `admin-specimen--${mode}--${width}.json`), JSON.stringify({
-          base, baseOwners: BASE_OWNERS, comparison: 'Base shared presentation and PR shared presentation in the same synthetic specimen', width, mode, metrics,
+          base, baseOwners: BASE_OWNERS, comparison: COMPARISON(), width, mode, metrics,
         }, null, 2));
         await page.screenshot({ path: path.join(EVIDENCE, `admin-specimen--${source}--${mode}--${width}.png`), fullPage: true, animations: 'disabled' });
         if (source === 'before') {
@@ -147,14 +212,15 @@ for (const width of [1440, 390]) {
         await page.getByRole('button', { name: 'Show short description' }).click();
         await expect(page.getByText('Real Admin devices with synthetic data and local example actions.')).toBeVisible();
         if (width === 390) {
-          const invoices = page.getByRole('region', { name: 'Invoices, newest first', exact: true });
-          await invoices.focus();
-          await page.keyboard.press('ArrowRight');
-          await expect.poll(() => invoices.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+          // The invoice list stacks as cards at 390, so it has nothing to
+          // scroll sideways; it must fit the page instead.
+          const invoices = page.getByRole('list', { name: 'Invoices, newest first', exact: true });
+          await expect(invoices).toBeVisible();
+          expect(await invoices.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
           expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         }
       }
-      const evidence = JSON.stringify({ base, baseOwners: BASE_OWNERS, comparison: 'Base shared presentation and PR shared presentation in the same synthetic specimen', width, mode, metrics }, null, 2);
+      const evidence = JSON.stringify({ base, baseOwners: BASE_OWNERS, comparison: COMPARISON(), width, mode, metrics }, null, 2);
       await fs.writeFile(path.join(EVIDENCE, `admin-specimen--${mode}--${width}.json`), evidence);
       await testInfo.attach('admin-specimen-geometry', { body: evidence, contentType: 'application/json' });
     });
@@ -274,12 +340,11 @@ test('publish, access and pending examples cover held, failed, empty and complet
 
   const pending = page.locator('[data-admin-specimen="pending"]');
   await pending.getByLabel('Pending count example state').selectOption('single');
-  const banner = pending.getByRole('complementary', { name: 'Unpublished changes' });
-  await expect(banner).toHaveAttribute('data-pending-total', '1');
-  await expect(banner).not.toHaveAttribute('aria-live');
-  await pending.getByLabel('Pending count example state').selectOption('error');
-  await expect(banner).not.toHaveAttribute('data-pending-total');
-  await expect(banner.getByText('We could not count the unpublished changes. We will try again.')).toBeVisible();
+  const count = pending.getByRole('link', { name: '1 unpublished change' });
+  await expect(count).toHaveAttribute('data-pending-total', '1');
+  await expect(count).toHaveAttribute('href', '/admin/unpublished');
+  await pending.getByLabel('Pending count example state').selectOption('none');
+  await expect(pending.getByRole('link', { name: /unpublished/ })).toHaveCount(0);
 });
 
 test('invoice fields use real arithmetic, errors, row controls and busy disabling', async ({ page }) => {
@@ -301,6 +366,68 @@ test('invoice fields use real arithmetic, errors, row controls and busy disablin
   await invoice.getByLabel('Invoices example state').selectOption('error');
   await invoice.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(invoice.getByRole('table', { name: 'Invoices, newest first' })).toBeVisible();
+});
+
+test('form kit, record list, side panel and feedback examples keep their real controls', async ({ page }) => {
+  await openSpecimen(page, '/specimen/admin');
+  const form = page.locator('[data-admin-specimen="form-kit"]');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  const summary = form.getByRole('alert');
+  await expect(summary).toBeFocused();
+  await summary.getByRole('button', { name: 'Enter the event name.' }).click();
+  await expect(form.getByLabel('Event name', { exact: true })).toBeFocused();
+  await form.getByLabel('Event name', { exact: true }).fill('Example summit');
+  await form.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(form.getByRole('status')).toHaveText('Example saved. Nothing was stored.');
+  const sales = form.getByRole('switch', { name: 'Ticket sales' });
+  await sales.uncheck();
+  await expect(sales).not.toBeChecked();
+  await form.getByRole('button', { name: 'Remove day two' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(form.getByText('Day two', { exact: true })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'Remove day one' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form.getByRole('button', { name: 'Add day' })).toBeFocused();
+
+  const list = page.locator('[data-admin-specimen="record-list"]');
+  await list.getByRole('searchbox').fill('Radio');
+  await expect(list.getByRole('button', { name: /^Example Speaker Three/ })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^Example Speaker One/ })).toHaveCount(0);
+  await list.getByRole('searchbox').fill('');
+  const opener = list.getByRole('button', { name: /^Example Speaker Two/ });
+  await opener.click();
+  const panel = page.getByRole('dialog', { name: 'Example Speaker Two' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  const feedback = page.locator('[data-admin-specimen="feedback"]');
+  await expect(feedback.getByText('Not saved.')).toBeVisible();
+  await feedback.getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toContainText('1 unsaved change');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(bar).toHaveCount(0);
+  await feedback.getByRole('button', { name: 'Show a toast' }).click();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts.getByText('Example speaker hidden.')).toBeVisible();
+  await toasts.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(toasts.getByText('Example speaker hidden.')).toHaveCount(0);
+  await expect(feedback.getByRole('link', { name: 'Go to the overview' })).toBeVisible();
+});
+
+test('the phone save bar leaves the end of the specimen clear', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSpecimen(page, '/specimen/admin');
+  await page.locator('[data-admin-specimen="feedback"]').getByRole('button', { name: 'Make a change' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  await expect(bar).toBeVisible();
+  const content = page.locator('#admin-content');
+  await content.evaluate((node) => node.ownerDocument.defaultView.scrollTo(0, node.ownerDocument.documentElement.scrollHeight));
+  const barTop = (await bar.boundingBox()).y;
+  const lastBottom = await content.evaluate((node) => node.getBoundingClientRect().bottom);
+  expect(lastBottom).toBeLessThanOrEqual(barTop + 1);
 });
 
 test('the public book contains an interactive separate document and keeps its own style', async ({ page }) => {
@@ -368,9 +495,14 @@ for (const mode of ['light', 'dark']) {
     proof.actionLines = await textLines(instructions);
     expect(proof.addressLines).toBe(1);
     expect(proof.actionLines).toBe(1);
+    // On a phone each account is a card with its actions under it, so the
+    // table needs no sideways scroll and every action is on screen.
     const accounts = access.getByRole('region', { name: 'Admin accounts and their roles', exact: true });
-    await scrollWithKeyboard(page, accounts);
-    for (let index = 0; index < 3; index += 1) await page.keyboard.press('Tab');
+    expect(await accounts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(instructions).toBeVisible();
+    await accounts.focus();
+    // Change to staff, then Send sign-in instructions.
+    for (let index = 0; index < 2; index += 1) await page.keyboard.press('Tab');
     await expect(instructions).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(access.getByText(/Example request for operator@example\.test:/)).toBeVisible();

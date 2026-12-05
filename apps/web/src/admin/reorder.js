@@ -6,7 +6,8 @@
 // its displayed index. An id match alone is not enough: one write in a
 // multi-row save can sort into that sequence before the rest are stored.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { isEditConflict } from './editConflict.jsx';
 
 /** Finite stored order, or 0 when the record has none. */
 export function storedOrder(row) {
@@ -100,6 +101,9 @@ function ordersConfirmed(serverRows, localIds) {
 export function useDraftOrder(serverRows) {
   const [localIds, setLocalIds] = useState(null);
   const rows = displayRows(serverRows, localIds);
+  // Each row's stored order when this arrangement began. A save sends it as
+  // `expected`, so a row someone else moved meanwhile is refused (#1645).
+  const opened = useRef(new Map());
 
   useEffect(() => {
     if (!localIds) return;
@@ -109,6 +113,7 @@ export function useDraftOrder(serverRows) {
   function move(from, to) {
     const next = moveItem(rows, from, to);
     if (next === rows) return false;
+    if (!localIds) opened.current = new Map((serverRows ?? []).map((row) => [row.id, row.current?.order]));
     const ids = next.map((row) => row.id);
     const serverIds = (serverRows ?? []).map((row) => row.id);
     setLocalIds(sameIds(ids, serverIds) ? null : ids);
@@ -119,32 +124,45 @@ export function useDraftOrder(serverRows) {
     setLocalIds(null);
   }
 
-  return { rows, dirty: localIds !== null, move, cancel };
+  return { rows, dirty: localIds !== null, move, cancel, opened: opened.current };
 }
 
 /**
  * Save every changed order. One failure does not stop the rest.
- * @returns {Promise<string[]>} names that failed
+ * `opened` maps a row id to its order when the arrangement began; each write
+ * gets it as `expected`. A row another editor moved is a conflict, and its
+ * next save is a deliberate one over theirs.
+ * @returns {Promise<{ failed: string[], conflicts: string[] }>} names
  */
-export async function saveOrderWrites(writes, writeOne, nameOf) {
+export async function saveOrderWrites(writes, writeOne, nameOf, opened = new Map()) {
   const failed = [];
+  const conflicts = [];
   for (const change of writes) {
+    const { id } = change.row;
     try {
-      await writeOne(change);
-    } catch {
-      failed.push(nameOf(change.row));
+      await writeOne({ ...change, expected: opened.has(id) ? { order: opened.get(id) } : undefined });
+      opened.set(id, change.order);
+    } catch (err) {
+      if (isEditConflict(err)) {
+        opened.set(id, change.row.current?.order);
+        conflicts.push(nameOf(change.row));
+      } else failed.push(nameOf(change.row));
     }
   }
-  return failed;
+  return { failed, conflicts };
 }
 
 /** The notice after a reorder save. Publication stays a separate action. */
-export function orderSaveMessage(failed) {
-  if (failed.length === 0) {
+export function orderSaveMessage({ failed = [], conflicts = [] }) {
+  if (failed.length === 0 && conflicts.length === 0) {
     return { tone: 'ok', message: 'Draft order saved. It is not public until you publish.' };
   }
-  return {
-    tone: 'error',
-    message: `Could not save the order for ${failed.join(', ')}. The list still shows your order. Save draft again to retry the rest.`,
-  };
+  const parts = [];
+  if (conflicts.length > 0) {
+    parts.push(`Someone else changed the order of ${conflicts.join(', ')} while you were arranging it. The list still shows your order. Save draft again to keep yours, or cancel to load theirs.`);
+  }
+  if (failed.length > 0) {
+    parts.push(`Could not save the order for ${failed.join(', ')}. The list still shows your order. Save draft again to retry the rest.`);
+  }
+  return { tone: 'error', message: parts.join(' ') };
 }

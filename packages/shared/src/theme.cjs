@@ -1003,7 +1003,8 @@ const ADMIN_ACCENT_MIN_CONTRAST = DARK_MIN_CONTRAST_UI;
  * has to pick a second colour whose only job is to sit on an admin ground.
  *
  * The floor does the work. The brand colour is measured against
- * `--admin-ground-raised` in the mode — the title band the mark sits on — and
+ * `--admin-ground` in the mode — the canvas the page header and its mark sit
+ * on — and
  * a mark is non-text user interface, so it holds 3:1. When it fails, the slot
  * falls back to `--admin-ink` and the editor says so. Nothing is clamped: the
  * site keeps painting the client's colour, and it is only the admin mark that
@@ -1020,7 +1021,7 @@ function resolveAdminAccent(theme, mode) {
   const palette = resolveThemePalettes(theme)[mode];
   const accent = isRgb(palette?.primary) ? palette.primary.map(clampChannel) : null;
   if (!accent) return { rgb: null, ratio: null, fellBack: false };
-  const ground = ADMIN_TOKENS.colors['--admin-ground-raised-rgb'][mode];
+  const ground = ADMIN_TOKENS.colors['--admin-ground-rgb'][mode];
   const ink = ADMIN_TOKENS.colors['--admin-ink-rgb'][mode];
   const ratio = contrastRatio(accent, ground);
   if (ratio < ADMIN_ACCENT_MIN_CONTRAST) return { rgb: [...ink], ratio, fellBack: true };

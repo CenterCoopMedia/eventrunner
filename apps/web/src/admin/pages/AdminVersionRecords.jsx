@@ -14,6 +14,7 @@ import HelpTooltip from '../components/HelpTooltip.jsx';
 //
 // THE FIGURE SENTENCE, NOT A TILE. One stated line says how many records
 // are shown and in what order.
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { useId, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
@@ -30,7 +31,8 @@ import {
   rowTitleLinkClass,
   secondaryButtonClass,
 } from '../components/formControls.jsx';
-import RuledTable from '../components/RuledTable.jsx';
+import RecordList from '../components/RecordList.jsx';
+import '../components/draftRows.css';
 import { useAdminRecords } from '../useAdminRecords.js';
 import { useAdminVersions } from '../useAdminVersions.js';
 import {
@@ -84,6 +86,10 @@ export default function AdminVersionRecords() {
   const formRef = useRef(null);
 
   const records = useAdminRecords(collection);
+  // A failed refresh with the list on screen is reported, not shown, unless
+  // the list may miss the organizer's own change; a first load that fails
+  // shows below.
+  const listFailed = useListenerFailureReport('version-records-listener', { error: records.error, hasRows: records.ready, lastServerRead: records.lastServerRead });
   const removedHeadingId = useId();
   const removedHeadingRef = useRef(null);
   const history = useAdminVersions(collection, records.ready);
@@ -128,6 +134,27 @@ export default function AdminVersionRecords() {
     formRef.current?.querySelector('input[type="search"]')?.focus();
   }
 
+  const recordName = (row) => (
+    <Link to={`/admin/versions/${collection}/${encodeURIComponent(row.id)}`} className={`${rowTitleLinkClass} wrap-anywhere`}>{row.name}</Link>
+  );
+  // A hidden live version is on no public page, so the list says so beside
+  // the state, as the Pages list does.
+  const recordState = (row) => (
+    <span className="flex flex-wrap items-center gap-2xs">
+      <RecordState state={row.state} />
+      {row.live?.visible === false ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
+    </span>
+  );
+  const liveVersion = (row) => (typeof row.live?.revision === 'number'
+    ? <span className="tabular-nums">{row.live.revision}</span>
+    : <span className="text-admin-ink-secondary">Not published</span>);
+  const lastPublished = (row) => {
+    const published = row.publishedMs === null ? null : formatPublishedAt(row.publishedMs, timeZone);
+    return published
+      ? <time dateTime={new Date(row.publishedMs).toISOString()} className="tabular-nums">{published}</time>
+      : <span className="text-admin-ink-secondary">Never</span>;
+  };
+
   let body;
   if (records.error && !records.ready) {
     // Half a list would show wrong states (a draft-only record as absent),
@@ -157,64 +184,39 @@ export default function AdminVersionRecords() {
     );
   } else {
     body = (
-      <RuledTable
-        caption="Records"
-        hideCaption
-        className="max-h-[40rem] bg-admin-ground-raised"
-        tableClassName="admin-version-records-table min-w-[40rem]"
-        sort={sort === 'name' ? { column: 'record', direction: 'ascending' } : { column: 'published', direction: 'descending' }}
+      <section aria-label="Records">
+      <RecordList
+        name={choice.label}
+        noun={{ one: choice.singular, other: choice.plural }}
+        items={shown}
+        getKey={(row) => row.id}
+        itemName={(row) => row.name}
         columns={[
-          { id: 'record', label: 'Record' },
-          { id: 'state', label: 'State' },
-          { id: 'version', label: 'Live version', numeric: true },
-          { id: 'published', label: 'Last published' },
+          { id: 'record', header: 'Record', cell: recordName },
+          { id: 'state', header: 'State', cell: recordState },
+          { id: 'version', header: 'Live version', cell: liveVersion },
+          { id: 'published', header: 'Last published', cell: lastPublished },
         ]}
-        rows={shown.map((row) => {
-          const published = row.publishedMs === null ? null : formatPublishedAt(row.publishedMs, timeZone);
-          return {
-            id: row.id,
-            cells: {
-              record: (
-                <div className="flex min-w-0 flex-col items-start gap-3xs wrap-anywhere">
-                  <Link
-                    to={`/admin/versions/${collection}/${encodeURIComponent(row.id)}`}
-                    className={rowTitleLinkClass}
-                  >
-                    {row.name}
-                  </Link>
-                </div>
-              ),
-              // A hidden live version is on no public page, so the list says
-              // so beside the state, as the Pages list does.
-              state: (
-                <div className="flex flex-wrap items-center gap-2xs">
-                  <RecordState state={row.state} />
-                  {row.live?.visible === false ? <StatusBadge tone="neutral">Hidden</StatusBadge> : null}
-                </div>
-              ),
-              version:
-                typeof row.live?.revision === 'number' ? (
-                  row.live.revision
-                ) : (
-                  <span className="font-admin-ui text-admin-ink-secondary">Not published</span>
-                ),
-              published: published ? (
-                <time dateTime={new Date(row.publishedMs).toISOString()} className="font-admin-data text-admin-ink-data">
-                  {published}
-                </time>
-              ) : (
-                <span className="text-admin-ink-secondary">Never</span>
-              ),
-            },
-          };
-        })}
+        sortedBy={sort === 'name' ? { column: 'record', direction: 'ascending' } : { column: 'published', direction: 'descending' }}
+        describe={({ total }) => figureSentence({ choice, shown: total, total: all.length, query: query.trim(), sort })}
+        card={(row) => (
+          <span className="flex min-w-0 flex-col items-start gap-3xs">
+            {recordName(row)}
+            {recordState(row)}
+            <span className="text-admin-sm text-admin-ink-secondary">
+              {typeof row.live?.revision === 'number' ? <>Version {row.live.revision} · {lastPublished(row)}</> : 'Not published'}
+            </span>
+          </span>
+        )}
+        empty={null}
       />
+      </section>
     );
   }
 
   return (
     <div className="flex flex-col gap-md">
-      <AdminPageHeader help="Choose an item to see its published versions and restore past content."
+      <AdminPageHeader
         title="Version history"
         description="Choose an item to see its published versions and restore past content."
       />
@@ -256,11 +258,9 @@ export default function AdminVersionRecords() {
         </div>
       </form>
 
-      {records.error && records.ready ? (
-        <Notice tone="caution" message="The list did not refresh. The page tries again on its own." />
-      ) : null}
+      {listFailed === 'behind' ? <Notice tone="caution" message={`${CATCH_UP_MESSAGE} Trying again…`} /> : null}
 
-      {records.ready && all.length > 0 ? (
+      {records.ready && all.length > 0 && shown.length === 0 ? (
         <p role="status" className="text-admin-sm text-admin-ink-secondary">
           {figureSentence({ choice, shown: shown.length, total: all.length, query: query.trim(), sort })}
         </p>

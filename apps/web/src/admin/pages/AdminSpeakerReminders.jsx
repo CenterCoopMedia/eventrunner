@@ -22,6 +22,8 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 // pauses scheduled reminders (AdminReminderSchedules.jsx) until staff
 // approve the new wording there.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { readStamp } from '../adminWriteClock.js';
 import useLoadingStage from '../../lib/useLoadingStage.js';
 import { Link, useSearchParams } from 'react-router';
 import { READINESS_ITEMS, READINESS_ITEM_LABELS } from 'shared/speakerReadiness';
@@ -29,7 +31,7 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { buildPreviewDoc } from '../emailPreview.js';
 import { saveTextFile } from '../downloadFile.js';
-import { focusFirstError } from '../../lib/focusFirstError.js';
+import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import {
   REMINDER_GROUPS,
   describeMissing,
@@ -59,6 +61,15 @@ import {
 } from '../components/formControls.jsx';
 import AdminPageHeader, { AdminEmptyState, AdminLoadingState, StatusBadge } from '../components/adminChrome.jsx';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+
+// The wording as the server compares it: its plain fields, which a refusal names.
+const openedWording = (data) => (data?.editor?.kind === 'plain' ? data.editor.fields : null);
+
+/** Their wording as the conflict notice shows it. */
+function shownWording(data) {
+  return data?.editor?.fields ? { ...data.editor.fields, updatedBy: data.saved?.updatedBy } : null;
+}
 
 const STATUS_WORDS = { accepted: 'Accepted', approved: 'Approved' };
 const REMINDER_WORDING_FIELDS = [
@@ -220,37 +231,49 @@ function WordingEditor({ call, timeZone, hold = false }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef(null);
+  const conflict = useEditConflict();
+  const adoptOpened = conflict.adopt;
 
-  useEffect(() => {
-    if (focusRequest > 0) focusFirstError(formRef.current);
-  }, [focusRequest]);
+  useFocusFirstError(formRef, focusRequest);
+
+  const opened = useCallback((data) => {
+    adoptOpened(openedWording(data));
+  }, [adoptOpened]);
 
   const load = useCallback(async () => {
     setState((current) => ({ ...current, status: 'loading', error: null }));
     try {
       const data = await call('speakerReminders', { action: 'template' });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor?.kind === 'plain' ? data.editor.fields : null);
       setFieldErrors({});
     } catch (err) {
       setState({ status: 'error', data: null, error: err.message });
     }
-  }, [call]);
+  }, [call, opened]);
 
   useEffect(() => { load(); }, [load]);
 
   async function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (busy || !draft) return;
     setBusy('save');
     setResult(null);
     setFieldErrors({});
     try {
-      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft });
+      const openedFields = conflict.expectedWhole(draft);
+      const data = await call('speakerReminders', { action: 'saveTemplate', fields: draft, expected: openedFields && { fields: openedFields } });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
       setResult({ tone: 'ok', message: 'Wording saved. The next preview and send use it.' });
     } catch (err) {
+      if (conflict.capture(err)) {
+        // No listener here, so their version is read again for the notice.
+        conflict.readLatest(() => call('speakerReminders', { action: 'template' }));
+        return;
+      }
       setResult({ tone: 'error', message: err.message });
       const errors = wordingFieldErrors(err);
       setFieldErrors(errors);
@@ -266,6 +289,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
     setResult(null);
     try {
       const data = await call('speakerReminders', { action: 'resetTemplate' });
+      opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);
       setFieldErrors({});
@@ -331,6 +355,22 @@ function WordingEditor({ call, timeZone, hold = false }) {
           />
         ))) : null}
         {result ? <Notice tone={result.tone} message={result.message} /> : null}
+        <EditConflictNotice
+          conflict={conflict.conflict}
+          read={{ ...conflict.read, latest: shownWording(conflict.read.latest) }}
+          labels={Object.fromEntries(REMINDER_WORDING_FIELDS.map(({ name, label }) => [name, label]))}
+          timeZone={timeZone}
+          busy={Boolean(busy)}
+          onSaveMine={() => { const { latest } = conflict.read; conflict.overrule(openedWording(latest)); save(); }}
+          onDiscardMine={() => {
+            const { latest } = conflict.read;
+            if (!latest) return;
+            opened(latest);
+            setState({ status: 'ready', data: latest, error: null });
+            setDraft(latest.editor?.kind === 'plain' ? latest.editor.fields : null);
+            setFieldErrors({});
+          }}
+        />
         <p className="text-admin-sm font-medium text-admin-state-caution">
           Saving or resetting the wording pauses scheduled reminders until you approve them again.
         </p>
@@ -377,7 +417,11 @@ export default function AdminSpeakerReminders() {
   const requestedSpeaker = searchParams.get('speaker');
   const topicsId = useId();
 
-  const [list, setList] = useState({ status: 'loading', rows: [], error: null });
+  const [list, setList] = useState({ status: 'loading', rows: [], error: null, readAt: undefined });
+  // A failed refresh while the list shows is reported, not shown; a first load
+  // that fails shows its error; one after the organizer's own change (a send)
+  // is shown with a way to read again, since this read does not retry.
+  const listFailed = useListenerFailureReport('speaker-reminder-list', { error: list.error, hasRows: list.status === 'ready', lastServerRead: list.readAt });
   const { stage: listStage } = useLoadingStage({ active: list.status === 'loading', report: false });
   const [selected, setSelected] = useState(() => new Set(requestedSpeaker ? [requestedSpeaker] : []));
   const [topics, setTopics] = useState(() => new Set(READINESS_ITEMS));
@@ -387,11 +431,23 @@ export default function AdminSpeakerReminders() {
   const [confirming, setConfirming] = useState(false);
   const [sendError, setSendError] = useState(null);
 
+  // Reads can overlap (Check again, a refresh after a send). An answer older
+  // than one that already landed changes nothing, so the rows and their read
+  // stamp always come from the same, latest read.
+  const readsRef = useRef({ started: 0, landed: 0 });
   const refresh = useCallback(async () => {
+    const reads = readsRef.current;
+    const attempt = ++reads.started;
+    const stamp = readStamp();
     try {
       const result = await call('speakerReminders', { action: 'list' });
-      setList({ status: 'ready', rows: result.speakers ?? [], error: null });
+      if (attempt < reads.landed) return;
+      reads.landed = attempt;
+      setList({ status: 'ready', rows: result.speakers ?? [], error: null, readAt: stamp });
     } catch (err) {
+      if (attempt < reads.landed) return;
+      // A failure is the latest word too: an older answer after it is stale.
+      reads.landed = attempt;
       setList((current) => ({ ...current, status: current.rows.length ? 'ready' : 'error', error: err.message }));
     }
   }, [call]);
@@ -530,8 +586,11 @@ export default function AdminSpeakerReminders() {
       />
 
       {notice ? <Notice tone={notice.tone} message={notice.message} /> : null}
-      {list.error && list.status === 'ready' ? (
-        <Notice tone="caution" message={`The list did not refresh: ${list.error}`} />
+      {listFailed === 'behind' ? (
+        <div className="flex flex-col gap-xs">
+          <Notice tone="caution" message={CATCH_UP_MESSAGE} />
+          <div><button type="button" className={secondaryButtonClass} onClick={() => refresh()}>Check again</button></div>
+        </div>
       ) : null}
 
       <Panel help="Choose accepted speakers who still owe profile details, session descriptions or materials. Preview their individual reminders before sending." title="Choose speakers" description="The list shows speakers who accepted an invitation. Published sessions count. A pending or approved material counts, and a rejected one does not. A pending material also shows as waiting for review. A session marked as needing no materials never asks for them.">

@@ -3,15 +3,20 @@
 // attendee preview of the unsaved form.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 
 const callMock = vi.fn();
+const showToastMock = vi.fn();
+vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: showToastMock }) }));
+
 vi.mock('../adminApi.js', async (importOriginal) => ({
   ...(await importOriginal()),
   useAdminApi: () => callMock,
 }));
 let pushForm;
+let failForm;
 vi.mock('../../lib/registrationFormSource.js', () => ({
-  subscribeRegistrationForm: (onNext) => { pushForm = onNext; return () => {}; },
+  subscribeRegistrationForm: (onNext, onError) => { pushForm = onNext; failForm = onError; return () => {}; },
 }));
 
 import AdminRegistrationForm from './AdminRegistrationForm.jsx';
@@ -22,8 +27,11 @@ const SAVED = {
   custom: [{ id: 'q_shirt', kind: 'one_choice', label: 'T-shirt size', help: '', choices: ['S', 'M'], required: false }],
 };
 
+const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+const save = () => fireEvent.click(within(saveBar()).getByRole('button', { name: 'Save changes' }));
+
 async function renderPage(stored = SAVED) {
-  render(<AdminRegistrationForm />);
+  render(<MemoryRouter><AdminRegistrationForm /></MemoryRouter>);
   await act(async () => { pushForm(stored); });
 }
 const preview = () => within(screen.getByRole('region', { name: "Preview of the attendee's questions" }));
@@ -48,7 +56,7 @@ describe('AdminRegistrationForm', () => {
     expect(preview().getByLabelText('Organization (required)')).toBeInTheDocument();
     expect(preview().getByRole('group', { name: 'T-shirt size' })).toBeInTheDocument();
     expect(preview().queryByLabelText(/Job title/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveBar()).toBeNull();
   });
 
   it('shows a change in the preview at once, before it is saved', async () => {
@@ -80,7 +88,7 @@ describe('AdminRegistrationForm', () => {
     fireEvent.change(phone, { target: { value: '+44 20 7946 0958' } });
     fireEvent.click(preview().getByRole('button', { name: 'Check answers' }));
     expect(preview().getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     expect(callMock.mock.calls[0][1].form).toMatchObject({ standard: { phone: { enabled: true, required: true } }, custom: [] });
   });
@@ -92,7 +100,7 @@ describe('AdminRegistrationForm', () => {
     expect(preview().getByLabelText('Organization or school (required)')).toBeInTheDocument();
     // The staff name stays, so the editor and exports still say Organization.
     expect(screen.getByRole('checkbox', { name: 'Ask: Organization' })).toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     expect(callMock.mock.calls[0][1].form.standard.organization).toEqual({ enabled: true, required: true, label: 'Organization or school' });
   });
@@ -103,17 +111,17 @@ describe('AdminRegistrationForm', () => {
     fireEvent.change(wording, { target: { value: 'School' } });
     fireEvent.change(wording, { target: { value: '' } });
     expect(preview().getByLabelText('Organization (required)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveBar()).toBeNull();
   });
 
-  it('sees saved wording with spaces trimmed as unchanged, so Save turns off after the save', async () => {
+  it('sees saved wording with spaces trimmed as unchanged, so the save bar goes after the save', async () => {
     callMock.mockResolvedValue({ revision: 3 });
     await renderPage();
     fireEvent.change(screen.getByRole('textbox', { name: 'Attendee wording: Organization' }), { target: { value: ' Organization or school ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     await act(async () => { pushForm({ ...SAVED, revision: 3, standard: { ...SAVED.standard, organization: { enabled: true, required: true, label: 'Organization or school' } } }); });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    await waitFor(() => expect(saveBar()).toBeNull());
   });
 
   it('orders standard and custom questions together and saves that order', async () => {
@@ -126,7 +134,7 @@ describe('AdminRegistrationForm', () => {
     expect(screen.getByText('T-shirt size moved to position 1 of 3.')).toBeInTheDocument();
     const fields = preview().getAllByText(/T-shirt size|Organization \(required\)|Dietary needs/).map((node) => node.textContent);
     expect(fields[0]).toBe('T-shirt size');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     expect(callMock.mock.calls[0][1].form.order.filter((id) => ['q_shirt', 'organization', 'dietary'].includes(id))).toEqual(['q_shirt', 'organization', 'dietary']);
   });
@@ -136,7 +144,7 @@ describe('AdminRegistrationForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
     fireEvent.change(screen.getByLabelText('Answer type'), { target: { value: 'one_choice' } });
     addChoice('Only one');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     // In the summary, and on the field it names.
     expect((await screen.findAllByText(/Question 1: Enter a question\./)).length).toBe(2);
     expect(screen.getAllByText(/Question 1: Add at least two choices/).length).toBe(2);
@@ -149,7 +157,7 @@ describe('AdminRegistrationForm', () => {
     addChoice('S');
     addChoice(' M ');
     addChoice('L');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     const [name, body] = callMock.mock.calls[0];
     expect(name).toBe('updateRegistrationForm');
@@ -167,20 +175,46 @@ describe('AdminRegistrationForm', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
     await act(async () => { pushForm({ ...SAVED, revision: 3 }); });
     expect(screen.getByText(/Someone saved the registration form after you opened it/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // Save changes sends nothing and puts the focus on the notice.
+    save();
+    expect(callMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByText(/Someone saved the registration form after you opened it/).closest('[tabindex="-1"]'));
     expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
     expect(preview().getByLabelText('Organization (required)')).toHaveValue('Example News');
     fireEvent.click(screen.getByRole('button', { name: 'Load the current version' }));
     await screen.findByText('Current version loaded.');
     expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveBar()).toBeNull();
     expect(preview().getByLabelText('Organization (required)')).toHaveValue('');
     expect(preview().queryByText('These answers pass. An attendee could continue.')).toBeNull();
     callMock.mockResolvedValue({ revision: 4 });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await screen.findByText('Registration form saved.');
     expect(callMock).toHaveBeenCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
+  });
+
+  it('keeps a saved change when the listener is failing, with no conflict to load over it', async () => {
+    await renderPage();
+    await act(async () => { failForm(new Error('unavailable')); });
+    callMock.mockResolvedValue({ revision: 3 });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    save();
+    await screen.findByText('Registration form saved.');
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load the current version' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
+    expect(saveBar()).toBeNull();
+    // A cached snapshot older than the save does not bring the conflict back.
+    await act(async () => { pushForm(SAVED); });
+    expect(screen.queryByText(/Someone saved the registration form after you opened it/)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).toBeChecked();
+    // A second change saves against the saved revision.
+    callMock.mockResolvedValue({ revision: 4 });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    save();
+    await screen.findByText('Registration form saved.');
+    expect(callMock).toHaveBeenLastCalledWith('updateRegistrationForm', expect.objectContaining({ expectedRevision: 3 }));
   });
 
   it('never saves the form when Enter is pressed in a preview answer', async () => {
@@ -197,7 +231,7 @@ describe('AdminRegistrationForm', () => {
     callMock.mockResolvedValue({ revision: 3 });
     await renderPage();
     fireEvent.change(screen.getByLabelText('Answer type'), { target: { value: 'short_text' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     await waitFor(() => expect(callMock).toHaveBeenCalledTimes(1));
     const [question] = callMock.mock.calls[0][1].form.custom;
     expect(question.kind).toBe('short_text');
@@ -212,5 +246,18 @@ describe('AdminRegistrationForm', () => {
     fireEvent.change(preview().getByLabelText('Organization (required)'), { target: { value: 'Example News' } });
     fireEvent.click(preview().getByRole('button', { name: 'Check answers' }));
     expect(preview().getByText('These answers pass. An attendee could continue.')).toBeInTheDocument();
+  });
+
+  it('counts each changed question and puts the saved form back on Discard', async () => {
+    await renderPage();
+    expect(saveBar()).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask: Job title' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
+    expect(within(saveBar()).getByText('2 unsaved changes')).toBeInTheDocument();
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('checkbox', { name: 'Ask: Job title' })).not.toBeChecked();
+    expect(saveBar()).toBeNull();
+    expect(callMock).not.toHaveBeenCalled();
+    expect(showToastMock).toHaveBeenCalledWith('Changes discarded.');
   });
 });

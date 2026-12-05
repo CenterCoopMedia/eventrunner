@@ -353,7 +353,7 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
   const links = docket.getByRole('navigation', { name: 'Admin sections' }).getByRole('link');
   // The cleanup route is direct-only until full feed release (#507).
   // AdminLayout.test.jsx pins the same number of visible destinations.
-  await expect(links).toHaveCount(32);
+  await expect(links).toHaveCount(31);
   await expect(docket.getByRole('link', { name: 'Session pitches', exact: true })).toBeVisible();
   await expect(docket.getByText(ADMIN_EMAIL)).toBeVisible();
   await expect(docket.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -455,8 +455,8 @@ test('phone admin uses a compact bar and full-width sheet on every page', async 
     .join('')}`;
   // The brand colour sits in Page style, under the site style (#1192).
   await page.getByRole('button', { name: 'Page style', exact: true }).click();
-  await page.getByLabel('Main brand colour').fill(populatedBrandColor);
-  await expect(page.getByLabel('Main brand colour picker')).toBeVisible();
+  await page.getByLabel('Main brand color').fill(populatedBrandColor);
+  await expect(page.getByLabel('Main brand color picker')).toBeVisible();
   await page.getByRole('button', { name: 'Identity', exact: true }).click();
   await page.getByRole('textbox', { name: 'Primary logo' }).fill(
     'branding/a-populated-logo-path-with-a-long-unbroken-file-name-for-phone-width.svg',

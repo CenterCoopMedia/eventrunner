@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AdminNavigationLinkEditor from './AdminNavigationLinkEditor.jsx';
 import { DeletionUndoProvider, DeletedRecordResult } from '../deletionUndo.jsx';
@@ -9,13 +9,17 @@ const MAP_LINK = { id: 'map', label: 'Map', url: '/travel', order: 4, visible: t
 let mapLink;
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../useAdminPages.js', () => ({ useAdminPages: () => ({
+/** The list's rows, as AdminPagesList hands them to the panel. */
+const pagesNow = () => ({
   ready: true, loading: false,
   rows: [
     { id: 'travel', current: { id: 'travel', label: 'Travel', path: '/travel', order: 5, visible: true } },
-    { id: 'map', current: mapLink },
+    { id: 'map', current: mapLink, state: { id: 'live', label: 'Live' } },
   ],
-}) }));
+});
+function Panel() {
+  return <AdminNavigationLinkEditor pages={pagesNow()} linkId={useParams().linkId} />;
+}
 
 beforeEach(() => {
   call.mockClear();
@@ -26,7 +30,7 @@ function renderEditor(id) {
   const view = () => <MemoryRouter initialEntries={[`/admin/pages/links/${id}`]}>
     <DeletionUndoProvider>
       <Routes>
-        <Route path="/admin/pages/links/:linkId" element={<AdminNavigationLinkEditor />} />
+        <Route path="/admin/pages/links/:linkId" element={<Panel />} />
         <Route path="/admin/pages" element={<><h1>Pages</h1><DeletedRecordResult /></>} />
       </Routes>
     </DeletionUndoProvider>
@@ -64,8 +68,27 @@ it('saves a rename without resending the earlier destination or visibility', asy
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(call).toHaveBeenCalledWith('cmsSavePage', {
     navigationLink: { id: 'map', label: 'Getting here' },
+    expected: { label: 'Map' },
   }));
   expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+});
+
+it('keeps the typed label on an edit conflict and loads theirs on request', async () => {
+  const refresh = renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  mapLink = { ...MAP_LINK, label: 'Their map' };
+  refresh();
+  call.mockRejectedValueOnce(Object.assign(new Error('label: changed.'), {
+    status: 409, code: 'edit-conflict', conflict: { fields: ['label'], updatedBy: null, updatedAt: null },
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+  expect(call).toHaveBeenLastCalledWith('cmsSavePage', { navigationLink: { id: 'map', label: 'Getting here' }, expected: { label: 'Map' } });
+  expect(screen.getByLabelText('Menu label')).toHaveValue('Getting here');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+  expect(screen.getByLabelText('Menu label')).toHaveValue('Their map');
+  expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
 });
 
 it('names the save while it runs, keeps focus and refuses a second press', async () => {
@@ -96,4 +119,21 @@ it('removes a saved navigation link through the Pages recovery flow', async () =
   fireEvent.click(within(confirm).getByRole('button', { name: 'Delete this link' }));
   await waitFor(() => expect(call).toHaveBeenCalledWith('cmsDeletePage', { id: 'map' }));
   expect(await screen.findByText('Navigation link deleted.')).toBeVisible();
+});
+
+it('asks before closing with unsaved words, and closes at once when there are none', async () => {
+  renderEditor('map');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Getting here' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+  expect(screen.getByLabelText('Menu label')).toHaveValue('Getting here');
+  fireEvent.change(screen.getByLabelText('Menu label'), { target: { value: 'Map' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+  expect(call).not.toHaveBeenCalled();
+});
+
+it('says so when the link is not in the list', () => {
+  renderEditor('gone');
+  expect(screen.getByRole('dialog', { name: 'Navigation link unavailable' })).toHaveTextContent('It may have been deleted.');
 });

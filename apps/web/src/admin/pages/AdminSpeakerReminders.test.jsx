@@ -18,6 +18,7 @@ vi.mock('../../contexts/EventConfigContext.jsx', () => ({
 
 import AdminSpeakerReminders from './AdminSpeakerReminders.jsx';
 import { AdminApiError } from '../adminApi.js';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 function row(id, name, missing, extra = {}) {
   return {
@@ -255,6 +256,64 @@ describe('preview and send', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('says the list has not caught up when its reload after a send fails, and keeps the latest of overlapping reads', async () => {
+    const NEWER = [row('ada', 'Ada Lee-Okafor', ['headshot', 'materials']), ...ROWS.slice(1)];
+    let releaseOlder;
+    const lists = [
+      () => ({ speakers: ROWS }),
+      () => { throw new Error('unavailable'); },
+      () => new Promise((resolve) => { releaseOlder = () => resolve({ speakers: ROWS }); }),
+      () => ({ speakers: NEWER }),
+    ];
+    let listCall = 0;
+    serve({
+      list: () => lists[Math.min(listCall++, lists.length - 1)](),
+      // The real endpoint call stamps the write clock (adminApi.js).
+      send: (body) => { noteAdminWrite(); return { batchId: body.batchId, sent: [{ speakerId: 'ada', name: 'Ada Lee' }], alreadySent: [], skipped: [], failed: [] }; },
+    });
+    renderPage();
+    await screen.findByRole('list', { name: 'Accepted speakers' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send 1 reminder' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send 1 reminder' }));
+    expect(await screen.findByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+    // An older read (slow) and a newer one (fast) overlap.
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByRole('checkbox', { name: 'Ada Lee-Okafor' })).toBeInTheDocument();
+    await act(async () => { releaseOlder(); });
+    expect(screen.getByRole('checkbox', { name: 'Ada Lee-Okafor' })).toBeInTheDocument();
+    expect(screen.queryByText('The list has not caught up with your change yet.')).toBeNull();
+  });
+
+  it('keeps the warning when a newer reload fails and an older read answers after it', async () => {
+    let releaseOlder;
+    const lists = [
+      () => ({ speakers: ROWS }),
+      () => { throw new Error('unavailable'); },
+      () => new Promise((resolve) => { releaseOlder = () => resolve({ speakers: ROWS }); }),
+      () => { throw new Error('still unavailable'); },
+    ];
+    let listCall = 0;
+    serve({
+      list: () => lists[Math.min(listCall++, lists.length - 1)](),
+      send: (body) => { noteAdminWrite(); return { batchId: body.batchId, sent: [{ speakerId: 'ada', name: 'Ada Lee' }], alreadySent: [], skipped: [], failed: [] }; },
+    });
+    renderPage();
+    await screen.findByRole('list', { name: 'Accepted speakers' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview reminders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send 1 reminder' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send 1 reminder' }));
+    await screen.findByText('The list has not caught up with your change yet.');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(callsFor('list')).toHaveLength(4));
+    await act(async () => { releaseOlder(); });
+    expect(screen.getByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+  });
+
   it('a second press while sending sends nothing more, and a failure stays in the dialog', async () => {
     let finish;
     serve({ send: () => new Promise((resolve) => { finish = resolve; }) });
@@ -354,8 +413,27 @@ describe('reminder wording', () => {
     expect(callsFor('saveTemplate').at(-1)).toEqual({
       action: 'saveTemplate',
       fields: { ...TEMPLATE.editor.fields, materialsItem: 'Send {{materials_sessions}}.' },
+      expected: { fields: TEMPLATE.editor.fields },
     });
     expect(screen.getByRole('button', { name: 'Use the shipped wording' })).toBeInTheDocument();
+  });
+
+  it('sends the wording as opened and keeps the typing when someone else changed it', async () => {
+    const theirs = { ...TEMPLATE, saved: { ...TEMPLATE.shipped, updatedBy: 'staff@example.test' }, editor: { kind: 'plain', fields: { ...TEMPLATE.editor.fields, greeting: 'Hello {{speaker_name}},' } } };
+    let reads = 0;
+    serve({
+      saveTemplate: new AdminApiError({ code: 'edit-conflict', status: 409, message: 'Someone else changed this.', conflict: { fields: ['greeting'] } }),
+      template: () => { reads += 1; return reads === 1 ? TEMPLATE : theirs; },
+    });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Greeting'), { target: { value: 'Dear {{speaker_name}},' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save wording' }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(callsFor('saveTemplate')[0].expected).toEqual({ fields: TEMPLATE.editor.fields });
+    expect(screen.getByLabelText('Greeting')).toHaveValue('Dear {{speaker_name}},');
+    await waitFor(() => expect(reads).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Greeting')).toHaveValue('Hello {{speaker_name}},');
   });
 
   it('keeps a structurally custom template read-only until staff reset it', async () => {

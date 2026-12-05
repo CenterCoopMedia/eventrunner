@@ -1,11 +1,12 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
+import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { Link } from 'react-router';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { communicationsError } from '../components/communicationsErrors.js';
-import AdminIconControl from '../components/AdminIconControl.jsx';
 import { subscribeAdminCollection } from '../adminSource.js';
 import {
   DestructiveConfirm,
@@ -15,7 +16,6 @@ import {
   ServerErrorSummary,
   TextAreaField,
   TextField,
-  ghostButtonClass,
   linkButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
@@ -28,6 +28,7 @@ import AdminPageHeader, {
 import AnnouncementEmailComposer from '../components/AnnouncementEmailComposer.jsx';
 import '../communicationsWorkspace.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 
 const EMPTY_FORM = {
   message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
@@ -44,6 +45,45 @@ function localInputValue(value) {
 function isoValue(value) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+}
+
+const SAVED_KEYS = ['message', 'level', 'startsAt', 'endsAt', 'link'];
+const FIELD_LABELS = { message: 'Message', level: 'Priority', startsAt: 'Starts', endsAt: 'Ends', link: 'Link (optional)' };
+
+/** A stored row in the shape saveAnnouncement reads, which is how the server compares an opened one. */
+function announcementOf(row) {
+  if (!row) return null;
+  const at = (value) => {
+    const millis = announcementTimeMs(value);
+    return millis === null ? null : new Date(millis).toISOString();
+  };
+  return {
+    message: row.message ?? '',
+    level: row.level,
+    startsAt: at(row.startsAt),
+    endsAt: at(row.endsAt),
+    link: row.link ? { url: row.link.url, label: row.link.label } : null,
+    // Lets the notice tell whether the listener has caught up with the refusal.
+    updatedAt: row.updatedAt,
+  };
+}
+
+function formOf(row) {
+  return {
+    message: row.message ?? '',
+    level: ANNOUNCEMENT_LEVELS.includes(row.level) ? row.level : 'info',
+    startsAt: localInputValue(row.startsAt),
+    endsAt: localInputValue(row.endsAt),
+    linkUrl: row.link?.url ?? '',
+    linkLabel: row.link?.label ?? '',
+  };
+}
+
+function shownField(field, value) {
+  if (field === 'level') return value === 'urgent' ? 'Urgent' : 'Notice';
+  if (field === 'startsAt' || field === 'endsAt') return formatAnnouncementWhen(value);
+  if (field === 'link') return value ? `${value.label} (${value.url})` : 'Empty';
+  return value || 'Empty';
 }
 
 function formatAnnouncementWhen(value) {
@@ -66,6 +106,8 @@ export default function AdminAnnouncements() {
   const [rows, setRows] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [listError, setListError] = useState(null);
+  const [lastServerRead, setLastServerRead] = useState(undefined);
+  const listFailed = useListenerFailureReport('announcements-listener', { error: listError, hasRows: rows !== null, lastServerRead });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
@@ -74,6 +116,7 @@ export default function AdminAnnouncements() {
   const [channel, setChannel] = useState('banners');
   const channelRefs = useRef({});
   const formRef = useRef(null);
+  const edit = useEditConflict();
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
 
@@ -93,7 +136,11 @@ export default function AdminAnnouncements() {
 
   useEffect(() => subscribeAdminCollection(
     'announcements',
-    (docs) => { setRows(docs); setListError(null); },
+    (docs, metadata) => {
+      setRows(docs);
+      setListError(null);
+      if (isServerDelivery(metadata)) setLastServerRead(readStamp());
+    },
     setListError,
   ), []);
 
@@ -114,16 +161,13 @@ export default function AdminAnnouncements() {
     (a, b) => (announcementTimeMs(b.startsAt) ?? 0) - (announcementTimeMs(a.startsAt) ?? 0),
   ), [rows]);
 
+  const latestRow = editingId ? rows?.find((row) => row.id === editingId) ?? null : null;
+  const latest = announcementOf(latestRow);
+
   function startEdit(row) {
     setEditingId(row.id);
-    setForm({
-      message: row.message ?? '',
-      level: ANNOUNCEMENT_LEVELS.includes(row.level) ? row.level : 'info',
-      startsAt: localInputValue(row.startsAt),
-      endsAt: localInputValue(row.endsAt),
-      linkUrl: row.link?.url ?? '',
-      linkLabel: row.link?.label ?? '',
-    });
+    setForm(formOf(row));
+    edit.adopt(announcementOf(row));
     setError(null);
     requestAnimationFrame(focusMessage);
   }
@@ -131,11 +175,16 @@ export default function AdminAnnouncements() {
   function cancelEdit() {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    edit.adopt(null);
     setError(null);
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
+    save();
+  }
+
+  async function save() {
     if (saving) return;
     if (!beginSave(true)) return;
     setError(null);
@@ -150,10 +199,12 @@ export default function AdminAnnouncements() {
           endsAt: isoValue(form.endsAt),
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
+        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
       showToast(editingId ? 'Announcement saved.' : 'Announcement created.');
       cancelEdit();
     } catch (err) {
+      if (edit.capture(err)) return;
       if (captureUnconfirmed(err)) return;
       setError(err);
     } finally {
@@ -176,7 +227,7 @@ export default function AdminAnnouncements() {
 
   return (
     <div className="admin-communications flex flex-col gap-md">
-      <AdminPageHeader help="Choose a site banner or an email to your attendees."
+      <AdminPageHeader
         title="Announcements"
         description="Choose a site banner or an email to your attendees."
         actions={<Link to="/admin/email-log" className={linkButtonClass}>Open email log</Link>}
@@ -209,14 +260,23 @@ export default function AdminAnnouncements() {
         className="admin-communications__panel flex flex-col gap-md"
         hidden={channel !== 'banners'}
       >
-        <Panel help="Banners appear on your site between the start and end times. A banner that starts now appears as soon as you save."
+        <Panel
           title={editingId ? 'Edit announcement' : 'Create an announcement'}
           description="Banners appear on your site between the start and end times. A banner that starts now appears as soon as you save."
         >
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
+            <EditConflictNotice
+              conflict={edit.conflict}
+              latest={latest}
+              labels={FIELD_LABELS}
+              format={shownField}
+              busy={saving}
+              onSaveMine={() => { edit.overrule(latest); save(); }}
+              onDiscardMine={() => { if (latestRow) setForm(formOf(latestRow)); edit.adopt(latest); }}
+            />
             <ServerErrorSummary error={error ? { code: error.code, message: communicationsError(error, "The announcement could not be saved. Check the message and dates, then try again.") } : null} />
-            <TextAreaField help="Write the short announcement attendees should see in the site banner."
+            <TextAreaField
               label="Message"
               value={form.message}
               disabled={saving}
@@ -224,7 +284,8 @@ export default function AdminAnnouncements() {
               required
               onChange={(message) => setForm((current) => ({ ...current, message }))}
             />
-            <SelectField help="Choose how prominently this banner should appear on the site."
+            <SelectField
+              width="sm"
               label="Priority"
               value={form.level}
               disabled={saving}
@@ -232,7 +293,7 @@ export default function AdminAnnouncements() {
               onChange={(level) => setForm((current) => ({ ...current, level }))}
             />
             <div className="grid gap-sm md:grid-cols-2">
-              <TextField help="Choose when this banner starts appearing, using the time zone on your device."
+              <TextField hint="In your device’s time zone."
                 label="Starts"
                 type="datetime-local"
                 value={form.startsAt}
@@ -240,7 +301,7 @@ export default function AdminAnnouncements() {
                 required
                 onChange={(startsAt) => setForm((current) => ({ ...current, startsAt }))}
               />
-              <TextField help="Choose when this banner stops appearing, using the time zone on your device."
+              <TextField hint="In your device’s time zone."
                 label="Ends"
                 type="datetime-local"
                 value={form.endsAt}
@@ -250,7 +311,7 @@ export default function AdminAnnouncements() {
               />
             </div>
             <div className="grid gap-sm md:grid-cols-2">
-              <TextField help="Add the page attendees should visit from this banner. Leave empty for no link."
+              <TextField
                 label="Link (optional)"
                 type="url"
                 value={form.linkUrl}
@@ -258,7 +319,7 @@ export default function AdminAnnouncements() {
                 placeholder="https://example.org/details"
                 onChange={(linkUrl) => setForm((current) => ({ ...current, linkUrl }))}
               />
-              <TextField help="Use a short phrase that tells attendees where the banner link goes."
+              <TextField
                 label="Link text (optional)"
                 value={form.linkLabel}
                 disabled={saving}
@@ -277,7 +338,11 @@ export default function AdminAnnouncements() {
           </form>
         </Panel>
 
-        {listError ? <Notice tone="caution" message="Announcements could not be updated. Check your connection; the list will retry." /> : null}
+        {listFailed ? (
+          <Notice tone="caution" message={listFailed === 'behind'
+            ? `${CATCH_UP_MESSAGE} Trying again…`
+            : 'Announcements could not be updated. Check your connection; the list will retry.'} />
+        ) : null}
         {rows === null ? (
           <AdminLoadingState recover label="Loading announcements…" />
         ) : ordered.length === 0 ? (
@@ -287,21 +352,20 @@ export default function AdminAnnouncements() {
             <ul>
               {ordered.map((row) => (
                 <li key={row.id} className="border-admin-rule-hairline border-b-admin-hairline last:border-b-0">
-                  <div className="flex flex-wrap items-start justify-between gap-sm px-md py-sm">
+                  <div className="grid gap-sm px-md py-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
                         <StatusBadge tone={stateOf(row, nowMs) === 'Active' ? 'ok' : 'info'}>{stateOf(row, nowMs)}</StatusBadge>
-                        <span className="font-admin-data text-admin-xs text-admin-ink-secondary">
+                        <span className="text-admin-sm tabular-nums text-admin-ink-secondary">
                           {formatAnnouncementWhen(row.startsAt)} – {formatAnnouncementWhen(row.endsAt)}
                         </span>
                       </div>
                       <p className="mt-3xs text-admin-base text-admin-ink">{row.message}</p>
                     </div>
-                    <div className="flex shrink-0 gap-xs">
-                      <AdminIconControl className={ghostButtonClass} onClick={() => startEdit(row)} disabled={saving} label="Edit" icon="edit" />
+                    <div className="flex flex-wrap items-center gap-xs">
+                      <button type="button" className={secondaryButtonClass} onClick={() => startEdit(row)} disabled={saving}>Edit</button>
                       <DestructiveConfirm
                         trigger="Remove"
-                        triggerIcon="remove"
                         title="Remove this announcement"
                         confirmLabel="Remove this announcement"
                         busyLabel="Removing…"

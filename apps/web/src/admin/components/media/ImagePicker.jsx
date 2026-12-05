@@ -24,9 +24,9 @@
 // when it is not empty, so staff do not type a description the library
 // already has. A typed path or a cleared slot passes ''.
 import { useId, useRef, useState } from 'react';
-import HelpTooltip from '../HelpTooltip.jsx';
 import {
   FieldError,
+  withHelp,
   fieldHintClass,
   fieldLabelClass,
   secondaryButtonClass,
@@ -35,7 +35,7 @@ import { assetUrl, brandingSrc } from '../../../lib/mediaSource.js';
 import AssetSlotStatus, { ASSET_SLOT_STATUS, assetFailureKind } from './AssetSlotStatus.jsx';
 import ModalShell from './ModalShell.jsx';
 import MediaLibrary from './MediaLibrary.jsx';
-import AdminIconControl from '../AdminIconControl.jsx';
+import { RemoveItemButton } from '../listItemControls.jsx';
 
 // Branding slots and the page preview must ask the same origin. The preview
 // uses brandingSrc: a flat seeded path is a bundle file, and only a library
@@ -46,8 +46,9 @@ function slotSrc(folder, value) {
 }
 
 // The frame clips the picture only. The status sentence is a sibling below the row.
+// Its cap keeps it inside a narrow pane when large text scales the rem width.
 const frameClass =
-  'asset-slot-frame flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-soft';
+  'asset-slot-frame flex h-24 w-24 max-w-[40%] shrink-0 items-center justify-center overflow-hidden rounded-admin border-admin-hairline border-admin-rule-hairline bg-admin-ground-soft';
 
 /** A library asset's alt text on one line, or ''. */
 export function libraryAltText(asset) {
@@ -71,6 +72,7 @@ export default function ImagePicker({
   error = null,
 }) {
   const id = useId();
+  hint = withHelp(hint, help);
   // Without onSelectionChange a pick is an ordinary change of the path.
   const select = onSelectionChange ?? ((path) => onChange(path));
   const src = slotSrc(folder, value);
@@ -138,9 +140,7 @@ export default function ImagePicker({
 
   return (
     <div className="flex min-w-0 flex-col gap-2xs">
-      <div className="flex items-center gap-2xs"><label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label><HelpTooltip label={label} id={`${id}-help`}>{help}</HelpTooltip></div>
+      <label htmlFor={id} className={fieldLabelClass}>{label}</label>
       {hint ? (
         <p id={`${id}-hint`} className={fieldHintClass}>
           {hint}
@@ -166,9 +166,9 @@ export default function ImagePicker({
         ) : (
           <span
             aria-hidden="true"
-            className={`${frameClass} border-dashed font-admin-data text-admin-xs text-admin-ink-secondary`}
+            className={`${frameClass} border-dashed text-admin-xs text-admin-ink-secondary`}
           >
-            None
+            No image
           </span>
         )}
         <div className="min-w-0 flex-1">
@@ -179,7 +179,7 @@ export default function ImagePicker({
             onChange={(event) => onChange(event.target.value)}
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={
-              [help ? `${id}-help` : null, hint ? `${id}-hint` : null, shownPhase === 'loading' || !ASSET_SLOT_STATUS[shownPhase] ? null : statusId, error ? `${id}-error` : null]
+              [hint ? `${id}-hint` : null, shownPhase === 'loading' || !ASSET_SLOT_STATUS[shownPhase] ? null : statusId, error ? `${id}-error` : null]
                 .filter(Boolean)
                 .join(' ') || undefined
             }
@@ -190,7 +190,7 @@ export default function ImagePicker({
               Choose or upload…
             </button>
             {value ? (
-              <AdminIconControl label={`Remove ${label.toLowerCase()}`} icon="remove" className={secondaryButtonClass} onClick={() => select('', '')} />
+              <RemoveItemButton name={`Remove ${label.toLowerCase()}`} onClick={() => select('', '')} />
             ) : null}
           </div>
         </div>

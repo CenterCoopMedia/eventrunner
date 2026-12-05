@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 
 const configSubscriptions = new Map();
+vi.mock('../../lib/errorReporting.js', async (importOriginal) => ({ ...(await importOriginal()), reportClientError: vi.fn() }));
 vi.mock('../../lib/configSource.js', () => ({
   subscribeConfigDoc: (docId, onNext) => {
     configSubscriptions.set(docId, onNext);
@@ -44,6 +45,7 @@ vi.mock('firebase/firestore', () => ({
 
 import App from '../../App.jsx';
 import { markTourDone } from '../tourState.js';
+import { reportClientError } from '../../lib/errorReporting.js';
 
 // A distinct value for every figure, so a swapped mapping cannot pass.
 const STATS = {
@@ -63,7 +65,6 @@ const STATS = {
     cmsUpdates: { published: 17, drafts: 14 },
     cmsPages: { published: 15, drafts: 16 },
   },
-  errors: { unresolved: 21 },
   funnel: [
     { id: 'accounts', count: 412 },
     { id: 'ticketed-or-approved', count: 280 },
@@ -81,7 +82,6 @@ const ZERO = {
     ['cmsContent', 'cmsSchedule', 'cmsOrganizations', 'cmsTimeline', 'cmsUpdates', 'cmsPages']
       .map((name) => [name, { published: 0, drafts: 0 }]),
   ),
-  errors: { unresolved: 0 },
   funnel: [
     { id: 'accounts', count: 0 },
     { id: 'ticketed-or-approved', count: 0 },
@@ -125,6 +125,21 @@ async function renderAt(path) {
 /** A labeled card keeps its total and every server breakdown together. */
 function card(title) { return screen.getByRole('article', { name: title }); }
 function total(title) { return card(title).querySelector('.admin-figure-total').textContent.replace(/\s+/g, ' ').trim(); }
+/** How many times the page asked for the figures. */
+function statsCalls() { return fetch.mock.calls.filter(([url]) => String(url).endsWith('/getEventStats')).length; }
+/** The status line under the title. */
+function readLine() { return document.querySelector('.admin-job-line__status > span')?.textContent; }
+/** The figures have landed once their section stops saying it is busy. */
+async function figuresLoaded() {
+  const section = (await screen.findByRole('heading', { name: 'Event figures' })).closest('section');
+  await waitFor(() => expect(section).not.toHaveAttribute('aria-busy'));
+}
+/** A control's words as a person reads them, without hidden reserve text. */
+function visibleText(el) {
+  const copy = el.cloneNode(true);
+  copy.querySelectorAll('[aria-hidden="true"], .invisible').forEach((node) => node.remove());
+  return copy.textContent.trim();
+}
 function breakdown(title) { return within(card(title)).getAllByRole('listitem').map((item) => item.textContent); }
 
 /** Push a config/event doc through the live listener, the way a save echoes back. */
@@ -138,7 +153,12 @@ beforeEach(() => {
   // the page, so the account has already ended it.
   markTourDone('admin-1');
   configSubscriptions.clear();
-  globalThis.fetch = vi.fn();
+  reportClientError.mockClear();
+  // The overview also counts the invoice payments that need review; by
+  // default there are none. Figure reads are queued per test with mock*Once.
+  globalThis.fetch = vi.fn(async (url) => (String(url).endsWith('/invoiceAdmin')
+    ? okResponse({ count: 0 })
+    : undefined));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -152,8 +172,8 @@ describe('the admin overview', () => {
     await renderAt('/admin');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    await screen.findByRole('heading', { name: 'Event figures' });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await figuresLoaded();
+    expect(statsCalls()).toBe(1);
     expect(String(fetch.mock.calls[0][0])).toMatch(/\/getEventStats$/);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
 
@@ -161,12 +181,11 @@ describe('the admin overview', () => {
     expect(breakdown('Attendees')).toEqual(['120 pending', '30 ticketed', '250 approved', '12 revoked']);
     expect(card('Attendees')).toHaveTextContent('300 of 412 profiles complete.');
     expect(total('Tickets')).toBe('280 tickets');
-    expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 cancelled', '2 waiting for details']);
+    expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 canceled', '2 waiting for details']);
     expect(total('Speakers')).toBe('24 speakers');
     expect(breakdown('Speakers')).toEqual(['6 draft', '7 invited', '3 accepted', '4 approved', '1 removed']);
     expect(total('Program')).toBe('48 sessions on the site');
     expect(card('Program')).toHaveTextContent('9 with unpublished changes.');
-    expect(total('System health')).toBe('21 unresolved errors');
 
     // Readiness offers the same management routes as the navigation, so
     // a count can lead straight to the work without another menu search.
@@ -179,18 +198,77 @@ describe('the admin overview', () => {
       expect(within(readiness).getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
     }
 
-    // The number is in the data face, bold and tabular, beside its words.
+    // The number is in the interface face, bold and tabular, beside its words.
     const [figure] = screen.getAllByText('412', { selector: 'span' });
-    expect(figure.className).toMatch(/font-admin-data/);
+    expect(figure.className).toMatch(/admin-figure/);
+    expect(figure.className).not.toMatch(/font-admin-data/);
     expect(figure.className).toMatch(/tabular-nums/);
     expect(figure.className).toMatch(/font-bold/);
 
     // When the figures were read, on the event's clock.
-    expect(screen.getByText('Read at 9:14 AM EDT')).toBeInTheDocument();
+    expect(readLine()).toBe('Figures read at 9:14 AM EDT.');
     expect(screen.getByRole('status')).toHaveTextContent('Figures read at 9:14 AM EDT.');
+    // No invoice waits for review, so the line is not there.
+    expect(screen.queryByRole('link', { name: /need(s)? review/ })).toBeNull();
     // No decorative rings: every figure remains labeled in words.
     expect([...screen.getByRole('main').querySelectorAll('svg circle')]
       .filter((circle) => !circle.closest('.admin-help-trigger'))).toEqual([]);
+  });
+
+  it('links to the invoice payments that need review, only when there are some', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin') ? okResponse({ count: 2 }) : okResponse(STATS)));
+    await renderAt('/admin');
+    const link = await screen.findByRole('link', { name: '2 invoices have a payment to review' });
+    expect(link).toHaveAttribute('href', '/admin/invoices?status=review');
+    expect(readLine()).toBe('Figures read at 9:14 AM EDT. 2 invoices have a payment to review');
+    expect(JSON.parse(fetch.mock.calls.find(([url]) => String(url).endsWith('/invoiceAdmin'))[1].body))
+      .toEqual({ action: 'reviewCount' });
+  });
+
+  it('takes the singular at one, and shows the line even when the figures fail', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin')
+      ? okResponse({ count: 1 })
+      : errorResponse(500, 'internal', 'Not available.')));
+    await renderAt('/admin');
+    expect(await screen.findByRole('link', { name: '1 invoice has a payment to review' })).toHaveAttribute('href', '/admin/invoices?status=review');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('keeps the last count, says nothing and reports to the team when a count read fails', async () => {
+    let counts = 0;
+    fetch.mockImplementation(async (url) => {
+      const name = String(url);
+      if (name.endsWith('/invoiceAdmin')) {
+        counts += 1;
+        return counts === 1 ? okResponse({ count: 3 }) : errorResponse(500, 'internal', 'Not available.');
+      }
+      return okResponse(STATS);
+    });
+    await renderAt('/admin');
+    await screen.findByRole('link', { name: '3 invoices have a payment to review' });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
+    await waitFor(() => expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ context: { source: 'overview-invoice-review' } })));
+    expect(counts).toBe(2);
+    expect(screen.getByRole('link', { name: '3 invoices have a payment to review' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not report a count read the person has no access to', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin')
+      ? errorResponse(403, 'forbidden', 'Admin access required.')
+      : okResponse(STATS)));
+    await renderAt('/admin');
+    await figuresLoaded();
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/invoiceAdmin'))).toBe(true));
+    expect(reportClientError).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: /need(s)? review/ })).toBeNull();
+  });
+
+  it('shows the figures while the count read is still waiting', async () => {
+    fetch.mockImplementation(async (url) => (String(url).endsWith('/invoiceAdmin') ? new Promise(() => {}) : okResponse(STATS)));
+    await renderAt('/admin');
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
   });
 
   it('takes the singular at one and prints zero as 0', async () => {
@@ -200,32 +278,29 @@ describe('the admin overview', () => {
       tickets: { total: 1, byStatus: { valid: 1, refunded: 0, cancelled: 0, pending_info: 0 } },
       speakers: { total: 1, byStatus: { draft: 1, invited: 0, accepted: 0, approved: 0, removed: 0 } },
       content: { ...ZERO.content, cmsSchedule: { published: 1, drafts: 1 } },
-      errors: { unresolved: 1 },
     }));
     await renderAt('/admin/overview');
-    await screen.findByRole('heading', { name: 'Event figures' });
+    await figuresLoaded();
 
     expect(total('Attendees')).toBe('1 account');
     expect(breakdown('Attendees')).toEqual(['1 pending', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 1 profile complete.');
     expect(total('Tickets')).toBe('1 ticket');
-    expect(breakdown('Tickets')).toEqual(['1 valid', '0 refunded', '0 cancelled', '0 waiting for details']);
+    expect(breakdown('Tickets')).toEqual(['1 valid', '0 refunded', '0 canceled', '0 waiting for details']);
     expect(total('Speakers')).toBe('1 speaker');
     expect(breakdown('Speakers')).toEqual(['1 draft', '0 invited', '0 accepted', '0 approved', '0 removed']);
     expect(total('Program')).toBe('1 session on the site');
     expect(card('Program')).toHaveTextContent('1 with unpublished changes.');
-    expect(total('System health')).toBe('1 unresolved error');
   });
 
   it('states zero for every figure of an empty deployment', async () => {
     fetch.mockResolvedValueOnce(okResponse(ZERO));
     await renderAt('/admin/overview');
-    await screen.findByRole('heading', { name: 'Event figures' });
+    await figuresLoaded();
 
     expect(total('Attendees')).toBe('0 accounts');
     expect(breakdown('Attendees')).toEqual(['0 pending', '0 ticketed', '0 approved', '0 revoked']);
     expect(card('Attendees')).toHaveTextContent('0 of 0 profiles complete.');
-    expect(total('System health')).toBe('0 unresolved errors');
   });
 
   it('says what is loading until the first answer arrives', async () => {
@@ -233,14 +308,42 @@ describe('the admin overview', () => {
     fetch.mockReturnValueOnce(held.promise);
     await renderAt('/admin/overview');
 
-    expect(await screen.findByText('Loading the event figures…', { selector: '.loading-status__label' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Event figures' })).toBeNull();
+    // The status line says so from the first frame, and every panel already
+    // stands at its final size with no number in it, so nothing moves later.
+    await waitFor(() => expect(readLine()).toBe('Reading the event figures…'));
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the event figures…');
+    const section = screen.getByRole('heading', { name: 'Event figures' }).closest('section');
+    expect(section).toHaveAttribute('aria-busy', 'true');
+    expect(total('Attendees')).toBe('accounts');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Registration funnel' })).toBeInTheDocument();
 
     await act(async () => {
       held.release(okResponse(STATS));
     });
-    expect(await screen.findByRole('heading', { name: 'Event figures' })).toBeInTheDocument();
-    expect(screen.queryByText('Loading the event figures…', { selector: '.loading-status__label' })).toBeNull();
+    await waitFor(() => expect(section).not.toHaveAttribute('aria-busy'));
+    expect(total('Attendees')).toBe('412 accounts');
+    expect(readLine()).toBe('Figures read at 9:14 AM EDT.');
+  });
+
+  it('shows the waiting ring beside the status words from one second, not before', async () => {
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    await renderAt('/admin/overview');
+    await waitFor(() => expect(readLine()).toBe('Reading the event figures…'));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const line = document.querySelector('.admin-overview-reading');
+    // The slot is there from the start, so the ring arriving moves nothing.
+    expect(line.querySelector('.loading-status__activity-slot')).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1_100); });
+    await waitFor(() => expect(line.querySelector('.loading-status__activity')).not.toBeNull());
+    expect(line.querySelector('.loading-status__activity-slot')).toHaveAttribute('aria-hidden', 'true');
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(document.querySelector('.loading-status__activity')).toBeNull();
   });
 
   it('shows the server’s words and no figures when the first read fails', async () => {
@@ -250,22 +353,88 @@ describe('the admin overview', () => {
     await renderAt('/admin/overview');
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The event figures could not be loaded. Refresh to try again.');
+    expect(alert).toHaveTextContent('The event figures could not be loaded.');
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Event figures' })).toBeNull();
-    expect(screen.queryByText(/Read at/)).toBeNull();
+    expect(screen.queryByText(/read at/i)).toBeNull();
+    expect(readLine()).toBe('The figures are not available.');
+  });
+
+  it('leaves the focus where the person moved it during a retry', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(statsCalls()).toBe(2));
+    const review = screen.getByRole('link', { name: 'Review changes' });
+    review.focus();
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(document.activeElement).toBe(review);
+  });
+
+  it('offers to replace a retry that stalls past ten seconds', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const alert = await screen.findByRole('alert');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetch.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(statsCalls()).toBe(2));
+
+    await act(async () => { vi.advanceTimersByTime(11_000); });
+    const slow = await screen.findByText(/Loading is taking longer than usual/);
+    fetch.mockResolvedValueOnce(okResponse(STATS));
+    fireEvent.click(within(slow.closest('div')).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(statsCalls()).toBe(3));
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
+  });
+
+  it('keeps Try again, and the focus on it, while the retry runs', async () => {
+    fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+    await renderAt('/admin/overview');
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' });
+    const held = heldResponse();
+    fetch.mockReturnValueOnce(held.promise);
+    retry.focus();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(statsCalls()).toBe(2));
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveAccessibleName('Trying again…');
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(statsCalls()).toBe(2);
+
+    await act(async () => {
+      held.release(okResponse(STATS));
+    });
+    await figuresLoaded();
+    expect(total('Attendees')).toBe('412 accounts');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The retry is gone, so the focus moves to Refresh figures.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Refresh figures' }));
   });
 
   it('refuses a non-admin answer the same way, with the server’s words', async () => {
     fetch.mockResolvedValueOnce(errorResponse(403, 'forbidden', 'Admin access required.'));
     await renderAt('/admin/overview');
-    expect(await screen.findByRole('alert')).toHaveTextContent('The event figures could not be loaded. Refresh to try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The event figures could not be loaded');
     expect(screen.queryByRole('heading', { name: 'Event figures' })).toBeNull();
   });
 
   it('refreshes on request, states the new time, and ignores a second press while busy', async () => {
     fetch.mockResolvedValueOnce(okResponse(STATS));
     await renderAt('/admin/overview');
-    await screen.findByText('Read at 9:14 AM EDT');
+    await waitFor(() => expect(readLine()).toBe('Figures read at 9:14 AM EDT.'));
 
     const refresh = screen.getByRole('button', { name: 'Refresh figures' });
     const held = heldResponse();
@@ -273,7 +442,7 @@ describe('the admin overview', () => {
     refresh.focus();
     fireEvent.click(refresh);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(statsCalls()).toBe(2));
     expect(refresh).toHaveAccessibleName('Refreshing…');
     expect(refresh).toHaveAttribute('aria-busy', 'true');
     expect(refresh).toHaveAttribute('aria-disabled', 'true');
@@ -284,7 +453,7 @@ describe('the admin overview', () => {
     // A second press while the first request runs sends nothing.
     fireEvent.click(refresh);
     fireEvent.keyDown(refresh, { key: 'Enter' });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(statsCalls()).toBe(2);
 
     await act(async () => {
       held.release(okResponse({
@@ -293,7 +462,7 @@ describe('the admin overview', () => {
         registrations: { ...STATS.registrations, total: 413 },
       }));
     });
-    expect(await screen.findByText('Read at 9:20 AM EDT')).toBeInTheDocument();
+    await waitFor(() => expect(readLine()).toBe('Figures read at 9:20 AM EDT.'));
     expect(screen.getByRole('status')).toHaveTextContent('Figures read at 9:20 AM EDT.');
     expect(total('Attendees')).toBe('413 accounts');
     expect(refresh).toHaveAccessibleName('Refresh figures');
@@ -304,7 +473,7 @@ describe('the admin overview', () => {
   it('keeps the figures it has when a refresh fails, and says when they were read', async () => {
     fetch.mockResolvedValueOnce(okResponse(STATS));
     await renderAt('/admin/overview');
-    await screen.findByText('Read at 9:14 AM EDT');
+    await waitFor(() => expect(readLine()).toBe('Figures read at 9:14 AM EDT.'));
 
     fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'The event figures are not available right now. Try again.'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh figures' }));
@@ -325,7 +494,7 @@ describe('the admin overview', () => {
       vi.setSystemTime(new Date('2026-10-14T16:00:00Z'));
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Event figures' });
+      await figuresLoaded();
       await pushEvent({
         milestones: [
           { label: 'Programme announced', date: '2026-10-26' },
@@ -343,22 +512,22 @@ describe('the admin overview', () => {
       expect(bar).toHaveAttribute('value', '250');
       expect(bar).toHaveAttribute('max', '500');
       expect(bar).toHaveAccessibleName('250 of 500 approved toward the registration goal.');
-      expect(bar.className).toMatch(/accent-admin-action/);
+      expect(bar.className).toMatch(/admin-overview-progress/);
 
-      // Date order, each with its date in the data face and its distance in words.
+      // Date order, each with its date in tabular figures and its distance in words.
       const items = within(panel).getAllByRole('listitem').map((li) => li.textContent);
       expect(items).toEqual([
         'Proposals close, Sunday, October 11, 3 days ago',
         'Doors open, Wednesday, October 14, Today',
         'Programme announced, Monday, October 26, In 12 days',
       ]);
-      expect(within(panel).getByText('Monday, October 26').className).toMatch(/font-admin-data/);
+      expect(within(panel).getByText('Monday, October 26').className).toMatch(/tabular-nums/);
     });
 
     it('renders nothing for an empty set and no goal', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Event figures' });
+      await figuresLoaded();
 
       await pushEvent({ milestones: [], registration: { goal: null } });
       expect(screen.queryByRole('heading', { name: 'Milestones' })).toBeNull();
@@ -372,20 +541,31 @@ describe('the admin overview', () => {
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'Milestones' })).toBeNull());
     });
 
-    it('states the goal on its own until the approved count arrives', async () => {
+    it('holds the goal line at its final shape until the approved count arrives', async () => {
       const held = heldResponse();
       fetch.mockReturnValueOnce(held.promise);
       await renderAt('/admin/overview');
       await pushEvent({ registration: { goal: 500 } });
 
       const panel = (await screen.findByRole('heading', { name: 'Milestones' })).closest('section');
-      expect(panel.textContent).toContain('Registration goal: 500 approved.');
+      expect(panel.textContent).toContain(' of 500 approved toward the registration goal.');
       expect(within(panel).queryByRole('progressbar')).toBeNull();
 
       await act(async () => {
         held.release(okResponse(STATS));
       });
       expect(await within(panel).findByRole('progressbar')).toBeInTheDocument();
+    });
+
+    it('states the goal on its own when the figures could not be read', async () => {
+      fetch.mockResolvedValueOnce(errorResponse(500, 'internal', 'Not available.'));
+      await renderAt('/admin/overview');
+      await screen.findByRole('alert');
+      await pushEvent({ registration: { goal: 500 } });
+
+      const panel = (await screen.findByRole('heading', { name: 'Milestones' })).closest('section');
+      expect(panel.textContent).toContain('Registration goal: 500 approved.');
+      expect(within(panel).queryByRole('progressbar')).toBeNull();
     });
   });
 
@@ -394,7 +574,8 @@ describe('the admin overview', () => {
     it('states each funnel stage as a fraction of all accounts beside a bar it labels', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      const panel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const panel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
 
       const stages = within(panel).getAllByRole('listitem');
       expect(stages.map((li) => li.querySelector('p').textContent.replace(/\s+/g, ' ').trim())).toEqual([
@@ -414,7 +595,7 @@ describe('the admin overview', () => {
     it('lists what is on the site and what has unpublished changes, per collection', async () => {
       fetch.mockResolvedValueOnce(okResponse(STATS));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Content readiness' });
+      await figuresLoaded();
 
       const table = screen.getByRole('table', { name: 'Records on the site and records with unpublished changes, by content type.' });
       expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
@@ -443,7 +624,8 @@ describe('the admin overview', () => {
       fetch.mockResolvedValueOnce(okResponse(ZERO));
       await renderAt('/admin/overview');
 
-      const funnel = (await screen.findByRole('heading', { name: 'Registration funnel' })).closest('section');
+      await figuresLoaded();
+      const funnel = screen.getByRole('heading', { name: 'Registration funnel' }).closest('section');
       expect(funnel.textContent).toContain('No one has signed up yet.');
       expect(within(funnel).queryByRole('progressbar')).toBeNull();
       expect(funnel.textContent).not.toContain('revoked');
@@ -460,26 +642,18 @@ describe('the admin overview', () => {
         registrations: { ...STATS.registrations, byStatus: { ...STATS.registrations.byStatus, revoked: 1 } },
       }));
       await renderAt('/admin/overview');
-      await screen.findByRole('heading', { name: 'Content readiness' });
+      await figuresLoaded();
 
       const main = document.getElementById('admin-content');
       const stops = [...main.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
         .filter((el) => el.getAttribute('tabindex') !== '-1');
-      expect(stops.map((el) => el.getAttribute('aria-label') ?? el.textContent.replace('→', '').trim())).toEqual([
-        'Help with Overview',
+      expect(stops.map((el) => el.getAttribute('aria-label') ?? visibleText(el))).toEqual([
         'Refresh figures',
         'Review changes',
-        'Help with Event figures',
-        'Help with Attendees',
         'Manage attendees',
-        'Help with Tickets',
         'Open ticketing',
-        'Help with Speakers',
         'Manage speakers',
-        'Help with Program',
         'Manage sessions',
-        'Help with Content readiness',
-        'Review changes',
         'Records on the site and records with unpublished changes, by content type.',
         'Pages',
         'Content blocks',
@@ -487,9 +661,6 @@ describe('the admin overview', () => {
         'Organizations',
         'Timeline',
         'Updates',
-        'Help with Registration funnel',
-        'Help with System health',
-        'Review system errors',
       ]);
       const region = screen.getByRole('region', { name: 'Records on the site and records with unpublished changes, by content type.' });
       expect(region).toHaveAttribute('tabindex', '0');

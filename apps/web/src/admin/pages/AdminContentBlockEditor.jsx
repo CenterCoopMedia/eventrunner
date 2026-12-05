@@ -17,7 +17,7 @@
 // cap has no "Add block" link pointing here in the first place.
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useHref, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
@@ -31,6 +31,7 @@ import { usePublicThemeScope } from '../usePublicThemeScope.js';
 import { blockLinkField, leadsToNoPublicPage, switchedOffSectionFor } from '../../lib/linkTargets.js';
 import { featureLabel } from '../featureChoices.js';
 import { useAdminApi } from '../adminApi.js';
+import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { useDeletedRecord } from '../deletionUndo.jsx';
 import RecordRecovery from '../components/RecordRecovery.jsx';
 import ContentTranslations from '../components/ContentTranslations.jsx';
@@ -48,13 +49,14 @@ import {
   contentBlockTitle,
   contentIdSource,
   editorialFieldLabel,
+  previewContentDoc,
   staleFieldDeletions,
   toContentFields,
   toEditableContent,
   validateRequiredContent,
   valueFieldsOf,
 } from '../contentDoc.js';
-import { REPLACED_IMAGE_NOTE, replacedImageText, replacedImageTranslations, replacesStoredImage } from '../imageReplacement.js';
+import { REPLACED_IMAGE_NOTE, blockWithReplacedImage, replacesStoredImage } from '../imageReplacement.js';
 import { uniqueEditorialId } from '../editorialId.js';
 import { nextStoredOrder } from '../reorder.js';
 import { contentEditIsDirty, contentEditSnapshot, createFormBaseline } from '../contentEditState.js';
@@ -110,7 +112,7 @@ const BANNER_PICTURE_FIELDS = Object.freeze(['image', 'alt', 'gradient', 'imageS
 const CHOICE_LABELS = {
   image: {
     size: { full: 'Full width', small: 'Small (320 px)', medium: 'Medium (640 px)', large: 'Large (1280 px)' },
-    alignment: { left: 'Left', center: 'Centre', right: 'Right' },
+    alignment: { left: 'Left', center: 'Center', right: 'Right' },
   },
   banner: {
     background: { picture: 'Picture beside the text', brand: 'Brand color', gradient: 'Brand gradient', band: 'Band' },
@@ -401,7 +403,14 @@ function textDraftKey(form) {
   return JSON.stringify({ values, translations });
 }
 
-export default function AdminContentBlockEditor({ mode }) {
+/**
+ * @param {{ mode: 'create'|'edit', workspace?: { paneSwitch: import('react').ReactNode,
+ *   preview: import('react').ReactNode, pane: 'edit'|'preview',
+ *   onDraftChange?: (doc: object|null) => void } | null }} props
+ *   `workspace` comes from the page editor (redesign slice A2): the block's
+ *   panels then sit in the outline pane beside the page preview.
+ */
+export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
   const newBlockHref = useHref('../_new', { relative: 'path' });
   const [searchParams] = useSearchParams();
@@ -458,6 +467,21 @@ export default function AdminContentBlockEditor({ mode }) {
   // The type the editor adopted or last saved, for the picker: a live
   // update from another session does not move it (issue #1184).
   const [baseType, setBaseType] = useState(null);
+  const editConflict = useEditConflict();
+  const { adopt } = editConflict;
+  const lastPublishRef = useRef(false);
+
+  const fillFrom = useCallback((doc) => {
+    const nextField = doc?.field ?? fieldParam ?? '';
+    const editable = toEditableContent(doc, doc?.blockType);
+    setFieldId(nextField);
+    setContent(editable);
+    setSavedEdit(contentEditSnapshot(nextField, editable));
+    savedBlockTypeRef.current = doc?.blockType ?? null;
+    setBaseType(doc?.blockType ?? null);
+    textDraftsRef.current = { text: null, richtext: null };
+    adopt(doc);
+  }, [fieldParam, adopt]);
 
   useEffect(() => {
     if (mode !== 'edit') return;
@@ -473,16 +497,8 @@ export default function AdminContentBlockEditor({ mode }) {
     if (loadedKeyRef.current === key) return;
     if (!existingRow) return;
     loadedKeyRef.current = key;
-    const doc = existingRow.draft ?? existingRow.live;
-    const nextField = doc?.field ?? fieldParam ?? '';
-    const editable = toEditableContent(doc, doc?.blockType);
-    setFieldId(nextField);
-    setContent(editable);
-    setSavedEdit(contentEditSnapshot(nextField, editable));
-    savedBlockTypeRef.current = doc?.blockType ?? null;
-    setBaseType(doc?.blockType ?? null);
-    textDraftsRef.current = { text: null, richtext: null };
-  }, [mode, sectionId, fieldParam, existingRow, contentReady]);
+    fillFrom(existingRow.draft ?? existingRow.live);
+  }, [mode, sectionId, fieldParam, existingRow, contentReady, fillFrom]);
 
   useEffect(() => {
     // A brand-new block starts with no type chosen; once the section's
@@ -548,6 +564,21 @@ export default function AdminContentBlockEditor({ mode }) {
     }
   }, [fieldErrors]);
 
+  // In the page editor, the preview beside this block draws the form as it
+  // stands, before any save (redesign slice A2).
+  const previewFieldId = (mode === 'edit' || savedDocId !== null) ? fieldParam ?? fieldId : fieldId;
+  const previewDoc = workspace && content.blockType
+    ? previewContentDoc(content, { section: sectionId, field: previewFieldId || '_new', stored: existingRow?.current, unchanged: !unsaved })
+    : null;
+  const previewKey = previewDoc ? JSON.stringify(previewDoc) : null;
+  const reportPreview = workspace?.onDraftChange;
+  const reportPreviewRef = useRef(reportPreview);
+  reportPreviewRef.current = reportPreview;
+  useEffect(() => {
+    reportPreviewRef.current?.(previewKey ? JSON.parse(previewKey) : null);
+  }, [previewKey]);
+  useEffect(() => () => reportPreviewRef.current?.(null), []);
+
   // Show the loading state until BOTH revisions have reported AND this
   // doc's adoption effect has actually run — not just until `existingRow`
   // is truthy, which the live listener alone can satisfy while the dirty
@@ -605,6 +636,8 @@ export default function AdminContentBlockEditor({ mode }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
+  // On the creation route after the first save, the block is found by its saved id.
+  const currentRow = existingRow ?? (savedDocId ? contentRows.find((row) => row.id === savedDocId) ?? null : null);
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -723,18 +756,10 @@ export default function AdminContentBlockEditor({ mode }) {
     // translated descriptions, read against the latest saved block
     // (imageReplacement.js). The form and its saved baseline take the same
     // values, so a later save cannot send the old text again.
-    if (savedContent.blockType === 'image') {
-      const stored = existingRow?.current;
-      const text = replacedImageText(stored, savedContent.values, { reset: '' });
-      const translations = replacedImageTranslations(stored, savedContent, { image: savedContent.values.url });
-      if (text || translations) {
-        savedContent = {
-          ...savedContent,
-          values: { ...savedContent.values, ...(text ?? {}) },
-          ...(translations ? { translations } : {}),
-        };
-        setContent(savedContent);
-      }
+    const replaced = blockWithReplacedImage(savedContent, existingRow?.current);
+    if (replaced !== savedContent) {
+      savedContent = replaced;
+      setContent(savedContent);
     }
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     const endpoint = isExisting ? 'cmsUpdateContent' : 'cmsCreateContent';
@@ -760,6 +785,11 @@ export default function AdminContentBlockEditor({ mode }) {
       visible: savedContent.visible,
     };
     if (!isExisting) request.pageId = pageId;
+    else {
+      const expected = editConflict.expected(Object.keys(fields));
+      if (expected) request.expected = expected;
+    }
+    lastPublishRef.current = publish;
     let stage = 'save';
     try {
       const response = await call(endpoint, request);
@@ -780,6 +810,8 @@ export default function AdminContentBlockEditor({ mode }) {
         if (textDraftKey(drafts[type]) === textDraftKey(draftAtSave)) drafts[type] = null;
       }
       setSavedEdit(nextEdit);
+      editConflict.merge(fields);
+      editConflict.clear();
       if (!publish) {
         setStatus('Draft saved. It is not public until you publish.');
         return;
@@ -794,6 +826,7 @@ export default function AdminContentBlockEditor({ mode }) {
     } catch (err) {
       if (!mountedRef.current) return;
       if (captureUnconfirmed(err)) return;
+      if (editConflict.capture(err)) return;
       if (stage === 'publish') setErrorTitle('The draft is saved, and it is not published');
       setError(contentError(err, { fallback: stage === 'publish' ? 'Publishing did not finish. Your draft is saved. Try again.' : undefined, labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
@@ -925,6 +958,47 @@ export default function AdminContentBlockEditor({ mode }) {
     </Panel>
   );
 
+  const blockBody = (
+    <>
+      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
+        <Notice
+          tone="caution"
+          message="Replace the starter text, then publish to show this block on the site."
+        />
+      ) : null}
+      <div className="admin-content-editor-layout" data-creating={!isExisting}>
+        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-xs">
+        {resumeQueueId ? (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy !== null}
+            onClick={resumePublish}
+          >
+            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
+          </button>
+        ) : null}
+        {isExisting ? (
+          <DestructiveConfirm
+            trigger="Delete this block"
+            triggerIcon="delete"
+            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
+            confirmLabel="Delete this block"
+            busyLabel="Deleting…"
+            busy={busy === 'delete'}
+            disabled={busy !== null}
+            consequence="This block and its saved draft will be deleted."
+            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
+            onConfirm={remove}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <form
       ref={formRef}
@@ -975,6 +1049,21 @@ export default function AdminContentBlockEditor({ mode }) {
         errorRef={errorRef}
         title={error?.clientValidation ? 'Fill in the required fields' : errorTitle}
       />
+      <EditConflictNotice
+        conflict={editConflict.conflict}
+        // A block created here reaches the listener after its save. Until its
+        // row arrives, both choices wait and the draft stays as typed.
+        latest={currentRow?.current}
+        labels={Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)]))}
+        timeZone={eventConfig?.timezone}
+        busy={unconfirmedSave || busy !== null}
+        onSaveMine={() => {
+          if (!currentRow) return;
+          editConflict.overrule(currentRow.current);
+          save({ publish: lastPublishRef.current });
+        }}
+        onDiscardMine={() => { if (currentRow) fillFrom(currentRow.current); }}
+      />
       {leaveGuard.pending ? createPortal(
         <UnsavedChangesDialog
           onStay={leaveGuard.stay}
@@ -984,42 +1073,17 @@ export default function AdminContentBlockEditor({ mode }) {
         document.body,
       ) : null}
 
-      {isExisting && isStarterContent({ ...content.values, blockType: content.blockType, seeded: existingRow?.current?.seeded }) ? (
-        <Notice
-          tone="caution"
-          message="Replace the starter text, then publish to show this block on the site."
-        />
-      ) : null}
-      <div className="admin-content-editor-layout" data-creating={!isExisting}>
-        {isExisting ? <>{valuePanel}{settingsPanel}</> : <>{settingsPanel}{valuePanel}</>}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-xs">
-        {resumeQueueId ? (
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy !== null}
-            onClick={resumePublish}
-          >
-            {busy === 'publish' ? 'Resuming…' : 'Resume publish'}
-          </button>
-        ) : null}
-        {isExisting ? (
-          <DestructiveConfirm
-            trigger="Delete this block"
-            triggerIcon="delete"
-            title={`Delete ${contentBlockTitle({ ...content.values, blockType: content.blockType })}`}
-            confirmLabel="Delete this block"
-            busyLabel="Deleting…"
-            busy={busy === 'delete'}
-            disabled={busy !== null}
-            consequence="This block and its saved draft will be deleted."
-            permanence={<RecordRecovery collection="cmsContent" docId={`${sectionId}__${currentFieldId}`} />}
-            onConfirm={remove}
-          />
-        ) : null}
-      </div>
+      {workspace ? (
+        <>
+          {workspace.paneSwitch}
+          <div className="admin-page-workspace" data-preview="" data-pane={workspace.pane}>
+            <div className="admin-page-workspace__edit admin-block-pane">
+              {blockBody}
+            </div>
+            {workspace.preview}
+          </div>
+        </>
+      ) : blockBody}
     </form>
   );
 }

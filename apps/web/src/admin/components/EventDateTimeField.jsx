@@ -1,12 +1,11 @@
 import AdminIconControl from './AdminIconControl.jsx';
-import HelpTooltip from './HelpTooltip.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Radio } from '../../components/forms/Choice.jsx';
 import {
   describeEventDateTime, describeTimeZone, formatCalendarDate, formatShift, formatUtcOffset,
   formatWallClock, isKnownTimeZone, resolveEventDateTime, splitEventDateTime, toStoredInstant,
 } from '../../lib/eventDateTime.js';
-import { FieldError, fieldHintClass, fieldLabelClass, inputClass, secondaryButtonClass } from './formControls.jsx';
+import { FieldError, fieldHintClass, fieldLabelClass, inputClass, secondaryButtonClass, withHelp } from './formControls.jsx';
 
 // A date and a time on the event's clock, stored as one RFC3339 instant
 // (issue #476). Staff pick an ordinary date and time; the line under the
@@ -120,7 +119,8 @@ export default function EventDateTimeField({
   const summaryId = `${id}-summary`;
   const errorId = `${id}-error`;
   const legendId = `${id}-legend`;
-  const describedBy = [help ? `${id}-help` : null, hint ? hintId : null, zoneId, summaryId, shown ? errorId : null].filter(Boolean).join(' ');
+  hint = withHelp(hint, help);
+  const describedBy = [hint ? hintId : null, zoneId, summaryId, shown ? errorId : null].filter(Boolean).join(' ');
   const zoneInstant = read.instant || (fields.date ? resolveEventDateTime(fields.date, '12:00', timeZone).instant : null) || new Date();
   const summary = read.instant
     ? `${summaryPrefix ? `${summaryPrefix} ` : ''}${describeEventDateTime(read.instant, timeZone)}.`
@@ -128,7 +128,7 @@ export default function EventDateTimeField({
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-3xs" disabled={disabled} aria-labelledby={legendId}>
-      <legend className={`${fieldLabelClass} mb-3xs`}><span id={legendId}>{label}</span> <HelpTooltip label={label} id={`${id}-help`}>{help}</HelpTooltip></legend>
+      <legend className={`${fieldLabelClass} mb-3xs`}><span id={legendId}>{label}</span></legend>
       {hint ? <p id={hintId} className={`${fieldHintClass} text-pretty`}>{hint}</p> : null}
       <div className="flex flex-wrap items-end gap-sm">
         <div className="flex min-w-0 flex-[1_1_9rem] flex-col gap-3xs">

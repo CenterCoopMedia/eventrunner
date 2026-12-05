@@ -31,6 +31,7 @@ vi.mock('../../contexts/AuthContext.jsx', () => ({
 import AdminAccess, { describeChange, describeResult, nextEndReloadDelay } from './AdminAccess.jsx';
 import { formatEndTime } from '../components/AdminAccessList.jsx';
 import { TIER_SCOPE } from '../AdminLayout.jsx';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 // The account list has its own region; every other region is a confirmation.
 const CONFIRMATION_REGION = { name: /^(?!Admin accounts and their roles$)/ };
@@ -52,7 +53,8 @@ function serverError(status, code, message) {
 }
 
 /**
- * listAdminAccess answers `list`, or the next entry of `lists` per call;
+ * listAdminAccess answers `list`, or the next entry of `lists` per call (an
+ * Error entry fails that call, a null one hangs);
  * setAdminAccess answers `set`, throws it when it is an Error, or hangs
  * when it is null.
  */
@@ -60,11 +62,17 @@ function serve({ list = LIST, lists = null, set = { ok: true, changed: true } } 
   let n = 0;
   callMock.mockImplementation((name) => {
     if (name === 'listAdminAccess') {
-      if (lists) return Promise.resolve(lists[Math.min(n++, lists.length - 1)]);
+      if (lists) {
+        const next = lists[Math.min(n++, lists.length - 1)];
+        if (next === null) return new Promise(() => {});
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      }
       return Promise.resolve(list);
     }
     if (set === null) return new Promise(() => {});
     if (set instanceof Error) return Promise.reject(set);
+    // A confirmed write stamps the write clock, as the real endpoint call does.
+    noteAdminWrite();
     return Promise.resolve(set);
   });
 }
@@ -102,7 +110,7 @@ describe('a change to the signed-in account', () => {
 
     // Their own row (the address as the server lowercases it): the tier is
     // read again so the rail and the route refusal follow at once.
-    fireEvent.click(rowFor('ops@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('ops@example.org')).getByRole('button', { name: 'Remove access for ops@example.org' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Remove access for ops@example.org' })).getByRole('button', { name: 'Remove access' }));
     await waitFor(() => expect(setCalls()).toHaveLength(2));
     await waitFor(() => expect(refreshAdminStatusMock).toHaveBeenCalledTimes(1));
@@ -176,6 +184,26 @@ describe('AdminAccess', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Grant access' })));
   });
 
+  it('says the list has not caught up when its reload after a grant fails, and reads it again on request', async () => {
+    // Each answer is a new list, as a real response is.
+    await renderPage({ lists: [LIST, new Error('unavailable'), null, { ...LIST, accounts: [...LIST.accounts] }] });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'new.desk@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Grant staff access to new.desk@example.org' }))
+      .getByRole('button', { name: 'Grant staff access' }));
+    expect(await screen.findByText('The list has not caught up with your change yet.')).toBeInTheDocument();
+    // The surface closes and the keyboard returns to its trigger first.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Grant access' })));
+    // The first read hangs; a second press still reads again.
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(listCalls()).toHaveLength(3));
+    fireEvent.click(screen.getByRole('button', { name: /Check again|Loading the access list/ }));
+    await waitFor(() => expect(listCalls()).toHaveLength(4));
+    await waitFor(() => expect(screen.queryByText('The list has not caught up with your change yet.')).toBeNull());
+    // The keyboard goes to the list that landed.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('ops@example.org').closest('table')));
+  });
+
   it('refuses an address that is not one, marks the field, and puts the keyboard on it', async () => {
     await renderPage();
     const email = screen.getByLabelText('Email address');
@@ -234,7 +262,9 @@ describe('AdminAccess', () => {
   it('changes a tier through a confirmation that repeats the consequence, then hands focus back to the row’s control', async () => {
     await renderPage();
     const trigger = rowFor('desk@example.org').querySelector('button');
-    expect(trigger).toHaveAccessibleName('Change desk@example.org to operator');
+    // A word, not a lone pencil: the visible words lead the name, the address follows.
+    expect(trigger).toHaveAccessibleName('Change to operator: desk@example.org');
+    expect(trigger).toHaveTextContent('Change to operator');
     trigger.focus();
     fireEvent.click(trigger);
 
@@ -251,7 +281,7 @@ describe('AdminAccess', () => {
 
   it('removes access through a still, alarm-toned confirmation', async () => {
     await renderPage();
-    fireEvent.click(rowFor('desk@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('desk@example.org')).getByRole('button', { name: 'Remove access for desk@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for desk@example.org' });
     expect(surface.className).toContain('bg-admin-ground-alarm');
     expect(surface.textContent).toContain('loses access to the admin panel at once');
@@ -266,7 +296,7 @@ describe('AdminAccess', () => {
   it('after a removal, focus lands on the grant field rather than on the body', async () => {
     const without = { ...LIST, accounts: LIST.accounts.filter((account) => account.email !== 'desk@example.org') };
     await renderPage({ lists: [LIST, without] });
-    fireEvent.click(rowFor('desk@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('desk@example.org')).getByRole('button', { name: 'Remove access for desk@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for desk@example.org' });
     fireEvent.click(within(surface).getByRole('button', { name: 'Remove access' }));
     await waitFor(() => expect(screen.queryByText('desk@example.org')).toBeNull());
@@ -289,7 +319,7 @@ describe('AdminAccess', () => {
   it('shows the server’s refusal verbatim, in place, focuses it, and keeps the surface open for another try', async () => {
     const message = 'At least one operator must keep access.';
     await renderPage({ set: serverError(409, 'last-operator', message) });
-    fireEvent.click(rowFor('ops@example.org').querySelectorAll('button')[1]);
+    fireEvent.click(within(rowFor('ops@example.org')).getByRole('button', { name: 'Remove access for ops@example.org' }));
     const surface = screen.getByRole('region', { name: 'Remove access for ops@example.org' });
     const confirm = within(surface).getByRole('button', { name: 'Remove access' });
     confirm.focus();
@@ -507,7 +537,7 @@ describe('AdminAccess', () => {
     expect(document.activeElement).toBe(table.closest('[tabindex]') ?? table);
   });
 
-  it('a failed LATER reload keeps the list and says so', async () => {
+  it('a failed LATER reload keeps the list and shows no notice', async () => {
     await renderPage();
     callMock.mockImplementation((name) => (name === 'listAdminAccess'
       ? Promise.reject(serverError(500, 'internal', 'down'))
@@ -515,7 +545,8 @@ describe('AdminAccess', () => {
     fireEvent.click(rowFor('desk@example.org').querySelector('button'));
     const surface = screen.getByRole('region', { name: 'Change desk@example.org to operator' });
     fireEvent.click(within(surface).getByRole('button', { name: 'Change to operator' }));
-    expect(await screen.findByText(/could not refresh the access list/)).toBeInTheDocument();
+    await waitFor(() => expect(callMock.mock.calls.filter(([name]) => name === 'listAdminAccess').length).toBeGreaterThan(1));
+    expect(screen.queryByText(/could not refresh the access list/)).not.toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Admin accounts and their roles' })).toBeInTheDocument();
   });
 
@@ -575,7 +606,7 @@ describe('staff access with an end time', () => {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
-  it('shows each end time in the tier column, and says in words when a grant has ended or cannot be read', async () => {
+  it('shows each end time under the role, and says in words when a grant has ended or cannot be read', async () => {
     await renderPage({ list: TEMP_LIST });
     expect(rowFor('demo@example.org').textContent).toContain(`Access ends ${formatEndTime(ENDS)}`);
     expect(rowFor('ended@example.org').textContent).toContain('Ended');
@@ -583,8 +614,8 @@ describe('staff access with an end time', () => {
     expect(rowFor('bad@example.org').textContent).toContain('The end time cannot be read. No access now.');
     expect(rowFor('bad@example.org').textContent).toContain('No access');
     expect(rowFor('demo@example.org').textContent).not.toContain('Ended');
-    // A permanent grant says nothing about an end.
-    expect(within(rowFor('desk@example.org')).getAllByRole('cell')[1]).not.toHaveTextContent(/end/i);
+    // A permanent grant says nothing about an end (the account cell holds the role).
+    expect(within(rowFor('desk@example.org')).getAllByRole('cell')[0]).not.toHaveTextContent(/end/i);
   });
 
   it('offers an end time for staff only, and sends it as an ISO instant after a confirmation that names it', async () => {

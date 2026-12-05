@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteAdminWrite } from '../adminWriteClock.js';
 
 let report;
+let fail;
 vi.mock('../adminSource.js', () => ({
-  subscribeAdminCollection: vi.fn((_name, onNext) => { report = onNext; return () => {}; }),
+  subscribeAdminCollection: vi.fn((_name, onNext, onError) => { report = onNext; fail = onError; return () => {}; }),
 }));
 const call = vi.fn();
 vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
@@ -55,6 +57,28 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByText('Ended')).toBeInTheDocument();
   });
 
+  it('says the list has not caught up when it fails after a new announcement, until a server delivery carries it', async () => {
+    const SERVER = { fromCache: false, hasPendingWrites: false };
+    // The real endpoint call stamps the write clock (adminApi.js).
+    call.mockImplementationOnce(async () => { noteAdminWrite(); return { id: 'a1' }; });
+    renderPage();
+    act(() => report([], SERVER));
+    // A failure with the rows on screen and no change of ours shows nothing.
+    act(() => fail(new Error('unavailable')));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+    enterBanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    // A cached delivery without the change does not count, so a failure after it still says so.
+    act(() => report([], { fromCache: true, hasPendingWrites: false }));
+    act(() => fail(new Error('unavailable')));
+    expect(screen.getByText('The list has not caught up with your change yet. Trying again…')).toBeInTheDocument();
+    const created = { id: 'a1', message: 'Use the east entrance.', level: 'info', startsAt: new Date('2026-10-02T09:00'), endsAt: new Date('2026-10-02T11:00'), link: null };
+    act(() => report([created], SERVER));
+    act(() => fail(new Error('unavailable')));
+    expect(screen.queryByText(/has not caught up/)).toBeNull();
+  });
+
   it('creates a bounded announcement through the admin endpoint', async () => {
     call.mockResolvedValueOnce({ id: 'a1' });
     renderPage();
@@ -90,6 +114,26 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('sends the announcement as opened and keeps the typing when someone else changed it', async () => {
+    call.mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
+      status: 409, code: 'edit-conflict', conflict: { fields: ['message'], updatedBy: null, updatedAt: null },
+    }));
+    renderPage();
+    const row = { id: 'a1', message: 'Opened', level: 'info', startsAt: new Date('2026-10-02T13:00:00Z'), endsAt: new Date('2026-10-02T15:00:00Z'), link: null };
+    act(() => report([row]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    act(() => report([{ ...row, message: 'Theirs' }]));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(call.mock.calls[0][1].expected).toEqual({
+      message: 'Opened', level: 'info', startsAt: '2026-10-02T13:00:00.000Z', endsAt: '2026-10-02T15:00:00.000Z', link: null,
+    });
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('Mine');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Message')).toHaveValue('Theirs');
+  });
+
   it('keeps the draft and sends only one save while waiting for a late result', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let reply;
@@ -100,7 +144,7 @@ describe('AdminAnnouncements', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => vi.advanceTimersByTimeAsync(LATE_AFTER));
 
-    expect(screen.getByText(/the save result is unknown/i)).toBeVisible();
+    expect(screen.getByText(/have not heard back about this save/i)).toBeVisible();
     const check = screen.getByRole('link', { name: /check saved changes/i });
     expect(check).toHaveAttribute('href', '/admin/announcements');
     expect(check).toHaveAttribute('target', '_blank');
@@ -109,7 +153,7 @@ describe('AdminAnnouncements', () => {
     expect(call).toHaveBeenCalledTimes(1);
 
     await act(async () => reply({ id: 'a1' }));
-    expect(screen.queryByText(/the save result is unknown/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/have not heard back about this save/i)).not.toBeInTheDocument();
     expect(message).toHaveValue('');
   });
 
@@ -120,7 +164,7 @@ describe('AdminAnnouncements', () => {
     const message = enterBanner();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await screen.findByText(/the save result is unknown/i);
+    await screen.findByText(/could not tell if this was saved/i);
     expect(message).toHaveValue('Use the east entrance.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');

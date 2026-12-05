@@ -458,20 +458,24 @@
   --admin-radius-panel: 10px;
   --admin-radius-small: 4px;
   --admin-nav-active-marker-width: var(--er-width-nameplate);
-  --admin-control-height: 2.75rem;
+  --admin-control-height: 2.25rem;
   --admin-rail-width: 14.5rem;
-  --admin-canvas-max: 64rem;
-  --admin-measure-text: 64ch;
   --admin-text-xs: 0.8125rem;
   --admin-text-sm: 0.875rem;
   --admin-text-base: 0.9375rem;
-  --admin-text-lg: 1.125rem;
-  --admin-text-xl: 1.375rem;
-  --admin-text-title: clamp(1.625rem, 2.2vw, 2rem);
+  --admin-text-lg: 1.0625rem;
+  --admin-text-xl: 1.25rem;
+  --admin-text-title: 1.5rem;
   --admin-leading-copy: 1.5;
   --admin-leading-tight: 1.2;
   --admin-tracking-title: -0.02em;
   --admin-tracking-folio: 0.08em;
+}
+
+@media (any-pointer: coarse), (max-width: 639px) {
+  :root {
+    --admin-control-height: 2.75rem;
+  }
 }
 
 /* Light palette, attribute-free baseline — what first paint renders before the runtime writes data-mode. */
@@ -1931,6 +1935,7 @@
   --admin-client-accent-rgb: 9 58 70;
   --admin-nav-active-marker-rgb: var(--admin-rail-ink-rgb);
   --admin-page-header-mark-rgb: var(--admin-client-accent-rgb);
+  --admin-shadow-float: 0 1px 2px rgb(var(--admin-ink-rgb) / 0.08), 0 8px 24px rgb(var(--admin-ink-rgb) / 0.12);
 }
 
 /* Admin identity — dark, the night side. Authored value by value. */
@@ -1978,6 +1983,7 @@
   --admin-client-accent-rgb: 193 196 220;
   --admin-nav-active-marker-rgb: var(--admin-rail-ink-rgb);
   --admin-page-header-mark-rgb: var(--admin-client-accent-rgb);
+  --admin-shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.45);
 }
 
 /* Motif sets (brief §3.8). Each block resolves every slot token to that

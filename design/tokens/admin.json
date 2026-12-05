@@ -12,7 +12,7 @@
       "dark": [24, 27, 33]
     },
     "--admin-ground-raised-rgb": {
-      "$role": "(a2) A panel, the title band, a dialog: the white work surface sitting on the canvas, separated by a hairline rule, never by a shadow.",
+      "$role": "(a2) A panel, the title band, a dialog: the white work surface sitting on the canvas, separated by a hairline rule. Only a layer that floats over the work adds --admin-shadow-float.",
       "light": [255, 255, 255],
       "dark": [32, 36, 44]
     },
@@ -215,7 +215,7 @@
     }
   },
 
-  "$alias-note": "(h1) The one client-owned colour, written from config/theme through buildRuntimeThemeCss like any other override. It defaults to the admin ink, so an unset accent renders as a plain ink mark rather than as nothing. The legibility floor lives in packages/shared/src/theme.cjs: the resolved accent is measured against --admin-ground-raised, the title band it sits on; when it fails 3:1 in a mode, the mark falls back to --admin-ink and the editor says so.",
+  "$alias-note": "(h1) The one client-owned colour, written from config/theme through buildRuntimeThemeCss like any other override. It defaults to the admin ink, so an unset accent renders as a plain ink mark rather than as nothing. The legibility floor lives in packages/shared/src/theme.cjs: the resolved accent is measured against --admin-ground, the canvas the page header sits on; when it fails 3:1 in a mode, the mark falls back to --admin-ink and the editor says so.",
   "aliases": {
     "--admin-client-accent-rgb": "--admin-ink-rgb"
   },
@@ -236,7 +236,7 @@
     "--admin-page-header-mark-rgb": "--admin-client-accent-rgb"
   },
 
-  "$scalar-note": "(c) rules ship as a colour plus a width pair (brief §3.7). (f3) the focus ring is 3px, offset so it never collides with a rule. (i) shape: one control radius, one panel radius, one small radius for a badge; nothing is a pill. (j) the admin type scale is the desk's own six steps, fixed and never writable from config/theme; the tier-2 editorial scale belongs to the paper, not the tool. (k) a control is 2.75rem tall on every pointer; density comes from the gutters, never from the targets.",
+  "$scalar-note": "(c) rules ship as a colour plus a width pair (brief §3.7). (f3) the focus ring is 3px, offset so it never collides with a rule. (i) shape: one control radius, one panel radius, one small radius for a badge; nothing is a pill. (j) the admin type scale is the desk's own six steps, 13, 14, 15, 17, 20 and 24px, fixed and never writable from config/theme; the tier-2 editorial scale belongs to the paper, not the tool. (k) a control is 2.25rem tall with a fine pointer; the coarse block below raises it to 2.75rem on touch.",
   "scalars": {
     "--admin-rule-hairline-width": "var(--er-width-hairline)",
     "--admin-rule-strong-width": "var(--er-width-hairline)",
@@ -248,20 +248,31 @@
     "--admin-radius-panel": "10px",
     "--admin-radius-small": "4px",
     "--admin-nav-active-marker-width": "var(--er-width-nameplate)",
-    "--admin-control-height": "2.75rem",
+    "--admin-control-height": "2.25rem",
     "--admin-rail-width": "14.5rem",
-    "--admin-canvas-max": "64rem",
-    "--admin-measure-text": "64ch",
     "--admin-text-xs": "0.8125rem",
     "--admin-text-sm": "0.875rem",
     "--admin-text-base": "0.9375rem",
-    "--admin-text-lg": "1.125rem",
-    "--admin-text-xl": "1.375rem",
-    "--admin-text-title": "clamp(1.625rem, 2.2vw, 2rem)",
+    "--admin-text-lg": "1.0625rem",
+    "--admin-text-xl": "1.25rem",
+    "--admin-text-title": "1.5rem",
     "--admin-leading-copy": "1.5",
     "--admin-leading-tight": "1.2",
     "--admin-tracking-title": "-0.02em",
     "--admin-tracking-folio": "0.08em"
+  },
+
+  "$coarse-note": "Values that replace a scalar above on a coarse pointer, emitted inside @media (any-pointer: coarse), (max-width: 639px), so a touchscreen laptop and every phone-width screen keep 44px targets. A field and a button are 36px with a mouse and 44px on touch, so density comes from the pointer and the touch target never shrinks.",
+  "coarse": {
+    "--admin-control-height": "2.75rem"
+  },
+
+  "$shadow-note": "The one floating-layer shadow, per mode: a menu, a side panel, a toast, a dragged row. A surface that does not float keeps its hairline rule and takes no shadow. Dark mode needs a deeper shadow to read against a dark canvas.",
+  "shadows": {
+    "--admin-shadow-float": {
+      "light": "0 1px 2px rgb(var(--admin-ink-rgb) / 0.08), 0 8px 24px rgb(var(--admin-ink-rgb) / 0.12)",
+      "dark": "0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.45)"
+    }
   },
 
   "$font-note": "(l1, l2) Source Sans 3 carries everything a person reads as language, across its 400 to 700 weights; IBM Plex Mono carries everything the machine owns. No --admin-font-* token is ever writable from config/theme, so the generator always emits these two faces whatever preset a deployment runs.",

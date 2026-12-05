@@ -385,14 +385,14 @@ test.describe.serial('organizations: admin editor -> publish -> sponsor pages', 
   test('an organization published from the editor appears in its tier group (issue 192)', async ({ page, browser }) => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/admin/organizations/new/organization');
-    await expect(page.getByRole('heading', { level: 1, name: 'New organization' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'New organization' })).toBeVisible();
     await page.getByLabel('Name', { exact: true }).fill(name);
     await expect(page.getByLabel(/^Page address/)).toHaveValue(slug);
     await page.getByLabel(/^Tier/).fill('supporting');
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
 
     await page.waitForURL((url) => url.pathname === `/admin/organizations/${slug}`);
-    await expect(page.locator('header [data-record-state]')).toHaveText('Live');
+    await expect(page.locator('.admin-side-panel__head [data-record-state]')).toHaveText('Live');
 
     const visitor = await browser.newContext();
     try {

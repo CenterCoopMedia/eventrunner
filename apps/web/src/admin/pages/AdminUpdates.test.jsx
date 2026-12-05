@@ -53,6 +53,7 @@ vi.mock('firebase/firestore', () => ({
 import App from '../../App.jsx';
 import { NEW_TAB_NOTE } from '../../components/ExternalLink.jsx';
 import { markTourDone } from '../tourState.js';
+import { waitForListener } from '../testListeners.js';
 
 function response(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
@@ -83,7 +84,8 @@ async function renderAt(path, children = null) {
   }, { timeout: 10_000 });
 }
 
-function pushUpdates(live, drafts) {
+async function pushUpdates(live, drafts) {
+  await waitForListener(adminSubscriptions, 'cmsUpdates', 'cmsUpdates_drafts');
   act(() => {
     adminSubscriptions.get('cmsUpdates')(live);
     adminSubscriptions.get('cmsUpdates_drafts')(drafts);
@@ -125,11 +127,13 @@ describe('the updates list', () => {
     // The page's own chunk loads first, then both listeners subscribe.
     await waitFor(() => expect(adminSubscriptions.has('cmsUpdates_drafts')).toBe(true));
     expect(screen.getByText('Loading updates…', { selector: '.loading-status__label' })).toBeInTheDocument();
+    await waitForListener(adminSubscriptions, 'cmsUpdates');
     act(() => adminSubscriptions.get('cmsUpdates')([PUBLISHED]));
     expect(screen.getByText('Loading updates…', { selector: '.loading-status__label' })).toBeInTheDocument();
+    await waitForListener(adminSubscriptions, 'cmsUpdates_drafts');
     act(() => adminSubscriptions.get('cmsUpdates_drafts')([PUBLISHED_CLEAN]));
     expect(screen.queryByText('Loading updates…', { selector: '.loading-status__label' })).toBeNull();
-    expect(screen.getByRole('link', { name: PUBLISHED.title })).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: PUBLISHED.title })).toBeInTheDocument();
   });
 
   it('offers the first update when there is none', async () => {
@@ -147,46 +151,31 @@ describe('the updates list', () => {
   it('lists every update in the feed’s order with its state, date, and placement in words', async () => {
     await renderAt('/admin/updates');
     pushConfig('event', { timezone: 'America/Los_Angeles' });
-    pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
+    await pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
 
-    const table = screen.getByRole('table', { name: 'Updates, pinned first, then newest first' });
-    const region = screen.getByRole('region', { name: 'Updates' });
-    expect(region).toHaveAttribute('tabindex', '0');
-    expect(region).toContainElement(table);
-    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
-      'Update', 'State', 'Date', 'Category', 'Placement',
-    ]);
+    const table = screen.getByRole('table');
     const [, ...bodyRows] = within(table).getAllByRole('row');
     const cells = bodyRows.map((tr) => within(tr).getAllByRole('cell').map((td) => td.textContent));
     expect(cells).toEqual([
-      ['New wording', 'Live with unpublished changes', 'September 20, 2026', 'None', 'Pinned'],
+      ['New wording', 'September 20, 2026', 'None', 'Pinned', 'Live with unpublished changes'],
       // 02:30 UTC on 1 October is 30 September on the event's clock.
-      ['Doors open at nine', 'Live', 'September 30, 2026', 'None', 'By date'],
-      ['Not out yet', 'DraftHidden', 'Undated', 'None', 'By date'],
+      ['Doors open at nine', 'September 30, 2026', 'None', 'By date', 'Live'],
+      ['Not out yet', 'Undated', 'None', 'By date', 'DraftHidden from site'],
     ]);
-    // Each title opens its editor.
-    expect(screen.getByRole('link', { name: 'New wording' })).toHaveAttribute('href', '/admin/updates/edited');
-    // A row that is not Live sits on the proof ground; the word is beside
-    // it. The tint is on every cell of the row and never on the <tr>: the
-    // tint's ground is a pseudo-element, and one on a table row takes a
-    // cell slot and pushes the row a column over.
-    const tinted = (tr) => within(tr).getAllByRole('cell').map((td) => td.className.includes('admin-proof-row'));
-    expect(tinted(bodyRows[0])).toEqual([true, true, true, true, true]);
-    expect(tinted(bodyRows[1])).toEqual([false, false, false, false, false]);
-    expect(tinted(bodyRows[2])).toEqual([true, true, true, true, true]);
-    for (const tr of within(table).getAllByRole('row')) expect(tr.className).not.toContain('admin-proof-row');
-    // Every tinted cell holds one element for the tint rule to lift above
-    // the ground, so no bare text is painted under it.
-    for (const td of bodyRows[2].querySelectorAll('td')) {
-      expect(td.children).toHaveLength(1);
-      expect([...td.childNodes].every((node) => node.nodeType === Node.ELEMENT_NODE)).toBe(true);
-    }
-    expect(screen.getByText('3 updates')).toBeInTheDocument();
+    // A live update with nothing waiting shows no badge.
+    expect(bodyRows[1].querySelector('.admin-status-badge')).toBeNull();
+    // The row tint (draftRows.css, pinned in RecordList.test.jsx) keys on these
+    // states: the edited live update and the draft are tinted, the clean one is not.
+    expect(bodyRows.map((tr) => tr.querySelector('[data-record-state]')?.dataset.recordState ?? null)).toEqual(['dirty', null, 'draft']);
+    // Each title opens its editor over the list.
+    fireEvent.click(within(table).getByRole('button', { name: 'New wording' }));
+    expect(currentPath).toBe('/admin/updates/edited');
+    expect(screen.getByRole('dialog', { name: 'New wording' })).toBeInTheDocument();
   });
 
   it('publishes every dirty draft, and only those, through cmsPublish', async () => {
     await renderAt('/admin/updates');
-    pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
+    await pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
     fetch.mockResolvedValueOnce(response({ results: { cmsUpdates: { published: ['edited', 'fresh'], skipped: [] } } }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish all (2)' }));
 
@@ -202,7 +191,7 @@ describe('the updates list', () => {
   // failed run asked for, not the drafts that are dirty now.
   it('reports a resumed publish against the ids the failed run asked for', async () => {
     await renderAt('/admin/updates');
-    pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
+    await pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT, NEVER_PUBLISHED]);
     fetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -212,11 +201,25 @@ describe('the updates list', () => {
     const resume = await screen.findByRole('button', { name: 'Resume publish' });
 
     // A third update gains a draft after the failed run.
-    pushUpdates([PUBLISHED, EDITED_LIVE], [{ ...PUBLISHED, title: 'Doors open at ten', status: 'dirty' }, EDITED_DRAFT, NEVER_PUBLISHED]);
+    await pushUpdates([PUBLISHED, EDITED_LIVE], [{ ...PUBLISHED, title: 'Doors open at ten', status: 'dirty' }, EDITED_DRAFT, NEVER_PUBLISHED]);
     fetch.mockResolvedValueOnce(response({ results: { cmsUpdates: { published: ['edited', 'fresh'], skipped: [] } } }));
     fireEvent.click(resume);
     expect(await screen.findByText('Published.', { selector: 'p[role="status"]' })).toBeInTheDocument();
     expect(bodyOf(callsTo('cmsPublish')[1])).toEqual({ queueId: 'queue-9' });
+  });
+
+  it('keeps the rows that arrived readable, with no notice, when the other listener fails', async () => {
+    await renderAt('/admin/updates');
+    await screen.findByRole('heading', { level: 1, name: 'Updates' });
+    await waitFor(() => expect(adminSubscriptions.has('cmsUpdates_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsUpdates');
+    act(() => {
+      adminSubscriptions.get('cmsUpdates')([PUBLISHED]);
+      adminErrors.get('cmsUpdates_drafts')(new Error('unavailable'));
+    });
+    // Rows on screen: the failure blocks nothing, so it is reported, not shown.
+    expect(screen.queryByText(/could not refresh/)).toBeNull();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: PUBLISHED.title })).toBeInTheDocument();
   });
 
   it('says so while updates are off, since the site does not show them', async () => {
@@ -232,7 +235,9 @@ describe('the update editor', () => {
   it.each(['live', 'drafts'])('ignores cached revisions until both server answers arrive (%s first)', async (first) => {
     reportAtOnce = false;
     await renderAt('/admin/updates/edited');
+    await waitForListener(adminSubscriptions, 'cmsUpdates');
     const nextLive = adminSubscriptions.get('cmsUpdates');
+    await waitForListener(adminSubscriptions, 'cmsUpdates_drafts');
     const nextDrafts = adminSubscriptions.get('cmsUpdates_drafts');
     act(() => {
       nextLive([EDITED_LIVE], { fromCache: true });
@@ -260,18 +265,15 @@ describe('the update editor', () => {
 
   it('saves a new update as a draft only, and a retry after a failure reuses its id', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: '  Room change  ' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The clinic moves to Room B.' } });
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-10-15' } });
     expect(screen.getByLabelText('Show this update when it is published')).toBeChecked();
-    // One term: the fields sit under "Public update", never "Post".
-    expect(screen.getByRole('heading', { level: 2, name: 'Public update' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Post' })).toBeNull();
 
     fetch.mockResolvedValueOnce(response({ error: { code: 'unavailable', message: 'The update could not be saved.' } }, 503));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    expect(await screen.findByText('The change could not be saved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/could not tell if the change was saved/)).toBeInTheDocument();
 
     fetch.mockResolvedValueOnce(response({ id: 'x', status: 'dirty' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -296,14 +298,14 @@ describe('the update editor', () => {
     // The editor moves to the update's own address and keeps the form.
     await waitFor(() => expect(currentPath).toBe(`/admin/updates/${first.id}`));
     expect(screen.getByLabelText('Title')).toHaveValue('  Room change  ');
-    pushUpdates([], [{ id: first.id, ...second.update, visible: true, status: 'dirty' }]);
-    expect(screen.getByRole('heading', { level: 1, name: 'Room change' })).toBeInTheDocument();
-    expect(screen.getByText('Draft', { selector: '[data-record-state]' })).toBeInTheDocument();
+    await pushUpdates([], [{ id: first.id, ...second.update, visible: true, status: 'dirty' }]);
+    expect(screen.getByRole('heading', { level: 2, name: 'Room change' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('Draft', { selector: '[data-record-state]' })).toBeInTheDocument();
   });
 
   it('saves and publishes in that order, for a date a year ahead', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Next year' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Save the date.' } });
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-10-15' } });
@@ -328,7 +330,7 @@ describe('the update editor', () => {
 
   it('keeps the draft and says so when the publish after a save fails, and the retry writes the same draft', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Retry me' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
     fetch
@@ -351,7 +353,7 @@ describe('the update editor', () => {
 
   it('describes the date in short sentences, capitalized after every stop', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     expect(screen.getByLabelText('Date')).toHaveAccessibleDescription(
       'The date shown to readers. A future date does not delay publishing.',
     );
@@ -359,7 +361,7 @@ describe('the update editor', () => {
 
   it('refuses a save with no title or text, marks the fields, and moves focus to the first', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     // Nothing is marked before the first attempt.
     expect(screen.queryByText('Enter a title.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -375,7 +377,7 @@ describe('the update editor', () => {
   // blank date, and it must not save as undated.
   it('refuses a partly typed date, marks the field and moves focus to it, and saves once it is whole', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Half a date' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
     const date = screen.getByLabelText('Date');
@@ -404,7 +406,7 @@ describe('the update editor', () => {
 
   it('reads the date control’s state when the save is pressed, even with no input event before it', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Half a date' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
     Object.defineProperty(screen.getByLabelText('Date'), 'validity', {
@@ -418,12 +420,12 @@ describe('the update editor', () => {
 
   it('saves a draft on Enter in a one-line field: Save draft is the form’s first submit control', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     const title = screen.getByLabelText('Title');
     // A browser's implicit submission presses the form's first submit
     // button; jsdom does not implement it, so the test reads the structure
     // and submits the form the way the browser would.
-    expect(title.form.querySelector('[type="submit"]')).toBe(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect([...title.form.elements].find((control) => control.type === 'submit')).toBe(screen.getByRole('button', { name: 'Save', exact: true }));
     fireEvent.change(title, { target: { value: 'By keyboard' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Body.' } });
     fetch.mockImplementation(async (_url, init) => response({ id: JSON.parse(init.body).id, status: 'dirty' }));
@@ -441,15 +443,17 @@ describe('the update editor', () => {
     await waitFor(() => expect(adminSubscriptions.has('cmsUpdates_drafts')).toBe(true));
     const draft = { ...EDITED_DRAFT, body: 'New unpublished text.', category: 'Travel', featured: true };
 
+    await waitForListener(adminSubscriptions, 'cmsUpdates');
     act(() => adminSubscriptions.get('cmsUpdates')([EDITED_LIVE]));
     // Only the live revision is in: no form yet, so nothing can be saved
     // from the live values.
     expect(screen.getByText('Loading update…', { selector: '.loading-status__label' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Title')).toBeNull();
 
+    await waitForListener(adminSubscriptions, 'cmsUpdates_drafts');
     act(() => adminSubscriptions.get('cmsUpdates_drafts')([draft]));
-    expect(await screen.findByRole('heading', { level: 1, name: 'New wording' })).toBeInTheDocument();
-    expect(screen.getByText('Live with unpublished changes', { selector: '[data-record-state]' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New wording' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('Live with unpublished changes', { selector: '[data-record-state]' })).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('New wording');
     expect(screen.getByLabelText('Text')).toHaveValue('New unpublished text.');
     expect(screen.getByLabelText('Category')).toHaveValue('Travel');
@@ -470,6 +474,7 @@ describe('the update editor', () => {
     reportAtOnce = false;
     await renderAt('/admin/updates/edited');
     await waitFor(() => expect(adminSubscriptions.has('cmsUpdates_drafts')).toBe(true));
+    await waitForListener(adminSubscriptions, 'cmsUpdates');
     act(() => adminSubscriptions.get('cmsUpdates')([EDITED_LIVE]));
     act(() => adminErrors.get('cmsUpdates_drafts')(new Error('unavailable')));
 
@@ -480,6 +485,7 @@ describe('the update editor', () => {
     expect(screen.queryByRole('heading', { name: 'No such update' })).toBeNull();
 
     // The listener's retry reports: the form opens with the draft.
+    await waitForListener(adminSubscriptions, 'cmsUpdates_drafts');
     act(() => adminSubscriptions.get('cmsUpdates_drafts')([EDITED_DRAFT]));
     expect(await screen.findByLabelText('Title')).toHaveValue('New wording');
     expect(screen.queryByText(/We could not load this update/)).toBeNull();
@@ -487,8 +493,8 @@ describe('the update editor', () => {
 
   it('opens an update whose id is `new` at /admin/updates/new, not the create form', async () => {
     await renderAt('/admin/updates/new');
-    pushUpdates([{ id: 'new', title: 'An update called new', body: 'b', publishAt: null, pinned: false, visible: true }], []);
-    expect(await screen.findByRole('heading', { level: 1, name: 'An update called new' })).toBeInTheDocument();
+    await pushUpdates([{ id: 'new', title: 'An update called new', body: 'b', publishAt: null, pinned: false, visible: true }], []);
+    expect(await screen.findByRole('heading', { level: 2, name: 'An update called new' })).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('An update called new');
     expect(screen.getByRole('button', { name: 'Delete this update' })).toBeInTheDocument();
   });
@@ -513,8 +519,8 @@ describe('the update editor', () => {
       revision: 1,
       publishedBy: 'seed',
     };
-    pushUpdates([seeded], []);
-    await screen.findByRole('heading', { level: 1, name: 'Seeded post' });
+    await pushUpdates([seeded], []);
+    await screen.findByRole('heading', { level: 2, name: 'Seeded post' });
     expect(screen.queryByRole('heading', { name: 'Picture and blocks' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Pin this update to the top of the list')).toBeChecked();
     // The preview reads the draft on the public page, in a new tab.
@@ -536,13 +542,22 @@ describe('the update editor', () => {
         content: seeded.content,
       },
       visible: true,
+      // The opened values of the update keys, and none of the bookkeeping.
+      expected: {
+        title: 'Seeded post',
+        body: 'Body.',
+        publishAt: '2026-09-12T13:00:00.000Z',
+        pinned: true,
+        featuredImage: seeded.featuredImage,
+        content: seeded.content,
+      },
     });
   });
 
   it('deletes an update and returns to the list', async () => {
     await renderAt('/admin/updates/published');
-    pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
-    await screen.findByRole('heading', { level: 1, name: PUBLISHED.title });
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
     fetch.mockResolvedValueOnce(response({ entries: [{ revision: 1 }], nextCursor: null }));
     fetch.mockResolvedValueOnce(response({ id: 'published', deleted: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this update' }));
@@ -557,7 +572,7 @@ describe('the update editor', () => {
 
   it('closes a created update after the listener has seen it and a later delete removes it', async () => {
     await renderAt('/admin/updates/new/update');
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: '  Room change  ' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The clinic moves to Room B.' } });
     fetch.mockImplementation(async (_url, init) => response({ id: JSON.parse(init.body).id, status: 'dirty' }));
@@ -569,7 +584,7 @@ describe('the update editor', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('  Room change  ');
     expect(screen.queryByRole('heading', { name: 'No such update' })).toBeNull();
 
-    pushUpdates([], [{
+    await pushUpdates([], [{
       id,
       title: 'Room change',
       body: 'The clinic moves to Room B.',
@@ -581,7 +596,7 @@ describe('the update editor', () => {
     // Adoption does not replace the text the operator typed.
     expect(screen.getByLabelText('Title')).toHaveValue('  Room change  ');
 
-    pushUpdates([], []);
+    await pushUpdates([], []);
     expect(await screen.findByRole('heading', { name: 'No such update' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
   });
@@ -595,7 +610,7 @@ describe('the update editor', () => {
         : <Link to="/admin/updates/published" onClick={() => setCreated(pathname)}>Open the published update</Link>;
     }
     await renderAt('/admin/updates/new/update', <RecordLinks />);
-    await screen.findByRole('heading', { level: 1, name: 'New update' });
+    await screen.findByRole('heading', { level: 2, name: 'New update' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Room change' } });
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The clinic moves to Room B.' } });
     fetch.mockImplementation(async (_url, init) => response({ id: JSON.parse(init.body).id, status: 'dirty' }));
@@ -604,13 +619,13 @@ describe('the update editor', () => {
     const { id } = bodyOf(callsTo('cmsSaveUpdate')[0]);
     await waitFor(() => expect(currentPath).toBe(`/admin/updates/${id}`));
     const saved = { ...NEVER_PUBLISHED, id, title: 'Room change', body: 'The clinic moves to Room B.' };
-    pushUpdates([PUBLISHED], [saved]);
+    await pushUpdates([PUBLISHED], [saved]);
 
     fireEvent.click(screen.getByRole('link', { name: 'Open the published update' }));
-    await screen.findByRole('heading', { level: 1, name: PUBLISHED.title });
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
     expect(screen.queryByText('Draft saved. It is not live until you publish it.', { selector: '[role="status"]' })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Return to created update' }));
-    await screen.findByRole('heading', { level: 1, name: 'Room change' });
+    await screen.findByRole('heading', { level: 2, name: 'Room change' });
     expect(screen.getByLabelText('Text')).toHaveValue(saved.body);
   });
 
@@ -621,8 +636,8 @@ describe('the update editor', () => {
         <Link to="/admin/updates/published">Open published update</Link>
         <Link to="/admin/updates/edited">Open edited update</Link>
       </>);
-      pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT]);
-      await screen.findByRole('heading', { level: 1, name: EDITED_DRAFT.title });
+      await pushUpdates([PUBLISHED, EDITED_LIVE], [PUBLISHED_CLEAN, EDITED_DRAFT]);
+      await screen.findByRole('heading', { level: 2, name: EDITED_DRAFT.title });
 
       let finishFirstSave;
       const firstSave = new Promise((resolve, reject) => {
@@ -632,12 +647,12 @@ describe('the update editor', () => {
       });
       fetch.mockReturnValueOnce(firstSave);
       const saveButton = () => screen.getByRole('button', { name: 'Save', exact: true });
-      const unknownMessage = /The save result is unknown/;
+      const unknownMessage = /could not tell if this was saved|have not heard back about this save/i;
       const savedMessage = 'Draft saved. It is not live until you publish it.';
 
       fireEvent.click(saveButton());
       await waitFor(() => expect(callsTo('cmsSaveUpdate')).toHaveLength(1));
-      expect(screen.getByRole('button', { name: 'Saving the update…', exact: true })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Saving draft…', exact: true })).toBeDisabled();
       if (outcome === 'already lost reply') {
         await act(async () => finishFirstSave());
         expect(screen.getByText(unknownMessage)).toBeInTheDocument();
@@ -645,7 +660,7 @@ describe('the update editor', () => {
       }
 
       fireEvent.click(screen.getByRole('link', { name: 'Open published update' }));
-      await screen.findByRole('heading', { level: 1, name: PUBLISHED.title });
+      await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
       expect(saveButton()).toBeEnabled();
       expect(screen.queryByText(unknownMessage)).not.toBeInTheDocument();
 
@@ -669,14 +684,66 @@ describe('the update editor', () => {
 
   it('closes the form when a loaded update is deleted, so a save cannot write it back', async () => {
     await renderAt('/admin/updates/published');
-    pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
-    await screen.findByRole('heading', { level: 1, name: PUBLISHED.title });
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
     expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeInTheDocument();
 
-    pushUpdates([], []);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed, not saved' } });
+    await pushUpdates([], []);
     expect(await screen.findByRole('heading', { name: 'No such update' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
+    // Nothing is left to save, so closing does not ask.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(currentPath).toBe('/admin/updates'));
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the update as opened, and keeps the typing on an edit conflict until theirs is loaded', async () => {
+    await renderAt('/admin/updates/published');
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed title' } });
+    const theirs = { ...PUBLISHED_CLEAN, title: 'Their title', status: 'dirty' };
+    await pushUpdates([PUBLISHED], [theirs]);
+
+    fetch.mockResolvedValueOnce(response({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }, 409));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    expect(await screen.findByText('Someone else changed this while you were editing')).toBeInTheDocument();
+    expect(bodyOf(callsTo('cmsSaveUpdate')[0]).expected).toEqual({
+      title: PUBLISHED.title, body: PUBLISHED.body, publishAt: PUBLISHED.publishAt, pinned: false,
+    });
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard mine and load theirs' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Their title');
+    expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
+  });
+
+  it('saves mine over only the refused field, and resumes the publish that met the conflict', async () => {
+    await renderAt('/admin/updates/published');
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed title' } });
+    // Someone else changes the title and the text; this editor changed only the title.
+    await pushUpdates([PUBLISHED], [{ ...PUBLISHED_CLEAN, title: 'Their title', body: 'Their text.', status: 'dirty' }]);
+
+    fetch.mockResolvedValueOnce(response({ error: { code: 'edit-conflict', message: 'title: changed.', fields: ['title'] } }, 409));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+    await screen.findByText('Someone else changed this while you were editing');
+    fetch.mockImplementation(async (url, init) => {
+      const { id, docIds } = JSON.parse(init.body);
+      if (String(url).endsWith('/cmsSaveUpdate')) return response({ id, status: 'dirty' });
+      return response({ results: { cmsUpdates: { published: docIds, skipped: [] } } });
+    });
+    const details = screen.getByText('See their version').closest('details');
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save mine anyway' }));
+
+    await waitFor(() => expect(callsTo('cmsPublish')).toHaveLength(1));
+    const retry = bodyOf(callsTo('cmsSaveUpdate')[1]);
+    expect(retry.update.title).toBe('Typed title');
+    expect(retry.expected).toMatchObject({ title: 'Their title', body: PUBLISHED.body });
   });
 
   it('says an unknown update does not exist', async () => {
@@ -685,12 +752,12 @@ describe('the update editor', () => {
     expect(screen.getByText('This update is no longer available. Choose another update.')).toBeInTheDocument();
   });
 
-  it('says so on the editor too while updates are off, and draws no preview link', async () => {
+  it('says on the open update that updates are off, and draws no preview link', async () => {
     await renderAt('/admin/updates/published');
-    pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
+    await pushUpdates([PUBLISHED], [PUBLISHED_CLEAN]);
     pushConfig('features', { updates: false });
-    await screen.findByRole('heading', { level: 1, name: PUBLISHED.title });
-    expect(screen.getByRole('switch', { name: 'Written updates' })).not.toBeChecked();
+    await screen.findByRole('heading', { level: 2, name: PUBLISHED.title });
+    expect(screen.getByText(/Written updates are off/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Preview draft/ })).toBeNull();
   });
 });
@@ -703,10 +770,10 @@ describe('the category and the featured flag (issue 191)', () => {
 
   it('lists a category and a featured placement in words', async () => {
     await renderAt('/admin/updates');
-    pushUpdates([TAGGED, { ...PUBLISHED, featured: true }], [{ ...TAGGED, status: 'clean' }, { ...PUBLISHED_CLEAN, featured: true }]);
+    await pushUpdates([TAGGED, { ...PUBLISHED, featured: true }], [{ ...TAGGED, status: 'clean' }, { ...PUBLISHED_CLEAN, featured: true }]);
     const [, ...bodyRows] = within(screen.getByRole('table')).getAllByRole('row');
     const cells = bodyRows.map((tr) => within(tr).getAllByRole('cell').map((td) => td.textContent));
-    expect(cells.map((row) => row.slice(3))).toEqual([
+    expect(cells.map((row) => row.slice(2, 4))).toEqual([
       ['Travel', 'Featured and pinned'],
       ['None', 'Featured'],
     ]);
@@ -714,8 +781,8 @@ describe('the category and the featured flag (issue 191)', () => {
 
   it('round trips a category and the featured flag through the editor', async () => {
     await renderAt('/admin/updates/tagged');
-    pushUpdates([TAGGED, { ...PUBLISHED, category: 'Program' }], [{ ...TAGGED, status: 'clean' }, { ...PUBLISHED_CLEAN, category: 'Program' }]);
-    await screen.findByRole('heading', { level: 1, name: 'Arrival notes' });
+    await pushUpdates([TAGGED, { ...PUBLISHED, category: 'Program' }], [{ ...TAGGED, status: 'clean' }, { ...PUBLISHED_CLEAN, category: 'Program' }]);
+    await screen.findByRole('heading', { level: 2, name: 'Arrival notes' });
     const category = screen.getByLabelText('Category');
     expect(category).toHaveValue('Travel');
     expect(category).toHaveAttribute('maxlength', '24');
@@ -742,8 +809,8 @@ describe('the category and the featured flag (issue 191)', () => {
 
   it('refuses a category over 24 characters before sending, and focuses the field', async () => {
     await renderAt('/admin/updates/tagged');
-    pushUpdates([TAGGED], []);
-    await screen.findByRole('heading', { level: 1, name: 'Arrival notes' });
+    await pushUpdates([TAGGED], []);
+    await screen.findByRole('heading', { level: 2, name: 'Arrival notes' });
     // maxLength stops typing; a value set another way is still checked.
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'x'.repeat(25) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
@@ -754,8 +821,8 @@ describe('the category and the featured flag (issue 191)', () => {
 
   it('marks the category field with the server’s refusal', async () => {
     await renderAt('/admin/updates/tagged');
-    pushUpdates([TAGGED], []);
-    await screen.findByRole('heading', { level: 1, name: 'Arrival notes' });
+    await pushUpdates([TAGGED], []);
+    await screen.findByRole('heading', { level: 2, name: 'Arrival notes' });
     fetch.mockResolvedValueOnce(response({
       error: { code: 'invalid-argument', message: 'Invalid update: category: must be null or 1 to 24 characters on one line' },
     }, 400));
