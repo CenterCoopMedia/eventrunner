@@ -53,8 +53,8 @@ function sectionFor(text, options) {
     if (normalize(element.getAttribute('aria-label')) === text) return null;
   }
   for (const element of document.querySelectorAll('[aria-labelledby]')) {
-    for (const id of element.getAttribute('aria-labelledby').split(' ')) {
-      const named = document.querySelector(`[id="${CSS.escape(id)}"]`);
+    for (const id of element.getAttribute('aria-labelledby').split(/[\t\n\f\r ]+/)) {
+      const named = document.getElementById(id);
       if (named && partOf(referencedText(named), text)) return null;
     }
   }
