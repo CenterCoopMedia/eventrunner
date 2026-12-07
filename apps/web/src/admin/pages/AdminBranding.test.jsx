@@ -1155,6 +1155,22 @@ describe('publishing the theme', () => {
     expect(await screen.findByText('Live with unpublished changes')).toBeInTheDocument();
   });
 
+  it('shows the theme as live on publish and after the materialized palette arrives', async () => {
+    await renderBranding(PRESET_THEME);
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('00aa55') } });
+    expect(screen.getByText('Live with unpublished changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+    await screen.findByText('Published. The public site shows the new style now.');
+    expect(screen.getByText('Live')).toBeInTheDocument();
+
+    const { theme } = JSON.parse(fetch.mock.calls[0][1].body);
+    act(() => configSubscriptions.get('theme')({ ...theme, colors: { primary: hex('008844') } }));
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    fireEvent.change(getByLabelText('Main brand color'), { target: { value: hex('aabbcc') } });
+    expect(screen.getByText('Live with unpublished changes')).toBeInTheDocument();
+  });
+
   // Issue #24: each slot is an ImagePicker over the branding/ namespace. The
   // path stays editable by hand, because the four placeholders init seeds
   // have no library row.
