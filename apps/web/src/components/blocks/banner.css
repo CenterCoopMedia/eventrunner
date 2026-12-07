@@ -70,6 +70,15 @@
   --hero-copy-min-inline-size: min(22rem, 100%);
 }
 
+/* A stacked Banner centers the whole image in its reserved slot. The
+   saved focal point still positions the crop on wider screens. */
+@media screen and (max-width: 639px) {
+  .banner-block .event-hero__art {
+    object-fit: contain;
+    object-position: center !important;
+  }
+}
+
 /* The picture before the text (#1509). Wide screens only: on a phone the
    picture always stacks above the text. The shaded edge is mirrored so it
    still fades from the text into the picture. */
