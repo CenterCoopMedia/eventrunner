@@ -79,15 +79,24 @@ describe('AdminAnnouncements', () => {
     expect(screen.queryByText(/has not caught up/)).toBeNull();
   });
 
-  it('creates a bounded announcement through the admin endpoint', async () => {
+  it('focuses the end field for an invalid range, then saves the corrected banner', async () => {
     call.mockResolvedValueOnce({ id: 'a1' });
     renderPage();
     act(() => report([]));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Use the east entrance.' } });
     fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-10-02T09:00' } });
-    fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2026-10-02T11:00' } });
     fireEvent.change(screen.getByLabelText('Link (optional)'), { target: { value: 'https://example.org/details' } });
     fireEvent.change(screen.getByLabelText('Link text (optional)'), { target: { value: 'Read details' } });
+    const end = screen.getByLabelText('Ends');
+    fireEvent.change(end, { target: { value: '2026-10-01T11:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(end).toHaveFocus();
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(end).toHaveAccessibleDescription(/The end must be after the start/);
+    expect(call).not.toHaveBeenCalled();
+
+    fireEvent.change(end, { target: { value: '2026-10-02T11:00' } });
+    expect(end).not.toHaveAttribute('aria-invalid');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => Promise.resolve());
     expect(call).toHaveBeenCalledWith('saveAnnouncement', {

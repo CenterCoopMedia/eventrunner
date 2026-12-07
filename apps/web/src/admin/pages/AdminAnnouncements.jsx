@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATCH_UP_MESSAGE, useListenerFailureReport } from '../useListenerFailureReport.js';
 import { isServerDelivery, readStamp } from '../adminWriteClock.js';
 import { Link } from 'react-router';
+import { flushSync } from 'react-dom';
 import { ANNOUNCEMENT_LEVELS, announcementTimeMs } from 'shared/announcement';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
@@ -30,6 +31,7 @@ import '../communicationsWorkspace.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
+import { timeRangeError } from '../timeRangeError.js';
 
 const EMPTY_FORM = {
   message: '', level: 'info', startsAt: '', endsAt: '', linkUrl: '', linkLabel: '',
@@ -112,12 +114,14 @@ export default function AdminAnnouncements() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState(null);
+  const [checkedDates, setCheckedDates] = useState(false);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [channel, setChannel] = useState('banners');
   const channelRefs = useRef({});
   const formRef = useRef(null);
   const edit = useEditConflict();
+  const dateError = timeRangeError(announcementTimeMs(form.startsAt), announcementTimeMs(form.endsAt));
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
 
@@ -170,6 +174,7 @@ export default function AdminAnnouncements() {
     setForm(formOf(row));
     edit.adopt(announcementOf(row));
     setError(null);
+    setCheckedDates(false);
     requestAnimationFrame(focusMessage);
   }
 
@@ -178,6 +183,7 @@ export default function AdminAnnouncements() {
     setForm(EMPTY_FORM);
     edit.adopt(null);
     setError(null);
+    setCheckedDates(false);
   }
 
   function submit(event) {
@@ -187,6 +193,14 @@ export default function AdminAnnouncements() {
 
   async function save() {
     if (saving) return;
+    if (dateError) {
+      flushSync(() => {
+        setError(null);
+        setCheckedDates(true);
+      });
+      formRef.current?.elements.namedItem('endsAt')?.focus();
+      return;
+    }
     if (!beginSave(true)) return;
     setError(null);
     try {
@@ -305,8 +319,10 @@ export default function AdminAnnouncements() {
               />
               <TextField hint="In your device’s time zone."
                 label="Ends"
+                name="endsAt"
                 type="datetime-local"
                 value={form.endsAt}
+                error={checkedDates ? dateError : undefined}
                 disabled={saving}
                 required
                 onChange={(endsAt) => setForm((current) => ({ ...current, endsAt }))}
