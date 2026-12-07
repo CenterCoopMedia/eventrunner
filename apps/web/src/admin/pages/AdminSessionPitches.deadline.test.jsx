@@ -167,14 +167,14 @@ describe('AdminSessionPitches deadline', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
-  it('keeps the later call when the listener delivers two writes before the save reply', async () => {
+  it.each(['separate', 'coalesced'])('settles the saved call after %s snapshots deliver a later write first', async (delivery) => {
     let reply;
     call.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
     open();
     fireEvent.change(timeField(), { target: { value: '22:00' } });
     fireEvent.click(saveButton());
     const saved = { ...pitchCall, closesAt: '2027-02-01T03:00:00.000Z', callUpdatedAt: '2026-12-05T20:00:00.000Z' };
-    act(() => pushCall(saved));
+    if (delivery === 'separate') act(() => pushCall(saved));
     act(() => pushCall({ ...saved, enabled: false, callUpdatedAt: new Date('2026-12-05T20:00:01.000Z') }));
     await act(async () => reply(saved));
 

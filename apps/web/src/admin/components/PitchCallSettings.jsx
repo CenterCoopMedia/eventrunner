@@ -68,6 +68,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   // The call as this form last loaded it, kept when a save elsewhere moves the baseline.
   const opened = useEditConflict();
   const acceptSnapshot = useSnapshotOrder();
+  const latestCall = useRef(settings);
   const adoptOpened = opened.adopt;
   useEffect(() => { adoptOpened(settings); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -95,6 +96,7 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const formNow = { enabled, closesAt: effectiveClosesAt, externalFormUrl: intake === 'external' ? formUrl.trim() : null };
   useLayoutEffect(() => {
     if (!acceptSnapshot(settings.callUpdatedAt)) return;
+    latestCall.current = settings;
     if (sameCallSettings(settings, baseline)) return;
     const matchesDraft = sameCallSettings(formNow, settings);
     if (matchesDraft || sameCallSettings(formNow, baseline)) load(settings, !matchesDraft);
@@ -121,13 +123,12 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
     setFormUrlError(''); setError(null); setResult(''); setBusy(true);
     try {
       const response = await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl, expected: opened.expected(CALL_KEYS) });
-      // The transaction may keep another editor's change to a setting this
-      // save left alone, even when their snapshot arrived before this
-      // response. Its returned call is the saved state, so the save bar
-      // clears at once and the snapshot that follows changes nothing.
-      if (acceptSnapshot(response.callUpdatedAt)) {
-        load({ ...baseline, enabled, closesAt: effectiveClosesAt, externalFormUrl, ...response }, false);
-      }
+      // The reply may include edits this save kept. If the listener already
+      // has a newer call, use that version to settle the submitted draft.
+      const saved = acceptSnapshot(response.callUpdatedAt)
+        ? { ...baseline, enabled, closesAt: effectiveClosesAt, externalFormUrl, ...response }
+        : latestCall.current;
+      load(saved, false);
       setResult('Call settings saved.');
       return true;
     } catch (err) {
