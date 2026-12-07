@@ -26,7 +26,7 @@ export function AsyncChunkRecovery() {
 
   if (!failed) return null;
   return (
-    <div role="alert" className="fixed inset-x-0 top-0 z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary shadow-lg">
+    <div role="alert" className="fixed inset-x-0 top-0 z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary">
       <p>{chunkLoadExplanation}</p>
       <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>Reload the page</button>
     </div>
