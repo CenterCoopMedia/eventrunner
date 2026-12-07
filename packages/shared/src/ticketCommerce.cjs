@@ -121,9 +121,12 @@ function validateTicketCatalog(input) {
         problem(`ticketTypes.${i}`, 'A ticket type must be an object.');
         continue;
       }
+      const group = text(source.group, 120);
+      if (group === null) problem(`${path}group`, 'Use a group name of at most 120 characters.');
       const type = {
         id: source.id,
         name: text(source.name, 120, true),
+        ...(group ? { group } : {}),
         description: text(source.description, 1000),
         unitAmount: source.unitAmount,
         capacity: source.capacity,

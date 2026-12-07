@@ -97,7 +97,7 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/tickets');
     await expect(page.getByLabel('Quantity — General admission')).toBeVisible();
-    await page.getByLabel('Quantity — General admission').selectOption('1');
+    await page.getByRole('button', { name: 'Add General admission' }).click();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await expect(page).toHaveURL(/\/tickets\?step=attendees$/);
     // Next stays usable. Its validation gives keyboard focus to the first
@@ -194,18 +194,23 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     await signIn(page, ADMIN_EMAIL);
     await page.goto('/tickets');
     await expect(page.getByLabel('Quantity — General admission')).toBeVisible();
-    await expect(page.getByText('Choose at least one ticket to continue.')).toBeVisible();
+    await expect(page.getByText('$0.00', { exact: true })).toBeInViewport();
+    const next = page.getByRole('button', { name: 'Next: Attendees' });
+    const nextPosition = await next.boundingBox();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    expect(await next.boundingBox()).toEqual(nextPosition);
     await expect(page.getByText(/No payment is required/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Reserve tickets|Continue to Stripe/ })).toHaveCount(0);
     await screenshot(page, 'stripe-empty-cart-mobile', page.locator('section').filter({ hasText: 'Choose your tickets' }));
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await expect(page.getByRole('alert')).toHaveText('Choose at least one ticket.');
     await expect(page.getByRole('alert')).toBeFocused();
-    await page.getByLabel('Quantity — General admission').selectOption('1');
+    await page.getByRole('button', { name: 'Add General admission' }).click();
     await expect(page.getByText('Choose at least one ticket to continue.')).toHaveCount(0);
     await expect(page.getByText('Choose at least one ticket.', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Total for 1 ticket: $25.00')).toBeVisible();
+    await expect(page.getByText('$25.00', { exact: true })).toBeInViewport();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
+    await expect(page.getByText('$25.00', { exact: true })).toHaveCount(0);
     await page.getByLabel('First name', { exact: true }).fill(TICKET.firstName);
     await page.getByLabel('Last name', { exact: true }).fill(TICKET.lastName);
     await page.getByLabel('Attendee email', { exact: true }).fill(TICKET.email);
@@ -257,7 +262,9 @@ test.describe.serial('Stripe ticketing browser contracts', () => {
     });
     await mockEndpoint(page, 'ticketingOrderStatus', async () => ({ ...ORDER, status: 'pending', paymentStatus: 'pending', tickets: [] }));
     await page.goto('/tickets');
-    await page.getByLabel('Quantity — General admission').selectOption('2');
+    const add = page.getByRole('button', { name: 'Add General admission' });
+    await add.click();
+    await add.click();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     for (const [index, field] of ['First name', 'Last name', 'Attendee email'].entries()) {
       const inputs = page.getByLabel(field, { exact: true });

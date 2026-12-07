@@ -794,8 +794,8 @@ test('public catalog uses null overall windows when unset and never exposes unpu
 
 test('public catalog omits unpublished, inactive, hidden, and organizer-only data', async () => {
   const { deps } = setup({ catalogPatch: { ticketTypes: [
-    { id: 'general', name: 'Pass', capacity: 5, unitAmount: 2500 },
-    { id: 'press', name: 'Private comp', capacity: 5, unitAmount: 0, visibility: 'hidden' },
+    { id: 'general', name: 'Pass', capacity: 5, unitAmount: 2500, group: ' Friday ' },
+    { id: 'press', name: 'Private comp', capacity: 5, unitAmount: 0, visibility: 'hidden', group: 'Private' },
     { id: 'old', name: 'Retired pass', capacity: 5, unitAmount: 2500, active: false },
   ] } });
   const res = response();
@@ -804,6 +804,7 @@ test('public catalog omits unpublished, inactive, hidden, and organizer-only dat
   assert.equal(res.body.mode, 'test');
   assert.equal(res.body.catalogRevision, 1);
   assert.deepEqual(res.body.ticketTypes.map((type) => type.id), ['general']);
+  assert.equal(res.body.ticketTypes[0].group, 'Friday');
   assert.equal(JSON.stringify(res.body).includes('acct_example'), false);
   assert.equal(res.body.ticketTypes[0].remaining, 5);
   assert.equal(res.body.taxAmount, 0);

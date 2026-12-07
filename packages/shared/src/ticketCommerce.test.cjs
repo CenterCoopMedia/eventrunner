@@ -57,6 +57,15 @@ test('catalog refuses duplicate types and bounded ticket collections', () => {
   assert.equal(validateTicketCatalog(catalog({ ticketTypes: Array(21).fill(type) })).ok, false);
 });
 
+test('ticket groups are optional, trimmed and bounded', () => {
+  const [type] = catalog().ticketTypes;
+  const check = (group) => validateTicketCatalog(catalog({ ticketTypes: [{ ...type, group }] }));
+  assert.equal(Object.hasOwn(check(undefined).value.ticketTypes[0], 'group'), false);
+  assert.equal(Object.hasOwn(check('   ').value.ticketTypes[0], 'group'), false);
+  assert.equal(check(' Friday ').value.ticketTypes[0].group, 'Friday');
+  assert.deepEqual(check('x'.repeat(121)).issues.map((issue) => issue.path), ['ticketTypes.0.group']);
+});
+
 test('checkout accepts selections and normalized per-seat assignments only', () => {
   const result = validateCheckoutRequest(request({ lines: [
     { ticketTypeId: 'student', quantity: 1, attendees: [{ ...attendee, email: ' ADA@EXAMPLE.COM ' }] },

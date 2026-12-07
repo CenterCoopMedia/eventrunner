@@ -1,0 +1,32 @@
+@media (width < 40rem) {
+  :root:has(.ticket-selection-actions) {
+    --ticket-bar-height: calc(2.75rem + 2 * var(--space-xs) + 1px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--ticket-bar-height);
+  }
+
+  .ticket-purchase:has(.ticket-selection-actions) {
+    padding-bottom: var(--ticket-bar-height);
+  }
+
+  .ticket-selection-actions {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    min-height: var(--ticket-bar-height);
+    padding: var(--space-xs) var(--space-md) calc(var(--space-xs) + env(safe-area-inset-bottom));
+    border-top: 1px solid rgb(var(--rule-hairline-rgb));
+    background: rgb(var(--color-surface-rgb));
+  }
+
+  .ticket-selection-actions .stepper-pager {
+    flex: none;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

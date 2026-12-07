@@ -16,7 +16,7 @@
 // go with the checkout, with the form revision they answered. When the server says the form changed, the
 // page takes the newer live form, keeps every answer whose question is still
 // asked, and returns the buyer to the Questions step.
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { resolveRegistrationAction } from 'shared/registration';
@@ -30,9 +30,11 @@ import SignInPanel from '../components/SignInPanel.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { Checkbox } from '../components/forms/Choice.jsx';
-import { TextField, SelectField, focusFirstError } from '../components/forms/publicForm.jsx';
+import { TextField, focusFirstError } from '../components/forms/publicForm.jsx';
 import { StepHeading, StepList, StepPager, resolveStep, useStepHeadingFocus } from '../components/forms/Stepper.jsx';
 import PromoCodeField from '../components/tickets/PromoCodeField.jsx';
+import TicketQuantity from '../components/tickets/TicketQuantity.jsx';
+import '../components/tickets/ticketSelection.css';
 import RegistrationQuestionFields from '../components/registration/RegistrationQuestionFields.jsx';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -257,6 +259,7 @@ export default function Tickets() {
   const termsAccepted = validCatalogRevision && acceptedCatalogRevision === catalog.catalogRevision && acceptedByUid === user?.uid;
 
   const types = catalog?.ticketTypes || [];
+  const orderLimit = Math.min(catalog?.maxPerOrder || 20, 20);
   const lines = types.filter((type) => Number(quantities[type.id]) > 0).map((type) => ({
     ticketTypeId: type.id, quantity: Number(quantities[type.id]),
     attendees: Array.from({ length: Number(quantities[type.id]) }, (_, index) => attendees[type.id]?.[index] || {}),
@@ -340,8 +343,7 @@ export default function Tickets() {
     if (slug === 'tickets') {
       // An empty cart has one thing to fix. Its message takes focus alone.
       if (!count) return { cart: EMPTY_CART };
-      const maximum = Math.min(catalog.maxPerOrder || 20, 20);
-      if (count > maximum) found.cart = `Choose no more than ${maximum} tickets per order.`;
+      if (count > orderLimit) found.cart = `Choose no more than ${orderLimit} tickets per order.`;
       for (const line of lines) {
         const type = types.find((candidate) => candidate.id === line.ticketTypeId);
         if (!type.available || line.quantity < (type.minPerOrder || 1) || line.quantity > type.maxPerOrder || (Number.isInteger(type.remaining) && line.quantity > type.remaining)) {
@@ -576,6 +578,7 @@ export default function Tickets() {
     });
     const step = steps[current];
     if (step.state === 'locked') return <Navigate to={hrefFor(steps[firstOpen])} replace />;
+    const selectingTickets = step.slug === 'tickets';
     const review = step.slug === 'review';
 
     function goNext() {
@@ -631,6 +634,61 @@ export default function Tickets() {
     const payControl = (
       <button type="submit" className={primaryActionClass} aria-busy={busy} aria-disabled={busy || promoBusy || promoUnknown}>{busy ? 'Preparing your order…' : !count ? 'Continue' : payable > 0 ? `Continue to Stripe — ${formatTicketMoney(payable, catalog.currency)}` : 'Reserve tickets'}</button>
     );
+    const pager = (
+      <StepPager
+        previous={steps[current - 1]}
+        next={review ? null : steps[current + 1]}
+        hrefFor={hrefFor}
+        backClass={secondaryActionClass}
+        nextClass={primaryActionClass}
+        onNext={goNext}
+        last={review ? payControl : null}
+      />
+    );
+    const groups = new Map();
+    if (selectingTickets) {
+      for (const type of types) {
+        const key = type.group ?? '';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(type);
+      }
+    }
+
+    function renderTicketType(type) {
+      const quantity = Number(quantities[type.id] || 0);
+      const minimum = type.minPerOrder || 1;
+      const maximum = type.available
+        ? Math.min(type.maxPerOrder || 20, orderLimit - (count - quantity), Number.isInteger(type.remaining) ? type.remaining : 20)
+        : 0;
+      const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+      const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+      const errorKey = `${type.id}.quantity`;
+      return (
+        <fieldset key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
+          <legend className="font-heading text-h3 font-semibold">{type.name}</legend>
+          <div className="grid min-w-0 gap-md sm:grid-cols-2">
+            <div className="min-w-0 space-y-xs">
+              <p className="font-data tabular-nums">{formatTicketMoney(type.unitAmount, catalog.currency)} per ticket</p>
+              {type.description ? <p className="wrap-anywhere text-text-secondary">{type.description}</p> : null}
+              {!type.available ? <p>Unavailable</p> : Number.isInteger(type.remaining) ? <p>{type.remaining} seats available</p> : null}
+              {salesStartAt ? <p className="text-caption">Sales open {formatTicketTime(salesStartAt, eventConfig.timezone)}.</p> : null}
+              {salesEndAt ? <p className="text-caption">Sales close {formatTicketTime(salesEndAt, eventConfig.timezone)}.</p> : null}
+            </div>
+            <TicketQuantity name={type.name} quantity={quantity} minimum={minimum} maximum={maximum} error={errors[errorKey]}
+              onChange={(value) => {
+                setQuantities((previous) => ({ ...previous, [type.id]: value }));
+                setErrors((previous) => {
+                  const next = { ...previous };
+                  const nextCount = count - quantity + value;
+                  if (value === 0 || (value >= minimum && value <= maximum)) delete next[errorKey];
+                  if (nextCount > 0 && nextCount <= orderLimit) delete next.cart;
+                  return next;
+                });
+              }} />
+          </div>
+        </fieldset>
+      );
+    }
 
     return (
       <div className="space-y-md">
@@ -641,40 +699,31 @@ export default function Tickets() {
             <StepHeading index={current} total={steps.length} title={step.heading} headingRef={headingRef} headingId="ticket-step-heading" />
             {formNotice ? <p role="status" className={noteClass}>{formNotice}</p> : null}
             <form ref={formRef} className="space-y-lg" noValidate onSubmit={(event) => { event.preventDefault(); if (review) pay(); else goNext(); }}>
-              {step.slug === 'tickets' ? (
+              {selectingTickets ? (
                 <div className="space-y-md">
                   <p>All ticket types include full-event admission.</p>
                   {types.length === 0 ? <p>No ticket types are currently available.</p> : null}
-                  {types.map((type) => {
-                    const maximum = Math.max(0, Math.min(type.maxPerOrder || 20, catalog.maxPerOrder || 20, 20, Number.isInteger(type.remaining) ? type.remaining : 20));
-                    const salesStartAt = [catalog.salesStartAt, type.salesStartAt].filter(Boolean).sort((left, right) => Date.parse(right) - Date.parse(left))[0];
-                    const salesEndAt = [catalog.salesEndAt, type.salesEndAt].filter(Boolean).sort((left, right) => Date.parse(left) - Date.parse(right))[0];
-                    return (
-                      <fieldset key={type.id} className="min-w-0 space-y-sm border-b-hairline border-rule-hairline pb-md">
-                        <legend className="font-heading text-h3 font-semibold">{type.name}</legend>
-                        <div className="grid min-w-0 gap-md sm:grid-cols-2">
-                          <div className="min-w-0 space-y-xs">
-                            <p className="font-data tabular-nums">{formatTicketMoney(type.unitAmount, catalog.currency)} per ticket</p>
-                            {type.description ? <p className="wrap-anywhere text-text-secondary">{type.description}</p> : null}
-                            {!type.available ? <p>Unavailable</p> : Number.isInteger(type.remaining) ? <p>{type.remaining} seats available</p> : null}
-                            {salesStartAt ? <p className="text-caption">Sales open {formatTicketTime(salesStartAt, eventConfig.timezone)}.</p> : null}
-                            {salesEndAt ? <p className="text-caption">Sales close {formatTicketTime(salesEndAt, eventConfig.timezone)}.</p> : null}
-                          </div>
-                          <SelectField label={`Quantity — ${type.name}`} value={quantities[type.id] || '0'} error={errors[`${type.id}.quantity`]}
-                            onChange={(value) => {
-                              setQuantities((previous) => ({ ...previous, [type.id]: value }));
-                              // A chosen ticket answers the empty-cart error at once.
-                              if (Number(value) > 0) setErrors((previous) => (previous.cart === EMPTY_CART ? {} : previous));
-                            }}
-                            options={[{ value: '0', label: 'No tickets' }, ...(type.available ? Array.from({ length: maximum }, (_, index) => ({ value: String(index + 1), label: String(index + 1) })).filter((option) => Number(option.value) >= (type.minPerOrder || 1)) : [])]} />
-                        </div>
-                      </fieldset>
-                    );
-                  })}
+                  {[...groups].map(([name, groupTypes]) => name ? (
+                    <div key={name} className="space-y-md">
+                      <h3 className="wrap-anywhere font-heading text-h3 font-semibold">{name}</h3>
+                      {groupTypes.map(renderTicketType)}
+                    </div>
+                  ) : <Fragment key={name}>{groupTypes.map(renderTicketType)}</Fragment>)}
                   {errors.cart ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{errors.cart}</p> : null}
-                  {count
-                    ? <p className="font-data tabular-nums">Total for {count} {count === 1 ? 'ticket' : 'tickets'}: {formatTicketMoney(total, catalog.currency)}</p>
-                    : <p>Choose at least one ticket to continue.</p>}
+                  <div className="ticket-selection-actions sm:space-y-lg">
+                    <p role="status" aria-atomic="true" className="tabular-nums">
+                      <span className="hidden sm:inline">
+                        {count
+                          ? <span className="font-data">Total for {count} {count === 1 ? 'ticket' : 'tickets'}: {formatTicketMoney(payable, catalog.currency)}</span>
+                          : 'Choose at least one ticket to continue.'}
+                      </span>
+                      <span className="font-data sm:hidden">
+                        <span className="text-caption">Total<span className="sr-only"> for {count} {count === 1 ? 'ticket' : 'tickets'}</span></span>
+                        <strong className="block">{formatTicketMoney(payable, catalog.currency)}</strong>
+                      </span>
+                    </p>
+                    {pager}
+                  </div>
                 </div>
               ) : null}
 
@@ -783,15 +832,7 @@ export default function Tickets() {
                 </div>
               ) : null}
 
-              <StepPager
-                previous={steps[current - 1]}
-                next={review ? null : steps[current + 1]}
-                hrefFor={hrefFor}
-                backClass={secondaryActionClass}
-                nextClass={primaryActionClass}
-                onNext={goNext}
-                last={review ? payControl : null}
-              />
+              {selectingTickets ? null : pager}
             </form>
           </section>
         </div>
@@ -861,7 +902,7 @@ export default function Tickets() {
   }
 
   return (
-    <article className={stripeCatalog ? 'min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
+    <article className={stripeCatalog ? 'ticket-purchase min-w-0 space-y-lg text-body text-text-primary' : 'space-y-md'}>
       <div className="space-y-xs">
         {heading}
         {stripeCatalog ? <p className="text-lead">{catalog.eventName || eventConfig.name}</p> : null}

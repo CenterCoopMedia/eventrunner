@@ -156,6 +156,7 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
     const remaining = Math.min(eventRemaining, Math.max(0, type.capacity - counts.held - counts.sold));
     return {
       id: type.id, name: type.name, description: type.description, unitAmount: type.unitAmount,
+      ...(type.group ? { group: type.group } : {}),
       remaining, available: salesEnabled && (type.unitAmount === 0 || paidConfigured) &&
         isSalesWindowOpen(type, at) && remaining >= type.minPerOrder,
       minPerOrder: type.minPerOrder, maxPerOrder: type.maxPerOrder,

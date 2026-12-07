@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { validateTicketCatalog } from 'shared/ticketCommerce';
 import StripeCatalogPanel from './StripeCatalogPanel.jsx';
 
 const TYPE = { id: 'general', name: 'General admission', description: '', unitAmount: 2500, capacity: 100, active: true, visibility: 'public', minPerOrder: 1, maxPerOrder: 10, salesStartAt: null, salesEndAt: null };
@@ -12,6 +13,27 @@ function CatalogSurface({ call }) {
 }
 
 describe('catalog save reconciliation', () => {
+  it('saves and clears the optional ticket group', async () => {
+    const call = vi.fn(async (_name, body) => ({
+      catalog: { ...validateTicketCatalog(body.catalog).value, revision: body.expectedRevision + 1 },
+      mode: 'test',
+    }));
+    render(<CatalogSurface call={call} />);
+    const group = screen.getByLabelText('Ticket group');
+    const save = screen.getByRole('button', { name: 'Save ticket settings' });
+    expect(group).toHaveValue('');
+    fireEvent.change(group, { target: { value: ' Friday ' } });
+    fireEvent.click(save);
+    await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
+    expect(call.mock.calls[0][1].catalog.ticketTypes[0].group).toBe(' Friday ');
+    expect(group).toHaveValue('Friday');
+    fireEvent.change(group, { target: { value: '' } });
+    fireEvent.click(save);
+    await screen.findByText('Catalog saved. Existing orders keep the prices they were issued with.');
+    expect(call.mock.calls[1][1].catalog.ticketTypes[0].group).toBe('');
+    expect(group).toHaveValue('');
+  });
+
   it.each([
     ['The save response was lost.', true, 'Saved version', 3000],
     ['The saved catalog changed.', false, 'Saved by another operator', 4500],

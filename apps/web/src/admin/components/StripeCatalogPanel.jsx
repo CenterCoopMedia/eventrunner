@@ -31,7 +31,7 @@ const FIELD_NAMES = {
     ticketTypes: 'Ticket types', addOns: 'Add-ons',
   },
   ticketTypes: {
-    id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', capacity: 'Ticket-type capacity',
+    id: 'Ticket name', name: 'Ticket name', group: 'Ticket group', description: 'Ticket description', unitAmount: 'Price', capacity: 'Ticket-type capacity',
     active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
     salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end',
   },
@@ -259,6 +259,9 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               <EventDateTimeField key={`salesEndAt-${loads}`} label="Ticket sales end" value={type.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="Uses the event’s end restriction." onProblemChange={timeProblem(`${type.id}.salesEndAt`)} onChange={(value) => updateType(index, 'salesEndAt', value)} />
               <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
+            <TextField label="Ticket group" error={issue(`ticketTypes.${index}.group`)} value={type.group ?? ''} maxLength={120}
+              hint="Ticket types with the same group name appear under one heading. Leave blank to show this type without a heading."
+              onChange={(value) => updateType(index, 'group', value)} />
             <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
             <Switch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />
             <FieldError message={issue(`ticketTypes.${index}`) || issue(`ticketTypes.${index}.active`)} />

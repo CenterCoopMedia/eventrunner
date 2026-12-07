@@ -296,7 +296,7 @@ test.describe('public wait results', () => {
       : route.fulfill({ status: 409, headers: CORS, json: { error: { code: 'form-changed', message: 'The registration questions changed.' } } }));
     await page.clock.install();
     await page.goto('/tickets');
-    await page.getByLabel('Quantity — General admission').selectOption('1');
+    await page.getByRole('button', { name: 'Add General admission' }).click();
     await page.getByRole('button', { name: 'Next: Attendees' }).click();
     await page.getByLabel('First name', { exact: true }).fill('Fixture');
     await page.getByLabel('Last name', { exact: true }).fill('Attendee');

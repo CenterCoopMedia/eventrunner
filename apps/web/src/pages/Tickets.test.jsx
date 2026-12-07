@@ -1,6 +1,6 @@
 vi.mock('../lib/firebaseSettings.js', async (importOriginal) => ({ ...await importOriginal(), functionsOrigin: () => 'https://functions.example.test' }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 
 const state = vi.hoisted(() => ({ form: null, pushForm: null, consentCommits: [], auth: { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false }, event: { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false, registration: {} } }));
@@ -55,8 +55,8 @@ const FORM = {
 const checkoutCalls = () => ticketingRequest.mock.calls.filter(([name]) => name === 'ticketingCheckout');
 function next(title) { fireEvent.click(screen.getByRole('button', { name: `Next: ${title}` })); }
 async function choose(quantity = 1) {
-  await screen.findByLabelText('Quantity — General admission');
-  fireEvent.change(screen.getByLabelText('Quantity — General admission'), { target: { value: String(quantity) } });
+  const add = await screen.findByRole('button', { name: 'Add General admission' });
+  for (let index = 0; index < quantity; index += 1) fireEvent.click(add);
 }
 function nameAttendees(quantity = 1) {
   for (let index = 0; index < quantity; index += 1) {
@@ -245,7 +245,7 @@ describe('attendee ticket selection', () => {
     expect(ticketingRequest).not.toHaveBeenCalledWith('ticketingCheckout', expect.anything());
     // A chosen paid ticket replaces the prompt with its total and clears the
     // empty-cart error; Review then offers the paid handoff.
-    fireEvent.change(screen.getByLabelText('Quantity — General admission'), { target: { value: '1' } });
+    await choose();
     expect(screen.queryByText('Choose at least one ticket to continue.')).not.toBeInTheDocument();
     expect(screen.queryByText('Choose at least one ticket.')).not.toBeInTheDocument();
     expect(screen.getByText('Total for 1 ticket: $25.00')).toBeInTheDocument();
@@ -263,6 +263,38 @@ describe('attendee ticket selection', () => {
     await fill();
     expect(screen.getByText(/No payment is required/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reserve tickets' })).toBeInTheDocument();
+  });
+
+  it('groups only named types and keeps the running quantity within the order and ticket limits', async () => {
+    const [general] = CATALOG.ticketTypes;
+    ticketingRequest.mockResolvedValue({ ...CATALOG, ticketTypes: [
+      { ...general, group: 'Friday', minPerOrder: 2, remaining: 2 },
+      { ...general, id: 'online', name: 'Online pass' },
+      { ...general, id: 'student', name: 'Student', group: 'Friday', available: false },
+      { ...general, id: 'saturday', name: 'Saturday pass', group: 'Saturday' },
+    ] });
+    mount();
+    const friday = await screen.findByRole('heading', { name: 'Friday' });
+    expect(within(friday.parentElement).getAllByRole('group').map((group) => group.querySelector('legend').textContent))
+      .toEqual(['General admission', 'Student']);
+    expect(within(friday.parentElement).queryByRole('group', { name: 'Online pass' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Online pass' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saturday' })).toBeInTheDocument();
+    const addGeneral = screen.getByRole('button', { name: 'Add General admission' });
+    const removeGeneral = screen.getByRole('button', { name: 'Remove General admission' });
+    const addOnline = screen.getByRole('button', { name: 'Add Online pass' });
+    expect(removeGeneral).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Add Student' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(addGeneral);
+    expect(screen.getByLabelText('Quantity — General admission')).toHaveValue('2');
+    expect(addGeneral).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(addOnline);
+    expect(addOnline).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Total for 3 tickets: $75.00')).toBeInTheDocument();
+    fireEvent.click(removeGeneral);
+    expect(screen.getByLabelText('Quantity — General admission')).toHaveValue('0');
+    expect(addOnline).toHaveAttribute('aria-disabled', 'false');
+    expect(screen.getByText('Total for 1 ticket: $25.00')).toBeInTheDocument();
   });
 
   it('accepts revision zero as a valid displayed catalog revision', async () => {
@@ -869,8 +901,7 @@ describe('registration questions in the ticket stepper', () => {
       throw new TicketingRequestError('invalid-checkout', 'lines.0.attendees.1.answers.organization: Use at most 200 characters.; lines.1.attendees.0.answers.organization: Answer this question.', 400);
     });
     mount();
-    await screen.findByLabelText('Quantity — VIP');
-    fireEvent.change(screen.getByLabelText('Quantity — VIP'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add VIP' }));
     await choose(2);
     next('Attendees');
     nameAttendees(3);
@@ -1046,7 +1077,7 @@ describe('promo codes on the review step', () => {
     await screen.findByText('Promo code EARLY');
     fireEvent.click(screen.getByRole('link', { name: 'Back' }));
     fireEvent.click(screen.getByRole('link', { name: 'Back' }));
-    fireEvent.change(await screen.findByLabelText('Quantity — General admission'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove General admission' }));
     toReview();
     await screen.findByRole('button', { name: 'Continue to Stripe — $25.00' });
     expect(screen.queryByText('Promo code EARLY')).not.toBeInTheDocument();
