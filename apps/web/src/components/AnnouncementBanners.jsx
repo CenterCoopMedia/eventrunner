@@ -15,12 +15,12 @@ function dismissalId(announcement) {
   ]);
 }
 
-export default function AnnouncementBanners() {
+export default function AnnouncementBanners({ hideLink } = {}) {
   const announcements = useAnnouncements();
   return announcements.map((announcement) => (
     <NoticeBar key={announcement.id} id={dismissalId(announcement)} level={announcement.level}>
       <span>{announcement.message}</span>
-      {announcement.link ? (
+      {announcement.link && !hideLink?.(announcement.link.url) ? (
         <ExternalLink href={announcement.link.url} className={`${quietActionClass} ms-sm`}>
           {announcement.link.label}
         </ExternalLink>

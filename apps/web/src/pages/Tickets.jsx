@@ -21,6 +21,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { resolveRegistrationAction } from 'shared/registration';
 import { DEFAULT_REGISTRATION_LABEL } from '../lib/useRegistrationLink.js';
+import { registrationEnded } from '../lib/registrationAvailability.js';
 import { activeQuestions, answerText, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -102,10 +103,26 @@ function chosenAddOns(attendee, typeId, offered) {
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
-  useDocumentTitle('Get tickets');
+  const { eventConfig } = useEventConfig();
+  const ended = !isReadOnlyDemo(eventConfig) && registrationEnded(eventConfig);
+  useDocumentTitle(ended ? 'Tickets' : 'Get tickets');
+  if (ended) return (
+    <article className="space-y-md">
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
+      <p>Registration has ended.</p>
+      <p>
+        <Link to="/tickets/mine" className="underline">View your tickets</Link>
+        {' · '}
+        <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link>
+      </p>
+    </article>
+  );
+  return <TicketsCheckout eventConfig={eventConfig} />;
+}
+
+function TicketsCheckout({ eventConfig }) {
   const { language } = usePublicLanguage();
   const { user, loading: authLoading, signOut } = useAuth();
-  const { eventConfig } = useEventConfig();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const stepSlug = searchParams.get('step') || undefined;

@@ -301,6 +301,17 @@ describe('attendee ticket selection', () => {
     expect(screen.getByText(/Ticket sales and payments are unavailable/)).toBeInTheDocument();
     expect(ticketingRequest).not.toHaveBeenCalled();
   });
+  it('closes a bookmarked purchase page after the event and keeps existing tickets accessible', () => {
+    Object.assign(state.event, {
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    mount();
+    expect(screen.getByText('Registration has ended.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View your tickets' })).toHaveAttribute('href', '/tickets/mine');
+    expect(ticketingRequest).not.toHaveBeenCalled();
+  });
+
   it.each(['manual', 'eventbrite', 'none'])('uses the shared canonical external registration action for %s', async (provider) => {
     state.event.registration = { externalUrl: '  HTTPS://Register.Example.TEST/event tickets  ', actionLabel: '  Register with the organizer  ' };
     ticketingRequest.mockResolvedValue({ provider });

@@ -49,6 +49,18 @@ describe('registration provider destination', () => {
     expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCatalog');
   });
 
+  it('hides both placements before requesting a catalog for an ended event', () => {
+    state.ticketing = { provider: 'stripe' };
+    Object.assign(state.eventConfig, {
+      timezone: 'America/New_York',
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    const { container } = render(surface());
+    expect(container).toBeEmptyDOMElement();
+    expect(ticketingRequest).not.toHaveBeenCalled();
+  });
+
   it('provides a native action even when no external registration destination is configured', async () => {
     state.eventConfig = {};
     ticketingRequest.mockResolvedValue({ provider: 'stripe', salesEnabled: false, catalogRevision: 0 });

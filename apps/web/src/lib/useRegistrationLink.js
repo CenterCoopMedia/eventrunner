@@ -6,11 +6,13 @@ import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
 import { ticketingRequest } from './ticketingCommerce.js';
+import { registrationEnded } from './registrationAvailability.js';
 
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
 /** The external destination remains shared with registration emails. */
 export function resolveRegistrationLink(eventConfig) {
+  if (registrationEnded(eventConfig)) return null;
   const action = resolveRegistrationAction(eventConfig);
   return action ? { label: action.label ?? DEFAULT_REGISTRATION_LABEL, url: action.url } : null;
 }
@@ -74,7 +76,8 @@ export function useRegistrationLink() {
   // appearing (and pushing the page down) when the catalog request returns.
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
-  const enabled = Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
+  const ended = registrationEnded(eventConfig);
+  const enabled = !ended && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
   const [resolved, setResolved] = useState(null);
   // The header stays mounted across routes. A route change, or the tab
@@ -128,6 +131,7 @@ export function useRegistrationLink() {
   // the check confirms a published catalog. The place goes only when the check
   // finds none, which happens before staff publish one. A catalog save does
   // not publish the site, so the snapshot cannot say whether one is published.
+  if (ended) return null;
   if (enabled && resolved?.key !== key) {
     return deployedProvider === 'stripe' ? { ...nativeAction(eventConfig), pending: true } : null;
   }
