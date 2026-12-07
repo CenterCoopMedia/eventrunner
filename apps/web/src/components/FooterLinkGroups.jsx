@@ -32,11 +32,11 @@ export const FOOTER_SECTION_ID = 'footer';
  * @param {{ homePage: object|null, blocks: object[], features: object|null, pages?: object[] }} args
  * @returns {Array<[string, object[]]>}
  */
-export function footerLinkGroups({ homePage, blocks, features, pages, hideLink }) {
+export function footerLinkGroups({ homePage, blocks, features, pages }) {
   const stated = (homePage?.sections ?? []).some((section) => section?.id === FOOTER_SECTION_ID);
   if (!stated) return [];
   const groups = new Map();
-  for (const block of withoutSwitchedOffLinks(blocks, features, pages, hideLink)) {
+  for (const block of withoutSwitchedOffLinks(blocks, features, pages)) {
     if (block?.blockType !== 'link_group') continue;
     if (typeof block.label !== 'string' || !block.label.trim()) continue;
     if (!block.url || !isSafeHref(block.url)) continue;

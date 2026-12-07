@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
 import { loadLatestUpdatesBlock } from '../components/blocks/registry.jsx';
 import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
-import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { withoutSwitchedOffLinks } from './linkTargets.js';
-import { closedRegistrationLinkFilter } from './registrationAvailability.js';
 
 export function usePageSectionBlocks(sections, features) {
   const { pages, getSectionBlocks } = usePublicContent();
-  const { eventConfig } = useEventConfig();
-  const hideLink = closedRegistrationLinkFilter(eventConfig);
   const sectionsById = new Map();
   let needsUpdates = false;
   for (const { id } of sections) {
-    const blocks = withoutSwitchedOffLinks(getSectionBlocks(id), features, pages, hideLink);
+    const blocks = withoutSwitchedOffLinks(getSectionBlocks(id), features, pages);
     sectionsById.set(id, blocks);
     if (features?.updates && blocks.some((block) => block.blockType === 'latest_updates')) needsUpdates = true;
   }

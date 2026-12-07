@@ -72,7 +72,6 @@ import { PublicLink as Link, PublicNavLink as NavLink } from './PublicLink.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import { statedPageLayout } from '../lib/pageLayout.js';
 import { buildNavItems, TOP_MENU_SIZE } from '../lib/siteNavigation.js';
-import { closedRegistrationLinkFilter } from '../lib/registrationAvailability.js';
 import { brandingSrc, uploadedBrandingSrc } from '../lib/mediaSource.js';
 import useAccountViews from '../hooks/useAccountViews.js';
 import BackToTop from './BackToTop.jsx';
@@ -443,15 +442,13 @@ export default function Layout() {
   // Memoized because the shell re-renders on every route change and every
   // config or content snapshot, and the list only changes when the pages or
   // the flags do.
-  const hideLink = closedRegistrationLinkFilter(eventConfig);
-  const navItems = useMemo(() => buildNavItems(pages, features), [pages, features])
-    .filter((item) => !hideLink?.(item.to));
+  const navItems = useMemo(() => buildNavItems(pages, features), [pages, features]);
   // The home page's footer section, drawn in the footer on every page
   // (FooterLinkGroups.jsx). Its label names the landmark.
   const homePage = getPage('home') ?? getPage('/');
   const footerSection = (homePage?.sections ?? []).find((section) => section?.id === FOOTER_SECTION_ID);
   const footerBlocks = footerSection ? getSectionBlocks(FOOTER_SECTION_ID) : [];
-  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages, hideLink });
+  const footerGroups = footerLinkGroups({ homePage, blocks: footerBlocks, features, pages });
   // Text and images in the same section (FooterContent.jsx, #1192).
   const footerContent = footerBlocks.filter((block) => block.blockType === 'richtext' || block.blockType === 'image');
   const primaryNavItems = compactHeader || navPlacement === 'side' ? navItems : navItems.slice(0, TOP_MENU_SIZE);
@@ -680,7 +677,7 @@ export default function Layout() {
           {available.length > 1 ? <Suspense fallback={null}><LanguageChoice /></Suspense> : null}
         </div>
       </header>
-      <AnnouncementBanners hideLink={hideLink} />
+      <AnnouncementBanners />
       {navPlacement === 'side' ? (
         // The rail and the page it serves share one stage, so the nav
         // sits at the leading edge of the page rather than at the edge of

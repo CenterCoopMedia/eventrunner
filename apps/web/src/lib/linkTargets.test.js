@@ -4,27 +4,9 @@
 // off, and the home page drew it.
 import { describe, expect, it } from 'vitest';
 import { leadsToNoPublicPage, switchedOffSectionFor, withoutSwitchedOffLinks } from './linkTargets.js';
-import { closedRegistrationLinkFilter } from './registrationAvailability.js';
 
 const OFF = { schedule: false, speakers: false, sponsors: false, updates: false, attendeeDirectory: false };
 const ON = { schedule: true, speakers: true, sponsors: true, updates: true, attendeeDirectory: true };
-
-it('drops registration links from content after the event and keeps ticket history and banner copy', () => {
-  const hideLink = closedRegistrationLinkFilter({
-    timezone: 'UTC',
-    announcedAt: '2025-01-01T00:00',
-    days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
-    registration: { externalUrl: 'https://register.example.test/event' },
-  });
-  const history = { blockType: 'link_group', url: '/tickets/status' };
-  const banner = { blockType: 'banner', heading: 'See you next year' };
-  expect(withoutSwitchedOffLinks([
-    { blockType: 'cta', url: '/tickets?step=attendees' },
-    { blockType: 'link_group', url: 'https://REGISTER.example.test/event' },
-    { ...banner, buttonLabel: 'Register', buttonUrl: '/tickets/' },
-    history,
-  ], ON, [], hideLink)).toEqual([banner, history]);
-});
 
 describe('switchedOffSectionFor', () => {
   it('names the feature of a system page that is off', () => {

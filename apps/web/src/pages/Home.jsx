@@ -26,7 +26,6 @@ import { SponsorStrip } from '../components/SponsorWall.jsx';
 import HistorySection from '../components/HistorySection.jsx';
 import { sectionLayoutOf } from '../lib/pageLayout.js';
 import { withoutSwitchedOffLinks } from '../lib/linkTargets.js';
-import { closedRegistrationLinkFilter } from '../lib/registrationAvailability.js';
 import { eventDateRangeLabel, formatDayDate, formatDayHours } from '../lib/eventTime.js';
 import { SEED_WHEN_PLACEHOLDER, isStarterContent } from 'shared/seed';
 
@@ -178,8 +177,7 @@ export default function Home() {
   // An action that leads to a section that is off, or to a page that is not
   // public, is not drawn, and is not counted either, so a lead whose only
   // action leads there draws no empty action row (lib/linkTargets.js).
-  const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages, closedRegistrationLinkFilter(eventConfig))
-    .filter((block) => block.blockType === 'cta');
+  const heroCtas = withoutSwitchedOffLinks(heroBlocks, features, pages).filter((block) => block.blockType === 'cta');
   // config/event is runtime data, so `days` may arrive as anything.
   const days = Array.isArray(eventConfig.days) ? eventConfig.days : [];
   // The days the summary row lists. An operator who turned the dates off

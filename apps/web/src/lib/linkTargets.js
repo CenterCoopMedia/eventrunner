@@ -124,14 +124,13 @@ export function leadsToNoPublicPage(url, pages, features) {
  * @param {Record<string, boolean>|null|undefined} features
  * @param {Array<object>|null|undefined} [pages] the public page documents;
  *   omitted, no link is dropped for its page
- * @param {(url: string) => boolean} [hideLink] additional public link visibility rule
  * @returns {Array<object>}
  */
-export function withoutSwitchedOffLinks(blocks, features, pages, hideLink) {
+export function withoutSwitchedOffLinks(blocks, features, pages) {
   return (blocks ?? []).flatMap((block) => {
     const link = Object.hasOwn(BLOCK_LINKS, block?.blockType) ? BLOCK_LINKS[block.blockType] : null;
     const url = link ? block[link.field] : undefined;
-    if (!link || (!hideLink?.(url) && !switchedOffSectionFor(url, features) && !leadsToNoPublicPage(url, pages, features))) return [block];
+    if (!link || (!switchedOffSectionFor(url, features) && !leadsToNoPublicPage(url, pages, features))) return [block];
     if (!link.drop) return [];
     const kept = { ...block };
     for (const field of link.drop) delete kept[field];
