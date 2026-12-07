@@ -1,7 +1,7 @@
 // A stale entry bundle asking for a replaced admin chunk must not blank the
 // page: one automatic reload, then a retry panel (App.jsx lazy boundary).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import ErrorBoundary, { AsyncChunkRecovery } from './ErrorBoundary.jsx';
@@ -129,6 +129,7 @@ describe('reload budgets across documents', () => {
     entry.setAttribute('data-app-entry', '');
     document.head.append(entry);
     const reload = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(entry.outerHTML)));
 
     async function failChunk(build, asset) {
       entry.href = `/assets/${build}`;
@@ -150,6 +151,38 @@ describe('reload budgets across documents', () => {
       await failChunk('index-one.js', 'feedback.js');
       expect(reload).toHaveBeenCalledTimes(2);
       expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-one.js\nindex-two.js');
+    } finally {
+      entry.remove();
+    }
+  });
+
+  it('checks the network once for concurrent failures on a spent build and reserves the new entry', async () => {
+    const entry = document.createElement('link');
+    entry.setAttribute('data-app-entry', '');
+    entry.href = '/assets/index-old.js';
+    document.head.append(entry);
+    const fetchShell = vi.fn().mockResolvedValue(new Response('<link data-app-entry href="/assets/index-new.js">'));
+    vi.stubGlobal('fetch', fetchShell);
+    const reload = vi.fn();
+    try {
+      const page = await loadPage();
+      expect(await page.recoverChunk({ reload })).toBe(true);
+      expect(fetchShell).not.toHaveBeenCalled();
+
+      const landed = await loadPage();
+      expect(await Promise.all([landed.recoverChunk({ reload }), landed.recoverChunk({ reload })])).toEqual([true, true]);
+      expect(fetchShell).toHaveBeenCalledExactlyOnceWith(new URL('/app-shell.html', location.origin), {
+        cache: 'no-store', redirect: 'error',
+      });
+      expect(reload).toHaveBeenCalledTimes(2);
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-old.js\nindex-new.js');
+
+      entry.href = '/assets/index-new.js';
+      fetchShell.mockImplementation(async () => new Response(entry.outerHTML));
+      expect(await (await loadPage()).recoverChunk({ reload })).toBe(false);
+      fetchShell.mockRejectedValueOnce(new TypeError('Network unavailable'));
+      expect(await (await loadPage()).recoverChunk({ reload })).toBe(false);
+      expect(reload).toHaveBeenCalledTimes(2);
     } finally {
       entry.remove();
     }
@@ -243,14 +276,15 @@ describe('ErrorBoundary', () => {
     entry.href = '/assets/index-telemetry.js';
     document.head.append(entry);
     sessionStorage.setItem(RELOAD_FLAG, 'index-telemetry.js AdminOverview');
+    fetch.mockResolvedValueOnce(new Response(entry.outerHTML));
     const reload = vi.fn();
     const Page = lazyPage(() => Promise.reject(new TypeError('Importing a module script failed.')), 'AdminOverview');
     try {
       renderBoundary(<Suspense fallback={null}><Page /></Suspense>, { reload });
       expect(await screen.findByRole('alert')).toHaveTextContent('A page file did not load.');
       expect(reload).not.toHaveBeenCalled();
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe(
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      expect(JSON.parse(fetch.mock.calls[1][1].body).message).toBe(
         'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-telemetry.js. Current build index-telemetry.js.',
       );
     } finally {

@@ -86,7 +86,7 @@ import { quietActionClass } from './controlClasses.js';
 import { buildNameplate } from './editorial/Nameplate.jsx';
 import RegistrationAction from './RegistrationAction.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
-import { isChunkLoadError, reloadOnce } from '../lib/chunkReload.js';
+import { isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import DemoBanner from './DemoBanner.jsx';
 import AnnouncementBanners from './AnnouncementBanners.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
@@ -103,7 +103,7 @@ export function optionalOnDemand(importer, label) {
   let pending;
   const load = () => pending ||= importer()
     .catch((error) => {
-      if (isChunkLoadError(error)) reloadOnce();
+      if (isChunkLoadError(error)) void recoverChunk();
       console.warn(`Optional ${label} could not load.`, error);
       return { default: () => null };
     }).then((module) => (loaded = module));

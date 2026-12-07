@@ -25,7 +25,7 @@
 // error in the tab would POST a stack trace to a cloudfunctions.net host that
 // is not ours. Firestore being offline does not cover a bare fetch.
 import { IS_DEMO } from './demoMode.js';
-import { chunkRecoveryFailureMessage, isChunkLoadError, isChunkReloadPending } from './chunkReload.js';
+import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from './chunkReload.js';
 
 const SAFELINKS_RE = /safelinks\.protection\.outlook\.com/i;
 const STALE_BUNDLE_RE = new RegExp(
@@ -191,10 +191,10 @@ export function reportFromWindowErrorEvent(event, deps) {
  * @param {PromiseRejectionEvent} event
  * @param {Parameters<typeof reportClientError>[1]} [deps] forwarded to reportClientError
  */
-export function reportFromRejectionEvent(event, deps) {
+export async function reportFromRejectionEvent(event, deps) {
   const reason = event?.reason;
   const chunk = isChunkLoadError(reason);
-  if (chunk && isChunkReloadPending()) return Promise.resolve(null);
+  if (chunk && await recoverChunk()) return null;
   const recoveryFailure = chunk ? chunkRecoveryFailureMessage(reason) : null;
   const message = reason instanceof Error
     ? reason.message

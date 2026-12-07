@@ -12,6 +12,7 @@ const CHUNK_ERROR_RE =
 const RECOVERY_FAILURE = 'A page file still failed to load after automatic reload';
 const ASSET_NAME_RE = /(?:^|[/\s"'(])([\w-]+\.(?:m?js|css))(?=$|[?\s#"')])/i;
 let reloadStartedFor;
+let shellCheck;
 const MISSING_LAZY_MODULE_RE =
   /^undefined is not an object \(evaluating ['"][\w$]+\._result\.default['"]\)$/i;
 // V8 and Firefox word a lazy module with no default like any read of
@@ -86,8 +87,21 @@ function currentBuildId() {
   return entry?.match(ASSET_NAME_RE)?.[1] || '1';
 }
 
+function checkServedBuild() {
+  shellCheck ??= (async () => {
+    const base = new URL(import.meta.env.BASE_URL, globalThis.location.origin);
+    const shell = new URL('app-shell.html', base);
+    const response = await fetch(shell, { cache: 'no-store', redirect: 'error' });
+    if (!response.ok) return null;
+    const shellDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const entry = shellDocument.querySelector('link[data-app-entry]')?.getAttribute('href');
+    return entry?.match(ASSET_NAME_RE)?.[1] ?? null;
+  })().catch(() => null).finally(() => { shellCheck = undefined; });
+  return shellCheck;
+}
+
 export function isChunkReloadPending() {
-  return reloadStartedFor === currentBuildId();
+  return reloadStartedFor === currentBuildId() && hasReloaded();
 }
 
 export function chunkRecoveryFailureMessage(error) {
@@ -103,12 +117,11 @@ export function chunkRecoveryFailureMessage(error) {
  * lifetime of the tab covers other failing chunks and a return to an older
  * cached build. Without storage there is no automatic reload.
  *
- * @param {{ storage?: Storage|null, reload?: () => void }} [options]
+ * @param {{ storage?: Storage|null, reload?: () => void, build?: string }} [options]
  * @returns {boolean} true when a reload was started
  */
-export function reloadOnce({ storage = safeStorage(), reload } = {}) {
+export function reloadOnce({ storage = safeStorage(), reload, build = currentBuildId() } = {}) {
   if (readSavedPublicBuild()) return false;
-  const build = currentBuildId();
   const attempts = readAttempts(storage);
   if (!attempts || attempts.includes(build)) return false;
   try {
@@ -116,10 +129,22 @@ export function reloadOnce({ storage = safeStorage(), reload } = {}) {
   } catch {
     return false;
   }
-  reloadStartedFor = build;
+  reloadStartedFor = currentBuildId();
   // Bypass the service worker and cache, which may still serve the old shell.
   (reload || reloadPublicPageFromNetwork)();
   return true;
+}
+
+export async function recoverChunk({ reload } = {}) {
+  if (isChunkReloadPending() || reloadOnce({ reload })) return true;
+  if (readSavedPublicBuild()) return false;
+  const current = currentBuildId();
+  if (current === '1' || !readAttempts(safeStorage())?.includes(current)) return false;
+  // A tab can still run the spent build after Hosting publishes a new entry.
+  // Only the network shell can distinguish that from another broken file in
+  // the same build. Reserve the newer build before starting its reload.
+  const served = await checkServedBuild();
+  return Boolean(served && served !== current && reloadOnce({ reload, build: served })) || isChunkReloadPending();
 }
 
 /**
@@ -138,12 +163,12 @@ export function reloadOnce({ storage = safeStorage(), reload } = {}) {
 export function installChunkReload(target = globalThis, { reload, isPrefetching = () => false } = {}) {
   const onPreloadError = (event) => {
     // Speculative imports catch their own rejection and never reload. A
-    // concurrent real navigation still reaches ErrorBoundary and its reloadOnce.
+    // concurrent real navigation still reaches ErrorBoundary and recovery.
     if (isPrefetching()) return;
     // Vite also emits this event when a module throws during evaluation.
     // That is an application error, not a stale chunk.
     if (!isChunkLoadError(event.payload)) return;
-    reloadOnce({ reload });
+    void recoverChunk({ reload });
   };
   target.addEventListener('vite:preloadError', onPreloadError);
   return () => target.removeEventListener('vite:preloadError', onPreloadError);

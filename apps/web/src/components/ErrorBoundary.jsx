@@ -2,7 +2,7 @@
 // retries a failed subtree without remounting healthy pages and steppers.
 import { Component, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { chunkRecoveryFailureMessage, isChunkLoadError, isChunkReloadPending, reloadOnce } from '../lib/chunkReload.js';
+import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 import { primaryActionClass } from './controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
@@ -16,7 +16,9 @@ export function AsyncChunkRecovery() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const onRejection = ({ reason }) => {
-      if (isChunkLoadError(reason) && !reloadOnce()) setFailed(true);
+      if (!isChunkLoadError(reason)) return;
+      setFailed(true);
+      void recoverChunk();
     };
     window.addEventListener('unhandledrejection', onRejection);
     return () => window.removeEventListener('unhandledrejection', onRejection);
@@ -44,13 +46,13 @@ class RenderErrorBoundary extends Component {
     return { failed: true, chunk: isChunkLoadError(error) };
   }
 
-  componentDidCatch(error, info) {
+  async componentDidCatch(error, info) {
     this.props.onFailure?.();
     const chunk = isChunkLoadError(error, info?.componentStack);
     if (chunk) {
       // Chrome and Firefox lazy-module errors are known only with the stack.
       if (!this.state.chunk) this.setState({ chunk: true });
-      if (reloadOnce({ reload: this.reloadChunk }) || isChunkReloadPending()) return;
+      if (await recoverChunk({ reload: this.reloadChunk })) return;
     }
     if (!IS_DEMO && isClientErrorReportingEnabled()) {
       const recoveryFailure = chunk ? chunkRecoveryFailureMessage(error) : null;

@@ -176,7 +176,7 @@ describe('Layout public model tools', () => {
   it('keeps the shell visible when optional recovery cannot reload', async () => {
     const error = new TypeError('Importing a module script failed.');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const recover = vi.spyOn(chunkReload, 'reloadOnce').mockReturnValue(false);
+    const recover = vi.spyOn(chunkReload, 'recoverChunk').mockResolvedValue(false);
     const FailedRegistration = optionalOnDemand(
       () => Promise.reject(error),
       'public model tools',
@@ -215,8 +215,8 @@ describe('optional imports during route speculation', () => {
     sessionStorage.clear();
     reload = vi.fn();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const actualReloadOnce = chunkReload.reloadOnce;
-    vi.spyOn(chunkReload, 'reloadOnce').mockImplementation((options = {}) => actualReloadOnce({ ...options, reload }));
+    const actualRecoverChunk = chunkReload.recoverChunk;
+    vi.spyOn(chunkReload, 'recoverChunk').mockImplementation((options = {}) => actualRecoverChunk({ ...options, reload }));
     const pending = routePage(() => new Promise((resolve) => { finish = resolve; }));
     speculation = pending.prefetch();
     removeListener = chunkReload.installChunkReload(window, { reload, isPrefetching: isRoutePrefetchPending });
