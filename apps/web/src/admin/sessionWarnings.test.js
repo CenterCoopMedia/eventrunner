@@ -120,11 +120,16 @@ describe('rowClashes', () => {
     expect(clashWord(room, 'Room clash')).toBe('Room clash (published version)');
   });
   it('lists a clash of both versions once, with no version word', () => {
-    const both = { id: 'both', live: rev('both'), draft: rev('both', { title: 'Renamed' }) };
+    const both = {
+      id: 'both',
+      live: rev('both', { speakerIds: ['pat', 'rae'] }),
+      draft: rev('both', { title: 'Renamed', speakerIds: ['rae', 'pat'] }),
+    };
     both.current = both.draft;
-    const { room } = rowClashes(both, [both, row('ai')]);
+    const { room, speaker } = rowClashes(both, [both, row('ai', { speakerIds: ['pat', 'rae'] })]);
     expect(room).toMatchObject([{ id: 'ai', own: null }]);
     expect(clashWord(room, 'Room clash')).toBe('Room clash');
+    expect(speaker).toMatchObject([{ id: 'ai', own: null, speakerIds: ['pat', 'rae'] }]);
   });
 });
 

@@ -41,12 +41,8 @@ startRecentMessages();
 initErrorReporting();
 initFieldVitals(fieldVitalsRoute);
 
-// A stale entry bundle can ask for a lazy chunk (the admin CMS, App.jsx) that
-// the current deploy no longer publishes. Vite reports the failed
-// modulepreload as `vite:preloadError`; one reload per tab picks up the
-// current bundle. The flag that limits it to one is cleared where the chunk
-// loads for navigation (lib/routePage.jsx), not here — clearing it on every entry load would
-// re-arm the reload on the very page the reload landed on, and loop.
+// Vite's preload event lets a stale tab fetch the current entry bundle once
+// per build, even when the import runs outside a React boundary.
 installChunkReload(globalThis, { isPrefetching: () => isRoutePrefetchPending() || isFirebaseLoading() });
 
 const AdminSpecimen = loadAdminSpecimenPage ? React.lazy(loadAdminSpecimenPage) : null;

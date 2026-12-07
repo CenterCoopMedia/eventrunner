@@ -4,13 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { Suspense, lazy, useEffect, useState } from 'react';
-import ErrorBoundary from './ErrorBoundary.jsx';
+import ErrorBoundary, { AsyncChunkRecovery } from './ErrorBoundary.jsx';
 import { lazyPage } from '../lib/routePage.jsx';
 import { resetErrorReportingStateForTest } from '../lib/errorReporting.js';
 import {
   RELOAD_FLAG,
-  clearReloadFlag,
-  hasReloaded,
   installChunkReload,
   isChunkLoadError,
   reloadOnce,
@@ -90,7 +88,7 @@ describe('reloadOnce', () => {
     expect(reloadOnce({ storage: sessionStorage, reload })).toBe(true);
     expect(reloadOnce({ storage: sessionStorage, reload })).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
   });
 
   it('refuses when there is nowhere to record the attempt', () => {
@@ -99,12 +97,6 @@ describe('reloadOnce', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('re-arms after a chunk finally loads', () => {
-    reloadOnce({ storage: sessionStorage, reload: () => {} });
-    expect(hasReloaded(sessionStorage)).toBe(true);
-    clearReloadFlag(sessionStorage);
-    expect(hasReloaded(sessionStorage)).toBe(false);
-  });
 });
 
 describe('installChunkReload', () => {
@@ -128,70 +120,59 @@ describe('installChunkReload', () => {
   });
 });
 
-describe('the page a recovery reload lands on', () => {
-  // Each fresh import stands for a new page load in the same tab.
+describe('reload budgets across documents', () => {
+  // Each import stands for a new document in one tab.
   const loadPage = async () => { vi.resetModules(); return import('../lib/chunkReload.js'); };
-  const failed = (chunk) => new TypeError(`Failed to fetch dynamically imported module: https://site.test/assets/${chunk}`);
-  afterEach(() => sessionStorage.removeItem(RELOAD_FLAG));
 
-  it('never reloads again for the chunk that reloaded, however many other chunks load', async () => {
-    const first = await loadPage();
+  it('keeps a build spent across more chunks, a new deploy and a return to the older build', async () => {
+    const entry = document.createElement('link');
+    entry.setAttribute('data-app-entry', '');
+    document.head.append(entry);
     const reload = vi.fn();
-    expect(first.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(true);
 
-    const landed = await loadPage();
-    landed.clearReloadFlag();
-    expect(landed.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(false);
-    landed.clearReloadFlag();
-    expect(landed.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(false);
-    expect(reload).toHaveBeenCalledTimes(1);
+    async function failChunk(build, asset) {
+      entry.href = `/assets/${build}`;
+      const page = await loadPage();
+      const target = new EventTarget();
+      page.installChunkReload(target, { reload });
+      const event = new Event('vite:preloadError', { cancelable: true });
+      event.payload = new TypeError(`Failed to fetch dynamically imported module: /assets/${asset}`);
+      expect(target.dispatchEvent(event)).toBe(true);
+    }
+
+    try {
+      await failChunk('index-one.js', 'schedule.js');
+      expect(reload).toHaveBeenCalledTimes(1);
+      await failChunk('index-one.js', 'admin.js');
+      expect(reload).toHaveBeenCalledTimes(1);
+      await failChunk('index-two.js', 'schedule.js');
+      expect(reload).toHaveBeenCalledTimes(2);
+      await failChunk('index-one.js', 'feedback.js');
+      expect(reload).toHaveBeenCalledTimes(2);
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-one.js\nindex-two.js');
+    } finally {
+      entry.remove();
+    }
   });
 
-  it('records chunks that fail together, so a fully broken build costs one reload', async () => {
-    const first = await loadPage();
-    const reload = vi.fn();
-    expect(first.reloadOnce({ reload, error: failed('One-a1.js') })).toBe(true);
-    // A second chunk fails while the reload is starting.
-    expect(first.reloadOnce({ reload, error: failed('Two-b2.js') })).toBe(false);
-
-    const landed = await loadPage();
-    // A third chunk fails on the landing before anything has loaded.
-    expect(landed.reloadOnce({ reload, error: failed('Three-c3.js') })).toBe(false);
-    expect(landed.reloadOnce({ reload, error: failed('Two-b2.js') })).toBe(false);
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 One-a1.js Two-b2.js Three-c3.js:landed');
-  });
-
-  it('reloads for a later deploy on a landing that has loaded a chunk', async () => {
-    const first = await loadPage();
-    const reload = vi.fn();
-    expect(first.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(true);
-
-    const landed = await loadPage();
-    landed.clearReloadFlag();
-    expect(landed.reloadOnce({ reload, error: failed('Removed-d4.js') })).toBe(true);
-    expect(reload).toHaveBeenCalledTimes(2);
-  });
-
-  it('clears the attempt on a later page load', async () => {
-    const first = await loadPage();
-    const reload = vi.fn();
-    expect(first.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(true);
-    await loadPage();
-
-    const later = await loadPage();
-    later.clearReloadFlag();
-    expect(later.hasReloaded()).toBe(false);
-    expect(later.reloadOnce({ reload, error: failed('Broken-a1.js') })).toBe(true);
-  });
-
-  it('does not reload without session storage', async () => {
+  it('does not reload when storage access throws', async () => {
     const reload = vi.fn();
     const page = await loadPage();
     const storage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-    expect(page.reloadOnce({ storage, reload, error: failed('Broken-a1.js') })).toBe(false);
+    expect(page.reloadOnce({ storage, reload })).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
+});
+
+it('offers a reload for an unhandled chunk failure without replacing the page', () => {
+  sessionStorage.setItem(RELOAD_FLAG, '1');
+  render(<><h1>Working page</h1><AsyncChunkRecovery /></>);
+  const rejection = new Event('unhandledrejection');
+  rejection.reason = new TypeError('Importing a module script failed.');
+  fireEvent(window, rejection);
+  expect(screen.getByRole('heading', { name: 'Working page' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
+  expect(screen.getByRole('button', { name: 'Reload the page' })).toBeVisible();
 });
 
 describe('ErrorBoundary', () => {
@@ -247,12 +228,11 @@ describe('ErrorBoundary', () => {
       renderBoundary(<Suspense fallback={null}><Page /></Suspense>, { reload });
       expect(await screen.findByRole('alert')).toHaveTextContent('A page file did not load.');
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-new1.js unknown AdminTicketing');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('index-old2.js\nindex-new1.js');
       expect(fetch).not.toHaveBeenCalled();
     } finally {
       remove();
       entry.remove();
-      clearReloadFlag();
     }
   });
 
@@ -260,9 +240,9 @@ describe('ErrorBoundary', () => {
     const fetch = captureReports();
     const entry = document.createElement('link');
     entry.setAttribute('data-app-entry', '');
-    entry.href = '/assets/index-new1.js';
+    entry.href = '/assets/index-telemetry.js';
     document.head.append(entry);
-    sessionStorage.setItem(RELOAD_FLAG, 'index-new1.js AdminOverview');
+    sessionStorage.setItem(RELOAD_FLAG, 'index-telemetry.js AdminOverview');
     const reload = vi.fn();
     const Page = lazyPage(() => Promise.reject(new TypeError('Importing a module script failed.')), 'AdminOverview');
     try {
@@ -271,7 +251,7 @@ describe('ErrorBoundary', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe(
-        'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-new1.js. Current build index-new1.js.',
+        'A page file still failed to load after automatic reload. File AdminOverview. Previous build index-telemetry.js. Current build index-telemetry.js.',
       );
     } finally {
       entry.remove();
@@ -319,7 +299,7 @@ describe('ErrorBoundary', () => {
     const reload = vi.fn();
     const { unmount } = renderBoundary(<Boom error={new TypeError(safariMissingLazyModuleMessage)} />, { reload });
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     unmount();
 
     renderBoundary(<Boom error={new TypeError(safariMissingLazyModuleMessage)} />, { reload });

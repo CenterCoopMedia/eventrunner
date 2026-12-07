@@ -14,11 +14,10 @@
 // from answering before the probe has. Which TIER the admin holds is
 // AdminLayout's concern: each docket item declares the tier it needs, and
 // the layout hides the rest and refuses their routes (issue #186).
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
-import { clearReloadFlag } from '../lib/chunkReload.js';
 import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
@@ -117,11 +116,8 @@ function DeferredAdminPage({ children, label }) {
   );
 }
 
-// A static leaf re-arms recovery after its children commit.
 function StaticAdminPage({ children }) {
-  const { key } = useLocation();
   useRouteLoadingAttempt(true);
-  useEffect(() => { clearReloadFlag(); }, [key]);
   return children;
 }
 

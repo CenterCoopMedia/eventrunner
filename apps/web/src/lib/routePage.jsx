@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { clearReloadFlag, isChunkLoadError } from './chunkReload.js';
+import { isChunkLoadError } from './chunkReload.js';
 
 let speculativeLoads = 0;
 
@@ -26,20 +26,16 @@ function requirePageModule(module, chunkName) {
   return module;
 }
 
-// A loaded lazy Admin leaf re-arms the budget. AdminApp re-arms static leaves
-// after their successful render commits and the shell's startup code succeeds.
 export function lazyPage(importer, chunkName) {
-  return lazy(() => importer().then((module) => {
-    const page = requirePageModule(module, chunkName);
-    clearReloadFlag();
-    return page;
-  }, rethrowImportFailure(chunkName)));
+  return lazy(() => importer().then(
+    (module) => requirePageModule(module, chunkName),
+    rethrowImportFailure(chunkName),
+  ));
 }
 
-// Navigation and intent share one import. Only navigation clears the reload
-// budget; an Admin container leaves that to its leaf page. A fulfilled
-// thenable lets React use warmed code synchronously.
-export function routePage(importer, { clearReloadOnLoad = true, chunkName } = {}) {
+// Navigation and intent share one import. A fulfilled thenable lets React
+// use warmed code synchronously.
+export function routePage(importer, { chunkName } = {}) {
   let loaded;
   let pending;
   let speculation;
@@ -50,13 +46,9 @@ export function routePage(importer, { clearReloadOnLoad = true, chunkName } = {}
   const Component = lazy(() => {
     if (loaded) {
       const page = requirePageModule(loaded, chunkName);
-      return { then(resolve) { if (clearReloadOnLoad) clearReloadFlag(); resolve(page); } };
+      return { then(resolve) { resolve(page); } };
     }
-    return load().then((module) => {
-      const page = requirePageModule(module, chunkName);
-      if (clearReloadOnLoad) clearReloadFlag();
-      return page;
-    });
+    return load().then((module) => requirePageModule(module, chunkName));
   });
   function prefetch() {
     if (loaded || speculation) return speculation;

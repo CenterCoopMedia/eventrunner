@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import App from './App.jsx';
-import ErrorBoundary from './components/ErrorBoundary.jsx';
+import ErrorBoundary, { AsyncChunkRecovery } from './components/ErrorBoundary.jsx';
 import { IS_DEMO } from './lib/demoMode.js';
 
 const SavedPublicNotice = import.meta.env.PROD && !IS_DEMO
@@ -33,6 +33,7 @@ export default function AppRoot({ children }) {
     };
   }, []);
   return <ErrorBoundary title="The site could not be shown">
+    <AsyncChunkRecovery />
     {offlineReady && <Suspense fallback={null}><SavedPublicNotice /></Suspense>}
     {children ?? <App />}
   </ErrorBoundary>;

@@ -213,6 +213,8 @@ describe('admin Sessions workspace', () => {
     const room = await screen.findByText(/This session’s published version and “Keynote” \(published version\) are both in Hall on Day one: this session from 4:00 to 5:00 PM, “Keynote” from 4:00 to 4:30 PM\./);
     expect(room).toHaveTextContent(/This session’s published version and “Workshop” \(unpublished draft\) are both in Hall on Day one: this session from 4:00 to 5:00 PM, “Workshop” from 4:30 to 5:00 PM\./);
     expect(room).not.toHaveTextContent(/on the site|public schedule/);
+    act(() => configSubscriptions.get('features')({ schedule: false }));
+    expect(room).toHaveTextContent('The public schedule is turned off. The site shows no sessions.');
     // Sessions left on one removed place share it whatever location text each shows.
     await pushSessions([
       { id: 'panel', ...published, placeId: 'gone', location: 'North wing' },
@@ -225,6 +227,22 @@ describe('admin Sessions workspace', () => {
       { id: 'keynote', title: 'Keynote', dayId: 'day-removed', startTime: '16:00', endTime: '16:30', placeId: 'hall', visible: true },
     ], [{ id: 'panel', ...published, placeId: 'loft', status: 'dirty' }]);
     expect(await screen.findByText(/This session’s published version and “Keynote” \(published version\) are both in Hall on a day the event no longer lists: this session from 16:00 to 17:00, “Keynote” from 16:00 to 16:30\./)).toBeInTheDocument();
+  });
+
+  it('lists a speaker clash once when the form only changes speaker order', async () => {
+    await renderAt('/admin/sessions/panel');
+    const panel = { id: 'panel', title: 'Panel', dayId: 'day-1', startTime: '16:00', endTime: '17:00', visible: true, speakerIds: ['pat', 'rae'] };
+    await pushSessions([
+      panel,
+      { ...panel, id: 'keynote', title: 'Keynote' },
+    ], [{ ...panel, speakerIds: ['rae', 'pat'], status: 'dirty' }]);
+    await waitForListener(adminSubscriptions, 'speakers');
+    act(() => adminSubscriptions.get('speakers')([
+      { id: 'pat', firstName: 'Pat', lastName: 'Lee', status: 'approved' },
+      { id: 'rae', firstName: 'Rae', lastName: 'Okonkwo', status: 'approved' },
+    ]));
+    const speakers = await screen.findByText(/Rae Okonkwo and Pat Lee are also in “Keynote”/);
+    expect(speakers).not.toHaveTextContent('This session’s published version');
   });
 
   it('names the day of a session that meets this one across midnight', async () => {

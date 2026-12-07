@@ -86,7 +86,7 @@ import { quietActionClass } from './controlClasses.js';
 import { buildNameplate } from './editorial/Nameplate.jsx';
 import RegistrationAction from './RegistrationAction.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
-import { clearReloadFlag, reloadOnce } from '../lib/chunkReload.js';
+import { isChunkLoadError, reloadOnce } from '../lib/chunkReload.js';
 import DemoBanner from './DemoBanner.jsx';
 import AnnouncementBanners from './AnnouncementBanners.jsx';
 import { IS_DEMO } from '../lib/demoMode.js';
@@ -98,25 +98,12 @@ import { useImageRetry } from '../lib/useImageRetry.js';
 // behind a flag that is off by default and open only on a press, so they
 // load on demand and stay out of the public first paint, which is at its
 // budget (scripts/ci/bundle-budget.json).
-function onDemand(importer) {
-  return lazy(() =>
-    importer().then((module) => {
-      clearReloadFlag();
-      return module;
-    }),
-  );
-}
-
 export function optionalOnDemand(importer, label) {
   let loaded;
   let pending;
   const load = () => pending ||= importer()
-    .then((module) => {
-      clearReloadFlag();
-      return module;
-    })
     .catch((error) => {
-      reloadOnce({ error });
+      if (isChunkLoadError(error)) reloadOnce();
       console.warn(`Optional ${label} could not load.`, error);
       return { default: () => null };
     }).then((module) => (loaded = module));
@@ -126,10 +113,10 @@ export function optionalOnDemand(importer, label) {
 // Only multi-role accounts need this menu; keep it out of public first paint.
 const AccountMenu = optionalOnDemand(() => import('./AccountMenu.jsx'), 'account menu');
 const LanguageChoice = optionalOnDemand(() => import('./LanguageChoice.jsx'), 'language controls');
-const FeedbackModal = onDemand(() => import('./FeedbackModal.jsx'));
-const ChangeRequestModal = onDemand(() => import('./ChangeRequestModal.jsx'));
+const FeedbackModal = lazy(() => import('./FeedbackModal.jsx'));
+const ChangeRequestModal = lazy(() => import('./ChangeRequestModal.jsx'));
 // Import account code only when this signed-in reader has browser saves.
-const DeviceScheduleMerge = onDemand(() => import('./schedule/DeviceScheduleMerge.jsx'));
+const DeviceScheduleMerge = lazy(() => import('./schedule/DeviceScheduleMerge.jsx'));
 
 function AccountBrowserSaves() {
   const device = useDeviceBookmarks();
