@@ -51,6 +51,7 @@ import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
 const EMPTY_CART = 'Choose at least one ticket.';
 const FORM_CHANGED_NOTE = 'The registration questions changed while you were buying. Check the questions below, then continue. Answers to questions that are still asked are kept.';
 const noteClass = 'border-hairline border-rule-hairline bg-surface-alt px-sm py-xs text-caption text-text-primary';
+const savedCheckoutClass = 'border-hairline border-rule-hairline bg-surface-alt p-md';
 
 const STEPS = Object.freeze([
   { slug: 'tickets', title: 'Tickets', heading: 'Choose your tickets' },
@@ -127,7 +128,13 @@ export default function Tickets() {
   const [acceptedCatalogRevision, setAcceptedCatalogRevision] = useState(null);
   const [acceptedByUid, setAcceptedByUid] = useState(null);
   const [errors, setErrors] = useState({});
-  const [requestError, setRequestError] = useState('');
+  const [requestFailure, setRequestFailure] = useState(null);
+  const missingCheckout = requestFailure?.missingCheckout;
+  const requestError = missingCheckout
+    ? (ended
+      ? 'The saved checkout is no longer available. Registration has ended. Select View your tickets to see tickets you already have.'
+      : 'The saved checkout is not available to this account. Choose your tickets again.')
+    : requestFailure?.message;
   // An applied code holds the preview for the cart it priced.
   const [promo, setPromo] = useState(null);
   const [promoRefusal, setPromoRefusal] = useState('');
@@ -148,6 +155,7 @@ export default function Tickets() {
   const requestRef = useRef(null);
   const formRef = useRef(null);
   const errorRef = useRef(null);
+  const savedCheckoutPanel = useRef(null);
   const submittingRef = useRef(null);
   const promoCheckRef = useRef(null);
   // A new account session invalidates callbacks even after A → B → A.
@@ -167,6 +175,8 @@ export default function Tickets() {
   // not the step heading. The move can commit after the error does.
   const currentSlug = useRef(stepSlug);
   currentSlug.current = stepSlug;
+  const currentEnded = useRef(ended);
+  currentEnded.current = ended;
   const seenSlug = useRef(stepSlug);
   const focusErrorAfterMove = useRef(false);
   const form = pinnedForm === undefined ? liveForm : pinnedForm;
@@ -211,7 +221,7 @@ export default function Tickets() {
     setAcceptedCatalogRevision(null);
     setAcceptedByUid(null);
     setErrors({});
-    setRequestError('');
+    setRequestFailure(null);
     setPassed([]);
     setFormNotice('');
     setPromo(null);
@@ -409,7 +419,7 @@ export default function Tickets() {
     submittingRef.current = controller;
     setCheckoutCheck(controller);
     setCheckoutUnconfirmed(false);
-    setRequestError('');
+    setRequestFailure(null);
     rememberCheckoutAttempt(uid, { requestId: body.requestId, orderId: body.orderId });
     setSaved({ uid, attempt: { requestId: body.requestId, orderId: body.orderId } });
     try {
@@ -469,13 +479,20 @@ export default function Tickets() {
           setPromo(null);
           setPromoRefusal(err.message);
         }
-        if (missingSavedCheckout || BACK_TO_SELECTION_CODES.includes(err.code)) moveWithError(STEPS[0]);
+        if (missingSavedCheckout) {
+          if (!currentEnded.current) moveWithError(STEPS[0]);
+          setRequestFailure({
+            missingCheckout: true,
+            // Keep the recovery links in place when a refusal replaces the checkout card.
+            panelHeight: currentEnded.current ? savedCheckoutPanel.current?.getBoundingClientRect().height : undefined,
+          });
+          return;
+        }
+        if (BACK_TO_SELECTION_CODES.includes(err.code)) moveWithError(STEPS[0]);
         if (!profileRejectedBeforeCreation && (err.code === 'network' || err.code === 'unknown' || err.status >= 500)) {
           setCheckoutUnconfirmed(true);
         }
-        setRequestError(missingSavedCheckout
-          ? 'The saved checkout is not available to this account. Choose your tickets again.'
-          : err.message || 'Checkout could not be opened. Retry the saved request.');
+        setRequestFailure({ message: err.message || 'Checkout could not be opened. Retry the saved request.' });
       }
     } finally {
       if (submittingRef.current === controller) {
@@ -498,8 +515,14 @@ export default function Tickets() {
   if (ended) return (
     <article className="space-y-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
-      <p>Registration has ended.</p>
-      {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
+      <p className={missingCheckout && !attempt ? 'invisible' : undefined}>Registration has ended.</p>
+      {!attempt && requestError ? (
+        <p ref={errorRef} tabIndex={-1} role="alert"
+          className={missingCheckout ? `${savedCheckoutClass} flex items-center text-danger` : 'text-danger'}
+          style={missingCheckout ? { minHeight: requestFailure.panelHeight } : undefined}>
+          {requestError}
+        </p>
+      ) : null}
       {renderSavedCheckout()}
       <p>
         <Link to="/tickets/mine" className="underline">View your tickets</Link>
@@ -560,7 +583,7 @@ export default function Tickets() {
       const found = stepErrors(step.slug);
       setErrors(found);
       if (hasErrors(found)) return;
-      setRequestError('');
+      setRequestFailure(null);
       if (step.slug === 'questions') setFormNotice('');
       setPassed((previous) => (previous.includes(step.slug) ? previous : [...previous, step.slug]));
       navigate(hrefFor(steps[current + 1]));
@@ -787,7 +810,7 @@ export default function Tickets() {
     const showCheckoutBusy = busy && !checkoutStalled;
     const resume = attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true };
     return (
-        <section className="space-y-sm border-hairline border-rule-hairline bg-surface-alt p-md" aria-labelledby="saved-checkout-heading">
+        <section ref={savedCheckoutPanel} className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
           <h2 id="saved-checkout-heading" className="font-heading text-h2">Continue your existing order</h2>
           <p>A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.</p>
           {requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
