@@ -33,6 +33,7 @@ const OPERATOR_EMAIL = 'pitch-operator@example.test';
 const STAFF_EMAIL = 'pitch-staff@example.test';
 const SUBMITTER_EMAIL = 'pitch-submitter@example.test';
 const T0 = Date.parse('2026-10-05T16:00:00.000Z');
+const CALL_UPDATED_AT = new Date(T0).toISOString();
 const CLOSES_AT = '2026-11-15T22:00:00.000Z';
 const KEY = 'pitch-key-000001';
 const PITCH_ID = createHash('sha256').update(`submitter-1\0${KEY}`).digest('hex');
@@ -201,7 +202,7 @@ describe('pitch call configuration', () => {
       updatedBy: 'forged@example.test',
     });
     expect(response.statusCode).toBe(200);
-    expect(response.body).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null });
+    expect(response.body).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null, callUpdatedAt: CALL_UPDATED_AT });
 
     const stored = (await db.collection('config').doc('pitch_call').get()).data();
     expect(stored).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: null, callUpdatedAt: Timestamp.fromMillis(T0) });
@@ -220,7 +221,7 @@ describe('pitch call with no deadline', () => {
   it('saves and reads back "open until I close it" as a null deadline, and audits it', async () => {
     const response = await updateCall({ enabled: true, closesAt: null, externalFormUrl: null });
     expect(response.statusCode).toBe(200);
-    expect(response.body).toEqual({ enabled: true, closesAt: null, externalFormUrl: null });
+    expect(response.body).toEqual({ enabled: true, closesAt: null, externalFormUrl: null, callUpdatedAt: CALL_UPDATED_AT });
     const stored = (await db.collection('config').doc('pitch_call').get()).data();
     expect(stored).toEqual({ enabled: true, closesAt: null, externalFormUrl: null, callUpdatedAt: Timestamp.fromMillis(T0) });
     const logs = await db.collection('admin_logs').where('action', '==', 'updatePitchCall').get();
@@ -244,7 +245,7 @@ describe('pitch call with no deadline', () => {
     expect((await submit(pitch(), 'submitter', () => T0 + 10 * 365 * 24 * 60 * 60 * 1000)).statusCode).toBe(201);
 
     const closed = await updateCall({ enabled: false, closesAt: null, externalFormUrl: null });
-    expect(closed.body).toEqual({ enabled: false, closesAt: null, externalFormUrl: null });
+    expect(closed.body).toEqual({ enabled: false, closesAt: null, externalFormUrl: null, callUpdatedAt: CALL_UPDATED_AT });
     const refused = await submit(pitch({ submissionKey: 'pitch-key-000002' }));
     expect(refused.statusCode).toBe(404);
     expect((await db.collection('session_pitches').get()).size).toBe(1);
@@ -257,7 +258,9 @@ describe('pitch call with no deadline', () => {
 
   it('keeps native intake closed when an external form takes pitches with no deadline', async () => {
     const saved = await updateCall({ enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample' });
-    expect(saved.body).toEqual({ enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample' });
+    expect(saved.body).toEqual({
+      enabled: true, closesAt: null, externalFormUrl: 'https://airtable.com/appExample/shrExample', callUpdatedAt: CALL_UPDATED_AT,
+    });
     expect((await submit()).statusCode).toBe(404);
   });
 });
@@ -275,14 +278,14 @@ describe('external pitch form', () => {
 
     const saved = await updateCall({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: ` ${FORM} ` });
     expect(saved.statusCode).toBe(200);
-    expect(saved.body).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM });
+    expect(saved.body).toEqual({ enabled: true, closesAt: CLOSES_AT, externalFormUrl: FORM, callUpdatedAt: CALL_UPDATED_AT });
     expect((await db.collection('config').doc('pitch_call').get()).data().externalFormUrl).toBe(FORM);
     const logs = await db.collection('admin_logs').where('action', '==', 'updatePitchCall').get();
     expect(logs.docs[0].data().details.externalFormUrl).toBe(FORM);
 
     // An update that leaves the field out (an older admin tab, a script) keeps the stored form.
     const kept = await updateCall({ enabled: false, closesAt: CLOSES_AT });
-    expect(kept.body).toEqual({ enabled: false, closesAt: CLOSES_AT, externalFormUrl: FORM });
+    expect(kept.body).toEqual({ enabled: false, closesAt: CLOSES_AT, externalFormUrl: FORM, callUpdatedAt: CALL_UPDATED_AT });
     expect((await db.collection('config').doc('pitch_call').get()).data().externalFormUrl).toBe(FORM);
 
     for (const externalFormUrl of ['', '  ', null]) {

@@ -3,7 +3,7 @@ import { plannerError } from '../plannerErrors.js';
 // pitch. Operator-only. Moved unchanged from the pitch page so the queue
 // holds the queue alone (ADR 0008, admin review).
 import Switch from './Switch.jsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { readPitchFormUrl } from 'shared/pitch';
 import { useFocusFirstError } from '../../lib/focusFirstError.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
@@ -11,6 +11,7 @@ import { Radio } from '../../components/forms/Choice.jsx';
 import { changedCallSettings, sameCallSettings } from '../pitchCallSettings.js';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { useSnapshotOrder } from '../adminWriteClock.js';
 import { Panel, Notice, SaveStatus, TextField, SelectField,
   ServerErrorSummary, fieldHintClass, fieldLabelClass, secondaryButtonClass } from './formControls.jsx';
 
@@ -66,6 +67,8 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   const formRef = useRef(null);
   // The call as this form last loaded it, kept when a save elsewhere moves the baseline.
   const opened = useEditConflict();
+  const acceptSnapshot = useSnapshotOrder();
+  const latestCall = useRef(settings);
   const adoptOpened = opened.adopt;
   useEffect(() => { adoptOpened(settings); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
@@ -91,7 +94,9 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
   // going back to a set deadline brings the earlier date back.
   const effectiveClosesAt = deadlineMode === 'open' ? null : closesAt;
   const formNow = { enabled, closesAt: effectiveClosesAt, externalFormUrl: intake === 'external' ? formUrl.trim() : null };
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!acceptSnapshot(settings.callUpdatedAt)) return;
+    latestCall.current = settings;
     if (sameCallSettings(settings, baseline)) return;
     const matchesDraft = sameCallSettings(formNow, settings);
     if (matchesDraft || sameCallSettings(formNow, baseline)) load(settings, !matchesDraft);
@@ -118,11 +123,12 @@ export default function PitchCallSettings({ settings, call, timeZone, control })
     setFormUrlError(''); setError(null); setResult(''); setBusy(true);
     try {
       const response = await call('updatePitchCall', { enabled, closesAt: effectiveClosesAt, externalFormUrl, expected: opened.expected(CALL_KEYS) });
-      // The transaction may keep another editor's change to a setting this
-      // save left alone, even when their snapshot arrived before this
-      // response. Its returned call is the saved state, so the save bar
-      // clears at once and the snapshot that follows changes nothing.
-      load({ ...baseline, enabled, closesAt: effectiveClosesAt, externalFormUrl, ...response }, false);
+      // The reply may include edits this save kept. If the listener already
+      // has a newer call, use that version to settle the submitted draft.
+      const saved = acceptSnapshot(response.callUpdatedAt)
+        ? { ...baseline, enabled, closesAt: effectiveClosesAt, externalFormUrl, ...response }
+        : latestCall.current;
+      load(saved, false);
       setResult('Call settings saved.');
       return true;
     } catch (err) {

@@ -217,6 +217,22 @@ describe('live update action feedback', () => {
     expect(screen.queryByText('Someone else changed this while you were editing')).toBeNull();
   });
 
+  it('posts the retained draft as a new update after deletion', async () => {
+    callMock.mockRejectedValueOnce(Object.assign(new Error('Someone deleted this.'), {
+      status: 409, code: 'edit-conflict', conflict: { deleted: true },
+    })).mockResolvedValueOnce({ id: 'new-id' });
+    render(<AdminLiveUpdates />);
+    pushRows([{ id: 'old-id', message: 'Opened', pinned: false, audience: 'everyone' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Keep this update.' } });
+    pushRows([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Post as new update' }));
+    expect(callMock.mock.calls[1]).toEqual(['saveLiveUpdate', { update: callMock.mock.calls[0][1].update }]);
+    expect(await screen.findByText('Live update posted.')).toBeInTheDocument();
+  });
+
   it('keeps a delete failure beside its row after the toast disappears', async () => {
     callMock.mockRejectedValueOnce(new Error('Removal failed. Try again.'));
     render(<AdminLiveUpdates />);

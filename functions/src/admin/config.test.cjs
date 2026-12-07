@@ -279,6 +279,7 @@ for (const { docId, factory, seed, first, second, stale, field, savedFields } of
     const different = await save(second);
     assert.equal(different.statusCode, 200, JSON.stringify(different.body));
     const saved = deps.db.docs.get(docPath);
+    if (docId === 'event') assert.equal(different.body.updatedAt, saved.updatedAt.toISOString());
     for (const [key, value] of Object.entries(savedFields)) assert.deepEqual(saved[key], value);
     assert.equal(deps.db.rows('cmsVersionHistory').length, 2);
 

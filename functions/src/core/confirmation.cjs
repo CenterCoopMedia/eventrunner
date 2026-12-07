@@ -65,7 +65,7 @@ class EditConflict extends ConfirmationConflict {
       : `Someone else changed this after you opened it, so your changes were not saved.${by ? ` ${by} saved it last.` : ''} ` +
         'Your changes are still on this screen. Look at their version, then save again.';
     this.code = 'edit-conflict';
-    this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt) };
+    this.details = { fields, updatedBy: by, updatedAt: storedTime(stored?.updatedAt), ...(deleted ? { deleted } : {}) };
   }
 }
 

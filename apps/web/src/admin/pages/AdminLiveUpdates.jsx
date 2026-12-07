@@ -39,7 +39,7 @@ import AdminPageHeader, {
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
@@ -97,6 +97,8 @@ export default function AdminLiveUpdates() {
   const removedRef = useRef(null);
   const writeRef = useRef(false);
   const edit = useEditConflict();
+  const deleted = edit.conflict?.deleted === true;
+  const saveId = deleted ? null : editingId;
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (removed) removedRef.current?.focus(); }, [removed]);
@@ -158,17 +160,17 @@ export default function AdminLiveUpdates() {
     setOutcome(null);
     try {
       await call('saveLiveUpdate', {
-        ...(editingId ? { id: editingId } : {}),
+        ...(saveId ? { id: saveId } : {}),
         update: {
           message: form.message,
           pinned: form.pinned,
           category: form.category.trim() ? form.category.trim() : null,
           audience: form.audience,
         },
-        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
-      const message = editingId ? 'Live update saved.' : 'Live update posted.';
-      setOutcome({ message, id: editingId });
+      const message = saveId ? 'Live update saved.' : 'Live update posted.';
+      setOutcome({ message, id: saveId });
       showToast(message, { announce: false });
       setEditingId(null);
       setForm(EMPTY_FORM);
@@ -226,7 +228,7 @@ export default function AdminLiveUpdates() {
       ) : null}
 
       <Panel title={editingId ? 'Edit update' : 'Post an update'}>
-        <EditHold holdKey={editingId ? `live_updates/${editingId}` : null} onLeave={cancelEdit}>
+        <EditHold holdKey={saveId ? `live_updates/${saveId}` : null} onLeave={cancelEdit} notice={deleted ? DELETED_EDIT_NOTICE : undefined}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
@@ -262,7 +264,7 @@ export default function AdminLiveUpdates() {
           </div>
           </fieldset>
           <EditConflictNotice
-            conflict={edit.conflict}
+            conflict={deleted ? null : edit.conflict}
             latest={latest}
             labels={FIELD_LABELS}
             format={shownField}
@@ -275,7 +277,9 @@ export default function AdminLiveUpdates() {
           {outcome ? <Notice tone="ok" message={outcome.message} /> : null}
           <div className="flex flex-wrap gap-xs">
             <button type="submit" className={primaryButtonClass} disabled={saving || Boolean(deletingId)} aria-busy={saving || undefined}>
-              <BusyLabel busy={saving} pending={editingId ? 'Saving the update…' : 'Posting the update…'}>{editingId ? 'Save changes' : 'Post update'}</BusyLabel>
+              <BusyLabel busy={saving} pending={saveId ? 'Saving the update…' : 'Posting the update…'}>
+                {deleted ? 'Post as new update' : editingId ? 'Save changes' : 'Post update'}
+              </BusyLabel>
             </button>
             {editingId ? (
               <button type="button" data-hold-exit className={secondaryButtonClass} onClick={cancelEdit} disabled={saving || Boolean(deletingId)}>

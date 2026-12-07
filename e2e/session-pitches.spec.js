@@ -40,7 +40,11 @@ test('a signed-in account submits a private pitch and staff reviews it without a
     const submitterToken = await idTokenFor(submitterUid);
 
     const opened = await callFunction('updatePitchCall', { enabled: true, closesAt: CLOSES_AT }, operatorToken);
-    expect(opened).toEqual({ status: 200, body: { enabled: true, closesAt: CLOSES_AT, externalFormUrl: null } });
+    expect(opened.status).toBe(200);
+    const { callUpdatedAt } = (await callRef.get()).data();
+    expect(opened.body).toEqual({
+      enabled: true, closesAt: CLOSES_AT, externalFormUrl: null, callUpdatedAt: callUpdatedAt.toDate().toISOString(),
+    });
 
     const payload = {
       title: 'Building durable local reporting partnerships',

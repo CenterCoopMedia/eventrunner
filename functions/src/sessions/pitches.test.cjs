@@ -81,7 +81,9 @@ test('two operators who edit the pitch call: different fields both saved, the sa
   const db = pitchDb({ ...opened });
   const save = operatorCall(createUpdatePitchCallHandler, db);
   assert.equal((await save({ ...opened, enabled: true, expected: opened })).statusCode, 200);
-  assert.equal((await save({ ...opened, externalFormUrl: 'https://forms.example.org/pitch', expected: opened })).statusCode, 200);
+  const saved = await save({ ...opened, externalFormUrl: 'https://forms.example.org/pitch', expected: opened });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.body.callUpdatedAt, db.read('config', 'pitch_call').callUpdatedAt.toISOString());
   assert.equal(db.read('config', 'pitch_call').enabled, true);
   assert.equal(db.read('config', 'pitch_call').externalFormUrl, 'https://forms.example.org/pitch');
 
@@ -100,7 +102,9 @@ test('two operators who edit the pitch form options: different lists both saved,
   const db = pitchDb({ enabled: true, closesAt: null, formOptions: { ...opened } });
   const save = operatorCall(createUpdatePitchFormOptionsHandler, db);
   assert.equal((await save({ formOptions: { ...opened, formats: ['Panel', 'Workshop'] }, expected: opened })).statusCode, 200);
-  assert.equal((await save({ formOptions: { ...opened, tracks: ['News', 'Data'] }, expected: opened })).statusCode, 200);
+  const saved = await save({ formOptions: { ...opened, tracks: ['News', 'Data'] }, expected: opened });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.body.formOptionsUpdatedAt, db.read('config', 'pitch_call').formOptionsUpdatedAt.toISOString());
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.formats, ['Panel', 'Workshop']);
   assert.deepEqual(db.read('config', 'pitch_call').formOptions.tracks, ['News', 'Data']);
 

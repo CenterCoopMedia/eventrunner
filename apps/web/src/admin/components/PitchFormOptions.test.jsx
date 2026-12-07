@@ -89,6 +89,28 @@ describe('PitchFormOptions', () => {
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
   });
 
+  it('keeps options saved after this request when its reply arrives last', async () => {
+    let reply;
+    const call = vi.fn(() => new Promise((resolve) => { reply = resolve; }));
+    const { rerender } = render(<OnPage settings={SETTINGS} call={call} />);
+    fireEvent.input(screen.getByLabelText('Tracks'), { target: { value: 'Keynote' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const saved = {
+      formOptions: { ...SETTINGS.formOptions, tracks: ['Keynote'] },
+      formOptionsUpdatedAt: '2026-12-05T20:00:00.000Z',
+    };
+    rerender(<OnPage settings={{
+      formOptions: { ...saved.formOptions, formats: ['Workshop'] },
+      formOptionsUpdatedAt: new Date('2026-12-05T20:00:01.000Z'),
+    }} call={call} />);
+    await act(async () => reply(saved));
+
+    expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Workshop')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tracks')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
   it('sends the lists as opened and keeps the typing when someone else saved first', async () => {
     const call = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Someone else changed this.'), {
       status: 409, code: 'edit-conflict', conflict: { fields: ['tracks'], updatedBy: null, updatedAt: '2026-12-02T19:14:00.000Z' },
@@ -137,7 +159,7 @@ describe('PitchFormOptions', () => {
     const merged = { ...theirs.formOptions, tracks: ['Mine'] };
     const snapshot = { ...theirs, formOptions: merged, formOptionsUpdatedAt: new Date('2026-12-02T19:15:00Z') };
     if (snapshotOrder === 'before') rerender(<OnPage settings={snapshot} call={call} />);
-    await act(async () => { answer({ formOptions: merged }); });
+    await act(async () => { answer({ formOptions: merged, formOptionsUpdatedAt: snapshot.formOptionsUpdatedAt.toISOString() }); });
     if (snapshotOrder === 'after') rerender(<OnPage settings={snapshot} call={call} />);
     expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Workshop')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Mine')).toBeInTheDocument();

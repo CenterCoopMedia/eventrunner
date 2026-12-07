@@ -276,6 +276,7 @@ test('a stale announcement save after another editor deleted it is refused and w
   await createSaveAnnouncementHandler(deps(db))(req({ id: 'gone', announcement: input({ message: 'Edited.' }), expected: input() }), response);
   assert.equal(response.statusCode, 409);
   assert.equal(response.body.error.code, 'edit-conflict');
+  assert.equal(response.body.error.deleted, true);
   assert.match(response.body.error.message, /deleted/);
   assert.deepEqual(db.docs, before);
 });
