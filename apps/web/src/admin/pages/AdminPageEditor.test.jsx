@@ -8,7 +8,7 @@
 //   • System page  → delete refused in the UI, matching cmsDeletePage.
 import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 
 vi.mock('../../lib/configSource.js', () => ({ subscribeConfigDoc: () => () => {} }));
 vi.mock('../../lib/contentSource.js', () => ({
@@ -125,12 +125,17 @@ function openSectionSettings(index = 0) {
   fireEvent.click(screen.getAllByRole('button', { name: 'Section settings' })[index]);
 }
 
+function CurrentAddress() {
+  return <output data-testid="address">{useLocation().pathname}</output>;
+}
+
 async function renderAt(path, { waitForHeading = true } = {}) {
   const result = render(
     <MemoryRouter
       initialEntries={[path]}
     >
       <App />
+      <CurrentAddress />
     </MemoryRouter>,
   );
   // Two waits, not one: the lazy admin chunk, and then the admin probe the
@@ -732,7 +737,7 @@ describe('page editor', () => {
 
   it('creates a page and saves it as a draft only (issue #13 done-when)', async () => {
     fetch.mockResolvedValueOnce(okResponse({ id: 'scholarships', status: 'dirty' }));
-    await renderAt('/admin/pages/new');
+    const view = await renderAt('/admin/pages/new');
 
     expect(screen.queryByLabelText('Page id')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Navigation label'), { target: { value: 'Scholarships' } });
@@ -768,6 +773,14 @@ describe('page editor', () => {
     // Saving is explicitly NOT publishing.
     expect(fetch.mock.calls.some((call) => String(call[0]).endsWith('/cmsPublish'))).toBe(false);
     expect(await screen.findByText(/not public until you publish/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/admin/pages/scholarships'));
+    expect(screen.getByRole('heading', { name: 'Scholarships' })).toBeInTheDocument();
+    const address = screen.getByTestId('address').textContent;
+    draftDocs = [bodyOf(0).page];
+    view.unmount();
+    await renderAt(address);
+    expect(await screen.findByRole('heading', { name: 'Scholarships' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Path')).toHaveValue('/scholarships');
   });
 
   it('does not give a new page the id new', async () => {

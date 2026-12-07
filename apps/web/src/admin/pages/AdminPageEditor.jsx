@@ -256,9 +256,9 @@ const AdminContentBlockEditor = lazy(() => import('./AdminContentBlockEditor.jsx
 export default function AdminPageEditor({ mode, block = null }) {
   const { user } = useAuth();
   const { pageId } = useParams();
-  const editorKey = JSON.stringify([user?.uid, mode, pageId]);
-  // A new page stays on the create route after its first save; from then
-  // on it is held like any other page.
+  const { key, state } = useLocation();
+  const editorKey = JSON.stringify([user?.uid, mode === 'create' ? key : state?.createdPageKey ?? pageId]);
+  // Preserve the editor and its hold through the first save's route replacement.
   const [created, setCreated] = useState({ editorKey: null, id: null });
   const heldId = mode === 'edit' ? pageId : created.editorKey === editorKey ? created.id : null;
   // One hold for the page and its blocks, so moving between them keeps it.
@@ -271,7 +271,7 @@ export default function AdminPageEditor({ mode, block = null }) {
 
 function PageEditor({ mode, block, onCreated }) {
   const { pageId, sectionId: blockSectionId } = useParams();
-  const { pathname } = useLocation();
+  const { key, pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const call = useAdminApi();
@@ -531,7 +531,8 @@ function PageEditor({ mode, block, onCreated }) {
 
   useEffect(() => {
     if (mode === 'edit' && ready && row && loadedIdRef.current !== pageId) loadPage(row);
-  }, [mode, pageId, ready, row, loadPage]);
+    if (row && row.id === savedId) setSavedId(null);
+  }, [mode, pageId, ready, row, loadPage, savedId]);
 
   useEffect(() => {
     if (!requestedSectionId || scrolledSectionRef.current === requestedSectionId) return;
@@ -632,7 +633,7 @@ function PageEditor({ mode, block, onCreated }) {
     (target ?? formRef.current?.querySelector('[data-add-section]'))?.focus();
   }, [page.sections]);
 
-  if (mode === 'edit' && ready && !row) {
+  if (mode === 'edit' && ready && !row && savedId !== pageId) {
     return (
       <AdminEmptyState
         title="No such page"
@@ -794,15 +795,16 @@ function PageEditor({ mode, block, onCreated }) {
       if (creating) {
         localDraft.discard();
         setPage((current) => current.path === null ? { ...current, path: address } : current);
+        setSavedId(payload.id);
+        onCreated(payload.id);
       } else localDraft.saved(pageSnapshot(savedPage), beforeAssignment);
-      // Mark the document existing the moment the DRAFT is written, before
-      // any publish attempt: a failed publish must not leave the id editable,
-      // because retrying under a different id would create a second document
-      // and orphan the draft that just landed.
-      setSavedId(payload.id);
-      onCreated(payload.id);
       loadedIdRef.current = payload.id;
       setSavedSnapshot(pageSnapshot(savedPage));
+      if (creating) {
+        navigate(`/admin/pages/${encodeURIComponent(payload.id)}${search}`, {
+          replace: true, state: { keepScroll: true, createdPageKey: key },
+        });
+      }
       if (!publish) {
         setStatus('Draft saved. It is not public until you publish.');
         return;
@@ -1005,7 +1007,7 @@ function PageEditor({ mode, block, onCreated }) {
         ) : null}
         <Suspense fallback={<AdminLoadingState recover label="Loading the block…" />}>
           <AdminContentBlockEditor
-            key={pathname}
+            key={block === 'create' ? key : state?.createdBlockKey ?? pathname}
             mode={block}
             workspace={{ paneSwitch, preview: previewPane, pane, onDraftChange: setOpenBlockDraft }}
           />
