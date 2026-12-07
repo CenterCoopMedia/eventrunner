@@ -126,7 +126,7 @@ function openSectionSettings(index = 0) {
 }
 
 function CurrentAddress() {
-  return <output data-testid="address">{useLocation().pathname}</output>;
+  return <span data-testid="address" hidden>{useLocation().pathname}</span>;
 }
 
 async function renderAt(path, { waitForHeading = true } = {}) {
