@@ -398,7 +398,7 @@ describe('Layout header logo, issue 1167', () => {
     expect(retried).not.toBe(first);
     expect(retried.getAttribute('src')).toBe(src);
     fireEvent.load(retried);
-    act(() => vi.runAllTimers());
+    act(() => vi.advanceTimersByTime(IMAGE_RETRY_DELAY_MS));
     expect(headerLogo(container)).toBe(retried);
     expect(container.querySelector('.site-header-title').className).toContain('sr-only');
   });

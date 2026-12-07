@@ -358,13 +358,18 @@ describe('Home lead countdown', () => {
     expect(screen.getByText('Countdown')).toBeInTheDocument();
   });
 
-  it('clears its interval on unmount rather than leaving it for the real clock', () => {
+  it('clears its countdown and registration intervals on unmount', () => {
+    const startSpy = vi.spyOn(globalThis, 'setInterval');
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
     const { unmount } = render(<Home />);
     expect(screen.getByText('Countdown')).toBeInTheDocument();
+    expect(startSpy).toHaveBeenCalledWith(expect.any(Function), 1000);
     expect(clearSpy).not.toHaveBeenCalled();
     unmount();
-    expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(clearSpy.mock.calls.map(([id]) => id)).toEqual(
+      expect.arrayContaining(startSpy.mock.results.map(({ value }) => value)),
+    );
+    startSpy.mockRestore();
     clearSpy.mockRestore();
   });
 });
