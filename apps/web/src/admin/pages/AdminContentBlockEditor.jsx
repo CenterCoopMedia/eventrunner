@@ -19,7 +19,7 @@ import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useHref, useParams, useSearchParams } from 'react-router';
+import { Link, useHref, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isStarterContent } from 'shared/seed';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { secondaryButtonText } from 'shared/theme';
@@ -414,6 +414,8 @@ function textDraftKey(form) {
  */
 export default function AdminContentBlockEditor({ mode, workspace = null }) {
   const { pageId, sectionId, field: fieldParam } = useParams();
+  const { key, search } = useLocation();
+  const navigate = useNavigate();
   const newBlockHref = useHref('../_new', { relative: 'path' });
   const canSavePage = useEditHoldCanSave();
   const [searchParams] = useSearchParams();
@@ -503,6 +505,10 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     loadedKeyRef.current = key;
     fillFrom(existingRow.draft ?? existingRow.live);
   }, [mode, sectionId, fieldParam, existingRow, contentReady, fillFrom]);
+
+  useEffect(() => {
+    if (existingRow && existingRow.id === savedDocId) setSavedDocId(null);
+  }, [existingRow, savedDocId]);
 
   useEffect(() => {
     // A brand-new block starts with no type chosen; once the section's
@@ -625,7 +631,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       />
     );
   }
-  if (mode === 'edit' && !pagesLoading && contentReady && !existingRow) {
+  if (mode === 'edit' && !pagesLoading && contentReady && !existingRow && savedDocId === null) {
     return (
       <AdminEmptyState
         title="No such block"
@@ -640,8 +646,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
   }
 
   const isExisting = mode === 'edit' || savedDocId !== null;
-  // On the creation route after the first save, the block is found by its saved id.
-  const currentRow = existingRow ?? (savedDocId ? contentRows.find((row) => row.id === savedDocId) ?? null : null);
+  const currentRow = existingRow;
   const currentFieldId = isExisting ? fieldParam ?? fieldId : fieldId;
 
   function changeBlockType(nextType) {
@@ -799,12 +804,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       const response = await call(endpoint, request);
       if (!mountedRef.current) return;
       const docId = response.docId ?? `${sectionId}__${nextFieldId}`;
-      // Mark the document existing the moment the DRAFT is written, before
-      // any publish attempt — the same reasoning AdminPageEditor applies:
-      // a failed publish must not leave the field id editable, or a retry
-      // under a different id would create a second document and orphan the
-      // draft that just landed.
-      setSavedDocId(docId);
+      if (!isExisting) setSavedDocId(docId);
       loadedKeyRef.current = `${sectionId}__${nextFieldId}`;
       savedBlockTypeRef.current = savedContent.blockType;
       setBaseType(savedContent.blockType);
@@ -816,6 +816,11 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
       setSavedEdit(nextEdit);
       editConflict.merge(fields);
       editConflict.clear();
+      if (!isExisting) {
+        navigate(`${blockEditorPath(pageId, sectionId, nextFieldId)}${search}`, {
+          replace: true, state: { keepScroll: true, createdBlockKey: key },
+        });
+      }
       if (!publish) {
         setStatus('Draft saved. It is not public until you publish.');
         return;
@@ -854,7 +859,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     try {
       const response = await call('cmsPublish', { queueId: resumeQueueId });
       setResumeQueueId(null);
-      reportPublish(response, [savedDocId]);
+      reportPublish(response, [existingRow?.id ?? savedDocId ?? `${sectionId}__${currentFieldId}`]);
     } catch (err) {
       setError(contentError(err, { labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
       if (err?.queueId) setResumeQueueId(err.queueId);

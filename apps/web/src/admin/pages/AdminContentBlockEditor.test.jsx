@@ -10,7 +10,7 @@
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import Quill from 'quill/core.js';
 import RichTextBlock from '../../components/blocks/RichTextBlock.jsx';
 
@@ -132,12 +132,17 @@ function expectCleanEditor() {
   expect(fetch.mock.calls.some(([url]) => String(url).includes('cmsUpdateContent'))).toBe(false);
 }
 
+function CurrentAddress() {
+  return <span data-testid="address" hidden>{useLocation().pathname}</span>;
+}
+
 async function renderAt(path, { strict = false } = {}) {
   const routed = (
     <MemoryRouter
       initialEntries={[path]}
     >
       <App />
+      <CurrentAddress />
     </MemoryRouter>
   );
   const result = render(strict ? <StrictMode>{routed}</StrictMode> : routed);
@@ -286,6 +291,8 @@ describe('AdminContentBlockEditor value fields', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await screen.findByText('Draft saved. It is not public until you publish.');
     const save = fetch.mock.calls.find(([url]) => String(url).includes('cmsCreateContent'));
+    const { field } = JSON.parse(save[1].body);
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(`/admin/pages/home/sections/hero/blocks/${field}`));
     expect(JSON.parse(save[1].body).fields).toMatchObject({
       blockType: 'cta', size: 'large', corners: 'rounded', color: 'surface', textColor: 'accent',
     });
