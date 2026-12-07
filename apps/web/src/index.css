@@ -28,6 +28,10 @@
   font-family: var(--font-data);
 }
 
+:root[data-no-hyphenation]:not(:has(.admin-room)) :where(*) {
+  hyphens: none;
+}
+
 /* Historical demo composition; reusable Newsroom keeps its editorial rule. */
 [data-historical-demo='nclocal'] {
   --hero-art-width: 50%;

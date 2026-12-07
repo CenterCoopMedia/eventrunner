@@ -48,6 +48,7 @@ let savedDensity = null;
 let savedMode = null;
 let savedPresetTheme = null;
 let savedMotifSet = null;
+let savedNoHyphenation = false;
 const previewDocuments = new Set();
 // Every mounted framed preview, with its scoped candidate CSS. A document's
 // one preview stylesheet is rebuilt from all of them, so a second frame
@@ -62,7 +63,7 @@ function writeScopedStyles(doc) {
 }
 
 function clearPreviewAttributes(element) {
-  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode']) {
+  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode', 'noHyphenation']) {
     delete element.dataset[attribute];
   }
 }
@@ -112,7 +113,7 @@ export function scopeThemeCss(css, scopeId) {
 export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes = null } = {}) {
   const css = buildRuntimeThemeCss(themeDoc);
   const shape = resolveShape(themeDoc);
-  const { theme, motifSet } = resolveRootAttributes(themeDoc);
+  const { theme, motifSet, noHyphenation } = resolveRootAttributes(themeDoc);
 
   const targets =
     scopes ?? (scope ? [{ element: scope, id: PREVIEW_SCOPE_ID, mode }] : null);
@@ -134,6 +135,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
       if (theme) element.dataset.theme = theme;
       else delete element.dataset.theme;
       element.dataset.motifSet = motifSet;
+      element.toggleAttribute('data-no-hyphenation', noHyphenation);
       // Each frame states its own mode. Nothing is written to the document,
       // so the room around them keeps the mode the operator is working in.
       element.dataset.mode =
@@ -149,6 +151,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
     savedMode = document.documentElement.dataset.mode ?? '';
     savedPresetTheme = document.documentElement.dataset.theme ?? '';
     savedMotifSet = document.documentElement.dataset.motifSet ?? '';
+    savedNoHyphenation = document.documentElement.hasAttribute('data-no-hyphenation');
   }
   styleEl.textContent = css;
   if (shape.texture) document.documentElement.dataset.texture = shape.texture;
@@ -158,6 +161,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
   if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   document.documentElement.dataset.motifSet = motifSet;
+  document.documentElement.toggleAttribute('data-no-hyphenation', noHyphenation);
   // The mode policy previews too: picking "Always dark" has to show the dark
   // palette, not just save it.
   if (typeof themeDoc?.mode === 'string' && themeDoc.mode) {
@@ -192,6 +196,7 @@ export function clearThemePreview() {
   if (savedTexture !== null) {
     if (savedTexture) document.documentElement.dataset.texture = savedTexture;
     else delete document.documentElement.dataset.texture;
+    document.documentElement.toggleAttribute('data-no-hyphenation', savedNoHyphenation);
     savedTexture = null;
   }
   if (savedDensity !== null) {

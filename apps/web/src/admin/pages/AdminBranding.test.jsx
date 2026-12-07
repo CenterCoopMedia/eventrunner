@@ -815,6 +815,23 @@ it('previews readable background and accent controls and publishes the existing 
 });
 
 describe('publishing the theme', () => {
+  it('previews and publishes the hyphenation preference, which defaults on', async () => {
+    await renderBranding(PRESET_THEME);
+    openAdvanced();
+    const checkbox = screen.getByRole('checkbox', { name: 'Hyphenate words' });
+    expect(checkbox).toBeChecked();
+    expect(frame()).not.toHaveAttribute('data-no-hyphenation');
+
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    await waitFor(() => expect(frame()).toHaveAttribute('data-no-hyphenation'));
+    fetch.mockResolvedValueOnce(okResponse({ docPath: 'config/theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the theme' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).theme.hyphenateWords).toBe(false);
+  });
+
   // Typing in the brand field commits on leaving it: the brand shades clear
   // once, against the last committed valid colour.
   const commitBrand = (value) => {

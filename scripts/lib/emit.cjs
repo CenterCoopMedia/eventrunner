@@ -121,6 +121,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     preset: theme.preset,
     optionPicks: theme.optionPicks,
     fonts: theme.fonts,
+    hyphenateWords: theme.hyphenateWords,
     // Runtime demo style comparisons must retain deployment overrides too.
     tokens: theme.tokens,
     texture: theme.texture,

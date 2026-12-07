@@ -112,6 +112,18 @@ describe('EventConfigProvider', () => {
     expect(runtimeStyle().textContent).not.toContain('--radius-base');
   });
 
+  it('applies and clears the public hyphenation opt-out as the theme changes', async () => {
+    render(<EventConfigProvider><Probe /></EventConfigProvider>);
+    const root = document.documentElement;
+    expect(root).not.toHaveAttribute('data-no-hyphenation');
+
+    act(() => subscriptions.get('theme')({ colors: {}, hyphenateWords: false }));
+    await waitFor(() => expect(root).toHaveAttribute('data-no-hyphenation'));
+
+    act(() => subscriptions.get('theme')({ colors: {}, hyphenateWords: true }));
+    await waitFor(() => expect(root).not.toHaveAttribute('data-no-hyphenation'));
+  });
+
   it('overlays config/event and config/features on the snapshot', () => {
     render(
       <EventConfigProvider>

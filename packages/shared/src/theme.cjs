@@ -127,7 +127,7 @@ const THEME_LOGO_SLOTS = Object.freeze(['primary', 'mark', 'footer', 'ogDefault'
  * way to pick one that renders as nothing.
  */
 const THEME_DOC_KEYS = Object.freeze([
-  'colors', 'fonts', 'texture', 'radius', 'density', 'mode', 'header',
+  'colors', 'fonts', 'hyphenateWords', 'texture', 'radius', 'density', 'mode', 'header',
   'logos', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
 ]);

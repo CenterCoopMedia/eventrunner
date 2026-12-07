@@ -53,6 +53,7 @@ async function pastEvent() {
   await db.collection('config').doc('theme').set({
     ...theme,
     radius: 'round',
+    hyphenateWords: false,
     navPlacement: 'side',
     headerLogo: 'logo',
     footerLogo: false,
@@ -160,6 +161,7 @@ test('the template carries branding, pages and selected settings, and nothing el
   assert.equal(template.answers.event.days, undefined, 'the new event dates itself');
   assert.equal(template.answers.event.sender, undefined, 'the sender is checked again in the new project');
   assert.equal(template.answers.theme.logos, undefined, 'logo files stay in the source bucket');
+  assert.equal(template.answers.theme.hyphenateWords, false);
   assert.ok(template.pages.some((p) => p.id === 'home'));
   const tagline = template.content.find((c) => c.id === 'hero__subtitle');
   assert.deepEqual(tagline, {
