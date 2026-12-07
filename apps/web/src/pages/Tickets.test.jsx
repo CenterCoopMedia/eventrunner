@@ -550,6 +550,37 @@ describe('attendee ticket selection', () => {
     expect(sessionStorage.getItem('eventrunner.ticket-checkout.purchaser-a')).toBeNull();
     expect(ticketingRequest).toHaveBeenCalledWith('ticketingCheckout', expect.objectContaining({ body: { ...attempt, resume: true } }));
   });
+  it.each([false, true])('keeps a missing saved order on closed Tickets (closed during resume: %s)', async (closesDuringResume) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date(closesDuringResume ? '2025-03-01T18:00:00Z' : '2025-03-01T18:01:00Z'));
+      Object.assign(state.event, {
+        announcedAt: '2025-01-01T00:00',
+        days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+      });
+      const storageKey = 'eventrunner.ticket-checkout.purchaser-a';
+      sessionStorage.setItem(storageKey, JSON.stringify({ orderId: 'ord_1234567890abcdef1234567890abcdef12345678' }));
+      let refuseResume;
+      const resume = new Promise((_, reject) => { refuseResume = reject; });
+      ticketingRequest.mockImplementation((name) => name === 'ticketingCatalog' ? Promise.resolve(CATALOG) : resume);
+      render(<MemoryRouter initialEntries={['/tickets']}><Location /><Tickets /></MemoryRouter>);
+      fireEvent.click(await screen.findByRole('button', { name: 'Resume existing checkout' }));
+      if (closesDuringResume) act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByRole('heading', { name: 'Tickets', level: 1 })).toBeInTheDocument();
+
+      await act(async () => refuseResume(new TicketingRequestError('not-found', 'Order unavailable.', 404)));
+
+      expect(screen.getByText(/^Location: \/tickets$/)).toBeInTheDocument();
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('The saved checkout is no longer available. Registration has ended. Select View your tickets to see tickets you already have.');
+      expect(alert).toHaveFocus();
+      expect(screen.getByRole('link', { name: 'View your tickets' })).toHaveAttribute('href', '/tickets/mine');
+      expect(screen.queryByRole('button', { name: 'Resume existing checkout' })).not.toBeInTheDocument();
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('recovers an active held order when selection resumes after clearing a stale request', async () => {
     const staleId = 'stale-request-123456789';
     const existingOrderId = 'ord_1234567890abcdef1234567890abcdef12345678';
