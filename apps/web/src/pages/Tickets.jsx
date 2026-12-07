@@ -483,7 +483,7 @@ export default function Tickets() {
           if (!currentEnded.current) moveWithError(STEPS[0]);
           setRequestFailure({
             missingCheckout: true,
-            // Keep the recovery links in place when a refusal replaces the checkout card.
+            // Reserve the checkout card's space below the notice so the recovery links stay in place.
             panelHeight: currentEnded.current ? savedCheckoutPanel.current?.getBoundingClientRect().height : undefined,
           });
           return;
@@ -517,11 +517,12 @@ export default function Tickets() {
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
       <p className={missingCheckout && !attempt ? 'invisible' : undefined}>Registration has ended.</p>
       {!attempt && requestError ? (
-        <p ref={errorRef} tabIndex={-1} role="alert"
-          className={missingCheckout ? `${savedCheckoutClass} flex items-center text-danger` : 'text-danger'}
-          style={missingCheckout ? { minHeight: requestFailure.panelHeight } : undefined}>
-          {requestError}
-        </p>
+        <div style={missingCheckout ? { minHeight: requestFailure.panelHeight } : undefined}>
+          <p ref={errorRef} tabIndex={-1} role="alert"
+            className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
+            {requestError}
+          </p>
+        </div>
       ) : null}
       {renderSavedCheckout()}
       <p>
