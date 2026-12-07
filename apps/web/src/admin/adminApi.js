@@ -167,6 +167,7 @@ function conflictOf(error) {
     fields: Array.isArray(error.fields) ? error.fields.filter((field) => typeof field === 'string') : [],
     updatedBy: typeof error.updatedBy === 'string' ? error.updatedBy : null,
     updatedAt: typeof error.updatedAt === 'string' ? error.updatedAt : null,
+    ...(error.deleted === true ? { deleted: true } : {}),
   };
 }
 

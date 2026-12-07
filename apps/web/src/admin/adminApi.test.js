@@ -69,6 +69,13 @@ describe('callAdminEndpoint', () => {
     await expect(callAdminEndpoint('cmsSaveUpdate', {}, getIdToken)).rejects.toMatchObject({ conflict: null });
   });
 
+  it('preserves a deletion reported by an edit conflict', async () => {
+    fetch.mockResolvedValueOnce(response(409, { error: { code: 'edit-conflict', deleted: true } }));
+    await expect(callAdminEndpoint('saveAnnouncement', {}, getIdToken)).rejects.toMatchObject({
+      conflict: { deleted: true },
+    });
+  });
+
   it('leaves queueId null for failures that carry none', async () => {
     fetch.mockResolvedValueOnce(response(400, { error: { code: 'bad-request', message: 'nope' } }));
     await expect(callAdminEndpoint('cmsPublish', {}, getIdToken)).rejects.toMatchObject({

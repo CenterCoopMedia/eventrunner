@@ -19,7 +19,7 @@
 //     also delivers the saved result back — no reload, nothing optimistic.
 import { replacedImageText } from '../imageReplacement.js';
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { senderDomainVerified } from 'shared/readiness';
 import { getEventPhase } from 'shared/config';
@@ -27,6 +27,7 @@ import { VENUE_MAP_RESETTABLE_KEYS } from 'shared/venue';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
+import { useSnapshotOrder } from '../adminWriteClock.js';
 import { applySettingsChanges, settingsChanges } from '../settingsChanges.js';
 import { useSavedMessage } from '../useSavedMessage.js';
 import {
@@ -467,16 +468,18 @@ export default function AdminEventSettings() {
   // What Discard shows: the latest live settings, with the fields a
   // confirmed save sent until the listener brings the saved document.
   const discardTarget = useRef(baseline.current);
+  const acceptSnapshot = useSnapshotOrder();
   const formNow = useRef(form);
   const stampProblemsNow = useRef({});
-  useEffect(() => {
+  useLayoutEffect(() => {
     formNow.current = form;
     stampProblemsNow.current = stampProblems;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (sources.event !== 'live') return;
     const liveStored = liveEventConfig ?? eventConfig;
+    if (!acceptSnapshot(liveStored?.updatedAt)) return;
     if (liveStored === mergedLive.current) return;
     mergedLive.current = liveStored;
     const current = formNow.current;
@@ -732,7 +735,7 @@ export default function AdminEventSettings() {
       };
     }
     try {
-      await call('updateEventConfig', { event: edit });
+      const response = await call('updateEventConfig', { event: edit });
       {
         // The saved fields carry the same saved marks the rows get below,
         // so Discard can return to them. A live document merged while the
@@ -751,10 +754,12 @@ export default function AdminEventSettings() {
           form: overlaySent(baseline.current.form, loaded.form, savedForm),
           stored: applySettingsChanges(baseline.current.stored, edit.changes),
         };
-        discardTarget.current = {
-          form: overlaySent(discardTarget.current.form, loaded.form, savedForm),
-          stored: applySettingsChanges(discardTarget.current.stored, edit.changes),
-        };
+        if (acceptSnapshot(response?.updatedAt)) {
+          discardTarget.current = {
+            form: overlaySent(discardTarget.current.form, loaded.form, savedForm),
+            stored: applySettingsChanges(discardTarget.current.stored, edit.changes),
+          };
+        }
       }
       setForm((current) => ({
         ...current,

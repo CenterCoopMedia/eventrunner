@@ -121,6 +121,7 @@ export default function AdminAnnouncements() {
   const channelRefs = useRef({});
   const formRef = useRef(null);
   const edit = useEditConflict();
+  const saveId = edit.conflict?.deleted ? null : editingId;
   const dateError = timeRangeError(announcementTimeMs(form.startsAt), announcementTimeMs(form.endsAt));
 
   function focusMessage() { formRef.current?.querySelector('textarea')?.focus(); }
@@ -206,7 +207,7 @@ export default function AdminAnnouncements() {
     try {
       const hasLink = form.linkUrl.trim() !== '' || form.linkLabel.trim() !== '';
       await call('saveAnnouncement', {
-        ...(editingId ? { id: editingId } : {}),
+        ...(saveId ? { id: saveId } : {}),
         announcement: {
           message: form.message,
           level: form.level,
@@ -214,9 +215,9 @@ export default function AdminAnnouncements() {
           endsAt: isoValue(form.endsAt),
           link: hasLink ? { url: form.linkUrl, label: form.linkLabel } : null,
         },
-        ...(editingId ? { expected: edit.expected(SAVED_KEYS) } : {}),
+        ...(saveId ? { expected: edit.expected(SAVED_KEYS) } : {}),
       });
-      showToast(editingId ? 'Announcement saved.' : 'Announcement created.');
+      showToast(saveId ? 'Announcement saved.' : 'Announcement created.');
       cancelEdit();
     } catch (err) {
       if (edit.capture(err)) return;
@@ -279,7 +280,7 @@ export default function AdminAnnouncements() {
           title={editingId ? 'Edit announcement' : 'Create an announcement'}
           description="Banners appear on your site between the start and end times. A banner that starts now appears as soon as you save."
         >
-          <EditHold holdKey={editingId ? `announcements/${editingId}` : null} onLeave={cancelEdit}>
+          <EditHold holdKey={saveId ? `announcements/${saveId}` : null} onLeave={cancelEdit}>
           <form ref={formRef} className="flex flex-col gap-sm" onSubmit={submit}>
             <AdminPendingSave busy={saving} unconfirmed={unconfirmedSave} offline={offline} />
             <EditConflictNotice
@@ -347,7 +348,7 @@ export default function AdminAnnouncements() {
             </div>
             <div className="flex flex-wrap gap-xs">
               <button type="submit" className={primaryButtonClass} aria-disabled={saving || unconfirmedSave || undefined} aria-busy={saving || undefined}>
-                <BusyLabel busy={saving} pending="Saving the announcement…">Save</BusyLabel>
+                <BusyLabel busy={saving} pending="Saving the announcement…">{edit.conflict?.deleted ? 'Save as new announcement' : 'Save'}</BusyLabel>
               </button>
               {editingId ? (
                 <button type="button" data-hold-exit className={secondaryButtonClass} disabled={saving} onClick={cancelEdit}>Cancel</button>

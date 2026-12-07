@@ -7,7 +7,7 @@ import '../plannerFields.css';
 // Each list is built one choice at a time (AddOneListField). The check is
 // shared/pitchForm validatePitchFormOptions, the same rule the server runs,
 // so a refusal is shown here before the save, in the server's own words.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   MAX_CO_PRESENTERS, MAX_OPTIONS, readPitchFormOptions, validatePitchFormOptions,
 } from 'shared/pitchForm';
@@ -16,6 +16,7 @@ import {
 } from './formControls.jsx';
 import { usePitchSettingsForm } from '../pitchSettingsForms.js';
 import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { useSnapshotOrder } from '../adminWriteClock.js';
 
 const OPTION_KEYS = ['formats', 'lengths', 'tracks', 'maxCoPresenters'];
 const OPTION_LABELS = { formats: 'Formats', lengths: 'Lengths in minutes', tracks: 'Tracks', maxCoPresenters: 'Co-presenters per pitch' };
@@ -51,6 +52,7 @@ export default function PitchFormOptions({ settings, call, control }) {
   const edits = useRef({});
   // The option lists the form last loaded, kept while the snapshot moves on.
   const opened = useEditConflict();
+  const acceptSnapshot = useSnapshotOrder();
   const adoptOpened = opened.adopt;
   useEffect(() => { adoptOpened(JSON.parse(savedKey)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the values first shown
   const [baseline, setBaseline] = useState(savedKey);
@@ -72,7 +74,9 @@ export default function PitchFormOptions({ settings, call, control }) {
   // unchanged. Only a new snapshot acts: this form's own save moves the
   // baseline to the server's merged result before the snapshot echoes it.
   const seenKey = useRef(savedKey);
-  useEffect(() => {
+  const stamp = settings?.formOptionsUpdatedAt;
+  useLayoutEffect(() => {
+    if (!acceptSnapshot(stamp)) return;
     if (savedKey === seenKey.current) return;
     seenKey.current = savedKey;
     if (savedKey === baseline) return;
@@ -84,7 +88,7 @@ export default function PitchFormOptions({ settings, call, control }) {
     setErrors([]);
     setServerError(null);
     setResult('');
-  }, [savedKey, baseline, form, adoptOpened]);
+  }, [savedKey, stamp, baseline, form, adoptOpened, acceptSnapshot]);
 
   const edit = (field) => (value) => {
     edits.current[field] = (edits.current[field] ?? 0) + 1;
@@ -122,6 +126,10 @@ export default function PitchFormOptions({ settings, call, control }) {
     setServerError(null);
     try {
       const response = await call('updatePitchFormOptions', { formOptions: checked.options, expected: opened.expected(OPTION_KEYS) });
+      if (!acceptSnapshot(response.formOptionsUpdatedAt)) {
+        setResult('Pitch form options saved.');
+        return true;
+      }
       // The transaction may keep another editor's changes to lists this
       // request left alone, even when their snapshot arrived before this
       // response. Its returned options are the saved state.

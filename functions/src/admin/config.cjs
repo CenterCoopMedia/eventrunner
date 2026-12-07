@@ -602,15 +602,15 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
 
   const ref = db.collection('config').doc(docId);
   const historyRef = db.collection('cmsVersionHistory').doc();
-  const at = new Date(now());
   // One transaction, not a batch: config/event's merge base and
   // carry-forward read must be serialized against verify-sender-domain.cjs
   // (the only writer of the verification pair) — a plain get() followed by
   // a batched write could clobber a domainVerified=true landed between the
   // two, silently breaking OTP delivery. The transaction body may retry, so
   // it derives its writes from `fields` without mutating it.
+  let updatedAt;
   try {
-    await db.runTransaction(async (tx) => {
+    updatedAt = await db.runTransaction(async (tx) => {
       let opened = fields;
       if (!isSettingsEdit && expected !== undefined) {
         // Theme and badges replace the whole doc: check every key against the
@@ -733,7 +733,9 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         }
       }
       if (docId === 'theme' || docId === 'event') await requireAvailableMediaReferences({ db, tx, fields: written });
+      const at = new Date(now());
       writeConfigVersion({ tx, ref, historyRef, docPath, fields: written, at, actor });
+      return at.toISOString();
     });
   } catch (err) {
     if (err?.httpError) return { ok: false, ...err.httpError };
@@ -749,7 +751,7 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
     }
     throw err;
   }
-  return { ok: true, docPath };
+  return { ok: true, docPath, updatedAt };
 }
 
 /**
@@ -803,7 +805,7 @@ function createConfigWriteHandler({ docId, action }, { db, auth, getConfig, now 
     } catch (err) {
       log.warn('admin_logs write failed', err);
     }
-    res.status(200).json({ docPath: result.docPath });
+    res.status(200).json({ docPath: result.docPath, ...(docId === 'event' ? { updatedAt: result.updatedAt } : {}) });
   };
 }
 

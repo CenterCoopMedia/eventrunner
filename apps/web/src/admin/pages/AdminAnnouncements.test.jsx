@@ -143,6 +143,29 @@ describe('AdminAnnouncements', () => {
     expect(screen.getByLabelText('Message')).toHaveValue('Theirs');
   });
 
+  it('saves the retained draft under a new ID after the original was deleted', async () => {
+    call.mockRejectedValueOnce(Object.assign(new Error('Someone deleted this.'), {
+      status: 409, code: 'edit-conflict', conflict: { deleted: true },
+    })).mockResolvedValueOnce({ id: 'replacement' });
+    renderPage();
+    act(() => report([{
+      id: 'a1', message: 'Opened', level: 'urgent', link: null,
+      startsAt: new Date('2026-10-02T13:00:00Z'), endsAt: new Date('2026-10-02T15:00:00Z'),
+    }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const message = screen.getByLabelText('Message');
+    fireEvent.change(message, { target: { value: 'Keep these updates.' } });
+    act(() => report([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { name: 'Someone deleted this while you were editing' })).toBeInTheDocument();
+    expect(screen.queryByText('Reading their version…')).toBeNull();
+    expect(message).toHaveValue('Keep these updates.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save as new announcement' }));
+    expect(call.mock.calls[1]).toEqual(['saveAnnouncement', { announcement: call.mock.calls[0][1].announcement }]);
+    await waitFor(() => expect(message).toHaveValue(''));
+  });
+
   it('keeps the draft and sends only one save while waiting for a late result', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let reply;

@@ -445,7 +445,7 @@ function createUpdatePitchCallHandler({ db, auth, getConfig, now = Date.now, log
           at,
           details: call,
         }));
-        return call;
+        return { ...call, callUpdatedAt: at.toISOString() };
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
@@ -476,9 +476,9 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
     const opened = req.body?.expected === undefined ? undefined : validatePitchFormOptions(req.body.expected);
     if (opened && !opened.ok) return badRequest(res, `expected: ${opened.errors.join(' ')}`);
     const callRef = db.collection('config').doc('pitch_call');
-    let formOptions;
+    let saved;
     try {
-      formOptions = await db.runTransaction(async (tx) => {
+      saved = await db.runTransaction(async (tx) => {
         const stored = await tx.get(callRef);
         const data = stored.exists ? stored.data() : null;
         // formOptionsUpdatedAt dates the lists, so an editor whose listener
@@ -498,14 +498,14 @@ function createUpdatePitchFormOptionsHandler({ db, auth, getConfig, now = Date.n
           at,
           details: { formOptions: options },
         }));
-        return options;
+        return { formOptions: options, formOptionsUpdatedAt: at.toISOString() };
       });
     } catch (err) {
       if (err instanceof EditConflict) return sendError(res, err.status, err.code, err.message, err.details);
       log.error('updatePitchFormOptions failed', err);
       return internal(res, 'The pitch form options could not be saved. Keep this page open and contact support for help.');
     }
-    return res.status(200).json({ formOptions });
+    return res.status(200).json(saved);
   };
 }
 

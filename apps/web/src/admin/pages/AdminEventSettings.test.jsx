@@ -4,7 +4,7 @@
 // operator's (functions/src/admin/config.cjs refuses a staff change), so
 // each role has its own cases.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { AdminApiError } from '../adminApi.js';
 
@@ -328,6 +328,22 @@ describe('AdminEventSettings: the save bar and the section index', () => {
     fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
     expect(screen.getByLabelText('Event name').value).toBe('Saved name');
     expect(screen.getByLabelText(/^Short name/).value).toBe('EX27');
+    expect(saveBar()).toBeNull();
+  });
+
+  it('uses the later listener value on Discard after an earlier save replies', async () => {
+    let reply;
+    callMock.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+    const view = render(page());
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'My saved name' } });
+    save();
+    eventConfig = storedEvent({ name: 'Their newer name', updatedAt: new Date('2026-12-05T20:00:01.000Z') });
+    view.rerender(page());
+    await act(async () => reply({ updatedAt: '2026-12-05T20:00:00.000Z' }));
+
+    fireEvent.change(screen.getByLabelText(/^Short name/), { target: { value: 'Other edit' } });
+    fireEvent.click(within(saveBar()).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Event name')).toHaveValue('Their newer name');
     expect(saveBar()).toBeNull();
   });
 

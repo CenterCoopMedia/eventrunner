@@ -856,6 +856,26 @@ describe('organization representatives', () => {
     });
   });
 
+  it('expects the applied value when its snapshot reaches a field with new typing before Apply replies', async () => {
+    await openTideMedia();
+    let reply;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+    const review = screen.getByRole('region', { name: 'Edit waiting for review' });
+    const description = screen.getByLabelText('Description');
+    fireEvent.click(within(review).getByRole('button', { name: 'Apply to draft' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.change(description, { target: { value: 'Staff wording.' } });
+    const applied = 'A newsroom for the whole coast.';
+    await pushOrganizations(LIVE, [{ ...DRAFTS[0], description: applied }]);
+    await act(async () => reply(response({ applied: { description: applied } })));
+
+    expect(description).toHaveValue('Staff wording.');
+    fetch.mockResolvedValueOnce(response({ docId: 'tide-media', status: 'dirty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1)).toMatchObject({ fields: { description: 'Staff wording.' }, expected: { description: applied } });
+  });
+
   it('asks before it overwrites a field staff changed since, then sends overwrite', async () => {
     await openTideMedia();
     const review = screen.getByRole('region', { name: 'Edit waiting for review' });
