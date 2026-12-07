@@ -76,6 +76,7 @@ import EventTracksEditor, {
   tracksPayload,
 } from '../components/EventTracksEditor.jsx';
 import { EditHold } from '../editHold.jsx';
+import { timeRangeError } from '../timeRangeError.js';
 
 /** The form's id, so the save bar's Save changes submits it and its checks run. */
 const FORM_ID = 'admin-event-settings';
@@ -601,11 +602,19 @@ export default function AdminEventSettings() {
     () => (milestonesChecked ? validateMilestoneRows(form.milestones) : NO_ERRORS),
     [milestonesChecked, form.milestones],
   );
+  const scheduleErrors = new Map();
+  const registrationEndError = timeRangeError(form.registration.opensAt, form.registration.closesAt);
+  if (registrationEndError) scheduleErrors.set('registration.closesAt', registrationEndError);
+  form.days.forEach(({ startTime, endTime }, index) => {
+    const message = timeRangeError(startTime, endTime);
+    if (message) scheduleErrors.set(`days[${index}].endTime`, message);
+  });
   const errorFor = (field) =>
     localVenueErrors.get(field)
     ?? mapErrors.get(field)
     ?? socialErrors.get(field)
     ?? milestoneErrors.get(field)
+    ?? (refusedSave > 0 ? scheduleErrors.get(field) : undefined)
     ?? fieldErrors.get(field);
   const placeUsage = useMemo(
     () => sessionUsage([...liveSessions, ...draftSessions], (session) => session.placeId),
@@ -675,6 +684,7 @@ export default function AdminEventSettings() {
       || validateVenueMap(form.venue).size > 0
       || validateSocialHandles(form.social.handles).size > 0
       || validateMilestoneRows(form.milestones).size > 0
+      || scheduleErrors.size > 0
       || stampsHeld
     ) {
       setStatus('');
