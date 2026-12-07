@@ -21,6 +21,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { resolveRegistrationAction } from 'shared/registration';
 import { DEFAULT_REGISTRATION_LABEL } from '../lib/useRegistrationLink.js';
+import { registrationEnded } from '../lib/registrationAvailability.js';
+import { useEventClock } from '../hooks/useEventClock.js';
 import { activeQuestions, answerText, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -102,10 +104,13 @@ function chosenAddOns(attendee, typeId, offered) {
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
-  useDocumentTitle('Get tickets');
+  const { eventConfig } = useEventConfig();
+  const now = useEventClock();
+  const demo = isReadOnlyDemo(eventConfig);
+  const ended = !demo && registrationEnded(eventConfig, now);
+  useDocumentTitle(ended ? 'Tickets' : 'Get tickets');
   const { language } = usePublicLanguage();
   const { user, loading: authLoading, signOut } = useAuth();
-  const { eventConfig } = useEventConfig();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const stepSlug = searchParams.get('step') || undefined;
@@ -113,7 +118,6 @@ export default function Tickets() {
   // Before the error focus below: a refused step move puts focus on the
   // error, not on the heading of the step it lands on.
   const headingRef = useStepHeadingFocus(stepSlug);
-  const demo = isReadOnlyDemo(eventConfig);
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadVersion, setLoadVersion] = useState(0);
@@ -169,7 +173,7 @@ export default function Tickets() {
   const asksQuestions = Boolean(form) && activeQuestions(form).length > 0;
 
   useEffect(() => {
-    if (demo) return undefined;
+    if (demo || ended) return undefined;
     const controller = new AbortController();
     setLoadError('');
     ticketingRequest('ticketingCatalog', { signal: controller.signal }).then((nextCatalog) => {
@@ -178,10 +182,10 @@ export default function Tickets() {
       if (!controller.signal.aborted && err?.name !== 'AbortError') setLoadError(err.message);
     });
     return () => controller.abort();
-  }, [demo, loadVersion]);
+  }, [demo, ended, loadVersion]);
 
   // A form that cannot be read asks nothing, so it never blocks a purchase.
-  useEffect(() => (demo ? undefined : subscribeRegistrationForm(setLiveForm, () => setLiveForm((current) => (current === undefined ? null : current)))), [demo, formRead]);
+  useEffect(() => (demo || ended ? undefined : subscribeRegistrationForm(setLiveForm, () => setLiveForm((current) => (current === undefined ? null : current)))), [demo, ended, formRead]);
 
   useEffect(() => {
     if (pinnedForm === undefined && liveForm !== undefined) setPinnedForm(liveForm);
@@ -491,6 +495,19 @@ export default function Tickets() {
       <Link to="/schedule" className={secondaryActionClass}>Read the schedule</Link>
     </article>
   );
+  if (ended) return (
+    <article className="space-y-md">
+      <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
+      <p>Registration has ended.</p>
+      {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
+      {renderSavedCheckout()}
+      <p>
+        <Link to="/tickets/mine" className="underline">View your tickets</Link>
+        {' · '}
+        <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link>
+      </p>
+    </article>
+  );
 
   const stripeCatalog = !loadError && catalog?.provider === 'stripe';
   const catalogPending = !loadError && !catalog;
@@ -759,7 +776,8 @@ export default function Tickets() {
     );
   }
 
-  function renderStripeTickets() {
+  function renderSavedCheckout() {
+    if (!attempt) return null;
     // A promo checkout spends a code check before looking for a matching
     // order. Use the status read first so recovery never repeats that check.
     const checkOrderOnly = checkoutUnknown && Boolean(requestRef.current?.promoCode);
@@ -767,19 +785,17 @@ export default function Tickets() {
     // to ticket selection when the server has no order for it.
     const openStatusInNewTab = checkoutUnknown && !checkOrderOnly;
     const showCheckoutBusy = busy && !checkoutStalled;
-    return <>
-      {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
-
-      {attempt ? (
+    const resume = attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true };
+    return (
         <section className="space-y-sm border-hairline border-rule-hairline bg-surface-alt p-md" aria-labelledby="saved-checkout-heading">
           <h2 id="saved-checkout-heading" className="font-heading text-h2">Continue your existing order</h2>
-          <p>A checkout request is already saved for this account. Check or resume that order before starting another purchase. Going back from Stripe does not cancel a payment or release its seats.</p>
+          <p>A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.</p>
           {requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
           {checkoutUnknown ? <p role="status">We don’t know whether checkout was completed. Your ticket details are still here.</p> : null}
           <div className="flex flex-wrap gap-sm">
             {!checkOrderOnly ? (
               <button type="button" className={primaryActionClass} aria-busy={showCheckoutBusy} aria-disabled={showCheckoutBusy}
-                onClick={() => sendCheckout(requestRef.current || (attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true }), checkoutStalled)}>
+                onClick={() => sendCheckout(ended ? resume : requestRef.current || resume, checkoutStalled)}>
                 {showCheckoutBusy ? 'Opening your order…' : 'Resume existing checkout'}
               </button>
             ) : null}
@@ -790,7 +806,13 @@ export default function Tickets() {
             </Link>
           </div>
         </section>
-      ) : null}
+    );
+  }
+
+  function renderStripeTickets() {
+    return <>
+      {!attempt && requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
+      {renderSavedCheckout()}
 
       {!catalog.salesEnabled ? (
         <section className="space-y-xs">

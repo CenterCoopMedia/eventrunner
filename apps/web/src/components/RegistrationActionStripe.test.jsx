@@ -49,6 +49,33 @@ describe('registration provider destination', () => {
     expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCatalog');
   });
 
+  it('hides both placements before requesting a catalog for an ended event', () => {
+    state.ticketing = { provider: 'stripe' };
+    Object.assign(state.eventConfig, {
+      timezone: 'America/New_York',
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    const { container } = render(surface());
+    expect(container).toBeEmptyDOMElement();
+    expect(ticketingRequest).not.toHaveBeenCalled();
+  });
+
+  it('removes registration actions when an open tab passes the event end', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2025-03-01T23:00:00Z'));
+    state.ticketing = { provider: 'eventbrite' };
+    Object.assign(state.eventConfig, {
+      timezone: 'America/New_York',
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    render(surface());
+    expect(screen.getAllByRole('link', { name: /Register externally/ })).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.queryByRole('link', { name: /Register externally/ })).not.toBeInTheDocument();
+  });
+
   it('provides a native action even when no external registration destination is configured', async () => {
     state.eventConfig = {};
     ticketingRequest.mockResolvedValue({ provider: 'stripe', salesEnabled: false, catalogRevision: 0 });

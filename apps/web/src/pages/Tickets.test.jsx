@@ -301,6 +301,51 @@ describe('attendee ticket selection', () => {
     expect(screen.getByText(/Ticket sales and payments are unavailable/)).toBeInTheDocument();
     expect(ticketingRequest).not.toHaveBeenCalled();
   });
+  it('replaces the purchase controls when an open Tickets page passes the event end', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2025-03-01T18:00:00Z'));
+      Object.assign(state.event, {
+        announcedAt: '2025-01-01T00:00',
+        days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+      });
+      mount();
+      expect(await screen.findByLabelText('Quantity — General admission')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText('Registration has ended.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Quantity — General admission')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes a bookmarked purchase page after the event and keeps existing tickets accessible', () => {
+    Object.assign(state.event, {
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    mount();
+    expect(screen.getByText('Registration has ended.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View your tickets' })).toHaveAttribute('href', '/tickets/mine');
+    expect(ticketingRequest).not.toHaveBeenCalled();
+  });
+  it('keeps the order status and resume controls for a saved order after the event', async () => {
+    Object.assign(state.event, {
+      announcedAt: '2025-01-01T00:00',
+      days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+    });
+    const orderId = 'saved-order-123456789';
+    sessionStorage.setItem('eventrunner.ticket-checkout.purchaser-a', JSON.stringify({ orderId }));
+    ticketingRequest.mockResolvedValue({ orderId });
+    mount();
+    expect(await screen.findByRole('link', { name: 'View order status' })).toHaveAttribute('href', `/tickets/status?orderId=${orderId}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume existing checkout' }));
+    await screen.findByText(`Location: /tickets/status?orderId=${orderId}`);
+    expect(ticketingRequest).toHaveBeenCalledExactlyOnceWith('ticketingCheckout', expect.objectContaining({
+      body: { orderId, resume: true },
+    }));
+  });
+
   it.each(['manual', 'eventbrite', 'none'])('uses the shared canonical external registration action for %s', async (provider) => {
     state.event.registration = { externalUrl: '  HTTPS://Register.Example.TEST/event tickets  ', actionLabel: '  Register with the organizer  ' };
     ticketingRequest.mockResolvedValue({ provider });
