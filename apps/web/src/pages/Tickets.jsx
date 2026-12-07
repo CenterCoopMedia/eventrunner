@@ -155,7 +155,6 @@ export default function Tickets() {
   const requestRef = useRef(null);
   const formRef = useRef(null);
   const errorRef = useRef(null);
-  const savedCheckoutPanel = useRef(null);
   const submittingRef = useRef(null);
   const promoCheckRef = useRef(null);
   // A new account session invalidates callbacks even after A → B → A.
@@ -481,11 +480,7 @@ export default function Tickets() {
         }
         if (missingSavedCheckout) {
           if (!currentEnded.current) moveWithError(STEPS[0]);
-          setRequestFailure({
-            missingCheckout: true,
-            // Reserve the checkout card's space below the notice so the recovery links stay in place.
-            panelHeight: currentEnded.current ? savedCheckoutPanel.current?.getBoundingClientRect().height : undefined,
-          });
+          setRequestFailure({ missingCheckout: true });
           return;
         }
         if (BACK_TO_SELECTION_CODES.includes(err.code)) moveWithError(STEPS[0]);
@@ -515,14 +510,12 @@ export default function Tickets() {
   if (ended) return (
     <article className="space-y-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
-      <p className={missingCheckout && !attempt ? 'invisible' : undefined}>Registration has ended.</p>
+      {missingCheckout && !attempt ? null : <p>Registration has ended.</p>}
       {!attempt && requestError ? (
-        <div style={missingCheckout ? { minHeight: requestFailure.panelHeight } : undefined}>
-          <p ref={errorRef} tabIndex={-1} role="alert"
-            className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
-            {requestError}
-          </p>
-        </div>
+        <p ref={errorRef} tabIndex={-1} role="alert"
+          className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
+          {requestError}
+        </p>
       ) : null}
       {renderSavedCheckout()}
       <p>
@@ -811,7 +804,7 @@ export default function Tickets() {
     const showCheckoutBusy = busy && !checkoutStalled;
     const resume = attempt.orderId ? { orderId: attempt.orderId, resume: true } : { requestId: attempt.requestId, resume: true };
     return (
-        <section ref={savedCheckoutPanel} className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
+        <section className={`space-y-sm ${savedCheckoutClass}`} aria-labelledby="saved-checkout-heading">
           <h2 id="saved-checkout-heading" className="font-heading text-h2">Continue your existing order</h2>
           <p>A checkout request is already saved for this account. Check or resume that order. Going back from Stripe does not cancel a payment or release its seats.</p>
           {requestError ? <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{requestError}</p> : null}
