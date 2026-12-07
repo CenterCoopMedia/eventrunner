@@ -859,7 +859,7 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     try {
       const response = await call('cmsPublish', { queueId: resumeQueueId });
       setResumeQueueId(null);
-      reportPublish(response, [savedDocId]);
+      reportPublish(response, [existingRow?.id ?? savedDocId ?? `${sectionId}__${currentFieldId}`]);
     } catch (err) {
       setError(contentError(err, { labels: Object.fromEntries(valueFieldsOf(content.blockType).map((field) => [field.id, editorialFieldLabel(content.blockType, field.id)])) }));
       if (err?.queueId) setResumeQueueId(err.queueId);
