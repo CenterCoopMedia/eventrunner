@@ -301,6 +301,24 @@ describe('attendee ticket selection', () => {
     expect(screen.getByText(/Ticket sales and payments are unavailable/)).toBeInTheDocument();
     expect(ticketingRequest).not.toHaveBeenCalled();
   });
+  it('replaces the purchase controls when an open Tickets page passes the event end', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2025-03-01T18:00:00Z'));
+      Object.assign(state.event, {
+        announcedAt: '2025-01-01T00:00',
+        days: [{ date: '2025-03-01', startTime: '09:00', endTime: '18:00' }],
+      });
+      mount();
+      expect(await screen.findByLabelText('Quantity — General admission')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText('Registration has ended.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Quantity — General admission')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('closes a bookmarked purchase page after the event and keeps existing tickets accessible', () => {
     Object.assign(state.event, {
       announcedAt: '2025-01-01T00:00',

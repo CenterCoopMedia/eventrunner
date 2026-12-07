@@ -22,6 +22,7 @@ import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { resolveRegistrationAction } from 'shared/registration';
 import { DEFAULT_REGISTRATION_LABEL } from '../lib/useRegistrationLink.js';
 import { registrationEnded } from '../lib/registrationAvailability.js';
+import { useEventClock } from '../hooks/useEventClock.js';
 import { activeQuestions, answerText, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
@@ -104,8 +105,9 @@ const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part
 
 export default function Tickets() {
   const { eventConfig } = useEventConfig();
+  const now = useEventClock();
   const demo = isReadOnlyDemo(eventConfig);
-  const ended = !demo && registrationEnded(eventConfig);
+  const ended = !demo && registrationEnded(eventConfig, now);
   useDocumentTitle(ended ? 'Tickets' : 'Get tickets');
   const { language } = usePublicLanguage();
   const { user, loading: authLoading, signOut } = useAuth();

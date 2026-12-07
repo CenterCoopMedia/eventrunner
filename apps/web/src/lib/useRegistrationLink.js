@@ -4,6 +4,7 @@ import { resolveTicketButtonStyle } from 'shared/buttonStyle';
 import { DEFAULT_TICKET_BUTTON_LABEL, resolveRegistrationAction } from 'shared/registration';
 import { ticketing } from '@generated/eventConfig.js';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { useEventClock } from '../hooks/useEventClock.js';
 import { isReadOnlyDemo } from './readOnlyDemo.js';
 import { ticketingRequest } from './ticketingCommerce.js';
 import { registrationEnded } from './registrationAvailability.js';
@@ -11,8 +12,8 @@ import { registrationEnded } from './registrationAvailability.js';
 export const DEFAULT_REGISTRATION_LABEL = 'Register';
 
 /** The external destination remains shared with registration emails. */
-export function resolveRegistrationLink(eventConfig) {
-  if (registrationEnded(eventConfig)) return null;
+export function resolveRegistrationLink(eventConfig, now) {
+  if (registrationEnded(eventConfig, now)) return null;
   const action = resolveRegistrationAction(eventConfig);
   return action ? { label: action.label ?? DEFAULT_REGISTRATION_LABEL, url: action.url } : null;
 }
@@ -70,13 +71,14 @@ function nativeAction(eventConfig) {
 
 export function useRegistrationLink() {
   const { eventConfig } = useEventConfig();
+  const now = useEventClock();
   const endpoint = import.meta.env.VITE_FUNCTIONS_ORIGIN || import.meta.env.VITE_FIREBASE_PROJECT_ID;
   // The deploy and the site publisher write the functions' ticketing provider
   // into the snapshot, so the action is drawn on the first paint instead of
   // appearing (and pushing the page down) when the catalog request returns.
   // A legacy provider needs no request at all.
   const deployedProvider = ticketing?.provider ?? null;
-  const ended = registrationEnded(eventConfig);
+  const ended = registrationEnded(eventConfig, now);
   const enabled = !ended && Boolean(endpoint) && !isReadOnlyDemo(eventConfig) && !LEGACY_PROVIDERS.includes(deployedProvider);
   const key = catalogKey(eventConfig?.id);
   const [resolved, setResolved] = useState(null);
@@ -147,6 +149,6 @@ export function useRegistrationLink() {
     if (resolved?.published === false) return null;
     return nativeAction(eventConfig);
   }
-  const external = resolveRegistrationLink(eventConfig);
+  const external = resolveRegistrationLink(eventConfig, now);
   return external && { ...external, button: resolveTicketButtonStyle(eventConfig?.registration) };
 }
