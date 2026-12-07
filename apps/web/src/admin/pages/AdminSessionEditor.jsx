@@ -33,7 +33,7 @@ import {
 } from '../sessionDoc.js';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog, UnsavedEditBadge } from '../components/UnsavedChanges.jsx';
-import { endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
+import { clashKey, endsAfterDay, roomClashes, roomKeys, roomWarning, rowClashes, speakerClashes } from '../sessionWarnings.js';
 import { focusFirstError } from '../../lib/focusFirstError.js';
 import { NewTabNote } from '../../components/ExternalLink.jsx';
 import { formatSessionTimeRange } from '../../lib/eventTime.js';
@@ -238,7 +238,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, features } = useEventConfig();
   const { rows, ready, error: listenerError, findRow } = sessions;
   // The room check states its own limits (roomWarning); a lasting failure is reported.
   useListenerFailureReport('session-room-check', { error: listenerError, hasRows: ready });
@@ -359,11 +359,11 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   const formSpeakerClashes = ready
     ? speakerClashes({ ...clashForm, speakerIds: availableChoice ? [...form.speakerIds, availableChoice] : form.speakerIds }, rows, eventConfig)
     : [];
-  // The site shows this session's published version until this form is
-  // published, so its clashes are named too, once each (#1692).
-  const sameClash = (a) => (b) => a.id === b.id && a.version === b.version && a.startTime === b.startTime
-    && JSON.stringify(a.speakerIds ?? null) === JSON.stringify(b.speakerIds ?? null);
-  const publishedOnly = (list, formList) => list.filter((clash) => !formList.some(sameClash(clash)));
+  // Name the published version's clashes that the form does not already list.
+  const publishedOnly = (list, formList) => {
+    const formKeys = new Set(formList.map(clashKey));
+    return list.filter((clash) => !formKeys.has(clashKey(clash)));
+  };
   const liveClashes = ready && row?.live
     ? rowClashes({ id: row.id, current: row.live }, rows, eventConfig)
     : { room: [], speaker: [] };
@@ -402,7 +402,8 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
     return `This session’s published version and “${clash.title}” (${word}) ${what} on ${dayName(mine.dayId)}: this session ${timesOf(mine)}, “${clash.title}” ${theirDay}${timesOf(theirs)}.`;
   };
   const liveRoomNote = liveRoomClashes.map((clash) => liveNote(clash)).join(' ');
-  const placeWarning = [formRoomWarning, liveRoomNote].filter(Boolean).join(' ');
+  const scheduleNote = features.schedule ? '' : 'The public schedule is turned off. The site shows no sessions.';
+  const placeWarning = [formRoomWarning, liveRoomNote, liveRoomNote && scheduleNote].filter(Boolean).join(' ');
   const placeClashes = [...formRoomClashes, ...liveRoomClashes];
   const peopleClashes = [...formSpeakerClashes, ...liveSpeakerClashes];
   const dayEnd = endsAfterDay(form, configuredDays);
@@ -445,6 +446,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
         const names = clash.speakerIds.map((id) => findSpeaker(id)?.displayName ?? 'A speaker').join(' and ');
         return `${liveNote(clash, `both list ${names}`)} `;
       }).join('')}
+      {liveSpeakerClashes.length > 0 && scheduleNote ? `${scheduleNote} ` : ''}
       You can still save.
       <ClashLinks clashes={peopleClashes} search={search} />
     </>

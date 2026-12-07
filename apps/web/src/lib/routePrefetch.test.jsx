@@ -174,7 +174,7 @@ describe('route import lifecycle', () => {
       const Root = kind === 'admin'
         ? routePage(() => Promise.resolve({
           default: () => <Suspense fallback={<p>Loading admin page</p>}><Page /></Suspense>,
-        }), { clearReloadOnLoad: false }).Component
+        })).Component
         : Page;
       await act(async () => {
         view = render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><Root /></Suspense></ErrorBoundary></MemoryRouter>);
@@ -183,11 +183,11 @@ describe('route import lifecycle', () => {
     try {
       await openPage();
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
       view.unmount();
       await openPage();
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       view?.unmount();
@@ -195,7 +195,7 @@ describe('route import lifecycle', () => {
     }
   });
 
-  it('keeps the reload budget when Vite returns no module after starting recovery', async () => {
+  it('keeps the reload budget when Vite rejects the import after starting recovery', async () => {
     sessionStorage.removeItem(RELOAD_FLAG);
     const reload = vi.fn();
     restoreReload = installChunkReload(window, { reload, isPrefetching: isRoutePrefetchPending });
@@ -212,7 +212,7 @@ describe('route import lifecycle', () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 replaced-page.js');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
       expect(screen.getByRole('alert')).toHaveTextContent('A page file did not load.');
     } finally {
       quietExpectedError.mockRestore();
@@ -251,7 +251,7 @@ describe('route import lifecycle', () => {
         render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading route</p>}><navigation.Component /></Suspense></ErrorBoundary></MemoryRouter>);
       });
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 navigation.js');
+      expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     } finally {
       finish(await import('../test/fixtures/PrefetchedRoute.jsx'));
       await speculation;
@@ -259,13 +259,13 @@ describe('route import lifecycle', () => {
     }
   });
 
-  it('renders a prefetched module synchronously and clears the reload budget only on navigation', async () => {
+  it('renders a prefetched module synchronously without restoring a spent reload budget', async () => {
     await page.prefetch();
     expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     render(<Suspense fallback={<p>Loading route</p>}><page.Component /></Suspense>);
     expect(screen.getByText('Prefetched route')).toBeInTheDocument();
     expect(screen.queryByText('Loading route')).toBeNull();
-    expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull();
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     expect(imports).toBe(1);
   });
 

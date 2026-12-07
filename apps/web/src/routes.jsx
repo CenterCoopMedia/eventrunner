@@ -10,7 +10,7 @@ function pageRoute(path, importer, label, chunkName, shape) {
 // loaded alongside the editor rather than with the public first paint.
 export const adminRoute = Object.assign(routePage(
   () => Promise.all([import('./admin/AdminApp.jsx'), loadPresetRemaps()]).then(([module]) => module),
-  { clearReloadOnLoad: false, chunkName: 'AdminApp' },
+  { chunkName: 'AdminApp' },
 ), { path: 'admin/*' });
 
 // Route rendering and intent matching use these same paths and importers.

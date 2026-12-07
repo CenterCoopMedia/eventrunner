@@ -174,9 +174,9 @@ describe('Layout public model tools', () => {
   });
 
   it('keeps the shell visible when optional recovery cannot reload', async () => {
-    const error = new Error('chunk failed');
+    const error = new TypeError('Importing a module script failed.');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const recover = vi.spyOn(chunkReload, 'reloadOnce').mockReturnValue(false);
+    const recover = vi.spyOn(chunkReload, 'recoverChunk').mockResolvedValue(false);
     const FailedRegistration = optionalOnDemand(
       () => Promise.reject(error),
       'public model tools',
@@ -215,8 +215,8 @@ describe('optional imports during route speculation', () => {
     sessionStorage.clear();
     reload = vi.fn();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const actualReloadOnce = chunkReload.reloadOnce;
-    vi.spyOn(chunkReload, 'reloadOnce').mockImplementation((options = {}) => actualReloadOnce({ ...options, reload }));
+    const actualRecoverChunk = chunkReload.recoverChunk;
+    vi.spyOn(chunkReload, 'recoverChunk').mockImplementation((options = {}) => actualRecoverChunk({ ...options, reload }));
     const pending = routePage(() => new Promise((resolve) => { finish = resolve; }));
     speculation = pending.prefetch();
     removeListener = chunkReload.installChunkReload(window, { reload, isPrefetching: isRoutePrefetchPending });
@@ -243,14 +243,14 @@ describe('optional imports during route speculation', () => {
   }
 
   it.each([false, true])('keeps its fallback and respects a spent reload budget: %s', async (spent) => {
-    if (spent) sessionStorage.setItem(chunkReload.RELOAD_FLAG, '1 unknown');
+    if (spent) sessionStorage.setItem(chunkReload.RELOAD_FLAG, '1');
     const Optional = optionalOnDemand(failedImport, 'account menu');
     render(<><p>Required shell</p><Suspense fallback={null}><Optional /></Suspense></>);
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(isRoutePrefetchPending()).toBe(true);
     expect(errors[0].defaultPrevented).toBe(false);
     expect(reload).toHaveBeenCalledTimes(spent ? 0 : 1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1 unknown');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
     expect(screen.getByText('Required shell')).toBeVisible();
   });
 
@@ -261,7 +261,7 @@ describe('optional imports during route speculation', () => {
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
     expect(errors.every((event) => !event.defaultPrevented)).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1 unknown');
+    expect(sessionStorage.getItem(chunkReload.RELOAD_FLAG)).toBe('1');
   });
 });
 

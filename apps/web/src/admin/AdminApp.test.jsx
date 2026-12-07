@@ -268,10 +268,11 @@ describe('admin route gating', () => {
     }
   });
 
-  it('re-arms recovery after a successful static leaf, then reloads only once for later missing lazy leaves', async () => {
+  it('keeps a spent budget after a successful static leaf and offers manual reload for missing lazy leaves', async () => {
     sessionStorage.setItem(RELOAD_FLAG, '1');
     const healthy = await renderAt('/admin/speakers');
-    await waitFor(() => expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull());
+    expect(await screen.findByRole('heading', { name: 'Speakers', exact: true })).toBeInTheDocument();
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     healthy.unmount();
     const reload = vi.fn();
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -282,15 +283,15 @@ describe('admin route gating', () => {
         await act(async () => {
           missing = render(<MemoryRouter><ErrorBoundary reload={reload}><Suspense fallback={<p>Loading the leaf</p>}><Missing /></Suspense></ErrorBoundary></MemoryRouter>);
         });
-        expect(reload).toHaveBeenCalledTimes(1);
-        expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1 unknown');
+        expect(reload).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
         expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
         missing.unmount();
       }
     } finally { missing?.unmount(); quiet.mockRestore(); }
   });
 
-  it('preserves the spent budget until a pending static leaf commits', async () => {
+  it('preserves the spent budget while a pending static leaf commits', async () => {
     await import('./AdminApp.jsx');
     sessionStorage.setItem(RELOAD_FLAG, '1');
     let finish;
@@ -301,7 +302,8 @@ describe('admin route gating', () => {
     });
     expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     await act(async () => { pageRenderPending = null; finish(); });
-    await waitFor(() => expect(sessionStorage.getItem(RELOAD_FLAG)).toBeNull());
+    expect(await screen.findByRole('heading', { name: 'Speakers', exact: true })).toBeInTheDocument();
+    expect(sessionStorage.getItem(RELOAD_FLAG)).toBe('1');
     pending.unmount();
   });
 

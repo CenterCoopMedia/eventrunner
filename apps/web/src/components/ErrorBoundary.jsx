@@ -1,13 +1,37 @@
 // Render failures stay inside the page or form that failed. A navigation
 // retries a failed subtree without remounting healthy pages and steppers.
-import { Component } from 'react';
+import { Component, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { chunkRecoveryFailureMessage, isChunkLoadError, isChunkReloadPending, reloadOnce } from '../lib/chunkReload.js';
+import { chunkRecoveryFailureMessage, isChunkLoadError, recoverChunk } from '../lib/chunkReload.js';
 import { isClientErrorReportingEnabled, reportClientError } from '../lib/errorReporting.js';
 import { primaryActionClass } from './controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { readSavedPublicBuild, reloadPublicPageFromNetwork } from '../lib/savedPublicBuild.js';
 import './ErrorBoundary.css';
+
+const chunkLoadExplanation = 'A page file did not load. Check your connection and reload.';
+
+// Dynamic imports in effects and event handlers fail outside React's boundary.
+export function AsyncChunkRecovery() {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const onRejection = ({ reason }) => {
+      if (!isChunkLoadError(reason)) return;
+      setFailed(true);
+      void recoverChunk();
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, []);
+
+  if (!failed) return null;
+  return (
+    <div role="alert" className="fixed inset-x-0 top-0 z-50 mx-auto flex w-fit max-w-full flex-wrap items-center gap-xs rounded-brand border-hairline border-rule-hairline bg-surface px-md py-xs text-text-primary">
+      <p>{chunkLoadExplanation}</p>
+      <button type="button" onClick={reloadPublicPageFromNetwork} className={primaryActionClass}>Reload the page</button>
+    </div>
+  );
+}
 
 class RenderErrorBoundary extends Component {
   state = { failed: false, chunk: false, resetKey: this.props.resetKey };
@@ -22,13 +46,13 @@ class RenderErrorBoundary extends Component {
     return { failed: true, chunk: isChunkLoadError(error) };
   }
 
-  componentDidCatch(error, info) {
+  async componentDidCatch(error, info) {
     this.props.onFailure?.();
     const chunk = isChunkLoadError(error, info?.componentStack);
     if (chunk) {
       // Chrome and Firefox lazy-module errors are known only with the stack.
       if (!this.state.chunk) this.setState({ chunk: true });
-      if (reloadOnce({ reload: this.reloadChunk, error }) || isChunkReloadPending()) return;
+      if (await recoverChunk({ reload: this.reloadChunk })) return;
     }
     if (!IS_DEMO && isClientErrorReportingEnabled()) {
       const recoveryFailure = chunk ? chunkRecoveryFailureMessage(error) : null;
@@ -61,7 +85,7 @@ class RenderErrorBoundary extends Component {
     const Heading = inline ? 'strong' : 'h1';
     const savedChunk = this.state.chunk && readSavedPublicBuild();
     const explanation = this.state.chunk
-      ? 'A page file did not load. Check your connection and reload.'
+      ? chunkLoadExplanation
       : description || 'Reload the page to try again.';
     return (
       <div role="alert" className={inline

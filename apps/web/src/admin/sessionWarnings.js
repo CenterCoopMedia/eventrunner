@@ -109,6 +109,10 @@ export function speakerClashes(form, rows, eventConfig) {
   return clashes(form, rows, eventConfig, (revision) => shared(revision).length > 0, (revision) => ({ speakerIds: shared(revision) }));
 }
 
+export function clashKey({ id, version, title, dayId, startTime, endTime, speakerIds = [] }) {
+  return JSON.stringify([id, version, title, dayId, startTime, endTime, [...new Set(speakerIds)].sort()]);
+}
+
 /**
  * Every clash of one session with the others, its room or one of its
  * speakers, for the list and the schedule grid. Until a draft is published
@@ -132,7 +136,7 @@ export function rowClashes(row, rows, eventConfig) {
     const each = { room: roomClashes(form, rows, eventConfig), speaker: speakerClashes(form, rows, eventConfig) };
     for (const kind of ['room', 'speaker']) {
       for (const clash of each[kind]) {
-        const key = JSON.stringify(clash);
+        const key = clashKey(clash);
         const earlier = seen[kind].get(key);
         if (earlier) {
           earlier.own = null;
