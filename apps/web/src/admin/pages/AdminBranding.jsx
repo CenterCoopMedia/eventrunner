@@ -362,6 +362,12 @@ export function toThemeDoc(form) {
   return doc;
 }
 
+function themeEditKey(doc) {
+  // A preset's legacy colors are derived again by updateTheme.
+  const { colors, ...withoutColors } = doc;
+  return JSON.stringify(doc.preset ? withoutColors : doc);
+}
+
 const COLOR_LABELS = {
   primary: 'Primary',
   primaryDark: 'Primary (dark)',
@@ -523,6 +529,7 @@ export default function AdminBranding() {
   const { showToast } = useToast();
 
   const [form, setForm] = useState(() => toForm(theme));
+  const [published, setPublished] = useState(null);
   const [error, setError] = useState(null);
   const { action: saving, set: setSaving, begin: beginSave, capture: captureUnconfirmed, unconfirmed: unconfirmedSave, offline } = useAdminSaveState(false);
   const [heroEdit, setHeroEdit] = useState({ dirty: false, busy: false });
@@ -576,10 +583,14 @@ export default function AdminBranding() {
   }, [sources.theme, theme, reseedFromTheme]);
 
   const candidate = useMemo(() => toThemeDoc(form), [form]);
+  // Use the acknowledged publish while the listener still has the theme
+  // that preceded it. A later snapshot becomes the live baseline again.
+  const acknowledged = published?.previous === storedTheme ? published.doc : null;
+  const liveTheme = acknowledged ?? theme;
   // Whether the saved theme has a header choice (#1167).
-  const savedHeaderLogo = THEME_HEADER_LOGOS.includes(theme?.headerLogo);
-  const saved = useMemo(() => JSON.stringify(toThemeDoc(toForm(theme))), [theme]);
-  const isDirty = JSON.stringify(candidate) !== saved;
+  const savedHeaderLogo = THEME_HEADER_LOGOS.includes(liveTheme?.headerLogo);
+  const saved = useMemo(() => themeEditKey(acknowledged ?? toThemeDoc(toForm(theme))), [acknowledged, theme]);
+  const isDirty = themeEditKey(candidate) !== saved;
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -689,6 +700,7 @@ export default function AdminBranding() {
       // The whole doc is replaced, so every key opened or sent is checked.
       const expected = edit.expectedWhole(theme);
       await call('updateTheme', { theme, ...(expected ? { expected } : {}) });
+      setPublished({ previous: storedTheme, doc: theme });
       adoptTheme(theme);
       setStatus('Published. The public site shows the new style now.');
       showToast('Theme published.');
@@ -712,8 +724,8 @@ export default function AdminBranding() {
       setStatus('The theme is still publishing. Discard your theme changes once it finishes.');
       return;
     }
-    reseedFromTheme(theme);
-    adoptTheme(storedTheme);
+    reseedFromTheme(liveTheme);
+    adoptTheme(acknowledged ?? storedTheme);
     setStatus('Theme changes discarded. The form shows the published theme.');
   }
 
