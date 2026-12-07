@@ -93,13 +93,12 @@ describe('PitchFormOptions', () => {
     let reply;
     const call = vi.fn(() => new Promise((resolve) => { reply = resolve; }));
     const { rerender } = render(<OnPage settings={SETTINGS} call={call} />);
-    addItem('Tracks', 'Keynote');
+    fireEvent.input(screen.getByLabelText('Tracks'), { target: { value: 'Keynote' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     const saved = {
       formOptions: { ...SETTINGS.formOptions, tracks: ['Keynote'] },
       formOptionsUpdatedAt: '2026-12-05T20:00:00.000Z',
     };
-    rerender(<OnPage settings={saved} call={call} />);
     rerender(<OnPage settings={{
       formOptions: { ...saved.formOptions, formats: ['Workshop'] },
       formOptionsUpdatedAt: new Date('2026-12-05T20:00:01.000Z'),
@@ -107,6 +106,8 @@ describe('PitchFormOptions', () => {
     await act(async () => reply(saved));
 
     expect(within(screen.getByRole('list', { name: 'Formats list' })).getByText('Workshop')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Tracks list' })).getByText('Keynote')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tracks')).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 

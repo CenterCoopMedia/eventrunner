@@ -126,14 +126,12 @@ export default function PitchFormOptions({ settings, call, control }) {
     setServerError(null);
     try {
       const response = await call('updatePitchFormOptions', { formOptions: checked.options, expected: opened.expected(OPTION_KEYS) });
-      if (!acceptSnapshot(response.formOptionsUpdatedAt)) {
-        setResult('Pitch form options saved.');
-        return true;
-      }
       // The transaction may keep another editor's changes to lists this
-      // request left alone, even when their snapshot arrived before this
-      // response. Its returned options are the saved state.
-      const stored = readPitchFormOptions({ formOptions: response.formOptions ?? checked.options });
+      // request left alone. A newer listener snapshot takes precedence over
+      // the merged options from this reply, and both cases clear sent text.
+      const stored = acceptSnapshot(response.formOptionsUpdatedAt)
+        ? readPitchFormOptions({ formOptions: response.formOptions ?? checked.options })
+        : JSON.parse(seenKey.current);
       const storedForm = formOf(stored);
       const unchanged = (field) => edits.current[field] === sentEdits[field];
       // Keep a change queued after submission. That field still compares
