@@ -39,7 +39,7 @@ import AdminPageHeader, {
 import { UPDATE_CATEGORY_MAX } from 'shared/update';
 import '../operationRecovery.css';
 import BusyLabel from '../../components/BusyLabel.jsx';
-import { EditConflictNotice, useEditConflict } from '../editConflict.jsx';
+import { DELETED_EDIT_NOTICE, EditConflictNotice, useEditConflict } from '../editConflict.jsx';
 import { EditHold } from '../editHold.jsx';
 
 const EMPTY_FORM = { message: '', pinned: false, category: '', audience: 'everyone' };
@@ -97,7 +97,8 @@ export default function AdminLiveUpdates() {
   const removedRef = useRef(null);
   const writeRef = useRef(false);
   const edit = useEditConflict();
-  const saveId = edit.conflict?.deleted ? null : editingId;
+  const deleted = edit.conflict?.deleted === true;
+  const saveId = deleted ? null : editingId;
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (removed) removedRef.current?.focus(); }, [removed]);
@@ -227,7 +228,7 @@ export default function AdminLiveUpdates() {
       ) : null}
 
       <Panel title={editingId ? 'Edit update' : 'Post an update'}>
-        <EditHold holdKey={saveId ? `live_updates/${saveId}` : null} onLeave={cancelEdit}>
+        <EditHold holdKey={saveId ? `live_updates/${saveId}` : null} onLeave={cancelEdit} notice={deleted ? DELETED_EDIT_NOTICE : undefined}>
         <form ref={composerRef} className="flex flex-col gap-sm" onSubmit={submit} onChangeCapture={() => setOutcome(null)}>
           <fieldset  disabled={saving || Boolean(deletingId)} className="admin-live-composer min-w-0">
           <legend className="sr-only">Update details </legend>
@@ -263,7 +264,7 @@ export default function AdminLiveUpdates() {
           </div>
           </fieldset>
           <EditConflictNotice
-            conflict={edit.conflict}
+            conflict={deleted ? null : edit.conflict}
             latest={latest}
             labels={FIELD_LABELS}
             format={shownField}
@@ -277,7 +278,7 @@ export default function AdminLiveUpdates() {
           <div className="flex flex-wrap gap-xs">
             <button type="submit" className={primaryButtonClass} disabled={saving || Boolean(deletingId)} aria-busy={saving || undefined}>
               <BusyLabel busy={saving} pending={saveId ? 'Saving the update…' : 'Posting the update…'}>
-                {edit.conflict?.deleted ? 'Post as new update' : editingId ? 'Save changes' : 'Post update'}
+                {deleted ? 'Post as new update' : editingId ? 'Save changes' : 'Post update'}
               </BusyLabel>
             </button>
             {editingId ? (

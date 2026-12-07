@@ -192,15 +192,15 @@ function Action({ onClick, disabled, children }) {
  * The one line that says who holds the record. It keeps one height in every
  * state, from the first render, so nothing under it moves.
  */
-export function EditHoldStatus({ hold, onLeave }) {
-  if (hold.state === 'off') return null;
+export function EditHoldStatus({ hold, onLeave, notice }) {
+  if (hold.state === 'off' && !notice) return null;
   const reading = hold.state === 'held' || hold.state === 'taken';
   return (
     <div
       className="admin-edit-hold flex h-10 items-center gap-xs overflow-hidden text-admin-sm text-admin-ink-secondary"
       data-hold={hold.state}
     >
-      <p role={roleFor(hold)} className="line-clamp-2 min-w-0 flex-1">{lineFor(hold)}</p>
+      <p role={notice ? 'alert' : roleFor(hold)} className="line-clamp-2 min-w-0 flex-1">{notice ?? lineFor(hold)}</p>
       {hold.asker ? (
         <>
           <Action onClick={hold.give} disabled={hold.busy}>Give it to {hold.asker.name === 'You' ? 'your other tab' : hold.asker.name}</Action>
@@ -265,12 +265,12 @@ export function EditHoldFields({ hold, children }) {
  * panel (a settings page, the page editor). A save bar rendered inside reads
  * the hold through context.
  */
-export function EditHold({ holdKey, onLeave, children }) {
+export function EditHold({ holdKey, onLeave, notice, children }) {
   const hold = useEditHold(holdKey);
   // One shape in every state, so opening a hold does not remount the fields.
   return (
     <>
-      <EditHoldStatus hold={hold} onLeave={onLeave} />
+      <EditHoldStatus hold={hold} onLeave={onLeave} notice={notice} />
       <EditHoldFields hold={hold}>{children}</EditHoldFields>
     </>
   );

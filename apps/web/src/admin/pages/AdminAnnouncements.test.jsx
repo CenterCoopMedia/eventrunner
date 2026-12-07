@@ -158,7 +158,7 @@ describe('AdminAnnouncements', () => {
     act(() => report([]));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByRole('heading', { name: 'Someone deleted this while you were editing' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone deleted this while you were editing');
     expect(screen.queryByText('Reading their version…')).toBeNull();
     expect(message).toHaveValue('Keep these updates.');
     fireEvent.click(screen.getByRole('button', { name: 'Save as new announcement' }));

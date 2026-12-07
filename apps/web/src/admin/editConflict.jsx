@@ -50,6 +50,8 @@ export function isEditConflict(error) {
   return error?.status === 409 && error?.code === 'edit-conflict';
 }
 
+export const DELETED_EDIT_NOTICE = 'Someone deleted this while you were editing. Your edits are still here.';
+
 /**
  * Holds the record an editor opened and the conflict its last save met.
  * Call adopt(record) when the form is filled from a record, and overrule(latest)
