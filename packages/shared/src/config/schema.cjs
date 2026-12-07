@@ -865,6 +865,10 @@ function validateTheme(theme) {
     }
   }
 
+  if (theme.hyphenateWords != null && typeof theme.hyphenateWords !== 'boolean') {
+    errors.push('theme.hyphenateWords: must be true or false');
+  }
+
   // The preset (brief §4). `data-theme` carries this id, and it is the base
   // every other theme field refines.
   if (theme.preset != null && !THEME_PRESET_IDS.includes(theme.preset)) {

@@ -244,6 +244,7 @@ function toForm(theme) {
     tokens,
     colors,
     fonts,
+    hyphenateWords: theme?.hyphenateWords !== false,
     logos,
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
@@ -327,6 +328,7 @@ export function toThemeDoc(form) {
   const doc = {
     colors: filled(form.colors),
     fonts: filled(form.fonts),
+    hyphenateWords: form.hyphenateWords,
     logos: filled(form.logos),
     mode: form.mode,
   };
@@ -1180,6 +1182,14 @@ export default function AdminBranding() {
                       error={fieldErrors.get(`theme.fonts.${role}`)}
                     />
                   ))}
+                </div>
+                <div className="mt-md">
+                  <CheckboxField
+                    label="Hyphenate words"
+                    hint="Allow the browser to hyphenate words at line breaks on the public site."
+                    checked={form.hyphenateWords}
+                    onChange={(hyphenateWords) => setForm((current) => ({ ...current, hyphenateWords }))}
+                  />
                 </div>
               </section>
 

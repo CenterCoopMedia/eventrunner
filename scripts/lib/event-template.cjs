@@ -67,7 +67,7 @@ const EVENT_TEMPLATE_FIELDS = Object.freeze([
  * target starts on the placeholders until the operator uploads the files.
  */
 const THEME_TEMPLATE_KEYS = Object.freeze([
-  'preset', 'colors', 'fonts', 'optionPicks', 'tokens', 'mode', 'header',
+  'preset', 'colors', 'fonts', 'hyphenateWords', 'optionPicks', 'tokens', 'mode', 'header',
   'texture', 'radius', 'density', 'navPlacement', 'adminScheme', 'motifSet', 'brandColor',
   // Where the logo shows (#1167). The logo files and their description
   // stay behind with `logos`.
