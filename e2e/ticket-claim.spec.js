@@ -24,6 +24,7 @@ test.describe.serial('Ticket claim -> approved -> bookmark', () => {
     // The real OTP exchange must verify this account, not replace it.
     await adminAuth().createUser({ uid, email, emailVerified: false });
     await adminDb().collection('tickets').doc(externalId).set({
+      externalId,
       provider: 'manual',
       orderId,
       email,
