@@ -112,9 +112,14 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
     return { action: 'skip', reason: 'exists (re-run with --force to refresh)', value: existing };
   }
   const value = mergeConfigDoc(existing, next);
-  if (docId === 'features' && !Object.hasOwn(next, 'coreWebVitals')
-    && typeof existing.coreWebVitals === 'boolean' && existing.updatedBy !== SEED_ACTOR.email) {
-    value.coreWebVitals = existing.coreWebVitals;
+  if (docId === 'features') {
+    if (!Object.hasOwn(next, 'coreWebVitals')
+      && typeof existing.coreWebVitals === 'boolean' && existing.updatedBy !== SEED_ACTOR.email) {
+      value.coreWebVitals = existing.coreWebVitals;
+    }
+    // The organizer owns the approval setting once the site is provisioned.
+    if (Object.hasOwn(existing, 'autoApproveTicketHolders')) value.autoApproveTicketHolders = existing.autoApproveTicketHolders;
+    else delete value.autoApproveTicketHolders;
   }
   return { action: 'overwrite', reason: 'refreshed under --force', value };
 }

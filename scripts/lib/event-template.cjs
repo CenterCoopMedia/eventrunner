@@ -244,7 +244,7 @@ function storageObjectPath(value) {
 
 /** Feature switches that let the public send something in, or show people. */
 const PUBLIC_INTAKE_FEATURES = Object.freeze([
-  'feedbackInbox', 'changeRequests', 'publicAttendeeProfiles', 'autoApproveTicketHolders', 'webmcpPublic',
+  'feedbackInbox', 'changeRequests', 'publicAttendeeProfiles', 'webmcpPublic',
   'calendarSync', 'attendeeDirectory',
 ]);
 
@@ -294,10 +294,10 @@ function pickTheme(theme) {
   return { value, dropped, assets };
 }
 
-function pickFeatures(features) {
-  // A monitoring choice belongs to its deployment.
-  // A template carries presentation choices, never this client's opt-in.
-  const portable = KNOWN_FEATURE_KEYS.filter((key) => key !== 'coreWebVitals');
+function pickFeatures(features, { transferring = true } = {}) {
+  // Monitoring and attendee approval belong to the target deployment.
+  const portable = KNOWN_FEATURE_KEYS.filter((key) => key !== 'coreWebVitals' &&
+    (!transferring || key !== 'autoApproveTicketHolders'));
   const value = {};
   for (const key of portable) {
     if (typeof features?.[key] === 'boolean') value[key] = features[key];
@@ -537,7 +537,7 @@ function formatInventory(template) {
   for (const [path, fields] of Object.entries(inventory.leftOut)) {
     if (fields.length > 0) lines.push(`  - ${path} fields: ${fields.join(', ')}`);
   }
-  const features = isPlainObject(template.answers?.features) ? template.answers.features : {};
+  const features = pickFeatures(template.answers?.features).value;
   if (Object.keys(features).length > 0) {
     lines.push('');
     lines.push('Feature switches carried:');
@@ -607,7 +607,7 @@ function parseTemplateFile(text) {
   for (const key of pickTheme(answers.theme || {}).dropped) {
     errors.push(`template.answers.theme.${key}: not on the template allowlist`);
   }
-  for (const key of pickFeatures(answers.features || {}).dropped) {
+  for (const key of pickFeatures(answers.features, { transferring: false }).dropped) {
     errors.push(`template.answers.features.${key}: not on the template allowlist`);
   }
   for (const key of pickBadges(answers.badges || {}).dropped) {
@@ -787,7 +787,10 @@ function deepMerge(base, over) {
 
 /** Template answers under the new event's own answers: the answers file wins. */
 function mergeTemplateAnswers(template, answers) {
-  return deepMerge(template.answers, answers);
+  return deepMerge({
+    ...template.answers,
+    features: pickFeatures(template.answers.features).value,
+  }, answers);
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

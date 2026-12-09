@@ -29,6 +29,15 @@ test('config docs are left alone on re-run unless --force is passed', () => {
   assert.equal(decideConfigWrite({ docId: 'event', existing, next, force: true }).action, 'overwrite');
 });
 
+test('refreshing an existing site keeps its ticket approval choice', () => {
+  const next = { autoApproveTicketHolders: true, schedule: true };
+  for (const existing of [{ autoApproveTicketHolders: false }, {}]) {
+    const { value } = decideConfigWrite({ docId: 'features', existing, next, force: true });
+    assert.deepEqual(value, { ...existing, schedule: true });
+  }
+  assert.deepEqual(decideConfigWrite({ docId: 'features', existing: null, next }).value, next);
+});
+
 test('a --force refresh never takes back what another writer owns', () => {
   const existing = {
     name: 'Client edited',
