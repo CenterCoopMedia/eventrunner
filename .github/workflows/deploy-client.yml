@@ -1,7 +1,7 @@
 name: Deploy client
 
-# Reusable, workflow_call-only: every job below declares
-# `environment: ${{ inputs.client }}`, which resolves correctly for both the
+# Reusable, workflow_call-only: every job below names the
+# `${{ inputs.client }}` environment, which resolves correctly for both the
 # push-fanout and the workflow_dispatch caller because the value arrives as
 # a workflow input, not as `inputs.client` read off the outer event.
 #
@@ -43,7 +43,6 @@ on:
 permissions:
   contents: read
   actions: read
-  deployments: read
   id-token: write # required for google-github-actions/auth (WIF)
 
 concurrency:
@@ -147,7 +146,10 @@ jobs:
   validate-env:
     name: Validate deploy-time environment
     needs: guard
-    environment: ${{ inputs.client }}
+    # Reads settings only; no deployment record (issue #1766).
+    environment:
+      name: ${{ inputs.client }}
+      deployment: false
     runs-on: ubuntu-latest
     outputs:
       publisher-enabled: ${{ steps.validate.outputs.publisher-enabled }}
@@ -651,7 +653,10 @@ jobs:
   build:
     name: Build web app
     needs: content
-    environment: ${{ inputs.client }}
+    # Reads settings only; no deployment record (issue #1766).
+    environment:
+      name: ${{ inputs.client }}
+      deployment: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -922,7 +927,10 @@ jobs:
   smoke:
     name: Post-deploy smoke test
     needs: post
-    environment: ${{ inputs.client }}
+    # Reads settings only; no deployment record (issue #1766).
+    environment:
+      name: ${{ inputs.client }}
+      deployment: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

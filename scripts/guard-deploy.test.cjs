@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { main } = require('./guard-deploy.cjs');
+const { deployJobs, main } = require('./guard-deploy.cjs');
 
 const RUN = 'a'.repeat(40);
 const NEWER = 'b'.repeat(40);
@@ -18,15 +18,29 @@ const env = {
   GITHUB_STEP_SUMMARY: '/test-summary',
   GITHUB_TOKEN: 'test-token',
 };
-const deployment = (id, sha, environment = env.EVENT_DEPLOY_ENVIRONMENT) => ({
-  id, sha, environment, created_at: new Date(1_700_000_000_000 + id * 1000).toISOString(),
-});
+const at = (seconds) => new Date(1_700_000_000_000 + seconds * 1000).toISOString();
+const hosting = (environment = env.EVENT_DEPLOY_ENVIRONMENT) =>
+  environment === 'console' ? 'Deploy the console' : `Deploy (${environment}) / Deploy hosting`;
+const named = (name, environment = env.EVENT_DEPLOY_ENVIRONMENT) => `Deploy (${environment}) / ${name}`;
 
-async function guard({ rows = [], states = {}, jobs = {}, ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError } = {}) {
+// One run of the deploy workflow. Runs with a higher id are newer; each job
+// starts one second after the previous one, in the order given.
+function run(id, sha, jobs = [{}], { environment, ...fields } = {}) {
+  return {
+    id, head_sha: sha, status: 'completed', created_at: at(id * 1000), updated_at: at(id * 1000 + 900), ...fields,
+    jobs: jobs.map((job, index) => ({
+      id: id * 1000 + index, run_id: id, head_sha: sha, name: hosting(environment), status: 'completed',
+      conclusion: 'success', started_at: at(id * 1000 + index + 1), steps: [], ...job,
+    })),
+  };
+}
+
+async function guard({ runs = [], ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError, failJobs } = {}) {
   const calls = [];
   const messages = [];
   const git = [];
   const summaries = [];
+  const target = environment || env.EVENT_DEPLOY_ENVIRONMENT;
   const code = await main({
     env: { ...env, ...(environment && { EVENT_DEPLOY_ENVIRONMENT: environment }), ...envValues },
     fetch: async (url, options) => {
@@ -35,37 +49,23 @@ async function guard({ rows = [], states = {}, jobs = {}, ancestry = [], fetchEr
       assert.equal(options.redirect, 'error');
       if (fetchError) throw new Error('sensitive transport error test-token');
       const api = new URL(url);
-      const match = api.pathname.match(/\/deployments\/(\d+)\/statuses$/);
-      const job = api.pathname.match(/\/actions\/jobs\/(\d+)$/);
       assert.equal(api.origin, 'https://api.github.com');
-      if (!match && !job) {
-        assert.equal(api.pathname, '/repos/CenterCoopMedia/eventrunner/deployments');
-        assert.equal(api.searchParams.get('environment'), environment || env.EVENT_DEPLOY_ENVIRONMENT);
-        assert.equal(api.searchParams.get('per_page'), '100');
-      } else if (match) {
-        assert.equal(api.searchParams.get('per_page'), '1');
-      }
-      const statuses = (id) => states[id] ?? [{ state: 'success' }];
+      assert.equal(api.searchParams.get('per_page'), '100');
+      const page = Number(api.searchParams.get('page'));
+      const slice = (rows) => rows.slice((page - 1) * 100, page * 100);
+      const jobs = api.pathname.match(/^\/repos\/CenterCoopMedia\/eventrunner\/actions\/runs\/(\d+)\/jobs$/);
       let body;
-      if (job) {
-        const id = Number(job[1]) - 2000;
-        const state = statuses(id)[0]?.state;
-        body = {
-          id: Number(job[1]), run_id: id + 1000, head_sha: rows.find((row) => row.id === id).sha,
-          name: environment === 'console' ? 'Deploy the console' : `Deploy (${environment || env.EVENT_DEPLOY_ENVIRONMENT}) / Deploy hosting`,
-          conclusion: ['success', 'inactive'].includes(state) ? 'success' : 'failure',
-          steps: [], ...jobs[id],
-        };
-      } else if (match) {
-        const id = Number(match[1]);
-        body = statuses(id);
-        if (Array.isArray(body)) body = body.map((item) => ({
-          log_url: `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${id + 1000}/job/${id + 2000}`, ...item,
-        }));
+      if (jobs) {
+        assert.equal(api.searchParams.get('filter'), 'all');
+        const found = runs.find((row) => row.id === Number(jobs[1]));
+        body = { total_count: found.jobs.length, jobs: slice(found.jobs) };
       } else {
-        body = rows.slice((Number(api.searchParams.get('page')) - 1) * 100, Number(api.searchParams.get('page')) * 100);
+        const workflow = target === 'console' ? 'deploy-console.yml' : 'deploy.yml';
+        assert.equal(api.pathname, `/repos/CenterCoopMedia/eventrunner/actions/workflows/${workflow}/runs`);
+        assert.equal(api.searchParams.get('branch'), 'main');
+        body = { workflow_runs: slice(runs).map(({ jobs: _, ...row }) => row) };
       }
-      return { ok: status === 200, json: async () => {
+      return { ok: status === 200 && !(jobs && failJobs), status: jobs && failJobs ? failJobs : status, json: async () => {
         if (jsonError) throw new Error('sensitive JSON error test-token');
         return body;
       } };
@@ -88,7 +88,7 @@ async function guard({ rows = [], states = {}, jobs = {}, ancestry = [], fetchEr
 }
 
 test('a newer live descendant stops the run with target, both SHAs and run ID', async () => {
-  const result = await guard({ rows: [deployment(1, NEWER)], ancestry: [0] });
+  const result = await guard({ runs: [run(1, NEWER)], ancestry: [0] });
   assert.equal(result.code, 1);
   assert.match(result.messages, /newer descendant is already live/);
   for (const value of ['environment=ncsummit', `live_sha=${NEWER}`, `run_sha=${RUN}`, 'run_id=1234']) {
@@ -98,13 +98,13 @@ test('a newer live descendant stops the run with target, both SHAs and run ID', 
 });
 
 test('same-SHA redeploy proceeds without ancestry calls', async () => {
-  const result = await guard({ rows: [deployment(1, RUN)] });
+  const result = await guard({ runs: [run(1, RUN)] });
   assert.equal(result.code, 0);
   assert.deepEqual(result.git, []);
 });
 
 test('an older live ancestor permits a forward deploy', async () => {
-  const result = await guard({ rows: [deployment(1, OLDER)], ancestry: [1, 0] });
+  const result = await guard({ runs: [run(1, OLDER)], ancestry: [1, 0] });
   assert.equal(result.code, 0);
   assert.deepEqual(result.git, [
     ['merge-base', '--is-ancestor', RUN, OLDER],
@@ -112,31 +112,32 @@ test('an older live ancestor permits a forward deploy', async () => {
   ]);
 });
 
-test('client deploy history is ordered by creation time when job deployment IDs cross', async () => {
+test('deploy history is ordered by job start time, so a rerun of an older run is newest', async () => {
   const environment = 'fresh-nov11-ae21';
-  const liveSHA = 'b72603ee195e6909f55628ed51425354e1e7b411';
-  const rows = [
-    [7949115549, '18:12:57'], [7949061204, '18:10:22'], [7949044876, '18:09:36'],
-    [7948876336, '18:01:31'], [7948861589, '18:00:53'], [7948861591, '18:00:52'],
-    [7948861588, '18:00:52'], [7948854060, '18:00:32'],
-  ].map(([id, time]) => ({ id, sha: liveSHA, environment, created_at: `2026-11-20T${time}Z` }));
-  const states = Object.fromEntries(rows.slice(1).map(({ id }) => [id, [{ state: 'inactive' }]]));
-  rows.push({ id: 7943320410, sha: OLDER, environment, created_at: '2026-11-20T13:52:31Z' });
-  const jobs = {
-    7949115549: { name: `Deploy (${environment}) / Post-deploy smoke test` },
-    7949061204: { name: `Deploy (${environment}) / Refresh the SSR meta functions after hosting (template ordering)` },
-  };
-  const forward = await guard({ rows, states, jobs, environment, ancestry: [1, 0] });
-  assert.equal(forward.code, 0, forward.messages);
-  assert.match(forward.messages, new RegExp(`live_sha=${liveSHA}`));
-  assert.deepEqual(forward.git, [
-    ['merge-base', '--is-ancestor', RUN, liveSHA],
-    ['merge-base', '--is-ancestor', liveSHA, RUN],
-  ]);
+  const deploy = [
+    { name: named('Validate deploy-time environment', environment) },
+    { name: hosting(environment) },
+    { name: named('Refresh the SSR meta functions after hosting (template ordering)', environment) },
+    { name: named('Post-deploy smoke test', environment) },
+  ];
+  const newer = run(2, NEWER, deploy, { environment });
+  const older = run(1, OLDER, deploy, { environment });
+  // Attempt 2 of the older run started after the newer run finished.
+  const rerun = run(1, OLDER, deploy, { environment, updated_at: at(4000) });
+  rerun.jobs = [...older.jobs, ...rerun.jobs.map((job, index) => ({ ...job, id: 9000 + index, started_at: at(3000 + index) }))];
 
-  const backward = await guard({ rows, states, jobs, environment, ancestry: [0] });
-  assert.equal(backward.code, 1);
-  assert.match(backward.messages, /newer descendant is already live/);
+  const forward = await guard({ runs: [newer, older], environment, ancestry: [1, 0] });
+  assert.equal(forward.code, 0, forward.messages);
+  assert.match(forward.messages, new RegExp(`live_sha=${NEWER}`));
+
+  // An unfinished run is read first, but its earlier jobs wait for the rerun.
+  const rolledBack = await guard({ runs: [{ ...newer, status: 'in_progress' }, rerun], environment, ancestry: [1, 0] });
+  assert.equal(rolledBack.code, 0, rolledBack.messages);
+  assert.match(rolledBack.messages, new RegExp(`live_sha=${OLDER}`));
+  assert.deepEqual(rolledBack.git, [
+    ['merge-base', '--is-ancestor', RUN, OLDER],
+    ['merge-base', '--is-ancestor', OLDER, RUN],
+  ]);
 });
 
 test('an environment never deployed permits its first deploy', async () => {
@@ -146,18 +147,23 @@ test('an environment never deployed permits its first deploy', async () => {
   assert.equal(result.calls.length, 1);
 });
 
-test('deployment API failures fail closed and redact response details', async () => {
-  for (const options of [{ status: 403 }, { fetchError: true }, { jsonError: true }]) {
+test('GitHub API failures fail closed, name the HTTP status and redact response details', async () => {
+  for (const [options, message] of [
+    [{ status: 403 }, /GitHub API returned HTTP 403 for \/repos\/CenterCoopMedia\/eventrunner\/actions\/workflows\/deploy\.yml\/runs;/],
+    [{ runs: [run(1, NEWER)], failJobs: 502 }, /GitHub API returned HTTP 502 for \/repos\/CenterCoopMedia\/eventrunner\/actions\/runs\/1\/jobs;/],
+    [{ fetchError: true }, /GitHub API request failed/],
+    [{ jsonError: true }, /GitHub API returned invalid JSON/],
+  ]) {
     const result = await guard(options);
     assert.equal(result.code, 1);
-    assert.match(result.messages, /Deployment API/);
+    assert.match(result.messages, message);
     assert.deepEqual(result.git, []);
   }
 });
 
 test('Git ancestry failures and diverged history fail closed', async () => {
   for (const ancestry of [[128], [null], [1, 128], [1, 1]]) {
-    const result = await guard({ rows: [deployment(1, NEWER)], ancestry });
+    const result = await guard({ runs: [run(1, NEWER)], ancestry });
     assert.equal(result.code, 1);
     assert.match(result.messages, /Cannot verify Git ancestry|have diverged/);
   }
@@ -165,9 +171,7 @@ test('Git ancestry failures and diverged history fail closed', async () => {
 
 test('a failed post-deploy check cannot hide successful hosting at a newer SHA', async () => {
   const result = await guard({
-    rows: [deployment(3, NEWER), deployment(2, NEWER), deployment(1, RUN)],
-    states: { 3: [{ state: 'failure' }] },
-    jobs: { 3: { name: 'Deploy (ncsummit) / Post-deploy smoke test' } },
+    runs: [run(2, NEWER, [{}, { name: named('Post-deploy smoke test'), conclusion: 'failure' }]), run(1, RUN)],
     ancestry: [0],
   });
   assert.equal(result.code, 1);
@@ -177,9 +181,10 @@ test('a failed post-deploy check cannot hide successful hosting at a newer SHA',
 
 test('a newer group that failed before deploying does not block the live SHA', async () => {
   const result = await guard({
-    rows: [deployment(3, NEWER), deployment(2, NEWER), deployment(1, RUN)],
-    states: { 3: [{ state: 'failure' }] },
-    jobs: { 3: { name: 'Deploy (ncsummit) / Deploy functions' }, 2: { name: 'Deploy (ncsummit) / Validate deploy-time environment' } },
+    runs: [
+      run(2, NEWER, [{ name: named('Validate deploy-time environment') }, { name: named('Deploy functions'), conclusion: 'failure' }]),
+      run(1, RUN),
+    ],
   });
   assert.equal(result.code, 0);
   assert.deepEqual(result.git, []);
@@ -187,8 +192,10 @@ test('a newer group that failed before deploying does not block the live SHA', a
 
 test('successful functions deploy counts even if its later migration failed', async () => {
   const result = await guard({
-    rows: [deployment(2, NEWER), deployment(1, RUN)], states: { 2: [{ state: 'failure' }] },
-    jobs: { 2: { name: 'Deploy (ncsummit) / Deploy functions', steps: [{ name: 'Deploy functions', conclusion: 'success' }] } },
+    runs: [
+      run(2, NEWER, [{ name: named('Deploy functions'), conclusion: 'failure', steps: [{ name: 'Deploy functions', conclusion: 'success' }] }]),
+      run(1, RUN),
+    ],
     ancestry: [0],
   });
   assert.equal(result.code, 1);
@@ -196,88 +203,98 @@ test('successful functions deploy counts even if its later migration failed', as
 
 test('a console rollout failure after its Deploy step still protects the deployed SHA', async () => {
   const result = await guard({
-    environment: 'console', rows: [deployment(2, NEWER, 'console'), deployment(1, RUN, 'console')],
-    states: { 2: [{ state: 'failure' }] }, jobs: { 2: { steps: [{ name: 'Deploy', conclusion: 'success' }] } }, ancestry: [0],
+    environment: 'console',
+    runs: [
+      run(2, NEWER, [{ conclusion: 'failure', steps: [{ name: 'Deploy', conclusion: 'success' }] }], { environment: 'console' }),
+      run(1, RUN, [{}], { environment: 'console' }),
+    ],
+    ancestry: [0],
   });
   assert.equal(result.code, 1);
 });
 
 test('same SHA with an in-progress redeploy still permits redeployment', async () => {
   const result = await guard({
-    rows: [deployment(3, RUN), deployment(2, RUN), deployment(1, OLDER)],
-    states: { 3: [{ state: 'in_progress' }] }, ancestry: [1, 0],
+    runs: [
+      run(3, RUN, [{ status: 'in_progress', conclusion: null }], { status: 'in_progress' }),
+      run(2, RUN), run(1, OLDER),
+    ],
+    ancestry: [1, 0],
   });
   assert.equal(result.code, 0);
 });
 
-test('inactive completed groups count as live and console uses its own environment', async () => {
-  const result = await guard({
-    environment: 'console', rows: [deployment(1, NEWER, 'console')],
-    states: { 1: [{ state: 'inactive' }] }, ancestry: [0],
-  });
+test('console reads its own deploy workflow', async () => {
+  const result = await guard({ environment: 'console', runs: [run(1, NEWER, [{}], { environment: 'console' })], ancestry: [0] });
   assert.equal(result.code, 1);
   assert.match(result.messages, /environment=console/);
 });
 
-test('status API errors and malformed or mismatched records fail closed', async () => {
-  for (const options of [
-    { rows: [deployment(1, NEWER, 'another-client')] },
-    { rows: [{ ...deployment(1, NEWER), sha: 'invalid' }] },
-    { rows: [deployment(1, NEWER)], states: { 1: {} } },
-    { rows: [deployment(1, NEWER)], states: { 1: [{ state: 'unexpected' }] } },
-    { rows: [deployment(1, NEWER), deployment(2, NEWER)] },
-  ]) {
-    assert.equal((await guard(options)).code, 1);
-  }
-  const result = await main({
-    env, fetch: async (url) => ({
-      ok: !url.includes('/statuses'),
-      json: async () => [deployment(1, NEWER)],
-    }), log: { log() {}, error() {} },
+test('jobs of other clients, pre-deploy jobs and skipped jobs are not deploys of this environment', async () => {
+  const result = await guard({
+    runs: [
+      run(3, NEWER, [{ name: hosting('demo') }, { name: named('Guard deploy execution') }, { conclusion: 'skipped' }]),
+      run(2, NEWER, [{ name: named('Deploy functions'), status: 'queued', conclusion: null }]),
+      run(1, RUN),
+    ],
   });
-  assert.equal(result, 1);
+  assert.equal(result.code, 0, result.messages);
+  assert.match(result.messages, new RegExp(`live_sha=${RUN}`));
 });
 
-test('SHA groups span API pages and an exhausted history fails closed', async () => {
-  const rows = Array.from({ length: 101 }, (_, i) => deployment(101 - i, NEWER));
-  const result = await guard({ rows, states: { 1: [{ state: 'failure' }] }, ancestry: [0] });
+test('many newer runs that skip this environment cost one jobs read each and never touch deployment records', async () => {
+  const runs = Array.from({ length: 150 }, (_, i) => run(151 - i, NEWER, [{ name: hosting('demo') }]));
+  runs.push(run(1, RUN));
+  const result = await guard({ runs });
+  assert.equal(result.code, 0, result.messages);
+  assert.equal(result.calls.length, 2 + runs.length);
+  assert.ok(result.calls.every((url) => !new URL(url).pathname.includes('/deployments')));
+});
+
+test('malformed or mismatched runs and jobs fail closed', async () => {
+  for (const runs of [
+    [{ ...run(1, NEWER), head_sha: 'invalid' }],
+    [{ ...run(1, NEWER), updated_at: 'never' }],
+    [run(1, NEWER), run(1, NEWER)],
+    [run(1, NEWER, [{ run_id: 999 }])],
+    [run(1, NEWER, [{ head_sha: OLDER }])],
+    [run(1, NEWER, [{ conclusion: 'unexpected' }])],
+    [run(1, NEWER, [{ started_at: null, created_at: 'never' }])],
+  ]) {
+    assert.equal((await guard({ runs, ancestry: [0] })).code, 1);
+  }
+  for (const body of [{}, { workflow_runs: {} }, [run(1, NEWER)]]) {
+    const code = await main({
+      env, fetch: async () => ({ ok: true, status: 200, json: async () => body }), log: { log() {}, error() {} },
+    });
+    assert.equal(code, 1);
+  }
+  const { jobs, ...row } = run(1, NEWER);
+  const code = await main({
+    env, fetch: async (url) => ({
+      ok: true, status: 200,
+      json: async () => url.includes('/jobs') ? { total_count: 2, jobs } : { workflow_runs: [row] },
+    }), log: { log() {}, error() {} },
+  });
+  assert.equal(code, 1, 'a short jobs page must match total_count');
+});
+
+test('jobs span API pages and an exhausted run history fails closed', async () => {
+  const jobs = Array.from({ length: 100 }, () => ({ name: named('Post-deploy smoke test') }));
+  jobs.unshift({ name: named('Post-deploy smoke test'), conclusion: 'failure' }, {});
+  const result = await guard({ runs: [run(1, NEWER, jobs)], ancestry: [0] });
   assert.equal(result.code, 1, 'successful production writes survive a failed job across the page boundary');
   assert.ok(result.messages.includes(`deployment_sha=${NEWER}`));
-  assert.equal(result.calls.filter((url) => new URL(url).pathname.endsWith('/deployments')).length, 2);
-  const exhausted = await guard({ rows: Array.from({ length: 300 }, (_, i) => deployment(300 - i, NEWER)) });
+  assert.equal(result.calls.filter((url) => new URL(url).pathname.endsWith('/jobs')).length, 2);
+
+  const exhausted = await guard({ runs: Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, [{ name: hosting('demo') }])) });
   assert.equal(exhausted.code, 1);
   assert.match(exhausted.messages, /history window/);
 });
 
-test('duplicate deployment IDs across pages fail closed even with older timestamps', async () => {
-  const rows = Array.from({ length: 100 }, (_, i) => deployment(300 - i, NEWER));
-  rows.push({ ...deployment(200, NEWER), id: 300 });
-  const result = await guard({ rows });
-  assert.equal(result.code, 1);
-  assert.match(result.messages, /Cannot verify deployment identity or history order/);
-  assert.deepEqual(result.git, []);
-});
-
-test('job API failures, missing links, and mismatched job identity fail closed', async () => {
-  for (const options of [
-    { jobs: { 1: { head_sha: OLDER } } },
-    { jobs: { 1: { run_id: 999 } } },
-    { states: { 1: [{ state: 'success', log_url: 'https://example.com/not-a-job' }] } },
-  ]) {
-    assert.equal((await guard({ rows: [deployment(1, NEWER)], ...options })).code, 1);
-  }
-  const code = await main({
-    env, fetch: async (url) => ({
-      ok: !url.includes('/actions/jobs/'),
-      json: async () => url.includes('/statuses') ? [{ state: 'success', log_url: `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/1001/job/2001` }] : [deployment(1, NEWER)],
-    }), log: { log() {}, error() {} },
-  });
-  assert.equal(code, 1);
-});
-
 test('an intentional rollback requires an explicit dispatch option and records its reason', async () => {
   const result = await guard({
-    rows: [deployment(1, NEWER)], ancestry: [0],
+    runs: [run(1, NEWER)], ancestry: [0],
     envValues: { EVENT_ALLOW_OLDER_SHA: 'true', EVENT_ROLLBACK_REASON: 'Restore registration during outage' },
   });
   assert.equal(result.code, 0);
@@ -295,12 +312,12 @@ test('invalid rollback requests and failed summary writes cannot bypass the guar
     { EVENT_ALLOW_OLDER_SHA: 'true', EVENT_ROLLBACK_REASON: 'outage\n::notice::injected' },
     { EVENT_ALLOW_OLDER_SHA: 'yes', EVENT_ROLLBACK_REASON: 'outage' },
   ]) {
-    const result = await guard({ rows: [deployment(1, NEWER)], envValues });
+    const result = await guard({ runs: [run(1, NEWER)], envValues });
     assert.equal(result.code, 1);
     assert.deepEqual(result.summaries, []);
   }
   const result = await guard({
-    rows: [deployment(1, NEWER)], ancestry: [0], summaryError: true,
+    runs: [run(1, NEWER)], ancestry: [0], summaryError: true,
     envValues: { EVENT_ALLOW_OLDER_SHA: 'true', EVENT_ROLLBACK_REASON: 'outage' },
   });
   assert.equal(result.code, 1);
@@ -310,8 +327,40 @@ test('invalid rollback requests and failed summary writes cannot bypass the guar
   assert.equal(unavailable.code, 1, 'rollback must still verify deployment state');
 });
 
-test('workflow guards execute before production writes with read-only deployment access', () => {
-  const workflow = (name) => fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
+const workflow = (name) => fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
+
+// Each job of a workflow file with its name and environment settings.
+function jobsOf(text) {
+  return text.slice(text.indexOf('\njobs:\n')).split(/\n {2}(?=[a-z0-9_-]+:\n)/).slice(1).map((body) => {
+    const environment = body.match(/\n {4}environment:(?: (.+)|\n {6}name: (.+)(?:\n {6}deployment: (.+))?)/);
+    return {
+      id: body.slice(0, body.indexOf(':')),
+      name: body.match(/\n {4}name: (.+)/)?.[1],
+      environment: environment && (environment[1] || environment[2]),
+      deployment: environment?.[3] !== 'false',
+    };
+  });
+}
+
+test('the guard reads every job of the deploy workflows that uses the deploy environment', () => {
+  const client = jobsOf(workflow('deploy-client.yml')).filter((job) => job.environment === '${{ inputs.client }}');
+  const consoleJobs = jobsOf(workflow('deploy-console.yml')).filter((job) => job.environment === 'console');
+  assert.deepEqual(new Set(client.map((job) => named(job.name))), new Set(deployJobs('ncsummit').jobs.keys()));
+  assert.deepEqual(new Set(consoleJobs.map((job) => job.name)), new Set(deployJobs('console').jobs.keys()));
+});
+
+test('jobs outside the deploy workflows that use the console or a client environment create no deployment record', () => {
+  const dir = path.join(__dirname, '..', '.github', 'workflows');
+  const deployEnvironments = new Set(['console', '${{ inputs.client }}', '${{ matrix.client }}']);
+  for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    if (['deploy-client.yml', 'deploy-console.yml'].includes(file)) continue;
+    for (const job of jobsOf(workflow(file)).filter((item) => deployEnvironments.has(item.environment))) {
+      assert.equal(job.deployment, false, `${file} job ${job.id} must set deployment: false (issue #1766)`);
+    }
+  }
+});
+
+test('workflow guards execute before production writes with read-only Actions access', () => {
   const client = workflow('deploy-client.yml');
   const caller = workflow('deploy.yml');
   const consoleWorkflow = workflow('deploy-console.yml');
@@ -324,8 +373,9 @@ test('workflow guards execute before production writes with read-only deployment
     assert.match(body, /needs: \[[^\]\n]*guard[^\]\n]*\]/);
   }
   assert.match(client, /needs\.guard\.result == 'success'/);
-  for (const text of [client, caller, consoleWorkflow]) assert.match(text, /deployments: read/);
-  for (const text of [client, caller]) assert.match(text, /actions: read/);
+  for (const text of [client, caller]) assert.match(text, /\n {2}actions: read\n/);
+  const consoleDeploy = consoleWorkflow.slice(consoleWorkflow.indexOf('\n  deploy:'), consoleWorkflow.indexOf('\n  report-check:'));
+  assert.match(consoleDeploy, /\n {6}actions: (read|write)\n/);
   for (const text of [client, caller, consoleWorkflow]) {
     assert.match(text, /allow_older_sha:/);
     assert.match(text, /rollback_reason:/);

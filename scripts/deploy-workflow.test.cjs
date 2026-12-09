@@ -235,7 +235,7 @@ test('deploy validation receives the site-publisher variables before GCP is touc
 
 test('the publisher job is opt-in per client and skipped on a bootstrap run', () => {
   const validation = job('validate-env');
-  assert.match(validation, /environment: \$\{\{ inputs\.client \}\}/);
+  assert.match(validation, /environment:\n {6}name: \$\{\{ inputs\.client \}\}\n/);
   assert.match(validation, /publisher-enabled: \$\{\{ steps\.validate\.outputs\.publisher-enabled \}\}/);
   const validationStep = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   assert.match(validationStep, /id: validate\n/);
