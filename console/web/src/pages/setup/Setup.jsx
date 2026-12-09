@@ -35,23 +35,30 @@ const STEP_VIEWS = {
 function useApplication(orgId, appId) {
   const [app, setApp] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let live = true;
-    callApi('getApplication', { orgId, appId })
-      .then((body) => { if (live) setApp(body.application); })
-      .catch((err) => { if (live) setError(err.message); });
-    return () => { live = false; };
-  }, [orgId, appId]);
+  const [reading, setReading] = useState(false);
+  const readSequence = useRef(0);
   const reload = useCallback(async () => {
+    const sequence = ++readSequence.current;
+    setReading(true);
     try {
-      setApp((await callApi('getApplication', { orgId, appId })).application);
+      const { application } = await callApi('getApplication', { orgId, appId });
+      if (sequence !== readSequence.current) return;
+      setApp(application);
       setError('');
     } catch (err) {
+      if (sequence !== readSequence.current) return;
       setError(err.message);
       throw err;
+    } finally {
+      if (sequence === readSequence.current) setReading(false);
     }
   }, [orgId, appId]);
-  return { app, setApp, error, reload };
+  const retryRead = useCallback(() => { reload().catch(() => {}); }, [reload]);
+  useEffect(() => {
+    retryRead();
+    return () => { readSequence.current += 1; };
+  }, [retryRead]);
+  return { app, setApp, error, reading, reload, retryRead };
 }
 
 /** The application with one step's errors replaced by the server's new ones. */
@@ -81,7 +88,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   const navigate = useNavigate();
   const location = useLocation();
   const step = stepByPath(stepPath);
-  const { app, setApp, error, reload } = useApplication(orgId, appId);
+  const { app, setApp, error, reading, reload, retryRead } = useApplication(orgId, appId);
   const applicationNow = useRef(app);
   applicationNow.current = app;
   const [preset, setPreset] = useState(null);
@@ -215,8 +222,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   const stepErrors = useMemo(() => (app && step ? errorsOfStep(app.errors, step.id) : {}), [app, step]);
 
   if (!step) return <Navigate to={setupPath(orgId, appId, STEPS[0])} replace />;
-  if (error && !app) return <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" onClick={() => reload().catch(() => {})} /></ActionFeedback>;
-  if (!app) return <LoadingState long>Loading your setup.</LoadingState>;
+  if (error && !app) return <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" busy={reading} onClick={retryRead} /></ActionFeedback>;
+  if (!app) return <LoadingState long onRetry={retryRead}>Loading your setup.</LoadingState>;
   if (!app.canEdit) return <Navigate to={statusPath(orgId, appId)} replace />;
   const open = openStepIds(app, refused);
   if (!open.includes(step.id)) return <Navigate to={setupPath(orgId, appId, stepById(open.at(-1)))} replace />;
@@ -252,7 +259,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           <IconControl icon="close" label="Close setup" to={statusPath(orgId, appId)} aria-disabled={navigating || undefined}
             onClick={(event) => { event.preventDefault(); go(statusPath(orgId, appId), 'leave'); }} />
         </div>
-        {error ? <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" onClick={() => reload().catch(() => {})} /></ActionFeedback> : null}
+        {error ? <ActionFeedback kind="error"><p>{error}</p><IconControl icon="refresh" label="Reload setup" busy={reading} onClick={retryRead} /></ActionFeedback> : null}
         {View && showAll ? <Problems fields={shownErrors} orgId={orgId} appId={appId} fromReview={fromReview} here={step.id} /> : null}
         <fieldset disabled={navigating || signingOut || recovering} className="console-feedback-fields">
         {View ? (
