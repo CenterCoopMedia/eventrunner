@@ -366,7 +366,7 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 .console-loading-copy { display: grid; gap: 0.25rem; min-width: 0; }
 .console-loading-detail { font-size: 0.9375rem; }
 .console-loading-detail[aria-hidden="true"],
-.console-loading-retry .button[aria-hidden="true"] { visibility: hidden; }
+.console-loading-retry[aria-hidden="true"] { visibility: hidden; }
 .console-spinner {
   --console-loading-cycle: 1.2s;
   display: inline-block;
@@ -387,7 +387,7 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 /* The long-wait badge (WaitingBuddy.jsx). It appears only after 1.2 seconds
    and moves only without a reduced-motion preference; otherwise it stands
    still with its confetti in place. */
-.console-loading-long { align-items: center; }
+.console-loading:has(.wait-buddy) { align-items: center; }
 /* The build note gives the badge its own column, beside all of the note's text. */
 .build-note { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-lg); }
 .build-note .wait-buddy { width: 6rem; height: 6.75rem; margin-inline: var(--space-xs); }
