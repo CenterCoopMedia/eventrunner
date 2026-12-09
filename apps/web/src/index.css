@@ -1953,6 +1953,14 @@
   .site-header-bar > .nameplate { padding: 0; border: 0; background-image: none; }
   .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
+  @media (min-width: 1024px) {
+    /* Stack the compact dateline when the identity and top navigation share
+       a row. The wider of the name and dateline sets the identity's width. */
+    .site-header--compact .site-header-bar:has(> .site-header-nav[data-placement='top']) .nameplate__lockup {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   @media (max-width: 1023px) {
     .site-header-bar {
       grid-template-columns: minmax(0, 1fr) auto;

@@ -728,18 +728,19 @@ function AdminDesk() {
           >
             {eventConfig.shortName}
           </p>
-          {/* The unpublished count beside the event name on a wide screen. */}
-          {wide ? <PendingChangesCount /> : null}
           {wide ? (
-            <AdminIconControl
-              ref={railToggleRef}
-              className={`${railButtonClass} admin-rail-toggle`}
-              label={railCollapsed ? 'Show menu' : 'Hide menu'}
-              icon={railCollapsed ? 'expand' : 'collapse'}
-              aria-expanded={!railCollapsed}
-              aria-controls="admin-docket"
-              onClick={toggleRail}
-            />
+            <div className="flex shrink-0 flex-col items-center">
+              <AdminIconControl
+                ref={railToggleRef}
+                className={`${railButtonClass} admin-rail-toggle`}
+                label={railCollapsed ? 'Show menu' : 'Hide menu'}
+                icon={railCollapsed ? 'expand' : 'collapse'}
+                aria-expanded={!railCollapsed}
+                aria-controls="admin-docket"
+                onClick={toggleRail}
+              />
+              <PendingChangesCount />
+            </div>
           ) : null}
         </div>
 
