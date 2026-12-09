@@ -108,21 +108,32 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
   // Each failed read gets a new alert, so the same message is announced again.
   const [failures, setFailures] = useState(0);
   const id = fieldId(EVENT_FIELD);
+  const readSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const sequence = ++readSequence.current;
     setBusy(true);
     // A failed read keeps its message and the focused refresh until this one answers.
     try {
-      setEvents((await callApi('listEventbriteEvents', { orgId, appId })).events);
-      setProblem('');
+      const { events: next } = await callApi('listEventbriteEvents', { orgId, appId });
+      if (sequence === readSequence.current) {
+        setEvents(next);
+        setProblem('');
+      }
     } catch (err) {
-      setProblem(err.message);
-      setFailures((count) => count + 1);
+      if (sequence === readSequence.current) {
+        setProblem(err.message);
+        setFailures((count) => count + 1);
+      }
+    } finally {
+      if (sequence === readSequence.current) setBusy(false);
     }
-    setBusy(false);
   }, [orgId, appId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    return () => { readSequence.current += 1; };
+  }, [load]);
 
   async function choose(eventId) {
     if (!eventId || busy || disabled) return;
@@ -148,7 +159,7 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
       <p>{again}</p>
     </div>;
   }
-  if (!events) return <div data-loading-field={id}><LoadingState>Loading your Eventbrite events.</LoadingState></div>;
+  if (!events) return <div data-loading-field={id}><LoadingState onRetry={load}>Loading your Eventbrite events.</LoadingState></div>;
   if (events.length === 0 && !chosen) {
     return (
       <div className="stack">
