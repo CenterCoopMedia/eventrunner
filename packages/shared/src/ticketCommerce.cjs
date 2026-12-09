@@ -2,7 +2,7 @@
 
 /** Ticket commerce values shared by the catalog editor and server pricing. */
 
-const { isEmailAddress } = require('./email.cjs');
+const { isEmailAddress, normalizeEmail } = require('./email.cjs');
 const { LANGUAGES } = require('./languageUrls.cjs');
 
 const MAX_TICKET_TYPES = 20;
@@ -221,7 +221,7 @@ function normalizeAttendee(input, { lastNameOptional = false } = {}) {
   if (Object.keys(input).some((key) => !['firstName', 'lastName', 'email'].includes(key))) return null;
   const firstName = text(input.firstName, 100, true);
   const lastName = text(input.lastName, 100, !lastNameOptional);
-  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  const email = normalizeEmail(input.email);
   if (!firstName || lastName === null || email.length > 254 || !isEmailAddress(email)) return null;
   return { firstName, lastName, email };
 }

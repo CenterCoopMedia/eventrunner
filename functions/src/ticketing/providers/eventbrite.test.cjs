@@ -589,6 +589,13 @@ test('lookupByOrderNumber: email mismatch → null (self-service safety check)',
   assert.equal(await p.lookupByOrderNumber('ord-2001', 'someone-else@example.com'), null);
 });
 
+test('lookupByOrderNumber: an attendee whose seat someone else bought finds the order', async () => {
+  const fetchImpl = fakeFetch({ 'GET /orders/ord-2001/': fixture('order-complete.json') });
+  const p = provider({ fetchImpl });
+  const found = await p.lookupByOrderNumber('ord-2001', ' Grace.Hopper@example.com ');
+  assert.ok(found.some((ticket) => ticket.email === 'grace.hopper@example.com'));
+});
+
 test('lookupByOrderNumber: rejects an order for a different event (§3.3: "rejects any order.event_id other than the hardcoded one")', async () => {
   const otherEventOrder = { ...fixture('order-complete.json'), event_id: 'evt-OTHER' };
   const fetchImpl = fakeFetch({ 'GET /orders/ord-2001/': otherEventOrder });

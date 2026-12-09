@@ -235,8 +235,17 @@ async function sendRegistrationPrompt({
  *           getConfig: () => Promise<object>, now?: () => Date, log?: object }} deps
  * @returns {(event: { uid: string }) => Promise<object>}
  */
-function createOnUserRegistrationPromptCreated({ db, provider, sendEmail, getConfig, now = () => new Date(), log = console }) {
+function createOnUserRegistrationPromptCreated({ db, auth, provider, sendEmail, getConfig, now = () => new Date(), log = console }) {
   return async function onUserRegistrationPromptCreated({ uid }) {
+    // A new account first takes the tickets already waiting for its
+    // verified address (#1775). Sign-in can run before this document
+    // exists, so this event is where that first link lands. The prompt
+    // below then sees the claim instead of offering a ticket.
+    const email = auth ? (await db.collection(USERS).doc(uid).get()).data()?.email : null;
+    if (email) {
+      const { linkTicketsForEmail } = require('./registration.cjs');
+      await linkTicketsForEmail({ db, auth, email, now });
+    }
     return sendRegistrationPrompt({ db, provider, sendEmail, getConfig, uid, trigger: 'account_created', now, log });
   };
 }
@@ -280,8 +289,9 @@ function buildHandlers() {
       const provider = getTicketingProvider({ env: process.env, db, getConfig });
       const emailCore = createEmailCore({ db, provider: getEmailProvider({ env: process.env }), getConfig });
 
+      const { getAuth } = require('firebase-admin/auth');
       await createOnUserRegistrationPromptCreated({
-        db, provider, sendEmail: emailCore.send, getConfig,
+        db, auth: getAuth(), provider, sendEmail: emailCore.send, getConfig,
       })({ uid: event.params.uid });
     }),
   };

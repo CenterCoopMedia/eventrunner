@@ -97,6 +97,7 @@ const { eventPageUrl } = require('../../core/config.cjs');
 
 const API_BASE = 'https://www.eventbriteapi.com/v3';
 const { normalizeTicketClassId } = require('shared/ticketAccess');
+const { normalizeEmail } = require('shared/email');
 
 /** The only host an `api_url` may name (judgment call 1, above). */
 const API_HOST = new URL(API_BASE).hostname;
@@ -553,8 +554,10 @@ function createEventbriteProvider({ env = process.env, fetchImpl = globalThis.fe
     /**
      * Self-service order claim (§3.3): an order number IS the Eventbrite
      * order id, so this is `fetchOrder` plus two safety checks a webhook
-     * or admin sync does not need — the claimed email must match the
-     * order's buyer, and the order must belong to this deployment's event
+     * or admin sync does not need — the claimed email must be the order's
+     * buyer or one of its attendees (a colleague holds a seat someone else
+     * bought; the caller claims only the seats with that address, #1775),
+     * and the order must belong to this deployment's event
      * ("rejects any order.event_id other than the hardcoded one", §3.3).
      *
      * @param {string} orderNumber @param {string} email
@@ -566,11 +569,12 @@ function createEventbriteProvider({ env = process.env, fetchImpl = globalThis.fe
       const order = await apiCall(`/orders/${encodeURIComponent(id)}/?expand=attendees`);
       if (!order) return null;
       if (externalEventId && order.event_id != null && String(order.event_id) !== externalEventId) return null;
-      const claimedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-      const orderEmail = typeof order.email === 'string' ? order.email.trim().toLowerCase() : '';
-      if (!claimedEmail || claimedEmail !== orderEmail) return null;
-      if (!Array.isArray(order.attendees)) return null;
-      return ticketsFromOrder(order);
+      const claimedEmail = normalizeEmail(email);
+      if (!claimedEmail || !Array.isArray(order.attendees)) return null;
+      const tickets = ticketsFromOrder(order);
+      const named = claimedEmail === normalizeEmail(order.email) ||
+        tickets.some((ticket) => normalizeEmail(ticket.email) === claimedEmail);
+      return named ? tickets : null;
     },
 
     /**

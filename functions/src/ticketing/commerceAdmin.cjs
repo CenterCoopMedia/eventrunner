@@ -21,7 +21,7 @@ const OPERATOR_ACTIONS = new Set(['saveCatalog', 'pauseSales', 'issueComp', 'iss
 const READ_ACTIONS = new Set(['catalog', 'orders', 'order', 'tickets', 'promoCodes', 'promoRedemptions']);
 // Promo codes are staff-editable (ADR 0008 §6); they live in promoCodes.cjs.
 const ACTIONS = new Set([...READ_ACTIONS, ...OPERATOR_ACTIONS, 'updateAttendee', 'cancelTickets', 'resend', 'reconcile', 'savePromoCode', 'deletePromoCode']);
-const { EMAIL_ADDRESS_RE: EMAIL_RE } = require('shared/email');
+const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 const { isOrderFulfilled, normalizePromoCode, MAX_ORDER_SEATS, MAX_ADD_ONS } = require('shared/ticketCommerce');
 // Every add-on of a full order: each seat with every add-on.
 const MAX_ADD_ON_PICKS = MAX_ORDER_SEATS * MAX_ADD_ONS;
@@ -267,8 +267,8 @@ async function listCommerce({ db, provider, body, kind }) {
 // them gives the same answer, else the organization on the buyer's account.
 // Seats can share an email, and a blank answer may be the buyer's own.
 async function buyerOrganization(db, order) {
-  const email = String(order.purchaserEmail || '').toLowerCase();
-  const seats = (order.seats || []).filter((entry) => String(entry?.email || '').toLowerCase() === email);
+  const email = normalizeEmail(order.purchaserEmail);
+  const seats = (order.seats || []).filter((entry) => normalizeEmail(entry?.email) === email);
   const text = (value) => (typeof value === 'string' ? value.trim() : '');
   const given = new Set();
   for (const seat of seats) {
@@ -494,7 +494,7 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
   const results = [];
   for (const { row, ticketTypeId, attendee } of rows) {
     try {
-      const email = typeof attendee?.email === 'string' ? attendee.email.trim().toLowerCase() : '';
+      const email = normalizeEmail(attendee?.email);
       const held = email && typeof ticketTypeId === 'string' ? await heldComp({ ...deps, email, ticketTypeId }) : null;
       // A cancelled or refunded comp is reported, not replaced: a CSV replacement
       // would need a second order key per email and ticket type. Staff issue the

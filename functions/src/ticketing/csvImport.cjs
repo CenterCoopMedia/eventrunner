@@ -41,7 +41,7 @@ const PROVIDER_NAME = 'manual';
 const PROVIDER_LABELS = { stripe: 'Stripe', eventbrite: 'Eventbrite' };
 
 /** The shared address check auth/otp.cjs and shared/speaker.cjs use. */
-const { EMAIL_ADDRESS_RE: EMAIL_RE } = require('shared/email');
+const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 
 /** A CSV pasted from a full platform export can be large; bound it. */
 const MAX_IMPORT_ROWS = 500;
@@ -393,7 +393,7 @@ function createTicketingListTicketsHandler({ db, auth, getConfig, log = console 
       return;
     }
 
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(body.email);
     const status = typeof body.status === 'string' ? body.status.trim() : '';
     if (status && !TICKET_STATUSES.includes(status)) {
       return badRequest(res, `status: must be one of ${TICKET_STATUSES.join(', ')}`);

@@ -13,14 +13,19 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
  *     (§3.3).
  *   • `createUserFromTicket` — the organizer's path: turn a ticket nobody
  *     has claimed into an account, then claim it for that account.
- *   • Checkout completion and sign-in — link the verified purchaser's
- *     own paid admission and move its saved answers in the same transaction.
+ *   • Automatic links (`linkTicketsForAccount`) — the one link rule
+ *     (#1775): every valid, unclaimed ticket joins the account whose
+ *     verified email is the ticket's email, whatever its provider or
+ *     price. It runs at verified sign-in, when an account record is
+ *     created, and when a ticket is written. Payment decides approval
+ *     (entitlement.cjs `holdsPaidTicket`), never linking.
  *
  * Provider-specific behavior stays in the adapters: this module never
  * parses a provider payload, only the normalized TicketRecord shape.
  */
 
-const { isCommerceOrderId, isOrderFulfilled } = require('shared/ticketCommerce');
+const { isCommerceOrderId } = require('shared/ticketCommerce');
+const { normalizeEmail } = require('shared/email');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { sendError, methodNotAllowed, unauthorized, forbidden } = require('../core/errors.cjs');
 const {
@@ -30,7 +35,6 @@ const { upsertTickets } = require('./sync.cjs');
 const { recomputeEntitlement } = require('./entitlement.cjs');
 const { ANSWERS, HOLDS, holderAnswers } = require('./ticketAnswers.cjs');
 const { ORDERS } = require('./stripeCommerce.cjs');
-const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
 
 const USERS = 'users';
 
@@ -68,25 +72,22 @@ async function applyTicketClaimToUser({ db, uid, env = process.env, now = () => 
  *           now?: () => Date }} deps
  * @returns {Promise<{ claimed: boolean, reason?: string }>}
  */
-async function claimTicket({ db, externalId, uid, email = null, language, checkoutScope, now = () => new Date() }) {
+async function claimTicket({ db, externalId, uid, email = null, language, now = () => new Date() }) {
   const id = safeDocId(externalId);
   if (!id) return { claimed: false, reason: 'invalid_id' };
   const ref = db.collection(TICKETS).doc(id);
-  const wanted = typeof email === 'string' ? email.trim().toLowerCase() : null;
+  const wanted = normalizeEmail(email) || null;
 
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return { claimed: false, reason: 'not_found' };
     const data = snap.data() || {};
-    if (checkoutScope && (!wanted || data.email !== wanted || !isCommerceOrderId(data.orderId))) {
-      return { claimed: false, reason: 'not_own_checkout' };
-    }
     if (data.claimedByUid === uid) return { claimed: false, reason: 'already_mine' };
     if (data.claimedByUid) return { claimed: false, reason: 'claimed_by_other' };
     // The address is the identity link between a ticket and an account,
     // so a claim for a different address is refused even when the caller
     // knows the order number.
-    if (wanted && typeof data.email === 'string' && data.email.toLowerCase() !== wanted) {
+    if (wanted && typeof data.email === 'string' && normalizeEmail(data.email) !== wanted) {
       return { claimed: false, reason: 'email_mismatch' };
     }
     // Refunded, cancelled, and not-yet-described tickets stay in the
@@ -107,15 +108,6 @@ async function claimTicket({ db, externalId, uid, email = null, language, checko
       const answersRef = db.collection(ANSWERS).doc(id);
       const [orderSnap, answersSnap] = await tx.getAll(orderRef, answersRef);
       const order = orderSnap.exists ? orderSnap.data() : null;
-      if (checkoutScope) {
-        if (!isOwnPaidCheckout(order, uid, wanted, checkoutScope) ||
-            data.provider !== 'stripe' || !order.ticketIds?.includes(id)) {
-          return { claimed: false, reason: 'not_own_checkout' };
-        }
-        const policy = await checkDemoWrites({ db, transaction: tx });
-        throwIfDemoPolicyUnavailable(policy);
-        if (!policy.ok) return { claimed: false, reason: policy.code };
-      }
       if (order?.purchaserUid === uid && ['en', 'es'].includes(order.registrationLanguage)) {
         purchaserLanguage = order.registrationLanguage;
       }
@@ -189,11 +181,11 @@ async function claimTicket({ db, externalId, uid, email = null, language, checko
  * @param {{ db: object, uid: string, email?: string|null, externalIds: string[],
  *           now?: () => Date }} deps
  */
-async function claimTicketsForUser({ db, uid, email = null, externalIds, language, checkoutScope, env = process.env, now = () => new Date() }) {
+async function claimTicketsForUser({ db, uid, email = null, externalIds, language, env = process.env, now = () => new Date() }) {
   const claimed = [];
   const refused = [];
   for (const externalId of Array.isArray(externalIds) ? externalIds : []) {
-    const result = await claimTicket({ db, externalId, uid, email, language, checkoutScope, now });
+    const result = await claimTicket({ db, externalId, uid, email, language, now });
     if (result.claimed) claimed.push(externalId);
     else refused.push({ externalId, reason: result.reason });
   }
@@ -203,9 +195,53 @@ async function claimTicketsForUser({ db, uid, email = null, externalIds, languag
   return { claimed, refused, ...state };
 }
 
-function isOwnPaidCheckout(order, uid, email, scope) {
-  return order?.source === 'checkout' && order.purchaserUid === uid && order.purchaserEmail === email &&
-    order.totalAmount > 0 && isOrderFulfilled(order) && scopeMatches(order, scope);
+/**
+ * The one link rule (#1775): every valid ticket nobody has claimed whose
+ * email is this account's VERIFIED address joins the account, for every
+ * provider and price. The caller proves the address is verified; the claim
+ * transaction re-checks the email, the status and the account record.
+ * A ticket whose address has no account stays unlinked until that person
+ * signs in. Read-only historical demos link nothing.
+ *
+ * @param {{ db: object, uid: string, email: string, env?: object, now?: () => Date }} deps
+ */
+async function linkTicketsForAccount({ db, uid, email, env = process.env, now = () => new Date() }) {
+  const address = normalizeEmail(email);
+  const none = { claimed: [], refused: [], registrationStatus: null, changed: false };
+  if (!uid || !address) return none;
+  const tickets = await db.collection(TICKETS).where('email', '==', address).get();
+  const externalIds = tickets.docs.filter((doc) => {
+    const ticket = doc.data() || {};
+    return ticket.status === 'valid' && !ticket.claimedByUid;
+  }).map((doc) => doc.id);
+  if (externalIds.length === 0) return none;
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return none;
+  return claimTicketsForUser({ db, uid, email: address, externalIds, env, now });
+}
+
+/**
+ * The link rule for a ticket written without a signed-in holder (checkout
+ * completion, sync, import, staff correction): find the account for the
+ * address and link only when that account's email is verified and the
+ * account is enabled. No account means no link; sign-in links later.
+ *
+ * @param {{ db: object, auth: object, email: string, env?: object,
+ *           now?: () => Date }} deps
+ */
+async function linkTicketsForEmail({ db, auth, email, env = process.env, now = () => new Date() }) {
+  const address = normalizeEmail(email);
+  if (!address) return null;
+  let account;
+  try {
+    account = await auth.getUserByEmail(address);
+  } catch (err) {
+    if (err?.code === 'auth/user-not-found') return null;
+    throw err;
+  }
+  if (account?.emailVerified !== true || account.disabled || normalizeEmail(account.email) !== address) return null;
+  return linkTicketsForAccount({ db, uid: account.uid, email: address, env, now });
 }
 
 function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = console }) {
@@ -215,18 +251,11 @@ function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = conso
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
     const decoded = await verifyAuthToken({ auth }, req);
     if (!decoded?.uid) return unauthorized(res);
-    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(decoded.email);
     if (!email || decoded.email_verified !== true) return forbidden(res, 'Verify your email address before claiming a ticket.');
-    if (env.EVENT_TICKETING_PROVIDER?.trim() !== 'stripe') return res.status(200).json({ ok: true });
 
     try {
-      const checkoutScope = stripeScope(env);
-      const tickets = await db.collection(TICKETS).where('email', '==', email).get();
-      const externalIds = tickets.docs.filter((doc) => {
-        const ticket = doc.data();
-        return ticket.provider === 'stripe' && ticket.status === 'valid' && !ticket.claimedByUid;
-      }).map((doc) => doc.id);
-      await claimTicketsForUser({ db, uid: decoded.uid, email, externalIds, checkoutScope, env });
+      await linkTicketsForAccount({ db, uid: decoded.uid, email, env });
       return res.status(200).json({ ok: true });
     } catch (err) {
       log.error('Automatic ticket claim is unavailable.', { code: err?.code || 'internal' });
@@ -293,7 +322,7 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
       res.status(401).json({ error: { code: 'unauthorized', message: 'Authentication required.' } });
       return;
     }
-    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(decoded.email);
     if (!email || decoded.email_verified !== true) {
       res.status(403).json({
         error: { code: 'forbidden', message: 'Verify your email address before claiming a ticket.' },
@@ -348,7 +377,7 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
     }
 
     const mine = found.tickets
-      .filter((t) => typeof t?.email === 'string' && t.email.trim().toLowerCase() === email)
+      .filter((t) => normalizeEmail(t?.email) === email)
       .filter((t) => t?.status === 'valid')
       .map((t) => t.externalId);
     if (mine.length === 0) {
@@ -427,7 +456,7 @@ function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => ne
       });
       return;
     }
-    const email = typeof ticket.email === 'string' ? ticket.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(ticket.email);
     if (!email) {
       res.status(422).json({
         error: { code: 'unprocessable', message: 'That ticket carries no email address.' },
@@ -537,7 +566,8 @@ module.exports = {
   createCreateUserFromTicketHandler,
   claimTicket,
   claimTicketsForUser,
-  isOwnPaidCheckout,
+  linkTicketsForAccount,
+  linkTicketsForEmail,
   applyTicketClaimToUser,
   get handlers() {
     return buildHandlers();
