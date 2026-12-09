@@ -23,7 +23,7 @@ export default function LoadingState({ children, className = '', long = false, o
   const [attempt, setAttempt] = useState(0);
   const retryRef = useRef(null);
   useLayoutEffect(() => () => {
-    if (!retryRef.current?.matches(':focus')) return;
+    if (!retryRef.current || document.activeElement !== retryRef.current) return;
     queueMicrotask(() => {
       const main = document.querySelector('main');
       (main?.querySelector('h1') || main?.querySelector('button:not([disabled]), a[href]') || main)?.focus();
@@ -50,7 +50,7 @@ export default function LoadingState({ children, className = '', long = false, o
         </span>
         <span className="console-loading-copy">
           {children}
-          {detail || onRetry ? <span className="console-loading-detail" aria-hidden={!detail}>{detail || SLOW_MESSAGE}</span> : null}
+          {detail || onRetry ? <span className="console-loading-detail" data-reserve={SLOW_MESSAGE}>{detail}</span> : null}
         </span>
       </p>
       {onRetry ? <p className="console-loading-retry" aria-hidden={!(detail || retrying)}>
