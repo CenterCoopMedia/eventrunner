@@ -9,6 +9,7 @@ import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import BusyButton from '../../BusyButton.jsx';
+import useLatestRead from '../../useLatestRead.js';
 
 /** The new link. The server gives it once, so it lives only in this page's memory. */
 function NewLink({ created }) {
@@ -84,24 +85,30 @@ export default function SignupLinks() {
   const [loading, setLoading] = useState(false);
   const fieldRef = useRef(null);
   const resultRefs = useRef({});
+  const beginRead = useLatestRead();
 
   useEffect(() => {
     if (fieldError && !busy) fieldRef.current?.focus();
   }, [fieldError, busy]);
 
   const load = useCallback(async () => {
+    const isCurrent = beginRead();
+    if (!isCurrent) return null;
     setLoading(true);
     try {
-      setLinks((await callApi('listSignupLinks', {})).links);
+      const { links: next } = await callApi('listSignupLinks', {});
+      if (!isCurrent()) return null;
+      setLinks(next);
       setLoadError(null);
       return '';
     } catch (err) {
+      if (!isCurrent()) return null;
       setLoadError(err);
       return err.message;
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, []);
+  }, [beginRead]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -155,7 +162,7 @@ export default function SignupLinks() {
   async function refreshLink(id) {
     setRefreshing(id);
     const problem = await load();
-    setResults((current) => ({ ...current, [id]: { ...current[id], refreshError: problem ? `We could not refresh the list. ${problem}` : '' } }));
+    if (problem !== null) setResults((current) => ({ ...current, [id]: { ...current[id], refreshError: problem ? `We could not refresh the list. ${problem}` : '' } }));
     setRefreshing('');
   }
 
@@ -198,8 +205,9 @@ export default function SignupLinks() {
       <h2 id="links-list-title" tabIndex={-1} className="section">Links</h2>
       {loadError && !Object.values(results).some((result) => result?.refreshError) ? <ActionFeedback kind="error">
         <p>{loadError.message}</p>
+        {!links ? <BusyButton busy={loading} pending="Loading the links…" onClick={load}>Try again</BusyButton> : null}
       </ActionFeedback> : null}
-      {!links && !loadError ? <LoadingState>Loading the links.</LoadingState> : null}
+      {!links && !loadError ? <LoadingState onRetry={load}>Loading the links.</LoadingState> : null}
       {links && links.length === 0 ? <div className="directory-empty"><p>Create a signup link to invite your first client.</p><button type="button" className="button" onClick={() => fieldRef.current?.focus()}>Invite a client</button></div> : null}
       {links && links.length > 0 ? (
         <ul className="cards" aria-labelledby="links-list-title">

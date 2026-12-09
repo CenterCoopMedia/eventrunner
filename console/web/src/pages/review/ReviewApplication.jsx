@@ -9,6 +9,7 @@ import ReviewActions from './ReviewActions.jsx';
 import ReviewAnswers from './ReviewAnswers.jsx';
 import ReviewHistory from './ReviewHistory.jsx';
 import LoadingState from '../../LoadingState.jsx';
+import useLatestRead from '../../useLatestRead.js';
 import IconControl from '../../IconControl.jsx';
 
 /** What the page says after a decision, with the email result. */
@@ -142,17 +143,23 @@ export default function ReviewApplication() {
   // A header refresh can fail before any decision or retry has a result to carry it.
   const [refreshError, setRefreshError] = useState('');
   const inFlight = useRef(false);
+  const beginRead = useLatestRead(appId);
 
   const load = useCallback(async () => {
+    const isCurrent = beginRead();
+    if (!isCurrent) return null;
     try {
-      setData(await callApi('getApplicationForReview', { appId }));
+      const result = await callApi('getApplicationForReview', { appId });
+      if (!isCurrent()) return null;
+      setData(result);
       setLoadError(null);
       return '';
     } catch (err) {
+      if (!isCurrent()) return null;
       setLoadError(err);
       return err.message;
     }
-  }, [appId]);
+  }, [appId, beginRead]);
 
   useEffect(() => {
     load();
@@ -172,7 +179,7 @@ export default function ReviewApplication() {
         return true;
       }
       const problem = await load();
-      setStale(Boolean(problem));
+      if (problem !== null) setStale(Boolean(problem));
       setDecisionResult({ kind: 'success', message: decidedMessage(name, result),
         refreshError: problem ? `The decision is saved, but we could not refresh the request. ${problem}` : '' });
       return true;
@@ -188,17 +195,18 @@ export default function ReviewApplication() {
   async function refresh() {
     setRefreshing(true);
     const problem = await load();
+    setRefreshing(false);
+    if (problem === null) return;
     setStale(Boolean(problem));
     const message = problem ? `We could not refresh the request. ${problem}` : '';
     setRefreshError(message);
     const update = (current) => current ? { ...current, refreshError: message } : current;
     setDecisionResult(update);
-    setRefreshing(false);
   }
 
   if (isNotOperator(loadError)) return <HostingOnly />;
   if (!data) {
-    return loadError ? <div className="stack"><p className="message error" role="alert">{loadError.message}</p><IconControl icon="refresh" label="Refresh request" disabled={refreshing} onClick={refresh} /></div> : <LoadingState>Loading the request.</LoadingState>;
+    return loadError ? <div className="stack"><p className="message error" role="alert">{loadError.message}</p><IconControl icon="refresh" label="Refresh request" busy={refreshing} onClick={refresh} /></div> : <LoadingState onRetry={load}>Loading the request.</LoadingState>;
   }
 
   const { application: app, organization, team, connection } = data;

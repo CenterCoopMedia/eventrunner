@@ -1,5 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import WaitingBuddy from './WaitingBuddy.jsx';
+import useRestoreFocus from './useRestoreFocus.js';
+
+const SLOW_MESSAGE = 'This is taking longer than expected.';
+const STAGES = { active: 1000, slow: 10000, extended: 60000 };
 
 /**
  * A decorative activity indicator beside the console's actual status. A wait
@@ -7,8 +11,8 @@ import WaitingBuddy from './WaitingBuddy.jsx';
  * of the small ring.
  *
  * `onRetry` is for a read only: past ten seconds a Try again control repeats
- * it. The caller makes the new read win over the one that has not answered
- * (a fresh effect run); the wait starts again from the press. The control
+ * it. The caller makes the new read win over the one that has not answered.
+ * The wait starts again from the press. The control
  * stays where the keyboard is, busy, until the new read answers or reaches
  * ten seconds itself. When the content or an error replaces it, focus moves
  * to the page's heading, else the first control there (a failed read's
@@ -19,51 +23,33 @@ export default function LoadingState({ children, className = '', long = false, o
   const [stage, setStage] = useState('initial');
   const [attempt, setAttempt] = useState(0);
   const retryRef = useRef(null);
-  useLayoutEffect(() => () => {
-    if (document.activeElement !== retryRef.current || !retryRef.current) return;
-    queueMicrotask(() => {
-      const main = document.querySelector('main');
-      (main?.querySelector('h1') || main?.querySelector('button:not([disabled]), a[href]') || main)?.focus();
-    });
-  }, []);
+  useRestoreFocus(retryRef);
   useEffect(() => {
-    const timers = [
-      setTimeout(() => setStage('active'), 1000),
-      setTimeout(() => setStage('slow'), 10000),
-      setTimeout(() => setStage('extended'), 60000),
-    ];
+    const timers = Object.entries(STAGES).map(([name, delay]) => setTimeout(() => setStage(name), delay));
     return () => timers.forEach(clearTimeout);
   }, [attempt]);
-  const detail = stage === 'extended'
-      ? 'No result yet. You can keep waiting or check your connection.'
-    : stage === 'slow' ? 'This is taking longer than expected.' : '';
-  const late = stage === 'slow' || stage === 'extended';
-  const retrying = attempt > 0 && !late;
+  const detail = stage === 'slow' ? SLOW_MESSAGE
+    : stage === 'extended' ? 'No result yet. Keep waiting or check your connection.' : '';
+  const retrying = attempt > 0 && !detail;
   function retry() {
-    if (retrying) return;
+    if (!detail) return;
     setStage('initial');
-    setAttempt((value) => value + 1);
+    setAttempt(attempt + 1);
     onRetry();
   }
-  const status = (
-    <p role="status" aria-atomic="true" data-loading-stage={stage} className={`console-loading ${long ? 'console-loading-long' : ''} ${className}`.replace(/\s+/g, ' ').trim()}>
-      <span className="console-loading-indicator" aria-hidden="true">
-        {long ? <WaitingBuddy /> : <span className="console-spinner" />}
-      </span>
-      <span className="console-loading-copy">
-        <span>{children}</span>
-        {detail ? <span className="console-loading-detail">{detail}</span> : null}
-      </span>
-    </p>
-  );
-  if (!onRetry || (!late && !retrying)) return status;
   return (
     <>
-      {status}
-      <p className="console-loading-retry">
-        <button ref={retryRef} type="button" className="button" aria-busy={retrying || undefined}
-          aria-disabled={retrying || undefined} onClick={retry}>{retrying ? 'Trying again…' : 'Try again'}</button>
+      <p role="status" aria-atomic="true" data-loading-stage={stage} className={`console-loading ${className}`}>
+        <span className="console-loading-indicator" aria-hidden="true">
+          {long ? <WaitingBuddy /> : <span className="console-spinner" />}
+        </span>
+        <span className="console-loading-copy">
+          {children}
+          {detail || onRetry ? <span className="console-loading-detail" data-reserve={SLOW_MESSAGE}>{detail}</span> : null}
+        </span>
       </p>
+      {onRetry ? <button ref={retryRef} type="button" className="button console-loading-retry" aria-hidden={!(detail || retrying)}
+        aria-busy={retrying} aria-disabled={retrying} onClick={retry}>{retrying ? 'Trying again…' : 'Try again'}</button> : null}
     </>
   );
 }

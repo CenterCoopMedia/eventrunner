@@ -304,7 +304,7 @@ export default function ApplicationStatus() {
     } }));
   }
 
-  if (!app) return error ? <div className="console-workspace"><p className="message error" role="alert">{error}</p><IconControl icon="refresh" label="Refresh request" onClick={() => load()} /></div> : <LoadingState long className="console-workspace">Loading your request.</LoadingState>;
+  if (!app) return error ? <div className="console-workspace"><p className="message error" role="alert">{error}</p><IconControl icon="refresh" label="Refresh request" onClick={() => load()} /></div> : <LoadingState long className="console-workspace" onRetry={load}>Loading your request.</LoadingState>;
 
   const title = app.answers.event.name || 'New event site';
   const closed = [...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(app.status);
