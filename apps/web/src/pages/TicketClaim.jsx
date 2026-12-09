@@ -10,7 +10,7 @@
 // The no-oracle rule carries through to this page on purpose. The server
 // answers the SAME 404 for "no such order", "that order belongs to another
 // event", "the order's address does not match this account", and "somebody
-// already claimed it" — so this page renders exactly ONE failure state for
+// else already claimed it" — so this page renders exactly ONE failure state for
 // all of them, "No ticket matches that order number," rather than trying to
 // distinguish causes the server deliberately does not distinguish. Telling
 // a stranger typing order numbers WHICH of those was true is exactly the
@@ -63,7 +63,7 @@ export default function TicketClaim({ routeAttempt }) {
   const [searchParams] = useSearchParams();
 
   // Authentication stays on this page, preserving both the emailed reference
-  // and any edit. Only the explicit verified-account submit below claims it.
+  // and any edit. The form submits the order number only on an explicit action.
   const [orderNumber, setOrderNumber] = useState(() => (searchParams.get('order') || '').slice(0, 160));
   const [reauthenticate, setReauthenticate] = useState(null);
   const identity = user ? `${user.uid}:${user.email || ''}` : null;
@@ -160,7 +160,7 @@ function ClaimForm({ user, orderNumber, setOrderNumber, onRequireSignIn }) {
           return;
         }
         // Every server-side refusal (unknown order, wrong event, address
-        // mismatch, already claimed) reaches here as the identical 404 —
+        // mismatch, another account holds the ticket) reaches here as the identical 404 —
         // see the module doc. A network failure gets its own honest
         // message instead of being folded into "no ticket matches",
         // because that IS distinguishable and recoverable by trying again.

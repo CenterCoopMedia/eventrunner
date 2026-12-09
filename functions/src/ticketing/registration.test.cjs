@@ -282,16 +282,24 @@ test('every failure answers the SAME 404 — no order or address oracle', async 
   assert.equal(db.read('users', 'uid-bob').registrationStatus, 'pending');
 });
 
-test('an already-claimed ticket answers the same 404 and does not move the claim', async () => {
+test('a verified holder can open an already linked order without changing its claim', async () => {
   const db = seededDb({
     'tickets/tkt-1': { ...fakeTicket(), claimedByUid: 'uid-ada', claimedAt: T0 },
   });
   const res = makeRes();
 
-  await verifyHandler({ db })(claimReq('ada'), res);
-
-  assert.equal(res.statusCode, 404);
+  const handler = verifyHandler({ db });
+  await handler(claimReq('ada'), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { ok: true, claimed: 0, registrationStatus: null });
   assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-ada');
+  assert.deepEqual(db.read('tickets', 'tkt-1').claimedAt, T0);
+
+  await db.collection('tickets').doc('tkt-1').update({ claimedByUid: 'uid-bob' });
+  await handler(claimReq('ada'), res);
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.body, { error: { code: 'not-found', message: 'No ticket matches that order number.' } });
+  assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-bob');
 });
 
 test('an unverified email cannot claim a ticket', async () => {
@@ -551,11 +559,16 @@ test('linkTicketsForEmail links only to an enabled account with that verified ad
     auth: { async getUserByEmail() { throw Object.assign(new Error('down'), { code: 'auth/internal-error' }); } } }));
 });
 
-test('a read-only historical demo links no ticket at sign-in', async () => {
-  const db = seededDb({ 'config/event': { historicalDemo: true }, 'tickets/a': fakeTicket({ externalId: 'a' }) });
+test('turning on historical demo mode during a claim stops automatic linking', async () => {
+  const db = seededDb({ 'tickets/a': fakeTicket({ externalId: 'a' }) });
+  db.beforeCommit = async () => {
+    await db.collection('config').doc('event').set({ historicalDemo: true });
+  };
   const result = await linkTicketsForAccount({ db, uid: 'uid-ada', email: 'attendee@example.com', env: {} });
   assert.deepEqual(result.claimed, []);
+  assert.deepEqual(result.refused, [{ externalId: 'a', reason: 'read-only-demo' }]);
   assert.ok(!db.read('tickets', 'a').claimedByUid);
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'pending');
 });
 
 test('claimTicket moves the seat answers from the order to the attendee answer record', async () => {

@@ -69,10 +69,10 @@ async function applyTicketClaimToUser({ db, uid, env = process.env, now = () => 
  * error condition.
  *
  * @param {{ db: object, externalId: string, uid: string, email?: string|null,
- *           now?: () => Date }} deps
+ *           automatic?: boolean, now?: () => Date }} deps
  * @returns {Promise<{ claimed: boolean, reason?: string }>}
  */
-async function claimTicket({ db, externalId, uid, email = null, language, now = () => new Date() }) {
+async function claimTicket({ db, externalId, uid, email = null, language, automatic = false, now = () => new Date() }) {
   const id = safeDocId(externalId);
   if (!id) return { claimed: false, reason: 'invalid_id' };
   const ref = db.collection(TICKETS).doc(id);
@@ -82,12 +82,11 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
     const snap = await tx.get(ref);
     if (!snap.exists) return { claimed: false, reason: 'not_found' };
     const data = snap.data() || {};
-    if (data.claimedByUid === uid) return { claimed: false, reason: 'already_mine' };
-    if (data.claimedByUid) return { claimed: false, reason: 'claimed_by_other' };
+    if (data.claimedByUid && data.claimedByUid !== uid) return { claimed: false, reason: 'claimed_by_other' };
     // The address is the identity link between a ticket and an account,
     // so a claim for a different address is refused even when the caller
     // knows the order number.
-    if (wanted && typeof data.email === 'string' && normalizeEmail(data.email) !== wanted) {
+    if (wanted && normalizeEmail(data.email) !== wanted) {
       return { claimed: false, reason: 'email_mismatch' };
     }
     // Refunded, cancelled, and not-yet-described tickets stay in the
@@ -98,6 +97,12 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
     const userRef = db.collection(USERS).doc(uid);
     const userSnap = await tx.get(userRef);
     if (!userSnap.exists) return { claimed: false, reason: 'account_missing' };
+    if (data.claimedByUid === uid) return { claimed: false, reason: 'already_mine' };
+    if (automatic) {
+      const policy = await checkDemoWrites({ db, transaction: tx });
+      throwIfDemoPolicyUnavailable(policy);
+      if (!policy.ok) return { claimed: false, reason: policy.code };
+    }
     // ADR 0008 §5: answers given at checkout wait on the order's seat until
     // this attendee claims; they then belong to the account. Every read
     // comes before any write, as a Firestore transaction requires.
@@ -179,13 +184,13 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
  * ticket).
  *
  * @param {{ db: object, uid: string, email?: string|null, externalIds: string[],
- *           now?: () => Date }} deps
+ *           automatic?: boolean, now?: () => Date }} deps
  */
-async function claimTicketsForUser({ db, uid, email = null, externalIds, language, env = process.env, now = () => new Date() }) {
+async function claimTicketsForUser({ db, uid, email = null, externalIds, language, automatic = false, env = process.env, now = () => new Date() }) {
   const claimed = [];
   const refused = [];
   for (const externalId of Array.isArray(externalIds) ? externalIds : []) {
-    const result = await claimTicket({ db, externalId, uid, email, language, now });
+    const result = await claimTicket({ db, externalId, uid, email, language, automatic, now });
     if (result.claimed) claimed.push(externalId);
     else refused.push({ externalId, reason: result.reason });
   }
@@ -214,11 +219,7 @@ async function linkTicketsForAccount({ db, uid, email, env = process.env, now = 
     const ticket = doc.data() || {};
     return ticket.status === 'valid' && !ticket.claimedByUid;
   }).map((doc) => doc.id);
-  if (externalIds.length === 0) return none;
-  const policy = await checkDemoWrites({ db });
-  throwIfDemoPolicyUnavailable(policy);
-  if (!policy.ok) return none;
-  return claimTicketsForUser({ db, uid, email: address, externalIds, env, now });
+  return claimTicketsForUser({ db, uid, email: address, externalIds, automatic: true, env, now });
 }
 
 /**
@@ -299,10 +300,10 @@ async function lookupOrder({ provider, orderNumber, email }) {
  * claim a stranger's ticket by typing their address at sign-up.
  *
  * Every failure — unknown order, another event's order, a ticket
- * belonging to a different address, an already-claimed ticket — returns
+ * belonging to a different address or held by another account — returns
  * the SAME 404. An endpoint that distinguished them would answer "does
  * order 1234 exist" and "whose address is on it" for any signed-in
- * caller.
+ * caller. A valid ticket already held by the verified caller is a success.
  *
  * @param {{ db: object, provider: object, auth: object,
  *           now?: () => Date, log?: object }} deps
@@ -388,9 +389,7 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
     const result = await claimTicketsForUser({
       db, uid: decoded.uid, email, externalIds: mine, language: req.body?.lang, now,
     });
-    if (result.claimed.length === 0) {
-      // Already claimed (by this account or another): the same answer, for
-      // the same no-oracle reason.
+    if (result.claimed.length === 0 && !result.refused.some(({ reason }) => reason === 'already_mine')) {
       res.status(404).json(notFound);
       return;
     }
