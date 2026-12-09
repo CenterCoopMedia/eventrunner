@@ -54,6 +54,10 @@ export default function EventFigures({ stats }) {
           <Breakdown values={registrations.byStatus} pending={pending} labels={[
             ['pending', 'pending'], ['ticketed', 'ticketed'], ['approved', 'approved'], ['revoked', 'revoked'],
           ]} />
+          <dl className="admin-figure-note flex flex-wrap gap-x-xs">
+            <dt>Ticket not yet claimed</dt>
+            <dd><Figure value={registrations.pendingPaidClaim} pending={pending} /> {plural(registrations.pendingPaidClaim, 'account', 'accounts')}</dd>
+          </dl>
           <p className="admin-figure-note">
             <Figure value={registrations.profileComplete} pending={pending} /> of <Figure value={accounts} pending={pending} /> {plural(pending ? 0 : accounts, 'profile', 'profiles')} complete.
           </p>

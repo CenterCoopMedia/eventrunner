@@ -1,8 +1,8 @@
 'use strict';
 
-const { isCommerceOrderId } = require('shared/ticketCommerce');
+const { isCommerceOrderId, isOrderFulfilled } = require('shared/ticketCommerce');
 const { internals: { TICKETS } } = require('../ticketing/index.cjs');
-const { ORDERS } = require('../ticketing/stripeCommerce.cjs');
+const { ORDERS, isPaidSeat } = require('../ticketing/stripeCommerce.cjs');
 const { ANSWERS, HOLDS, holderAnswers } = require('../ticketing/ticketAnswers.cjs');
 
 const emailOf = (value) => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -61,6 +61,30 @@ function unclaimedRecord({ id, ticket, uid }, order, hold) {
   return { id, uid, answers, questions, ticketStatus: ticket.status, unclaimed: true };
 }
 
+function paidClaimAccounts(links, orders) {
+  const accounts = new Set();
+  for (const { id, ticket, uid } of links) {
+    if (!uid || ticket.provider !== 'stripe' || ticket.status !== 'valid' || ticket.claimedByUid) continue;
+    const order = orders.get(ticket.orderId);
+    if (isOrderFulfilled(order) && isPaidSeat(order, id)) accounts.add(uid);
+  }
+  return [...accounts];
+}
+
+async function unclaimedOrders(db, tx, links) {
+  return documentsById(tx, db.collection(ORDERS), links.map(({ ticket }) => ticket.orderId).filter(isCommerceOrderId));
+}
+
+async function readUnclaimedPaidUids({ db, tx }) {
+  const snap = await tx.get(db.collection(TICKETS).where('provider', '==', 'stripe')
+    .where('status', '==', 'valid').select('provider', 'status', 'claimedByUid', 'email', 'orderId'));
+  const tickets = snap.docs.map(rowOf).filter(({ data }) =>
+    !data.claimedByUid && isCommerceOrderId(data.orderId) && emailOf(data.email));
+  const users = await documentsIn(tx, db.collection('users').select('email'), 'email', tickets.map(({ data }) => emailOf(data.email)));
+  const links = attendeeTicketLinks(users, tickets).filter(({ uid }) => uid);
+  return paidClaimAccounts(links, await unclaimedOrders(db, tx, links));
+}
+
 /**
  * Staff-only read for names, account details, the planning summary and the
  * audited CSV. One snapshot covers ticket ownership and answer movement.
@@ -91,15 +115,15 @@ async function readStaffRegistration({ db, accounts, includeAnswers = true }) {
       return [{ id, uid: data.uid, answers: data.answers, questions: data.questions, ticketStatus: ticket?.status ?? data.ticketStatus }];
     });
     const unclaimed = links.filter(({ ticket }) => !ticket.claimedByUid);
-    const orders = await documentsById(tx, db.collection(ORDERS), unclaimed.map(({ ticket }) => ticket.orderId).filter(isCommerceOrderId));
+    const orders = await unclaimedOrders(db, tx, unclaimed);
     const holds = await documentsById(tx, db.collection(HOLDS), unclaimed
       .filter(({ ticket }) => !isCommerceOrderId(ticket.orderId)).map(({ id }) => id));
     for (const link of unclaimed) {
       const record = unclaimedRecord(link, orders.get(link.ticket.orderId), holds.get(link.id));
       if (record) records.push(record);
     }
-    return { names, records };
+    return { names, records, unclaimedPaidUids: paidClaimAccounts(unclaimed, orders) };
   }, { readOnly: true });
 }
 
-module.exports = { readStaffRegistration, attendeeTicketLinks, ticketHolderNames };
+module.exports = { readStaffRegistration, readUnclaimedPaidUids, attendeeTicketLinks, ticketHolderNames };

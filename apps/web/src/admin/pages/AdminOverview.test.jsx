@@ -168,7 +168,9 @@ afterEach(() => {
 
 describe('the admin overview', () => {
   it('opens at /admin and groups every server figure into labeled actionable cards', async () => {
-    fetch.mockResolvedValueOnce(okResponse(STATS));
+    fetch.mockResolvedValueOnce(okResponse({
+      ...STATS, registrations: { ...STATS.registrations, pendingPaidClaim: 2 },
+    }));
     await renderAt('/admin');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
@@ -179,6 +181,7 @@ describe('the admin overview', () => {
 
     expect(total('Attendees')).toBe('412 accounts');
     expect(breakdown('Attendees')).toEqual(['120 pending', '30 ticketed', '250 approved', '12 revoked']);
+    expect(within(card('Attendees')).getByText('Ticket not yet claimed').parentElement).toHaveTextContent('2 accounts');
     expect(card('Attendees')).toHaveTextContent('300 of 412 profiles complete.');
     expect(total('Tickets')).toBe('280 tickets');
     expect(breakdown('Tickets')).toEqual(['260 valid', '13 refunded', '5 canceled', '2 waiting for details']);
