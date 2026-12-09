@@ -138,11 +138,17 @@ function EventPicker({ orgId, appId, chosen, error, onConnections, disabled }) {
     setBusy(false);
   }
 
-  const again = <IconControl icon="refresh" label="Refresh Eventbrite events" busy={busy} onClick={load} />;
-  if (problem && !events) {
-    return <div className="stack"><p key={failures} className="message error" role="alert">{problem}</p><p>{again}</p></div>;
+  const loadError = !events && problem;
+  const loadErrorId = `${id}-load-error`;
+  const again = <IconControl id={loadError ? id : undefined} icon="refresh" label="Refresh Eventbrite events"
+    busy={busy} onClick={load} aria-describedby={loadError ? loadErrorId : undefined} />;
+  if (loadError) {
+    return <div className="stack">
+      <p key={failures} id={loadErrorId} className="message error" role="alert">{loadError}</p>
+      <p>{again}</p>
+    </div>;
   }
-  if (!events) return <LoadingState>Loading your Eventbrite events.</LoadingState>;
+  if (!events) return <div data-loading-field={id}><LoadingState>Loading your Eventbrite events.</LoadingState></div>;
   if (events.length === 0 && !chosen) {
     return (
       <div className="stack">
@@ -201,7 +207,8 @@ export default function ConnectionPanel({
   const [notice, setNotice] = useState('');
   const title = useRef(null);
   const connectError = errors[CONNECTION_FIELD];
-  const connectErrorId = `${fieldId(CONNECTION_FIELD)}-error`;
+  const connectId = fieldId(CONNECTION_FIELD);
+  const connectErrorId = `${connectId}-error`;
   // A reconnect after the answers froze keeps the chosen event; it asks only when the new account lost it.
   const showPicker = canConnect && (connections.canChange || !account.event);
   const mayDisconnect = connections.canDisconnect || account.canEnd;
@@ -312,7 +319,7 @@ export default function ConnectionPanel({
                     busy={leaving}
                     disabled={disconnecting}
                     pending="Opening account provider…"
-                    data-group-error={connectError ? CONNECTION_FIELD : undefined}
+                    id={connectError ? connectId : undefined}
                     aria-describedby={connectError ? connectErrorId : undefined}
                     onClick={connect}
                   >

@@ -36,6 +36,20 @@ function renderApp(path, auth = fakeAuth()) {
 }
 
 describe('AppRoutes', () => {
+  it('focuses the chosen setup field when a Review problem opens another step', async () => {
+    serveApi({ getApplication: { application: application({ errors: {
+      'organization.name': 'Enter the organization name.',
+      'organization.address': 'Enter the mailing address.',
+    } }) } });
+    renderApp('/organizations/o1/applications/a1/review');
+    const link = await screen.findByRole('link', { name: 'Enter the mailing address.' });
+    link.focus();
+    fireEvent.click(link);
+    const address = await screen.findByLabelText('Mailing address');
+    await waitFor(() => expect(address).toHaveFocus());
+    expect(address).toHaveAccessibleDescription(/Enter the mailing address\./);
+  });
+
   it.each(['popup', 'email in another tab'])('recovers a 401 and offers the original tab’s answer after %s sign-in', async (method) => {
     let setSession;
     let unauthorized = true;

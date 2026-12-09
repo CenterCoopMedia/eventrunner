@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 // Form fields for the guided setup. Each field has a visible label, an
 // optional hint, and its error under it, tied to the control with
 // aria-describedby and aria-invalid, so a screen reader reads both.
@@ -7,21 +9,53 @@ export function fieldId(path) {
   return `f-${path.replace(/[^a-zA-Z0-9]+/g, '-')}`;
 }
 
-/**
- * The control an error summary link moves to: the field for that path (an
- * enabled one of its radio group when the first is disabled), else its group
- * error line, else its own error line when no control shows (for example an
- * empty Eventbrite event list), else the step's first problem, else the step
- * heading, so the press always moves the focus.
- */
+/** The field, an enabled radio in its group, or its error message. */
 export function problemTarget(path) {
   const id = fieldId(path);
   let node = document.getElementById(id);
-  if (node?.disabled) node = node.name && document.querySelector(`.step-body [name="${node.name}"]:not(:disabled)`);
-  node ||= document.querySelector(`.step-body [data-group-error="${path}"]`) || document.getElementById(`${id}-error`);
+  if (node?.matches(':disabled')) node = node.name && document.querySelector(`.step-body [name="${node.name}"]:not(:disabled)`);
+  node ||= document.getElementById(`${id}-error`);
   if (node?.id === `${id}-error`) node.tabIndex = -1;
-  return node || document.querySelector('.step-body [aria-invalid="true"]:not(:disabled), .step-body [data-group-error]')
-    || document.getElementById('step-title');
+  return node;
+}
+
+/** Focus once per visit, after the step and any pending field are ready. */
+export function StepErrorFocus({ path, formId, visit }) {
+  const focusedVisit = useRef(null);
+  useEffect(() => {
+    if (!path || focusedVisit.current === visit) return;
+    let active = true;
+    const form = document.getElementById(formId);
+    const observer = new MutationObserver(focusProblem);
+    function stopWaiting() {
+      observer.disconnect();
+      document.removeEventListener('focusin', stopWaiting);
+    }
+    function focusProblem() {
+      const target = problemTarget(path);
+      if (!target) return false;
+      stopWaiting();
+      target.focus();
+      return true;
+    }
+    // Let Layout's heading effect finish before handling setup focus.
+    queueMicrotask(() => {
+      if (!active) return;
+      focusedVisit.current = visit;
+      if (focusProblem()) return;
+      if (form.querySelector(`[data-loading-field="${fieldId(path)}"]`)) {
+        observer.observe(form, { childList: true, subtree: true });
+        document.addEventListener('focusin', stopWaiting);
+      } else {
+        document.getElementById('step-title')?.focus();
+      }
+    });
+    return () => {
+      active = false;
+      stopWaiting();
+    };
+  }, [path, formId, visit]);
+  return null;
 }
 
 function describedBy(id, hint, error) {
@@ -94,5 +128,5 @@ export function SelectField({ path, label, value, onChange, error, hint, options
 /** An error that belongs to a group of fields, for example "Add at least one day". */
 export function GroupError({ path, error }) {
   if (!error) return null;
-  return <p id={`${fieldId(path)}-error`} className="field-error" data-group-error={path} tabIndex={-1}>{error}</p>;
+  return <p id={`${fieldId(path)}-error`} className="field-error" tabIndex={-1}>{error}</p>;
 }

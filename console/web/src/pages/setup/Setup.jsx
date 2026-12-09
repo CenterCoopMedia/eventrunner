@@ -20,6 +20,7 @@ import StepList from '../../setup/StepList.jsx';
 import { rememberReturn, useAuth } from '../../auth.jsx';
 import KeptAnswer from '../../setup/KeptAnswer.jsx';
 import { clearRequestKeptAnswers, readKeptAnswer } from '../../setup/keptAnswers.js';
+import { fieldId, StepErrorFocus } from '../../setup/Field.jsx';
 
 const WebAddressStep = lazy(() => import('./WebAddressStep.jsx'));
 
@@ -61,21 +62,6 @@ function withStepErrors(app, step, stepErrors) {
     errors: { ...others, ...stepErrors },
     progress: { ...app.progress, [step]: Object.keys(stepErrors).length === 0 },
   };
-}
-
-/**
- * Focus only after a suspended step has mounted its fields. Arrival focus
- * (the Layout heading, late-loading controls, a fieldset group) is #1563, not
- * the same-step summary links; reviewers: do not raise it on #1558 work.
- */
-function StepErrorFocus({ showAll, visit }) {
-  const focusedVisit = useRef(null);
-  useEffect(() => {
-    if (!showAll || focusedVisit.current === visit) return;
-    focusedVisit.current = visit;
-    document.querySelector('.step-body [aria-invalid="true"], .step-body [data-group-error]')?.focus?.();
-  }, [showAll, visit]);
-  return null;
 }
 
 /**
@@ -240,6 +226,8 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   const next = open.includes(STEPS[index + 1]?.id) || (step.id === 'review' && refused.length > 0) ? STEPS[index + 1] : null;
   const View = STEP_VIEWS[step.id];
   const shownErrors = showAll ? stepErrors : {};
+  const problemPaths = Object.keys(shownErrors);
+  const arrivalProblem = problemPaths.find((path) => `#${fieldId(path)}` === location.hash) ?? problemPaths[0];
   const continueStep = fromReview ? stepById('review') : next;
   const formId = `setup-${step.id}`;
   const continueSetup = () => go(setupPath(orgId, appId, continueStep), fromReview ? 'review' : 'next');
@@ -273,7 +261,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
           onUse={restoreAnswer}
           onDone={() => document.querySelector('.step-body input, .step-body select')?.focus()} />
           <Suspense fallback={<LoadingState>Loading your setup.</LoadingState>}>
-          <StepErrorFocus showAll={showAll} visit={location.key} />
+          <StepErrorFocus path={arrivalProblem} formId={formId} visit={location.key} />
           <View
             value={preset?.visit === location.key && preset.step === step.id ? preset.answers : app.answers[step.id]}
             answers={app.answers}

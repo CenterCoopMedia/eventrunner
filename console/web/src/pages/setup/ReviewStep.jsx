@@ -3,7 +3,7 @@ import { SIGNUPS_CLOSED, SITE_DOMAIN, TICKET_CHOICES, setupPath, stepById, stepO
 import { senderPreview } from './EmailStep.jsx';
 import { eventDayText } from '../../reviewText.js';
 import IconControl from '../../IconControl.jsx';
-import { problemTarget } from '../../setup/Field.jsx';
+import { fieldId, problemTarget } from '../../setup/Field.jsx';
 
 function Row({ label, children, optional = false }) {
   const hasValue = typeof children === 'string' ? children.trim() : children;
@@ -73,9 +73,8 @@ function Summary({ answers, connections, ownersNeeded, orgId, appId }) {
 }
 
 /**
- * Each open problem, named in its link. On the step itself (`here`) the link
- * moves the focus to the field; from Review it opens the step, which focuses
- * its first problem.
+ * Each link identifies its field on the destination step. When the field is
+ * already on the page, focus it without adding a history entry.
  */
 export function Problems({ fields, orgId, appId, fromReview = false, here = null }) {
   const items = Object.entries(fields)
@@ -91,10 +90,13 @@ export function Problems({ fields, orgId, appId, fromReview = false, here = null
           <li key={item.path}>
             {item.step.id === here ? null : `${item.step.title}: `}
             <Link
-              to={`${setupPath(orgId, appId, item.step)}?check=1${fromReview ? '&from=review' : ''}`}
+              to={`${setupPath(orgId, appId, item.step)}?check=1${fromReview ? '&from=review' : ''}#${fieldId(item.path)}`}
               onClick={item.step.id === here ? (event) => {
+                if (event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+                const target = problemTarget(item.path);
+                if (!target) return;
                 event.preventDefault();
-                problemTarget(item.path)?.focus();
+                target.focus();
               } : undefined}
             >
               {item.message}
