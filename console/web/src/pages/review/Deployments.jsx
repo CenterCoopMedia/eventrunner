@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { callApi } from '../../api.js';
 import PageHeading from '../../PageHeading.jsx';
 import LoadingState from '../../LoadingState.jsx';
+import useLatestRead from '../../useLatestRead.js';
 import { formatDateTime } from '../../reviewText.js';
 import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 
@@ -80,31 +81,34 @@ export default function Deployments() {
   const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
   const reading = useRef(false);
-  const live = useRef(true);
+  const beginRead = useLatestRead();
   const load = useCallback(async () => {
-    if (reading.current) return false;
+    const isCurrent = beginRead();
+    if (!isCurrent) return;
     reading.current = true;
     setRefreshing(true);
     try {
       const result = await callApi('listDeployments', {});
-      if (live.current) { setData(result); setError(null); }
-      return true;
+      if (isCurrent()) { setData(result); setError(null); }
     } catch (err) {
-      if (live.current) setError(err);
-      return false;
-    } finally { reading.current = false; if (live.current) setRefreshing(false); }
-  }, []);
+      if (isCurrent()) setError(err);
+    } finally {
+      if (isCurrent()) {
+        reading.current = false;
+        setRefreshing(false);
+      }
+    }
+  }, [beginRead]);
   useEffect(() => {
-    live.current = true;
     load();
-    // Serial timeout: requests cannot overlap and hidden tabs make no reads.
+    let live = true;
     let timer;
     const tick = async () => {
-      if (document.visibilityState === 'visible' && !inFlight.current) await load();
-      if (live.current) timer = setTimeout(tick, 60_000);
+      if (document.visibilityState === 'visible' && !inFlight.current && !reading.current) await load();
+      if (live) timer = setTimeout(tick, 60_000);
     };
     timer = setTimeout(tick, 60_000);
-    return () => { live.current = false; clearTimeout(timer); };
+    return () => { live = false; clearTimeout(timer); };
   }, [load]);
   async function act(name, body) {
     if (inFlight.current) return false;
@@ -125,12 +129,12 @@ export default function Deployments() {
     <PageHeading id="deployments-title" tabIndex={-1}>Deployments</PageHeading>
     <p className="folio">Hosting team</p>
     <p>This page refreshes about once a minute while it is open. Site and admin checks run every 15 minutes.</p>
+    <p><Link to="/review">Review requests</Link></p>
     {notice ? <p className="message success" role="status">{notice}</p> : null}
     {error ? <p className="message error" role="alert">{error.message} Refresh before using the run controls.</p> : null}
     <button type="button" className="button" disabled={working || refreshing} onClick={load}>{refreshing ? 'Refreshing…' : 'Refresh deployments'}</button>
-    {!data && !error ? <LoadingState>Loading deployments.</LoadingState> : null}
+    {!data && !error ? <LoadingState onRetry={load}>Loading deployments.</LoadingState> : null}
     {data?.sites.length === 0 ? <p>No client sites have started building yet.</p> : null}
     {data ? <ul className="cards">{data.sites.map((site) => <Site key={site.id} site={site} checkedAt={data.checkedAt} nextPage={data.nextPage} disabled={working || refreshing || Boolean(error)} onAction={act} />)}</ul> : null}
-    <p className="section"><Link to="/review">Review requests</Link></p>
   </section>;
 }

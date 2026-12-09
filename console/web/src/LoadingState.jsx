@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import WaitingBuddy from './WaitingBuddy.jsx';
 
+const SLOW_MESSAGE = 'This is taking longer than expected.';
+
 /**
  * A decorative activity indicator beside the console's actual status. A wait
  * that usually runs several seconds (`long`) gets the jogging badge instead
@@ -36,11 +38,12 @@ export default function LoadingState({ children, className = '', long = false, o
   }, [attempt]);
   const detail = stage === 'extended'
       ? 'No result yet. You can keep waiting or check your connection.'
-    : stage === 'slow' ? 'This is taking longer than expected.' : '';
+    : stage === 'slow' ? SLOW_MESSAGE : '';
   const late = stage === 'slow' || stage === 'extended';
   const retrying = attempt > 0 && !late;
+  const canShowRetry = late || retrying;
   function retry() {
-    if (retrying) return;
+    if (!late) return;
     setStage('initial');
     setAttempt((value) => value + 1);
     onRetry();
@@ -52,16 +55,16 @@ export default function LoadingState({ children, className = '', long = false, o
       </span>
       <span className="console-loading-copy">
         <span>{children}</span>
-        {detail ? <span className="console-loading-detail">{detail}</span> : null}
+        {detail || onRetry ? <span className="console-loading-detail" aria-hidden={detail ? undefined : true}>{detail || SLOW_MESSAGE}</span> : null}
       </span>
     </p>
   );
-  if (!onRetry || (!late && !retrying)) return status;
+  if (!onRetry) return status;
   return (
     <>
       {status}
       <p className="console-loading-retry">
-        <button ref={retryRef} type="button" className="button" aria-busy={retrying || undefined}
+        <button ref={retryRef} type="button" className="button" aria-hidden={!canShowRetry || undefined} aria-busy={retrying || undefined}
           aria-disabled={retrying || undefined} onClick={retry}>{retrying ? 'Trying again…' : 'Try again'}</button>
       </p>
     </>
