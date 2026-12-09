@@ -5,7 +5,7 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 /**
  * Ticketing → registration orchestration (ADR 0001, decision 6).
  *
- * Two entry points, one claim path:
+ * One claim path for self-service, staff and automatic claims:
  *   • `ticketingVerifyOrder` — the attendee's self-service claim ("I have
  *     order 1234"). The reference implementation's `verifyEventbriteOrder`
  *     lived here and rejected any order belonging to a different event;
@@ -13,19 +13,16 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
  *     (§3.3).
  *   • `createUserFromTicket` — the organizer's path: turn a ticket nobody
  *     has claimed into an account, then claim it for that account.
- *
- * The claim itself is ONE single-document transaction on
- * `tickets/{externalId}` — the whole point of collapsing the matched and
- * unmatched collections into one (§4.2). There is no cross-collection
- * claim and no drift class for a reconciliation script to detect.
+ *   • Checkout completion and sign-in — link the verified purchaser's
+ *     own paid admission and move its saved answers in the same transaction.
  *
  * Provider-specific behavior stays in the adapters: this module never
  * parses a provider payload, only the normalized TicketRecord shape.
  */
 
-const { isCommerceOrderId } = require('shared/ticketCommerce');
-const { checkDemoWrites } = require('../core/demoWrites.cjs');
-const { sendError } = require('../core/errors.cjs');
+const { isCommerceOrderId, isOrderFulfilled } = require('shared/ticketCommerce');
+const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
+const { sendError, methodNotAllowed, unauthorized, forbidden } = require('../core/errors.cjs');
 const {
   internals: { TICKETS, safeDocId },
 } = require('./index.cjs');
@@ -33,6 +30,7 @@ const { upsertTickets } = require('./sync.cjs');
 const { recomputeEntitlement } = require('./entitlement.cjs');
 const { ANSWERS, HOLDS } = require('./ticketAnswers.cjs');
 const { ORDERS } = require('./stripeCommerce.cjs');
+const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
 
 const USERS = 'users';
 
@@ -70,7 +68,7 @@ async function applyTicketClaimToUser({ db, uid, env = process.env, now = () => 
  *           now?: () => Date }} deps
  * @returns {Promise<{ claimed: boolean, reason?: string }>}
  */
-async function claimTicket({ db, externalId, uid, email = null, language, now = () => new Date() }) {
+async function claimTicket({ db, externalId, uid, email = null, language, checkoutScope, now = () => new Date() }) {
   const id = safeDocId(externalId);
   if (!id) return { claimed: false, reason: 'invalid_id' };
   const ref = db.collection(TICKETS).doc(id);
@@ -80,6 +78,9 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
     const snap = await tx.get(ref);
     if (!snap.exists) return { claimed: false, reason: 'not_found' };
     const data = snap.data() || {};
+    if (checkoutScope && (!wanted || data.email !== wanted || !isCommerceOrderId(data.orderId))) {
+      return { claimed: false, reason: 'not_own_checkout' };
+    }
     if (data.claimedByUid === uid) return { claimed: false, reason: 'already_mine' };
     if (data.claimedByUid) return { claimed: false, reason: 'claimed_by_other' };
     // The address is the identity link between a ticket and an account,
@@ -106,6 +107,15 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
       const answersRef = db.collection(ANSWERS).doc(id);
       const [orderSnap, answersSnap] = await tx.getAll(orderRef, answersRef);
       const order = orderSnap.exists ? orderSnap.data() : null;
+      if (checkoutScope) {
+        if (!isOwnPaidCheckout(order, uid, wanted, checkoutScope) ||
+            data.provider !== 'stripe' || !order.ticketIds?.includes(id)) {
+          return { claimed: false, reason: 'not_own_checkout' };
+        }
+        const policy = await checkDemoWrites({ db, transaction: tx });
+        throwIfDemoPolicyUnavailable(policy);
+        if (!policy.ok) return { claimed: false, reason: policy.code };
+      }
       if (order?.purchaserUid === uid && ['en', 'es'].includes(order.registrationLanguage)) {
         purchaserLanguage = order.registrationLanguage;
       }
@@ -180,11 +190,11 @@ async function claimTicket({ db, externalId, uid, email = null, language, now = 
  * @param {{ db: object, uid: string, email?: string|null, externalIds: string[],
  *           now?: () => Date }} deps
  */
-async function claimTicketsForUser({ db, uid, email = null, externalIds, language, env = process.env, now = () => new Date() }) {
+async function claimTicketsForUser({ db, uid, email = null, externalIds, language, checkoutScope, env = process.env, now = () => new Date() }) {
   const claimed = [];
   const refused = [];
   for (const externalId of Array.isArray(externalIds) ? externalIds : []) {
-    const result = await claimTicket({ db, externalId, uid, email, language, now });
+    const result = await claimTicket({ db, externalId, uid, email, language, checkoutScope, now });
     if (result.claimed) claimed.push(externalId);
     else refused.push({ externalId, reason: result.reason });
   }
@@ -192,6 +202,38 @@ async function claimTicketsForUser({ db, uid, email = null, externalIds, languag
     ? await applyTicketClaimToUser({ db, uid, env, now })
     : { registrationStatus: null, changed: false };
   return { claimed, refused, ...state };
+}
+
+function isOwnPaidCheckout(order, uid, email, scope) {
+  return order?.source === 'checkout' && order.purchaserUid === uid && order.purchaserEmail === email &&
+    order.totalAmount > 0 && isOrderFulfilled(order) && scopeMatches(order, scope);
+}
+
+function createClaimOwnTicketsHandler({ db, auth, env = process.env, log = console }) {
+  const { verifyAuthToken } = require('../core/auth.cjs');
+  return async function ticketingClaimOwnTickets(req, res) {
+    res.set('Cache-Control', 'no-store');
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const decoded = await verifyAuthToken({ auth }, req);
+    if (!decoded?.uid) return unauthorized(res);
+    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    if (!email || decoded.email_verified !== true) return forbidden(res, 'Verify your email address before claiming a ticket.');
+    if (env.EVENT_TICKETING_PROVIDER?.trim() !== 'stripe') return res.status(200).json({ ok: true });
+
+    try {
+      const checkoutScope = stripeScope(env);
+      const tickets = await db.collection(TICKETS).where('email', '==', email).get();
+      const externalIds = tickets.docs.filter((doc) => {
+        const ticket = doc.data();
+        return ticket.provider === 'stripe' && ticket.status === 'valid' && !ticket.claimedByUid;
+      }).map((doc) => doc.id);
+      await claimTicketsForUser({ db, uid: decoded.uid, email, externalIds, checkoutScope, env });
+      return res.status(200).json({ ok: true });
+    } catch (err) {
+      log.error('Automatic ticket claim is unavailable.', { code: err?.code || 'internal' });
+      return sendError(res, 503, 'unavailable', 'Ticket linking is temporarily unavailable. Try signing in again later.');
+    }
+  };
 }
 
 /**
@@ -455,7 +497,7 @@ function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => ne
   };
 }
 
-/** Deployable exports: ticketingVerifyOrder, createUserFromTicket. */
+/** Deployable claim endpoints. */
 function buildHandlers() {
   const { onRequest } = require('firebase-functions/v2/https');
   const { defineSecret } = require('firebase-functions/params');
@@ -473,6 +515,11 @@ function buildHandlers() {
   };
 
   return {
+    ticketingClaimOwnTickets: onRequest({ region }, withCors(async (req, res) => {
+      const { getDb } = require('../core/firestore.cjs');
+      const { getAuth } = require('firebase-admin/auth');
+      await createClaimOwnTicketsHandler({ db: getDb(), auth: getAuth() })(req, res);
+    })),
     ticketingVerifyOrder: onRequest({ region, secrets }, withCors(async (req, res) => {
       const { buildTicketingDeps } = require('./index.cjs');
       await createTicketingVerifyOrderHandler(buildTicketingDeps())(req, res);
@@ -486,10 +533,12 @@ function buildHandlers() {
 }
 
 module.exports = {
+  createClaimOwnTicketsHandler,
   createTicketingVerifyOrderHandler,
   createCreateUserFromTicketHandler,
   claimTicket,
   claimTicketsForUser,
+  isOwnPaidCheckout,
   applyTicketClaimToUser,
   get handlers() {
     return buildHandlers();

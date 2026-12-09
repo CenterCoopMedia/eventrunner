@@ -56,6 +56,7 @@ import { clearLocalDrafts } from '../lib/localDraft.js';
 import { clearStepperDrafts } from '../lib/stepperDraft.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
+import { ticketingRequest } from '../lib/ticketingCommerce.js';
 
 const AuthContext = createContext(null);
 
@@ -222,6 +223,14 @@ export function AuthProvider({ children }) {
       setLoading(false);
     }), () => setAuthError('Sign-in could not load. Reload this page to try again.'));
   }, []);
+
+  useEffect(() => {
+    if (!user?.emailVerified) return undefined;
+    const controller = new AbortController();
+    ticketingRequest('ticketingClaimOwnTickets', { user, body: {}, signal: controller.signal })
+      .catch(() => {}); // Account access stays available while ticket linking recovers on the next sign-in.
+    return () => controller.abort();
+  }, [user]);
 
   // Only the sign-in page reads authStalled. A protected page keeps waiting
   // for Firebase's answer, so this timeout never reads as signed out.

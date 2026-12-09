@@ -148,6 +148,7 @@
   "syncUserPublic": "./src/users/projection.cjs",
   "ticketingCatalog": "./src/ticketing/commerceHttp.cjs",
   "ticketingCheckIn": "./src/ticketing/commerceAdmin.cjs",
+  "ticketingClaimOwnTickets": "./src/ticketing/registration.cjs",
   "ticketingCheckout": "./src/ticketing/commerceHttp.cjs",
   "ticketingCommerceAdmin": "./src/ticketing/commerceAdmin.cjs",
   "ticketingImportCsv": "./src/ticketing/csvImport.cjs",
