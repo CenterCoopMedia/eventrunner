@@ -366,6 +366,7 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
 .console-loading-copy { display: grid; gap: 0.25rem; min-width: 0; }
 .console-loading-detail { font-size: 0.9375rem; }
 .console-loading-detail:empty::before { content: attr(data-reserve); visibility: hidden; }
+.console-loading-retry { display: flex; justify-self: start; margin-block: 1rem; }
 .console-loading-retry[aria-hidden="true"] { visibility: hidden; }
 .console-spinner {
   --console-loading-cycle: 1.2s;
