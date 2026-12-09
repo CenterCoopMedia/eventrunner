@@ -165,11 +165,15 @@ describe('AppRoutes', () => {
   });
 
   it('keeps focus on a control the reader chose while the destination data loads', async () => {
-    let finishTeam;
+    const teamRequested = Promise.withResolvers();
+    const teamResult = Promise.withResolvers();
     serveApi({
       listOrganizations: { operator: false, organizations: [{ id: 'o1', name: 'Org', role: 'owner' }] },
       listApplications: { applications: [] },
-      getTeam: () => new Promise((resolve) => { finishTeam = resolve; }),
+      getTeam: () => {
+        teamRequested.resolve();
+        return teamResult.promise;
+      },
     });
     renderApp('/');
     fireEvent.click(await screen.findByRole('link', { name: 'Org' }));
@@ -177,7 +181,8 @@ describe('AppRoutes', () => {
     expect(screen.getByRole('main')).toHaveFocus();
     const signOut = screen.getByRole('button', { name: 'Sign out' });
     signOut.focus();
-    await act(async () => finishTeam({ organization: { id: 'o1', name: 'Org' } }));
+    await teamRequested.promise;
+    await act(async () => teamResult.resolve({ organization: { id: 'o1', name: 'Org' } }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Org' })).toBeInTheDocument();
     expect(signOut).toHaveFocus();
   });
