@@ -11,6 +11,7 @@ const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 const BOOTSTRAP_DOC = { adminEmails: ['admin@example.com'] };
 const makeFakeDb = (seed = {}) => makeBareFakeDb({ 'config/bootstrap': BOOTSTRAP_DOC, 'config/event': {}, ...seed });
 const {
+  createClaimOwnTicketsHandler,
   createTicketingVerifyOrderHandler,
   createCreateUserFromTicketHandler,
   claimTicket,
@@ -440,6 +441,10 @@ test('claimTicket refuses a ticket that is not valid, and does not auto-approve'
 
 // ADR 0008 §5: answers given at checkout wait on the order's seat until claim.
 const ORDER_ID = `ord_${'a'.repeat(40)}`;
+const PAID_CHECKOUT_ENV = {
+  EVENT_TICKETING_PROVIDER: 'stripe', EVENT_TICKETING_EVENT_ID: 'conference',
+  EVENT_STRIPE_ACCOUNT_ID: 'acct_test', EVENT_STRIPE_MODE: 'test',
+};
 const QUESTIONS = [
   { id: 'organization', name: 'Organization', kind: 'short_text', choices: [] },
   { id: 'dietary', name: 'Dietary needs', kind: 'dietary', choices: ['Vegan'] },
@@ -458,6 +463,49 @@ function orderDb(extra = {}) {
     ...extra,
   });
 }
+
+test('verified sign-in claims only the purchaser’s own valid paid checkout admission', async () => {
+  const own = `${ORDER_ID}_0_0`;
+  const guest = `${ORDER_ID}_0_1`;
+  const refunded = `${ORDER_ID}_0_2`;
+  const giftOrder = `ord_${'b'.repeat(40)}`;
+  const gift = `${giftOrder}_0_0`;
+  const paid = {
+    provider: 'stripe', source: 'checkout', eventId: 'conference', stripeAccountId: 'acct_test', livemode: false,
+    inventoryState: 'sold', paymentStatus: 'succeeded', totalAmount: 5000,
+    purchaserUid: 'uid-ada', purchaserEmail: 'attendee@example.com',
+  };
+  const db = seededDb({
+    [`tickets/${own}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: own }),
+    [`tickets/${guest}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: guest, email: 'bob@example.com' }),
+    [`tickets/${refunded}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: refunded, status: 'refunded' }),
+    [`tickets/${gift}`]: fakeTicket({ provider: 'stripe', orderId: giftOrder, externalId: gift }),
+    [`ticket_orders/${ORDER_ID}`]: {
+      ...paid, ticketIds: [own, guest, refunded], registrationFormRevision: 4, registrationQuestions: QUESTIONS,
+      seats: [{ externalId: own, answers: { organization: 'Gazette', directoryListing: true, photoConsent: true } }],
+    },
+    [`ticket_orders/${giftOrder}`]: {
+      ...paid, purchaserUid: 'uid-bob', purchaserEmail: 'bob@example.com', ticketIds: [gift],
+    },
+  });
+  const handler = createClaimOwnTicketsHandler({ db, auth, env: PAID_CHECKOUT_ENV });
+  const denied = makeRes();
+  await handler(claimReq('ada-unverified'), denied);
+  assert.equal(denied.statusCode, 403);
+  assert.ok(!db.read('tickets', own).claimedByUid);
+
+  for (const token of ['bob', 'ada', 'ada']) {
+    const res = makeRes();
+    await handler(claimReq(token), res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: true });
+  }
+  assert.equal(db.read('tickets', own).claimedByUid, 'uid-ada');
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'ticketed');
+  assert.deepEqual(db.read('ticket_answers', own).answers, { organization: 'Gazette' });
+  assert.ok(!Object.hasOwn(db.read('ticket_orders', ORDER_ID).seats[0], 'answers'));
+  for (const ticketId of [guest, refunded, gift]) assert.ok(!db.read('tickets', ticketId).claimedByUid);
+});
 
 test('claimTicket moves the seat answers from the order to the attendee answer record', async () => {
   const db = orderDb();

@@ -6,6 +6,7 @@ const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations } = require('./commerceEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
+const { createOnTicketWritten } = require('./entitlement.cjs');
 
 const env = { EVENT_PUBLIC_URL: 'https://event.example.org', EVENT_TICKETING_EVENT_ID: 'synthetic-event', EVENT_STRIPE_ACCOUNT_ID: 'acct_synthetic', EVENT_STRIPE_MODE: 'test' };
 const config = { event: { name: 'Synthetic conference', historicalDemo: false, sender: { email: 'organizer@example.org', name: 'Synthetic organizer' }, legal: { operatorName: 'Synthetic organizer', supportEmail: 'help@example.org', postalAddressHtml: 'Synthetic test address' } }, tierA: { publicUrl: env.EVENT_PUBLIC_URL } };
@@ -37,6 +38,46 @@ test('confirmation replay sends one purchaser confirmation and one distinct atte
   const logs = await db.collection('sent_emails').get();
   assert.equal(logs.size, 2);
   assert.ok(logs.docs.every((snap) => snap.data().bodyStored === false));
+});
+
+test('checkout completion links the verified purchaser before offering claim links and keeps the staff alert', async () => {
+  const orderId = `ord_${'a'.repeat(40)}`;
+  const own = `${orderId}_0_0`;
+  const guest = `${orderId}_0_1`;
+  const uid = 'uid-buyer';
+  const paid = { ...order, id: orderId, source: 'checkout', purchaserUid: uid, ticketIds: [own, guest] };
+  const ticket = { provider: 'stripe', orderId, status: 'valid', email: paid.purchaserEmail };
+  const db = fixture({
+    [`ticket_orders/${orderId}`]: paid,
+    [`tickets/${own}`]: { ...ticket, externalId: own },
+    [`tickets/${guest}`]: { ...ticket, externalId: guest, email: 'guest@example.org' },
+    [`users/${uid}`]: { email: paid.purchaserEmail, registrationStatus: 'pending' },
+  });
+  const sent = [];
+  const sendEmail = createEmailCore({
+    db, getConfig, provider: { name: 'test', async send(message) {
+      sent.push(message);
+      return { status: 'sent', providerMessageId: `synthetic-${sent.length}` };
+    } },
+  }).send;
+  const auth = { async getUser(requestedUid) {
+    assert.equal(requestedUid, uid);
+    return { email: paid.purchaserEmail, emailVerified: true };
+  } };
+  const run = () => sendOrderConfirmations({ db, getConfig, orderId, env, sendEmail, auth });
+  await run();
+  await run();
+  assert.deepEqual(sent.map(({ to, tag }) => [to, tag]), [
+    ['buyer@example.org', 'ticket.order_confirmation'],
+    ['guest@example.org', 'ticket.attendee_confirmation'],
+  ]);
+  const claimed = db.read('tickets', own);
+  assert.equal(claimed.claimedByUid, uid);
+  assert.ok(!db.read('tickets', guest).claimedByUid);
+  const alerts = [];
+  const onTicketWritten = createOnTicketWritten({ db, notifyOperator: async (alert) => alerts.push(alert) });
+  await onTicketWritten({ before: ticket, after: claimed });
+  assert.deepEqual(alerts.map(({ kind }) => kind), ['approval-required']);
 });
 
 test('ticket confirmations use the purchaser and assigned attendee languages separately', async () => {

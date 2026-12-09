@@ -12,6 +12,7 @@ const { attendeeUrl, renderAttendeeTemplate } = require('../email/attendeeTempla
 const { loadTemplate } = require('../email/templates.cjs');
 const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
 const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
+const { claimTicketsForUser, isOwnPaidCheckout } = require('./registration.cjs');
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 
 function receiptAmount(order, language = 'en') {
@@ -33,7 +34,23 @@ function confirmationPublicBase(env) {
   return publicBase;
 }
 
-async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null, actorUid = null, sendEmail, env = process.env, now = () => new Date(), confirmedOrder }) {
+async function linkPurchaserTickets({ db, auth, order, tickets, scope, env, now }) {
+  const { purchaserUid: uid, purchaserEmail: email } = order;
+  if (!uid || !email || !isOwnPaidCheckout(order, uid, email, scope)) return [];
+  const externalIds = tickets.filter((ticket) => ticket.email === email && !ticket.claimedByUid)
+    .map((ticket) => ticket.externalId);
+  if (!externalIds.length) return [];
+  const account = await auth.getUser(uid).catch((err) => {
+    if (err.code === 'auth/user-not-found') return null;
+    throw err;
+  });
+  if (account?.emailVerified !== true || account.disabled || account.email?.trim().toLowerCase() !== email) return [];
+  const { claimed, refused } = await claimTicketsForUser({ db, uid, email, externalIds, checkoutScope: scope, env, now });
+  return [...claimed, ...refused.filter(({ reason }) => ['already_mine', 'claimed_by_other'].includes(reason))
+    .map(({ externalId }) => externalId)];
+}
+
+async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null, actorUid = null, sendEmail, auth, env = process.env, now = () => new Date(), confirmedOrder }) {
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { sent: 0, alreadySent: false, skipped: 'read-only-demo' };
@@ -43,7 +60,8 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   // Use the provider's normalized deployment identity without creating its
   // SDK client or requiring payment secrets in this email-only trigger.
-  if (!scopeMatches(order, stripeScope(env))) {
+  const scope = stripeScope(env);
+  if (!scopeMatches(order, scope)) {
     return { sent: 0, alreadySent: false, skipped: 'not-confirmed' };
   }
   let orderTickets = confirmedOrder?.tickets;
@@ -53,6 +71,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   const tickets = orderTickets.filter((ticket) => ticket.orderId === orderId && ticket.status === 'valid');
   if (tickets.length === 0) return { sent: 0, alreadySent: false, skipped: 'no-valid-tickets' };
+  const linked = new Set(auth ? await linkPurchaserTickets({ db, auth, order, tickets, scope, env, now }) : []);
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
   const event = config?.event;
@@ -74,7 +93,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   for (const ticket of tickets) {
     // Claim invitations are only for outstanding claims. The purchaser's
     // separate confirmation remains available after attendees have claimed.
-    if (ticket.claimedByUid) continue;
+    if (ticket.claimedByUid || linked.has(ticket.externalId)) continue;
     const email = ticket.email?.trim().toLowerCase();
     if (!email) continue;
     const existing = attendees.get(email) || { firstName: ticket.firstName || '', count: 0, addOns: new Map() };
@@ -244,8 +263,9 @@ function buildHandlers() {
       if (!event.data?.after?.exists) return;
       const { getDb } = require('../core/firestore.cjs');
       const { getEventConfig } = require('../core/config.cjs');
+      const { getAuth } = require('firebase-admin/auth');
       const db = getDb();
-      await sendOrderConfirmations({ db, getConfig: () => getEventConfig({ db }), orderId: event.params.orderId });
+      await sendOrderConfirmations({ db, getConfig: () => getEventConfig({ db }), auth: getAuth(), orderId: event.params.orderId });
     }),
     orderEmailCheck: onRequest({ region, timeoutSeconds: 120 }, (req, res) => orderEmailCheckHandler({
       db: () => require('../core/firestore.cjs').getDb(),

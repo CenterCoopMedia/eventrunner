@@ -76,6 +76,18 @@ afterEach(() => {
   delete auth.currentUser;
 });
 
+it('links own tickets after the verified account session arrives', async () => {
+  renderAuth();
+  expect(fetch).not.toHaveBeenCalled();
+  const user = { ...UNVERIFIED, emailVerified: true, getIdToken: async () => 'verified-id-token' };
+  await act(async () => publishAuth(user));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    'https://functions.example.test/ticketingClaimOwnTickets',
+    expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer verified-id-token' }) }),
+  ));
+  expect(screen.getByLabelText('Account')).toHaveTextContent('existing-attendee: verified');
+});
+
 describe('same-account OTP credential refresh', () => {
   it('clears local drafts on explicit sign-out, while unexpected session loss preserves them', async () => {
     const draft = openLocalDraft(UNVERIFIED.uid, 'cmsPages/faq', 'v1');
