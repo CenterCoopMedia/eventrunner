@@ -365,7 +365,7 @@ export default function AdminAttendees() {
           <button
             type="button"
             className={secondaryButtonClass}
-            aria-label={ticketApproved ? `Keep ${name} approved after a refund` : `Approve ${name}`}
+            aria-label={ticketApproved ? `Keep after refund for ${name}` : `Approve ${name}`}
             onClick={() => act('approveUser', row.id)}
             disabled={busyUid === row.id}
           >
