@@ -117,9 +117,10 @@ describe('AdminAttendees', () => {
     expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
 
     // ticket-approved: approve is still offered, because it re-pins the
-    // grant to 'admin' so a later refund cannot reverse it.
+    // grant to 'admin' so a later refund cannot reverse it; its label says so.
     await pushRows([row({ registrationStatus: 'approved', approvalSource: 'ticket' })]);
-    expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
+    expect(table().getByRole('button', { name: 'Keep after refund for Ada Lovelace' })).toHaveTextContent('Keep after refund');
+    expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
 
     // revoked: re-approval is the only way out.
     await pushRows([row({ registrationStatus: 'revoked' })]);

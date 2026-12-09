@@ -20,8 +20,8 @@ function sameRows(before, after) {
 /**
  * The admin's one record list: search, filter tabs with counts, a result
  * sentence, then the table. Rows open on click; the first column's content
- * is the keyboard way in. Row actions show on hover and focus, and always on
- * touch screens. A bulk-action row above the rows wakes when rows are selected;
+ * is the keyboard way in. Row actions show on every row, on one line in a
+ * column sized to them. A bulk-action row above the rows wakes when rows are selected;
  * `bulkActions` also renders with nothing selected, and its actions stay enabled
  * and say why. On phones the rows
  * become cards drawn by `card(item)`, and a bar above them carries what the

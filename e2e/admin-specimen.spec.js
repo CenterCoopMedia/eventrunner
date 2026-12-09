@@ -417,6 +417,30 @@ test('form kit, record list, side panel and feedback examples keep their real co
   await expect(feedback.getByRole('link', { name: 'Go to the overview' })).toBeVisible();
 });
 
+// NC Summit Attendees, Dec. 9, 2026: the action column shrank to one letter,
+// "Approve" broke as "Approv / e" and the revoke button fell past the table.
+test('record list row actions show on every row on one line inside the table', async ({ page }) => {
+  for (const width of [800, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openSpecimen(page, '/specimen/admin');
+    const table = page.locator('[data-admin-specimen="record-list"] .admin-record-list__table');
+    const buttons = table.locator('.admin-record-list__actions button');
+    await expect(buttons).toHaveCount(5);
+    const box = await table.boundingBox();
+    for (const button of await buttons.all()) {
+      await expect(button).toBeVisible();
+      const fit = await button.evaluate((node) => {
+        const range = node.ownerDocument.createRange();
+        range.selectNodeContents(node);
+        const lineTops = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
+        return { right: node.getBoundingClientRect().right, lines: lineTops.size };
+      });
+      expect(fit.lines, `${await button.textContent()} at ${width}px is one line`).toBe(1);
+      expect(fit.right, `${await button.textContent()} at ${width}px ends inside the table`).toBeLessThanOrEqual(box.x + box.width);
+    }
+  }
+});
+
 test('the phone save bar leaves the end of the specimen clear', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openSpecimen(page, '/specimen/admin');
