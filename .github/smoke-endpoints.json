@@ -28,6 +28,7 @@
     "setAdminAccess",
     "resendAdminAccessInstructions",
     "getEventStats",
+    "getAttendeeRegistration",
     "webMcpCheckEventReadiness",
     "webMcpValidateCurrentPageDraft",
     "webMcpInspectPublishQueue",

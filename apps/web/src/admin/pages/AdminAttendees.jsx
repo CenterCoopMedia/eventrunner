@@ -72,7 +72,6 @@ import {
   secondaryButtonClass,
 } from '../components/formControls.jsx';
 import { activeQuestions } from 'shared/registrationForm';
-import { subscribeRegistrationForm } from '../../lib/registrationFormSource.js';
 import { RegistrationSummary } from '../components/RegistrationAnswers.jsx';
 import AttendeeRecordPanel, { ENTITLEMENT_LOST_NOTE, attendeeName, refusedBeforeDelete } from '../components/AttendeeRecordPanel.jsx';
 import AdminPageHeader, {
@@ -134,7 +133,7 @@ function attendeeCount(count) {
   return `${count} attendee${count === 1 ? '' : 's'}`;
 }
 
-const nameOf = (row) => row.displayName || 'No name yet';
+const nameOf = (row) => row.displayName?.trim() || row.ticketHolderName || 'No name yet';
 const badgesOf = (row) => (Array.isArray(row.customBadges)
   ? row.customBadges.filter((badge) => typeof badge === 'string' && badge.trim())
   : []);
@@ -179,19 +178,46 @@ export default function AdminAttendees() {
     if (deleteResult) deleteResultRef.current?.focus();
   }, [deleteResult]);
 
-  // Registration answers (ADR 0008 §4), for the summary and each record.
-  const [answerRecords, setAnswerRecords] = useState([]);
-  const [registrationForm, setRegistrationForm] = useState(null);
-  useEffect(() => subscribeAdminCollection('ticket_answers', setAnswerRecords), []);
-  useEffect(() => subscribeRegistrationForm(setRegistrationForm), []);
+  // Answer writes invalidate the staff read. Refresh also picks up new checkout seats.
+  const [registration, setRegistration] = useState(null);
+  const [registrationError, setRegistrationError] = useState(null);
+  const [registrationRun, setRegistrationRun] = useState(0);
+  const [registrationLoading, setRegistrationLoading] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    setRegistrationLoading(true);
+    (async () => {
+      try {
+        const result = await call('getAttendeeRegistration', {});
+        if (!cancelled) {
+          setRegistration(result);
+          setRegistrationError(null);
+        }
+      } catch (err) {
+        if (!cancelled) setRegistrationError(plannerMessage(err.message));
+      } finally {
+        if (!cancelled) setRegistrationLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [call, registrationRun]);
+  useEffect(() => {
+    let loaded = false;
+    return subscribeAdminCollection('ticket_answers', (_docs, metadata) => {
+      if (!isServerDelivery(metadata)) return;
+      if (loaded) setRegistrationRun((run) => run + 1);
+      loaded = true;
+    });
+  }, []);
+  const registrationForm = registration?.form;
   const answersByUid = useMemo(() => {
     const map = new Map();
-    for (const record of answerRecords) {
+    for (const record of registration?.records ?? []) {
       if (!record.uid) continue;
       map.set(record.uid, [...(map.get(record.uid) ?? []), record].sort((a, b) => a.id.localeCompare(b.id)));
     }
     return map;
-  }, [answerRecords]);
+  }, [registration]);
   const asksQuestions = activeQuestions(registrationForm).length > 0;
 
   useEffect(() => {
@@ -204,9 +230,13 @@ export default function AdminAttendees() {
 
   // Sorted by the name the row shows, so the list matches its "Name,
   // ascending" mark; unnamed accounts then go by email.
-  const sorted = useMemo(() => (rows ?? []).slice().sort(
+  const sorted = useMemo(() => (rows ?? []).map((row) => ({
+    ...row,
+    ticketHolderName: !row.displayName?.trim() && Object.hasOwn(registration?.names ?? {}, row.id)
+      ? registration.names[row.id] : null,
+  })).sort(
     (a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id),
-  ), [rows]);
+  ), [rows, registration]);
   // Unsaved past-attendance lists by uid; they outlast a closed panel.
   const pastAttendanceDrafts = useRef(new Map());
   const setPastAttendanceDraft = (uid, lines) => {
@@ -322,7 +352,7 @@ export default function AdminAttendees() {
   }
 
   function rowActions(row) {
-    const name = row.displayName || row.email;
+    const name = attendeeName(row);
     return (
       <>
         {canApprove(row) ? (
@@ -358,7 +388,10 @@ export default function AdminAttendees() {
 
   const nameCell = (row) => (
     <span className="flex min-w-0 flex-col">
-      <b className="text-admin-base">{nameOf(row)}</b>
+      <span>
+        <b className="text-admin-base">{nameOf(row)}</b>
+        {row.ticketHolderName ? <span className="ml-xs text-admin-xs text-admin-ink-secondary">From ticket</span> : null}
+      </span>
       <span className="text-admin-sm text-admin-ink-secondary [overflow-wrap:break-word]">{row.email}</span>
     </span>
   );
@@ -389,7 +422,11 @@ export default function AdminAttendees() {
         title="Attendees"
         identifiers={rows ? attendeeCount(rows.length) : 'Counting attendees…'}
         description="Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure."
-        actions={(
+        actions={(<>
+          <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
+            onClick={() => setRegistrationRun((run) => run + 1)}>
+            Refresh registration
+          </button>
           <button
             type="button"
             className={secondaryButtonClass}
@@ -402,10 +439,10 @@ export default function AdminAttendees() {
               Download<span className="sr-only"> {attendeeCount(view.shown.length)}</span>
             </BusyLabel>
           </button>
-        )}
+        </>)}
       />
 
-      {asksQuestions ? <RegistrationSummary form={registrationForm} records={answerRecords} /> : null}
+      {registrationError ? <Notice tone="error" message={registrationError} /> : null}
 
       <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} />
 
@@ -453,7 +490,7 @@ export default function AdminAttendees() {
           noun={{ one: 'attendee', other: 'attendees' }}
           items={sorted}
           getKey={(row) => row.id}
-          itemName={(row) => row.displayName || row.email || row.id}
+          itemName={attendeeName}
           columns={[
             { id: 'name', header: 'Name', sort: (a, b) => nameOf(a).localeCompare(nameOf(b)), cell: nameCell },
             {
@@ -467,7 +504,7 @@ export default function AdminAttendees() {
           ]}
           search={{
             placeholder: 'Search by name, email or organization',
-            text: (row) => [row.displayName, row.email, row.organization, row.id].filter((value) => typeof value === 'string').join(' '),
+            text: (row) => [row.displayName, row.ticketHolderName, row.email, row.organization, row.id].filter((value) => typeof value === 'string').join(' '),
           }}
           filters={STATUS_FILTERS}
           sortedBy={{ column: 'name', direction: 'ascending' }}
@@ -493,6 +530,8 @@ export default function AdminAttendees() {
         />
       )}
 
+      {asksQuestions ? <RegistrationSummary form={registrationForm} records={registration.records} /> : null}
+
       {openRow ? (
         <SidePanel
           key={openRow.id}
@@ -500,6 +539,7 @@ export default function AdminAttendees() {
           status={(
             <span className="flex flex-wrap items-center gap-xs">
               <RecordState state={registrationState(openRow.registrationStatus, openRow.revocationReason)} />
+              {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
               {approvedBy(openRow) ? <span>{approvedBy(openRow)}</span> : null}
             </span>
           )}

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { makeFakeDb: makeBareFakeDb } = require('../cms/firestoreFake.cjs');
 const {
   createExportAttendeesHandler,
+  createGetAttendeeRegistrationHandler,
   internals: { escapeCell, EXPORT_COLUMNS, buildCsv },
 } = require('./export.cjs');
 
@@ -21,7 +22,7 @@ const T0 = new Date('2026-09-23T22:30:00.000Z');
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source',
 ];
 
 const BADGES_CONFIG = {
@@ -149,7 +150,7 @@ async function run(db, request, { getConfig = configWith(), now = () => T0, maxE
 // The file: exactly the approved field set.
 // ---------------------------------------------------------------------------
 
-test('the columns are the nine approved fields, in order', () => {
+test('the columns are the approved fields and name source, in order', () => {
   assert.deepEqual(EXPORT_COLUMNS.map((column) => column.header), HEADER);
 });
 
@@ -189,8 +190,9 @@ test('the real file carries exactly the approved fields: the header and every ro
       // Sorted by label.
       'bluesky: @ada.example.com; mastodon: @ada@example.social',
       'attendees_only',
+      '',
     ],
-    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private'],
+    ['Bo Reyes', 'bo@example.com', '', '', 'pending', '', '', '', 'private', ''],
   ]);
 
   // Not one private value reaches the file, in any cell.
@@ -290,6 +292,7 @@ test('every exported field is escaped in the real file, and a list cell is escap
     `'=2024; =2025`,
     `'=label: =handle`,
     `'\rpublic`,
+    '',
   ]);
 });
 
@@ -454,6 +457,45 @@ test('logs counts only, never a cell value', async () => {
   await createExportAttendeesHandler({ db, auth, getConfig: configWith(), now: () => T0, log })(req('admin'), res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(lines, ['exportAttendees: 1 rows, 0 skipped']);
+});
+
+test('staff and the audited export share ticket names and unclaimed answers without attributing consent', async () => {
+  const orderId = `ord_${'c'.repeat(40)}`;
+  const ticketId = `${orderId}_0_0`;
+  const db = makeFakeDb({
+    'users/uid-ada': fullAccount({ displayName: '   ' }),
+    'users/uid-bo': fullAccount({ uid: 'uid-bo', email: 'bo@example.com', displayName: 'Bo Reyes' }),
+    'config/registration_form': { revision: 4, standard: { accessNeeds: { enabled: true }, photoConsent: { enabled: true } }, custom: [] },
+    [`tickets/${ticketId}`]: { email: 'ada@example.com', firstName: 'Ada', lastName: 'Ticket Name', status: 'valid', orderId },
+    [`ticket_orders/${orderId}`]: { seats: [{ externalId: ticketId, email: 'ada@example.com',
+      answers: { accessNeeds: 'Ramp request', photoConsent: true, directoryListing: true } }] },
+    'tickets/import-bo': { email: 'bo@example.com', firstName: 'Robert', status: 'valid' },
+    'ticket_answer_holds/import-bo': { answers: { accessNeeds: 'Front row' } },
+    'tickets/import-no-account': { email: 'guest@example.com', status: 'valid' },
+    'ticket_answer_holds/import-no-account': { answers: { accessNeeds: 'Level access' } },
+  });
+  const read = createGetAttendeeRegistrationHandler({ db, auth, getConfig: configWith(), log: QUIET });
+  const denied = makeRes();
+  await read(req(null), denied);
+  assert.equal(denied.statusCode, 401);
+  const staff = makeRes();
+  await read(req('admin'), staff);
+  assert.equal(staff.statusCode, 200);
+  assert.equal(staff.headers['Cache-Control'], 'no-store');
+  assert.equal(staff.body.names['uid-ada'], 'Ada Ticket Name');
+  assert.deepEqual(staff.body.records.find(({ id }) => id === ticketId).answers, { accessNeeds: 'Ramp request' });
+  assert.equal(staff.body.records.find(({ id }) => id === 'import-no-account').uid, null);
+
+  const res = await run(db, req('admin', { uids: ['uid-ada', 'uid-bo'], filter: FILTER }));
+  assert.equal(res.statusCode, 200);
+  const [header, ada, bo] = parseCsv(res.body.csv);
+  assert.equal(ada[0], 'Ada Ticket Name');
+  assert.equal(ada[header.indexOf('Name source')], 'Ticket holder');
+  assert.equal(ada[header.indexOf('Answer: Access needs')], 'Ramp request');
+  assert.equal(ada[header.indexOf('Answer: Photo consent')], '');
+  assert.equal(bo[0], 'Bo Reyes');
+  assert.equal(bo[header.indexOf('Answer: Access needs')], 'Front row');
+  assert.equal(adminLogs(db).length, 1);
 });
 
 // ADR 0008 §4: each registration question the form asks is one column,

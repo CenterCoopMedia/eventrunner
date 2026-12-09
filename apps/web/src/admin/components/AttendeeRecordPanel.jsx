@@ -36,7 +36,7 @@ import BusyLabel from '../../components/BusyLabel.jsx';
 
 /** The name a person reads for a row: display name, then address, then id. */
 export function attendeeName(row) {
-  return row?.displayName || row?.email || 'Unnamed attendee';
+  return row?.displayName?.trim() || row?.ticketHolderName || row?.email || 'Unnamed attendee';
 }
 
 /** The stored list as the text area's lines. */

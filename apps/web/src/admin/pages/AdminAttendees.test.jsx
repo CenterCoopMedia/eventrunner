@@ -1,17 +1,13 @@
 import { MemoryRouter } from 'react-router';
 // AdminAttendees — the registration tab (issue #32). Mocks
 // adminApi and adminSource directly, same convention as AdminFeedback.test.jsx.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 let rowsCallback;
 let rowsErrorCallback;
-// One callback per collection: `users` drives the rows, `ticket_answers`
-// the registration answers (ADR 0008 §4).
-const collectionCallbacks = {};
 vi.mock('../adminSource.js', () => ({
   subscribeAdminCollection: (name, onNext, onError) => {
-    collectionCallbacks[name] = onNext;
     if (name === 'users') {
       rowsCallback = onNext;
       rowsErrorCallback = onError;
@@ -19,13 +15,10 @@ vi.mock('../adminSource.js', () => ({
     return () => {};
   },
 }));
-let formCallback;
-vi.mock('../../lib/registrationFormSource.js', () => ({
-  subscribeRegistrationForm: (onNext) => { formCallback = onNext; return () => {}; },
-}));
-
 const callMock = vi.fn();
-vi.mock('../adminApi.js', () => ({ useAdminApi: () => callMock }));
+const registrationMock = vi.fn();
+const call = (name, input) => name === 'getAttendeeRegistration' ? registrationMock(input) : callMock(name, input);
+vi.mock('../adminApi.js', () => ({ useAdminApi: () => call }));
 
 const showToastMock = vi.fn();
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: showToastMock }) }));
@@ -41,6 +34,16 @@ vi.mock('../customBadgeReportSource.js', () => ({
 }));
 
 import AdminAttendees from './AdminAttendees.jsx';
+
+beforeEach(() => {
+  registrationMock.mockReset().mockResolvedValue({ names: {}, records: [], form: null });
+});
+
+async function pushRegistration(form, records, names = {}) {
+  await act(async () => {});
+  registrationMock.mockResolvedValueOnce({ form, records, names });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh registration' })));
+}
 
 function pushRows(rows) {
   act(() => rowsCallback(rows));
@@ -374,18 +377,18 @@ describe('AdminAttendees record and delete', () => {
     await act(async () => { await Promise.resolve(); });
   }
 
-  it('counts photo consent given under different wording apart', () => {
+  it('counts photo consent given under different wording apart', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
-    act(() => {
-      formCallback({ revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] });
-      collectionCallbacks.ticket_answers([
+    await pushRegistration(
+      { revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] },
+      [
         { id: 't-ada', uid: row().id, answers: { photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' }] },
         { id: 't-bo', uid: 'uid-bo', answers: { photoConsent: false }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we film you?', help: 'For the livestream.' }] },
         // Saved before snapshots: the words were not recorded (#1519).
         { id: 't-cy', uid: 'uid-cy', answers: { photoConsent: true } },
-      ]);
-    });
+      ],
+    );
     const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
     const groups = within(summary.getByRole('list', { name: 'Photo consent by wording' }));
     expect(groups.getByText('Asked as “May we photograph you?”, help “For our website.”: yes 1, no 0.')).toBeInTheDocument();
@@ -394,32 +397,32 @@ describe('AdminAttendees record and delete', () => {
     expect(summary.queryByText(/^Yes: /)).toBeNull();
   });
 
-  it('names the earlier terms when every photo answer was given under them', () => {
+  it('names the earlier terms when every photo answer was given under them', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row()]);
-    act(() => {
-      formCallback({ revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] });
-      collectionCallbacks.ticket_answers([
+    await pushRegistration(
+      { revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] },
+      [
         { id: 't-ada', uid: row().id, answers: { photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent', label: 'May we photograph you?', help: 'For our website.' }] },
-      ]);
-    });
+      ],
+    );
     const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
     expect(within(summary.getByRole('list', { name: 'Photo consent by wording' })).getByText('Asked as “May we photograph you?”, help “For our website.”: yes 1, no 0.')).toBeInTheDocument();
   });
 
-  it('summarizes diet, access and photo answers, and shows each attendee their own answers', () => {
+  it('summarizes diet, access and photo answers, and shows each attendee their own answers', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
     expect(screen.queryByRole('heading', { name: 'Registration answers' })).toBeNull();
-    act(() => {
-      formCallback({ revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } }, custom: [] });
-      collectionCallbacks.ticket_answers([
+    await pushRegistration(
+      { revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } }, custom: [] },
+      [
         { id: 't-ada', uid: row().id, answers: { dietary: { choices: ['Vegan'], other: null }, accessNeeds: 'Step-free stage.', photoConsent: true }, questions: [{ id: 'photoConsent', name: 'Photo consent' }] },
         { id: 't-bo', uid: 'uid-bo', answers: { dietary: { choices: ['Vegan', 'Other'], other: 'Low sodium' }, photoConsent: false }, questions: [{ id: 'photoConsent', name: 'Photo consent' }] },
         // Refunded: kept on record, left out of the counts.
         { id: 't-cy', uid: 'uid-cy', ticketStatus: 'refunded', answers: { dietary: { choices: ['Vegan'], other: null }, photoConsent: true } },
-      ]);
-    });
+      ],
+    );
     const summary = within(screen.getByRole('heading', { level: 2, name: 'Registration answers' }).closest('section'));
     expect(summary.getByText('Vegan: 2')).toBeInTheDocument();
     expect(summary.getByText('Other: Low sodium')).toBeInTheDocument();
@@ -432,6 +435,22 @@ describe('AdminAttendees record and delete', () => {
     expect(answers.getByText('Access needs (private)')).toBeInTheDocument();
     // Ada's diet and access answers have no snapshot, so their wording was not recorded (#1519).
     expect(answers.getAllByText('Asked as: not recorded')).toHaveLength(2);
+  });
+
+  it('labels the ticket name and unclaimed answers in the matching account record', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    pushRows([row({ displayName: ' ' })]);
+    await pushRegistration(
+      { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
+      [{ id: 't-ada', uid: row().id, answers: { accessNeeds: 'Step-free stage.' }, unclaimed: true }],
+      { [row().id]: 'Ada Ticket Name' },
+    );
+    expect(table().getByText('From ticket')).toBeInTheDocument();
+    fireEvent.click(table().getByRole('button', { name: /^Ada Ticket Name/ }));
+    const record = within(screen.getByRole('dialog', { name: 'Ada Ticket Name' }));
+    expect(record.getByText('Name from ticket')).toBeInTheDocument();
+    expect(record.getByText('Ticket 1 · Claim pending')).toBeInTheDocument();
+    expect(record.getByText('Step-free stage.')).toBeInTheDocument();
   });
 
   it('shows past attendance as a meta line on the row face', () => {
