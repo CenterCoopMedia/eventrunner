@@ -48,8 +48,11 @@ jobs:
     name: Check client emails
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # For CONSOLE_PUBLIC_URL only; this job reads no environment secret.
-    environment: console
+    # For CONSOLE_PUBLIC_URL only; this job reads no environment secret and
+    # deploys nothing, so it creates no deployment record (issue #1766).
+    environment:
+      name: console
+      deployment: false
     permissions:
       issues: read
       id-token: write

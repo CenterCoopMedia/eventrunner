@@ -4,34 +4,113 @@ const { spawnSync } = require('node:child_process');
 const { appendFileSync } = require('node:fs');
 
 const SHA = /^[0-9a-f]{40}$/;
+const PAGE = 100;
+const RUN_PAGES = 3;
+const JOB_PAGES = 10;
 
-// Use the live-state reader's deployment records, SHA groups and history bound.
-// Also retain successful production writes in incomplete groups: a later smoke
-// failure does not undo hosting or functions. Pre-deploy successes do not count.
-async function readLiveState({ repository, environment, read }) {
-  async function* deployments() {
-    let previous;
-    const seen = new Set();
-    for (let page = 1; page <= 3; page += 1) {
-      const rows = await read(`/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}&per_page=100&page=${page}`);
-      if (!Array.isArray(rows) || rows.length > 100) throw new Error('Invalid deployment history');
-      for (const row of rows) {
-        const created = Date.parse(row.created_at);
-        // GitHub can allocate a higher ID to an earlier deployment.
-        if (!Number.isSafeInteger(row.id) || row.id <= 0 || !SHA.test(row.sha) ||
-            row.environment !== environment || !Number.isFinite(created) || seen.has(row.id) ||
-            (previous && (created > previous.created || (created === previous.created && row.id >= previous.id)))) {
-          throw new Error('Cannot verify deployment identity or history order');
-        }
-        seen.add(row.id);
-        previous = { id: row.id, created };
-        yield row;
-      }
-      if (rows.length < 100) return;
-    }
-    throw new Error('Cannot verify live SHA within deployment history window');
+// The deploy workflow's own jobs for one environment. Each maps to the deploy
+// step whose success is a production write, or '' when the job writes none.
+// guard-deploy.test.cjs checks these names against every job in the deploy
+// workflows that uses the environment. A job that only reads an environment's
+// settings (email-reconcile.yml) never appears in these runs (issue #1766).
+function deployJobs(environment) {
+  if (environment === 'console') {
+    return { workflow: 'deploy-console.yml', jobs: new Map([['Deploy the console', 'Deploy'], ['Check the report emails end to end', '']]) };
   }
+  return {
+    workflow: 'deploy.yml',
+    jobs: new Map([
+      ['Validate deploy-time environment', ''], ['Provision Firestore rules/indexes and Storage rules', ''],
+      ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', ''],
+      ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
+      ['Refresh the SSR meta functions after hosting (template ordering)', ''], ['Post-deploy smoke test', ''],
+    ].map(([name, step]) => [`Deploy (${environment}) / ${name}`, step])),
+  };
+}
 
+const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'stale', 'startup_failure'];
+
+// Read the deploy workflow's runs on main and yield this environment's jobs,
+// newest first. A completed run's jobs all started before its last update, so a
+// job is yielded once no unread run can hold a newer one. Runs beyond the
+// window are taken to have started their jobs before the oldest listed run.
+async function* environmentJobs({ repository, environment, read }) {
+  const { workflow, jobs: deploySteps } = deployJobs(environment);
+  const runs = [];
+  const seen = new Set();
+  let complete = false;
+  for (let page = 1; page <= RUN_PAGES && !complete; page += 1) {
+    const body = await read(`/repos/${repository}/actions/workflows/${workflow}/runs?branch=main&per_page=${PAGE}&page=${page}`);
+    const rows = body?.workflow_runs;
+    if (!Array.isArray(rows) || rows.length > PAGE) throw new Error('Invalid deploy run history');
+    for (const run of rows) {
+      const created = Date.parse(run.created_at);
+      const updated = Date.parse(run.updated_at);
+      if (!Number.isSafeInteger(run.id) || run.id <= 0 || seen.has(run.id) || !SHA.test(run.head_sha) ||
+          !Number.isFinite(created) || !Number.isFinite(updated) || typeof run.status !== 'string') {
+        throw new Error('Cannot verify deploy run identity');
+      }
+      seen.add(run.id);
+      runs.push({ id: run.id, sha: run.head_sha, created, latest: run.status === 'completed' ? updated : Infinity });
+    }
+    complete = rows.length < PAGE;
+  }
+  const floor = complete ? -Infinity : Math.min(...runs.map((run) => run.created));
+  runs.sort((a, b) => b.latest - a.latest || b.id - a.id);
+
+  const pending = [];
+  let matched = false;
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    let total = Infinity;
+    let count = 0;
+    for (let page = 1; count < total; page += 1) {
+      if (page > JOB_PAGES) throw new Error('Cannot verify deploy run jobs');
+      const body = await read(`/repos/${repository}/actions/runs/${run.id}/jobs?filter=all&per_page=${PAGE}&page=${page}`);
+      if (!Number.isSafeInteger(body?.total_count) || !Array.isArray(body.jobs) || body.jobs.length > PAGE ||
+          count + body.jobs.length > body.total_count ||
+          (body.jobs.length < PAGE && count + body.jobs.length !== body.total_count)) {
+        throw new Error('Invalid deploy job response');
+      }
+      total = body.total_count;
+      count += body.jobs.length;
+      for (const job of body.jobs) {
+        const at = Date.parse(job.started_at || job.created_at);
+        if (!Number.isSafeInteger(job.id) || job.id <= 0 || job.run_id !== run.id || job.head_sha !== run.sha ||
+            typeof job.name !== 'string' || !Number.isFinite(at)) {
+          throw new Error('Cannot verify deployment job identity');
+        }
+        // A skipped job never reached the environment.
+        if (!deploySteps.has(job.name) || job.conclusion === 'skipped') continue;
+        if (job.status === 'completed' && !CONCLUSIONS.includes(job.conclusion)) throw new Error('Cannot verify deployment job status');
+        pending.push({ ...job, at, deployStep: deploySteps.get(job.name) });
+        matched = true;
+      }
+    }
+    pending.sort((a, b) => b.at - a.at || b.id - a.id);
+    const frontier = index + 1 < runs.length ? Math.max(runs[index + 1].latest, floor) : floor;
+    while (pending.length && pending[0].at > frontier) yield pending.shift();
+  }
+  yield* pending;
+  if (complete) return;
+  const window = `${runs.length} ${workflow} runs`;
+  if (!matched) {
+    // Production-writing jobs keep their deployment records, so an environment
+    // with none was never deployed (a new client).
+    const records = await read(`/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}&per_page=1`);
+    if (!Array.isArray(records) || records.length > 1) throw new Error('Invalid deployment record response');
+    if (records.length === 0) return;
+    const [record] = records;
+    throw new Error(`Cannot verify live SHA: no ${environment} deploy job in the last ${window}, but deployment record ${Number(record.id) || 'unknown'} by ${String(record.creator?.login || 'unknown').replace(/[^\w.[\]-]/g, '')} exists`);
+  }
+  throw new Error(`Cannot verify live SHA within the last ${window}`);
+}
+
+// Group consecutive deploy jobs by SHA. The newest group whose jobs all
+// succeeded and that wrote production is live. Also retain successful
+// production writes in incomplete groups: a later smoke failure does not undo
+// hosting or functions. Pre-deploy successes do not count.
+async function readLiveState({ repository, environment, read }) {
   let sha = '';
   let successful = true;
   let wroteProduction = false;
@@ -40,38 +119,19 @@ async function readLiveState({ repository, environment, read }) {
     if (sha && wroteProduction && !successful) partialSHAs.add(sha);
     return sha && wroteProduction && successful;
   };
-  for await (const deployment of deployments()) {
-    if (deployment.sha !== sha) {
+  for await (const job of environmentJobs({ repository, environment, read })) {
+    if (job.head_sha !== sha) {
       if (finishGroup()) return { liveSHA: sha, partialSHAs };
-      sha = deployment.sha;
+      sha = job.head_sha;
       successful = true;
       wroteProduction = false;
     }
-    const statuses = await read(`/repos/${repository}/deployments/${deployment.id}/statuses?per_page=1`);
-    if (!Array.isArray(statuses) || statuses.length > 1) throw new Error('Invalid deployment status response');
-    const state = statuses[0]?.state;
-    if (state !== 'success' && state !== 'inactive') {
-      if (statuses.length !== 0 && !['failure', 'error', 'queued', 'in_progress', 'pending', 'waiting'].includes(state)) {
-        throw new Error('Cannot verify deployment status');
-      }
-      successful = false;
-    }
-    if (wroteProduction || statuses.length === 0 || ['queued', 'pending', 'waiting'].includes(state)) continue;
-    const prefix = `https://github.com/${repository}/actions/runs/`;
-    const link = statuses[0].log_url;
-    const match = typeof link === 'string' && link.startsWith(prefix) && link.slice(prefix.length).match(/^([0-9]+)\/job\/([0-9]+)$/);
-    if (!match) throw new Error('Cannot identify deployment job');
-    const job = await read(`/repos/${repository}/actions/jobs/${match[2]}`);
-    if (job.id !== Number(match[2]) || job.run_id !== Number(match[1]) || job.head_sha !== sha || typeof job.name !== 'string') {
-      throw new Error('Cannot verify deployment job identity');
-    }
-    const clientJob = [`Deploy (${environment}) / Deploy hosting`, `Deploy (${environment}) / Deploy functions`].includes(job.name);
-    const consoleJob = environment === 'console' && job.name === 'Deploy the console';
-    if (!clientJob && !consoleJob) continue;
+    if (job.status !== 'completed' || job.conclusion !== 'success') successful = false;
     // A console rollout or a functions migration can fail after firebase deploy.
-    const deployStep = consoleJob ? 'Deploy' : job.name.endsWith(' / Deploy hosting') ? 'Deploy hosting' : 'Deploy functions';
-    wroteProduction = job.conclusion === 'success' ||
-      (Array.isArray(job.steps) && job.steps.some((step) => step.name === deployStep && step.conclusion === 'success'));
+    if (job.deployStep && (job.conclusion === 'success' ||
+        (Array.isArray(job.steps) && job.steps.some((step) => step.name === job.deployStep && step.conclusion === 'success')))) {
+      wroteProduction = true;
+    }
   }
   return { liveSHA: finishGroup() ? sha : '', partialSHAs };
 }
@@ -95,7 +155,7 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
     if (allowOlder && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || !reason || reason.length > 500 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(reason) || !env.GITHUB_STEP_SUMMARY)) {
       throw new Error('Intentional rollback requires workflow_dispatch, a one-line reason (1-500 characters), and a run summary');
     }
-    if (!env.GITHUB_TOKEN) throw new Error('Deployment API token is unavailable');
+    if (!env.GITHUB_TOKEN) throw new Error('GitHub API token is unavailable');
     const read = async (endpoint) => {
       let response;
       try {
@@ -109,13 +169,13 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
           signal: AbortSignal.timeout(30_000),
         });
       } catch {
-        throw new Error('Deployment API request failed');
+        throw new Error(`GitHub API request failed for ${endpoint.split('?')[0]}`);
       }
-      if (!response.ok) throw new Error('Deployment API returned an unsuccessful response');
+      if (!response.ok) throw new Error(`GitHub API returned HTTP ${Number(response.status) || 'unknown'} for ${endpoint.split('?')[0]}`);
       try {
         return await response.json();
       } catch {
-        throw new Error('Deployment API returned invalid JSON');
+        throw new Error(`GitHub API returned invalid JSON for ${endpoint.split('?')[0]}`);
       }
     };
     const live = await readLiveState({ repository, environment, read });
@@ -152,4 +212,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = { main };
+module.exports = { deployJobs, main };
