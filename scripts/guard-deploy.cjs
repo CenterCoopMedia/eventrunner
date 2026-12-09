@@ -59,6 +59,7 @@ async function* environmentJobs({ repository, environment, read }) {
   runs.sort((a, b) => b.latest - a.latest || b.id - a.id);
 
   const pending = [];
+  let matched = false;
   for (let index = 0; index < runs.length; index += 1) {
     const run = runs[index];
     let total = Infinity;
@@ -83,6 +84,7 @@ async function* environmentJobs({ repository, environment, read }) {
         if (!deploySteps.has(job.name) || job.conclusion === 'skipped') continue;
         if (job.status === 'completed' && !CONCLUSIONS.includes(job.conclusion)) throw new Error('Cannot verify deployment job status');
         pending.push({ ...job, at, deployStep: deploySteps.get(job.name) });
+        matched = true;
       }
     }
     pending.sort((a, b) => b.at - a.at || b.id - a.id);
@@ -90,7 +92,18 @@ async function* environmentJobs({ repository, environment, read }) {
     while (pending.length && pending[0].at > frontier) yield pending.shift();
   }
   yield* pending;
-  if (!complete) throw new Error('Cannot verify live SHA within deploy run history window');
+  if (complete) return;
+  const window = `${runs.length} ${workflow} runs`;
+  if (!matched) {
+    // Production-writing jobs keep their deployment records, so an environment
+    // with none was never deployed (a new client).
+    const records = await read(`/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}&per_page=1`);
+    if (!Array.isArray(records) || records.length > 1) throw new Error('Invalid deployment record response');
+    if (records.length === 0) return;
+    const [record] = records;
+    throw new Error(`Cannot verify live SHA: no ${environment} deploy job in the last ${window}, but deployment record ${Number(record.id) || 'unknown'} by ${String(record.creator?.login || 'unknown').replace(/[^\w.[\]-]/g, '')} exists`);
+  }
+  throw new Error(`Cannot verify live SHA within the last ${window}`);
 }
 
 // Group consecutive deploy jobs by SHA. The newest group whose jobs all

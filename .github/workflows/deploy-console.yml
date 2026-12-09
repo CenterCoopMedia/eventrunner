@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 150
     permissions:
       contents: read
+      deployments: read
       id-token: write
       actions: write
     steps:

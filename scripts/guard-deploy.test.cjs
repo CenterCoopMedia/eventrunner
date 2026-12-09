@@ -35,7 +35,7 @@ function run(id, sha, jobs = [{}], { environment, ...fields } = {}) {
   };
 }
 
-async function guard({ runs = [], ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError, failJobs } = {}) {
+async function guard({ runs = [], records, ancestry = [], fetchError, status = 200, jsonError, environment, envValues = {}, summaryError, failJobs } = {}) {
   const calls = [];
   const messages = [];
   const git = [];
@@ -50,19 +50,25 @@ async function guard({ runs = [], ancestry = [], fetchError, status = 200, jsonE
       if (fetchError) throw new Error('sensitive transport error test-token');
       const api = new URL(url);
       assert.equal(api.origin, 'https://api.github.com');
-      assert.equal(api.searchParams.get('per_page'), '100');
       const page = Number(api.searchParams.get('page'));
       const slice = (rows) => rows.slice((page - 1) * 100, page * 100);
       const jobs = api.pathname.match(/^\/repos\/CenterCoopMedia\/eventrunner\/actions\/runs\/(\d+)\/jobs$/);
       let body;
-      if (jobs) {
+      if (api.pathname === '/repos/CenterCoopMedia/eventrunner/deployments') {
+        assert.ok(records, 'unexpected deployment record read');
+        assert.equal(api.searchParams.get('environment'), target);
+        assert.equal(api.searchParams.get('per_page'), '1');
+        body = records;
+      } else if (jobs) {
         assert.equal(api.searchParams.get('filter'), 'all');
+        assert.equal(api.searchParams.get('per_page'), '100');
         const found = runs.find((row) => row.id === Number(jobs[1]));
         body = { total_count: found.jobs.length, jobs: slice(found.jobs) };
       } else {
         const workflow = target === 'console' ? 'deploy-console.yml' : 'deploy.yml';
         assert.equal(api.pathname, `/repos/CenterCoopMedia/eventrunner/actions/workflows/${workflow}/runs`);
         assert.equal(api.searchParams.get('branch'), 'main');
+        assert.equal(api.searchParams.get('per_page'), '100');
         body = { workflow_runs: slice(runs).map(({ jobs: _, ...row }) => row) };
       }
       return { ok: status === 200 && !(jobs && failJobs), status: jobs && failJobs ? failJobs : status, json: async () => {
@@ -287,9 +293,22 @@ test('jobs span API pages and an exhausted run history fails closed', async () =
   assert.ok(result.messages.includes(`deployment_sha=${NEWER}`));
   assert.equal(result.calls.filter((url) => new URL(url).pathname.endsWith('/jobs')).length, 2);
 
-  const exhausted = await guard({ runs: Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, [{ name: hosting('demo') }])) });
+  const failed = [{ name: named('Deploy functions'), conclusion: 'failure' }];
+  const exhausted = await guard({ runs: Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, failed)) });
   assert.equal(exhausted.code, 1);
-  assert.match(exhausted.messages, /history window/);
+  assert.match(exhausted.messages, /Cannot verify live SHA within the last 300 deploy\.yml runs/);
+});
+
+test('a full run window without this environment passes only when it has no deployment record', async () => {
+  const runs = Array.from({ length: 300 }, (_, i) => run(300 - i, NEWER, [{ name: hosting('demo') }]));
+  const first = await guard({ runs, records: [] });
+  assert.equal(first.code, 0, first.messages);
+  assert.match(first.messages, /live_sha=none/);
+
+  const deployed = await guard({ runs, records: [{ id: 8412278244, creator: { login: 'event-runner-console[bot]' } }] });
+  assert.equal(deployed.code, 1);
+  assert.match(deployed.messages, /no ncsummit deploy job in the last 300 deploy\.yml runs, but deployment record 8412278244 by event-runner-console\[bot\] exists/);
+  for (const records of [{}, [{}, {}]]) assert.equal((await guard({ runs, records })).code, 1);
 });
 
 test('an intentional rollback requires an explicit dispatch option and records its reason', async () => {
@@ -347,6 +366,9 @@ test('the guard reads every job of the deploy workflows that uses the deploy env
   const consoleJobs = jobsOf(workflow('deploy-console.yml')).filter((job) => job.environment === 'console');
   assert.deepEqual(new Set(client.map((job) => named(job.name))), new Set(deployJobs('ncsummit').jobs.keys()));
   assert.deepEqual(new Set(consoleJobs.map((job) => job.name)), new Set(deployJobs('console').jobs.keys()));
+  // The never-deployed check reads deployment records, so every production write keeps one.
+  for (const job of client.filter((item) => deployJobs('ncsummit').jobs.get(named(item.name)))) assert.ok(job.deployment, job.id);
+  for (const job of consoleJobs.filter((item) => deployJobs('console').jobs.get(item.name))) assert.ok(job.deployment, job.id);
 });
 
 test('jobs outside the deploy workflows that use the console or a client environment create no deployment record', () => {
@@ -360,7 +382,7 @@ test('jobs outside the deploy workflows that use the console or a client environ
   }
 });
 
-test('workflow guards execute before production writes with read-only Actions access', () => {
+test('workflow guards execute before production writes with read-only Actions and deployment access', () => {
   const client = workflow('deploy-client.yml');
   const caller = workflow('deploy.yml');
   const consoleWorkflow = workflow('deploy-console.yml');
@@ -373,6 +395,7 @@ test('workflow guards execute before production writes with read-only Actions ac
     assert.match(body, /needs: \[[^\]\n]*guard[^\]\n]*\]/);
   }
   assert.match(client, /needs\.guard\.result == 'success'/);
+  for (const text of [client, caller, consoleWorkflow]) assert.match(text, /deployments: read/);
   for (const text of [client, caller]) assert.match(text, /\n {2}actions: read\n/);
   const consoleDeploy = consoleWorkflow.slice(consoleWorkflow.indexOf('\n  deploy:'), consoleWorkflow.indexOf('\n  report-check:'));
   assert.match(consoleDeploy, /\n {6}actions: (read|write)\n/);

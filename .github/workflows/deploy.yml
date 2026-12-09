@@ -45,6 +45,7 @@ on:
 permissions:
   contents: read
   actions: read
+  deployments: read
   # Reusable-workflow permissions are an intersection of caller and callee:
   # deploy-client.yml cannot get more than the caller grants, no matter what
   # its own `permissions:` block says. Without id-token here,

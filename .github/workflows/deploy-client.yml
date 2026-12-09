@@ -43,6 +43,7 @@ on:
 permissions:
   contents: read
   actions: read
+  deployments: read
   id-token: write # required for google-github-actions/auth (WIF)
 
 concurrency:
