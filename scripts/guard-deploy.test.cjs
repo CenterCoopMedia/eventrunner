@@ -377,7 +377,7 @@ test('jobs outside the deploy workflows that use the console or a client environ
   for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
     if (['deploy-client.yml', 'deploy-console.yml'].includes(file)) continue;
     for (const job of jobsOf(workflow(file)).filter((item) => deployEnvironments.has(item.environment))) {
-      assert.equal(job.deployment, false, `${file} job ${job.id} must set deployment: false (issue #1766)`);
+      assert.equal(job.deployment, false, `${file} job ${job.id} must set deployment: false (issue 1766)`);
     }
   }
 });
