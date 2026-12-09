@@ -15,7 +15,7 @@ const { runInit, runCheck } = require('./init-event.cjs');
 const { runExport } = require('./export-event-template.cjs');
 const { makeFakeDb } = require('../functions/src/cms/firestoreFake.cjs');
 const store = require('../functions/src/cms/store.cjs');
-const { parseTemplateFile } = require('./lib/event-template.cjs');
+const { parseTemplateFile, mergeTemplateAnswers } = require('./lib/event-template.cjs');
 const { pastEventAnswers, nextEventAnswers, operationalRecords, SOURCE, TARGET, ENV_FOR, tierAFor } =
   require('./lib/event-template.fixtures.cjs');
 
@@ -171,6 +171,11 @@ test('the template carries branding, pages and selected settings, and nothing el
   assert.equal(template.content.some((c) => c.id === 'hero__image'), false, 'a stored file is left out');
   assert.equal(template.content.some((c) => c.section.startsWith('privacy') || c.section.startsWith('terms')), false);
   assert.equal(parseTemplateFile(JSON.stringify(template)).ok, true);
+  assert.equal(Object.hasOwn(template.answers.features, 'autoApproveTicketHolders'), false);
+  template.answers.features.autoApproveTicketHolders = true;
+  assert.equal(parseTemplateFile(JSON.stringify(template)).ok, true);
+  assert.equal(Object.hasOwn(mergeTemplateAnswers(template, {}).features, 'autoApproveTicketHolders'), false);
+  assert.equal(mergeTemplateAnswers(template, { features: { autoApproveTicketHolders: false } }).features.autoApproveTicketHolders, false);
   template.answers.features.coreWebVitals = true;
   const edited = parseTemplateFile(JSON.stringify(template));
   assert.equal(edited.ok, false);

@@ -102,6 +102,8 @@ const KNOWN_FEATURE_KEYS = [
   'sessionBookmarks', 'sessionReactions', 'sessionMaterials',
   'badges', 'customBadges', 'liveUpdates', 'feedbackInbox',
   'schedulePdf', 'icsExport', 'calendarSync', 'updates',
+  // Provisioning enables automatic approval for new Stripe sites.
+  // The entitlement check uses the saved setting and the ticket's payment facts.
   'autoApproveTicketHolders', 'publicAttendeeProfiles',
   'coreWebVitals',
   'webmcpPublic',

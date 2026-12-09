@@ -271,15 +271,17 @@ function parseAnswersFile(text) {
  * naming the key, so a typo is never a silently ignored toggle.
  *
  * @param {object} [overrides]
+ * @param {{ ticketingProvider?: string }} [options]
  * @returns {{ features: object, warnings: string[] }}
  */
-function buildFeatures(overrides = {}) {
+function buildFeatures(overrides = {}, { ticketingProvider } = {}) {
   const warnings = [];
   const features = {};
   for (const key of KNOWN_FEATURE_KEYS) {
     // Monitoring defaults on when the stored flag is absent. Write only a choice.
     if (key !== 'coreWebVitals') features[key] = DEFAULT_ON_FEATURES.includes(key);
   }
+  features.autoApproveTicketHolders = ticketingProvider === 'stripe';
   for (const [key, value] of Object.entries(overrides || {})) {
     if (!KNOWN_FEATURE_KEYS.includes(key)) {
       warnings.push(`features.${key}: unknown feature key, ignored`);
@@ -511,7 +513,7 @@ function buildConfigDocs({ answers, tierA, baseTheme, now = Date.now }) {
   const warnings = [];
 
   const event = buildEvent({ answers, tierA });
-  const { features, warnings: featureWarnings } = buildFeatures(answers.features);
+  const { features, warnings: featureWarnings } = buildFeatures(answers.features, { ticketingProvider: tierA.ticketingProvider });
   const { providers, warnings: providerWarnings } = buildProviders({ tierA, overrides: answers.providers });
   warnings.push(...featureWarnings, ...providerWarnings);
 

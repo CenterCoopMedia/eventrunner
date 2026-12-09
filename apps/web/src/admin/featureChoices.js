@@ -20,7 +20,7 @@ export const FEATURE_CHOICES = {
   icsExport: { label: 'Calendar export', hint: 'Offer calendar (.ics) export.' },
   calendarSync: { label: 'Calendar sync', hint: 'Let attendees sync bookmarked sessions to their calendar.' },
   updates: { label: 'Written updates', hint: 'Publish written updates.' },
-  autoApproveTicketHolders: { label: 'Automatic ticket approval', hint: 'Approve ticket holders without review. Free Stripe tickets still need your review. Turn this off if you offer free tickets through another provider.' },
+  autoApproveTicketHolders: { label: 'Automatic ticket approval', hint: 'New Stripe sites automatically approve paid ticket holders after claim. Free Stripe tickets still need your review. New manual and Eventbrite sites start with organizer review.' },
   publicAttendeeProfiles: { label: 'Public attendee profiles', hint: 'Make attendee profiles publicly visible.' },
   coreWebVitals: { label: 'Field performance monitoring', hint: 'Measure Core Web Vitals and long waits from a 10% browser sample using anonymous daily aggregates.' },
   webmcpPublic: { label: 'Public browser tools', hint: 'Expose bounded public read-only site tools in supported browsers.' },

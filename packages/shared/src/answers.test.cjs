@@ -67,6 +67,15 @@ test('new sites enable features that need no setup and keep explicit off values'
   assert.equal(buildFeatures().features.updates, false);
 });
 
+test('only a new Stripe configuration defaults to automatic ticket approval', () => {
+  assert.equal(buildFeatures({}, { ticketingProvider: 'stripe' }).features.autoApproveTicketHolders, true);
+  for (const ticketingProvider of ['manual', 'eventbrite', 'none']) {
+    assert.equal(buildFeatures({}, { ticketingProvider }).features.autoApproveTicketHolders, false);
+  }
+  assert.equal(buildFeatures({ autoApproveTicketHolders: false }, { ticketingProvider: 'stripe' })
+    .features.autoApproveTicketHolders, false);
+});
+
 // ADR 0011 section 1: free-text custom badges start off on a new site, and
 // an explicit answer is kept.
 test('new sites start with custom badges off', () => {
