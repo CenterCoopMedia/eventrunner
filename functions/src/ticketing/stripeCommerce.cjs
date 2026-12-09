@@ -281,12 +281,12 @@ function addOnViews(ticket) {
   }));
 }
 
-/** A ticket's add-ons, keeping a status an organizer already changed. */
 function isPaidSeat(order, externalId) {
   const seat = order?.seats?.find((entry) => entry?.externalId === externalId);
   return order?.lines?.[seat?.lineIndex]?.unitAmount > 0;
 }
 
+/** A ticket's add-ons, keeping a status an organizer already changed. */
 function ticketAddOns(seat, existing) {
   return (seat.addOns || []).map(({ id, name }) => ({
     id, name, status: existing?.addOns?.find((entry) => entry.id === id)?.status || 'valid',
