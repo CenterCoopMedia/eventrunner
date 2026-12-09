@@ -140,16 +140,30 @@
   cursor: pointer;
 }
 
-.admin-record-list__actions { width: 1%; text-align: end; white-space: nowrap; }
-.admin-record-list__actions > span { opacity: 0; }
-.admin-record-list__table tr:focus-within .admin-record-list__actions > span { opacity: 1; }
+/* Row actions show on every row, at every width. The column takes the width
+   of its buttons (`width: 1%` shrinks it to its content), and admin buttons
+   may break a label anywhere (adminControls.css). Together they drew
+   "Approv / e" and pushed the last button past the table's edge, so in
+   this column a label stays on one line. An open confirmation inside the
+   cell keeps wrapping its own text and buttons (DestructiveConfirm). */
+.admin-record-list__table .admin-record-list__actions { width: 1%; text-align: end; white-space: nowrap; overflow-wrap: normal; }
+.admin-record-list__table .admin-record-list__actions .admin-button {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.admin-record-list__table .admin-record-list__actions section .admin-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.admin-record-list__actions > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
 @media (hover: hover) and (pointer: fine) {
   .admin-record-list__table tbody tr:not([aria-selected='true'], [data-open]):hover { background: rgb(var(--admin-ground-soft-rgb)); }
-  .admin-record-list__table tr:hover .admin-record-list__actions > span { opacity: 1; }
   .admin-record-list__bulk button:hover { background: rgb(var(--admin-ground-raised-rgb) / 0.12); }
-}
-@media (pointer: coarse) {
-  .admin-record-list__actions > span { opacity: 1; }
 }
 
 .admin-record-list__cards,
@@ -215,10 +229,6 @@
   font-size: var(--admin-text-sm);
   font-weight: 600;
   cursor: pointer;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .admin-record-list__actions > span { transition: opacity var(--motion-fast) var(--motion-ease); }
 }
 
 @media (max-width: 47.5rem) {

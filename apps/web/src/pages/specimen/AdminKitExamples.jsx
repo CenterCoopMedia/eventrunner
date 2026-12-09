@@ -5,7 +5,7 @@ import SaveStatus from '../../admin/components/SaveStatus.jsx';
 import SidePanel from '../../admin/components/SidePanel.jsx';
 import Switch from '../../admin/components/Switch.jsx';
 import { AdminErrorState, AdminLoadingState } from '../../admin/components/adminChrome.jsx';
-import { AdminForm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
+import { AdminForm, DestructiveConfirm, TextField, primaryButtonClass, secondaryButtonClass } from '../../admin/components/formControls.jsx';
 import { AddItemButton, RemoveItemButton, afterRender } from '../../admin/components/listItemControls.jsx';
 import { DeletionUndoProvider, useToast } from '../../admin/deletionUndo.jsx';
 import { EXAMPLE_TIME } from './adminExampleData.js';
@@ -88,6 +88,22 @@ function RecordListExample() {
         ]}
         onOpen={(item) => { opener.current = document.activeElement; setOpen(item.id); }}
         openKey={open}
+        rowActions={(item) => (item.status === 'Invited, no reply' ? (
+          <>
+            <button type="button" className={secondaryButtonClass} aria-label={`Resend invite to ${item.name}`}>Resend invite</button>
+            <span className="inline-block text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+              <DestructiveConfirm
+                trigger="Cancel invite"
+                title={`Cancel the invite to ${item.name}`}
+                confirmLabel="Cancel this invite"
+                consequence="An example. Nothing is sent or stored."
+                onConfirm={() => {}}
+              />
+            </span>
+          </>
+        ) : (
+          <button type="button" className={secondaryButtonClass} aria-label={`Remind ${item.name}`}>Remind</button>
+        ))}
         bulkActions={(selected, clear) => (
           <button type="button" onClick={() => { setAskedEmpty(!selected.length); if (selected.length) clear(); }}>Send reminders</button>
         )}

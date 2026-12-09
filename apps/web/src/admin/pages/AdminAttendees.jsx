@@ -13,9 +13,9 @@ import { plannerMessage } from '../plannerErrors.js';
 // the UI never invites a click the server will answer 409 to:
 //   pending   → Approve
 //   ticketed  → Approve, Revoke
-//   approved  → Revoke (and Approve again only while the grant came from a
-//               ticket, where re-approving pins approvalSource to 'admin' so
-//               a later refund cannot reverse it)
+//   approved  → Revoke (and "Keep after refund" only while the grant came
+//               from a ticket: it re-approves, pinning approvalSource to
+//               'admin' so a later refund cannot reverse it)
 //   revoked   → Approve; Revoke access also appears after ticket access ended
 //               so an organizer can prevent a later ticket from restoring it.
 //
@@ -356,23 +356,25 @@ export default function AdminAttendees() {
 
   function rowActions(row) {
     const name = attendeeName(row);
+    // A ticket-approved row already has access. Its approve keeps that access
+    // through a refund (approvalSource becomes 'admin'), so the button says so.
+    const ticketApproved = row.registrationStatus === 'approved' && row.approvalSource === 'ticket';
     return (
       <>
         {canApprove(row) ? (
           <button
             type="button"
             className={secondaryButtonClass}
-            aria-label={`Approve ${name}`}
+            aria-label={ticketApproved ? `Keep ${name} approved after a refund` : `Approve ${name}`}
             onClick={() => act('approveUser', row.id)}
             disabled={busyUid === row.id}
           >
-            Approve
+            {ticketApproved ? 'Keep after refund' : 'Approve'}
           </button>
         ) : null}
         {canRevoke(row) ? (
-          // The row's action cell does not wrap; the open confirmation must,
-          // at a readable width. The closed button keeps its own size.
-          <span className="inline-block whitespace-normal text-start align-top [&>section]:w-72 [&>section]:max-w-full">
+          // The open confirmation wraps its own text at a readable width.
+          <span className="inline-block text-start align-top [&>section]:w-72 [&>section]:max-w-full">
             <DestructiveConfirm
               trigger="Revoke access"
               title={`Revoke access for ${name}`}
@@ -380,7 +382,7 @@ export default function AdminAttendees() {
               busyLabel="Revoking…"
               busy={busyUid === row.id}
               disabled={busyUid === row.id}
-              consequence="They lose access to the attendee-only pages. A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access."
+              consequence={`They lose access to the attendee-only pages.${row.approvalSource === 'ticket' ? ' Their ticket is not refunded.' : ''} A new ticket will not restore access. Their bookmarks and profile stay on the record. Approving them again restores access.`}
               onConfirm={() => act('revokeUser', row.id)}
             />
           </span>
