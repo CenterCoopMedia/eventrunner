@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api.js';
 import { leavePage } from '../../setup/leavePage.js';
@@ -138,23 +138,37 @@ describe('Tickets step', () => {
     renderSetup('tickets', { query: '?check=1' });
     const problems = await screen.findByRole('region', { name: 'Answers that need attention' });
     const link = within(problems).getByRole('link', { name: 'Choose how you sell tickets.' });
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'radio'));
+    const choice = document.activeElement;
+    expect(choice).toBeEnabled();
     link.focus();
     fireEvent.click(link);
-    expect(document.activeElement).toHaveAttribute('type', 'radio');
-    expect(document.activeElement).toBeEnabled();
+    expect(choice).toHaveFocus();
   });
 
-  it('an event problem with no event list to pick from moves the focus to its message', async () => {
-    serve({ answers: answersWith('eventbrite'), errors: { 'tickets.event': 'Choose your Eventbrite event.' }, connections: connections({ eventbrite: eventbriteAccount() }) },
-      { listEventbriteEvents: { events: [] } });
-    renderSetup('tickets', { query: '?check=1' });
-    await screen.findByText(/Create an upcoming event on Eventbrite/);
-    const problems = screen.getByRole('region', { name: 'Answers that need attention' });
-    const link = within(problems).getByRole('link', { name: 'Choose your Eventbrite event.' });
+  it.each(['events', 'no events', 'failed read', 'focus moved'])('arrives at an Eventbrite problem with %s', async (outcome) => {
+    let resolveList, rejectList;
+    const events = new Promise((resolve, reject) => { resolveList = resolve; rejectList = reject; });
+    const message = 'Choose your Eventbrite event.';
+    serve({ answers: answersWith('eventbrite'), errors: { 'tickets.event': message }, connections: connections({ eventbrite: eventbriteAccount() }) },
+      { listEventbriteEvents: () => events });
+    renderSetup('tickets', { query: '?check=1#f-tickets-event' });
+    await screen.findByText('Loading your Eventbrite events.');
+    const radio = screen.getByRole('radio', { name: /Use Eventbrite/ });
+    if (outcome === 'focus moved') radio.focus();
+    await act(async () => {
+      if (outcome === 'failed read') rejectList(new Error('Eventbrite is unavailable.'));
+      else resolveList({ events: outcome === 'no events' ? [] : [{ id: 'e1', name: 'Summit', start: null }] });
+    });
+    const target = outcome === 'failed read' ? screen.getByRole('button', { name: 'Refresh Eventbrite events' })
+      : outcome === 'no events' ? screen.getByText(message, { selector: '.field-error' })
+        : screen.getByRole('combobox', { name: 'Your Eventbrite event' });
+    expect(outcome === 'focus moved' ? radio : target).toHaveFocus();
+    if (outcome === 'failed read') expect(target).toHaveAccessibleDescription('Eventbrite is unavailable.');
+    const link = screen.getByRole('link', { name: message });
     link.focus();
     fireEvent.click(link);
-    expect(document.activeElement).toHaveClass('field-error');
-    expect(document.activeElement).toHaveTextContent('Choose your Eventbrite event.');
+    expect(target).toHaveFocus();
   });
 
   it('with ?check=1 shows the field error next to the button and focuses the button', async () => {
