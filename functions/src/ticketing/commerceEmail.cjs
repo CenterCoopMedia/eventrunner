@@ -12,7 +12,7 @@ const { attendeeUrl, renderAttendeeTemplate } = require('../email/attendeeTempla
 const { loadTemplate } = require('../email/templates.cjs');
 const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
 const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
-const { claimTicketsForUser, isOwnPaidCheckout } = require('./registration.cjs');
+const { claimTicket, isOwnPaidCheckout } = require('./registration.cjs');
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 
 function receiptAmount(order, language = 'en') {
@@ -34,23 +34,30 @@ function confirmationPublicBase(env) {
   return publicBase;
 }
 
-async function linkPurchaserTickets({ db, auth, order, tickets, scope, env, now }) {
+async function linkPurchaserTickets({ db, auth, order, tickets, scope, now, log }) {
   const { purchaserUid: uid, purchaserEmail: email } = order;
   if (!uid || !email || !isOwnPaidCheckout(order, uid, email, scope)) return [];
   const externalIds = tickets.filter((ticket) => ticket.email === email && !ticket.claimedByUid)
     .map((ticket) => ticket.externalId);
   if (!externalIds.length) return [];
   const account = await auth.getUser(uid).catch((err) => {
-    if (err.code === 'auth/user-not-found') return null;
-    throw err;
+    if (err.code !== 'auth/user-not-found') log.warn('Could not verify the purchaser for automatic ticket linking.', { code: err.code });
+    return null;
   });
   if (account?.emailVerified !== true || account.disabled || account.email?.trim().toLowerCase() !== email) return [];
-  const { claimed, refused } = await claimTicketsForUser({ db, uid, email, externalIds, checkoutScope: scope, env, now });
-  return [...claimed, ...refused.filter(({ reason }) => ['already_mine', 'claimed_by_other'].includes(reason))
-    .map(({ externalId }) => externalId)];
+  const linked = [];
+  for (const externalId of externalIds) {
+    // The existing ticket write trigger recomputes access and handles the staff alert.
+    const result = await claimTicket({ db, uid, email, externalId, checkoutScope: scope, now }).catch((err) => {
+      log.warn('Could not link a paid ticket before confirmation.', { code: err.code });
+      return null;
+    });
+    if (result?.claimed || ['already_mine', 'claimed_by_other'].includes(result?.reason)) linked.push(externalId);
+  }
+  return linked;
 }
 
-async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null, actorUid = null, sendEmail, auth, env = process.env, now = () => new Date(), confirmedOrder }) {
+async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null, actorUid = null, sendEmail, auth, env = process.env, now = () => new Date(), log = console, confirmedOrder }) {
   const policy = await checkDemoWrites({ db });
   throwIfDemoPolicyUnavailable(policy);
   if (!policy.ok) return { sent: 0, alreadySent: false, skipped: 'read-only-demo' };
@@ -71,7 +78,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   const tickets = orderTickets.filter((ticket) => ticket.orderId === orderId && ticket.status === 'valid');
   if (tickets.length === 0) return { sent: 0, alreadySent: false, skipped: 'no-valid-tickets' };
-  const linked = new Set(auth ? await linkPurchaserTickets({ db, auth, order, tickets, scope, env, now }) : []);
+  const linked = new Set(auth ? await linkPurchaserTickets({ db, auth, order, tickets, scope, now, log }) : []);
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
   const event = config?.event;

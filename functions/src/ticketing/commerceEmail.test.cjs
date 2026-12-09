@@ -80,6 +80,27 @@ test('checkout completion links the verified purchaser before offering claim lin
   assert.deepEqual(alerts.map(({ kind }) => kind), ['approval-required']);
 });
 
+test('an unavailable purchaser lookup preserves the receipt and manual claim invitation', async () => {
+  const db = fixture({
+    'ticket_orders/order-1': { ...order, source: 'checkout', purchaserUid: 'uid-buyer' },
+    'tickets/ticket-1': {
+      externalId: 'ticket-1', orderId: 'order-1', status: 'valid', email: order.purchaserEmail,
+    },
+  });
+  const sent = [];
+  await sendOrderConfirmations({
+    db, getConfig, orderId: order.id, env,
+    auth: { async getUser() { throw new Error('Auth unavailable'); } },
+    log: { warn() {} },
+    sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; },
+  });
+  assert.deepEqual(sent.map(({ to, tag }) => [to, tag]), [
+    ['buyer@example.org', 'ticket.order_confirmation'],
+    ['buyer@example.org', 'ticket.attendee_confirmation'],
+    ['attendee@example.org', 'ticket.attendee_confirmation'],
+  ]);
+});
+
 test('ticket confirmations use the purchaser and assigned attendee languages separately', async () => {
   const db = fixture({
     'ticket_orders/order-1': { ...order, registrationLanguage: 'es' },
