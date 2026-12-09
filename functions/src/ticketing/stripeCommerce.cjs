@@ -281,6 +281,8 @@ function addOnViews(ticket) {
   }));
 }
 
+// The admission price decides: a paid add-on on a free admission does not
+// make the seat paid, so it does not approve without staff (#1779 ruling).
 function isPaidSeat(order, externalId) {
   const seat = order?.seats?.find((entry) => entry?.externalId === externalId);
   return order?.lines?.[seat?.lineIndex]?.unitAmount > 0;

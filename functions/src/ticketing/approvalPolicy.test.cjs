@@ -142,3 +142,23 @@ test('a failed sweep can be retried without losing remaining ticket approvals', 
   await sweep({ after: {} });
   assert.equal(db.read('users', 'ada').registrationStatus, 'ticketed');
 });
+
+// #1779: turning the policy on reaches accounts that are already ticketed.
+test('turning automatic approval on approves existing paid holders and leaves free ones for staff', async () => {
+  const freeOrder = `ord_${'f'.repeat(40)}`;
+  const db = makeFakeDb({
+    'config/features': { autoApproveTicketHolders: true },
+    'users/paid': { registrationStatus: 'ticketed', approvalSource: null },
+    'users/free': { registrationStatus: 'ticketed', approvalSource: null },
+    'users/admin-revoked': { registrationStatus: 'revoked', approvalSource: null, revocationReason: 'admin' },
+    'tickets/paid': { status: 'valid', claimedByUid: 'paid', orderId: 'eb-1', externalId: 'paid' },
+    'tickets/free': { status: 'valid', claimedByUid: 'free', orderId: freeOrder, externalId: 'free' },
+    'tickets/admin-revoked': { status: 'valid', claimedByUid: 'admin-revoked', orderId: 'eb-2', externalId: 'admin-revoked' },
+    [`ticket_orders/${freeOrder}`]: { lines: [{ unitAmount: 0 }], seats: [{ externalId: 'free', lineIndex: 0 }] },
+  });
+  await createOnApprovalPolicyWritten({ db, env: {} })();
+  assert.equal(db.read('users', 'paid').registrationStatus, 'approved');
+  assert.equal(db.read('users', 'paid').approvalSource, 'ticket');
+  assert.equal(db.read('users', 'free').registrationStatus, 'ticketed');
+  assert.equal(db.read('users', 'admin-revoked').registrationStatus, 'revoked');
+});

@@ -302,24 +302,32 @@ function createOnTicketWritten({ db, auth, env = process.env, now = () => new Da
 }
 
 /**
- * Policy events are wake-ups only. Each account re-reads current policy and
- * grants transactionally, so retries, delayed events, and admin decisions
- * made during the sweep cannot overwrite newer authorization state.
+ * The accounts an approval-policy change can move: ticket-derived approvals
+ * (back to `ticketed` when the policy turns off) and `ticketed` accounts
+ * (to `approved` when it turns on with a paid ticket held, #1779).
+ */
+const POLICY_SWEEP = [['approvalSource', 'ticket'], ['registrationStatus', 'ticketed']];
+
+/**
+ * Policy events are wake-ups only, and a change in either direction wakes
+ * the same sweep. Each account re-reads current policy and grants
+ * transactionally, so retries, delayed events, and admin decisions made
+ * during the sweep cannot overwrite newer authorization state.
  */
 function createOnApprovalPolicyWritten({ db, env = process.env, now = () => new Date() }) {
-  return async function onApprovalPolicyWritten({ after = null } = {}) {
-    if (after?.autoApproveTicketHolders === true) return;
-    let cursor = null;
-    while (true) {
-      let query = db.collection(USERS).where('approvalSource', '==', 'ticket')
-        .orderBy('__name__').limit(100);
-      if (cursor !== null) query = query.startAfter(cursor);
-      const page = await query.get();
-      if (page.empty) return;
-      for (const account of page.docs) {
-        await recomputeEntitlement({ db, uid: account.id, env, now });
+  return async function onApprovalPolicyWritten() {
+    for (const [field, value] of POLICY_SWEEP) {
+      let cursor = null;
+      while (true) {
+        let query = db.collection(USERS).where(field, '==', value).orderBy('__name__').limit(100);
+        if (cursor !== null) query = query.startAfter(cursor);
+        const page = await query.get();
+        if (page.empty) break;
+        for (const account of page.docs) {
+          await recomputeEntitlement({ db, uid: account.id, env, now });
+        }
+        cursor = page.docs[page.docs.length - 1].id;
       }
-      cursor = page.docs[page.docs.length - 1].id;
     }
   };
 }
@@ -337,12 +345,9 @@ function buildHandlers() {
       retry: true,
       timeoutSeconds: 540,
       document: 'config/features',
-    }, async (event) => {
+    }, async () => {
       const { getDb } = require('../core/firestore.cjs');
-      const after = event.data?.after;
-      await createOnApprovalPolicyWritten({ db: getDb() })({
-        after: after?.exists ? after.data() : null,
-      });
+      await createOnApprovalPolicyWritten({ db: getDb() })();
     }),
     onTicketWritten: onDocumentWritten({
       region,
