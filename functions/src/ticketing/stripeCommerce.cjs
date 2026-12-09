@@ -282,6 +282,11 @@ function addOnViews(ticket) {
 }
 
 /** A ticket's add-ons, keeping a status an organizer already changed. */
+function isPaidSeat(order, externalId) {
+  const seat = order?.seats?.find((entry) => entry?.externalId === externalId);
+  return order?.lines?.[seat?.lineIndex]?.unitAmount > 0;
+}
+
 function ticketAddOns(seat, existing) {
   return (seat.addOns || []).map(({ id, name }) => ({
     id, name, status: existing?.addOns?.find((entry) => entry.id === id)?.status || 'valid',
@@ -398,6 +403,7 @@ function iso(value) {
 }
 
 module.exports = {
+  isPaidSeat,
   CATALOG, CONNECTION, INVENTORY, ORDERS, ATTEMPTS, CURRENT, HOLD_MS, SAFE_RETRY_MS,
   CommerceError, orderIdFor, attemptIdFor, requestFingerprint, providerScope, assertOrderScope,
   normalizeInventory, reserveInventory, inventoryTransitionPatch, transitionOrderInventory,

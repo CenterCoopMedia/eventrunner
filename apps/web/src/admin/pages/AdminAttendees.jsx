@@ -231,13 +231,15 @@ export default function AdminAttendees() {
 
   // Sorted by the name the row shows, so the list matches its "Name,
   // ascending" mark; unnamed accounts then go by email.
-  const sorted = useMemo(() => (rows ?? []).map((row) => ({
-    ...row,
-    ticketHolderName: !row.displayName?.trim() && Object.hasOwn(registration?.names ?? {}, row.id)
-      ? registration.names[row.id] : null,
-  })).sort(
-    (a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id),
-  ), [rows, registration]);
+  const sorted = useMemo(() => {
+    const unclaimedPaid = new Set(registration?.unclaimedPaidUids);
+    return (rows ?? []).map((row) => ({
+      ...row,
+      ticketHolderName: !row.displayName?.trim() && Object.hasOwn(registration?.names ?? {}, row.id)
+        ? registration.names[row.id] : null,
+      pendingPaidClaim: unclaimedPaid.has(row.id),
+    })).sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.email || a.id).localeCompare(b.email || b.id));
+  }, [rows, registration]);
   // Unsaved past-attendance lists by uid; they outlast a closed panel.
   const pastAttendanceDrafts = useRef(new Map());
   const setPastAttendanceDraft = (uid, lines) => {
@@ -399,6 +401,7 @@ export default function AdminAttendees() {
   const accessCell = (row) => (
     <span className="flex flex-col items-start gap-3xs">
       <RecordState state={registrationState(row.registrationStatus, row.revocationReason)} />
+      {row.pendingPaidClaim ? <StatusBadge tone="info">Ticket not yet claimed</StatusBadge> : null}
       {row.registrationStatus === 'revoked' && row.revocationReason === 'entitlement_lost'
         ? <span className="text-admin-sm text-admin-ink-secondary">{ENTITLEMENT_LOST_NOTE}</span>
         : approvedBy(row) ? <span className="text-admin-sm text-admin-ink-secondary">{approvedBy(row)}</span> : null}
@@ -539,6 +542,7 @@ export default function AdminAttendees() {
           status={(
             <span className="flex flex-wrap items-center gap-xs">
               <RecordState state={registrationState(openRow.registrationStatus, openRow.revocationReason)} />
+              {openRow.pendingPaidClaim ? <StatusBadge tone="info">Ticket not yet claimed</StatusBadge> : null}
               {openRow.ticketHolderName ? <span>Name from ticket</span> : null}
               {approvedBy(openRow) ? <span>{approvedBy(openRow)}</span> : null}
             </span>

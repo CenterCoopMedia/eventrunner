@@ -4,16 +4,13 @@
  * The event's figures for the admin overview (issue #178). One staff-tier
  * POST endpoint:
  *
- *   getEventStats {} → { readAt, registrations, tickets, speakers, content, errors, funnel }
+ *   getEventStats {} → { readAt, registrations, tickets, speakers, content, funnel }
  *
- * EVERY FIGURE IS A SERVER AGGREGATE (parity plan, M9). The handler asks
- * Firestore for `count()` aggregates and for nothing else, so no document
- * body is read, and the answer is integers and one timestamp. The overview
- * page reads this endpoint and never reads `users`, `tickets`, `speakers`,
- * or `system_errors` in the browser (firestore.rules closes the last two to
- * every client).
+ * The browser receives counts and a timestamp. Firestore aggregates supply
+ * the collection totals. The unclaimed paid-ticket count joins admission,
+ * payment and account records on the server through the staff read.
  *
- * THIRTY AGGREGATES IN ONE Promise.all. Each is a whole collection or one
+ * The twenty-nine counts each use a whole collection or one
  * `==` filter, so the single-field indexes Firestore keeps by default serve
  * every one and firestore.indexes.json does not change:
  *
@@ -23,7 +20,6 @@
  *   content        per PUBLISHABLE_COLLECTIONS: live `visible == true` (what the
  *                  rules serve publicly) and draft `status == 'dirty'` (the
  *                  predicate cms/store.cjs listDirty uses)                         12
- *   system_errors  resolved == false                                               1
  *
  * The status keys come from the shared constants, so a status added there is
  * counted here with no second list to keep in step. A total is the whole
@@ -56,6 +52,7 @@ const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('../cms/blockTyp
 const { internals: { TICKETS, TICKET_STATUSES } } = require('../ticketing/index.cjs');
 const { REGISTRATION_STATUSES } = require('shared/registration');
 const { SPEAKER_STATUSES } = require('shared/speaker');
+const { readUnclaimedPaidUids } = require('../users/staffRegistration.cjs');
 
 const STATS_UNAVAILABLE = 'The event figures are not available right now. Try again.';
 
@@ -128,12 +125,16 @@ async function readEventStats({ db, now = Date.now }) {
   // ticketed to approved between two counts was counted twice, and a funnel
   // stage could exceed its total (connector review of PR 272). A read-only
   // transaction takes no locks and never retries for contention.
-  const snapshots = await db.runTransaction(
-    (tx) => Promise.all(plan.map(({ query }) => tx.get(query.count()))),
+  const [snapshots, unclaimedPaidUids] = await db.runTransaction(
+    (tx) => Promise.all([
+      Promise.all(plan.map(({ query }) => tx.get(query.count()))),
+      readUnclaimedPaidUids({ db, tx }),
+    ]),
     { readOnly: true },
   );
   const stats = { readAt: new Date(now()).toISOString() };
   plan.forEach(({ path }, index) => setPath(stats, path, countOf(snapshots[index])));
+  stats.registrations.pendingPaidClaim = unclaimedPaidUids.length;
   stats.funnel = funnelOf(stats.registrations);
   return stats;
 }

@@ -350,10 +350,10 @@ function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = conso
     const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
     if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
     try {
-      const { names, records } = await readStaffRegistration({ db });
+      const { names, records, unclaimedPaidUids } = await readStaffRegistration({ db });
       const form = (await db.collection('config').doc('registration_form').get()).data() ?? null;
       res.set('Cache-Control', 'no-store');
-      return res.status(200).json({ names: Object.fromEntries(names), records, form });
+      return res.status(200).json({ names: Object.fromEntries(names), records, form, unclaimedPaidUids });
     } catch (err) {
       log.error('getAttendeeRegistration: registration details could not be read', err);
       return internal(res, 'Registration details could not be read. Try again.');

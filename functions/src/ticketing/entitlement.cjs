@@ -39,7 +39,7 @@ const { isCommerceOrderId } = require('shared/ticketCommerce');
 const {
   internals: { TICKETS },
 } = require('./index.cjs');
-const { ORDERS } = require('./stripeCommerce.cjs');
+const { ORDERS, isPaidSeat } = require('./stripeCommerce.cjs');
 const { deriveTicketResourceGrant } = require('shared/ticketAccess');
 const { readTicketResourcePolicy, internals: { GRANTS } } = require('./resourceGrants.cjs');
 const { isDeepStrictEqual } = require('node:util');
@@ -95,8 +95,7 @@ async function holdsPaidTicket({ db, tx, tickets }) {
     const { orderId, externalId } = ticket;
     if (!isCommerceOrderId(orderId)) return true;
     const order = (await tx.get(db.collection(ORDERS).doc(orderId))).data();
-    const seat = order?.seats?.find((entry) => entry?.externalId === externalId);
-    if (order?.lines?.[seat?.lineIndex]?.unitAmount > 0) return true;
+    if (isPaidSeat(order, externalId)) return true;
   }
   return false;
 }

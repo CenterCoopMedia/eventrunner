@@ -39,9 +39,9 @@ beforeEach(() => {
   registrationMock.mockReset().mockResolvedValue({ names: {}, records: [], form: null });
 });
 
-async function pushRegistration(form, records, names = {}) {
+async function pushRegistration(form, records, names = {}, unclaimedPaidUids = []) {
   await act(async () => {});
-  registrationMock.mockResolvedValueOnce({ form, records, names });
+  registrationMock.mockResolvedValueOnce({ form, records, names, unclaimedPaidUids });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh registration' })));
 }
 
@@ -444,11 +444,15 @@ describe('AdminAttendees record and delete', () => {
       { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
       [{ id: 't-ada', uid: row().id, answers: { accessNeeds: 'Step-free stage.' }, unclaimed: true }],
       { [row().id]: 'Ada Ticket Name' },
+      [row().id],
     );
     expect(table().getByText('From ticket')).toBeInTheDocument();
+    expect(table().getByText('Ticket not yet claimed')).toBeInTheDocument();
+    expect(table().getByText('Pending')).toBeInTheDocument();
     fireEvent.click(table().getByRole('button', { name: /^Ada Ticket Name/ }));
     const record = within(screen.getByRole('dialog', { name: 'Ada Ticket Name' }));
     expect(record.getByText('Name from ticket')).toBeInTheDocument();
+    expect(record.getByText('Ticket not yet claimed')).toBeInTheDocument();
     expect(record.getByText('Ticket 1 · Claim pending')).toBeInTheDocument();
     expect(record.getByText('Step-free stage.')).toBeInTheDocument();
   });
