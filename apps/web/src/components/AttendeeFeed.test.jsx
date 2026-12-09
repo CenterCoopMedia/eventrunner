@@ -14,6 +14,16 @@ import { getDoc, getDocFromServer, getDocs, getDocsFromServer, onSnapshot } from
 import { auth } from '../firebase.js';
 import { reloadPage } from '../lib/pageReload.js';
 
+// The auth tests cover the sign-in request. This suite observes feed requests.
+vi.mock('../lib/ticketingCommerce.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    ticketingRequest: (name, options) => name === 'ticketingClaimOwnTickets'
+      ? Promise.resolve({ ok: true }) : actual.ticketingRequest(name, options),
+  };
+});
+
 // The build snapshot turns the feed ON, so every "no request" case below
 // also proves that a generated snapshot cannot open an unresolved feed.
 vi.mock('@generated/eventConfig.js', async (importOriginal) => {

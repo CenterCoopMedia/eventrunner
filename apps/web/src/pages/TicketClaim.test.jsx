@@ -15,6 +15,16 @@ import { signInWithCustomToken } from 'firebase/auth';
 import { loadFirebase } from '../lib/firebaseLoader.js';
 import { publicRoutes } from '../routes.jsx';
 
+// AuthContext tests cover automatic linking. Keep the manual claim HTTP assertions scoped to this page.
+vi.mock('../lib/ticketingCommerce.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    ticketingRequest: (name, options) => name === 'ticketingClaimOwnTickets'
+      ? Promise.resolve({ ok: true }) : actual.ticketingRequest(name, options),
+  };
+});
+
 vi.mock('../lib/configSource.js', () => ({ subscribeConfigDoc: (id, onNext) => {
   if (id === 'event') onNext({ historicalDemo: false });
   return () => {};
