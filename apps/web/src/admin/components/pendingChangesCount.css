@@ -46,13 +46,6 @@
   line-height: 1;
 }
 
-/* The rail head holds the logo, the event name, this mark and the rail
-   toggle. Tight gaps leave a short name ("NC Local") one line beside a
-   count of up to 99+; a long name wraps as before. */
-@media (min-width: 1024px) {
-  .admin-rail .admin-rail__job { column-gap: var(--space-2xs); padding-inline: var(--space-sm); }
-}
-
 /* A phone bar that stacks the event name on its own row puts the count
    and Menu together at the end of the next row. */
 .admin-rail[data-phone-reflow='stacked'] > .admin-pending-count { margin-inline-start: auto; }
