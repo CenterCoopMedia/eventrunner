@@ -1954,11 +1954,13 @@
   .site-header-bar > .nameplate::before { content: none; }
   .site-header-bar .nameplate__lockup { justify-content: flex-start; }
   @media (min-width: 1024px) {
-    /* Stack the compact dateline when the identity and top navigation share
-       a row. The wider of the name and dateline sets the identity's width. */
-    .site-header--compact .site-header-bar:has(> .site-header-nav[data-placement='top']) .nameplate__lockup {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
+    /* The empty track supplies spacing in a compact desktop header. Keep
+       the gaps before the nav and actions without a second spacer gap. */
+    .site-header--compact > .site-header-bar:has(> .site-header-nav[data-placement='top']) {
+      column-gap: 0;
+    }
+    .site-header--compact > .site-header-bar:has(> .site-header-nav[data-placement='top']) > :is(.site-header-nav, .site-header-actions) {
+      margin-inline-start: var(--space-sm);
     }
   }
   @media (max-width: 1023px) {
