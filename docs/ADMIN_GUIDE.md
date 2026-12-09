@@ -527,7 +527,7 @@ The schedule does nothing on a historical demo, and nothing after the last event
 
 ## Attendees
 
-The full attendee list with registration status, a search, and status tabs with counts. Select a person's row to open their record in a side panel. What action is available depends on the current status:
+The attendee list has registration status, search and status tabs with counts. The list and record show a ticket holder name when a blank profile matches a ticket. They label the name **From ticket**. Select a person's row to open their record in a side panel. The current status determines the available action.
 
 - **Pending** → Approve
 - **Ticketed** → Approve or Revoke access
@@ -537,11 +537,11 @@ The full attendee list with registration status, a search, and status tabs with 
 
 Approve and revoke always go through the server endpoints. Every registration field involved is server-owned and not editable directly, even for the account's own owner.
 
-**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. It saves a CSV file with one row per account, in the order the page lists them. The file has nine columns, and nothing else leaves the site:
+**Export the list.** Select **Download** in the title band to save the rows on screen after your search and status tab. The CSV has one row per account in the order the page lists it. Ten account columns come before the registration answer columns.
 
 | Column | What it holds |
 |---|---|
-| Name | The display name |
+| Name | The profile name or, for a blank profile, the ticket holder name |
 | Email | The sign-in address |
 | Organization | The organization on the profile |
 | Role | The role on the profile (the job title, not an access level) |
@@ -550,8 +550,9 @@ Approve and revoke always go through the server endpoints. Every registration fi
 | Past attendance | The editions an organizer recorded on the account |
 | Social handles | `label: handle` pairs, sorted by label |
 | Profile visibility | The stored value: `public`, `attendees_only`, or `private` |
+| Name source | `Ticket holder` when the name comes from a ticket |
 
-After these nine, the file has one column for each question **Registration and tickets → Registration form** asks, headed `Answer: ` and the question's name (for example `Answer: Dietary needs`), in the order attendees see them. A cell holds the account's answer as text, or is empty. An account that holds more than one ticket shows the answers of its first ticket. These columns include diet and access needs, so keep the file private.
+The remaining columns show the questions from **Registration and tickets → Registration form** in the order attendees see them. Their headers start with `Answer:`, as in `Answer: Dietary needs`. The file includes saved answers from unclaimed tickets that match an account by email. When an account has several tickets, the export prefers a valid ticket and then a claimed ticket. These columns include diet and access needs. Keep the file private.
 
 A cell with more than one entry joins them with a semicolon. The file carries no account id, pronouns, bio, photo, or dates. The status and visibility columns keep the stored words, so a spreadsheet filter on them stays stable.
 
@@ -559,11 +560,11 @@ A cell with more than one entry joins them with a semicolon. The file carries no
 
 **Every export is recorded.** The server writes an admin log entry with your address, the number of rows, the status filter, and whether a search narrowed the list. It never records the search text, because that text can name a person. If the entry cannot be written, the server refuses the export and makes no file. The server keeps no copy of the file. One export holds at most 10,000 attendees and 10 MB; a larger one is refused before anything is recorded, and the message asks you to narrow the filter.
 
-**Registration answers.** When the registration form asks questions, a **Registration answers** panel above the list counts what catering and access planning need: each dietary choice, the other dietary needs in the attendees' words, how many attendees told you about access needs, and photo consent yes and no. Access needs are counted there, never quoted. Only answers on valid tickets are counted: a refunded or cancelled ticket's answers stay on the attendee's record, marked, but leave the counts. The attendee's record shows their own answers, one set per ticket, each read with the question as the attendee answered it. Answers are stored in `ticket_answers`, which only staff and the ticket holder can read. The ticket holder saves them (`saveTicketAnswers`) until registration closes (`registration.closesAt` in Event settings); staff can correct them at any time. A ticket nobody has claimed takes no answers, so every answer belongs to an account and is deleted with it. The directory answer sets the attendee's profile visibility; "public" needs the public attendee profiles feature, or it is stored as "attendees only".
+**Registration answers.** When the form asks questions, the **Registration answers** panel above the list counts dietary choices, other dietary needs, access requests and photo consent. It gives the number of people with access requests. Open an attendee's record to read their individual requests. The summary counts answers on valid tickets, including unclaimed tickets. The attendee's record shows one set of answers per ticket and labels answers from unclaimed or invalid tickets. It uses the wording from when each attendee answered. Photo and directory consent require a response from the ticket holder. The directory answer sets the attendee's profile visibility. Public visibility requires the public attendee profiles feature.
 
 **Where attendees answer.** A signed-in attendee answers at `/registration` (**Complete your registration**): one step for each valid ticket they hold, then Review. Each step checks the answers and saves them. Their dashboard shows a **Complete your registration** card until every ticket has answers. At an event that sells no tickets, the attendee answers once for their account. When you approve an attendee, they get one email, "You are registered", that links to their dashboard and, when the form asks questions, to `/registration`.
 
-**Answers given at checkout.** With Stripe tickets, `/tickets` asks the buyer the registration questions for every attendee on the order, between Attendees and Review. The server checks them when it reserves the order and keeps them on that attendee's seat. When the attendee claims their ticket, the answers move to their own account and leave the order. Until then they live only on the order, which no client can read: deleting an account cannot reach them, because they belong to other people, so they go when the seat is claimed or when the project is deleted. Correcting a seat's email gives the ticket to a different person and drops that seat's answers; correcting only the name keeps them.
+**Answers given at checkout.** With Stripe tickets, `/tickets` asks the buyer the registration questions for each seat. The server checks the answers and stores them on the seat until claim. Staff can see them on the attendee's record when the ticket email matches one account, or in the summary alongside other valid tickets. After claim the answers move to the holder's account. Changing a seat's email drops that seat's answers. Changing its name keeps them.
 
 **Past attendance.** Select the person's row to open that account's record. In **Past attendance**, add each past event this person attended, such as a year: at most 20, of up to 40 characters each, with no repeats. Select **Save** to store it. Attendees cannot change this list, and it never appears in the directory. It is a column in the export, and the row shows it under **Notes**. Each save writes an admin log entry.
 

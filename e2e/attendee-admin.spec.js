@@ -26,7 +26,7 @@ import {
 
 const HEADER = [
   'Name', 'Email', 'Organization', 'Role', 'Registration status', 'Badges',
-  'Past attendance', 'Social handles', 'Profile visibility',
+  'Past attendance', 'Social handles', 'Profile visibility', 'Name source',
 ];
 
 const STAFF_EMAIL = 'e2e-attendee-staff@example.test';
@@ -168,6 +168,7 @@ test.describe.serial('attendee export and administration', () => {
         '2024; 2025',
         'bluesky: @rae.example.test; mastodon: @rae@example.social',
         'public',
+        '',
       ],
     ]);
     for (const secret of ['PRIVATE', uid]) expect(text).not.toContain(secret);

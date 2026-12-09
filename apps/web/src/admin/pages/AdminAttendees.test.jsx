@@ -45,8 +45,8 @@ async function pushRegistration(form, records, names = {}) {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh registration' })));
 }
 
-function pushRows(rows) {
-  act(() => rowsCallback(rows));
+async function pushRows(rows) {
+  await act(async () => rowsCallback(rows));
 }
 
 // RecordList draws the rows twice in jsdom: as a table and as phone cards.
@@ -66,10 +66,10 @@ const row = (overrides = {}) => ({
 });
 
 describe('AdminAttendees', () => {
-  it('lists accounts with their registration status', () => {
+  it('lists accounts with their registration status', async () => {
     const email = `${'long.synthetic.address.'.repeat(4)}reader@example.test`;
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ email }), row({ id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com', registrationStatus: 'approved', approvalSource: 'ticket' })]);
+    await pushRows([row({ email }), row({ id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com', registrationStatus: 'approved', approvalSource: 'ticket' })]);
 
     const items = bodyRows().map((tr) => tr.textContent);
     expect(items[0]).toContain('Ada Lovelace');
@@ -82,7 +82,7 @@ describe('AdminAttendees', () => {
   it('approves a pending account through approveUser', async () => {
     callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'approved' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row()]);
+    await pushRows([row()]);
 
     fireEvent.click(table().getByRole('button', { name: 'Approve Ada Lovelace' }));
     await act(async () => { await Promise.resolve(); });
@@ -93,7 +93,7 @@ describe('AdminAttendees', () => {
   it('revokes an approved account through revokeUser', async () => {
     callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'revoked' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
+    await pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
 
     // Moment 3: revoking access states what the person loses first.
     fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
@@ -103,26 +103,26 @@ describe('AdminAttendees', () => {
     expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada' });
   });
 
-  it('offers only the actions the §3.4 table allows', () => {
+  it('offers only the actions the §3.4 table allows', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
 
     // pending: approve only — there is no pending → revoked edge.
-    pushRows([row()]);
+    await pushRows([row()]);
     expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
 
     // admin-approved: revoke only — approving again would change nothing.
-    pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
+    await pushRows([row({ registrationStatus: 'approved', approvalSource: 'admin' })]);
     expect(screen.queryByRole('button', { name: 'Approve Ada Lovelace' })).toBeNull();
     expect(table().getByRole('button', { name: 'Revoke access' })).toBeInTheDocument();
 
     // ticket-approved: approve is still offered, because it re-pins the
     // grant to 'admin' so a later refund cannot reverse it.
-    pushRows([row({ registrationStatus: 'approved', approvalSource: 'ticket' })]);
+    await pushRows([row({ registrationStatus: 'approved', approvalSource: 'ticket' })]);
     expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
 
     // revoked: re-approval is the only way out.
-    pushRows([row({ registrationStatus: 'revoked' })]);
+    await pushRows([row({ registrationStatus: 'revoked' })]);
     expect(table().getByRole('button', { name: 'Approve Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke access' })).toBeNull();
   });
@@ -130,7 +130,7 @@ describe('AdminAttendees', () => {
   it('lets an organizer keep a refunded account blocked before another purchase', async () => {
     callMock.mockResolvedValueOnce({ ok: true, changed: true, registrationStatus: 'revoked' });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ registrationStatus: 'revoked', revocationReason: 'entitlement_lost' })]);
+    await pushRows([row({ registrationStatus: 'revoked', revocationReason: 'entitlement_lost' })]);
     expect(table().getByText('Ticket access ended')).toBeInTheDocument();
     fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
     expect(screen.getByText(/A new ticket will not restore access/)).toBeInTheDocument();
@@ -139,9 +139,9 @@ describe('AdminAttendees', () => {
     expect(callMock).toHaveBeenCalledWith('revokeUser', { uid: 'uid-ada' });
   });
 
-  it('filters by status and searches by name or email', () => {
+  it('filters by status and searches by name or email', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([
+    await pushRows([
       row(),
       row({ id: 'uid-bob', displayName: 'Bob Grace', email: 'bob@example.com', registrationStatus: 'approved' }),
     ]);
@@ -159,7 +159,7 @@ describe('AdminAttendees', () => {
   it('surfaces a rejected transition instead of pretending it worked', async () => {
     callMock.mockRejectedValueOnce(new Error('An account with registration status "pending" cannot be revoked.'));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ registrationStatus: 'ticketed' })]);
+    await pushRows([row({ registrationStatus: 'ticketed' })]);
 
     // Moment 3: revoking access states what the person loses first.
     fireEvent.click(table().getByRole('button', { name: 'Revoke access' }));
@@ -176,7 +176,7 @@ describe('AdminAttendees', () => {
     let finish;
     callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ customBadges: ['News nerd'] })]);
+    await pushRows([row({ customBadges: ['News nerd'] })]);
 
     // The badges and their removal live in the record's side panel.
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
@@ -197,7 +197,7 @@ describe('AdminAttendees', () => {
   it('reports a custom badge removal error', async () => {
     callMock.mockRejectedValueOnce(new Error('The custom badge could not be removed.'));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ customBadges: ['News nerd'] })]);
+    await pushRows([row({ customBadges: ['News nerd'] })]);
 
     // The badges and their removal live in the record's side panel.
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
@@ -215,9 +215,9 @@ describe('AdminAttendees', () => {
     );
   });
 
-  it('shows an empty state when nothing matches', () => {
+  it('shows an empty state when nothing matches', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([]);
+    await pushRows([]);
     expect(screen.getByText('No attendees yet')).toBeInTheDocument();
   });
 });
@@ -231,12 +231,12 @@ describe('AdminAttendees export', () => {
   ];
   const exportButton = () => screen.getByRole('button', { name: /^Download \d+ attendees?$|^Downloading…$/ });
 
-  it('renders once the list has loaded, and counts the rows on screen', () => {
+  it('renders once the list has loaded, and counts the rows on screen', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     // While the rows load, the control is there but natively disabled.
     expect(exportButton()).toBeDisabled();
 
-    pushRows(three());
+    await pushRows(three());
     expect(exportButton()).toHaveAccessibleName('Download 3 attendees');
     expect(exportButton()).toBeEnabled();
 
@@ -247,9 +247,9 @@ describe('AdminAttendees export', () => {
     expect(exportButton()).toHaveAccessibleName('Download 1 attendee');
   });
 
-  it('is natively disabled at zero rows and says so', () => {
+  it('is natively disabled at zero rows and says so', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([]);
+    await pushRows([]);
     expect(exportButton()).toHaveAccessibleName('Download 0 attendees');
     expect(exportButton()).toBeDisabled();
   });
@@ -258,7 +258,7 @@ describe('AdminAttendees export', () => {
     callMock.mockClear();
     callMock.mockResolvedValueOnce({ filename: 'attendees-2026-09-23.csv', csv: 'x', rowCount: 2, skipped: 0 });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows(three());
+    await pushRows(three());
 
     fireEvent.click(filterTab(/^Approved/));
     fireEvent.change(searchBox(), { target: { value: '  example  ' } });
@@ -278,7 +278,7 @@ describe('AdminAttendees export', () => {
     callMock.mockClear();
     callMock.mockResolvedValueOnce({ filename: 'attendees-2026-09-23.csv', csv: 'x', rowCount: 3, skipped: 0 });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows(three());
+    await pushRows(three());
     fireEvent.change(searchBox(), { target: { value: '   ' } });
     await act(async () => {});
     fireEvent.click(exportButton());
@@ -292,7 +292,7 @@ describe('AdminAttendees export', () => {
     let finish;
     callMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows(three());
+    await pushRows(three());
 
     fireEvent.click(exportButton());
     const busy = exportButton();
@@ -318,7 +318,7 @@ describe('AdminAttendees export', () => {
     expect(exportButton()).not.toHaveAttribute('aria-busy');
 
     // The result stays while the list moves under it.
-    pushRows(three().slice(0, 2));
+    await pushRows(three().slice(0, 2));
     expect(exportStatus()).toHaveTextContent('Exported 3 attendees');
   });
 
@@ -326,10 +326,10 @@ describe('AdminAttendees export', () => {
     callMock.mockReset();
     callMock.mockResolvedValue({ filename: 'attendees.csv', csv: 'x', rowCount: 3, skipped: 0 });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows(three());
+    await pushRows(three());
     act(() => rowsErrorCallback(new Error('unavailable')));
     // A cached redelivery clears the error but not the doubt.
-    pushRows(three());
+    await pushRows(three());
     await act(async () => { fireEvent.click(exportButton()); });
     expect(screen.getByText(/may be missing people who registered since/)).toHaveTextContent(
       'Exported 3 attendees to attendees.csv. The attendee list could not refresh',
@@ -347,7 +347,7 @@ describe('AdminAttendees export', () => {
     saveTextFileMock.mockClear();
     callMock.mockRejectedValueOnce(new Error('uids: at most 10,000 attendees per export. Narrow the filter.'));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows(three());
+    await pushRows(three());
 
     fireEvent.click(exportButton());
     await act(async () => { await Promise.resolve(); });
@@ -379,7 +379,7 @@ describe('AdminAttendees record and delete', () => {
 
   it('counts photo consent given under different wording apart', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
     await pushRegistration(
       { revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] },
       [
@@ -399,7 +399,7 @@ describe('AdminAttendees record and delete', () => {
 
   it('names the earlier terms when every photo answer was given under them', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row()]);
+    await pushRows([row()]);
     await pushRegistration(
       { revision: 2, standard: { photoConsent: { enabled: true, label: 'May we film you?', help: 'For the livestream.' } }, custom: [] },
       [
@@ -412,7 +412,7 @@ describe('AdminAttendees record and delete', () => {
 
   it('summarizes diet, access and photo answers, and shows each attendee their own answers', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
     expect(screen.queryByRole('heading', { name: 'Registration answers' })).toBeNull();
     await pushRegistration(
       { revision: 1, standard: { dietary: { enabled: true }, accessNeeds: { enabled: true }, photoConsent: { enabled: true } }, custom: [] },
@@ -439,7 +439,7 @@ describe('AdminAttendees record and delete', () => {
 
   it('labels the ticket name and unclaimed answers in the matching account record', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ displayName: ' ' })]);
+    await pushRows([row({ displayName: ' ' })]);
     await pushRegistration(
       { revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [] },
       [{ id: 't-ada', uid: row().id, answers: { accessNeeds: 'Step-free stage.' }, unclaimed: true }],
@@ -453,17 +453,17 @@ describe('AdminAttendees record and delete', () => {
     expect(record.getByText('Step-free stage.')).toBeInTheDocument();
   });
 
-  it('shows past attendance as a meta line on the row face', () => {
+  it('shows past attendance as a meta line on the row face', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ pastAttendance: ['2024', '2025'] }), row({ id: 'uid-bo', displayName: 'Bo Reyes' })]);
+    await pushRows([row({ pastAttendance: ['2024', '2025'] }), row({ id: 'uid-bo', displayName: 'Bo Reyes' })]);
     const items = bodyRows();
     expect(items[0]).toHaveTextContent('Past attendance: 2024; 2025');
     expect(items[1]).not.toHaveTextContent('Past attendance');
   });
 
-  it('opens one record at a time', () => {
+  it('opens one record at a time', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
@@ -482,9 +482,9 @@ describe('AdminAttendees record and delete', () => {
     expect(screen.queryByRole('region', { name: 'Record for Bo Reyes' })).toBeNull();
   });
 
-  it('keeps unsaved past attendance when the record closes and opens again', () => {
+  it('keeps unsaved past attendance when the record closes and opens again', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ pastAttendance: ['2024', '2025'] })]);
+    await pushRows([row({ pastAttendance: ['2024', '2025'] })]);
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove 2025' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
@@ -496,9 +496,9 @@ describe('AdminAttendees record and delete', () => {
     expect(within(list).queryByText('2025')).toBeNull();
   });
 
-  it('keeps a typed edition when Escape closes the record', () => {
+  it('keeps a typed edition when Escape closes the record', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ pastAttendance: ['2024'] })]);
+    await pushRows([row({ pastAttendance: ['2024'] })]);
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
     const input = within(screen.getByRole('dialog')).getByLabelText('Past attendance');
     input.focus();
@@ -513,9 +513,9 @@ describe('AdminAttendees record and delete', () => {
     expect(within(list).getByText('2026')).toBeInTheDocument();
   });
 
-  it('keeps a typed edition when Close is clicked and the field keeps focus', () => {
+  it('keeps a typed edition when Close is clicked and the field keeps focus', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row({ pastAttendance: ['2024'] })]);
+    await pushRows([row({ pastAttendance: ['2024'] })]);
     fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
     const input = within(screen.getByRole('dialog')).getByLabelText('Past attendance');
     input.focus();
@@ -534,13 +534,13 @@ describe('AdminAttendees record and delete', () => {
     callMock.mockReset();
     callMock.mockResolvedValueOnce({ ok: true, uid: 'uid-ada', removed: {} });
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
     await deleteFromPanel();
     expect(callMock).toHaveBeenCalledWith('deleteAttendee', { uid: 'uid-ada' });
 
     // The listener drops the row.
-    pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
     const done = screen.getByText('Deleted the account for Ada Lovelace.');
     expect(done).toHaveAttribute('role', 'status');
     expect(document.activeElement).toBe(done);
@@ -551,11 +551,11 @@ describe('AdminAttendees record and delete', () => {
     callMock.mockReset();
     callMock.mockRejectedValueOnce(incompleteError());
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
     await deleteFromPanel();
     // The account left the directory, so the listener drops the row.
-    pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+    await pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(`Ada Lovelace: ${INCOMPLETE}`);
@@ -589,9 +589,9 @@ describe('AdminAttendees record and delete', () => {
     callMock.mockReset();
     callMock.mockRejectedValueOnce(incompleteError());
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row()]);
+    await pushRows([row()]);
     await deleteFromPanel();
-    pushRows([]);
+    await pushRows([]);
 
     callMock.mockRejectedValueOnce(Object.assign(new Error('No such account.'), { code: 'not-found', status: 404 }));
     fireEvent.click(screen.getByRole('button', { name: 'Try the delete again' }));
@@ -616,11 +616,11 @@ describe('AdminAttendees record and delete', () => {
       let fail;
       callMock.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
       render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-      pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+      await pushRows([row(), row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
 
       await deleteFromPanel();
       // Phase 1 committed: the listener drops the row while the call runs.
-      pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
+      await pushRows([row({ id: 'uid-bo', displayName: 'Bo Reyes', email: 'bo@example.com' })]);
       await act(async () => { fail(Object.assign(new Error(error.message), error)); });
 
       const alert = screen.getByRole('alert');
@@ -645,7 +645,7 @@ describe('AdminAttendees record and delete', () => {
       { code: 'speaker-linked', status: 409 },
     ));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row()]);
+    await pushRows([row()]);
 
     await deleteFromPanel();
 
@@ -661,9 +661,9 @@ describe('AdminAttendees record and delete', () => {
     let fail;
     callMock.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
-    pushRows([row()]);
+    await pushRows([row()]);
     await deleteFromPanel();
-    pushRows([]);
+    await pushRows([]);
     await act(async () => {
       fail(Object.assign(new Error('Admin access could not be checked. Try again.'), { code: 'internal', status: 500 }));
     });

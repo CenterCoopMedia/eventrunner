@@ -210,6 +210,7 @@ export default function AdminAttendees() {
     });
   }, []);
   const registrationForm = registration?.form;
+  const attendeesLoaded = rows !== null && (registration !== null || !registrationLoading);
   const answersByUid = useMemo(() => {
     const map = new Map();
     for (const record of registration?.records ?? []) {
@@ -420,7 +421,7 @@ export default function AdminAttendees() {
     <div className="flex flex-col gap-md">
       <AdminPageHeader
         title="Attendees"
-        identifiers={rows ? attendeeCount(rows.length) : 'Counting attendees…'}
+        identifiers={attendeesLoaded ? attendeeCount(rows.length) : 'Counting attendees…'}
         description="Approve access, revoke it, and download the list. Organizer approvals stay in place after refunds. Downloads include private registration answers; keep these files secure."
         actions={(<>
           <button type="button" className={secondaryButtonClass} disabled={registrationLoading}
@@ -431,7 +432,7 @@ export default function AdminAttendees() {
             type="button"
             className={secondaryButtonClass}
             onClick={exportShown}
-            disabled={rows === null || exporting || view.shown.length === 0}
+            disabled={!attendeesLoaded || exporting || view.shown.length === 0}
             aria-busy={exporting ? 'true' : undefined}
           >
             <AdminIcon name="download" className="h-[18px] w-[18px] shrink-0" />
@@ -444,7 +445,8 @@ export default function AdminAttendees() {
 
       {registrationError ? <Notice tone="error" message={registrationError} /> : null}
 
-      <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} />
+      {attendeesLoaded && asksQuestions ? <RegistrationSummary form={registrationForm} records={registration.records} /> : null}
+      {attendeesLoaded ? <CustomBadgeReports rows={rows} call={call} isOperator={adminTier === 'operator'} /> : null}
 
       {exportResult?.tone === 'ok' ? <SaveStatus message={exportResult.message} /> : null}
       {exportResult?.tone === 'error' ? <Notice tone="error" message={exportResult.message} /> : null}
@@ -482,7 +484,7 @@ export default function AdminAttendees() {
         />
       ) : null}
 
-      {rows === null ? (
+      {!attendeesLoaded ? (
         <AdminLoadingState label="Loading attendees…" rows={6} />
       ) : (
         <RecordList
@@ -529,8 +531,6 @@ export default function AdminAttendees() {
           )}
         />
       )}
-
-      {asksQuestions ? <RegistrationSummary form={registrationForm} records={registration.records} /> : null}
 
       {openRow ? (
         <SidePanel
