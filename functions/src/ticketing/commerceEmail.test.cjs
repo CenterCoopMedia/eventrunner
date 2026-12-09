@@ -80,6 +80,28 @@ test('checkout completion links the verified purchaser before offering claim lin
   assert.deepEqual(alerts.map(({ kind }) => kind), ['approval-required']);
 });
 
+test('a purchaser linked while confirmation is preparing receives only the order receipt', async () => {
+  const uid = 'uid-buyer';
+  const email = order.purchaserEmail;
+  const db = fixture({
+    'tickets/ticket-1': { externalId: 'ticket-1', orderId: order.id, status: 'valid', email },
+    [`users/${uid}`]: { email, registrationStatus: 'ticketed' },
+  });
+  const sent = [];
+  await sendOrderConfirmations({
+    db, getConfig, orderId: order.id, env,
+    auth: { async getUserByEmail() {
+      await db.collection('tickets').doc('ticket-1').update({ claimedByUid: uid });
+      return { uid, email, emailVerified: true };
+    } },
+    sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; },
+  });
+  assert.deepEqual(sent.map(({ to, tag }) => [to, tag]), [
+    [email, 'ticket.order_confirmation'],
+    ['attendee@example.org', 'ticket.attendee_confirmation'],
+  ]);
+});
+
 test('an unavailable purchaser lookup preserves the receipt and manual claim invitation', async () => {
   const db = fixture({
     'ticket_orders/order-1': { ...order, source: 'checkout', purchaserUid: 'uid-buyer' },

@@ -498,7 +498,7 @@ test('verified sign-in links every valid ticket for the address, whatever its pr
     'tickets/taken': fakeTicket({ externalId: 'taken', claimedByUid: 'uid-bob' }),
     [`ticket_orders/${ORDER_ID}`]: {
       ...bought, ticketIds: [paid], registrationFormRevision: 4, registrationQuestions: QUESTIONS,
-      seats: [{ externalId: paid, answers: { organization: 'Gazette' } }],
+      seats: [{ externalId: paid, answers: { organization: 'Gazette', directoryListing: true, photoConsent: true } }],
     },
     [`ticket_orders/ord_${'b'.repeat(40)}`]: { ...bought, totalAmount: 0, purchaserUid: 'uid-ada', purchaserEmail: 'attendee@example.com' },
     [`ticket_orders/ord_${'c'.repeat(40)}`]: { ...bought, source: 'comp', totalAmount: 0 },

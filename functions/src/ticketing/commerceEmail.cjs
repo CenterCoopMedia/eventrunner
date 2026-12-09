@@ -60,12 +60,16 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   // Link the purchaser's own seats before deciding whether they need a claim
   // invitation. The ticket write trigger links every other address.
   const linked = new Set();
-  if (auth && purchaserEmail && tickets.some((ticket) => !ticket.claimedByUid && normalizeEmail(ticket.email) === purchaserEmail)) {
-    const result = await linkTicketsForEmail({ db, auth, email: purchaserEmail, env, now }).catch((err) => {
+  const purchaserTickets = tickets.filter((ticket) => !ticket.claimedByUid && normalizeEmail(ticket.email) === purchaserEmail);
+  if (auth && purchaserEmail && purchaserTickets.length) {
+    await linkTicketsForEmail({ db, auth, email: purchaserEmail, env, now }).catch((err) => {
       log.warn('Could not link the purchaser ticket before confirmation.', { code: err?.code });
-      return null;
     });
-    for (const externalId of result?.claimed || []) linked.add(externalId);
+    // The ticket-write trigger can win the claim after the initial read.
+    const refs = purchaserTickets.map((ticket) => db.collection('tickets').doc(ticket.externalId));
+    for (const snapshot of await db.getAll(...refs)) {
+      if (snapshot.data()?.claimedByUid) linked.add(snapshot.id);
+    }
   }
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
