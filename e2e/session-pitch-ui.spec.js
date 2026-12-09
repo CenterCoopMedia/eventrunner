@@ -155,12 +155,19 @@ test('staff reviews conflicts, exports without private notes, and converts accep
     await page.getByRole('button', { name: 'Load the current version' }).click();
     // A staff correction keeps the submitted copy and sends nothing.
     await page.getByRole('button', { name: 'Edit pitch' }).click();
-    await page.getByLabel('Lead presenter name', { exact: true }).fill('Example Presenter');
+    await expect(page.getByText('You are editing this. Anyone else who opens it can only read it.', { exact: true })).toBeVisible();
+    const presenterName = page.getByLabel('Lead presenter name', { exact: true });
+    await presenterName.fill('Example Presenter');
     await page.getByLabel('Title', { exact: true }).fill(`${fixture.title} (edited)`);
+    await expect(presenterName).toHaveValue('Example Presenter');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Changes saved. The submitted copy is kept. No email was sent.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: `${fixture.title} (edited)` })).toBeVisible();
-    expect((await ref.get()).data()).toMatchObject({ title: `${fixture.title} (edited)`, submitted: { title: fixture.title } });
+    expect((await ref.get()).data()).toMatchObject({
+      title: `${fixture.title} (edited)`,
+      presenters: [{ name: 'Example Presenter', email, lead: true }],
+      submitted: { title: fixture.title },
+    });
     await page.getByLabel('Title', { exact: true }).waitFor({ state: 'detached' });
     const decisionSince = mailFileSize();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();

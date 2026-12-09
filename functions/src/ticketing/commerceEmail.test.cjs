@@ -60,9 +60,9 @@ test('checkout completion links the verified purchaser before offering claim lin
       return { status: 'sent', providerMessageId: `synthetic-${sent.length}` };
     } },
   }).send;
-  const auth = { async getUser(requestedUid) {
-    assert.equal(requestedUid, uid);
-    return { email: paid.purchaserEmail, emailVerified: true };
+  const auth = { async getUserByEmail(email) {
+    assert.equal(email, paid.purchaserEmail);
+    return { uid, email: paid.purchaserEmail, emailVerified: true };
   } };
   const run = () => sendOrderConfirmations({ db, getConfig, orderId, env, sendEmail, auth });
   await run();
@@ -80,6 +80,28 @@ test('checkout completion links the verified purchaser before offering claim lin
   assert.deepEqual(alerts.map(({ kind }) => kind), ['approval-required']);
 });
 
+test('a purchaser linked while confirmation is preparing receives only the order receipt', async () => {
+  const uid = 'uid-buyer';
+  const email = order.purchaserEmail;
+  const db = fixture({
+    'tickets/ticket-1': { externalId: 'ticket-1', orderId: order.id, status: 'valid', email },
+    [`users/${uid}`]: { email, registrationStatus: 'ticketed' },
+  });
+  const sent = [];
+  await sendOrderConfirmations({
+    db, getConfig, orderId: order.id, env,
+    auth: { async getUserByEmail() {
+      await db.collection('tickets').doc('ticket-1').update({ claimedByUid: uid });
+      return { uid, email, emailVerified: true };
+    } },
+    sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; },
+  });
+  assert.deepEqual(sent.map(({ to, tag }) => [to, tag]), [
+    [email, 'ticket.order_confirmation'],
+    ['attendee@example.org', 'ticket.attendee_confirmation'],
+  ]);
+});
+
 test('an unavailable purchaser lookup preserves the receipt and manual claim invitation', async () => {
   const db = fixture({
     'ticket_orders/order-1': { ...order, source: 'checkout', purchaserUid: 'uid-buyer' },
@@ -90,7 +112,7 @@ test('an unavailable purchaser lookup preserves the receipt and manual claim inv
   const sent = [];
   await sendOrderConfirmations({
     db, getConfig, orderId: order.id, env,
-    auth: { async getUser() { throw new Error('Auth unavailable'); } },
+    auth: { async getUserByEmail() { throw new Error('Auth unavailable'); } },
     log: { warn() {} },
     sendEmail: async (message) => { sent.push(message); return { status: 'sent' }; },
   });
@@ -140,7 +162,7 @@ test('an explicit resend keeps the purchaser receipt but excludes tickets alread
   assert.equal(sent.length, 1);
 });
 
-test('an invitation counts only unclaimed seats and never exposes payment details to the attendee', async () => {
+test('the first invitation counts every assigned seat, linked or not, and never exposes payment details', async () => {
   const db = fixture({
     'tickets/ticket-1': { externalId: 'ticket-1', orderId: 'order-1', status: 'valid',
       email: 'attendee@example.org', firstName: 'Synthetic', claimedByUid: 'uid-attendee' },
@@ -152,8 +174,10 @@ test('an invitation counts only unclaimed seats and never exposes payment detail
   });
   assert.equal(result.sent, 2);
   const attendee = sent.find((message) => message.to === 'attendee@example.org');
-  assert.match(attendee.text, /^1 ticket\(s\) for Synthetic conference are assigned to this email address\.$/m);
-  assert.doesNotMatch(attendee.text, /^2 ticket\(s\)|100\.00|buyer@example/m);
+  // An automatic link tells the attendee nothing, so a seat already in
+  // their account is still announced once (#1775).
+  assert.match(attendee.text, /^2 ticket\(s\) for Synthetic conference are assigned to this email address\.$/m);
+  assert.doesNotMatch(attendee.text, /100\.00|buyer@example/m);
   assert.match(attendee.text, /ticket\/claim\?order=order-1/);
 });
 

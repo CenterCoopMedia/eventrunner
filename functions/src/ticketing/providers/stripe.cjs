@@ -4,6 +4,7 @@
 const { createHash } = require('node:crypto');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
+const { normalizeEmail } = require('shared/email');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../../core/demoWrites.cjs');
 
 const STRIPE_DEAUTHORIZED = 'account.application.deauthorized';
@@ -345,9 +346,10 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
     async lookupByOrderNumber(orderId, email) {
       if (!safeId(orderId) || !db || typeof email !== 'string') return null;
       const before = (await db.collection('ticket_orders').doc(orderId).get()).data();
-      if (!scopeMatches(before, scope) || !before.seats?.some((seat) => seat.email === email.trim().toLowerCase())) return null;
+      const address = normalizeEmail(email);
+      if (!scopeMatches(before, scope) || !before.seats?.some((seat) => normalizeEmail(seat.email) === address)) return null;
       const result = await provider.reconcileOrder(orderId);
-      return result.tickets.filter((ticket) => ticket.email === email.trim().toLowerCase());
+      return result.tickets.filter((ticket) => normalizeEmail(ticket.email) === address);
     },
 
     /**

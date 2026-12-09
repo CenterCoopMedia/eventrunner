@@ -42,6 +42,19 @@ function isBareEmailAddress(value) {
   return isEmailAddress(value) && !NOT_BARE_RE.test(value);
 }
 
+/**
+ * The one comparable form of an address: trimmed and lowercased. Every
+ * stored ticket and account email is written in this form, and every
+ * comparison or query between them uses it, so a ticket and its holder's
+ * account cannot miss each other on case or stray spaces (#1775).
+ *
+ * @param {unknown} value
+ * @returns {string} '' for anything that is not a string
+ */
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
 /** The mailing-address requirement for announcement and reminder email. */
 function hasMailingAddress(value) {
   if (typeof value !== 'string' || /\[Replace/i.test(value)) return false;
@@ -64,4 +77,5 @@ module.exports = {
   isEmailAddress,
   isBareEmailAddress,
   hasMailingAddress,
+  normalizeEmail,
 };

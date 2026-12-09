@@ -433,7 +433,7 @@ describe('signed in', () => {
     await screen.findByText('3 tickets on that order are now linked to your account.');
   });
 
-  it('shows one generic message for an unknown order, an address mismatch, and an already-claimed ticket alike', async () => {
+  it('shows one generic message for an unknown order, an address mismatch, and a ticket held by another account', async () => {
     routeFetch(jsonResponse(404, { error: { code: 'not-found', message: 'No ticket matches that order number.' } }));
     renderClaim();
 

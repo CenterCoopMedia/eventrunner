@@ -357,6 +357,22 @@ test('createOnUserRegistrationPromptCreated wires the account_created trigger th
   assert.equal(calls.length, 1);
 });
 
+test('a new account first takes the ticket waiting for its verified address, then gets no ticket offer', async () => {
+  const db = makeFakeDb({
+    'users/uid-ada': user(),
+    'tickets/tkt-1': { externalId: 'tkt-1', orderId: 'ord-1', status: 'valid', email: 'ada@example.com' },
+  });
+  const getConfig = async () => baseConfig({ event: { registration: { externalUrl: 'https://example.org/x' } } });
+  const calls = [];
+  const auth = { async getUserByEmail(email) { return { uid: 'uid-ada', email, emailVerified: true }; } };
+  const handler = createOnUserRegistrationPromptCreated({
+    db, auth, provider: manual(db, getConfig), sendEmail: makeSendEmail(calls), getConfig, now: () => T0, log: QUIET,
+  });
+  await handler({ uid: 'uid-ada' });
+  assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-ada');
+  assert.ok(calls.every((message) => message.tag !== 'ticket.get_ticket'));
+});
+
 test('historical demos suppress delayed registration prompts before provider, template, or mail work', async () => {
   const db = makeFakeDb({ 'config/event': { historicalDemo: true }, 'users/uid-ada': user() });
   const handler = createOnUserRegistrationPromptCreated({

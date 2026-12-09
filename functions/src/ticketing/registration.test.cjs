@@ -16,6 +16,8 @@ const {
   createCreateUserFromTicketHandler,
   claimTicket,
   claimTicketsForUser,
+  linkTicketsForAccount,
+  linkTicketsForEmail,
   applyTicketClaimToUser,
 } = require('./registration.cjs');
 const { createFakeTicketingProvider, fakeTicket } = require('./ticketingFake.cjs');
@@ -280,16 +282,24 @@ test('every failure answers the SAME 404 — no order or address oracle', async 
   assert.equal(db.read('users', 'uid-bob').registrationStatus, 'pending');
 });
 
-test('an already-claimed ticket answers the same 404 and does not move the claim', async () => {
+test('a verified holder can open an already linked order without changing its claim', async () => {
   const db = seededDb({
     'tickets/tkt-1': { ...fakeTicket(), claimedByUid: 'uid-ada', claimedAt: T0 },
   });
   const res = makeRes();
 
-  await verifyHandler({ db })(claimReq('ada'), res);
-
-  assert.equal(res.statusCode, 404);
+  const handler = verifyHandler({ db });
+  await handler(claimReq('ada'), res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { ok: true, claimed: 0, registrationStatus: null });
   assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-ada');
+  assert.deepEqual(db.read('tickets', 'tkt-1').claimedAt, T0);
+
+  await db.collection('tickets').doc('tkt-1').update({ claimedByUid: 'uid-bob' });
+  await handler(claimReq('ada'), res);
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.body, { error: { code: 'not-found', message: 'No ticket matches that order number.' } });
+  assert.equal(db.read('tickets', 'tkt-1').claimedByUid, 'uid-bob');
 });
 
 test('an unverified email cannot claim a ticket', async () => {
@@ -441,10 +451,6 @@ test('claimTicket refuses a ticket that is not valid, and does not auto-approve'
 
 // ADR 0008 §5: answers given at checkout wait on the order's seat until claim.
 const ORDER_ID = `ord_${'a'.repeat(40)}`;
-const PAID_CHECKOUT_ENV = {
-  EVENT_TICKETING_PROVIDER: 'stripe', EVENT_TICKETING_EVENT_ID: 'conference',
-  EVENT_STRIPE_ACCOUNT_ID: 'acct_test', EVENT_STRIPE_MODE: 'test',
-};
 const QUESTIONS = [
   { id: 'organization', name: 'Organization', kind: 'short_text', choices: [] },
   { id: 'dietary', name: 'Dietary needs', kind: 'dietary', choices: ['Vegan'] },
@@ -464,47 +470,105 @@ function orderDb(extra = {}) {
   });
 }
 
-test('verified sign-in claims only the purchaser’s own valid paid checkout admission', async () => {
-  const own = `${ORDER_ID}_0_0`;
-  const guest = `${ORDER_ID}_0_1`;
-  const refunded = `${ORDER_ID}_0_2`;
-  const giftOrder = `ord_${'b'.repeat(40)}`;
-  const gift = `${giftOrder}_0_0`;
-  const paid = {
+// The NC Summit shape (#1775): six valid tickets of every kind for one
+// holder, written with the buyer's mixed-case address, and the holder signs
+// in with yet another spelling of it. Every one joins the account.
+test('verified sign-in links every valid ticket for the address, whatever its provider or price', async () => {
+  const paid = `${ORDER_ID}_0_0`;
+  const bought = {
     provider: 'stripe', source: 'checkout', eventId: 'conference', stripeAccountId: 'acct_test', livemode: false,
     inventoryState: 'sold', paymentStatus: 'succeeded', totalAmount: 5000,
-    purchaserUid: 'uid-ada', purchaserEmail: 'attendee@example.com',
+    purchaserUid: 'uid-colleague', purchaserEmail: 'colleague@example.com',
+  };
+  const holder = (externalId, extra) => fakeTicket({ externalId, email: ' Attendee@Example.com ', ...extra });
+  const tickets = {
+    [paid]: holder(paid, { provider: 'stripe', orderId: ORDER_ID }),
+    free: holder('free', { provider: 'stripe', orderId: `ord_${'b'.repeat(40)}` }),
+    comp: holder('comp', { provider: 'stripe', orderId: `ord_${'c'.repeat(40)}` }),
+    promo: holder('promo', { provider: 'stripe', orderId: `ord_${'d'.repeat(40)}` }),
+    eventbrite: holder('eventbrite', { provider: 'eventbrite', orderId: 'eb-1' }),
+    csv: holder('csv', { provider: 'manual', orderId: 'csv-1' }),
   };
   const db = seededDb({
-    [`tickets/${own}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: own }),
-    [`tickets/${guest}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: guest, email: 'bob@example.com' }),
-    [`tickets/${refunded}`]: fakeTicket({ provider: 'stripe', orderId: ORDER_ID, externalId: refunded, status: 'refunded' }),
-    [`tickets/${gift}`]: fakeTicket({ provider: 'stripe', orderId: giftOrder, externalId: gift }),
+    ...Object.fromEntries(Object.entries(tickets).map(([id, ticket]) => [
+      `tickets/${id}`, { ...ticket, email: 'attendee@example.com' },
+    ])),
+    'tickets/refunded': fakeTicket({ externalId: 'refunded', status: 'refunded' }),
+    'tickets/other': fakeTicket({ externalId: 'other', email: 'bob@example.com' }),
+    'tickets/taken': fakeTicket({ externalId: 'taken', claimedByUid: 'uid-bob' }),
     [`ticket_orders/${ORDER_ID}`]: {
-      ...paid, ticketIds: [own, guest, refunded], registrationFormRevision: 4, registrationQuestions: QUESTIONS,
-      seats: [{ externalId: own, answers: { organization: 'Gazette', directoryListing: true, photoConsent: true } }],
+      ...bought, ticketIds: [paid], registrationFormRevision: 4, registrationQuestions: QUESTIONS,
+      seats: [{ externalId: paid, answers: { organization: 'Gazette', directoryListing: true, photoConsent: true } }],
     },
-    [`ticket_orders/${giftOrder}`]: {
-      ...paid, purchaserUid: 'uid-bob', purchaserEmail: 'bob@example.com', ticketIds: [gift],
-    },
+    [`ticket_orders/ord_${'b'.repeat(40)}`]: { ...bought, totalAmount: 0, purchaserUid: 'uid-ada', purchaserEmail: 'attendee@example.com' },
+    [`ticket_orders/ord_${'c'.repeat(40)}`]: { ...bought, source: 'comp', totalAmount: 0 },
+    [`ticket_orders/ord_${'d'.repeat(40)}`]: { ...bought, totalAmount: 0, promoCode: 'FULLOFF' },
   });
-  const handler = createClaimOwnTicketsHandler({ db, auth, env: PAID_CHECKOUT_ENV });
+  const mixedCase = { async verifyIdToken(token) {
+    if (token === 'ada') return { uid: 'uid-ada', email: ' ATTENDEE@example.COM', email_verified: true };
+    if (token === 'ada-unverified') return { uid: 'uid-ada', email: 'attendee@example.com', email_verified: false };
+    throw new Error('invalid token');
+  } };
+  const handler = createClaimOwnTicketsHandler({ db, auth: mixedCase, env: {} });
   const denied = makeRes();
   await handler(claimReq('ada-unverified'), denied);
   assert.equal(denied.statusCode, 403);
-  assert.ok(!db.read('tickets', own).claimedByUid);
+  assert.ok(!db.read('tickets', paid).claimedByUid);
 
-  for (const token of ['bob', 'ada', 'ada']) {
+  for (let run = 0; run < 2; run += 1) {
     const res = makeRes();
-    await handler(claimReq(token), res);
+    await handler(claimReq('ada'), res);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body, { ok: true });
   }
-  assert.equal(db.read('tickets', own).claimedByUid, 'uid-ada');
+  for (const id of Object.keys(tickets)) assert.equal(db.read('tickets', id).claimedByUid, 'uid-ada', id);
   assert.equal(db.read('users', 'uid-ada').registrationStatus, 'ticketed');
-  assert.deepEqual(db.read('ticket_answers', own).answers, { organization: 'Gazette' });
-  assert.ok(!Object.hasOwn(db.read('ticket_orders', ORDER_ID).seats[0], 'answers'));
-  for (const ticketId of [guest, refunded, gift]) assert.ok(!db.read('tickets', ticketId).claimedByUid);
+  assert.deepEqual(db.read('ticket_answers', paid).answers, { organization: 'Gazette' });
+  assert.ok(!db.read('tickets', 'refunded').claimedByUid);
+  assert.ok(!db.read('tickets', 'other').claimedByUid);
+  assert.equal(db.read('tickets', 'taken').claimedByUid, 'uid-bob');
+});
+
+test('linkTicketsForEmail links only to an enabled account with that verified address', async () => {
+  const accounts = {
+    'attendee@example.com': { uid: 'uid-ada', email: 'Attendee@example.com', emailVerified: true },
+    'unverified@example.com': { uid: 'uid-u', email: 'unverified@example.com', emailVerified: false },
+    'disabled@example.com': { uid: 'uid-d', email: 'disabled@example.com', emailVerified: true, disabled: true },
+  };
+  const lookups = [];
+  const directory = { async getUserByEmail(email) {
+    lookups.push(email);
+    if (accounts[email]) return accounts[email];
+    throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+  } };
+  const db = seededDb({
+    'users/uid-u': { uid: 'uid-u', registrationStatus: 'pending' },
+    'users/uid-d': { uid: 'uid-d', registrationStatus: 'pending' },
+    'tickets/a': fakeTicket({ externalId: 'a' }),
+    'tickets/u': fakeTicket({ externalId: 'u', email: 'unverified@example.com' }),
+    'tickets/d': fakeTicket({ externalId: 'd', email: 'disabled@example.com' }),
+    'tickets/n': fakeTicket({ externalId: 'n', email: 'nobody@example.com' }),
+  });
+  for (const email of [' ATTENDEE@example.com ', 'unverified@example.com', 'disabled@example.com', 'nobody@example.com']) {
+    await linkTicketsForEmail({ db, auth: directory, email, env: {}, now: () => T0 });
+  }
+  assert.equal(lookups[0], 'attendee@example.com');
+  assert.equal(db.read('tickets', 'a').claimedByUid, 'uid-ada');
+  for (const id of ['u', 'd', 'n']) assert.ok(!db.read('tickets', id).claimedByUid, id);
+  await assert.rejects(linkTicketsForEmail({ db, env: {}, email: 'attendee@example.com',
+    auth: { async getUserByEmail() { throw Object.assign(new Error('down'), { code: 'auth/internal-error' }); } } }));
+});
+
+test('turning on historical demo mode during a claim stops automatic linking', async () => {
+  const db = seededDb({ 'tickets/a': fakeTicket({ externalId: 'a' }) });
+  db.beforeCommit = async () => {
+    await db.collection('config').doc('event').set({ historicalDemo: true });
+  };
+  const result = await linkTicketsForAccount({ db, uid: 'uid-ada', email: 'attendee@example.com', env: {} });
+  assert.deepEqual(result.claimed, []);
+  assert.deepEqual(result.refused, [{ externalId: 'a', reason: 'read-only-demo' }]);
+  assert.ok(!db.read('tickets', 'a').claimedByUid);
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'pending');
 });
 
 test('claimTicket moves the seat answers from the order to the attendee answer record', async () => {

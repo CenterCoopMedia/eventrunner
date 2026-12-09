@@ -12,7 +12,8 @@ const { attendeeUrl, renderAttendeeTemplate } = require('../email/attendeeTempla
 const { loadTemplate } = require('../email/templates.cjs');
 const { createEmailCore, internals: { SEND_SECRETS_BY_PROVIDER } } = require('../email/send.cjs');
 const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
-const { claimTicket, isOwnPaidCheckout } = require('./registration.cjs');
+const { normalizeEmail } = require('shared/email');
+const { linkTicketsForEmail } = require('./registration.cjs');
 const { ActionsTokenError, verifyActionsToken } = require('shared/githubActionsToken');
 
 function receiptAmount(order, language = 'en') {
@@ -32,29 +33,6 @@ function confirmationPublicBase(env) {
     throw new Error('Ticket confirmations require a configured public event URL.');
   }
   return publicBase;
-}
-
-async function linkPurchaserTickets({ db, auth, order, tickets, scope, now, log }) {
-  const { purchaserUid: uid, purchaserEmail: email } = order;
-  if (!uid || !email || !isOwnPaidCheckout(order, uid, email, scope)) return [];
-  const externalIds = tickets.filter((ticket) => ticket.email === email && !ticket.claimedByUid)
-    .map((ticket) => ticket.externalId);
-  if (!externalIds.length) return [];
-  const account = await auth.getUser(uid).catch((err) => {
-    if (err.code !== 'auth/user-not-found') log.warn('Could not verify the purchaser for automatic ticket linking.', { code: err.code });
-    return null;
-  });
-  if (account?.emailVerified !== true || account.disabled || account.email?.trim().toLowerCase() !== email) return [];
-  const linked = [];
-  for (const externalId of externalIds) {
-    // The existing ticket write trigger recomputes access and handles the staff alert.
-    const result = await claimTicket({ db, uid, email, externalId, checkoutScope: scope, now }).catch((err) => {
-      log.warn('Could not link a paid ticket before confirmation.', { code: err.code });
-      return null;
-    });
-    if (result?.claimed || ['already_mine', 'claimed_by_other'].includes(result?.reason)) linked.push(externalId);
-  }
-  return linked;
 }
 
 async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null, actorUid = null, sendEmail, auth, env = process.env, now = () => new Date(), log = console, confirmedOrder }) {
@@ -78,12 +56,25 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   const tickets = orderTickets.filter((ticket) => ticket.orderId === orderId && ticket.status === 'valid');
   if (tickets.length === 0) return { sent: 0, alreadySent: false, skipped: 'no-valid-tickets' };
-  const linked = new Set(auth ? await linkPurchaserTickets({ db, auth, order, tickets, scope, now, log }) : []);
+  const purchaserEmail = normalizeEmail(order.purchaserEmail);
+  // Link the purchaser's own seats before deciding whether they need a claim
+  // invitation. The ticket write trigger links every other address.
+  const linked = new Set();
+  const purchaserTickets = tickets.filter((ticket) => !ticket.claimedByUid && normalizeEmail(ticket.email) === purchaserEmail);
+  if (auth && purchaserEmail && purchaserTickets.length) {
+    await linkTicketsForEmail({ db, auth, email: purchaserEmail, env, now }).catch((err) => {
+      log.warn('Could not link the purchaser ticket before confirmation.', { code: err?.code });
+    });
+    // The ticket-write trigger can win the claim after the initial read.
+    const refs = purchaserTickets.map((ticket) => db.collection('tickets').doc(ticket.externalId));
+    for (const snapshot of await db.getAll(...refs)) {
+      if (snapshot.data()?.claimedByUid) linked.add(snapshot.id);
+    }
+  }
   const publicBase = confirmationPublicBase(env);
   const config = await getConfig();
   const event = config?.event;
   const purchaserLanguage = attendeeLanguage(order, event);
-  const purchaserEmail = typeof order.purchaserEmail === 'string' ? order.purchaserEmail.trim().toLowerCase() : '';
   let send = sendEmail;
   if (!send) {
     const { getEmailProvider } = require('../email/providers/index.cjs');
@@ -98,11 +89,14 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   }
   const attendees = new Map();
   for (const ticket of tickets) {
-    // Claim invitations are only for outstanding claims. The purchaser's
-    // separate confirmation remains available after attendees have claimed.
-    if (ticket.claimedByUid || linked.has(ticket.externalId)) continue;
-    const email = ticket.email?.trim().toLowerCase();
+    const email = normalizeEmail(ticket.email);
     if (!email) continue;
+    // The purchaser's order confirmation already covers a seat in their
+    // account. Every other attendee hears about the ticket in the first
+    // send, even when it already joined their account automatically: the
+    // link tells them nothing. A staff resend skips seats already claimed.
+    const claimed = ticket.claimedByUid || linked.has(ticket.externalId);
+    if (claimed && (email === purchaserEmail || resendKey)) continue;
     const existing = attendees.get(email) || { firstName: ticket.firstName || '', count: 0, addOns: new Map() };
     existing.count += 1;
     for (const addOn of ticket.addOns || []) {

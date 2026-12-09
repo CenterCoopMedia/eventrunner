@@ -596,6 +596,8 @@ Ticket records are server-only in Firestore. Every list, search, import, and com
 
 ### Sync all tickets and create an account
 
+**Automatic ticket links.** A valid ticket joins the account whose verified email matches the ticket's email. This works for every provider and ticket type: paid, free, complimentary, promo code, and seats bought for someone else. Case and spaces in the email do not matter. The link happens when the ticket is saved, if the account already exists, or at the person's first sign-in. A ticket whose email has no account waits until that person signs in. Payment decides only automatic approval, never the link.
+
 **Sync all tickets.** Shown for Eventbrite and Stripe. Use it when ticket updates were missed. Event Runner reads every ticket from the provider and updates the ticket list. Claimed tickets stay claimed. Refunded and cancelled tickets stay refunded or cancelled. A sync starts from the beginning and can take several minutes. Keep the page open until it finishes.
 
 A run can stop before it reaches every ticket: at its time limit, at its page limit, or when the provider cannot be read. The result says why and gives the totals so far. Select **Continue sync** to go on from where it stopped. Continue until the result says **Sync finished**. If the result says to start again, select **Sync all tickets**. A repeated sync does not make duplicate tickets.
@@ -614,7 +616,7 @@ Keep **Ticket sales** off while configuring. Check **Commercial terms are approv
 
 **Orders** searches purchaser email or order reference and filters by **Payment state** and **Refund state**. Open the order reference for **Order details**. **Admission tickets** searches attendee email or ticket code and filters by ticket type, admission, claim, and check-in state. **Load more orders** and **Load more tickets** continue the current submitted search.
 
-In an order, staff can **Refresh order**, **Resend ticket confirmation**, or **Correct attendee**. Claimed or checked-in tickets permit name corrections but keep their email locked. There is no in-app ticket transfer. The purchaser owns payment details; each attendee claims their assigned seat using the existing verified-email form. The confirmation link prefills the order reference without claiming automatically. Claimed attendees can open `/tickets/mine` to **Print tickets**, which includes an opaque code staff can look up.
+In an order, staff can **Refresh order**, **Resend ticket confirmation**, or **Correct attendee**. Claimed or checked-in tickets permit name corrections but keep their email locked. There is no in-app ticket transfer. The purchaser can see the payment details. A valid seat joins the attendee's account when their verified email matches the seat. The confirmation link fills in the order reference so the attendee can open their tickets. Attendees can use **Print tickets** in `/tickets/mine` to show a code staff can look up.
 
 Select the exact tickets before **Review ticket cancellation**. The confirmation names the order, original amount, selected attendees/codes, and admission consequences; add a reason before confirming. Cancellation removes admission without refunding money or returning sold seats to capacity. An operator must cancel a ticket that has already been checked in.
 
@@ -814,7 +816,7 @@ If the file or the mapping changes after the preview, the import is refused. Pre
 
 - Map **Ticket ID** (the external ID, which becomes the ticket's ID) and **Email address**. First name, last name and ticket type are optional.
 - Each question on the registration form has an **Answer:** field. Write yes or no for a yes-or-no question, the choice's words for a choice, and separate several choices with `;`. For diet, write `Other: ` before a need that is not listed. The attendee directory question is not offered: each attendee chooses their own listing on their profile. A required question the file leaves blank is not an error: the attendee answers it later on **Complete your registration**.
-- A new row makes a valid ticket. Its answers wait with the ticket and belong to nobody until the attendee signs in with the same email and claims it. They then move to the attendee's account. If the attendee already answered, their own answers are kept.
+- A new row makes a valid ticket. Its answers wait with the ticket and belong to nobody until the ticket joins the account with the same verified email. They then move to the attendee's account. If the attendee already answered, their own answers are kept.
 - Import the file again to change names, ticket types or answers. An answer the attendee changed is kept, with a note. The email of a claimed ticket never changes by import, because it links the ticket to the account. Change it on the attendee record. A new email on an unclaimed ticket is a new person: the answers held for the old address are removed, and only the row's own answers are kept.
 
 **Checks.** Each row goes through the same checks as the editor: a speaker's names, email and slug; a session's title, description, day and times; an organization's name, website and order. A row that fails shows the editor's own message.

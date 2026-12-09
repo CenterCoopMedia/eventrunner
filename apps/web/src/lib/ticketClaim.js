@@ -8,7 +8,7 @@
 //
 // ticketingVerifyOrder answers the SAME 404 for every failure — unknown
 // order, another event's order, a ticket belonging to a different address,
-// an already-claimed ticket (functions/src/ticketing/registration.cjs) — on
+// a ticket another account holds (functions/src/ticketing/registration.cjs) — on
 // purpose, so a network log cannot be read as an oracle for any of those
 // facts. This module preserves that: `code` is always 'not-found' for a
 // 404, and the page renders one generic "no ticket matches" state rather

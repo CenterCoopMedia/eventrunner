@@ -2,6 +2,7 @@
 
 const { TICKET_TERMINAL_STATUSES } = require('shared/ticketCommerce');
 const { normalizeTicketClassId } = require('shared/ticketAccess');
+const { normalizeEmail } = require('shared/email');
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
 const { millis } = require('./stripeCommerce.cjs');
@@ -94,7 +95,7 @@ function backoffMsFor(attempts) {
 function normalizeTicket(record, providerName, eventId = null) {
   const externalId = safeDocId(record?.externalId);
   if (!externalId) return null;
-  const email = typeof record?.email === 'string' ? record.email.trim().toLowerCase() : '';
+  const email = normalizeEmail(record?.email);
   const quantity = Number.isInteger(record?.quantity) && record.quantity > 0 ? record.quantity : 1;
   const status = TICKET_STATUSES.includes(record?.status) ? record.status : 'pending_info';
   const str = (v) => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : null);

@@ -7,7 +7,7 @@ const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const {
   recomputeEntitlement,
   createOnTicketWritten,
-  internals: { affectedUids },
+  internals: { affectedUids, becameLinkable },
 } = require('./entitlement.cjs');
 
 const QUIET = { warn() {}, error() {}, info() {} };
@@ -349,4 +349,37 @@ test('a trigger for a ticket nobody claimed does no work at all', async () => {
 
   assert.deepEqual(result.recomputed, []);
   assert.equal(db.writes.length, 0);
+});
+
+// #1775: a written ticket joins the account with its verified address.
+test('a ticket written for an address with a verified account joins that account', async () => {
+  const ticket = { externalId: 'tkt-new', orderId: 'ord-9', status: 'valid', email: 'ada@example.com' };
+  const db = makeFakeDb({
+    'config/event': {},
+    'users/uid-ada': { uid: 'uid-ada', registrationStatus: 'pending', approvalSource: null },
+    'tickets/tkt-new': ticket,
+  });
+  const lookups = [];
+  const auth = { async getUserByEmail(email) {
+    lookups.push(email);
+    return { uid: 'uid-ada', email, emailVerified: true };
+  } };
+  const onTicketWritten = createOnTicketWritten({ db, auth, env: {}, now: () => T0, log: QUIET });
+  await onTicketWritten({ before: null, after: ticket });
+  assert.equal(db.read('tickets', 'tkt-new').claimedByUid, 'uid-ada');
+  assert.equal(db.read('users', 'uid-ada').registrationStatus, 'ticketed');
+  // A rewrite that changes nothing the link depends on looks nothing up.
+  await onTicketWritten({ before: ticket, after: { ...ticket, firstName: 'Ada' } });
+  assert.deepEqual(lookups, ['ada@example.com']);
+});
+
+test('only a write that makes a ticket valid, unclaimed and addressed is linkable', () => {
+  const valid = { status: 'valid', email: 'ada@example.com' };
+  assert.equal(becameLinkable(null, valid), true);
+  assert.equal(becameLinkable({ ...valid, status: 'pending_info' }, valid), true);
+  assert.equal(becameLinkable({ ...valid, email: 'old@example.com' }, valid), true);
+  assert.equal(becameLinkable({ ...valid, email: ' ADA@example.com' }, valid), false);
+  assert.equal(becameLinkable(null, { ...valid, claimedByUid: 'uid-ada' }), false);
+  assert.equal(becameLinkable(null, { ...valid, status: 'refunded' }), false);
+  assert.equal(becameLinkable(null, { status: 'valid', email: null }), false);
 });

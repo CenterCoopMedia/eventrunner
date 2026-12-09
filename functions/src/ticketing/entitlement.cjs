@@ -43,6 +43,7 @@ const { ORDERS, isPaidSeat } = require('./stripeCommerce.cjs');
 const { deriveTicketResourceGrant } = require('shared/ticketAccess');
 const { readTicketResourcePolicy, internals: { GRANTS } } = require('./resourceGrants.cjs');
 const { isDeepStrictEqual } = require('node:util');
+const { normalizeEmail } = require('shared/email');
 
 const USERS = 'users';
 
@@ -252,8 +253,31 @@ async function recomputeEntitlement({ db, uid, env = process.env, now = () => ne
  * @returns {(change: { before?: object|null, after?: object|null }) =>
  *   Promise<{ recomputed: Array<object> }>}
  */
-function createOnTicketWritten({ db, env = process.env, now = () => new Date(), log = console, notifyOperator }) {
+/**
+ * Whether this write made a ticket linkable to an account: it is now
+ * valid, unclaimed and addressed, and the write changed one of those
+ * (a new ticket, a restored one, a corrected address). An unrelated
+ * rewrite of an unchanged unclaimed ticket does not look the address up
+ * again; sign-in links that ticket.
+ */
+function becameLinkable(before, after) {
+  const linkable = (ticket) => ticket?.status === VALID && !ticket.claimedByUid && normalizeEmail(ticket.email);
+  const address = linkable(after);
+  return Boolean(address) && linkable(before) !== address;
+}
+
+/**
+ * `auth` lets a written ticket join the account with its verified address
+ * (#1775, registration.cjs `linkTicketsForEmail`). The claim it makes is
+ * itself a ticket write, which wakes this trigger again to recompute.
+ */
+function createOnTicketWritten({ db, auth, env = process.env, now = () => new Date(), log = console, notifyOperator }) {
   return async function onTicketWritten({ before = null, after = null } = {}) {
+    if (auth && becameLinkable(before, after)) {
+      // Lazy: registration.cjs requires this module.
+      const { linkTicketsForEmail } = require('./registration.cjs');
+      await linkTicketsForEmail({ db, auth, email: after.email, env, now });
+    }
     const uids = affectedUids(before, after);
     const recomputed = [];
     for (const uid of uids) {
@@ -335,8 +359,9 @@ function buildHandlers() {
       const after = event.data?.after;
       // The snapshots are used ONLY to identify the affected accounts — the
       // handler re-reads every value it acts on.
+      const { getAuth } = require('firebase-admin/auth');
       const { notifyOperator } = require('../telemetry/systemErrors.cjs').internals.buildNotifyDeps();
-      await createOnTicketWritten({ db, notifyOperator })({
+      await createOnTicketWritten({ db, auth: getAuth(), notifyOperator })({
         before: before && before.exists ? before.data() : null,
         after: after && after.exists ? after.data() : null,
       });
@@ -355,5 +380,5 @@ module.exports = {
   get handlers() {
     return buildHandlers();
   },
-  internals: { affectedUids, USERS, VALID, UNDECIDED },
+  internals: { affectedUids, becameLinkable, USERS, VALID, UNDECIDED },
 };

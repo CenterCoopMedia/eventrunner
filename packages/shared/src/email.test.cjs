@@ -82,3 +82,9 @@ test('mailing-address scanning stays linear with many unmatched opening brackets
   assert.equal(hasMailingAddress(`<p>${openings}</p>`), false);
   assert.ok(performance.now() - started < 500, 'opening brackets must not cause repeated suffix scans');
 });
+
+test('normalizeEmail gives the one comparable form of an address', () => {
+  const { normalizeEmail } = require('./email.cjs');
+  assert.equal(normalizeEmail('  Ada.Lovelace@Example.COM \n'), 'ada.lovelace@example.com');
+  for (const value of [null, undefined, 42, {}]) assert.equal(normalizeEmail(value), '');
+});
