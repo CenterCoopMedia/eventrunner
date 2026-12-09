@@ -139,6 +139,7 @@ test.describe.serial('the event statistics endpoint', () => {
       expect(stats.registrations).toEqual({
         ...users,
         profileComplete: await countDocs('users', (data) => data.profileComplete === true),
+        pendingPaidClaim: 0,
       });
       expect(stats.tickets).toEqual(await byStatus('tickets', 'status', TICKET_STATUSES));
       // At least the records this spec added: 1, 2, 3 and 4, one count per status.
