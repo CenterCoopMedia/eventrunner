@@ -43,6 +43,7 @@ const { ZipFile } = require('yazl');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { internals: { buildCsv: buildAttendeeCsv } } = require('../users/export.cjs');
+const { attendeeTicketLinks, ticketHolderNames } = require('../users/staffRegistration.cjs');
 const { internals: { DATASETS, buildCsv: buildDatasetCsv } } = require('./dataExport.cjs');
 const {
   LimitError,
@@ -107,6 +108,16 @@ function datasetFile(path, name, description) {
     build: (ctx) => dataset.read({ ...ctx, liveOnly: true }),
     toCsv: (rows) => buildDatasetCsv(dataset, rows, Infinity),
   };
+}
+
+function packageAttendees(ctx) {
+  ctx.attendees ??= (async () => {
+    const read = (collection) => readDocs({ db: ctx.db, collection, counter: ctx.counter, maxDocs: ctx.maxDocs, cache: ctx.cache });
+    const [accounts, tickets] = await Promise.all([read('users'), read('tickets')]);
+    const names = ticketHolderNames(attendeeTicketLinks(accounts, tickets));
+    return accounts.map(({ id, data }) => ({ id, data, ticketName: names.get(id) || '' }));
+  })();
+  return ctx.attendees;
 }
 
 /**
@@ -177,16 +188,24 @@ const SECTIONS = Object.freeze([
     id: 'attendees',
     label: 'Attendees',
     files: [
-      jsonFile('attendees/attendees.json', 'users', attendeeRecord, 'Attendee accounts: the approved profile fields, registration status and badges. id joins tickets and pitches.'),
+      {
+        path: 'attendees/attendees.json',
+        source: 'users',
+        format: 'json',
+        description: 'Attendee accounts with profile fields, registration status, badges and a ticket holder name for blank profiles. id joins tickets and pitches.',
+        build: async (ctx) => (await packageAttendees(ctx)).map(({ id, data, ticketName }) => {
+          const attendee = attendeeRecord(id, data);
+          if (!attendee.displayName.trim() && ticketName) attendee.ticketHolderName = ticketName;
+          return attendee;
+        }),
+      },
       {
         path: 'attendees/attendees.csv',
         source: 'users',
         format: 'csv',
-        description: 'Attendees as a spreadsheet, in the columns of the Attendees page export.',
-        build: async (ctx) => (await readDocs({
-          db: ctx.db, collection: 'users', counter: ctx.counter, maxDocs: ctx.maxDocs, cache: ctx.cache,
-        })).map(({ data }) => data),
-        toCsv: (users, ctx) => buildAttendeeCsv(users, ctx.config),
+        description: 'Attendee profile and ticket holder names as a spreadsheet. Private registration answers are omitted.',
+        build: packageAttendees,
+        toCsv: (users, ctx) => buildAttendeeCsv(users.map(({ data }) => data), ctx.config, users.map(({ ticketName }) => ticketName)),
       },
     ],
   },

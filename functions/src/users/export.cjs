@@ -40,6 +40,7 @@ const { sendError, badRequest, methodNotAllowed, internal } = require('../core/e
 const {
   internals: { readUid },
 } = require('./approval.cjs');
+const { readStaffRegistration } = require('./staffRegistration.cjs');
 
 const USERS = 'users';
 const ADMIN_LOGS = 'admin_logs';
@@ -65,9 +66,6 @@ class ExportTooLargeError extends Error {
 
 /** Firestore's getAll batch size. */
 const READ_CHUNK = 500;
-/** Firestore's ceiling on an `in` query's values. */
-const IN_CHUNK = 30;
-
 /** The attendees page's status filter values (AdminAttendees.jsx STATUS_FILTERS). */
 const STATUS_FILTER_VALUES = Object.freeze(['all', 'pending', 'ticketed', 'approved', 'revoked']);
 
@@ -137,7 +135,7 @@ function labelsFor(badgesConfig) {
  * (docs/plans/2026-09-09-cjs-parity-gap.md, M9 item 7).
  */
 const EXPORT_COLUMNS = Object.freeze([
-  { header: 'Name', value: ({ user }) => asText(user.displayName) },
+  { header: 'Name', value: ({ user, ticketName }) => asText(user.displayName).trim() ? user.displayName : ticketName },
   { header: 'Email', value: ({ user }) => asText(user.email) },
   { header: 'Organization', value: ({ user }) => asText(user.organization) },
   // "Role" is the profile form's label for jobTitle. users.role is an
@@ -161,6 +159,7 @@ const EXPORT_COLUMNS = Object.freeze([
       .join(LIST_SEPARATOR),
   },
   { header: 'Profile visibility', value: ({ user }) => asText(user.profileVisibility) },
+  { header: 'Name source', value: ({ user, ticketName }) => !asText(user.displayName).trim() && ticketName ? 'Ticket holder' : '' },
 ]);
 
 /**
@@ -184,10 +183,10 @@ function escapeCell(value) {
  * @param {{ badges?: object|null, features?: object|null }} config
  * @returns {string[]}
  */
-function exportRow(user, config) {
+function exportRow(user, config, ticketName = '') {
   const source = user && typeof user === 'object' ? user : {};
   const profile = buildPublicProfile(source, config?.badges ?? null, config?.features ?? null);
-  const context = { user: source, profile, labels: labelsFor(config?.badges) };
+  const context = { user: source, profile, labels: labelsFor(config?.badges), ticketName };
   return EXPORT_COLUMNS.map((column) => column.value(context));
 }
 
@@ -199,9 +198,9 @@ function exportRow(user, config) {
  * @param {{ badges?: object|null, features?: object|null }} config
  * @returns {string}
  */
-function buildCsv(users, config) {
+function buildCsv(users, config, ticketNames = []) {
   const lines = [csvHeader()];
-  for (const user of users) lines.push(csvLine(user, config));
+  for (const [index, user] of users.entries()) lines.push(csvLine(user, config, [], null, ticketNames[index]));
   return joinCsv(lines);
 }
 
@@ -216,11 +215,11 @@ function csvHeader(questions = []) {
 }
 
 /** One account's line: the exported cells only, escaped and quoted. */
-function csvLine(user, config, questions = [], record = null) {
+function csvLine(user, config, questions = [], record = null, ticketName = '') {
   const answers = record?.answers ?? {};
   const answered = Array.isArray(record?.questions) ? record.questions : [];
   return [
-    ...exportRow(user, config),
+    ...exportRow(user, config, ticketName),
     // Each answer is read with the question as it was answered.
     ...questions.map((question) => answerText(question, answers[question.id], answered.find((entry) => entry.id === question.id))),
   ].map(escapeCell).join(',');
@@ -231,17 +230,12 @@ function csvLine(user, config, questions = [], record = null) {
  * account that holds more than one ticket shows a valid ticket's answers
  * first, then the first ticket by id.
  */
-async function answersByUid(db, uids) {
+function answersByUid(records) {
   const byUid = new Map();
-  for (let start = 0; start < uids.length; start += IN_CHUNK) {
-    const snap = await db.collection('ticket_answers').where('uid', 'in', uids.slice(start, start + IN_CHUNK)).get();
-    const invalid = (doc) => (doc.data()?.ticketStatus ?? 'valid') !== 'valid';
-    const docs = [...snap.docs].sort((a, b) => (invalid(a) - invalid(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    for (const doc of docs) {
-      const record = doc.data() || {};
-      if (!byUid.has(record.uid) && record.answers && typeof record.answers === 'object') byUid.set(record.uid, record);
-    }
-  }
+  const invalid = (record) => (record.ticketStatus ?? 'valid') !== 'valid';
+  const sorted = [...records].sort((a, b) => (invalid(a) - invalid(b)) || (Boolean(a.unclaimed) - Boolean(b.unclaimed)) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const record of sorted) if (!byUid.has(record.uid)) byUid.set(record.uid, record);
   return byUid;
 }
 
@@ -333,19 +327,38 @@ async function buildExport({ db, uids, config, maxBytes = MAX_EXPORT_BYTES }) {
     const chunk = uids.slice(start, start + READ_CHUNK);
     const refs = chunk.map((uid) => db.collection(USERS).doc(uid));
     const snaps = await db.getAll(...refs);
-    const answers = questions.length ? await answersByUid(db, chunk) : new Map();
+    const accounts = snaps.filter((snap) => snap.exists).map((snap) => ({ id: snap.id, data: snap.data() }));
+    const { names, records } = await readStaffRegistration({ db, accounts, includeAnswers: questions.length > 0 });
+    const answers = answersByUid(records);
     for (const snap of snaps) {
       if (!snap.exists) {
         skipped += 1;
         continue;
       }
-      const line = csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null);
+      const line = csvLine(snap.data() || {}, config, questions, answers.get(snap.id) ?? null, names.get(snap.id) || '');
       bytes += Buffer.byteLength(line) + 2;
       if (bytes > maxBytes) throw new ExportTooLargeError(maxBytes);
       lines.push(line);
     }
   }
   return { csv: joinCsv(lines), rowCount: lines.length - 1, skipped };
+}
+
+function createGetAttendeeRegistrationHandler({ db, auth, getConfig, log = console }) {
+  return async function getAttendeeRegistration(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const verdict = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!verdict.ok) return sendError(res, verdict.status, verdict.code, verdict.message);
+    try {
+      const { names, records } = await readStaffRegistration({ db });
+      const form = (await db.collection('config').doc('registration_form').get()).data() ?? null;
+      res.set('Cache-Control', 'no-store');
+      return res.status(200).json({ names: Object.fromEntries(names), records, form });
+    } catch (err) {
+      log.error('getAttendeeRegistration: registration details could not be read', err);
+      return internal(res, 'Registration details could not be read. Try again.');
+    }
+  };
 }
 
 /**
@@ -430,11 +443,15 @@ function buildHandlers() {
     exportAttendees: onRequest({ region }, withCors(async (req, res) => {
       await createExportAttendeesHandler(buildAdminDeps())(req, res);
     })),
+    getAttendeeRegistration: onRequest({ region }, withCors(async (req, res) => {
+      await createGetAttendeeRegistrationHandler(buildAdminDeps())(req, res);
+    })),
   };
 }
 
 module.exports = {
   createExportAttendeesHandler,
+  createGetAttendeeRegistrationHandler,
   get handlers() {
     return buildHandlers();
   },

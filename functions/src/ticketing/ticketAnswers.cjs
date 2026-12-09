@@ -36,6 +36,12 @@ const ANSWERS = 'ticket_answers';
 // Answers from the registration import wait here, server-only, until the
 // ticket is claimed (ADR 0008 §7); claimTicket moves them to ANSWERS.
 const HOLDS = 'ticket_answer_holds';
+
+// These choices require a response from the authenticated ticket holder.
+function holderAnswers(answers) {
+  return Object.fromEntries(Object.entries(answers)
+    .filter(([key]) => key !== 'directoryListing' && key !== 'photoConsent'));
+}
 const CLOSED_PHASES = Object.freeze(['registration_closed', 'in_progress', 'ended', 'archived']);
 const MAX_BODY_BYTES = 32 * 1024;
 // A form asks at most 10 custom questions plus the standard ones, so a longer list is malformed.
@@ -246,4 +252,4 @@ function buildHandlers() {
   };
 }
 
-module.exports = { ANSWERS, HOLDS, createSaveTicketAnswersHandler, syncAnswerStatus, get handlers() { return buildHandlers(); } };
+module.exports = { ANSWERS, HOLDS, holderAnswers, createSaveTicketAnswersHandler, syncAnswerStatus, get handlers() { return buildHandlers(); } };

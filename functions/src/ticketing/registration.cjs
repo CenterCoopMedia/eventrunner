@@ -28,7 +28,7 @@ const {
 } = require('./index.cjs');
 const { upsertTickets } = require('./sync.cjs');
 const { recomputeEntitlement } = require('./entitlement.cjs');
-const { ANSWERS, HOLDS } = require('./ticketAnswers.cjs');
+const { ANSWERS, HOLDS, holderAnswers } = require('./ticketAnswers.cjs');
 const { ORDERS } = require('./stripeCommerce.cjs');
 const { stripeScope, internals: { scopeMatches } } = require('./providers/stripe.cjs');
 
@@ -147,8 +147,7 @@ async function claimTicket({ db, externalId, uid, email = null, language, checko
       // An answer record already there is the attendee's own later answer; it wins.
       if (!move.recordExists) {
         // Privacy and consent require the holder's own authenticated answer.
-        const answers = Object.fromEntries(Object.entries(seat.answers)
-          .filter(([key]) => !['directoryListing', 'photoConsent'].includes(key)));
+        const answers = holderAnswers(seat.answers);
         const ids = Object.keys(answers);
         tx.create(move.answersRef, {
           ticketId: id, uid, answers,

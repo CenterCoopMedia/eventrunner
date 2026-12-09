@@ -2,8 +2,8 @@ import HelpTooltip from './HelpTooltip.jsx';
 import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 // Registration answers on the Attendees page (ADR 0008 §4). The summary
 // counts what catering and access planning need; each attendee's record
-// lists that attendee's own answers. Both read ticket_answers, which only
-// staff (and each ticket holder, for their own) can read.
+// lists that attendee's own answers. The staff read includes submitted
+// answers waiting on a claim and preserves the holder's consent rules.
 //
 // Access needs are counted in the summary, never quoted there: staff read
 // them one by one on each attendee's record.
@@ -83,9 +83,10 @@ export function AttendeeAnswers({ form, records }) {
         const invalid = record.ticketStatus !== undefined && record.ticketStatus !== 'valid';
         return (
           <dl key={record.id} className="grid gap-x-sm gap-y-3xs sm:grid-cols-[12rem_minmax(0,1fr)]">
-            {records.length > 1 || invalid ? (
+            {records.length > 1 || invalid || record.unclaimed ? (
               <p className="font-admin-data text-admin-xs text-admin-ink-data sm:col-span-2">
-                Ticket {index + 1}{invalid ? ` (not counted: ${ticketStatusLabel(record.ticketStatus).toLowerCase()})` : ''}
+                Ticket {index + 1}{record.unclaimed ? ' · Claim pending' : ''}
+                {invalid ? ` (not counted: ${ticketStatusLabel(record.ticketStatus).toLowerCase()})` : ''}
               </p>
             ) : null}
             {questions.map((question) => {

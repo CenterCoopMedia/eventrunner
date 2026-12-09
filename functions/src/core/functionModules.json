@@ -47,6 +47,7 @@
   "exportAttendees": "./src/users/export.cjs",
   "exportEventData": "./src/admin/dataExport.cjs",
   "getAnnouncementSend": "./src/announcements/sends.cjs",
+  "getAttendeeRegistration": "./src/users/export.cjs",
   "getEventStats": "./src/admin/eventStats.cjs",
   "getOwnSpeakerProfile": "./src/speakers/profile.cjs",
   "getSentEmail": "./src/email/log.cjs",
