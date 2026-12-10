@@ -68,7 +68,10 @@ describe('callAdminEndpoint', () => {
     fetch.mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(response(409, { error: { code: 'already-done', message: 'This request already ran.' } }));
     const caught = await afterRetries(() => callAdminEndpoint('cmsSavePage', { page: { id: 'p' } }, getIdToken, { alreadyDone: 'report' }));
-    expect(caught).toMatchObject({ name: 'AdminApiError', code: 'already-done' });
+    expect(caught).toMatchObject({
+      name: 'AdminApiError', code: 'already-done',
+      message: 'This was already saved. Reload to see the latest version before publishing.',
+    });
     expect(reloadPage).not.toHaveBeenCalled();
   });
 

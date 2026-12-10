@@ -788,14 +788,9 @@ function PageEditor({ mode, block, onCreated }) {
     if (!beginSave(publish ? 'publish' : 'draft')) return;
     let stage = 'save';
     try {
-      const saved = await call('cmsSavePage', { page: payload, expectedRevision, ...(creating ? { create: true } : {}) }, { alreadyDone: 'report' })
-        .catch(async (err) => {
-          // This save already ran and its answer was lost (#1790). Its
-          // revision is read back so a publish can follow.
-          if (err?.code !== 'already-done') throw err;
-          const stored = await readAdminPage(payload.id);
-          return { revision: pageEditRevision(stored?.draft, stored?.live) };
-        });
+      // A save that already ran with its answer lost is reported, not
+      // reloaded, so the form stays and nothing is published (#1790).
+      const saved = await call('cmsSavePage', { page: payload, expectedRevision, ...(creating ? { create: true } : {}) }, { alreadyDone: 'report' });
       setExpectedRevision(saved.revision);
       // The next session keeps newer typing under the assigned document id.
       // Stop the old new-page session before its cleanup can write it back.

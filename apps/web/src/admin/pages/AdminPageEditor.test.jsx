@@ -853,25 +853,23 @@ describe('page editor', () => {
     expect(bodyOf(1)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
   });
 
-  it('reads back a save whose answer was lost and goes on to publish', async () => {
+  it('keeps the form and publishes nothing when a save already ran with its answer lost', async () => {
     draftDocs = [SCHOLARSHIPS_DRAFT];
-    readAdminPage.mockResolvedValueOnce({ id: 'scholarships', draft: { ...SCHOLARSHIPS_DRAFT, draftRevision: 'stored-revision' }, live: null });
     fetch
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'))
-      .mockResolvedValueOnce(okResponse({ queueId: 'q1', status: 'done' }));
+      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'));
     await renderAt('/admin/pages/scholarships');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-    // The retry is the same save, under the same key.
-    expect(urlOf(1)).toMatch(/\/cmsSavePage$/);
+    expect(await screen.findByText('This was already saved. Reload to see the latest version before publishing.')).toBeInTheDocument();
+    // The retry is the same save, under the same key; no revision is read back
+    // or adopted, and nothing is published.
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetch.mock.calls[0][1].headers['Idempotency-Key']);
-    expect(readAdminPage).toHaveBeenCalledWith('scholarships');
-    expect(urlOf(2)).toMatch(/\/cmsPublish$/);
-    expect(bodyOf(2)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
+    expect(readAdminPage).not.toHaveBeenCalled();
     expect(reloadPage).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled();
   });
 
   it('keeps typed text after a revision conflict and loads the newer version on request', async () => {

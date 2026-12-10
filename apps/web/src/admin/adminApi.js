@@ -21,7 +21,7 @@ import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
-import { REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
+import { ALREADY_SAVED_MESSAGE, REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
 
 /** Leading context the server prepends before the joined field errors. */
 const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
@@ -143,8 +143,11 @@ export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } 
     throw new AdminApiError({
       code: typeof error.code === 'string' ? error.code : 'unknown',
       status,
-      message:
-        typeof error.message === 'string' && error.message
+      // A save that already ran had its answer lost; the form stays, and
+      // the editor never adopts a revision it did not get (#1790).
+      message: error.code === 'already-done'
+        ? ALREADY_SAVED_MESSAGE
+        : typeof error.message === 'string' && error.message
           ? error.message
           : REFUSED_MESSAGE,
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,

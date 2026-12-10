@@ -229,12 +229,13 @@ export default function AdminUpdateEditor({ mode, updateId, updates }) {
     try {
       const update = toUpdatePayload(form, row, timeZone);
       const expected = mode === 'edit' ? editConflict.expected(UPDATE_KEYS) : undefined;
+      // An already-ran save is reported, so the form stays (#1790).
       await call('cmsSaveUpdate', {
         id,
         update,
         visible: form.visible,
         ...(expected ? { expected } : {}),
-      });
+      }, { alreadyDone: 'report' });
       if (mode === 'create' && isCurrentRecord()) setCreatedId(id);
       let message = 'Draft saved. It is not live until you publish it.';
       if (isCurrentRecord()) {

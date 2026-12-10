@@ -801,7 +801,8 @@ export default function AdminContentBlockEditor({ mode, workspace = null }) {
     lastPublishRef.current = publish;
     let stage = 'save';
     try {
-      const response = await call(endpoint, request);
+      // An already-ran save is reported, so the form stays (#1790).
+      const response = await call(endpoint, request, { alreadyDone: 'report' });
       if (!mountedRef.current) return;
       const docId = response.docId ?? `${sectionId}__${nextFieldId}`;
       if (!isExisting) setSavedDocId(docId);

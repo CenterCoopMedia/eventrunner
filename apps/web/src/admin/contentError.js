@@ -10,6 +10,9 @@ export function contentError(error, { labels = {}, fallback } = {}) {
     return { code: 'unconfirmed', message: describeError(error, { serverText: false }).message, fieldErrors: [] };
   }
   if (error?.contentPublishResult) return { message: error.message, fieldErrors: [] };
+  // The save already ran and its answer was lost (#1790): adminApi's plain
+  // message keeps the form, and nothing was published.
+  if (error?.code === 'already-done') return { code: error.code, message: error.message, fieldErrors: [] };
   const fieldErrors = (error?.fieldErrors ?? []).filter((item) => labels[item.field]).map((item) => ({
     field: item.field,
     message: `Check ${labels[item.field].toLowerCase()} and try again.`,
