@@ -2001,7 +2001,7 @@ const resumeRepairs = [
   ['web-address', (fake) => { fake.state.dns = fake.state.dns.filter((record) => record.type !== 'A'); },
     (fake) => fake.state.dns.some((record) => record.type === 'A' && record.name === DOMAIN)],
   ['sign-in', (fake) => { fake.state.auth.authorizedDomains = ['localhost']; },
-    (fake) => fake.state.auth.authorizedDomains.includes(DOMAIN)],
+    (fake) => fake.state.auth.authorizedDomains.some((domain) => domain === DOMAIN)],
   ['email', (fake) => { fake.state.streams = fake.state.streams.filter((stream) => stream.ID === 'outbound'); },
     (fake) => fake.state.streams.some((stream) => stream.ID === 'announcements')],
   ['tickets', (fake) => fake.consoleSecrets.store.set('connection-eventbrite-a1', EVENTBRITE_TOKEN),
