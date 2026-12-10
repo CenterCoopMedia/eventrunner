@@ -155,7 +155,9 @@ async function sendRegistrationPrompt({
   if (trigger === 'account_created') {
     const { listedAdminTier, loadBootstrap } = require('../core/auth.cjs');
     if (listedAdminTier(await loadBootstrap({ db }), userDoc.email)) return { sent: false, reason: 'site-team' };
-    // A coming-soon site has not opened registration: no ticket prompt yet.
+    // No ticket prompt while the coming-soon page shows, before launch or
+    // after an admin closes the site again (cms/launch.cjs). A skipped prompt
+    // is not sent later when the site opens.
     const { isComingSoon } = require('../cms/launch.cjs');
     if (await isComingSoon({ db, log })) return { sent: false, reason: 'coming-soon' };
   }

@@ -82,6 +82,10 @@ function createSetSiteLaunchHandler({ db, auth, getConfig, env, fetchImpl, notif
     await logAdminAction({
       db, action: comingSoon ? 'site-coming-soon' : 'site-open', docPath: launchRef.path, actor, now, log,
     });
+    // Fail-soft, as after a content publish: a failed rebuild alerts the
+    // operator, and the next publish rebuilds the snapshot from the stored
+    // state. Visitors read the live document, so a repeated press does not
+    // retry the rebuild.
     const publisher = await requestSitePublish({ db, queueId: queueRef.id, env, fetchImpl, notifyOperator, now, log });
     return res.status(200).json({ comingSoon, changed: true, queueId: queueRef.id, publisher });
   };
