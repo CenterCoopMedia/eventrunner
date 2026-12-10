@@ -116,7 +116,7 @@ function Layout() {
             <Outlet />
           </SetupSaveContext.Provider>
         </RouteBoundary>
-        {helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
+        {helpEmail ? <p className="muted section console-help">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
       </main>
     </>
   );

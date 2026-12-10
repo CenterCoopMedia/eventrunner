@@ -310,6 +310,7 @@ export default function ApplicationStatus() {
   }
 
   async function applyStripe() {
+    if (applyingStripe) return;
     setApplyingStripe(true);
     try {
       await callApi('applyAuthorizedStripe', { orgId, appId });
@@ -332,8 +333,9 @@ export default function ApplicationStatus() {
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && PROVIDERS.includes(choice) && (app.build.needsReconnect || !app.connections[choice].connected) ? choice : null;
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
+  const canRetryStripe = app.canAddStripe && app.stripeSetup === 'authorized' && app.connections.stripe.connected;
   const accountPanel = (provider) => (
-    <div className="section" key={provider}>
+    <div className={provider === 'stripe' && canRetryStripe ? 'section stripe-setup' : 'section'} key={provider}>
       <fieldset className="application-account-controls" disabled={Boolean(connectionResults[provider]?.refreshError)}>
       <ConnectionPanel
         provider={provider}
@@ -350,14 +352,16 @@ export default function ApplicationStatus() {
         onConnections={() => refreshConnection(provider)}
         onNotice={(message) => setConnectionResults((current) => ({ ...current, [provider]: { kind: 'success', message } }))}
       />
-      {provider === 'stripe' && app.canAddStripe && app.stripeSetup === 'authorized' && app.connections.stripe.connected ? (
+      {provider === 'stripe' && canRetryStripe ? (
         <>
           <p>Stripe is authorized. Check Ticketing in your event admin after the site updates. Paid sales stay closed.</p>
-          <BusyButton className="button" busy={applyingStripe} pending="Queuing Stripe setup…" onClick={applyStripe}>Retry Stripe setup</BusyButton>
+          <button type="button" className="button" aria-busy={applyingStripe || undefined} aria-disabled={applyingStripe || undefined} onClick={applyStripe}>Retry Stripe setup</button>
         </>
       ) : null}
       </fieldset>
-      <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />
+      {provider === 'stripe' && applyingStripe ? (
+        <div className="message" role="status"><p>Queuing Stripe setup…</p></div>
+      ) : <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />}
     </div>
   );
   const underway = CONSOLE_REQUEST_GROUPS.building.includes(app.status) && !recoverable;

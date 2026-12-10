@@ -236,6 +236,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 .message.success::before { content: "Done: "; font-weight: 700; }
 .live:empty { display: none; }
 .application-account-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
+.stripe-setup { display: grid; grid-template-rows: auto minmax(calc(5lh + 2 * var(--space-sm)), auto); }
+.page > .console-help:only-child,
+.page:has(> .console-loading) > .console-help { visibility: hidden; }
 
 .note { margin: var(--space-lg) 0; padding: var(--space-md); border: 1px solid rgb(var(--rule)); border-radius: var(--radius); background: rgb(var(--surface-alt)); }
 .note p { margin: 0; }
