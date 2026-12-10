@@ -13,8 +13,13 @@ const { NOW, ana, applicationDoc, ben, cy, fakeMailer, ops, quietLog, seededDb, 
 const DAY = 24 * 60 * 60 * 1000;
 const PUBLIC_URL = 'https://console.example';
 const REDEEM = { organizationName: 'Example Press', timezone: 'America/New_York' };
+const RECIPIENT = 'recipient@example.org';
+const createInput = (organizationName) => ({ organizationName, recipientEmail: RECIPIENT });
 
-const deps = (db, more = {}) => ({ db, now: () => NOW, publicUrl: PUBLIC_URL, mailer: fakeMailer(), log: quietLog(), ...more });
+const deps = (db, more = {}) => ({
+  db, now: () => NOW, publicUrl: PUBLIC_URL, log: quietLog(),
+  mailer: { ...fakeMailer(), async sendSignupLink() { return { messageId: 'signup-mail-1' }; } }, ...more,
+});
 
 function open() {
   return seededDb(signupTerms());
@@ -22,7 +27,7 @@ function open() {
 
 /** Make a link the way an operator does. @returns the link's id and token, read from the url */
 async function made(db, name = 'Example Press') {
-  const { body } = await createSignupLink(deps(db), { body: { organizationName: name }, user: ops });
+  const { body } = await createSignupLink(deps(db), { body: createInput(name), user: ops });
   const url = new URL(body.url);
   return { linkId: body.link.id, token: url.hash.replace('#token=', ''), url: body.url };
 }
@@ -31,7 +36,7 @@ const orgsBefore = (db) => db.paths('organizations/').filter((p) => p.split('/')
 
 test('an operator makes a link: the url holds the token after the hash, and only its hash is stored', async () => {
   const db = open();
-  const result = await createSignupLink(deps(db), { body: { organizationName: '  Example   Press ' }, user: ops });
+  const result = await createSignupLink(deps(db), { body: createInput('  Example   Press '), user: ops });
   assert.equal(result.status, 201);
   const { link, url } = result.body;
   const at = new Date(NOW).toISOString();
@@ -49,8 +54,30 @@ test('an operator makes a link: the url holds the token after the hash, and only
   assert.ok(!JSON.stringify(stored).includes(token), 'the token is not stored');
   assert.equal(stored.createdBy, 'ops');
   assert.equal(stored.status, 'open');
+  assert.equal(result.body.emailAccepted, true);
+  assert.deepEqual(stored.emailReceipt, { messageId: 'signup-mail-1', at: new Date(NOW) });
   const audit = db.paths('console_audit/').map((p) => db.read(p));
   assert.deepEqual(audit, [{ action: 'create-signup-link', linkId: link.id, by: 'ops', at: new Date(NOW) }]);
+});
+
+test('only one bare recipient can receive the same signup URL offered for copying', async () => {
+  const db = open();
+  const sent = [];
+  const fixtures = deps(db, { mailer: { async sendSignupLink(input) {
+    // A recipient can use the link as soon as the mail provider accepts it.
+    assert.equal(db.paths('signup_links/').length, 1);
+    sent.push(input);
+    throw new Error('provider down');
+  } } });
+  await assert.rejects(createSignupLink(fixtures, {
+    body: { ...createInput('Example Press'), recipientEmail: 'first@example.org, second@example.org' }, user: ops,
+  }), { status: 400, field: 'recipientEmail' });
+  assert.deepEqual(db.paths('signup_links/'), []);
+  const { body } = await createSignupLink(fixtures, { body: createInput('Example Press'), user: ops });
+  assert.deepEqual(sent, [{ to: RECIPIENT, organizationName: 'Example Press', link: body.url, expiresInDays: EXPIRES_IN_DAYS }]);
+  assert.equal(body.emailAccepted, false);
+  assert.equal(db.read(`signup_links/${body.link.id}`).emailReceipt, undefined);
+  assert.ok(!JSON.stringify(fixtures.log.errors).includes(body.url));
 });
 
 test('createLink can be called with no signed-in person, for automatic invoices later', async () => {
@@ -63,7 +90,7 @@ test('createLink can be called with no signed-in person, for automatic invoices 
 test('only an operator can make, list or revoke a link', async () => {
   const db = open();
   const { linkId } = await made(db);
-  await assert.rejects(createSignupLink(deps(db), { body: { organizationName: 'Example Press' }, user: ana }), { status: 403 });
+  await assert.rejects(createSignupLink(deps(db), { body: createInput('Example Press'), user: ana }), { status: 403 });
   await assert.rejects(listSignupLinks(deps(db), { body: {}, user: ana }), { status: 403 });
   await assert.rejects(revokeSignupLink(deps(db), { body: { linkId }, user: ana }), { status: 403 });
   assert.equal(db.read(`signup_links/${linkId}`).status, 'open');
@@ -73,14 +100,14 @@ test('only an operator can make, list or revoke a link', async () => {
 test('a link is refused while sign-ups are closed, and the message names what is missing', async () => {
   const terms = signupTerms();
   const db = seededDb({ 'console_config/agreement': terms['console_config/agreement'], 'console_config/settings': { region: 'us-central1' } });
-  await assert.rejects(createSignupLink(deps(db), { body: { organizationName: 'Example Press' }, user: ops }), (err) => {
+  await assert.rejects(createSignupLink(deps(db), { body: createInput('Example Press'), user: ops }), (err) => {
     assert.equal(err.status, 409);
     assert.equal(err.code, 'signups-closed');
     assert.match(err.message, /the Google Cloud folder, the billing account/);
     return true;
   });
   await assert.rejects(
-    createSignupLink(deps(seededDb({ 'console_config/settings': terms['console_config/settings'] })), { body: { organizationName: 'Example Press' }, user: ops }),
+    createSignupLink(deps(seededDb({ 'console_config/settings': terms['console_config/settings'] })), { body: createInput('Example Press'), user: ops }),
     /the agreement/,
   );
   assert.deepEqual(db.paths('signup_links/'), []);
@@ -88,9 +115,9 @@ test('a link is refused while sign-ups are closed, and the message names what is
 
 test('a link needs the console address and a usable name', async () => {
   const db = open();
-  await assert.rejects(createSignupLink(deps(db, { publicUrl: '' }), { body: { organizationName: 'Example Press' }, user: ops }), { status: 502, code: 'not-configured' });
+  await assert.rejects(createSignupLink(deps(db, { publicUrl: '' }), { body: createInput('Example Press'), user: ops }), { status: 502, code: 'not-configured' });
   for (const organizationName of ['', ' a ', 'x'.repeat(101), 42, undefined]) {
-    await assert.rejects(createSignupLink(deps(db), { body: { organizationName }, user: ops }), { status: 400, code: 'bad-request', field: 'organizationName' });
+    await assert.rejects(createSignupLink(deps(db), { body: createInput(organizationName), user: ops }), { status: 400, code: 'bad-request', field: 'organizationName' });
   }
   assert.deepEqual(db.paths('signup_links/'), []);
 });

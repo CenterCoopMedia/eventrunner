@@ -28,6 +28,7 @@ const page = () => renderPage(<SignupLinks />, { path: '/review/links', route: '
 
 function create(name = 'New Org') {
   fireEvent.change(screen.getByLabelText('Organization name'), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText('Recipient email'), { target: { value: 'recipient@example.org' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
 }
 
@@ -47,7 +48,7 @@ describe('SignupLinks', () => {
   });
 
   it('shows a new link once, with Copy and a note, and never again', async () => {
-    serve({ createSignupLink: () => ({ link: NEW, url: URL_ONE }) });
+    serve({ createSignupLink: () => ({ link: NEW, url: URL_ONE, emailAccepted: true }) });
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { unmount } = page();
@@ -55,7 +56,8 @@ describe('SignupLinks', () => {
     create();
     const field = await screen.findByLabelText('Signup link');
     expect(field).toHaveTextContent(URL_ONE);
-    expect(callApi).toHaveBeenCalledWith('createSignupLink', { organizationName: 'New Org' });
+    expect(callApi).toHaveBeenCalledWith('createSignupLink', { organizationName: 'New Org', recipientEmail: 'recipient@example.org' });
+    expect(screen.getByText('The mail provider accepted the signup email.')).toBeInTheDocument();
     expect(screen.getByText(/Save this link before leaving/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Copy signup link' }));
     expect(await screen.findByText('Copied.')).toBeInTheDocument();
@@ -74,6 +76,7 @@ describe('SignupLinks', () => {
     await screen.findByRole('list', { name: 'Links' });
     create();
     fireEvent.click(await screen.findByRole('button', { name: 'Copy signup link' }));
+    expect(screen.getByText(/Email delivery could not be confirmed/)).toBeInTheDocument();
     expect(await screen.findByText(/Select the link and copy it/)).toBeInTheDocument();
   });
 

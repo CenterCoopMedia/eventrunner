@@ -1,6 +1,7 @@
 import PageHeading from '../../PageHeading.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { isBareEmailAddress } from 'shared/email';
 import { callApi } from '../../api.js';
 import ActionFeedback, { ActionResult } from '../../ActionFeedback.jsx';
 import { LINK_STATUS_LABELS, formatDateTime } from '../../reviewText.js';
@@ -30,6 +31,7 @@ function NewLink({ created }) {
   return (
     <section className="note stack" aria-labelledby="new-link-title">
       <p className="note-title" id="new-link-title" tabIndex={-1} ref={title}>The link for {created.link.organizationName}</p>
+      <p>{created.emailAccepted ? 'The mail provider accepted the signup email.' : 'Email delivery could not be confirmed. You can copy and share the link.'}</p>
       <p>Save this link before leaving. It works once and expires on {formatDate(created.link.expiresAt)}.</p>
       <div className="field">
         <label htmlFor="new-link-url">Signup link</label>
@@ -76,7 +78,9 @@ export default function SignupLinks() {
   const [loadError, setLoadError] = useState(null);
   const [created, setCreated] = useState(null);
   const [name, setName] = useState('');
+  const [recipient, setRecipient] = useState('');
   const [fieldError, setFieldError] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState('');
@@ -84,12 +88,16 @@ export default function SignupLinks() {
   const [refreshing, setRefreshing] = useState('');
   const [loading, setLoading] = useState(false);
   const fieldRef = useRef(null);
+  const emailRef = useRef(null);
   const resultRefs = useRef({});
   const beginRead = useLatestRead();
 
   useEffect(() => {
-    if (fieldError && !busy) fieldRef.current?.focus();
-  }, [fieldError, busy]);
+    if (!busy) {
+      if (fieldError) fieldRef.current?.focus();
+      else if (emailError) emailRef.current?.focus();
+    }
+  }, [fieldError, emailError, busy]);
 
   const load = useCallback(async () => {
     const isCurrent = beginRead();
@@ -123,15 +131,25 @@ export default function SignupLinks() {
       return;
     }
     setFieldError('');
+    const recipientEmail = recipient.trim();
+    if (!isBareEmailAddress(recipientEmail)) {
+      setEmailError('Enter one email address.');
+      emailRef.current?.focus();
+      return;
+    }
+    setEmailError('');
     setBusy(true);
     try {
-      const body = await callApi('createSignupLink', { organizationName: clean });
+      const body = await callApi('createSignupLink', { organizationName: clean, recipientEmail });
       setCreated(body);
       setName('');
+      setRecipient('');
       await load();
     } catch (err) {
       if (err.field === 'organizationName') {
         setFieldError(err.message);
+      } else if (err.field === 'recipientEmail') {
+        setEmailError(err.message);
       } else setError(err);
     }
     setBusy(false);
@@ -193,6 +211,13 @@ export default function SignupLinks() {
             aria-describedby={fieldError ? 'link-org-name-error' : undefined}
           />
           {fieldError ? <p id="link-org-name-error" className="field-error">{fieldError}</p> : null}
+        </div>
+        <div className="field">
+          <label htmlFor="link-recipient">Recipient email</label>
+          <input id="link-recipient" ref={emailRef} type="email" autoComplete="off" required maxLength={254}
+            value={recipient} disabled={busy} onChange={(event) => setRecipient(event.target.value)}
+            aria-invalid={emailError ? 'true' : undefined} aria-describedby={emailError ? 'link-recipient-error' : undefined} />
+          {emailError ? <p id="link-recipient-error" className="field-error">{emailError}</p> : null}
         </div>
         <div><BusyButton type="submit" className="button primary" busy={busy} disabled={Boolean(pending) && !busy} pending="Creating…">Create link</BusyButton></div>
         {error ? <ActionFeedback kind="error" revealKey={error.message}>
