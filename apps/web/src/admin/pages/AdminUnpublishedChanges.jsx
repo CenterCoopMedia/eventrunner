@@ -39,6 +39,7 @@ import { useAdminPages } from '../useAdminPages.js';
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionRecordName } from './versionDisplay.js';
 import { useComingSoon } from '../../lib/launchSource.js';
+import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import {
   Notice,
   Panel,
@@ -198,10 +199,12 @@ export default function AdminUnpublishedChanges() {
   const { eventConfig } = useEventConfig();
   const timeZone = typeof eventConfig?.timezone === 'string' && eventConfig.timezone ? eventConfig.timezone : undefined;
   const runs = usePublishRuns();
-  // A new site shows visitors a coming-soon page until its first publish
-  // (functions/src/cms/launch.cjs). With nothing pending there is no
-  // Publish all, so the site gets its own control to open it.
+  // A new site shows visitors a coming-soon page until someone opens it
+  // here; publishing never opens it (functions/src/cms/launch.cjs). The
+  // same admins can put the coming-soon page back. Both ask first.
   const comingSoon = useComingSoon();
+  const [launchDialog, setLaunchDialog] = useState(null);
+  const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
   const { publish: publishTracked, run } = usePublishRun(call);
   const { showToast } = useToast();
@@ -267,9 +270,36 @@ export default function AdminUnpublishedChanges() {
       busyRef.current = false;
       setBusyKey(null);
     }
-    const message = result.ok && key !== 'open' && !resumeRow?.mediaReplacement ? 'Published.' : result.message;
+    const message = result.ok && !resumeRow?.mediaReplacement ? 'Published.' : result.message;
     setNotice({ key, tone: result.ok ? 'ok' : 'error', message });
     showToast(message, result.ok ? { announce: false } : { tone: 'error', announce: false });
+  }
+
+  // The server sets the state the dialog named, so a repeated press changes
+  // nothing twice. The dialog stays open on a failure, with the reason.
+  async function setLaunch() {
+    if (busyRef.current) return;
+    const key = launchDialog;
+    busyRef.current = true;
+    setBusyKey(key);
+    setLaunchError(null);
+    try {
+      await call('cmsSetSiteLaunch', { comingSoon: key === 'close' });
+    } catch {
+      setLaunchError(key === 'open'
+        ? 'The site could not be opened. Try again.'
+        : 'The coming-soon page could not be put back. Try again.');
+      return;
+    } finally {
+      busyRef.current = false;
+      setBusyKey(null);
+    }
+    const message = key === 'open'
+      ? 'The site is open. Visitors now see the full site.'
+      : 'Visitors now see the coming-soon page.';
+    setLaunchDialog(null);
+    setNotice({ key, tone: 'ok', message });
+    showToast(message, { announce: false });
   }
 
   function onPress(key) {
@@ -277,11 +307,10 @@ export default function AdminUnpublishedChanges() {
       if (busyRef.current) return;
       if (key === 'all') {
         publish(event, key, { all: true }, summarizeAll);
-      } else if (key === 'open') {
-        publish(event, key, { all: true }, () => ({
-          ok: true,
-          message: 'The site is open. Visitors now see the full site.',
-        }));
+      } else if (key === 'open' || key === 'close') {
+        pressedRef.current = event.currentTarget;
+        setLaunchError(null);
+        setLaunchDialog(key);
       } else if (key.startsWith('collection:')) {
         const group = groups.find((candidate) => `collection:${candidate.choice.id}` === key);
         // Past the server's cap the control refuses every press. So does a
@@ -328,9 +357,14 @@ export default function AdminUnpublishedChanges() {
                 {busyKey === 'all' ? 'Publishing…' : `Publish all (${total})`}
               </button>
             ) : null}
-            {ready && total === 0 && comingSoon ? (
-              <button type="button" {...controlProps('open', primaryButtonClass)}>
-                {busyKey === 'open' ? 'Opening…' : 'Open the site'}
+            {ready && comingSoon ? (
+              <button type="button" {...controlProps('open', total === 0 ? primaryButtonClass : secondaryButtonClass)}>
+                Open the site
+              </button>
+            ) : null}
+            {ready && !comingSoon ? (
+              <button type="button" {...controlProps('close', secondaryButtonClass)}>
+                Show the coming-soon page again
               </button>
             ) : null}
             {!localResult ? <div ref={resultRef} tabIndex={-1} className="basis-full empty:hidden">
@@ -340,6 +374,36 @@ export default function AdminUnpublishedChanges() {
         }
       />
       {!localResult && run ? <PublishRunProgress run={run} /> : null}
+      {launchDialog === 'open' ? (
+        <TicketingConfirmation
+          title="Open the site to visitors?"
+          confirmLabel="Open the site"
+          busyLabel="Opening the site"
+          busy={busyKey === 'open'}
+          error={launchError}
+          onConfirm={setLaunch}
+          onClose={() => setLaunchDialog(null)}
+        >
+          <p>Visitors will see the full site with everything you have published. The coming-soon page goes away.</p>
+          {total > 0 ? <p>{total === 1 ? 'One unpublished change stays' : `${total} unpublished changes stay`} hidden until you publish.</p> : null}
+          <p>You can put the coming-soon page back from this page.</p>
+        </TicketingConfirmation>
+      ) : null}
+      {launchDialog === 'close' ? (
+        <TicketingConfirmation
+          title="Show the coming-soon page again?"
+          confirmLabel="Show the coming-soon page"
+          busyLabel="Showing the coming-soon page"
+          busy={busyKey === 'close'}
+          error={launchError}
+          destructive
+          onConfirm={setLaunch}
+          onClose={() => setLaunchDialog(null)}
+        >
+          <p>Visitors will see the coming-soon page instead of the site. Sign-in, tickets, registration, session pitches and speaker pages stay open, and admins still see the whole site.</p>
+          <p>Publishing does not open the site again. To open it, use Open the site on this page.</p>
+        </TicketingConfirmation>
+      ) : null}
 
       {!ready ? (
         error ? (

@@ -5,42 +5,25 @@
  *
  * init-event writes `{ comingSoon: true }` on a project's first run, and the
  * public site shows a coming-soon page while it holds (apps/web/src/
- * components/ComingSoon.jsx). The team's first publish from the admin opens
- * the site: this clears the flag. A site with no config/launch document is
- * an older site that was never closed, and stays open.
+ * components/ComingSoon.jsx). Only cmsSetSiteLaunch changes it: the admin's
+ * "Open the site" sends `comingSoon: false`, and "Show the coming-soon page
+ * again" sends `comingSoon: true`, each after a confirmation. Publishing
+ * content never changes it, so a team can publish behind the coming-soon
+ * page and open the site when it is ready. A site with no config/launch
+ * document is an older site that was never closed, and stays open.
  *
- * Fail-soft: the publish it follows is already committed, so a failed write
- * here is logged and the next publish tries again.
- *
- * config/* is publicly readable, so this records when the site opened and
- * not who opened it; the publish's own admin log names the admin.
- *
- * @param {{ db: object, now?: () => number, log?: Console }} deps
- * @returns {Promise<boolean>} whether this call opened the site
+ * config/* is publicly readable, so the document records when the state
+ * changed and not who changed it; the admin log names the admin.
  */
-async function openSiteOnFirstPublish({ db, now = Date.now, log = console }) {
-  try {
-    const ref = db.collection('config').doc('launch');
-    const snap = await ref.get();
-    if (!snap.exists || snap.data()?.comingSoon !== true) return false;
-    await ref.set(
-      {
-        comingSoon: false,
-        openedAt: new Date(now()),
-        updatedAt: new Date(now()),
-      },
-      { merge: true },
-    );
-    return true;
-  } catch (err) {
-    log.error('could not open the site after its first publish', err);
-    return false;
-  }
-}
+
+const { requireAdmin } = require('../core/auth.cjs');
+const { sendError, badRequest, methodNotAllowed } = require('../core/errors.cjs');
+const { logAdminAction } = require('./store.cjs');
+const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
 
 /**
  * Whether the site is still on its coming-soon page. A failed read answers
- * false, the open-site answer, so a publish never fails on it.
+ * false, the open-site answer, so a caller never fails on it.
  *
  * @param {{ db: object, log?: Console }} deps
  * @returns {Promise<boolean>}
@@ -55,4 +38,79 @@ async function isComingSoon({ db, log = console }) {
   }
 }
 
-module.exports = { isComingSoon, openSiteOnFirstPublish };
+/**
+ * POST { comingSoon: boolean } sets the state the admin confirmed. Staff
+ * can do both, as they can publish: whoever can open the site can put the
+ * coming-soon page back, so a client never needs an operator to undo it.
+ *
+ * The body names the target state, not a toggle, so a repeated or
+ * concurrent press is a no-op: the transaction reads the state, and only a
+ * call that changes it writes the flag and a publish-queue row. That row
+ * lets the site publisher rebuild the static snapshot, which carries the
+ * state for first paint (scripts/lib/emit.cjs).
+ */
+function createSetSiteLaunchHandler({ db, auth, getConfig, env, fetchImpl, notifyOperator, now = Date.now, log = console }) {
+  return async function cmsSetSiteLaunch(req, res) {
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const comingSoon = req.body?.comingSoon;
+    if (typeof comingSoon !== 'boolean') return badRequest(res, 'comingSoon must be true or false.');
+    const actor = await requireAdmin({ auth, db, getConfig }, req, { tier: 'staff' });
+    if (!actor.ok) return sendError(res, actor.status, actor.code, actor.message);
+
+    const launchRef = db.collection('config').doc('launch');
+    const queueRef = db.collection('cmsPublishQueue').doc();
+    const changed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(launchRef);
+      if ((snap.exists && snap.data()?.comingSoon === true) === comingSoon) return false;
+      const at = new Date(now());
+      tx.set(launchRef, { comingSoon, [comingSoon ? 'closedAt' : 'openedAt']: at, updatedAt: at }, { merge: true });
+      tx.create(queueRef, {
+        status: 'done',
+        request: {},
+        launch: comingSoon ? 'coming-soon' : 'open',
+        progress: {},
+        plannedChunks: 0,
+        requestedBy: actor.email,
+        requestedAt: at,
+        updatedAt: at,
+        finishedAt: at,
+      });
+      return true;
+    });
+    if (!changed) return res.status(200).json({ comingSoon, changed: false, queueId: null });
+
+    await logAdminAction({
+      db, action: comingSoon ? 'site-coming-soon' : 'site-open', docPath: launchRef.path, actor, now, log,
+    });
+    const publisher = await requestSitePublish({ db, queueId: queueRef.id, env, fetchImpl, notifyOperator, now, log });
+    return res.status(200).json({ comingSoon, changed: true, queueId: queueRef.id, publisher });
+  };
+}
+
+/** Deployable exports. */
+function buildHandlers() {
+  const { onRequest } = require('firebase-functions/v2/https');
+  const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
+  const buildDeps = () => {
+    const { getDb } = require('../core/firestore.cjs');
+    const { getAuth } = require('firebase-admin/auth');
+    const { getEventConfig } = require('../core/config.cjs');
+    const db = getDb();
+    return withPublisherNotifier({ db, auth: getAuth(), getConfig: () => getEventConfig({ db }), now: Date.now, log: console });
+  };
+  return {
+    cmsSetSiteLaunch: onRequest({ region, secrets: publisherNotificationSecrets() }, async (req, res) => {
+      const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
+      if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) })) return;
+      await createSetSiteLaunchHandler(buildDeps())(req, res);
+    }),
+  };
+}
+
+module.exports = {
+  isComingSoon,
+  createSetSiteLaunchHandler,
+  get handlers() {
+    return buildHandlers();
+  },
+};

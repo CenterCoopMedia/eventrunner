@@ -1,7 +1,7 @@
 // Whether the site still shows its coming-soon page (config/launch).
 //
-// init-event writes `{ comingSoon: true }` on a new site's first run, and the
-// team's first publish from the admin clears it (functions/src/cms/launch.cjs).
+// init-event writes `{ comingSoon: true }` on a new site's first run. Only the
+// admin's confirmed open and close actions change it (functions/src/cms/launch.cjs).
 // First paint reads the build-time snapshot; the live document overrides it.
 // A site with no document at all is an older site, and is open.
 import { useEffect, useState } from 'react';

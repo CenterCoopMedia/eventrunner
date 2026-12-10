@@ -40,8 +40,6 @@
  *                                        (scripts/publish-site.cjs)
  */
 
-const { openSiteOnFirstPublish } = require('./launch.cjs');
-
 const RUN_API_ROOT = 'https://run.googleapis.com/v2';
 const METADATA_TOKEN_URL =
   'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
@@ -290,16 +288,9 @@ async function requestSitePublish({
   }
 }
 
-async function refreshSiteAfterPublish(deps) {
-  // Open a coming-soon site before the rebuilt snapshot reads its state.
-  await openSiteOnFirstPublish(deps);
-  return requestSitePublish(deps);
-}
-
 module.exports = {
   publisherNotificationSecrets,
   withPublisherNotifier,
-  refreshSiteAfterPublish,
   requestSitePublish,
   resolvePublisherConfig,
   invokeSitePublisher,

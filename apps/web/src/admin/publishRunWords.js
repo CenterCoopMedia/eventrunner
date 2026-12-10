@@ -67,6 +67,11 @@ export function runSummary(row) {
   if (row.menuOrder && row.status === 'done') {
     return { id: row.id, word: known.word, tone: known.tone, sentence: 'Menu order published.' };
   }
+  // cmsSetSiteLaunch rows (functions/src/cms/launch.cjs) publish no records.
+  if (row.launch === 'open' || row.launch === 'coming-soon') {
+    const sentence = row.launch === 'open' ? 'Opened the site to visitors.' : 'Showed the coming-soon page again.';
+    return { id: row.id, word: known.word, tone: known.tone, sentence };
+  }
   let sentence;
   const action = replacing ? 'image placements updated' : 'published';
   if (row.status === 'done') {

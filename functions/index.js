@@ -17,6 +17,7 @@ const MODULES = [
   './src/cms/pages.cjs',
   './src/cms/versions.cjs',
   './src/cms/publish.cjs',
+  './src/cms/launch.cjs',
   './src/cms/pendingCounts.cjs',
   './src/cms/updates.cjs',
   './src/cms/organizationRepresentatives.cjs',

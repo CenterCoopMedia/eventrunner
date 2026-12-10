@@ -175,6 +175,13 @@ describe('editorPathFor', () => {
 });
 
 describe('runSummary', () => {
+  it('names a site launch row by what it did, not by a record count', () => {
+    expect(runSummary({ id: 'q-open', status: 'done', request: {}, progress: {}, launch: 'open' }).sentence)
+      .toBe('Opened the site to visitors.');
+    expect(runSummary({ id: 'q-close', status: 'done', request: {}, progress: {}, launch: 'coming-soon' }).sentence)
+      .toBe('Showed the coming-soon page again.');
+  });
+
   const request = { cmsContent: ['a', 'b', 'c'], cmsPages: ['home'] };
 
   it('reads a done run, with any skipped changes', () => {

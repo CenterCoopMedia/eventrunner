@@ -24,6 +24,7 @@
   "cmsPublish": "./src/cms/publish.cjs",
   "cmsSavePage": "./src/cms/pages.cjs",
   "cmsSaveUpdate": "./src/cms/updates.cjs",
+  "cmsSetSiteLaunch": "./src/cms/launch.cjs",
   "cmsUpdateContent": "./src/cms/content.cjs",
   "cmsUpdatePublishStatus": "./src/cms/publish.cjs",
   "convertSessionPitch": "./src/sessions/pitchQueue.cjs",

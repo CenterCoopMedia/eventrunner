@@ -1,5 +1,5 @@
 // Holds a new site's public pages behind its coming-soon page until the
-// team first publishes (lib/launchSource.js). Signed-in staff and admins
+// team opens the site from the admin (lib/launchSource.js). Signed-in staff and admins
 // see the real site, with a note that visitors do not yet. The pages a
 // visitor acts on — signing in, pitching a session, tickets and
 // registration, a speaker's invitation, an account — stay open, because a
@@ -31,8 +31,8 @@ export default function LaunchGate() {
     return (
       <>
         <p role="note" className="no-print border-b-hairline border-b-rule-hairline bg-surface-alt px-md py-xs text-center font-data text-caption text-text-primary">
-          Visitors see a coming-soon page until you publish from the{' '}
-          <Link to="/admin" className="underline underline-offset-2">admin</Link>.
+          Visitors see a coming-soon page until you open the site on the{' '}
+          <Link to="/admin/unpublished" className="underline underline-offset-2">Unpublished changes</Link> page.
         </p>
         <Outlet />
       </>
