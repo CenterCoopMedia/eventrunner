@@ -9,35 +9,16 @@
 // call ends, so a later press is a new intent and can never be answered
 // with an earlier result that a change in between has made untrue.
 //
-// The read lists below are the one statement of which calls only read, for
-// the clients and for the servers, which never replay a read.
+// CONSOLE_READ_ACTIONS is the one statement of which console calls only
+// read, for the console client and its server, which never replays a read.
+// The site's list is shared/siteReadCalls, kept apart so the console bundle
+// does not carry it.
 
 const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 
 // Pauses between automatic retries of an answer that did not arrive, or of
 // a repeat the server reports as still running.
 const RETRY_DELAYS_MS = Object.freeze([500, 1500, 4000]);
-
-// Site calls that only read: the servers' own read sets in
-// ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
-// reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
-// admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
-// `check` is not one: it can store the connection state.
-const SITE_READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
-const SITE_READ_ACTIONS = new Set([
-  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
-]);
-
-/**
- * True for a site call that only reads. A preview or dry run of a write
- * endpoint (sessions/pitchNotices.cjs `preview`, imports/recordImport.cjs
- * `dryRun`) sends and stores nothing.
- */
-function isSiteReadCall(name, body) {
-  return SITE_READ_ENDPOINT.test(String(name || '')) || SITE_READ_ACTIONS.has(body?.action)
-    || body?.preview === true || body?.dryRun === true;
-}
 
 // Console actions that only read.
 const CONSOLE_READ_ACTIONS = new Set([
@@ -98,6 +79,5 @@ module.exports = {
   CONSOLE_READ_ACTIONS,
   IDEMPOTENCY_HEADER,
   RETRY_DELAYS_MS,
-  isSiteReadCall,
   runIntent,
 };

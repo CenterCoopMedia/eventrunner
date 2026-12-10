@@ -17,8 +17,9 @@
  * scope, the endpoint, the key and the body, so one key can never replay
  * another user's answer or the answer to a different body.
  *
- * A read is never replayed (`isRead`, from shared/requestIntent's lists):
- * every read passes the endpoint's own authorization check as it is now.
+ * A read is never replayed (`isRead`, from the read lists in
+ * shared/siteReadCalls and shared/requestIntent): every read passes the
+ * endpoint's own authorization check as it is now.
  */
 
 const crypto = require('node:crypto');

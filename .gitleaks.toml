@@ -7,7 +7,7 @@ title = "Run of Show gitleaks config"
 [extend]
 useDefault = true
 
-# Four unit-test fixtures trip the default `generic-api-key`, `jwt` and
+# Six unit-test fixture values trip the default `generic-api-key`, `jwt` and
 # `stripe-access-token` rules on shape alone. None is a live credential:
 #
 #   - functions/src/admin/feedback.test.cjs: `a1b2c3d4e5f6g7h8` is a literal
@@ -24,6 +24,10 @@ useDefault = true
 #   - console/functions/src/connections.test.cjs: `sk_test_THEsecretTOKEN` is a
 #     made-up token, used to assert that a connected account's token reaches the
 #     secret store and nothing else.
+#   - functions/src/core/onRequest.test.cjs and
+#     packages/shared/src/idempotency.test.cjs: `k-0123456789abcdef` and
+#     `k-fedcba9876543210` are made-up Idempotency-Key header values (#1790).
+#     A key names one request for replay; it authenticates nothing.
 #
 # Scoped to the exact literal fixture values, not to the files they live in
 # (a file-level path allowlist would exempt anything ELSE dropped into the
@@ -37,4 +41,6 @@ regexes = [
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.SflKxwRJSMeKKF2QT4fwpM$''',
   '''^an-older-secret-0123456789abcdef0123$''',
   '''^sk_test_THEsecretTOKEN$''',
+  '''^k-0123456789abcdef$''',
+  '''^k-fedcba9876543210$''',
 ]

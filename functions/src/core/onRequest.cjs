@@ -8,7 +8,7 @@
 
 const { onRequest: firebaseOnRequest } = require('firebase-functions/v2/https');
 const { idempotencyKeyOf, withIdempotency } = require('shared/idempotency');
-const { isSiteReadCall } = require('shared/requestIntent');
+const { isSiteReadCall } = require('shared/siteReadCalls');
 const { internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
 
@@ -23,7 +23,8 @@ function scopeOf(getAuth) {
     const token = extractBearerToken(req);
     if (!token) return 'public';
     try {
-      const decoded = await getAuth().verifyIdToken(token);
+      // checkRevoked: a revoked token must not reach answers stored for it.
+      const decoded = await getAuth().verifyIdToken(token, true);
       return decoded?.uid ? `uid:${decoded.uid}` : 'public';
     } catch {
       return 'public';

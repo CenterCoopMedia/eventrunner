@@ -46,9 +46,9 @@ function fakeDb() {
   };
 }
 
-function call(handler, { token, key, origin }) {
+function call(handler, { token, key, origin, body = { text: 'Doors open' } }) {
   const headers = { authorization: `Bearer ${token}`, 'idempotency-key': key, ...(origin ? { origin } : {}) };
-  const req = { method: 'POST', headers, body: { text: 'Doors open' }, get: (name) => headers[name.toLowerCase()] };
+  const req = { method: 'POST', headers, body, get: (name) => headers[name.toLowerCase()] };
   const res = {
     statusCode: 200,
     sent: null,
@@ -120,5 +120,42 @@ test('a read endpoint is never replayed, and a replay carries the CORS headers',
   } finally {
     if (previous === undefined) delete process.env.EVENT_ALLOWED_ORIGINS;
     else process.env.EVENT_ALLOWED_ORIGINS = previous;
+  }
+});
+
+test('a revoked token never reaches the answers stored for its user', async () => {
+  const db = fakeDb();
+  const revoked = new Set();
+  const checks = [];
+  const auth = {
+    verifyIdToken: async (token, checkRevoked) => {
+      checks.push(checkRevoked);
+      if (checkRevoked && revoked.has(token)) throw new Error('auth/id-token-revoked');
+      return { uid: 'u1' };
+    },
+  };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 1 });
+  revoked.add('old');
+  // Scoped as public, so the stored answer is out of reach and the handler
+  // runs its own check.
+  assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 2 });
+  assert.ok(checks.every((value) => value === true));
+});
+
+test('a call with no action is a read where the endpoint defaults to a read', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  for (const endpoint of ['invoiceAdmin', 'ticketingCommerceAdmin']) {
+    const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
+      getDb: () => db, getAuth: () => auth, target: () => endpoint,
+    });
+    const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body: {} });
+    const again = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body: {} });
+    assert.notDeepEqual(first.sent, again.sent, `${endpoint} replayed a read`);
   }
 });

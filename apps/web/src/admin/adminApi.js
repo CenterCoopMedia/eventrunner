@@ -15,7 +15,7 @@
 // A request that got no answer, or an answer that does not say whether the
 // change was stored, throws AdminApiError('unconfirmed') with a sentence
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
-import { isSiteReadCall } from 'shared/requestIntent';
+import { isSiteReadCall } from 'shared/siteReadCalls';
 import { noteAdminWrite } from './adminWriteClock.js';
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -90,7 +90,7 @@ export function fieldErrorsOf(message) {
     });
 }
 
-// Calls that only read (shared/requestIntent isSiteReadCall). Their lost
+// Calls that only read (shared/siteReadCalls isSiteReadCall). Their lost
 // answer is a load failure, not an unconfirmed change (#1525), and they carry
 // no idempotency key.
 const isReadCall = isSiteReadCall;
