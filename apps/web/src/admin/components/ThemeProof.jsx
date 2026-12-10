@@ -295,7 +295,8 @@ export function PreviewLanguageControl({ value, onChange, className }) {
  * height, up to FIT_HEIGHT_MAX, so a reader scrolls the whole page instead
  * of the first screen of it.
  */
-export function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title, fitHeight = false, language: requested = null, onLanguageChange }) {
+// `children` draws one component in place of the site's routes, at `path`.
+export function PreviewFrame({ path, scopeId, onReady, width, height, scale, identification, title, fitHeight = false, language: requested = null, onLanguageChange, children = null }) {
   const { eventConfig } = useEventConfig();
   const content = useContent();
   const { available } = contentLanguages(eventConfig);
@@ -376,7 +377,7 @@ export function PreviewFrame({ path, scopeId, onReady, width, height, scale, ide
               <LanguageContext.Provider value={languageValue}>
                 <ContentContext.Provider value={shown}>
                   <MemoryRouter key={path} initialEntries={[path]}>
-                    <AppRoutes />
+                    {children ?? <AppRoutes />}
                   </MemoryRouter>
                 </ContentContext.Provider>
               </LanguageContext.Provider>

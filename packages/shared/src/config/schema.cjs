@@ -22,6 +22,7 @@ const { MAX_SOCIAL_LABEL_LENGTH, httpsUrlHref, isHttpsUrl, isValidCalendarDate }
 // domain verification's job, not the schema's. This only refuses values
 // that cannot be a From address at all.
 const { isEmailAddress } = require('../email.cjs');
+const { comingSoonPageErrors } = require('../comingSoonPage.cjs');
 const {
   VENUE_PLACE_KEYS,
   VENUE_MOVEMENT_KEYS,
@@ -239,6 +240,7 @@ function validateEventConfig(event) {
     errors.push('historicalDemo: must be a boolean or absent');
   }
   validateFooterPageGroup(event.footerPageGroup, errors);
+  errors.push(...comingSoonPageErrors(event.comingSoonPage));
 
   if (!Array.isArray(event.days)) {
     errors.push('days: must be an array');
