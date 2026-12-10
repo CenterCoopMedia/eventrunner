@@ -193,10 +193,10 @@ async function confirmationAccepted(db, orderId) {
  * never accepted 10 minutes after payment. The scan resumes from
  * `email_checks/order_confirmations.checkedThrough`, the payment time before
  * which every order is confirmed, so an outage of any length is caught up.
- * It starts at `since`, set once to the deploy that shipped this check
- * (EVENT_DEPLOYED_AT, written by deploy-client.yml) or the first scan if
- * that is earlier, so no order is missed after that deploy and none from
- * before it is counted. The watermark stays at the oldest unconfirmed
+ * It starts at `since`, set once by the first scan, so no order paid before
+ * the check existed is counted. A new site misses no order before its first
+ * scan: paid sales need the Owner's Stripe Connect click and a preview after
+ * the build, so no paid order exists that early. The watermark stays at the oldest unconfirmed
  * order until it is confirmed.
  * A site that does not sell through Stripe, or a read-only demo, has none.
  */
@@ -212,8 +212,7 @@ async function findUnconfirmedOrders({ db, env = process.env, now = Date.now }) 
     const state = (await tx.get(ref)).data();
     const start = millis(state?.checkedThrough) ?? millis(state?.since);
     if (start !== undefined) return start;
-    const deployedAt = Date.parse(env.EVENT_DEPLOYED_AT || '');
-    const since = Number.isFinite(deployedAt) ? Math.min(deployedAt, now()) : now();
+    const since = now();
     tx.set(ref, { since: new Date(since) });
     return since;
   });

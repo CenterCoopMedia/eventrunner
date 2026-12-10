@@ -12,32 +12,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { FUNCTION_DIRS, copyVendored } = require('./prepare-functions.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-client.yml'), 'utf8');
 const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-test('full and partial deploys derive the Auth compute runtime from the target project number', () => {
-  const blocks = [...workflow.matchAll(/name: Write the functions runtime env for this project\n[\s\S]*? {8}run: \|\n((?: {10}.*\n)+)/g)];
-  assert.equal(blocks.length, 2, 'both runtime env writers are covered');
-  for (const [, block] of blocks) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-env-'));
-    try {
-      fs.mkdirSync(path.join(dir, 'functions'));
-      const bin = path.join(dir, 'bin');
-      fs.mkdirSync(bin);
-      fs.writeFileSync(path.join(bin, 'gcloud'), '#!/bin/sh\n[ "$1" = projects ] && [ "$2" = describe ] && [ "$3" = demo-runtime-contract ] || exit 42\nprintf "555000111\\n"\n', { mode: 0o755 });
-      const script = block.replace(/^ {10}/gm, '');
-      const env = Object.fromEntries([...script.matchAll(/\$\{?(EVENT_[A-Z_]+)/g)].map((match) => [match[1], '']));
-      env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
-      env.EVENT_FIREBASE_PROJECT_ID = 'demo-runtime-contract';
-      execFileSync('bash', ['-c', script], { cwd: dir, env, timeout: 5000 });
-      const saved = fs.readFileSync(path.join(dir, 'functions/.env.demo-runtime-contract'), 'utf8');
-      assert.match(saved, /^EVENT_COMPUTE_SERVICE_ACCOUNT=555000111-compute@developer\.gserviceaccount\.com$/m);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  }
+test('the functions deploy derives the Auth compute runtime from the target project number', () => {
+  assert.equal([...workflow.matchAll(/run: node scripts\/functions-env\.cjs\n/g)].length, 1, 'one runtime env writer');
+  const { functionsEnv, projectNumber } = require('./functions-env.cjs');
+  const number = projectNumber('demo-runtime-contract', (command, args) => {
+    assert.deepEqual([command, ...args], ['gcloud', 'projects', 'describe', 'demo-runtime-contract', '--format=value(projectNumber)']);
+    return { status: 0, stdout: '555000111\n' };
+  });
+  assert.equal(functionsEnv({}, number).get('EVENT_COMPUTE_SERVICE_ACCOUNT'), '555000111-compute@developer.gserviceaccount.com');
+  assert.throws(() => projectNumber('demo-runtime-contract', () => ({ status: 1, stdout: '' })), /Cannot read the project number/);
 });
 
 test('prepare-functions knows every workspace that vendors a tarball', () => {

@@ -1,9 +1,7 @@
 name: Deploy client
 
-# Reusable, workflow_call-only: every job below names the
-# `${{ inputs.client }}` environment, which resolves correctly for both the
-# push-fanout and the workflow_dispatch caller because the value arrives as
-# a workflow input, not as `inputs.client` read off the outer event.
+# Reusable, workflow_call-only: deploy.yml dispatches one client per run, and
+# every job below names that client's `${{ inputs.client }}` environment.
 #
 # Auth is Workload Identity Federation (google-github-actions/auth) — no
 # service-account key ever touches the runner or a secret store. Per client
@@ -57,6 +55,8 @@ jobs:
   guard:
     name: Guard deploy execution
     runs-on: ubuntu-latest
+    outputs:
+      deployed-shas: ${{ steps.guard.outputs.deployed-shas }}
     steps:
       - name: Refuse to run on a forked repository
         run: |
@@ -95,6 +95,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Refuse to overwrite a newer live deployment
+        id: guard
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EVENT_DEPLOY_ENVIRONMENT: ${{ inputs.client }}
@@ -105,18 +106,55 @@ jobs:
   changes:
     name: Detect functions-affecting changes
     needs: guard
+    # A bootstrap always deploys its functions.
+    if: inputs.bootstrap != true
+    # Reads settings and the deployed functions only; no deployment record.
+    environment:
+      name: ${{ inputs.client }}
+      deployment: false
     runs-on: ubuntu-latest
     outputs:
-      functions: ${{ steps.filter.outputs.functions }}
+      functions: ${{ steps.changed.outputs.functions }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The path rules live in one file that Oathgate's `eventrunner
-      # needs-deploy` also reads, so the two cannot drift. Only the
-      # `functions` output is used here.
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
         with:
-          filters: .github/deploy-surfaces.json
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # Compares the `functions` surface of .github/deploy-surfaces.json (the
+      # file Oathgate's `eventrunner needs-deploy` also reads) with every SHA
+      # that may have written the deployed functions, then the deployed env and
+      # secret versions with this deploy's. Anything unreadable deploys.
+      - name: Compare code and settings with the deployed functions
+        id: changed
+        env:
+          EVENT_DEPLOYED_SHAS: ${{ needs.guard.outputs.deployed-shas }}
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          EVENT_SLUG: ${{ vars.EVENT_SLUG }}
+          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
+          EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
+          EVENT_HOSTING_SITE: ${{ vars.EVENT_HOSTING_SITE }}
+          EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
+          EVENT_ALLOWED_ORIGINS: ${{ vars.EVENT_ALLOWED_ORIGINS }}
+          EVENT_EMAIL_PROVIDER: ${{ vars.EVENT_EMAIL_PROVIDER }}
+          EVENT_TICKETING_PROVIDER: ${{ vars.EVENT_TICKETING_PROVIDER }}
+          EVENT_TICKETING_EVENT_ID: ${{ vars.EVENT_TICKETING_EVENT_ID }}
+          EVENT_STRIPE_ACCOUNT_ID: ${{ secrets.EVENT_STRIPE_ACCOUNT_ID }}
+          EVENT_STRIPE_MODE: ${{ vars.EVENT_STRIPE_MODE }}
+          EVENT_OPERATOR_NOTIFIER: ${{ vars.EVENT_OPERATOR_NOTIFIER }}
+          EVENT_GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
+          EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
+          EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
+        run: node scripts/functions-changed.cjs
 
   shared:
     name: Pack shared workspace
@@ -132,10 +170,6 @@ jobs:
         run: npm run prepare:functions
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # Namespaced by client: a push run can fan out to several clients
-          # in one workflow run (deploy.yml's matrix), and v4 artifacts are
-          # immutable and must be unique within a run — an unqualified name
-          # here would collide on the second client's upload.
           name: shared-workspace-${{ inputs.client }}
           # Keep the generated archive and its npm integrity metadata together.
           path: |
@@ -277,12 +311,14 @@ jobs:
   functions:
     name: Deploy functions
     needs: [guard, shared, validate-env, changes]
-    # Dispatch always deploys functions — provisioning a fresh project needs
-    # them and there is nothing yet to diff against. Push runs stay gated on
-    # the paths filter so an unrelated change does not burn the deploy quota.
+    # Skipped only when `changes` succeeded and found the code and the
+    # deployed settings unchanged. A failed or skipped `changes` deploys.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      needs.changes.outputs.functions == 'true'
+      !cancelled() &&
+      needs.guard.result == 'success' &&
+      needs.shared.result == 'success' &&
+      needs.validate-env.result == 'success' &&
+      needs.changes.outputs.functions != 'false'
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest
     steps:
@@ -307,11 +343,8 @@ jobs:
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Write the functions runtime env for this project
-        # Cloud Functions v2 bakes in `functions/.env.<project-id>` at
-        # deploy time (ADR 0001, decision 2). Secrets (EMAIL_PROVIDER_API_KEY
-        # etc.) are never written here — they reach the function through
-        # `defineSecret`/Secret Manager, provisioned once per environment
-        # (docs/DEPLOY_RUNBOOK.md), not through this file.
+        # functions-env.cjs writes functions/.env.<project-id> (ADR 0001,
+        # decision 2). Secrets reach a function through `defineSecret`, never here.
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_SLUG: ${{ vars.EVENT_SLUG }}
@@ -330,44 +363,7 @@ jobs:
           EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
           EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
-        run: |
-          set -euo pipefail
-          project_number="$(gcloud projects describe "$EVENT_FIREBASE_PROJECT_ID" --format='value(projectNumber)')"
-          {
-            echo "EVENT_FIREBASE_PROJECT_ID=$EVENT_FIREBASE_PROJECT_ID"
-            echo "EVENT_COMPUTE_SERVICE_ACCOUNT=${project_number}-compute@developer.gserviceaccount.com"
-            echo "EVENT_SLUG=$EVENT_SLUG"
-            echo "EVENT_FIREBASE_REGION=${EVENT_FIREBASE_REGION:-us-central1}"
-            echo "EVENT_PUBLIC_URL=$EVENT_PUBLIC_URL"
-            echo "EVENT_HOSTING_SITE=${EVENT_HOSTING_SITE:-$EVENT_FIREBASE_PROJECT_ID}"
-            echo "EVENT_STORAGE_BUCKET=$EVENT_STORAGE_BUCKET"
-            echo "EVENT_ALLOWED_ORIGINS=$EVENT_ALLOWED_ORIGINS"
-            echo "EVENT_EMAIL_PROVIDER=$EVENT_EMAIL_PROVIDER"
-            echo "EVENT_TICKETING_PROVIDER=$EVENT_TICKETING_PROVIDER"
-            echo "EVENT_TICKETING_EVENT_ID=$EVENT_TICKETING_EVENT_ID"
-            echo "EVENT_STRIPE_ACCOUNT_ID=$EVENT_STRIPE_ACCOUNT_ID"
-            echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
-            echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
-            # The repository whose email-reconcile workflow may call orderEmailCheck.
-            echo "EVENT_GITHUB_REPOSITORY=$EVENT_GITHUB_REPOSITORY"
-            # When this deploy ran; orderEmailCheck starts from the first one it sees.
-            echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            # Read by auth/otp.cjs at deploy time (§3.1). Defaulted here so
-            # an unset variable lands as the documented safe value rather
-            # than a blank line the runtime has to reinterpret.
-            echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
-            echo "EVENT_OTP_SEND_CEILING_PER_HOUR=${EVENT_OTP_SEND_CEILING_PER_HOUR:-500}"
-            # Presence-of-config gate for the site publisher (ADR 0001, decision 4):
-            # cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as
-            # "this deployment has no publisher" and skips cleanly. The key
-            # is written only for a client with the publisher enabled. The
-            # value is the fixed job name — see
-            # SITE_PUBLISHER_JOB_NAME in packages/shared/src/config/deploy.cjs
-            # and the `publisher` job below.
-            if [ "${EVENT_SITE_PUBLISHER_ENABLED:-false}" = "true" ]; then
-              echo "EVENT_SITE_PUBLISHER_JOB=site-publisher"
-            fi
-          } > "functions/.env.${EVENT_FIREBASE_PROJECT_ID}"
+        run: node scripts/functions-env.cjs
       - name: Deploy functions
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
@@ -604,7 +600,7 @@ jobs:
     # yet (readDeployment throws "run scripts/init-event.cjs first"), and
     # provisioning the project is exactly what a bootstrap run is for. See
     # docs/DEPLOY_RUNBOOK.md §5: bootstrap dispatch → operator runs
-    # scripts/init-event.cjs → a normal (non-bootstrap) dispatch or push
+    # scripts/init-event.cjs → a normal (non-bootstrap) dispatch
     # deploys content/hosting. `build`, `hosting`, and `smoke` all
     # transitively skip when this does, via their own needs.
     if: inputs.bootstrap != true
@@ -728,10 +724,9 @@ jobs:
   hosting:
     name: Deploy hosting
     needs: [guard, provision, functions, build]
-    # `functions` is skipped (not failed) on a push run the paths filter
-    # excludes, and `build` is skipped on a bootstrap run (see the
-    # `content` job) — `always()` plus the explicit result checks let
-    # hosting proceed only when nothing it depends on actually failed.
+    # `functions` is skipped (not failed) when its code and settings are
+    # unchanged — `always()` plus the explicit result checks let hosting
+    # proceed only when nothing it depends on actually failed.
     if: |
       always() &&
       needs.guard.result == 'success' &&
@@ -815,116 +810,9 @@ jobs:
           --only hosting:site
           --project "$EVENT_FIREBASE_PROJECT_ID"
 
-  post:
-    name: Refresh the SSR meta functions after hosting (template ordering)
-    # updatesMeta and routeMeta (functions/src/public/og.cjs) self-fetch the
-    # deployed hosting index.html as their SSR template and cache it per
-    # container (issue #27, M7 issue 4). A
-    # container that cold-started — and so cached its template — BEFORE this
-    # run's hosting deploy went out would keep serving the PREVIOUS build's
-    # asset references for the rest of its cache TTL. routeMeta is the
-    # catch-all rewrite, so for it that stale template is not only a bad
-    # crawl: it is the first HTML every visitor gets. Redeploying both
-    # functions here forces a fresh cold start, which fetches the
-    # just-published template immediately, rather than waiting on natural
-    # container recycling.
-    # Unconditional on `hosting` succeeding — hosting always changes the
-    # template on every run, whether or not `functions/**` did.
-    needs: [guard, hosting]
-    if: always() && needs.guard.result == 'success' && needs.hosting.result == 'success'
-    environment: ${{ inputs.client }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shared-workspace-${{ inputs.client }}
-          path: .
-      - name: Copy the shared tarball to every functions vendor folder
-        # The root npm ci installs every workspace, and each one that
-        # vendors the shared package needs its own copy.
-        run: node scripts/prepare-functions.cjs --copy
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - name: Write the functions runtime env for this project
-        # Same shape as the `functions` job's env file (ADR 0001, decision 2) —
-        # a `firebase deploy --only functions:<name>` still bakes
-        # `functions/.env.<project-id>` at deploy time even for a
-        # partial deploy.
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-          EVENT_SLUG: ${{ vars.EVENT_SLUG }}
-          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
-          EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
-          EVENT_HOSTING_SITE: ${{ vars.EVENT_HOSTING_SITE }}
-          EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
-          EVENT_ALLOWED_ORIGINS: ${{ vars.EVENT_ALLOWED_ORIGINS }}
-          EVENT_EMAIL_PROVIDER: ${{ vars.EVENT_EMAIL_PROVIDER }}
-          EVENT_TICKETING_PROVIDER: ${{ vars.EVENT_TICKETING_PROVIDER }}
-          EVENT_TICKETING_EVENT_ID: ${{ vars.EVENT_TICKETING_EVENT_ID }}
-          EVENT_STRIPE_ACCOUNT_ID: ${{ secrets.EVENT_STRIPE_ACCOUNT_ID }}
-          EVENT_STRIPE_MODE: ${{ vars.EVENT_STRIPE_MODE }}
-          EVENT_OPERATOR_NOTIFIER: ${{ vars.EVENT_OPERATOR_NOTIFIER }}
-          EVENT_GITHUB_REPOSITORY: ${{ github.repository }}
-          EVENT_APP_CHECK_ENFORCED: ${{ vars.EVENT_APP_CHECK_ENFORCED }}
-          EVENT_OTP_SEND_CEILING_PER_HOUR: ${{ vars.EVENT_OTP_SEND_CEILING_PER_HOUR }}
-          EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
-        run: |
-          set -euo pipefail
-          project_number="$(gcloud projects describe "$EVENT_FIREBASE_PROJECT_ID" --format='value(projectNumber)')"
-          {
-            echo "EVENT_FIREBASE_PROJECT_ID=$EVENT_FIREBASE_PROJECT_ID"
-            echo "EVENT_COMPUTE_SERVICE_ACCOUNT=${project_number}-compute@developer.gserviceaccount.com"
-            echo "EVENT_SLUG=$EVENT_SLUG"
-            echo "EVENT_FIREBASE_REGION=${EVENT_FIREBASE_REGION:-us-central1}"
-            echo "EVENT_PUBLIC_URL=$EVENT_PUBLIC_URL"
-            echo "EVENT_HOSTING_SITE=${EVENT_HOSTING_SITE:-$EVENT_FIREBASE_PROJECT_ID}"
-            echo "EVENT_STORAGE_BUCKET=$EVENT_STORAGE_BUCKET"
-            echo "EVENT_ALLOWED_ORIGINS=$EVENT_ALLOWED_ORIGINS"
-            echo "EVENT_EMAIL_PROVIDER=$EVENT_EMAIL_PROVIDER"
-            echo "EVENT_TICKETING_PROVIDER=$EVENT_TICKETING_PROVIDER"
-            echo "EVENT_TICKETING_EVENT_ID=$EVENT_TICKETING_EVENT_ID"
-            echo "EVENT_STRIPE_ACCOUNT_ID=$EVENT_STRIPE_ACCOUNT_ID"
-            echo "EVENT_STRIPE_MODE=$EVENT_STRIPE_MODE"
-            echo "EVENT_OPERATOR_NOTIFIER=$EVENT_OPERATOR_NOTIFIER"
-            # The repository whose email-reconcile workflow may call orderEmailCheck.
-            echo "EVENT_GITHUB_REPOSITORY=$EVENT_GITHUB_REPOSITORY"
-            # When this deploy ran; orderEmailCheck starts from the first one it sees.
-            echo "EVENT_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "EVENT_APP_CHECK_ENFORCED=${EVENT_APP_CHECK_ENFORCED:-false}"
-            echo "EVENT_OTP_SEND_CEILING_PER_HOUR=${EVENT_OTP_SEND_CEILING_PER_HOUR:-500}"
-            # Presence-of-config gate for the site publisher (ADR 0001, decision 4):
-            # cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as
-            # "this deployment has no publisher" and skips cleanly. The key
-            # is written ONLY for a client whose publisher job this workflow
-            # actually creates, so a client without one never invokes a job
-            # that does not exist. The value is the fixed job name — see
-            # SITE_PUBLISHER_JOB_NAME in packages/shared/src/config/deploy.cjs
-            # and the `publisher` job below.
-            if [ "${EVENT_SITE_PUBLISHER_ENABLED:-false}" = "true" ]; then
-              echo "EVENT_SITE_PUBLISHER_JOB=site-publisher"
-            fi
-          } > "functions/.env.${EVENT_FIREBASE_PROJECT_ID}"
-      - name: Redeploy the SSR meta functions only
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-        run: >-
-          node scripts/firebase-deploy.cjs
-          --only functions:updatesMeta,functions:routeMeta
-          --project "$EVENT_FIREBASE_PROJECT_ID"
-
   smoke:
     name: Post-deploy smoke test
-    needs: post
+    needs: hosting
     # Reads settings only; no deployment record (issue #1766).
     environment:
       name: ${{ inputs.client }}

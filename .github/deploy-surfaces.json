@@ -5,6 +5,12 @@
     "package-lock.json",
     "firebase.json",
     "scripts/prepare-functions.cjs",
+    "scripts/functions-env.cjs",
+    "scripts/deploy-functions.cjs",
+    "scripts/firebase-deploy.cjs",
+    "scripts/migrate-security-data.cjs",
+    "scripts/migrate-pitch-declined.cjs",
+    "scripts/migrate-ticket-dates.cjs",
     ".github/workflows/deploy-client.yml"
   ],
   "web": [

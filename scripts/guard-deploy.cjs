@@ -24,8 +24,7 @@ function deployJobs(environment) {
       ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
       ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', 'Update the Cloud Run job'],
       ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
-      ['Refresh the SSR meta functions after hosting (template ordering)', 'Redeploy the SSR meta functions only'],
-      ['Post-deploy smoke test', ''],
+      ['Detect functions-affecting changes', ''], ['Post-deploy smoke test', ''],
     ].map(([name, step]) => [`Deploy (${environment}) / ${name}`, step])),
   };
 }
@@ -131,20 +130,24 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
 // succeeded and that wrote production is live. Also retain successful
 // production writes in incomplete groups: a later smoke failure does not undo
 // hosting or functions. A rules or auxiliary deploy alone is a partial write.
+// Every group newer than the live one is an attempt that may have written part
+// of production, so functions-changed.cjs compares the run with each of them.
 async function readLiveState({ repository, environment, read }) {
   let sha = '';
   let successful = true;
   let wrote = false;
   let wroteLive = false;
   const partialSHAs = new Set();
+  const attemptedSHAs = new Set();
   const finishGroup = () => {
     if (sha && wrote && !(successful && wroteLive)) partialSHAs.add(sha);
     return sha && successful && wroteLive;
   };
   for await (const job of environmentJobs({ repository, environment, read })) {
     if (job.head_sha !== sha) {
-      if (finishGroup()) return { liveSHA: sha, partialSHAs };
+      if (finishGroup()) break;
       sha = job.head_sha;
+      attemptedSHAs.add(sha);
       successful = true;
       wrote = false;
       wroteLive = false;
@@ -156,7 +159,9 @@ async function readLiveState({ repository, environment, read }) {
       if (LIVE_DEPLOY_STEPS.has(job.deployStep)) wroteLive = true;
     }
   }
-  return { liveSHA: finishGroup() ? sha : '', partialSHAs };
+  const liveSHA = finishGroup() ? sha : '';
+  if (liveSHA) attemptedSHAs.delete(liveSHA);
+  return { liveSHA, partialSHAs, attemptedSHAs };
 }
 
 /** Confirm that the completed deploy checked the served site at its live revision. */
@@ -176,7 +181,7 @@ async function readLiveSiteSHA({ repository, environment, read, run }) {
   return '';
 }
 
-async function main({ env = process.env, fetch = globalThis.fetch, runGit = spawnSync, writeSummary = appendFileSync, log = console } = {}) {
+async function main({ env = process.env, fetch = globalThis.fetch, runGit = spawnSync, writeSummary = appendFileSync, writeOutput = appendFileSync, log = console } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const environment = env.EVENT_DEPLOY_ENVIRONMENT;
   const runSHA = env.GITHUB_SHA;
@@ -240,6 +245,10 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
       writeSummary(env.GITHUB_STEP_SUMMARY, `Intentional rollback enabled: ${context()}\n\nReason: ${JSON.stringify(reason)}\n`);
       log.log(`Intentional rollback enabled; reason=${JSON.stringify(reason)}; ${context()}`);
     }
+    // With no complete deploy on record (a new or partly built environment),
+    // no SHA proves the deployed functions are whole, so none is passed on.
+    const deployed = liveSHA ? [liveSHA, ...live.attemptedSHAs] : [];
+    if (env.GITHUB_OUTPUT) writeOutput(env.GITHUB_OUTPUT, `deployed-shas=${deployed.join(' ')}\n`);
     log.log(`Deploy guard passed; ${context()}`);
     return 0;
   } catch (error) {

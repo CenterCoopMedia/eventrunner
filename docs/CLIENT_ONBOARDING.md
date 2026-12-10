@@ -274,7 +274,7 @@ run repeatedly, not once.
 
 1. `--check` is green.
 2. Run the **normal dispatch** (`docs/DEPLOY_RUNBOOK.md` §5 step 3) — this is the first run whose
-   `content`/`build`/`hosting`/`post`/`smoke` jobs actually execute, since `config/event` now
+   `content`/`build`/`hosting`/`smoke` jobs actually execute, since `config/event` now
    exists.
 3. Confirm `docs/DEPLOY_RUNBOOK.md` §6's verification steps: the smoke job passed, the custom
    domain resolves and serves the deployed site (not a certificate-pending placeholder), and a

@@ -1,0 +1,106 @@
+'use strict';
+
+/**
+ * Decide whether a client deploy must deploy its functions. Skip them only
+ * when both are unchanged:
+ * - code: nothing under the `functions` surface of .github/deploy-surfaces.json
+ *   differs between this run's SHA and every SHA that may have written the
+ *   deployed functions (the live SHA and each newer attempted deploy, from
+ *   guard-deploy.cjs);
+ * - settings: every deployed function carries exactly the EVENT_* env this
+ *   deploy would write (functions-env.cjs) and the latest version of each
+ *   secret it reads. A function keeps the secret version it was deployed with.
+ * Anything that cannot be read or verified deploys.
+ */
+
+const { spawnSync } = require('node:child_process');
+const { appendFileSync, readFileSync } = require('node:fs');
+const path = require('node:path');
+const { functionsEnv, projectNumber } = require('./functions-env.cjs');
+
+const SHA = /^[0-9a-f]{40}$/;
+
+/** @returns {string} why the code changed, or '' */
+function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync }) {
+  if (!SHA.test(runSHA || '')) throw new Error('invalid run SHA');
+  if (deployedSHAs.length === 0) return 'no complete deploy of this environment is on record';
+  for (const sha of deployedSHAs) {
+    if (!SHA.test(sha)) throw new Error('invalid deployed SHA');
+    if (sha === runSHA) continue;
+    const result = run('git', ['diff', '--name-only', sha, runSHA, '--', ...globs.map((glob) => `:(glob)${glob}`)], { encoding: 'utf8' });
+    if (result.error || result.status !== 0) throw new Error(`cannot compare ${sha} with the run SHA`);
+    const files = result.stdout.split('\n').filter(Boolean);
+    if (files.length) return `${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ''} changed since ${sha}`;
+  }
+  return '';
+}
+
+/** @returns {Promise<string>} why the deployed settings differ, or '' */
+async function configChange({ projectId, wanted, readJson }) {
+  const functions = [];
+  let pageToken = '';
+  do {
+    const page = await readJson(`https://cloudfunctions.googleapis.com/v2/projects/${projectId}/locations/-/functions?pageSize=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`);
+    if (page.unreachable?.length) throw new Error(`function locations unreachable: ${page.unreachable.join(', ')}`);
+    functions.push(...(page.functions || []));
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  if (functions.length === 0) return 'no functions are deployed';
+
+  const latest = new Map();
+  for (const fn of functions) {
+    const name = String(fn.name).split('/').pop();
+    const config = fn.serviceConfig;
+    if (fn.state !== 'ACTIVE' || !config) return `${name} is not active`;
+    const deployed = config.environmentVariables || {};
+    for (const [key, value] of wanted) {
+      if (deployed[key] !== value) return `${key} differs on ${name}`;
+    }
+    for (const key of Object.keys(deployed)) {
+      if (key.startsWith('EVENT_') && !wanted.has(key)) return `${key} is still set on ${name}`;
+    }
+    for (const secret of config.secretEnvironmentVariables || []) {
+      const id = `projects/${secret.projectId}/secrets/${secret.secret}`;
+      if (!latest.has(id)) {
+        const version = await readJson(`https://secretmanager.googleapis.com/v1/${id}/versions/latest`);
+        latest.set(id, String(version.name || '').split('/').pop());
+      }
+      if (String(secret.version) !== latest.get(id)) return `${name} reads an older version of ${secret.secret}`;
+    }
+  }
+  return '';
+}
+
+async function main({ env = process.env, run = spawnSync, fetch = globalThis.fetch, writeOutput = appendFileSync, log = console } = {}) {
+  let reason;
+  try {
+    const globs = JSON.parse(readFileSync(path.join(__dirname, '..', '.github', 'deploy-surfaces.json'), 'utf8')).functions;
+    const deployedSHAs = (env.EVENT_DEPLOYED_SHAS || '').split(/\s+/).filter(Boolean);
+    reason = codeChange({ deployedSHAs, runSHA: env.GITHUB_SHA, globs, run });
+    if (!reason) {
+      const projectId = env.EVENT_FIREBASE_PROJECT_ID;
+      const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
+      if (token.error || token.status !== 0 || !token.stdout.trim()) throw new Error('cannot get a Google access token');
+      const readJson = async (url) => {
+        // Ends only a read that would never return; the deploy then runs.
+        const response = await fetch(url, { headers: { Authorization: `Bearer ${token.stdout.trim()}` }, signal: AbortSignal.timeout(30_000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).pathname}`);
+        return response.json();
+      };
+      reason = await configChange({ projectId, wanted: functionsEnv(env, projectNumber(projectId, run)), readJson });
+    }
+  } catch (error) {
+    reason = `cannot verify (${error.message})`;
+  }
+  log.log(reason ? `Deploy functions: ${reason}` : 'Skip functions: code and deployed settings are unchanged');
+  writeOutput(env.GITHUB_OUTPUT, `functions=${Boolean(reason)}\n`);
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { codeChange, configChange, main };
