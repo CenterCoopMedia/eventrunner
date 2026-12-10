@@ -1049,6 +1049,7 @@ test('each grant the rehearsal missed is made up front', async () => {
   assert.ok(fake.state.identities.some((service) => service === 'storage.googleapis.com'), 'the storage agent is made first');
   assert.ok(holds(project, 'roles/pubsub.publisher', `serviceAccount:service-${NUMBER}@gs-project-accounts.iam.gserviceaccount.com`));
   assert.ok(holds(project, 'roles/iam.serviceAccountTokenCreator', `serviceAccount:service-${NUMBER}@gcp-sa-pubsub.iam.gserviceaccount.com`));
+  assert.ok(holds(project, 'roles/eventarc.serviceAgent', `serviceAccount:service-${NUMBER}@gcp-sa-eventarc.iam.gserviceaccount.com`));
   assert.ok(holds(project, 'roles/run.invoker', `serviceAccount:${COMPUTE}`));
   assert.ok(holds(project, 'roles/eventarc.eventReceiver', `serviceAccount:${COMPUTE}`));
   for (const role of ['roles/datastore.user', 'roles/firebaseauth.admin', 'roles/firebasehosting.admin', 'roles/cloudbuild.builds.builder']) {
@@ -1056,6 +1057,29 @@ test('each grant the rehearsal missed is made up front', async () => {
   }
   assert.equal(holds(project, 'roles/editor', `serviceAccount:${COMPUTE}`), false);
   assert.ok(holds(bindingsOf(fake, `${iam}/${COMPUTE}`), 'roles/iam.serviceAccountTokenCreator', `serviceAccount:${COMPUTE}`), 'compute signs as itself');
+});
+
+test('the first deploy waits for the Eventarc service agent role to be confirmed', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (!url.endsWith(`/v3/projects/${PROJECT}:getIamPolicy`) || !fake.state.identities.includes('eventarc.googleapis.com')) {
+      return response;
+    }
+    const policy = await response.json();
+    return answer({ ...policy, bindings: policy.bindings.filter(({ role }) => role !== 'roles/eventarc.serviceAgent') });
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const build = fake.db.read('console_builds/a1');
+  assert.equal(build.failedStep, 'deploy-identity');
+  assert.match(build.error, /Eventarc service agent role: readback is missing/);
+  assert.equal(fake.state.runs.length, 0);
+
+  fake.deps.fetch = fetch;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.identities.filter((service) => service === 'eventarc.googleapis.com').length, 1);
 });
 
 test('a new project loses the automatic compute Editor grant and keeps support Editor access', async () => {
