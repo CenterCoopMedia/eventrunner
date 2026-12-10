@@ -815,12 +815,20 @@ test('the project is in the client folder, on the billing account, with every AP
   assert.deepEqual(fake.state.firestore, { type: 'FIRESTORE_NATIVE', locationId: 'nam5', deleteProtectionState: 'DELETE_PROTECTION_ENABLED' });
 });
 
-test('a project whose quota permission stays missing cannot start Firebase setup', async () => {
-  const fake = setup({ cloud: { projectPermissions: [] } });
-  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
-  assert.equal(fake.state.firebase, false);
-  assert.ok(!fake.calls.some(({ url }) => url.startsWith('https://firebase.googleapis.com/')));
-  assert.ok(fake.deps.log.errors.some((line) => line.includes('client project permissions not ready: serviceusage.services.use')));
+test('a project whose quota permission stays missing cannot start Firebase setup', async (t) => {
+  const cases = [
+    { projectPermissions: [], error: 'client project permissions not ready: serviceusage.services.use' },
+    { projectPermissions: 403, error: 'check client project permissions: HTTP 403 quota project permission is still propagating' },
+  ];
+  for (const { projectPermissions, error } of cases) {
+    await t.test(error, async () => {
+      const fake = setup({ cloud: { projectPermissions } });
+      assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+      assert.equal(fake.state.firebase, false);
+      assert.ok(!fake.calls.some(({ url }) => url.startsWith('https://firebase.googleapis.com/')));
+      assert.ok(fake.deps.log.errors.some(([, detail]) => detail === error));
+    });
+  }
 });
 
 test('existing Firestore databases gain delete protection without changing other settings', async () => {

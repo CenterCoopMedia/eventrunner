@@ -322,13 +322,17 @@ const projectResource = (ctx) => `${CRM}/projects/${ctx.projectId}`;
 /** Verify permissions through the same client quota project used by the next API. */
 async function waitForProjectPermissions(ctx, permissions) {
   for (let attempt = 1; ; attempt += 1) {
-    const result = await google(ctx, 'check client project permissions', `${projectResource(ctx)}:testIamPermissions`, {
-      method: 'POST', json: { permissions }, clientQuota: true, allow: [403],
-    });
-    const granted = new Set(result?.permissions || []);
-    const missing = permissions.filter((permission) => !granted.has(permission));
-    if (missing.length === 0) return;
-    if (attempt === IAM_ATTEMPTS) throw new Error(`client project permissions not ready: ${missing.join(', ')}`);
+    try {
+      const result = await google(ctx, 'check client project permissions', `${projectResource(ctx)}:testIamPermissions`, {
+        method: 'POST', json: { permissions }, clientQuota: true,
+      });
+      const granted = new Set(result.permissions || []);
+      const missing = permissions.filter((permission) => !granted.has(permission));
+      if (missing.length === 0) return;
+      if (attempt === IAM_ATTEMPTS) throw new Error(`client project permissions not ready: ${missing.join(', ')}`);
+    } catch (err) {
+      if (err.status !== 403 || attempt === IAM_ATTEMPTS) throw err;
+    }
     await ctx.deps.sleep(IAM_WAIT_MS);
   }
 }
