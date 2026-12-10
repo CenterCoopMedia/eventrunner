@@ -1064,7 +1064,9 @@ test('the first deploy waits for the Eventarc service agent role to be confirmed
   const fetch = fake.deps.fetch;
   fake.deps.fetch = async (url, init) => {
     const response = await fetch(url, init);
-    if (!url.endsWith(`/v3/projects/${PROJECT}:getIamPolicy`) || !fake.state.identities.includes('eventarc.googleapis.com')) {
+    const endpoint = new URL(url);
+    if (endpoint.origin !== 'https://cloudresourcemanager.googleapis.com'
+      || endpoint.pathname !== `/v3/projects/${PROJECT}:getIamPolicy`) {
       return response;
     }
     const policy = await response.json();
