@@ -419,8 +419,8 @@ Functions. See [Google's Functions quotas](https://docs.cloud.google.com/functio
 Each group uses `--force` with explicit selectors to accept initial retry and cleanup policies.
 The script rejects selectors that reach other local Functions. Before a later group, it reads the
 complete inventory again and stops if any target already exists. It does not repeat a full deploy
-after the groups; it verifies the complete inventory instead. A failed group or inventory check
-stops the run, and the provisioner's existing deploy retry remains available.
+after the groups; it verifies the complete inventory instead. A failed group enters the recovery
+below when every cause is transient. Any other failed group or inventory check stops the run.
 
 Initial `--force` also accepts Firebase CLI's default Artifact Registry cleanup policy: Container
 images older than one day are deleted. This is build-artifact retention only; it does not change
@@ -467,9 +467,10 @@ normalized trigger identity is unchanged. A changed event type, filter, path, pl
 stops before deployment. Review that migration separately; do not add blanket `--force`.
 
 **Recover a partial first Functions deploy.** A Firebase exit of 0 with missing Functions or
-inactive targeted retry policies enters the bounded recovery below. Do not start another deploy
-while that recovery is active. If the step fails after recovery, or Firebase exits with a nonzero
-code, read the failed run and repair its API, permission, quota, or provider-configuration failure.
+inactive targeted retry policies, and a nonzero exit with only transient causes, enter the bounded
+recovery below. Do not start another deploy while that recovery is active. If the step fails, read
+the failed Functions and causes at the end of its log, and repair the API, permission, quota, or
+provider-configuration failure.
 Keep the commit, `EVENT_FIREBASE_REGION`, and GitHub Environment provider settings unchanged,
 and rerun the same `bootstrap: true` dispatch. Each new attempt reads a complete inventory. A
 nonempty inventory forbids full-deploy force; Case 2 creates the absent retry handlers first,
@@ -483,18 +484,33 @@ A region that is not literal, an incomplete inventory, or a discovery failure st
 and it then prints no summary. Fresh-client run 43091008410 left 17 Functions absent this way
 (#827). Inventory verification prevents that incomplete result from counting as success.
 
-**Quota errors (HTTP 429).** A large deploy can exceed Cloud Functions write quotas: v1 allows 80
-requests per 100 seconds per project, and v2 allows 60 per 60 seconds per region. The log shows
-`Quota Exceeded` and `failed to update function` or `failed to create function` lines. Firebase CLI
-normally retries these. If it exits 0 with missing Functions or inactive targeted retry policies,
-the helper waits 105 seconds, reads a fresh complete inventory, and starts another guarded Firebase
-process. It makes at most 3 attempts with 2 waits. Each attempt recalculates whether any force is
-safe; unchanged Functions are skipped. See [Google's quota limits](https://docs.cloud.google.com/functions/quotas).
+**Recovery.** A large deploy can exceed Cloud Functions write quotas: v1 allows 80 requests per
+100 seconds per project, and v2 allows 60 per 60 seconds per region. On a new project, the Eventarc
+service agent and other agents can need a few minutes before their permissions work. When Firebase
+exits nonzero, the helper reads the failed Functions and their causes from `firebase-debug.log` and
+prints one line for each at the end of the step's log. It recovers only these cases:
 
-Exhaustion fails the step with the missing Function names, `retry policy change(s) are not active`
-when applicable, and `Quota recovery was exhausted after 3 guarded attempts`. A nonzero Firebase
-exit or an unknown inventory does not enter this recovery. Diagnose a failed step before a manual
-rerun; a waiting recovery is still active work. Keep the existing smoke test after deployment.
+- Firebase exits 0 with missing Functions or inactive targeted retry policies (#827).
+- Every failed Function hit the write quota (HTTP 429).
+- Every failed Function was new and was refused with HTTP 403 `PERMISSION_DENIED`,
+  `FAILED_PRECONDITION`, or the Eventarc agent message. On a Function that already existed, the
+  same refusal is a configuration fault and stops the step.
+
+A quota failure waits 105 seconds. A new-project failure waits 2 minutes, then 4, then 8 minutes
+for each later wait. The helper then reads a fresh complete inventory and deploys only the
+unfinished Functions: the failed ones and any that are absent. Those deploys use explicit selectors
+in groups of at most 50 writes, without `--force`; new retry handlers among them go through the
+Case 2 check first. Recovery stops when another wait would end more than 30 minutes after the first
+failure. In the audit for #1807, the longest recovery that Actions history shows took 8 minutes.
+See [Google's quota limits](https://docs.cloud.google.com/functions/quotas).
+
+A stopped recovery fails the step with the failed Functions and causes, or the missing Function
+names, and `Recovery stopped after <n> attempt(s)`. Any other nonzero Firebase exit, or an unknown
+inventory, stops at once. Diagnose a failed step before a manual rerun; a waiting recovery is still
+active work. Keep the existing smoke test after deployment.
+
+Every other `firebase deploy` in the deploy workflows runs through `scripts/firebase-deploy.cjs`.
+It uses the same argument builder, which never adds `--force`, and prints the same failure lines.
 
 To read the complete inventory from an operator's machine, use a clean checkout with Node 22 and
 `npm ci` complete:
