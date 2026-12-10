@@ -60,8 +60,10 @@ const { internals: { stampVerification } } = require('./verify-sender-domain.cjs
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { resolveClients } = require('./lib/deploy-matrix.cjs');
+const { readLiveSiteSHA } = require('./guard-deploy.cjs');
 const { SEED_ACTOR } = require('shared/seed');
-const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
+const { STRIPE_WEBHOOK_SECRET, deleteStripeRoutes, registerStripeRoute, routeSecretId, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
+const { isDeepStrictEqual } = require('node:util');
 
 const CRM = 'https://cloudresourcemanager.googleapis.com/v3';
 const BILLING = 'https://cloudbilling.googleapis.com/v1';
@@ -86,10 +88,16 @@ const GITHUB = 'https://api.github.com';
 const NEEDS_USER_PROJECT = /^https:\/\/(?:firebase|firebasehosting|firebasestorage|identitytoolkit)\.googleapis\.com\//;
 
 const APP_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
+const REVISION_RE = /^[a-f0-9]{40}$/;
 const BY = 'build';
 const TIMEOUT_MS = 60_000;
 
 class CertificateWaiting extends Error {}
+class ProvisionWorkRequired extends Error {}
+
+function requireProvisionWork(ctx) {
+  if (ctx.readback) throw new ProvisionWorkRequired();
+}
 
 const MINUTE = 60_000;
 const OPERATION_WAIT_MS = 5_000;
@@ -210,7 +218,11 @@ const CHILD_DROPS = Object.freeze([
 // ---------------------------------------------------------------------------
 
 /** One JSON call. `allow` statuses answer null. A 429 or 503 is tried again. */
-async function call(ctx, label, url, { method = 'GET', headers = {}, json, form, allow = [], quiet = false } = {}) {
+async function call(ctx, label, url, {
+  method = 'GET', headers = {}, json, form, allow = [], quiet = false,
+  readOnly = method === 'GET' || method === 'HEAD',
+} = {}) {
+  if (!readOnly) requireProvisionWork(ctx);
   const { fetch, sleep } = ctx.deps;
   const init = {
     method,
@@ -287,7 +299,7 @@ async function finish(ctx, label, origin, operation) {
  */
 async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson = {}, readQuery = '', agents = {}, revoke = [] } = {}) {
   for (let attempt = 1; ; attempt += 1) {
-    const policy = await google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, readVia === 'GET' ? {} : { method: 'POST', json: readJson });
+    const policy = await google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, readVia === 'GET' ? {} : { method: 'POST', json: readJson, readOnly: true });
     let bindings = (policy.bindings || []).map((binding) => ({ ...binding, members: [...(binding.members || [])] }));
     const missing = wanted.filter((entry) => !policyHolds(bindings, entry));
     const held = revoke.filter((entry) => policyHolds(bindings, entry));
@@ -324,7 +336,7 @@ async function waitForProjectPermissions(ctx, permissions) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const result = await google(ctx, 'check client project permissions', `${projectResource(ctx)}:testIamPermissions`, {
-        method: 'POST', json: { permissions }, clientQuota: true,
+        method: 'POST', json: { permissions }, clientQuota: true, readOnly: true,
       });
       const granted = new Set(result.permissions || []);
       const missing = permissions.filter((permission) => !granted.has(permission));
@@ -348,7 +360,7 @@ const policyHolds = (bindings, { role, member }) => bindings.some((binding) => (
 ));
 
 async function readPolicy(ctx, label, resource, { readJson = {}, readQuery = '' } = {}) {
-  return google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, { method: 'POST', json: readJson });
+  return google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, { method: 'POST', json: readJson, readOnly: true });
 }
 
 async function requirePolicyGrants(ctx, label, resource, wanted, options = {}) {
@@ -390,15 +402,28 @@ function supportAdminEmails(ctx) {
 // Keep resource identities for deletion, including DNS proof after a provider
 // stops returning its pending verification records. Never store credentials.
 async function rememberResources(ctx, patch) {
+  if (Object.entries(patch).every(([name, value]) => isDeepStrictEqual(ctx.resources[name], value))) return;
+  requireProvisionWork(ctx);
   ctx.resources = { ...ctx.resources, ...patch };
   await ctx.recordRef.update({ resources: ctx.resources });
+}
+
+// A successful deployment from before a runtime or snapshot input changed cannot finish this build.
+async function noteDeployInputChange(ctx) {
+  requireProvisionWork(ctx);
+  const at = new Date(ctx.deps.now());
+  await ctx.recordRef.update({ deployInputsChangedAt: at });
+  ctx.deployInputsChangedAt = at;
 }
 
 /** Store a value in the client project and let the running functions read it. */
 async function putClientSecret(ctx, id, value) {
   const secrets = ctx.clientSecrets;
   const changed = (await secrets.readSecret(id)) !== value;
-  if (changed) await secrets.writeSecret(id, value);
+  if (changed) {
+    await noteDeployInputChange(ctx);
+    await secrets.writeSecret(id, value);
+  }
   await grant(ctx, `secret ${id}`, `https://secretmanager.googleapis.com/v1/projects/${ctx.projectId}/secrets/${id}`, [
     { role: 'roles/secretmanager.secretAccessor', member: serviceAccount(computeAccount(ctx)) },
   ], { readVia: 'GET' });
@@ -762,6 +787,7 @@ async function stepWebAddress(ctx) {
         }
       }
     }
+    requireProvisionWork(ctx);
     await ctx.deps.sleep(CERT_WAIT_MS);
   }
   const detail = `host ${custom?.hostState || 'unknown'}, ownership ${custom?.ownershipState || 'unknown'}, certificate ${custom?.cert?.state || 'unknown'}`;
@@ -976,6 +1002,7 @@ async function stripeEndpoint(ctx, token, notes) {
   const owner = 'account';
   if (good) {
     if (ctx.stripeEndpointOwner !== owner) {
+      requireProvisionWork(ctx);
       ctx.stripeEndpointOwner = owner;
       await ctx.recordRef.update({ stripeEndpointOwner: owner });
     }
@@ -1006,6 +1033,10 @@ async function stripeRoute(ctx, connection, notes) {
   }
   const secret = await ctx.clientSecrets.readSecret(WEBHOOK_SECRET) || `whsec_${randomBytes(32).toString('hex')}`;
   await putClientSecret(ctx, WEBHOOK_SECRET, secret);
+  const routes = await stripeRoutes({ db, appId: ctx.appId, projectId: ctx.projectId });
+  if (routes.length === 1 && routes[0].id === connection.accountId && routes[0].data().region === ctx.region
+      && ctx.stripeRouteAccountId === connection.accountId && await consoleSecrets.readSecret(routeSecretId(ctx.appId)) === secret) return;
+  requireProvisionWork(ctx);
   await registerStripeRoute({
     db, secrets: consoleSecrets, appId: ctx.appId, projectId: ctx.projectId, region: ctx.region,
     accountId: connection.accountId, secret, recordRef: ctx.recordRef,
@@ -1017,6 +1048,7 @@ async function stripeRoute(ctx, connection, notes) {
 async function clearStripeRoute(ctx) {
   // Existing non-Stripe/test builds need no new Secret Manager permissions.
   if (!ctx.stripeRouteAccountId && !(await stripeRoutes({ db: ctx.deps.db, appId: ctx.appId, projectId: ctx.projectId })).length) return;
+  requireProvisionWork(ctx);
   await deleteStripeRoutes({ db: ctx.deps.db, secrets: ctx.deps.consoleSecrets, appId: ctx.appId, projectId: ctx.projectId });
   if (ctx.stripeRouteAccountId) {
     ctx.stripeRouteAccountId = null;
@@ -1034,6 +1066,7 @@ async function clearStripeRoute(ctx) {
 async function noteTicketDetails(ctx, details) {
   const key = JSON.stringify(details);
   if (ctx.ticketsKey === key) return;
+  requireProvisionWork(ctx);
   ctx.ticketsKey = key;
   ctx.ticketsChangedAt = new Date(ctx.deps.now());
   await ctx.recordRef.update({ ticketsKey: key, ticketsChangedAt: ctx.ticketsChangedAt });
@@ -1051,7 +1084,10 @@ async function stepTickets(ctx) {
   if (!PROVIDERS.includes(choice) && !['spreadsheet', 'none'].includes(choice)) throw new Error('the request has no ticket choice');
   if (choice !== 'stripe') await clearStripeRoute(ctx);
   for (const provider of PROVIDERS) {
-    if (provider !== choice) await deleteStoredConnection({ secrets: consoleSecrets }, appId, provider);
+    if (provider === choice) continue;
+    if (ctx.readback && !(await consoleSecrets.versionStamp(connectionSecretId(appId, provider)))) continue;
+    requireProvisionWork(ctx);
+    await deleteStoredConnection({ secrets: consoleSecrets }, appId, provider);
   }
   if (choice === 'spreadsheet' || choice === 'none') {
     ctx.ticketVars = { EVENT_TICKETING_PROVIDER: choice === 'spreadsheet' ? 'manual' : 'none' };
@@ -1066,6 +1102,7 @@ async function stepTickets(ctx) {
 
   const isTestToken = connection.livemode === false || /^(?:sk|rk)_test_/.test(token);
   if (isTestToken && !testMode) {
+    requireProvisionWork(ctx);
     await deleteStoredConnection({ secrets: consoleSecrets }, appId, choice);
     if (!consoleCopy) await clientSecrets.deleteSecret(TOKEN_SECRET);
     throw new Error(`the ${name} connection is in test mode, and this is a live build. The token is deleted. The client must connect a live account.`);
@@ -1076,7 +1113,10 @@ async function stepTickets(ctx) {
   // The route is the one atomic claim on a live account; a request that loses it keeps its token.
   if (liveStripe) await stripeRoute(ctx, connection, notes);
   if (await putClientSecret(ctx, TOKEN_SECRET, token)) notes.push('moved the token');
-  if (consoleCopy) await deleteStoredConnection({ secrets: consoleSecrets }, appId, choice);
+  if (consoleCopy) {
+    requireProvisionWork(ctx);
+    await deleteStoredConnection({ secrets: consoleSecrets }, appId, choice);
+  }
 
   ctx.ticketVars = ticketing(ctx, choice, connection);
   ctx.ticketOrganization = connection.eventOrganizationId || null;
@@ -1194,7 +1234,10 @@ async function stepEnvironment(ctx) {
   if (existing && !ours) {
     throw new Error(`the Environment ${environment} was not made for this request`);
   }
-  if (!existing) await ctx.recordRef.set({ environmentClaim: environment }, { merge: true });
+  if (!existing) {
+    requireProvisionWork(ctx);
+    await ctx.recordRef.set({ environmentClaim: environment }, { merge: true });
+  }
   await rememberResources(ctx, { githubEnvironment: environment });
   if (existing?.deployment_branch_policy?.custom_branch_policies !== true) {
     await call(ctx, 'create the Environment', base, {
@@ -1220,7 +1263,11 @@ async function stepEnvironment(ctx) {
   ctx.publicConfig = resolveEventPublicBase(ctx.eventMount, {
     appId, projectId, site, domain, existingPublicUrl: stored.get('EVENT_PUBLIC_URL'),
   });
-  await recordStandalonePublicBase(ctx.deps.db, appId, ctx.publicConfig);
+  if (ctx.readback) {
+    if (ctx.publicConfig.mount && !ctx.eventMount.standalonePublicBase) requireProvisionWork(ctx);
+  } else {
+    await recordStandalonePublicBase(ctx.deps.db, appId, ctx.publicConfig);
+  }
   ctx.vars = deployVariables(ctx);
   const { EVENT_STRIPE_ACCOUNT_ID: stripeAccountId, ...variables } = ctx.vars;
   if (stripeAccountId) {
@@ -1229,6 +1276,7 @@ async function stepEnvironment(ctx) {
     const binding = `${environment}:${stripeAccountId}`;
     // GitHub exposes secret metadata, so the private build record retains the last value written.
     if (!secret || ctx.stripeEnvironmentBinding !== binding) {
+      await noteDeployInputChange(ctx);
       const sodium = require('libsodium-wrappers');
       await sodium.ready;
       const key = await call(ctx, 'read the Environment encryption key', `${base}/secrets/public-key`, { headers, quiet: true });
@@ -1240,6 +1288,10 @@ async function stepEnvironment(ctx) {
       await ctx.recordRef.update({ stripeEnvironmentBinding: binding });
       notes.push('wrote the masked Stripe account identifier');
     }
+  }
+  if (Object.entries(variables).some(([name, value]) => stored.get(name) !== value)) {
+    if (ctx.publicConfig.mount) ctx.mountInputsChanged = true;
+    await noteDeployInputChange(ctx);
   }
   const written = await writeEnvironmentVariables(ctx, env, variables);
   if (written > 0) notes.push(`wrote ${written} variables`);
@@ -1384,26 +1436,77 @@ async function enrollAutoDeploy({ appId, remove = false, removeDue = false, forA
   }
 }
 
-/** A reused deployment must contain this provisioning run's code revision. */
-async function deploymentHasRevision(ctx, run) {
+async function currentProvisionRevision(ctx, headers) {
   const { env } = ctx.deps;
-  const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${env.GITHUB_TOKEN}` };
-  const base = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}`;
-  const validSha = (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
   if (!ctx.codeRevision) {
-    const revision = validSha(env.GITHUB_SHA) ? env.GITHUB_SHA
-      : (await call(ctx, 'read the current main revision', `${base}/git/ref/heads/main`, { headers })).object?.sha;
-    if (!validSha(revision)) throw new Error('the current code revision could not be established');
+    const revision = REVISION_RE.test(env.GITHUB_SHA || '') ? env.GITHUB_SHA : (await call(
+      ctx, 'read the current main revision', `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/git/ref/heads/main`, { headers },
+    )).object?.sha;
+    if (!REVISION_RE.test(revision || '')) throw new Error('the current code revision could not be established');
     ctx.codeRevision = revision;
-    ctx.revisionChecks = new Map();
   }
-  if (!validSha(run?.head_sha)) return false;
-  if (run.head_sha === ctx.codeRevision) return true;
-  if (!ctx.revisionChecks.has(run.head_sha)) {
-    const compared = await call(ctx, 'check the deployed code revision', `${base}/compare/${ctx.codeRevision}...${run.head_sha}?per_page=1`, { headers, allow: [404], quiet: true });
-    ctx.revisionChecks.set(run.head_sha, ['ahead', 'identical'].includes(compared?.status));
+  return ctx.codeRevision;
+}
+
+// The first provisioning run sets the revision that an already live site must contain.
+// A newly dispatched deploy still has to contain the current run's revision.
+function deploymentSource(env, previous) {
+  if (previous?.deploymentSource) return previous.deploymentSource;
+  const prefix = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/`;
+  const originalRun = typeof previous?.runUrl === 'string' && previous.runUrl.startsWith(prefix) ? previous.runUrl.slice(prefix.length) : '';
+  return /^[1-9][0-9]*$/.test(originalRun) ? { runId: originalRun } : { sha: env.GITHUB_SHA || null };
+}
+
+async function resumeDeploymentRevision(ctx, headers) {
+  const { sha, runId } = ctx.deploymentSource;
+  if (REVISION_RE.test(sha || '')) return sha;
+  if (!runId) return currentProvisionRevision(ctx, headers);
+  if (!/^[1-9][0-9]*$/.test(runId)) throw new Error('invalid original provisioning run ID');
+  const repository = ctx.deps.env.GITHUB_REPOSITORY;
+  const run = await call(ctx, 'read the original provisioning revision', `${GITHUB}/repos/${repository}/actions/runs/${runId}`, { headers });
+  if (String(run.id) !== runId || run.head_branch !== 'main' || run.path !== '.github/workflows/provision-client.yml'
+      || !REVISION_RE.test(run.head_sha || '')) throw new Error('the original provisioning revision could not be established');
+  ctx.deploymentSource = { runId, sha: run.head_sha };
+  await ctx.recordRef.update({ deploymentSource: ctx.deploymentSource });
+  return run.head_sha;
+}
+
+async function deploymentHasRevision(ctx, run, wanted, headers) {
+  if (!REVISION_RE.test(run?.head_sha || '')) return false;
+  wanted ||= await currentProvisionRevision(ctx, headers);
+  if (run.head_sha === wanted) return true;
+  const compares = ctx.revisionChecks ??= new Map();
+  const range = `${wanted}...${run.head_sha}`;
+  if (!compares.has(range)) {
+    const repository = ctx.deps.env.GITHUB_REPOSITORY;
+    const compared = await call(ctx, 'check the deployed code revision', `${GITHUB}/repos/${repository}/compare/${range}?per_page=1`, {
+      headers, allow: [404], quiet: true,
+    });
+    compares.set(range, ['ahead', 'identical'].includes(compared?.status));
   }
-  return ctx.revisionChecks.get(run.head_sha);
+  return compares.get(range);
+}
+
+function matchesDeployment(name, title) {
+  return name === title || (name?.startsWith(`${title} [build `) && /^\d+\]$/.test(name.slice(title.length + 8)));
+}
+
+async function matchesLiveDeployment(ctx, run, headers) {
+  if (!Number.isSafeInteger(run.id) || run.id <= 0) return false;
+  if (ctx.liveDeployment?.id !== run.id || ctx.liveDeployment.attempt !== run.run_attempt) {
+    const sha = await readLiveSiteSHA({
+      repository: ctx.deps.env.GITHUB_REPOSITORY,
+      environment: ctx.settings.environment,
+      read: (path) => call(ctx, 'read the live site deployment', `${GITHUB}${path}`, { headers }),
+      run,
+    });
+    ctx.liveDeployment = { id: run.id, attempt: run.run_attempt, sha };
+  }
+  return ctx.liveDeployment.sha === run.head_sha;
+}
+
+function deployInputsChangedAt(ctx) {
+  return Math.max(...[ctx.ticketsChangedAt, ctx.deployInputsChangedAt].map(toMillis).filter(Number.isFinite));
 }
 
 /**
@@ -1411,11 +1514,10 @@ async function deploymentHasRevision(ctx, run) {
  * and mode, which is how a run is found again. A run that already succeeded
  * counts, a run in progress is waited for, and a failed one is run again a
  * bounded number of times, because a first deploy's failures are often transient.
- * A run before this request or `after`, without a valid timestamp, or missing
- * this run's code revision cannot count.
- * New requests and retries therefore inherit the patches on main.
+ * Reuse checks the original build revision and any changed deploy inputs.
+ * New deploys must contain the current provisioning revision.
  */
-async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?.mount) }) {
+async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
   if (!Number.isFinite(applicationCreatedAt)) throw new Error('the request has no valid creation time');
@@ -1430,18 +1532,32 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
   let previous = null;
   for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
     const listed = await call(ctx, 'read the deploy runs', `${workflow}/runs?event=workflow_dispatch&branch=main&per_page=50`, { headers });
+    const resuming = ctx.resuming && !fresh && dispatches === 0;
+    const wanted = resuming ? await resumeDeploymentRevision(ctx, headers) : null;
+    if (bootstrap && resuming) {
+      const full = (listed.workflow_runs || []).find(({ display_title: name }) => matchesDeployment(name, `Deploy ${environment}`));
+      const afterInputs = Math.floor(Math.max(applicationCreatedAt, deployInputsChangedAt(ctx)) / 1000) * 1000;
+      if (full && Date.parse(full.created_at) >= afterInputs && await deploymentHasRevision(ctx, full, wanted, headers)) {
+        if (full.status !== 'completed') {
+          await sleep(DEPLOY_WAIT_MS);
+          continue;
+        }
+        if (full.conclusion === 'success' && await matchesLiveDeployment(ctx, full, headers)) return 'verified the live site';
+      }
+    }
     const latest = (listed.workflow_runs || []).find(({ display_title: name }) => fresh
       ? name === runTitle
-      : name === title || (name?.startsWith(`${title} [build `) && /^\d+\]$/.test(name.slice(title.length + 8)))) || null;
+      : matchesDeployment(name, title)) || null;
     const createdAt = Date.parse(latest?.created_at);
     const current = Number.isFinite(createdAt) && createdAt >= earliest;
-    const containsRevision = await deploymentHasRevision(ctx, latest);
+    const containsRevision = await deploymentHasRevision(ctx, latest, wanted, headers);
     // An older run at this revision can have different public URL settings.
     const counts = latest && current && containsRevision
       && (dispatches === 0 ? !fresh : latest.id !== previous);
     if (counts && latest.status !== 'completed') {
       await sleep(DEPLOY_WAIT_MS);
-    } else if (counts && latest.conclusion === 'success') {
+    } else if (counts && latest.conclusion === 'success'
+        && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
       return dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}`;
     } else if (dispatches > 0 && !counts) {
       await sleep(DEPLOY_WAIT_MS);
@@ -1491,6 +1607,7 @@ async function seedSupportAdmins(ctx, db) {
     const supportAdminEmails = [...new Set([...normalizeEmails(bootstrap.supportAdminEmails), ...emails])];
     if (JSON.stringify(bootstrap.adminEmails) === JSON.stringify(adminEmails)
       && JSON.stringify(bootstrap.supportAdminEmails) === JSON.stringify(supportAdminEmails)) return false;
+    requireProvisionWork(ctx);
     tx.set(ref, {
       ...bootstrap,
       adminEmails,
@@ -1538,7 +1655,7 @@ async function consoleTeam(db, orgId, at) {
  * plain map refuses are listed too (#849).
  * @returns {Promise<{ result: 'changed'|'unchanged'|'no-site'|'last-operator', review: ((name: (email: string) => string) => string)[] }>}
  */
-async function syncTeamAccess({ db, team, support, now }) {
+async function syncTeamAccess({ db, team, support, now, beforeWrite }) {
   const ref = db.collection('config').doc('bootstrap');
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -1588,6 +1705,7 @@ async function syncTeamAccess({ db, team, support, now }) {
     if (refused.length > 0) review.push((name) => `staffExpiry is not a map; new staff ${refused.map(name).join(', ')} are refused`);
     const fields = { adminEmails, staffEmails, consoleAdminEmails: next.admin, consoleStaffEmails: next.staff, staffExpiry };
     if (Object.entries(fields).every(([field, value]) => JSON.stringify(stored[field]) === JSON.stringify(value))) return { result: 'unchanged', review };
+    beforeWrite?.();
     const written = { ...stored, ...fields, updatedAt: new Date(now()), updatedBy: SEED_ACTOR.email };
     if (staffExpiry === undefined || (isMap && Object.keys(staffExpiry).length === 0)) delete written.staffExpiry;
     tx.set(ref, written);
@@ -1636,6 +1754,7 @@ async function stepSeed(ctx) {
   const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now());
   const event = await db.collection('config').doc('event').get();
   if (event.data()?.sender?.domainVerified !== true) {
+    await noteDeployInputChange(ctx);
     const answers = toInitAnswers(frozen);
     if (answers.event.sender.email !== senderAddress(name)) throw new Error('the sender address does not match the web address');
     // init-event prints its operator checklist into public Actions logs.
@@ -1664,7 +1783,9 @@ async function stepSeed(ctx) {
   }
 
   if (await seedSupportAdmins(ctx, db)) notes.push('added CCM support operators');
-  const { result: synced, review } = await syncTeamAccess({ db, team, support: supportAdminEmails(ctx), now: ctx.deps.now });
+  const { result: synced, review } = await syncTeamAccess({
+    db, team, support: supportAdminEmails(ctx), now: ctx.deps.now, beforeWrite: () => requireProvisionWork(ctx),
+  });
   logTeamReview(ctx.deps, ctx.appId, review);
   if (synced === 'changed') notes.push('updated the site team');
   if (synced === 'last-operator') notes.push('kept the site operators, because the console team has no Owner');
@@ -1675,10 +1796,12 @@ async function stepSeed(ctx) {
     let ticketing = (await providers.get()).data()?.ticketing;
     // A registration covers one account and event, and a client can replace them to recover a failed build.
     if (ticketing?.registeredFor !== ctx.ticketAccount) {
+      requireProvisionWork(ctx);
       const reset = { ...ctx.ticketConfig, registeredFor: ctx.ticketAccount, webhookRegisteredAt: null, webhookId: null };
       await providers.set({ ticketing: reset }, { merge: true });
       ticketing = reset;
     }
+    if (!ticketing.webhookRegisteredAt) requireProvisionWork(ctx);
     if (!ticketing.webhookRegisteredAt && provider === 'stripe') {
       const webhookId = ctx.stripeRouteAccountId ? `route:${ctx.stripeRouteAccountId}` : ctx.stripeEndpointId;
       if (!webhookId) throw new Error('the payment webhook was not recorded by the tickets step');
@@ -1701,6 +1824,7 @@ async function stepSeed(ctx) {
 
 /** ADR §6.9: attempt the Owner notices, then `ready`. Record the attempt to avoid duplicates. */
 async function stepReady(ctx) {
+  requireProvisionWork(ctx);
   const notes = [];
   if (!ctx.ownersEmailedAt) {
     const sent = await notifyOwners(consoleDeps(ctx), {
@@ -1721,8 +1845,9 @@ async function stepReady(ctx) {
 }
 
 async function stepFullDeploy(ctx) {
-  const result = await deploy(ctx, { bootstrap: false, after: toMillis(ctx.ticketsChangedAt) });
+  const result = await deploy(ctx, { bootstrap: false, after: deployInputsChangedAt(ctx) });
   if (ctx.eventMount?.publishedAt) {
+    requireProvisionWork(ctx);
     await recordAppliedPublicBase(ctx.deps, ctx, ctx.publicConfig.publicBase);
   }
   return result;
@@ -1737,7 +1862,9 @@ const STEPS = Object.freeze([
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'first-deploy', label: 'First deploy', run: (ctx) => deploy(ctx, { bootstrap: true }) },
+  { id: 'first-deploy', label: 'First deploy', run: (ctx) => deploy(ctx, {
+    bootstrap: true, after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
+  }) },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },
@@ -1824,14 +1951,31 @@ async function buildSettings(db, appId, app, saved = {}) {
   return checkSettings(APPROVAL_FIELDS, defaults, chosen);
 }
 
-async function runSteps(ctx) {
+async function runSteps(ctx, previous) {
   const { now } = ctx.deps;
+  const completed = new Map((Array.isArray(previous?.steps) ? previous.steps : [])
+    .filter((step) => step.state === 'done').map((step) => [step.id, step]));
   const save = () => ctx.recordRef.update({ steps: ctx.steps, updatedAt: new Date(now()) });
   for (const step of STEPS) {
     const row = { id: step.id, label: step.label, state: 'running', at: new Date(now()), detail: null };
     ctx.steps.push(row);
-    await save();
     try {
+      const saved = completed.get(step.id);
+      if (ctx.resuming) {
+        ctx.readback = true;
+        try {
+          const detail = await step.run(ctx);
+          row.state = 'done';
+          row.at = saved?.at ?? row.at;
+          row.detail = saved?.detail ?? detail;
+          continue;
+        } catch (error) {
+          if (!(error instanceof ProvisionWorkRequired)) throw error;
+        } finally {
+          ctx.readback = false;
+        }
+      }
+      await save();
       row.detail = await step.run(ctx);
       row.state = 'done';
       row.at = new Date(now());
@@ -1900,6 +2044,9 @@ async function provision({ appId, testMode = false, deps }) {
     ownersEmailedAt: previous.exists ? previous.data().ownersEmailedAt || null : null,
     ticketsKey: previous.exists ? previous.data().ticketsKey || null : null,
     ticketsChangedAt: previous.exists ? previous.data().ticketsChangedAt || null : null,
+    deployInputsChangedAt: previous.data()?.deployInputsChangedAt ?? null,
+    deploymentSource: deploymentSource(env, previous.data()),
+    resuming: previous.exists,
     stripeEndpointId: previous.exists ? previous.data().stripeEndpointId || null : null,
     stripeEndpointOwner: previous.exists ? previous.data().stripeEndpointOwner || null : null,
     stripeEnvironmentBinding: previous.exists ? previous.data().stripeEnvironmentBinding || null : null,
@@ -1929,6 +2076,8 @@ async function provision({ appId, testMode = false, deps }) {
       ownersEmailedAt: ctx.ownersEmailedAt,
       ticketsKey: ctx.ticketsKey,
       ticketsChangedAt: ctx.ticketsChangedAt,
+      deployInputsChangedAt: ctx.deployInputsChangedAt,
+      deploymentSource: ctx.deploymentSource,
       stripeEndpointId: ctx.stripeEndpointId,
       stripeEndpointOwner: ctx.stripeEndpointOwner,
       stripeEnvironmentBinding: ctx.stripeEnvironmentBinding,
@@ -1963,7 +2112,7 @@ async function provision({ appId, testMode = false, deps }) {
     ctx.clientSecrets = deps.clientSecrets(ctx.projectId);
     // The acceptance email already said we are building, so this move sends none.
     await moveStatus(ctx, 'approved', 'building');
-    await runSteps(ctx);
+    await runSteps(ctx, previous.data());
   } catch (err) {
     if (err instanceof CertificateWaiting) {
       const finishedAt = new Date(now());

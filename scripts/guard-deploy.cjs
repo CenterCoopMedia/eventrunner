@@ -157,6 +157,23 @@ async function readLiveState({ repository, environment, read }) {
   return { liveSHA: finishGroup() ? sha : '', partialSHAs };
 }
 
+/** Confirm that the completed deploy checked the served site at its live revision. */
+async function readLiveSiteSHA({ repository, environment, read, run }) {
+  const smokeName = `Deploy (${environment}) / Post-deploy smoke test`;
+  let siteChecked = false;
+  let liveWrite = false;
+  for await (const job of environmentJobs({ repository, environment, read })) {
+    if (wroteProduction(job)) {
+      if (job.head_sha !== run.head_sha) return '';
+      if (LIVE_DEPLOY_STEPS.has(job.deployStep)) liveWrite = true;
+    }
+    if (job.run_id === run.id && job.name === smokeName && job.conclusion === 'success'
+        && (job.run_attempt === undefined || job.run_attempt === run.run_attempt)) siteChecked = true;
+    if (siteChecked && liveWrite) return run.head_sha;
+  }
+  return '';
+}
+
 async function main({ env = process.env, fetch = globalThis.fetch, runGit = spawnSync, writeSummary = appendFileSync, log = console } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const environment = env.EVENT_DEPLOY_ENVIRONMENT;
@@ -233,4 +250,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = { deployJobs, main };
+module.exports = { deployJobs, main, readLiveSiteSHA };
