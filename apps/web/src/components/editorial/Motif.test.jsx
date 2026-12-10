@@ -141,7 +141,8 @@ describe('Motif', () => {
     const motion = [...indexCss.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n {2}\}\n/g)]
       .map((match) => match[1])
       .find((block) => block.includes('motif-motion')) ?? '';
-    expect(motion).toContain("[data-theme-options~='motif-motion'] .motif-mark");
+    // Uploaded marks breathe too, as an SVG mask or as an image.
+    expect(motion).toContain("[data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark)");
     expect(motion).toContain("[data-theme-options~='motif-motion'] .motif--nameplate-tail");
     const outside = indexCss.replace(motion, '');
     expect(outside).not.toMatch(/animation: motif-(?:breathe|tail-flick)/);
