@@ -14,7 +14,8 @@ name: Email reconcile
 # repository.
 #
 # The console's Cloud Scheduler job (console/functions/src/workflowDispatch.cjs)
-# dispatches this workflow; the schedule below is a second trigger. The console
+# dispatches this workflow. It has no `schedule:` trigger, because GitHub's cron
+# dropped most runs and a second trigger doubled the rest. The console
 # checks back to its last clean run (see emailReconcile.cjs), so this job sends
 # every report close from the 30 days a receipt is kept. Until an operator
 # sets the cursor every run is a dry run, which ends with a warning and a job
@@ -22,8 +23,6 @@ name: Email reconcile
 # and runs live; dry_run lists what would alert and changes nothing.
 
 on:
-  schedule:
-    - cron: '*/10 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:

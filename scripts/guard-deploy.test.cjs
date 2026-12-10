@@ -40,6 +40,7 @@ async function guard({ runs = [], records, ancestry = [], fetchError, status = 2
   const messages = [];
   const git = [];
   const summaries = [];
+  const outputs = [];
   const target = environment || env.EVENT_DEPLOY_ENVIRONMENT;
   const code = await main({
     env: { ...env, ...(environment && { EVENT_DEPLOY_ENVIRONMENT: environment }), ...envValues },
@@ -87,10 +88,14 @@ async function guard({ runs = [], records, ancestry = [], fetchError, status = 2
       if (summaryError) throw new Error('Cannot write run summary');
       summaries.push(text);
     },
+    writeOutput: (file, text) => {
+      assert.equal(file, '/test-output');
+      outputs.push(text);
+    },
     log: { log: (message) => messages.push(message), error: (message) => messages.push(message) },
   });
   assert.ok(messages.every((message) => !message.includes('test-token')));
-  return { code, calls, messages: messages.join('\n'), git, summaries };
+  return { code, calls, messages: messages.join('\n'), git, summaries, outputs };
 }
 
 test('a newer live descendant stops the run with target, both SHAs and run ID', async () => {
@@ -123,7 +128,7 @@ test('deploy history is ordered by job start time, so a rerun of an older run is
   const deploy = [
     { name: named('Validate deploy-time environment', environment) },
     { name: hosting(environment) },
-    { name: named('Refresh the SSR meta functions after hosting (template ordering)', environment) },
+    { name: named('Detect functions-affecting changes', environment) },
     { name: named('Post-deploy smoke test', environment) },
   ];
   const newer = run(2, NEWER, deploy, { environment });
@@ -144,6 +149,15 @@ test('deploy history is ordered by job start time, so a rerun of an older run is
     ['merge-base', '--is-ancestor', RUN, OLDER],
     ['merge-base', '--is-ancestor', OLDER, RUN],
   ]);
+});
+
+test('a passing guard outputs the live SHA and every newer attempt for the functions comparison', async () => {
+  const runs = [run(2, NEWER, [{ conclusion: 'failure' }]), run(1, OLDER)];
+  const result = await guard({ runs, ancestry: [1, 0], envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(result.code, 0, result.messages);
+  assert.deepEqual(result.outputs, [`deployed-shas=${OLDER} ${NEWER}\n`]);
+  const first = await guard({ envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.deepEqual(first.outputs, ['deployed-shas=\n']);
 });
 
 test('an environment never deployed permits its first deploy', async () => {
@@ -420,7 +434,7 @@ test('workflow guards execute before production writes with read-only Actions an
   assert.match(guardJob, /EVENT_DEPLOY_ENVIRONMENT: \$\{\{ inputs\.client \}\}/);
   assert.match(guardJob, /run: node scripts\/guard-deploy\.cjs/);
   assert.match(guardJob, /fetch-depth: 0/);
-  for (const name of ['provision', 'functions', 'publisher', 'hosting', 'post']) {
+  for (const name of ['provision', 'functions', 'publisher', 'hosting']) {
     const body = client.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z-]+:\n/)[0];
     assert.match(body, /needs: \[[^\]\n]*guard[^\]\n]*\]/);
   }
@@ -437,7 +451,8 @@ test('workflow guards execute before production writes with read-only Actions an
     assert.match(text, /EVENT_ALLOW_OLDER_SHA: \$\{\{ inputs\.allow_older_sha \}\}/);
     assert.match(text, /EVENT_ROLLBACK_REASON: \$\{\{ inputs\.rollback_reason \}\}/);
   }
-  assert.match(caller, /allow_older_sha: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.allow_older_sha \|\| false \}\}/);
+  assert.match(caller, /allow_older_sha: \$\{\{ inputs\.allow_older_sha \}\}/);
+  assert.doesNotMatch(caller, /\n {2}push:/);
   const guardAt = consoleWorkflow.indexOf('run: node scripts/guard-deploy.cjs');
   assert.ok(guardAt > 0 && guardAt < consoleWorkflow.indexOf('run: npm run prepare:functions'));
   assert.match(consoleWorkflow.slice(0, guardAt), /EVENT_DEPLOY_ENVIRONMENT: console/);

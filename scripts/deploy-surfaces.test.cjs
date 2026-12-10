@@ -1,7 +1,7 @@
 'use strict';
 
 // .github/deploy-surfaces.json says which paths need which deploy. Two
-// readers share it: deploy-client.yml's paths filter, and Oathgate's
+// readers share it: scripts/functions-changed.cjs (git pathspecs), and Oathgate's
 // `eventrunner needs-deploy` (jamditis/jawn-ops), which implements only the
 // small glob grammar checked here. A pattern outside that grammar would be
 // read differently by the two, so it fails this test first.
@@ -37,11 +37,23 @@ test('every pattern uses the shared glob grammar and names a path that exists', 
   }
 });
 
-test('the client deploy reads its functions filter from the surfaces file, with the same paths as before', () => {
-  const workflow = fs.readFileSync(path.join(root, '.github/workflows/deploy-client.yml'), 'utf8');
-  assert.match(workflow, /uses: dorny\/paths-filter@[0-9a-f]{40}[\s\S]*?filters: \.github\/deploy-surfaces\.json/);
-  assert.deepEqual(surfaces.functions, [
-    'functions/**', 'packages/shared/**', 'package-lock.json', 'firebase.json',
-    'scripts/prepare-functions.cjs', '.github/workflows/deploy-client.yml',
-  ]);
+test('the client deploy decides on functions from the surfaces file, and every script the functions job runs is in it', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/deploy-client.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const changed = fs.readFileSync(path.join(root, 'scripts/functions-changed.cjs'), 'utf8');
+  assert.match(changed, /'deploy-surfaces\.json'\)[^\n]*\.functions/);
+  const changes = workflow.split('\n  changes:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
+  assert.match(changes, /run: node scripts\/functions-changed\.cjs/);
+  // A skipped functions job also skips these scripts and the local modules
+  // they load, so a change to any of them must count as a functions change.
+  const functions = workflow.split('\n  functions:\n')[1].split(/\n {2}[a-z-]+:\n/)[0];
+  const scripts = [...functions.matchAll(/node (scripts\/[\w.-]+\.cjs)/g)].map((match) => match[1]);
+  assert.ok(scripts.length >= 2);
+  for (const script of [...scripts]) {
+    const source = fs.readFileSync(path.join(root, script), 'utf8');
+    for (const [, local] of source.matchAll(/require\('\.\/([\w.-]+\.cjs)'\)/g)) scripts.push(`scripts/${local}`);
+  }
+  for (const script of scripts) assert.ok(surfaces.functions.includes(script), `${script} is not in the functions surface`);
+  // Only a successful `changes` that found nothing changed skips functions.
+  assert.match(functions, /needs\.changes\.outputs\.functions != 'false'/);
+  assert.ok(surfaces.functions.includes('.github/workflows/deploy-client.yml'));
 });

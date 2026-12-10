@@ -356,7 +356,14 @@ overwrite a simultaneous operator edit.
 
 `.github/deploy-surfaces.json` lists the paths each deploy surface depends on:
 `functions`, `web` and `rules` for a client site, and `console` for the client
-console. The client deploy reads its functions filter from this file. The fleet
+console. The client deploy's `changes` job (`scripts/functions-changed.cjs`)
+skips the `functions` job only when nothing under `functions` differs from the
+live SHA or from any newer attempted deploy, and every deployed function
+already has this deploy's `EVENT_*` env and the latest version of each secret
+it reads. A settings-only redeploy (a new public address, a moved Stripe
+secret) therefore still deploys functions, and anything it cannot read deploys
+them too. Every script the `functions` job runs belongs to the `functions`
+surface. The fleet
 CLI (Oathgate, `eventrunner needs-deploy`) reads the same file to say whether
 the commits since an environment's last deploy touch it. Pages deploys itself
 on every push to `main`. Keep each pattern to a literal path, `dir/**`, or one
@@ -371,7 +378,7 @@ A brand-new project has no `config/event` Firestore document yet — `generate-c
 dispatch against a fresh project has to skip it. Two dispatches, in order:
 
 **Step 1 — bootstrap dispatch.** Deploys only rules/indexes/storage (`provision`) and `functions`;
-skips `content`/`build`/`hosting`/`post`/`smoke` entirely.
+skips `content`/`build`/`hosting`/`smoke` entirely.
 
 ```
 Actions tab → Deploy → Run workflow
@@ -383,9 +390,8 @@ Actions tab → Deploy → Run workflow
 `deploy-client.yml`'s `provision` job deploys `firestore:rules`, `firestore:indexes`, and `storage`
 on **every** run regardless of the `provision` input — that input exists for operator
 intent and log clarity, not as a gate. The same job sets the Storage bucket's CORS rule to GET and HEAD from the site's own origins and `EVENT_ALLOWED_ORIGINS`, replacing any earlier rule, so pages can read image display-size manifests (#1128). The Storage rules role in §2 is required before this dispatch. `bootstrap: true` is the actual gate: it is what skips
-`content` (and, transitively, `build`/`hosting`/`post`/`smoke`) on this run. A dispatch run always deploys
-functions regardless of `bootstrap`, because a fresh project has none yet and gating that on a paths
-filter would provision an empty, broken deployment.
+`content` (and, transitively, `build`/`hosting`/`smoke`) on this run. A bootstrap always deploys
+functions, and so does any run for an environment with no earlier deploy on record.
 
 The first Functions deploy contains event handlers with retry enabled. Firebase CLI requires an
 explicit acceptance for a new retry policy, even in non-interactive mode. `--force` gives that
@@ -574,10 +580,8 @@ Actions tab → Deploy → Run workflow
   bootstrap: false   (the default — leave it unchecked)
 ```
 
-This run's `content` job succeeds, and `build`/`hosting`/`post`/`smoke` deploy the live site. From here on,
-either dispatch this way again for any change, or add `<CLIENT_ENV>` to `AUTO_DEPLOY_ENVIRONMENTS`
-(§4) so a push to `main` deploys it automatically — `bootstrap` is never `true` on a push run, so a
-client already past step 3 never needs it again.
+This run's `content` job succeeds, and `build`/`hosting`/`smoke` deploy the live site. From here on,
+dispatch this way again for any change. A merge to `main` deploys no client site.
 
 ## 6. Verifying the setup
 
@@ -601,22 +605,16 @@ client already past step 3 never needs it again.
   (`scripts/lib/carry-assets.cjs`), so a tab opened before the deploy can still load its lazy
   chunks. A deploy without `EVENT_PUBLIC_URL`, or with the live list unreachable, carries nothing
   and logs why; open tabs then fall back to their one recovery reload.
-- Between `hosting` and `smoke`, the `post` job redeploys `updatesMeta` and `routeMeta`
-  (`functions/src/public/og.cjs`) alone. Both self-fetch the deployed hosting `index.html` as their
-  SSR template and hold it per container (issue #27; M7 issue 4). That self-fetch carries its own
-  three-second deadline (`TEMPLATE_FETCH_TIMEOUT_MS`), so a hosting connection that stalls rather
-  than fails costs a reader three seconds and the held copy, not the function's whole timeout. A container that cold-started
-  before THIS run's hosting deploy is holding the previous build's asset references, and
-  **`routeMeta` is the catch-all rewrite, so for it that stale copy is not only a bad crawl: it is
-  the first HTML every visitor gets, naming Vite-hashed asset files that this deploy has already
-  replaced.** The held copy is revalidated against hosting's ETag every ten seconds
-  (`TEMPLATE_REVALIDATE_FLOOR_MS`), so it corrects itself quickly on its own; redeploying here
-  makes the changeover immediate instead. Anyone who deploys hosting by hand, outside this
-  workflow, gets the ten-second correction and can redeploy these two functions to skip it. This
-  was the ADR's `post` step (§8.1), deferred at the M2 deploy PR pending
-  `functions/src/public/og.cjs` landing — `smoke`'s OPTIONS-preflight of both functions now runs
-  against the freshly-redeployed instances, not the ones from the `functions` job earlier in the
-  same run.
+- `updatesMeta` and `routeMeta` (`functions/src/public/og.cjs`) self-fetch the deployed hosting
+  `index.html` as their SSR template and hold it per container (issue #27; M7 issue 4). That
+  self-fetch carries its own three-second deadline (`TEMPLATE_FETCH_TIMEOUT_MS`), so a hosting
+  connection that stalls rather than fails costs a reader three seconds and the held copy, not the
+  function's whole timeout. After a hosting deploy a warm container still holds the previous
+  build's asset references, and **`routeMeta` is the catch-all rewrite, so for it that stale copy
+  is the first HTML every visitor gets.** The held copy is revalidated against hosting's ETag
+  every ten seconds (`TEMPLATE_REVALIDATE_FLOOR_MS`), so the changeover takes at most ten seconds.
+  No deploy redeploys these two functions for it; a hosting deploy by hand or by the publisher
+  behaves the same way.
 - **What each kind of file is cached for.** Hashed files under `/assets/` are kept for a year, because a changed file gets a new name. A hashed file that a deploy removed answers 404, not the page: the page kept for a year at that address would break whoever asked for it. Fonts keep a stable name, so they are kept for 30 days and a changed font can take that long to reach a returning reader. Pages revalidate on every load, in the console as well.
 - **What `routeMeta` costs, and the cache header that bounds it.** Every public route that is not a
   static file now reaches a function on its first uncached load, rather than being rewritten
@@ -1214,10 +1212,9 @@ worth knowing before an incident:
 
 ### 9.3.1 The publisher does not redeploy the SSR meta functions
 
-`deploy-client.yml`'s `post` job redeploys `updatesMeta` and `routeMeta` after every hosting deploy,
-for the template reason in §6. **The publisher job does not, and cannot** — its service account
-holds `firebasehosting.admin` and nothing else, on purpose (§9.1). So a CMS publish changes the
-hosting release without restarting a single function container.
+Like a client deploy, a CMS publish changes the hosting release without restarting a single
+function container. The publisher could not redeploy them anyway: its service account holds
+`firebasehosting.admin` and nothing else, on purpose (§9.1).
 
 That is survivable rather than an outage because the held template is revalidated against hosting's
 ETag rather than trusted for a fixed span: past `TEMPLATE_REVALIDATE_FLOOR_MS` (ten seconds,
@@ -1716,7 +1713,7 @@ Nothing needs to be open during a build. Operators get an email when a build fai
 | To | Do this |
 |---|---|
 | See which builds are going | `gh run list --workflow provision-client.yml` |
-| See a site's deploys, including after launch | `gh run list --workflow deploy.yml`. A dispatched run is titled `Deploy <name>`. A push to `main` keeps its commit message and covers every site in `AUTO_DEPLOY_ENVIRONMENTS` |
+| See a site's deploys, including after launch | `gh run list --workflow deploy.yml`. Each run is titled `Deploy <name>` and deploys that one site |
 | Follow one run until it ends | `gh run watch <run id>` |
 | Read why a run failed | `gh run view <run id> --log-failed` |
 | Stop a build | `gh run cancel <run id>`. Once the run has signed in to Google Cloud, it records that it stopped and emails like any other failure, so **Retry the build** continues from it. A run cancelled earlier leaves no record, and Retry appears after the one-hour limit for a silent start |

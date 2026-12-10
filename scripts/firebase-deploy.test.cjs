@@ -31,7 +31,7 @@ test('every workflow firebase deploy goes through the shared builder without --f
     assert.doesNotMatch(code, /firebase(?:\.cmd)?\s+deploy\b/, `${name} runs firebase deploy directly`);
     callers += (code.match(/scripts\/firebase-deploy\.cjs/g) || []).length;
   }
-  assert.equal(callers, 4);
+  assert.equal(callers, 3);
 });
 
 test('a failed child returns only the debug log text it appended', async () => {

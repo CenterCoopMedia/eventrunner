@@ -348,21 +348,16 @@ test('the order scan resumes from its watermark after an outage and holds it at 
   assert.equal(db.read('email_checks', 'order_confirmations').checkedThrough.getTime(), NOW + MIN - 10 * MIN);
 });
 
-test('the first scan covers every order paid since the deploy that shipped the check, and none before', async () => {
+test('the first scan starts the check, and orders paid before it are not counted', async () => {
   const db = makeFakeDb({
     'config/event': config.event,
-    'ticket_orders/before-deploy': { ...order, paidAt: new Date(NOW - 40 * MIN) },
-    'ticket_orders/after-deploy': { ...order, paidAt: new Date(NOW - 20 * MIN) },
+    'ticket_orders/before-check': { ...order, paidAt: new Date(NOW - 20 * MIN) },
   });
-  const deployed = { ...stripeEnv, EVENT_DEPLOYED_AT: new Date(NOW - 30 * MIN).toISOString() };
-  assert.deepEqual(await findUnconfirmedOrders({ db, env: deployed, now: () => NOW }), {
-    misses: [{ orderId: 'after-deploy', state: 'never attempted' }],
-  });
-  assert.equal(db.read('email_checks', 'order_confirmations').since.getTime(), NOW - 30 * MIN);
-  // A later deploy does not move the start.
-  const later = { ...stripeEnv, EVENT_DEPLOYED_AT: new Date(NOW).toISOString() };
-  assert.deepEqual(await findUnconfirmedOrders({ db, env: later, now: () => NOW + MIN }), {
-    misses: [{ orderId: 'after-deploy', state: 'never attempted' }],
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: stripeEnv, now: () => NOW }), { misses: [] });
+  assert.equal(db.read('email_checks', 'order_confirmations').since.getTime(), NOW);
+  await db.collection('ticket_orders').doc('after-check').set({ ...order, paidAt: new Date(NOW + MIN) });
+  assert.deepEqual(await findUnconfirmedOrders({ db, env: stripeEnv, now: () => NOW + 20 * MIN }), {
+    misses: [{ orderId: 'after-check', state: 'never attempted' }],
   });
 });
 

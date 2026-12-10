@@ -1,14 +1,11 @@
 name: Deploy
 
 # scripts/provision-client.cjs finds its own runs again by this title, so it
-# names the client and whether the run is a bootstrap. A push keeps its usual title.
-run-name: ${{ inputs.client && format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') || github.event.head_commit.message }}
+# names the client and whether the run is a bootstrap.
+run-name: ${{ format('Deploy {0}{1}{2}', inputs.client, inputs.bootstrap && ' (bootstrap)' || '', inputs.provision_run_id && format(' [build {0}]', inputs.provision_run_id) || '') }}
 
-# Caller workflow. `${{ inputs.client }}` is populated only on
-# workflow_dispatch — a push-triggered run would evaluate it to the empty
-# string and silently bind no environment, so `resolve` is the one place
-# that decides, per trigger shape, which client environments to fan out to
-# (scripts/lib/deploy-matrix.cjs, unit-tested by `npm test`).
+# A client site deploys only when dispatched, one client per run. A merge to
+# main deploys nothing.
 
 on:
   workflow_dispatch:
@@ -39,8 +36,6 @@ on:
         description: Required explanation for an intentional rollback; recorded in the run summary.
         type: string
         default: ''
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -54,49 +49,15 @@ permissions:
   id-token: write
 
 jobs:
-  resolve:
-    name: Resolve target client environments
-    runs-on: ubuntu-latest
-    outputs:
-      clients: ${{ steps.pick.outputs.clients }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "22.23.5"
-      - id: pick
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_CLIENT: ${{ inputs.client }}
-          AUTO: ${{ vars.AUTO_DEPLOY_ENVIRONMENTS }}
-        run: |
-          set -euo pipefail
-          CLIENTS=$(node -e '
-            const { resolveClients } = require("./scripts/lib/deploy-matrix.cjs");
-            const clients = resolveClients({
-              eventName: process.env.EVENT_NAME,
-              dispatchClient: process.env.DISPATCH_CLIENT,
-              autoDeployEnvironments: process.env.AUTO,
-            });
-            process.stdout.write(JSON.stringify(clients));
-          ')
-          echo "Resolved clients: $CLIENTS"
-          echo "clients=$CLIENTS" >> "$GITHUB_OUTPUT"
-
   deploy:
-    name: Deploy
-    needs: resolve
-    if: needs.resolve.outputs.clients != '[]'
-    strategy:
-      fail-fast: false # one client's failure must not cancel the others
-      max-parallel: 1 # deploys are serialized
-      matrix:
-        client: ${{ fromJSON(needs.resolve.outputs.clients) }}
+    # scripts/guard-deploy.cjs reads this client's jobs by the
+    # `Deploy (<client>) / <job>` names this produces.
+    name: Deploy (${{ inputs.client }})
     uses: ./.github/workflows/deploy-client.yml
     with:
-      client: ${{ matrix.client }}
-      provision: ${{ github.event_name == 'workflow_dispatch' && inputs.provision || false }}
-      bootstrap: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || false }}
-      allow_older_sha: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_older_sha || false }}
-      rollback_reason: ${{ inputs.rollback_reason || '' }}
+      client: ${{ inputs.client }}
+      provision: ${{ inputs.provision }}
+      bootstrap: ${{ inputs.bootstrap }}
+      allow_older_sha: ${{ inputs.allow_older_sha }}
+      rollback_reason: ${{ inputs.rollback_reason }}
     secrets: inherit
