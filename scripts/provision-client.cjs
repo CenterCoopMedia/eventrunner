@@ -259,23 +259,24 @@ async function call(ctx, label, url, {
   }
   if (response.ok) return body;
   const said = quiet ? '' : body.error?.message || body.errors?.[0]?.message || body.Message || body.message || '';
-  const stripeDetails = url.startsWith(`${STRIPE}/`) ? stripeErrorDetails({
+  const { origin, hostname, pathname } = new URL(url);
+  const stripeDetails = origin === new URL(STRIPE).origin ? stripeErrorDetails({
     ...body.error, statusCode: response.status, requestId: response.headers?.get?.('request-id'),
   }) : null;
   const diagnostic = stripeDetails ? ` ${JSON.stringify(stripeDetails)}` : '';
-  if (method === 'POST' && url.startsWith(POSTMARK) && [614, 1225, 1359].includes(body.ErrorCode)) {
+  if (method === 'POST' && origin === POSTMARK && [614, 1225, 1359].includes(body.ErrorCode)) {
     throw capacityError(`Postmark rejected ${label} because its plan or resource limit was reached. Check the current plan in Postmark.`);
   }
-  if (method === 'POST' && new URL(url).hostname.endsWith('.googleapis.com')
+  if (method === 'POST' && hostname.endsWith('.googleapis.com')
     && (body.error?.status === 'RESOURCE_EXHAUSTED'
       || (Array.isArray(body.error?.errors) && body.error.errors.some((error) => error?.reason === 'quotaExceeded')))) {
     throw capacityError(`Google Cloud rejected ${label} because its quota was reached. Check the current usage and quota in Google Cloud.`);
   }
-  if (method === 'POST' && url.startsWith(CLOUDFLARE) && Array.isArray(body.errors)
+  if (method === 'POST' && origin === new URL(CLOUDFLARE).origin && Array.isArray(body.errors)
     && body.errors.some((error) => /(?:dns records?|record quota).{0,40}(?:limit|quota|maximum)|(?:limit|quota|maximum).{0,40}dns records?/i.test(error?.message))) {
     throw capacityError('Cloudflare rejected the DNS record because its quota was reached. Check the current DNS record usage.');
   }
-  if (method === 'POST' && url.startsWith(GITHUB) && /\/environments\/[^/]+\/variables$/.test(url)
+  if (method === 'POST' && origin === GITHUB && /\/environments\/[^/]+\/variables$/.test(pathname)
     && /(?:maximum|quota|limit).{0,40}variables|variables.{0,40}(?:maximum|quota|limit)/i.test(body.message || '')) {
     throw capacityError('GitHub rejected the deployment variable because the Environment reached its variable limit.');
   }
@@ -1049,7 +1050,7 @@ async function stepMailWebhooks(ctx) {
   return summary(notes);
 }
 
-function ticketing(ctx, choice, connection) {
+function ticketing(ctx, choice, connection = {}) {
   if (choice === 'stripe') {
     return {
       EVENT_TICKETING_PROVIDER: 'stripe',
@@ -1058,7 +1059,10 @@ function ticketing(ctx, choice, connection) {
       EVENT_STRIPE_MODE: connection.livemode === false ? 'test' : 'live',
     };
   }
-  return { EVENT_TICKETING_PROVIDER: 'eventbrite', EVENT_TICKETING_EVENT_ID: String(connection.event.id) };
+  if (choice === 'eventbrite') {
+    return { EVENT_TICKETING_PROVIDER: choice, EVENT_TICKETING_EVENT_ID: String(connection.event?.id ?? '') };
+  }
+  return { EVENT_TICKETING_PROVIDER: choice === 'spreadsheet' ? 'manual' : 'none' };
 }
 
 /** The connection without its token, which may already have left the console. */
@@ -1195,7 +1199,7 @@ async function stepTickets(ctx) {
     await deleteStoredConnection({ secrets: consoleSecrets }, appId, provider);
   }
   if (choice === 'spreadsheet' || choice === 'none') {
-    ctx.ticketVars = { EVENT_TICKETING_PROVIDER: choice === 'spreadsheet' ? 'manual' : 'none' };
+    ctx.ticketVars = ticketing(ctx, choice);
     return 'no account to move';
   }
   const name = PROVIDER_NAMES[choice];
@@ -1288,6 +1292,11 @@ function mountedVariables(base, existingOrigins, rootUrl, hostingUrl) {
     VITE_EVENT_PUBLIC_URL: base.publicBase,
     EVENT_PUBLIC_URL: base.publicBase,
   };
+}
+
+function environmentInputs(deployInputs) {
+  const { EVENT_STRIPE_ACCOUNT_ID: stripeAccountId, ...variables } = deployInputs;
+  return { stripeAccountId, variables };
 }
 
 /** GITHUB_TOKEN cannot manage an Environment, so use the provisioner's App. */
@@ -1389,7 +1398,7 @@ async function stepEnvironment(ctx) {
     await recordStandalonePublicBase(ctx.deps.db, appId, ctx.publicConfig);
   }
   ctx.vars = deployVariables(ctx);
-  const { EVENT_STRIPE_ACCOUNT_ID: stripeAccountId, ...variables } = ctx.vars;
+  const { stripeAccountId, variables } = environmentInputs(ctx.vars);
   if (stripeAccountId) {
     const secretUrl = `${base}/secrets/EVENT_STRIPE_ACCOUNT_ID`;
     const secret = await call(ctx, 'read the Stripe identifier metadata', secretUrl, { headers, quiet: true, allow: [404] });
@@ -2227,8 +2236,10 @@ async function checkProvisionCapacity({ appId, deps }) {
   const build = buildSnap.data();
   if (!isProvisionAttemptOpen(app, build, attemptId)) return 0;
   const siteSettings = await buildSettings(db, appId, app, build?.resources);
+  const frozen = reviewedAnswers(app);
+  const name = siteNameOf(app);
   const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
-    domain: siteAddress(siteNameOf(app)), eventName: reviewedAnswers(app)?.event?.name || '', steps: [] };
+    name, domain: siteAddress(name), eventName: frozen?.event?.name || '', steps: [] };
   const [postmark, postmarkDomains, dns, googleChecks, github] = await Promise.all([
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
     capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
@@ -2236,7 +2247,11 @@ async function checkProvisionCapacity({ appId, deps }) {
     googleCapacity(ctx),
     capacityCheck('GitHub environment variables', async () => {
       const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
-      return { used: stored.size, limit: 100, needed: stored.has(OWNER_VARIABLE) ? 0 : 1 };
+      // The guard needs the variable names before the providers return their values.
+      const deployInputs = deployVariables({ ...ctx, web: {}, ticketVars: ticketing(ctx, frozen?.tickets?.choice) });
+      const { variables } = environmentInputs(deployInputs);
+      const needed = Object.keys(variables).filter((name) => !stored.has(name)).length;
+      return { used: stored.size, limit: 100, needed };
     }),
   ]);
   const checks = [postmark, postmarkDomains, dns, ...googleChecks, github];

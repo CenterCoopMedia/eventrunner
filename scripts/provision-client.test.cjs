@@ -471,7 +471,10 @@ function fakeCloud(options = {}) {
         state.variables[body.name] = body.value;
         return answer({}, 201);
       }
-      return answer({ variables: Object.entries(state.variables).map(([name, value]) => ({ name, value })) });
+      const pageSize = Number(url.searchParams.get('per_page') || 30);
+      const offset = (Number(url.searchParams.get('page') || 1) - 1) * pageSize;
+      const variables = Object.entries(state.variables).slice(offset, offset + pageSize);
+      return answer({ variables: variables.map(([name, value]) => ({ name, value })) });
     }
     if (p.includes('/variables/')) {
       state.variables[body.name] = body.value;
@@ -697,6 +700,18 @@ test('a full Cloudflare zone blocks a new site when its DMARC record needs a slo
   assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
   assert.equal(fake.state.project, null);
   assert.match(fake.db.read('console_builds/a1').error, /Cloudflare DNS records \(200 of 200 in use\)/);
+});
+
+test('capacity check blocks an owned GitHub Environment without space for the remaining deployment variables', async () => {
+  const fake = setup();
+  fake.state.environment = { name: 'nclocal' };
+  fake.state.variables = Object.fromEntries(Array.from({ length: 99 }, (_, index) => [`OTHER_${index}`, 'test']));
+  fake.state.variables.EVENTRUNNER_REQUEST_ID = 'a1';
+
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
+  const build = fake.db.read('console_builds/a1');
+  assert.match(build.error, /GitHub environment variables \(100 of 100 in use\)/);
+  assert.equal(fake.state.project, null);
 });
 
 test('Postmark entitlement refusal after a capacity check uses the same hosting-team recovery', async () => {
