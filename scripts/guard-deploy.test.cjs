@@ -57,7 +57,7 @@ async function guard({ runs = [], records, ancestry = [], fetchError, status = 2
       if (api.pathname === '/repos/CenterCoopMedia/eventrunner/deployments') {
         assert.ok(records, 'unexpected deployment record read');
         assert.equal(api.searchParams.get('environment'), target);
-        assert.equal(api.searchParams.get('per_page'), '1');
+        assert.ok(['1', '100'].includes(api.searchParams.get('per_page')));
         body = records;
       } else if (jobs) {
         assert.equal(api.searchParams.get('filter'), 'all');
@@ -309,6 +309,36 @@ test('a full run window without this environment passes only when it has no depl
   assert.equal(deployed.code, 1);
   assert.match(deployed.messages, /no ncsummit deploy job in the last 300 deploy\.yml runs, but deployment record 8412278244 by event-runner-console\[bot\] exists/);
   for (const records of [{}, [{}, {}]]) assert.equal((await guard({ runs, records })).code, 1);
+});
+
+test('a partial first deploy permits equal and newer SHAs while protecting the rules already written', async () => {
+  const environment = 'localnewsday';
+  const runs = [
+    run(300, RUN, [
+      { name: named('Provision Firestore rules/indexes and Storage rules', environment) },
+      { name: named('Deploy functions', environment), conclusion: 'failure' },
+    ], { environment }),
+    ...Array.from({ length: 299 }, (_, i) => run(299 - i, OLDER, [{ name: hosting('demo') }])),
+  ];
+  const records = [{ sha: RUN }, { sha: RUN }];
+  const retry = await guard({ runs, records, environment });
+  assert.equal(retry.code, 0, retry.messages);
+  assert.match(retry.messages, /live_sha=none/);
+  assert.deepEqual(retry.git, []);
+  assert.ok(retry.calls.some((url) => url.includes('/deployments?environment=localnewsday&per_page=100')));
+
+  const forward = await guard({ runs, records, environment, envValues: { GITHUB_SHA: NEWER }, ancestry: [1, 0] });
+  assert.equal(forward.code, 0, forward.messages);
+  const stale = await guard({ runs, records, environment, envValues: { GITHUB_SHA: OLDER }, ancestry: [0] });
+  assert.equal(stale.code, 1);
+  assert.ok(stale.messages.includes(`deployment_sha=${RUN}`));
+
+  const outsideWindow = await guard({ runs, records: [...records, { sha: NEWER }], environment });
+  assert.equal(outsideWindow.code, 1);
+  assert.match(outsideWindow.messages, /Cannot verify live SHA/);
+  const truncatedRecords = await guard({ runs, records: Array.from({ length: 100 }, () => ({ sha: RUN })), environment });
+  assert.equal(truncatedRecords.code, 1);
+  assert.match(truncatedRecords.messages, /Cannot verify live SHA/);
 });
 
 test('an intentional rollback requires an explicit dispatch option and records its reason', async () => {

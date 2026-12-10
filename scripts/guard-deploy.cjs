@@ -20,15 +20,23 @@ function deployJobs(environment) {
   return {
     workflow: 'deploy.yml',
     jobs: new Map([
-      ['Validate deploy-time environment', ''], ['Provision Firestore rules/indexes and Storage rules', ''],
-      ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', ''],
+      ['Validate deploy-time environment', ''],
+      ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
+      ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', 'Update the Cloud Run job'],
       ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
-      ['Refresh the SSR meta functions after hosting (template ordering)', ''], ['Post-deploy smoke test', ''],
+      ['Refresh the SSR meta functions after hosting (template ordering)', 'Redeploy the SSR meta functions only'],
+      ['Post-deploy smoke test', ''],
     ].map(([name, step]) => [`Deploy (${environment}) / ${name}`, step])),
   };
 }
 
 const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'stale', 'startup_failure'];
+const LIVE_DEPLOY_STEPS = new Set(['Deploy', 'Deploy functions', 'Deploy hosting']);
+
+function wroteProduction(job) {
+  return job.deployStep && (job.conclusion === 'success' ||
+    (Array.isArray(job.steps) && job.steps.some((step) => step.name === job.deployStep && step.conclusion === 'success')));
+}
 
 // Read the deploy workflow's runs on main and yield this environment's jobs,
 // newest first. A completed run's jobs all started before its last update, so a
@@ -60,6 +68,7 @@ async function* environmentJobs({ repository, environment, read }) {
 
   const pending = [];
   let matched = false;
+  const writtenSHAs = new Set();
   for (let index = 0; index < runs.length; index += 1) {
     const run = runs[index];
     let total = Infinity;
@@ -83,7 +92,9 @@ async function* environmentJobs({ repository, environment, read }) {
         // A skipped job never reached the environment.
         if (!deploySteps.has(job.name) || job.conclusion === 'skipped') continue;
         if (job.status === 'completed' && !CONCLUSIONS.includes(job.conclusion)) throw new Error('Cannot verify deployment job status');
-        pending.push({ ...job, at, deployStep: deploySteps.get(job.name) });
+        const environmentJob = { ...job, at, deployStep: deploySteps.get(job.name) };
+        if (wroteProduction(environmentJob)) writtenSHAs.add(job.head_sha);
+        pending.push(environmentJob);
         matched = true;
       }
     }
@@ -94,14 +105,22 @@ async function* environmentJobs({ repository, environment, read }) {
   yield* pending;
   if (complete) return;
   const window = `${runs.length} ${workflow} runs`;
+  const deployments = `/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}`;
   if (!matched) {
     // Production-writing jobs keep their deployment records, so an environment
     // with none was never deployed (a new client).
-    const records = await read(`/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}&per_page=1`);
+    const records = await read(`${deployments}&per_page=1`);
     if (!Array.isArray(records) || records.length > 1) throw new Error('Invalid deployment record response');
     if (records.length === 0) return;
     const [record] = records;
     throw new Error(`Cannot verify live SHA: no ${environment} deploy job in the last ${window}, but deployment record ${Number(record.id) || 'unknown'} by ${String(record.creator?.login || 'unknown').replace(/[^\w.[\]-]/g, '')} exists`);
+  }
+  if (writtenSHAs.size > 0) {
+    // An incomplete first deploy has no live SHA. The environment's retained
+    // records must account for every possible write outside the run window.
+    const records = await read(`${deployments}&per_page=${PAGE}`);
+    if (Array.isArray(records) && records.length > 0 && records.length < PAGE &&
+        records.every((record) => writtenSHAs.has(record?.sha))) return;
   }
   throw new Error(`Cannot verify live SHA within the last ${window}`);
 }
@@ -109,28 +128,30 @@ async function* environmentJobs({ repository, environment, read }) {
 // Group consecutive deploy jobs by SHA. The newest group whose jobs all
 // succeeded and that wrote production is live. Also retain successful
 // production writes in incomplete groups: a later smoke failure does not undo
-// hosting or functions. Pre-deploy successes do not count.
+// hosting or functions. A rules or auxiliary deploy alone is a partial write.
 async function readLiveState({ repository, environment, read }) {
   let sha = '';
   let successful = true;
-  let wroteProduction = false;
+  let wrote = false;
+  let wroteLive = false;
   const partialSHAs = new Set();
   const finishGroup = () => {
-    if (sha && wroteProduction && !successful) partialSHAs.add(sha);
-    return sha && wroteProduction && successful;
+    if (sha && wrote && !(successful && wroteLive)) partialSHAs.add(sha);
+    return sha && successful && wroteLive;
   };
   for await (const job of environmentJobs({ repository, environment, read })) {
     if (job.head_sha !== sha) {
       if (finishGroup()) return { liveSHA: sha, partialSHAs };
       sha = job.head_sha;
       successful = true;
-      wroteProduction = false;
+      wrote = false;
+      wroteLive = false;
     }
     if (job.status !== 'completed' || job.conclusion !== 'success') successful = false;
     // A console rollout or a functions migration can fail after firebase deploy.
-    if (job.deployStep && (job.conclusion === 'success' ||
-        (Array.isArray(job.steps) && job.steps.some((step) => step.name === job.deployStep && step.conclusion === 'success')))) {
-      wroteProduction = true;
+    if (wroteProduction(job)) {
+      wrote = true;
+      if (LIVE_DEPLOY_STEPS.has(job.deployStep)) wroteLive = true;
     }
   }
   return { liveSHA: finishGroup() ? sha : '', partialSHAs };
