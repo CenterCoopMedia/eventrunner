@@ -158,6 +158,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/imageSizes',
       'shared/imageCaption',
       'shared/comingSoonPage',
+      'shared/comingSoonPageSchema',
       'shared/buttonStyle',
       'shared/ticketCommerce',
       'shared/ticketAccess',

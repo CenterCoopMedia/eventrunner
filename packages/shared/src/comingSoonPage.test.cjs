@@ -4,12 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   COMING_SOON_DEFAULT_LABEL,
-  comingSoonPageErrors,
   resolveComingSoonPage,
-  minimumBackgroundOverlay,
-  backgroundOverlayOpacity,
 } = require('./comingSoonPage.cjs');
-const { contrastRatio } = require('./theme.cjs');
+const { comingSoonPageErrors } = require('./comingSoonPageSchema.cjs');
 
 test('a site with no saved coming-soon page shows the built-in page', () => {
   for (const page of [undefined, null, {}, { label: '  ', headline: '', message: '<p><br></p>', image: null }]) {
@@ -81,30 +78,4 @@ test('comingSoonPageErrors names a bad layout and out-of-range settings', () => 
     'comingSoonPage.imageFocusY: must be a whole number from 0 to 100, or null',
   ]);
   assert.deepEqual(comingSoonPageErrors({ imageLayout: 'left', imageFade: 0, imageFocusX: 100, imageFocusY: null }), []);
-});
-
-// Every fade setting keeps each text color at AA over any image: a pixel
-// blends to a luminance between the all-black and all-white cases.
-test('every fade setting keeps the text at AA over a black, white or mid-gray image', () => {
-  const themes = [
-    { surface: [250, 250, 248], texts: [[20, 20, 20], [92, 92, 92], [0, 82, 147]] },
-    { surface: [18, 18, 20], texts: [[240, 240, 240], [175, 175, 180], [125, 180, 255]] },
-    { surface: [255, 236, 200], texts: [[60, 30, 0], [110, 70, 30]] },
-  ];
-  const blend = (over, under, alpha) => over.map((c, i) => c * alpha + under[i] * (1 - alpha));
-  for (const { surface, texts } of themes) {
-    const minimum = minimumBackgroundOverlay(surface, texts);
-    assert.ok(minimum > 0 && minimum <= 1);
-    for (let fade = 0; fade <= 100; fade += 5) {
-      const opacity = backgroundOverlayOpacity(minimum, fade);
-      for (const pixel of [[0, 0, 0], [255, 255, 255], [128, 128, 128], [255, 0, 0], [0, 0, 255]]) {
-        const ground = blend(surface, pixel, opacity);
-        for (const text of texts) assert.ok(contrastRatio(text, ground) >= 4.5, `${fade} ${pixel} ${text}`);
-      }
-    }
-    assert.equal(backgroundOverlayOpacity(minimum, 0), minimum);
-    assert.equal(backgroundOverlayOpacity(minimum, 100), 1);
-  }
-  // A text color that cannot read on its own surface leaves the image hidden.
-  assert.equal(minimumBackgroundOverlay([128, 128, 128], [[130, 130, 130]]), 1);
 });

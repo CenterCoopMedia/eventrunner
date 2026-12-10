@@ -1685,7 +1685,7 @@ test('the coming-soon page refuses unknown fields, a URL image and an image with
     const res = makeRes();
     await createUpdateEventConfigHandler(deps)(makeReq({ event: { comingSoonPage: page } }, { token: 'staff-token' }), res);
     assert.equal(res.statusCode, 400, JSON.stringify(page));
-    assert.match(res.body.error.message, new RegExp(error.replace(/[.?]/g, '\\$&')));
+    assert.ok(res.body.error.message.includes(error), res.body.error.message);
     assert.equal(deps.db.docs.get('config/event').comingSoonPage, undefined);
   }
 });

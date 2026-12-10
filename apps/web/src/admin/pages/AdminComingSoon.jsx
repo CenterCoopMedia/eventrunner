@@ -8,12 +8,8 @@
 import AdminPendingSave, { useAdminSaveState } from '../components/AdminPendingSave.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  COMING_SOON_DEFAULT_LABEL,
-  COMING_SOON_DEFAULT_MESSAGE,
-  COMING_SOON_TEXT_LIMITS,
-  comingSoonPageErrors,
-} from 'shared/comingSoonPage';
+import { COMING_SOON_DEFAULT_LABEL, COMING_SOON_DEFAULT_MESSAGE } from 'shared/comingSoonPage';
+import { COMING_SOON_TEXT_LIMITS, comingSoonPageErrors } from 'shared/comingSoonPageSchema';
 import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';

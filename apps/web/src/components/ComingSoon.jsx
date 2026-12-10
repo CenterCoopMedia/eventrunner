@@ -11,56 +11,34 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
-import {
-  COMING_SOON_DEFAULT_MESSAGE, backgroundOverlayOpacity, minimumBackgroundOverlay, resolveComingSoonPage,
-} from 'shared/comingSoonPage';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
+import { useEffect, useRef, useState } from 'react';
 import PublicRichText from './PublicRichText.jsx';
 import { formatEventDateRange } from '../lib/eventTime.js';
 import { RegistrationLink } from './RegistrationAction.jsx';
 import { TICKET_ROW_ALIGN_CLASSES, secondaryActionClass } from './controlClasses.js';
 
-// The text colors drawn over a background image, links included.
-const TEXT_TOKENS = ['--color-text-primary-rgb', '--color-text-secondary-rgb', '--color-accent-rgb', '--color-accent-strong-rgb'];
-
-function tokenRgb(style, name) {
-  const parts = style.getPropertyValue(name).trim().split(/[\s,/]+/).map(Number);
-  return parts.length >= 3 && parts.slice(0, 3).every((n) => Number.isFinite(n)) ? parts.slice(0, 3) : null;
-}
-
 /**
- * The surface layer's opacity over a background image. It starts opaque and
- * drops to the fade setting once the page's own colors are read, so the
- * text never draws below AA (shared/comingSoonPage). It reads again when
- * the theme or the light or dark mode changes.
+ * The surface layer's opacity over a background image. It starts opaque,
+ * which always reads at AA, and drops to the fade setting once
+ * lib/comingSoonOverlay.js has read the page's own colors.
  */
 function useOverlayOpacity(ref, fade, active) {
   const [minimum, setMinimum] = useState(1);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const node = ref.current;
     if (!active || !node) return undefined;
-    const view = node.ownerDocument.defaultView;
-    const read = () => {
-      const style = view.getComputedStyle(node);
-      const surface = tokenRgb(style, '--color-surface-rgb');
-      const texts = TEXT_TOKENS.map((name) => tokenRgb(style, name)).filter(Boolean);
-      setMinimum(surface && texts.length ? minimumBackgroundOverlay(surface, texts) : 1);
-    };
-    read();
-    const scheme = view.matchMedia?.('(prefers-color-scheme: dark)');
-    scheme?.addEventListener?.('change', read);
-    // Theme colors change on the root's attributes, or in a stylesheet the
-    // live theme rewrites in the head (event-theme-runtime).
-    const themeChange = new view.MutationObserver(read);
-    const doc = node.ownerDocument;
-    themeChange.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
-    if (doc.head) themeChange.observe(doc.head, { childList: true, subtree: true, characterData: true });
+    let stop = null;
+    let cancelled = false;
+    import('../lib/comingSoonOverlay.js').then(({ watchMinimumOverlay }) => {
+      if (!cancelled) stop = watchMinimumOverlay(node, setMinimum);
+    });
     return () => {
-      scheme?.removeEventListener?.('change', read);
-      themeChange.disconnect();
+      cancelled = true;
+      stop?.();
     };
   }, [ref, active]);
-  return backgroundOverlayOpacity(minimum, fade);
+  return minimum + (1 - minimum) * (fade / 100);
 }
 
 function text(value) {
