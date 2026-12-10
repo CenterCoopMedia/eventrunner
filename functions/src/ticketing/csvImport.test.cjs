@@ -173,10 +173,15 @@ test('validateImportRequest: requires mapping.email and mapping.id', () => {
 
 test('validateImportRequest: refuses at preview a file too large to commit in one transaction', () => {
   const mapping = { email: 'E', id: 'I' };
-  const wide = (i) => ({ E: `p${i}@example.org`, I: `t${i}`, ...Object.fromEntries(Array.from({ length: 60 }, (_, c) => [`extra${c}`, 'x'.repeat(400)])) });
+  // 20 extra 400-character columns: about 4 MB of documents, 12 MB with
+  // their index entries.
+  const wide = (i) => ({ E: `p${i}@example.org`, I: `t${i}`, ...Object.fromEntries(Array.from({ length: 20 }, (_, c) => [`extra${c}`, 'x'.repeat(400)])) });
   const tooLarge = validateImportRequest({ mapping, rows: Array.from({ length: 500 }, (_, i) => wide(i)) });
   assert.equal(tooLarge.ok, false);
   assert.match(tooLarge.message, /Split it into smaller files/);
+  // Rows that cannot be imported write nothing and do not count.
+  const invalid = Array.from({ length: 500 }, (_, i) => ({ ...wide(i), E: 'not an address' }));
+  assert.equal(validateImportRequest({ mapping, rows: invalid }).ok, true);
   // Cells past the stored cap do not count: only what the commit would write.
   const longCells = Array.from({ length: 500 }, (_, i) => ({ E: `p${i}@example.org`, I: `t${i}`, note: 'y'.repeat(100000) }));
   assert.equal(validateImportRequest({ mapping, rows: longCells }).ok, true);
