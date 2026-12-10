@@ -255,7 +255,7 @@ Publishing is refused when any defined foreground/background pair fails its bar,
 
 ### Photo style
 
-**Photo style** can show the event photo, wherever it appears (the homepage, the schedule and banners), as a newspaper halftone: Warm black and white, a little more contrast, and a 4px dot screen cut by a mask with hard stops, so it is a pattern rather than a shade. It is screen only, so print keeps the photo as uploaded. The choice lands as `data-image-treatment` on the root element, and the attribute is absent unless a client picks it.
+**Photo style** can show the event photo on the homepage and the schedule, and each banner's own image, as a newspaper halftone: Warm black and white, a little more contrast, and a 4px dot screen cut by a mask with hard stops, so it is a pattern rather than a shade. It is screen only, so print keeps the photo as uploaded. The choice lands as `data-image-treatment` on the root element, and the attribute is absent unless a client picks it.
 
 ## Tokens
 

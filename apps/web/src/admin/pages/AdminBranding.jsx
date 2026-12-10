@@ -1307,7 +1307,7 @@ export default function AdminBranding() {
                       { value: 'halftone', label: 'Halftone, like a newspaper photo' },
                     ]}
                     onChange={(value) => setForm((c) => ({ ...c, imageTreatment: value }))}
-                    hint="Shows the event photo in warm black and white through a fine dot screen, wherever it appears: the homepage, the schedule and banners."
+                    hint="Shows the event photo on the homepage and the schedule, and each banner's own image, in warm black and white through a fine dot screen."
                     error={fieldErrors.get('theme.imageTreatment')}
                   />
                   {advancedGroups.map((group) => optionField(group, preset.options[group]))}
