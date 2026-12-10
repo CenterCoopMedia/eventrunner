@@ -263,10 +263,26 @@ async function call(ctx, label, url, {
     ...body.error, statusCode: response.status, requestId: response.headers?.get?.('request-id'),
   }) : null;
   const diagnostic = stripeDetails ? ` ${JSON.stringify(stripeDetails)}` : '';
+  if (method === 'POST' && url.startsWith(POSTMARK) && [614, 1225, 1359].includes(body.ErrorCode)) {
+    throw capacityError(`Postmark rejected ${label} because its plan or resource limit was reached. Check the current plan in Postmark.`);
+  }
+  if (method === 'POST' && new URL(url).hostname.endsWith('.googleapis.com')
+    && (body.error?.status === 'RESOURCE_EXHAUSTED'
+      || (Array.isArray(body.error?.errors) && body.error.errors.some((error) => error?.reason === 'quotaExceeded')))) {
+    throw capacityError(`Google Cloud rejected ${label} because its quota was reached. Check the current usage and quota in Google Cloud.`);
+  }
+  if (method === 'POST' && url.startsWith(CLOUDFLARE) && Array.isArray(body.errors)
+    && body.errors.some((error) => /(?:dns records?|record quota).{0,40}(?:limit|quota|maximum)|(?:limit|quota|maximum).{0,40}dns records?/i.test(error?.message))) {
+    throw capacityError('Cloudflare rejected the DNS record because its quota was reached. Check the current DNS record usage.');
+  }
   const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
   err.status = response.status;
   err.needsHelp = transientStatus(response.status) || (visibleAfterCreate && response.status === 404);
   throw err;
+}
+
+function capacityError(message) {
+  return Object.assign(new Error(message), { needsHelp: true, reason: 'capacity' });
 }
 
 async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(url), ...options } = {}) {
@@ -285,7 +301,7 @@ async function createAndRead(create, read) {
   try {
     await create();
   } catch (err) {
-    if (!err.needsHelp && err.status !== 409) throw err;
+    if (err.reason === 'capacity' || (!err.needsHelp && err.status !== 409)) throw err;
   }
   return read();
 }
@@ -627,7 +643,7 @@ async function stepFirebase(ctx) {
       const op = await google(ctx, 'create the web app', webApps, { method: 'POST', json: { displayName: ctx.name } });
       webAppId = (await finish(ctx, 'create the web app', FIREBASE, op))?.appId;
     } catch (error) {
-      if (!error.needsHelp && error.status !== 409) throw error;
+      if (error.reason === 'capacity' || (!error.needsHelp && error.status !== 409)) throw error;
       webAppId = (await readWebApp())?.appId;
     }
     if (!webAppId) throw Object.assign(new Error('the Firebase web app could not be confirmed'), { needsHelp: true });
@@ -1271,7 +1287,7 @@ function mountedVariables(base, existingOrigins, rootUrl, hostingUrl) {
 }
 
 /** GITHUB_TOKEN cannot manage an Environment, so use the provisioner's App. */
-async function readEnvironment(ctx, environment) {
+async function readEnvironment(ctx, environment, permissions = { administration: 'write', environments: 'write', actions: 'read' }) {
   const { env, fetch, now } = ctx.deps;
   const repository = env.GITHUB_REPOSITORY;
   const token = await installationToken({
@@ -1279,7 +1295,7 @@ async function readEnvironment(ctx, environment) {
     installationId: env.PROVISIONER_INSTALLATION_ID,
     privateKey: env.PROVISIONER_APP_PRIVATE_KEY,
     repository,
-    permissions: { administration: 'write', environments: 'write', actions: 'read' },
+    permissions,
     fetch,
     now,
     retry: { sleep: ctx.deps.sleep },
@@ -2048,7 +2064,7 @@ async function quietly(ctx, what, work) {
 }
 
 /** Record the failure and alert the hosting team. Only a ticket account action emails the Owners. */
-async function recordFailure(ctx, step, message, { needsHelp = false, needsReconnect = false, attempt, attempts, runUrl } = {}) {
+async function recordFailure(ctx, step, message, { needsHelp = false, needsReconnect = false, reason, attempt, attempts, runUrl } = {}) {
   const { db, now } = ctx.deps;
   const at = new Date(now());
   const error = step ? `${step.label}: ${message}` : message;
@@ -2057,8 +2073,9 @@ async function recordFailure(ctx, step, message, { needsHelp = false, needsRecon
     const current = (await tx.get(appRef)).data()?.buildStart;
     if (ctx.attemptId && current?.attemptId !== ctx.attemptId) return 'superseded';
     tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, needsReconnect, error, steps: ctx.steps,
-      finishedAt: at, updatedAt: at }, { merge: true });
-    tx.update(appRef, { buildStart: { state: 'failed', at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}), ...(needsHelp ? { needsHelp } : {}) } });
+      finishedAt: at, updatedAt: at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}) }, { merge: true });
+    tx.update(appRef, { buildStart: { state: 'failed', at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}),
+      ...(needsHelp ? { needsHelp } : {}), ...(reason ? { reason } : {}) } });
     return true;
   }));
   if (recorded === 'superseded') return;
@@ -2089,6 +2106,131 @@ async function buildSettings(db, appId, app, saved = {}) {
     ? Object.fromEntries(['projectId', 'region', 'gcpFolder', 'environment'].filter((field) => saved[field]).map((field) => [field, saved[field]]))
     : {};
   return checkSettings(APPROVAL_FIELDS, defaults, chosen);
+}
+
+function capacityCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+async function capacityCheck(resource, read) {
+  try {
+    return { resource, ...await read() };
+  } catch (error) {
+    return { resource, unknown: error.status ? `The provider returned HTTP ${error.status}.` : 'The provider did not return usable capacity data.' };
+  }
+}
+
+async function postmarkCapacity(ctx, limit) {
+  // The Postmark pricing page listed five servers on Basic and unlimited on Platform on 2026-12-10.
+  // A stale lower setting can pause a valid build; Postmark's 422 still catches a stale higher setting.
+  let used = 0;
+  let existing = false;
+  for (;;) {
+    const page = await postmarkAccount(ctx, 'read account servers', `/servers?count=500&offset=${used}`);
+    if (!Array.isArray(page.Servers)) throw new Error('Postmark omitted the server list');
+    used += page.Servers.length;
+    existing ||= page.Servers.some((server) => server.Name === ctx.settings.environment);
+    if (page.Servers.length < 500 || used >= page.TotalCount) break;
+  }
+  const needed = existing ? 0 : 1;
+  if (limit === 'unlimited') return { used, needed, unlimited: true };
+  return limit ? { used, limit, needed } : { used, needed, unknown: 'Enter the server limit from the current Postmark plan in Console settings.' };
+}
+
+async function dnsCapacity(ctx) {
+  const { CLOUDFLARE_ZONE_ID: zone, CLOUDFLARE_API_TOKEN: token } = ctx.deps.env;
+  const headers = { Authorization: `Bearer ${token}` };
+  const zoneUrl = `${CLOUDFLARE}/zones/${zone}`;
+  const get = (label, url) => call(ctx, label, url, { headers, quiet: true });
+  let usage = (await get('read zone DNS capacity', `${zoneUrl}/dns_records/usage`)).result;
+  if (usage?.record_quota === null) {
+    const account = (await get('read the DNS zone account', zoneUrl)).result?.account?.id;
+    if (!account) return { unknown: 'Cloudflare uses an account quota, and the DNS credential cannot identify the account.' };
+    usage = (await get('read account DNS capacity', `${CLOUDFLARE}/accounts/${encodeURIComponent(account)}/dns_records/usage`)).result;
+  }
+  const used = capacityCount(usage?.record_usage);
+  const limit = capacityCount(usage?.record_quota);
+  if (used === null || limit === null) return { unknown: 'Cloudflare did not return a DNS usage count and limit.' };
+  const query = new URLSearchParams({ type: 'TXT', name: `_dmarc.${ctx.domain}`, per_page: '100' });
+  const found = await get('read the event DMARC record', `${zoneUrl}/dns_records?${query}`);
+  if (!Array.isArray(found.result)) return { used, limit, unknown: 'Cloudflare did not return the requested DNS record list.' };
+  // Firebase and Postmark supply the exact remaining validation records later.
+  const needed = found.result.some((row) => /^\s*v=DMARC1\s*(?:;|$)/i.test(row.content.replaceAll('"', ''))) ? 0 : 1;
+  return { used, limit, needed };
+}
+
+async function googleCapacity(ctx) {
+  const settings = ctx.settings;
+  const project = await google(ctx, 'read the existing project', projectResource(ctx), { allow: [403, 404] }).catch(() => null);
+  const projectCheck = await capacityCheck('Google Cloud projects', async () => {
+    if (project) return { needed: 0 };
+    const checked = await google(ctx, 'read project quota settings',
+      `https://cloudquotas.googleapis.com/v1/${settings.gcpFolder}/locations/global/services/cloudresourcemanager.googleapis.com/quotaInfos`,
+      { allow: [403, 404], quiet: true });
+    return { needed: 1, unknown: checked
+      ? 'Folder limits do not show the creating account’s project allotment.'
+      : 'The provisioner cannot read the folder quota or the creating account’s project allotment.' };
+  });
+  const billingCheck = await capacityCheck('Cloud Billing', async () => {
+    const account = await google(ctx, 'read the billing account', `${BILLING}/billingAccounts/${settings.billingAccount}`, { quiet: true });
+    return account.open === false ? { blocked: 'The selected Cloud Billing account is closed.' }
+      : { unknown: 'Cloud Billing does not return an account project ceiling.' };
+  });
+  const hosting = `${HOSTING}/projects/${ctx.projectId}/sites`;
+  const apps = `${FIREBASE}/projects/${ctx.projectId}:searchApps`;
+  const reads = [[hosting, 'Firebase Hosting sites', 'sites', 36], [apps, 'Firebase apps', 'apps', 30]];
+  const firebaseChecks = await Promise.all(reads.map(([url, resource, key, limit]) => capacityCheck(resource, async () => {
+    if (!project) return { limit, unknown: 'A new project needs one resource. Existing project usage is unavailable before creation.' };
+    let used = 0;
+    let reusable = false;
+    let next = '';
+    do {
+      const page = await google(ctx, `read ${resource}`, next ? `${url}?pageToken=${encodeURIComponent(next)}` : url, { quiet: true });
+      const items = page[key] || [];
+      used += items.length;
+      reusable ||= key === 'sites' ? items.length > 0 : items.some((app) => app.platform === 'WEB');
+      next = page.nextPageToken;
+    } while (next);
+    return { used, limit, needed: reusable ? 0 : 1 };
+  })));
+  return [projectCheck, billingCheck, ...firebaseChecks];
+}
+
+async function checkProvisionCapacity({ appId, deps }) {
+  const { db, env, now } = deps;
+  const attemptId = env.PROVISION_ATTEMPT_ID || '';
+  const appRef = db.collection('applications').doc(appId);
+  const recordRef = db.collection(BUILD_COLLECTION).doc(appId);
+  const [appSnap, buildSnap, settings] = await Promise.all([appRef.get(), recordRef.get(), readConsoleSettings(db)]);
+  const app = appSnap.data();
+  const build = buildSnap.data();
+  if (!isProvisionAttemptOpen(app, build, attemptId)) return 0;
+  const siteSettings = await buildSettings(db, appId, app, build?.resources);
+  const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
+    domain: siteAddress(siteNameOf(app)), eventName: reviewedAnswers(app)?.event?.name || '', steps: [] };
+  const [postmark, dns, googleChecks, github] = await Promise.all([
+    capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
+    capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
+    googleCapacity(ctx),
+    capacityCheck('GitHub environment variables', async () => {
+      const { stored } = await readEnvironment(ctx, siteSettings.environment, { administration: 'read', environments: 'read' });
+      return { used: stored.size, limit: 100, needed: stored.has(OWNER_VARIABLE) ? 0 : 1 };
+    }),
+  ]);
+  const checks = [postmark, dns, ...googleChecks, github];
+  const confirmed = await db.runTransaction(async (tx) => {
+    const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
+    if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
+    tx.set(recordRef, { capacityPreflight: { checkedAt: new Date(now()), checks } }, { merge: true });
+    return true;
+  });
+  if (!confirmed) return 0;
+  const exhausted = checks.filter(({ used, limit, needed, blocked }) => blocked
+    || (Number.isSafeInteger(used) && Number.isSafeInteger(limit) && needed > 0 && used + needed > limit));
+  if (exhausted.length === 0) return 0;
+  const reason = exhausted.map(({ resource, used, limit, blocked }) => blocked || `${resource} (${used} of ${limit} in use)`).join(', ');
+  await recordFailure(ctx, null, `Capacity must be cleared before provisioning. ${reason}.`, { needsHelp: true, reason: 'capacity' });
+  return 1;
 }
 
 async function runSteps(ctx, previous) {
@@ -2224,6 +2366,7 @@ async function provision({ appId, testMode = false, deps }) {
       stripeEndpointOwner: ctx.stripeEndpointOwner,
       stripeEnvironmentBinding: ctx.stripeEnvironmentBinding,
       stripeRouteAccountId: ctx.stripeRouteAccountId,
+      ...(build?.capacityPreflight ? { capacityPreflight: build.capacityPreflight } : {}),
       environmentClaim: previous.exists ? previous.data().environmentClaim || null : null,
       resources: ctx.resources,
     });
@@ -2267,7 +2410,7 @@ async function provision({ appId, testMode = false, deps }) {
     await recordFailure(ctx, err.step, err.message, {
       needsHelp: err.needsHelp === true,
       needsReconnect: err.step?.id === 'tickets' && err instanceof ConsoleError && err.code === 'connection-needed',
-      attempt: err.attempt, attempts: err.attempts, runUrl: err.runUrl,
+      reason: err.reason, attempt: err.attempt, attempts: err.attempts, runUrl: err.runUrl,
     });
     return 1;
   }
@@ -2431,6 +2574,7 @@ function parseArgs(argv) {
     } else if (argv[i] === '--test-mode') args.testMode = true;
     else if (argv[i] === '--mark-stopped') args.markStopped = true;
     else if (argv[i] === '--guard-attempt') args.guardAttempt = true;
+    else if (argv[i] === '--check-capacity') args.checkCapacity = true;
     else if (argv[i] === '--enroll-auto-deploy') args.enrollAutoDeploy = true;
     else if (argv[i] === '--remove-auto-deploy') args.removeAutoDeploy = true;
     else if (argv[i] === '--restore-auto-deploy') args.restoreAutoDeploy = true;
@@ -2445,6 +2589,7 @@ function parseArgs(argv) {
   const enrollment = modes > 0;
   return APP_ID_RE.test(args.appId) && !(enrollment && (args.testMode || args.markStopped))
     && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
+    && !(args.checkCapacity && (args.guardAttempt || args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
     && modes <= 1
     && !((args.syncAccess || args.syncEventMount)
       && (args.testMode || args.markStopped || enrollment || args.removeDue || args.confirmSite !== undefined))
@@ -2505,11 +2650,12 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --check-capacity | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
     return 2;
   }
   const deps = makeDeps(env);
   if (args.syncTeams) return syncTeams({ deps });
+  if (args.checkCapacity) return checkProvisionCapacity({ appId: args.appId, deps });
   if (args.guardAttempt) {
     if (!APP_ID_RE.test(env.PROVISION_ATTEMPT_ID || '')) return 2;
     console.log(`proceed=${await guardProvisionAttempt({ appId: args.appId, attemptId: env.PROVISION_ATTEMPT_ID, db: deps.db })}`);
@@ -2532,4 +2678,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };
+module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, checkProvisionCapacity, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };

@@ -95,6 +95,19 @@ test('saveConsoleSettings checks each value, stores only the three fields, and a
   assert.deepEqual(db.read('console_config/settings'), stored);
 });
 
+test('the Postmark server limit accepts a positive count or unlimited and can be cleared', async () => {
+  const db = seeded();
+  const settings = db.read('console_config/settings');
+  const save = (postmarkServerLimit) => saveConsoleSettings({ db }, { body: { settings: { ...settings, postmarkServerLimit } }, user: ops });
+  await save('5');
+  assert.equal(db.read('console_config/settings').postmarkServerLimit, 5);
+  await save('Unlimited');
+  assert.equal((await getConsoleSettings({ db }, { user: ops })).body.settings.postmarkServerLimit, 'unlimited');
+  await assert.rejects(save('2.5'), { status: 400, field: 'postmarkServerLimit' });
+  await save('');
+  assert.equal((await getConsoleSettings({ db }, { user: ops })).body.settings.postmarkServerLimit, undefined);
+});
+
 const AGREEMENT = { title: 'Test agreement', body: 'First test paragraph.\n\nSecond test paragraph.' };
 const dep = (db) => ({ db, now: () => NOW });
 const audits = (db) => db.paths('console_audit/').map((path) => db.read(path));

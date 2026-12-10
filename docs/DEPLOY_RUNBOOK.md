@@ -1528,6 +1528,10 @@ Every 15 minutes the Console's `runTeamSyncDispatch` Cloud Scheduler job dispatc
 
 Use placeholders from your own records. Nothing below belongs in the repository.
 
+Set the Postmark server limit in **Console settings** from the current Postmark plan. On December 10, 2026, Basic listed five servers and Platform listed unlimited servers. Confirm the active plan before entering its limit or `unlimited`. A limit set too low can pause an otherwise valid build. A limit set too high can let the build reach Postmark before the provider refuses it. Update the setting after a plan change. [Postmark plans](https://postmarkapp.com/pricing/)
+
+The workflow's first job reads capacity before any site resources are created. The build record keeps the usage, limit, and reason for any unknown count. Confirmed exhaustion pauses the request and alerts the configured agents. A provider quota refusal during creation uses the same Owner message. Start a new build attempt after the hosting team clears the limit. The existing project and site records stay with the request.
+
 1. **Provisioner service account, in the console project.**
 
    ```sh

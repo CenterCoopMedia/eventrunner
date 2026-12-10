@@ -33,6 +33,14 @@ test('a team_sync dispatch runs only the team sync, in the same group as the sch
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });
 
+test('the capacity check runs in the trusted guard before the job that creates site resources', () => {
+  const guard = workflow.slice(workflow.indexOf('\n  guard:'), workflow.indexOf('\n  provision:'));
+  assert.match(guard, /environment: provisioning/);
+  assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
+  assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount \}\}/);
+  assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
+});
+
 test('existing-site access sync uses the provisioner identity without build finalization or enrollment', () => {
   assert.match(workflow, /sync_access:\s+description: Repair configured support signer access on one completed client\.\s+required: false\s+type: boolean\s+default: false/);
   assert.match(workflow, /if \[ "\$SYNC_ACCESS" = "true" \]; then\s+node scripts\/provision-client\.cjs --application "\$APPLICATION_ID" --sync-access/);

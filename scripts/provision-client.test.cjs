@@ -20,7 +20,7 @@ const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
 const { getTeam } = require('../console/functions/src/organizations.cjs');
-const { SERVICES, STEPS, brandingProblem, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
+const { SERVICES, STEPS, brandingProblem, checkProvisionCapacity, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -652,6 +652,54 @@ test('rate limits, transient reads and a lost bucket create response converge on
   assert.equal(reads, 4);
   assert.deepEqual(waits.slice(0, 2), [60_000, 120_000]);
   assert.deepEqual(fake.db.read('console_builds/a1').resources.buckets, [`${PROJECT}.firebasestorage.app`]);
+});
+
+test('capacity check blocks a full Postmark plan before any provider resource is created', async () => {
+  const fake = setup();
+  await fake.db.doc('console_config/settings').update({ postmarkServerLimit: 5 });
+  fake.state.servers.push(...Array.from({ length: 5 }, (_, index) => ({ ID: index + 1, Name: `used-${index}` })));
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.state.project, null);
+  assert.ok(!fake.calls.some(({ method, url }) => method === 'POST' && url === 'https://api.postmarkapp.com/servers'));
+  const build = fake.db.read('console_builds/a1');
+  assert.deepEqual(build.capacityPreflight.checks.find(({ resource }) => resource === 'Postmark servers'), {
+    resource: 'Postmark servers', used: 5, limit: 5, needed: 1,
+  });
+  assert.match(build.error, /Postmark servers \(5 of 5 in use\)/);
+  assert.equal(fake.db.read('applications/a1').buildStart.reason, 'capacity');
+  assert.equal(fake.db.read('applications/a1').buildStart.needsHelp, true);
+  assert.ok(fake.mailer.sent.some((mail) => mail.kind === 'operator' || mail.noticeKind === 'build-run-failed'));
+});
+
+test('reusing a Postmark server or confirming an unlimited plan needs no free server slot', async () => {
+  for (const limit of [1, 'unlimited', null]) {
+    const fake = setup();
+    await fake.db.doc('console_config/settings').update({ postmarkServerLimit: limit });
+    fake.state.servers.push({ ID: 1, Name: limit === 1 ? 'nclocal' : 'used' });
+    assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+    const capacity = fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Postmark servers');
+    assert.equal(capacity.used, 1);
+    if (limit === 1) assert.equal(capacity.needed, 0);
+    if (limit === 'unlimited') assert.equal(capacity.unlimited, true);
+    if (limit === null) assert.match(capacity.unknown, /current Postmark plan/);
+    assert.equal(fake.state.project, null);
+  }
+});
+
+test('Postmark entitlement refusal after a capacity check uses the same hosting-team recovery', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const url = 'https://api.postmarkapp.com/servers';
+  fake.deps.fetch = (address, init) => address === url && init.method === 'POST'
+    ? Promise.resolve(answer({ ErrorCode: 614, Message: 'Server limit reached' }, 422)) : fetch(address, init);
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const build = fake.db.read('console_builds/a1');
+  assert.equal(build.failedStep, 'email');
+  assert.match(build.error, /Postmark rejected create the mail server/);
+  assert.equal(fake.db.read('applications/a1').buildStart.reason, 'capacity');
+  fake.deps.fetch = fetch;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/v3/projects')).length, 1);
 });
 
 test('a second GitHub dispatch of the same attempt cannot provision after the first fails', async () => {
