@@ -1558,33 +1558,33 @@
 
   /* The inverse band (shared/themeAppearance THEME_SECTION_BANDS). Its colours
      are the other mode's (scripts/lib/tokens.cjs modeSelector); this rule
-     lays the ground. The ground bleeds to the viewport edges as a spread
-     shadow clipped to the band's own height, so the band changes no width
-     or position inside it. */
+     lays the ground. The ground bleeds to the viewport edges as a one-colour
+     border image with a sideways outset: ink overflow, so the band adds no
+     scroll width and moves nothing inside it. */
   .tone-band {
     background-color: rgb(var(--color-surface-rgb));
     color: rgb(var(--color-text-primary-rgb));
-    box-shadow: 0 0 0 100vmax rgb(var(--color-surface-rgb));
-    clip-path: inset(0 -100vmax);
+    border-image: linear-gradient(rgb(var(--color-surface-rgb)) 0 0) fill 0 / / 0 100vmax;
     padding-block: var(--space-lg);
   }
 
   /* The halftone treatment (THEME_IMAGE_TREATMENTS). The photograph turns to
      warm monochrome and shows through a dot screen: a mask, so the dots need
      no colour of their own and the image keeps its box, position and focal
-     point. Paper gets the plain photograph. */
+     point. Each dot is a hard stop, so the screen is a pattern, not a
+     shade. Paper gets the plain photograph. */
   @media screen {
     :root[data-image-treatment='halftone'] .event-hero__art {
       filter: grayscale(1) sepia(0.18) contrast(1.12);
       -webkit-mask-image: radial-gradient(
         circle,
-        rgb(var(--color-text-primary-rgb)) 0 48%,
-        rgb(var(--color-text-primary-rgb) / 0.62) 58%
+        rgb(var(--color-text-primary-rgb)) 0 50%,
+        rgb(var(--color-text-primary-rgb) / 0.62) 50%
       );
       mask-image: radial-gradient(
         circle,
-        rgb(var(--color-text-primary-rgb)) 0 48%,
-        rgb(var(--color-text-primary-rgb) / 0.62) 58%
+        rgb(var(--color-text-primary-rgb)) 0 50%,
+        rgb(var(--color-text-primary-rgb) / 0.62) 50%
       );
       -webkit-mask-size: 4px 4px;
       mask-size: 4px 4px;
@@ -2242,6 +2242,7 @@
     .site-header-title--with-mark {
       @apply sr-only;
     }
+    .site-header-motif-mark--with-mark { display: none; }
     /* Logo and name on a phone: the name sits under the logo rather than
        beside it, so neither is cut short (#1167). The title's max-w-full
        ends a long name in an ellipsis before the Menu button. */

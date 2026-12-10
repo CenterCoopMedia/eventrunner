@@ -77,15 +77,20 @@ export default function Header({
     </span>
   );
   // The motif mark rides with the name and never stands in for it, so it
-  // stays out when only the logo shows.
-  const motifNode = motifMark && !logoOnly
-    ? <Motif slot="nameplate-mark" className="site-header-motif-mark" />
+  // stays out when only the logo shows or the name is blank, and leaves
+  // with the name where an icon takes the name's place on phones.
+  const motifNode = motifMark && !logoOnly && name
+    ? <Motif slot="nameplate-mark" className={`site-header-motif-mark${titleClass ? ' site-header-motif-mark--with-mark' : ''}`} />
     : null;
+  // With the mark on, it and the name travel as one unit, so a stacked
+  // logo-and-name header on a phone keeps the mark beside the name.
+  const named = motifNode
+    ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
+    : title;
   const wordmark = (
     <span className={`inline-flex max-w-full items-start gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
-      {motifNode}
-      {title}
+      {named}
     </span>
   );
   const identityLink = (body) => (

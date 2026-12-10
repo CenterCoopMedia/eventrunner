@@ -251,11 +251,11 @@ Publishing is refused when any defined foreground/background pair fails its bar,
 
 ### The inverse band
 
-**Ticket checkout background** can set the ticket purchase flow on a band in the other mode's palette: Dark ink on the light ground under a dark site, light on dark under a light one. The band is a class, `.tone-band`, and every mode block names it under the opposite mode, so each semantic token on the band resolves from the other palette, client overrides included. Contrast holds because each palette already passes on its own. The ground runs to the viewport edges through a spread shadow and a clip path, so the band adds no scroll width and shifts nothing. Print sets the band in the light edition with the rest of the page. In the admin's page preview the band inverts against the preview's own mode.
+**Ticket checkout background** can set the ticket purchase flow on a band in the other mode's palette: Dark ink on the light ground under a dark site, light on dark under a light one. The band is a class, `.tone-band`, and every mode block names it under the opposite mode, so each semantic token on the band resolves from the other palette, client overrides included. Contrast holds because each palette already passes on its own. The ground runs to the viewport edges through a one-colour border image with a sideways outset, so the band adds no scroll width and shifts nothing. Print sets the band in the light edition with the rest of the page. In the admin's page preview the band inverts against the preview's own mode.
 
 ### Photo style
 
-**Photo style** can show the homepage and banner photos as a newspaper halftone: Warm black and white, a little more contrast, and a 4px dot screen cut by a mask whose stops come from the ink token. It is screen only, so print keeps the photo as uploaded. The choice lands as `data-image-treatment` on the root element, and the attribute is absent unless a client picks it.
+**Photo style** can show the homepage and banner photos as a newspaper halftone: Warm black and white, a little more contrast, and a 4px dot screen cut by a mask with hard stops, so it is a pattern rather than a shade. It is screen only, so print keeps the photo as uploaded. The choice lands as `data-image-treatment` on the root element, and the attribute is absent unless a client picks it.
 
 ## Tokens
 

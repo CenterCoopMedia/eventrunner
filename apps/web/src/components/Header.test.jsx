@@ -129,3 +129,35 @@ describe('Header treatments', () => {
     expect(container.querySelectorAll('p')).toHaveLength(1);
   });
 });
+
+// The theme's nameplate mark rides with the name and never stands in for it.
+describe('Header motif mark', () => {
+  const markIn = (container) => container.querySelector('[data-motif-slot="nameplate-mark"]');
+  const icon = <img src="/branding/mark.svg" alt="" />;
+
+  it('renders nothing new unless asked', () => {
+    const { container } = renderHeader();
+    expect(markIn(container)).toBeNull();
+    expect(container.querySelector('.site-header-named')).toBeNull();
+  });
+
+  it('sits beside the name, grouped with it', () => {
+    const { container } = renderHeader({ motifMark: true });
+    const group = container.querySelector('.site-header-named');
+    expect(group).not.toBeNull();
+    expect(group.contains(markIn(container))).toBe(true);
+    expect(group.textContent).toBe('[Fixture] Harbour Summit');
+  });
+
+  it('stays out when the logo replaces the name or the name is blank', () => {
+    expect(markIn(renderHeader({ motifMark: true, mark: icon, identity: 'logo' }).container)).toBeNull();
+    expect(markIn(renderHeader({ motifMark: true, mark: icon, name: '' }).container)).toBeNull();
+  });
+
+  it('leaves with the name on phones when an icon stands in for it', () => {
+    const iconOnPhone = markIn(renderHeader({ motifMark: true, mark: icon }).container);
+    expect(iconOnPhone.classList.contains('site-header-motif-mark--with-mark')).toBe(true);
+    const nameShown = markIn(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
+    expect(nameShown.classList.contains('site-header-motif-mark--with-mark')).toBe(false);
+  });
+});
