@@ -175,7 +175,7 @@ function createWebVitalsHandler({ recorder }) {
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   let recorder;
 

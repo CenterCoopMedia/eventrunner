@@ -30,7 +30,7 @@ function createReadRequestScreenshotHandler({ auth, db, now = Date.now }) {
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { getAuth } = require('firebase-admin/auth');
   const { getDb } = require('../core/firestore.cjs');
   const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');

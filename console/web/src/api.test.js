@@ -106,6 +106,7 @@ describe('callApi', () => {
     vi.stubGlobal('fetch', fetch);
     let outcome;
     const request = callApi(name).then((value) => { outcome = value; });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     await vi.advanceTimersByTimeAsync(60000);
     expect(outcome).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -223,5 +224,39 @@ describe('callApi', () => {
       json: async () => ({ error: { code, message } }),
     }));
     await expect(callApi('getTeam')).rejects.toThrow('We could not complete this action. Try again.');
+  });
+
+  it('retries a write that got no answer with the same key, and sends a double click once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'request-in-progress', message: 'Still running.' } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ inviteId: 'i1' }) });
+    vi.stubGlobal('fetch', fetch);
+    const body = { orgId: 'o1', email: 'cal@example.org' };
+    const first = callApi('inviteMember', body);
+    const second = callApi('inviteMember', body);
+    let settled = false;
+    Promise.allSettled([first, second]).then(() => { settled = true; });
+    while (!settled) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(await first).toEqual({ inviteId: 'i1' });
+    expect(await second).toEqual({ inviteId: 'i1' });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+    vi.useRealTimers();
+  });
+
+  it('sends no key with a read', async () => {
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ team: [] }) }));
+    vi.stubGlobal('fetch', fetch);
+    await callApi('getTeam', {});
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Idempotency-Key');
   });
 });

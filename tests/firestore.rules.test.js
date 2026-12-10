@@ -667,6 +667,8 @@ describe("server-only collections stay deny-all", () => {
     "auth_send_ceiling",
     "sent_emails",
     "email_claims",
+    // Stored first answers to a write, replayed for a repeat (#1790).
+    "request_replays",
     // Announcement email (issues #202, #490): recipient lists, signing keys,
     // opt-outs, and the unsubscribe rate limit.
     "announcement_sends",

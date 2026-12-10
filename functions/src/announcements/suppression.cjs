@@ -341,7 +341,7 @@ function createRemoveEmailSuppressionHandler({ db, auth, getConfig, now = Date.n
 
 /** Deployable exports: emailUnsubscribe, removeEmailSuppression. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const buildDeps = () => {
     const { getDb } = require('../core/firestore.cjs');

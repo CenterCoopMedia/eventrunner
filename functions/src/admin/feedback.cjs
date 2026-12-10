@@ -393,7 +393,7 @@ function createUpdateFeedbackStatusHandler({ db, auth, getConfig, now = Date.now
 
 /** Deployable exports: submitFeedback, updateFeedbackStatus. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
 

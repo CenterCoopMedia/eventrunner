@@ -11,7 +11,24 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
+// A write with no answer is retried with the same key before it is reported.
+async function afterRetries(call) {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  try {
+    let done = false;
+    const settled = call().catch((caught) => caught).finally(() => { done = true; });
+    while (!done) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    return await settled;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 beforeEach(() => {
+  sessionStorage.clear();
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -22,6 +39,33 @@ describe('callAdminEndpoint', () => {
     await callAdminEndpoint('cmsSavePage', { page: {} }, getIdToken);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer id-token');
     expect(fetch.mock.calls[0][1].method).toBe('POST');
+  });
+
+  it('sends one key per write intent and retries a lost answer with it; a read carries none', async () => {
+    fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(409, { error: { code: 'request-in-progress' } }))
+      .mockResolvedValueOnce(response(200, { ok: true, replayed: true }));
+    expect(await afterRetries(() => callAdminEndpoint('saveLiveUpdate', { text: 'Doors open' }, getIdToken))).toEqual({ ok: true, replayed: true });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(3);
+    expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+    expect(new Set(keys).size).toBe(1);
+    fetch.mockResolvedValueOnce(response(200, { ok: true }));
+    await callAdminEndpoint('saveLiveUpdate', { text: 'Doors open' }, getIdToken);
+    expect(fetch.mock.calls[3][1].headers['Idempotency-Key']).not.toBe(keys[0]);
+    fetch.mockResolvedValueOnce(response(200, { items: [] }));
+    await callAdminEndpoint('listSentEmails', {}, getIdToken);
+    expect(fetch.mock.calls[4][1].headers['Idempotency-Key']).toBeUndefined();
+  });
+
+  it('sends a double click of one write once and gives both callers its answer', async () => {
+    let answer;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const first = callAdminEndpoint('saveLiveUpdate', { text: 'Lunch' }, getIdToken);
+    const second = callAdminEndpoint('saveLiveUpdate', { text: 'Lunch' }, getIdToken);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    answer(response(200, { id: 'one' }));
+    expect(await Promise.all([first, second])).toEqual([{ id: 'one' }, { id: 'one' }]);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('stamps the write clock after a confirmed write, and not after a read or a failure', async () => {
@@ -84,8 +128,9 @@ describe('callAdminEndpoint', () => {
   });
 
   it('reports a request with no answer as unconfirmed, never as not saved', async () => {
-    fetch.mockRejectedValueOnce(new Error('offline'));
-    const error = await callAdminEndpoint('cmsSavePage', {}, getIdToken).catch((caught) => caught);
+    fetch.mockRejectedValue(new Error('offline'));
+    const error = await afterRetries(() => callAdminEndpoint('cmsSavePage', {}, getIdToken));
+    expect(fetch).toHaveBeenCalledTimes(4);
     expect(error).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed', status: 0 });
     expect(error.message).toMatch(/may or may not have gone through/);
     expect(error.message).toMatch(/new tab/);
@@ -94,10 +139,13 @@ describe('callAdminEndpoint', () => {
   });
 
   it('reports a gateway error or the server catch-all as unconfirmed', async () => {
-    fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
-    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 504 });
-    fetch.mockResolvedValueOnce(response(500, { error: { code: 'internal', message: 'The request could not be completed.' } }));
-    await expect(callAdminEndpoint('cmsSavePage', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed', status: 500 });
+    fetch.mockResolvedValue({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
+    expect(await afterRetries(() => callAdminEndpoint('cmsSavePage', {}, getIdToken))).toMatchObject({ code: 'unconfirmed', status: 504 });
+    fetch.mockClear();
+    fetch.mockResolvedValue(response(500, { error: { code: 'internal', message: 'The request could not be completed.' } }));
+    expect(await afterRetries(() => callAdminEndpoint('cmsSavePage', {}, getIdToken))).toMatchObject({ code: 'unconfirmed', status: 500 });
+    // The server answered, so the write is not sent again.
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('reports a read with no answer as a load failure, not an unconfirmed change', async () => {
@@ -120,12 +168,12 @@ describe('callAdminEndpoint', () => {
     await expect(callAdminEndpoint('sendSessionConfirmation', { preview: true }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
     fetch.mockRejectedValueOnce(new Error('offline'));
     await expect(callAdminEndpoint('importRecordsCsv', { dryRun: true }, getIdToken)).rejects.toMatchObject({ code: 'unreachable' });
-    fetch.mockRejectedValueOnce(new Error('offline'));
-    await expect(callAdminEndpoint('sendSessionPitchNotice', {}, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
-    fetch.mockRejectedValueOnce(new Error('offline'));
-    await expect(callAdminEndpoint('webAddress', { action: 'check' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
-    fetch.mockRejectedValueOnce(new Error('offline'));
-    await expect(callAdminEndpoint('ticketingCommerceAdmin', { action: 'saveCatalog' }, getIdToken)).rejects.toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValue(new Error('offline'));
+    expect(await afterRetries(() => callAdminEndpoint('sendSessionPitchNotice', {}, getIdToken))).toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValue(new Error('offline'));
+    expect(await afterRetries(() => callAdminEndpoint('webAddress', { action: 'check' }, getIdToken))).toMatchObject({ code: 'unconfirmed' });
+    fetch.mockRejectedValue(new Error('offline'));
+    expect(await afterRetries(() => callAdminEndpoint('ticketingCommerceAdmin', { action: 'saveCatalog' }, getIdToken))).toMatchObject({ code: 'unconfirmed' });
     fetch.mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new Error('html'); } });
     await expect(callAdminEndpoint('invoiceAdmin', { action: 'get' }, getIdToken)).rejects.toMatchObject({ code: 'unknown', status: 504 });
   });

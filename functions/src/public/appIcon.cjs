@@ -87,7 +87,7 @@ function createAppIconHandler({ getConfig, fetchImpl = globalThis.fetch, log = c
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   // One handler per container, so the resized icons it holds are reused.
   const handler = createAppIconHandler({

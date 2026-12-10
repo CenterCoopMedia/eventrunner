@@ -2,6 +2,7 @@
 // with the signed-in user's ID token. console/firebase.json rewrites each
 // path to the function of the same name. VITE_CONSOLE_API_BASE points a
 // local dev server at the functions emulator instead.
+import { IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
 import { auth } from './firebase.js';
 
 const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
@@ -40,7 +41,7 @@ export class ApiError extends Error {
 export async function callApi(name, body = {}, { keepalive = false, freshToken = false } = {}) {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
-  if (!READ_ACTIONS.has(name)) return postApi(user, name, body, keepalive);
+  if (!READ_ACTIONS.has(name)) return postWrite(user, name, body, keepalive);
 
   const controller = new AbortController();
   let timer;
@@ -60,7 +61,28 @@ export async function callApi(name, body = {}, { keepalive = false, freshToken =
   }
 }
 
-async function postApi(user, name, body, keepalive, signal, freshToken) {
+// A write carries one key per intent and is retried with it while no answer
+// arrives; the server answers every repeat with the first answer (#1790,
+// shared/requestIntent and shared/idempotency).
+async function postWrite(user, name, body, keepalive) {
+  const outcome = await runIntent({
+    url: `/api/${name}`,
+    body,
+    attempt: async (key) => {
+      try {
+        return { result: { ok: await postApi(user, name, body, keepalive, undefined, false, key) }, retry: false };
+      } catch (error) {
+        // Retry only when no answer arrived or the first try still runs.
+        const lost = error instanceof ApiError && (error.code === 'network' || error.code === 'request-in-progress');
+        return { result: { error }, retry: lost };
+      }
+    },
+  });
+  if (outcome.error) throw outcome.error;
+  return outcome.ok;
+}
+
+async function postApi(user, name, body, keepalive, signal, freshToken, key) {
   let token;
   try {
     token = freshToken ? await user.getIdToken(true) : await user.getIdToken();
@@ -80,7 +102,7 @@ async function postApi(user, name, body, keepalive, signal, freshToken) {
   try {
     response = await fetch(`${BASE}/api/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(key ? { [IDEMPOTENCY_HEADER]: key } : {}) },
       body: serialized,
       ...(canKeepAlive ? { keepalive: true } : {}),
       ...(signal ? { signal } : {}),

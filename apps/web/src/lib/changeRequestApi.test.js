@@ -75,8 +75,13 @@ describe('submitChangeRequest', () => {
 
   it.each(['transport', 'response body'])('settles and aborts a stalled %s', async (stall) => {
     vi.useFakeTimers();
-    const never = () => new Promise(() => {});
-    const fetchImpl = stall === 'transport' ? vi.fn(never) : vi.fn(async () => ({ ok: true, json: never }));
+    // As in a browser, the abort ends the stalled request or body read.
+    const never = (signal) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    });
+    const fetchImpl = stall === 'transport'
+      ? vi.fn((url, init) => never(init.signal))
+      : vi.fn(async (url, init) => ({ ok: true, json: () => never(init.signal) }));
     const pending = submitChangeRequest(PAYLOAD, { user, env: ENV, fetchImpl });
     await vi.advanceTimersByTimeAsync(CHANGE_REQUEST_TIMEOUT_MS - 1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);

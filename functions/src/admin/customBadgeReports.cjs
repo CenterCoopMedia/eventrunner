@@ -267,7 +267,7 @@ function createKeepCustomBadgeReportHandler({ db, auth, getConfig, now = () => n
 
 /** Deployable exports: reportCustomBadge, keepCustomBadgeReport. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   const withCors = (handler) => async (req, res) => {

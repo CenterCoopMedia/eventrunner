@@ -139,6 +139,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Stored first answers to a write, replayed for a repeat (#1790).
+    match /request_replays/{replayId} {
+      allow read, write: if false;
+    }
+
     // Operator review (ADR 0007). The review functions write the
     // audit log; an operator reads it.
     match /console_audit/{entryId} {

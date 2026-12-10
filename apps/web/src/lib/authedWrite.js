@@ -16,6 +16,8 @@
 // part-way publish with a queueId) is the server's own account of what
 // happened, so it is a refusal whose message is kept intact.
 
+import { IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
+
 export const CONFIRMED = 'confirmed';
 export const REFUSED = 'refused';
 export const UNCONFIRMED = 'unconfirmed';
@@ -53,13 +55,39 @@ export function responseOutcome(status, body) {
  * for a network failure: a request that left and got no answer is
  * `unconfirmed`.
  *
+ * A write carries one idempotency key per intent (shared/requestIntent) and
+ * is retried with that key while no answer arrives or the server reports
+ * the first try still running; the server answers every repeat with the
+ * first answer (#1790). `idempotent: false` is for a call that only reads.
+ *
  * @param {string} url
  * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
- *           headers?: Record<string, string>, signal?: AbortSignal }} options
+ *           headers?: Record<string, string>, signal?: AbortSignal,
+ *           idempotent?: boolean, intent?: object }} options `intent`
+ *           passes storage, delays or sleep to runIntent
  * @returns {Promise<{ outcome: 'confirmed'|'refused'|'unconfirmed',
  *   status: number, body: any }>} status is 0 when no answer came back
  */
-export async function postAuthed(url, { token, body, fetchImpl, headers = {}, signal } = {}) {
+export async function postAuthed(url, { token, body, fetchImpl, headers = {}, signal, idempotent = true, intent = {} } = {}) {
+  const send = (extra) => postOnce(url, { token, body, fetchImpl, headers: { ...headers, ...extra }, signal });
+  if (!idempotent) return send({});
+  return runIntent({
+    ...intent,
+    url,
+    body,
+    signal,
+    attempt: async (key) => {
+      const answer = await send({ [IDEMPOTENCY_HEADER]: key });
+      // Retry only when no answer arrived. A coded failure (`internal`
+      // included) is the server's answer, and it released the key, so a
+      // retry would run the action again.
+      const noAnswer = answer.outcome === UNCONFIRMED && (answer.status === 0 || answer.status === 408 || answer.body === null);
+      return { result: answer, retry: noAnswer || answer.body?.error?.code === 'request-in-progress' };
+    },
+  });
+}
+
+async function postOnce(url, { token, body, fetchImpl, headers, signal }) {
   const send = fetchImpl ?? fetch;
   let response;
   try {
@@ -124,8 +152,8 @@ export function isUnconfirmedError(error) {
  *           refusal: string, unconfirmed?: string }} options
  * @returns {Promise<any>}
  */
-export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE }) {
-  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers });
+export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE, intent }) {
+  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers, intent });
   if (outcome === CONFIRMED) return answer;
   if (outcome === UNCONFIRMED) throw toError({ code: UNCONFIRMED, status, message: unconfirmed, error: {} });
   const error = answer?.error ?? {};

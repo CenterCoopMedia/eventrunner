@@ -1025,7 +1025,7 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
 
 /** Deployable exports. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
   const { internals: otpInternals } = require('../auth/otp.cjs');

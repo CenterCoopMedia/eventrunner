@@ -43,8 +43,10 @@ describe('postAuthed', () => {
 
   it('reports a request that got no answer as unconfirmed instead of throwing', async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(postAuthed('https://fn.example/save', { token: 't', fetchImpl }))
+    const intent = { sleep: async () => {} };
+    await expect(postAuthed('https://fn.example/save', { token: 't', fetchImpl, intent }))
       .resolves.toEqual({ outcome: UNCONFIRMED, status: 0, body: null });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
   it('confirms a 2xx whose body is not JSON', async () => {

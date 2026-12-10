@@ -128,7 +128,11 @@ export async function callAdminEndpoint(name, body, getIdToken) {
     });
   }
 
-  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, { token, body });
+  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, {
+    token,
+    body,
+    idempotent: !isReadCall(name, body),
+  });
   if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
     // A read changes nothing, so a lost answer is only a load failure.
     throw new AdminApiError({ code: 'unreachable', status, message: UNREACHABLE_MESSAGE });

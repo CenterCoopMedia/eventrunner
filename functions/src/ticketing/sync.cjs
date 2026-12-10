@@ -561,7 +561,7 @@ function createTicketingSyncHandler({ db, provider, auth, getConfig, now, log = 
  * firebase-admin.
  */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { onSchedule } = require('firebase-functions/v2/scheduler');
   const { defineSecret } = require('firebase-functions/params');
   const { ticketingSecretNames } = require('./providers/index.cjs');

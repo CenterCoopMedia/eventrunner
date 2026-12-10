@@ -80,7 +80,7 @@ async function setMaterialReviewStatus({ db, materialId, reviewStatus, actor, no
 
 /** Deployable export: setMaterialReviewStatus (admin only). */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   return {

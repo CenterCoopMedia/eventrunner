@@ -196,7 +196,8 @@ describe('accepting', () => {
       validate: jsonResponse(200, VALID_INVITE),
       accept: () => {
         calls += 1;
-        if (calls === 1) throw new TypeError('Failed to fetch');
+        // The first click and its three automatic retries all lose the reply.
+        if (calls <= 4) throw new TypeError('Failed to fetch');
         // The same account's repeat gets the original success back.
         return jsonResponse(200, { speakerId: 'rae', speakerName: 'Rae', alreadyAccepted: true });
       },

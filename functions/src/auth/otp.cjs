@@ -460,7 +460,7 @@ function withAppCheckGate(handler, { enforced, getAppCheck, log = console }) {
 
 /** Deployable exports: sendOtpCode, verifyOtpCode, cleanup. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { onSchedule } = require('firebase-functions/v2/scheduler');
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;

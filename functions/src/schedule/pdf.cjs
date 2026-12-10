@@ -594,7 +594,7 @@ function createBuildMySchedulePdfHandler({ db, auth, getConfig, log = console })
 
 /** Deployable exports: buildSchedulePdf (public GET), buildMySchedulePdf (owner POST). */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   const buildDeps = () => {

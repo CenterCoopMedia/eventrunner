@@ -254,7 +254,7 @@ function orderEmailCheckHandler({ db, env = process.env, fetch = globalThis.fetc
 
 function buildHandlers() {
   const { onDocumentWritten } = require('firebase-functions/v2/firestore');
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const selected = (process.env.EVENT_EMAIL_PROVIDER || '').trim();

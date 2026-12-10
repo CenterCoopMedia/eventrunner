@@ -368,7 +368,7 @@ function createResolveSystemErrorsHandler({ db, auth, getConfig, now = Date.now,
 
 /** Deployable exports: listSystemErrors, resolveSystemErrors, getSystemError. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   const buildDeps = () => {

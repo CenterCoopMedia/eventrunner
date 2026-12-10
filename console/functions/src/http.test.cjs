@@ -127,3 +127,61 @@ test('applyCors answers a preflight and allows only listed origins', () => {
   assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
   assert.deepEqual(parseAllowedOrigins(undefined), []);
 });
+
+test('postEndpoint runs a repeated or concurrent submit with one key once and answers each with the first result', async () => {
+  const { makeFakeDb } = require('./fakes.cjs');
+  const db = makeFakeDb();
+  let runs = 0;
+  let entered;
+  const started = new Promise((resolve) => { entered = resolve; });
+  let finish;
+  const gate = new Promise((resolve) => { finish = resolve; });
+  const handler = postEndpoint({ auth, db, log: QUIET }, async () => {
+    runs += 1;
+    entered();
+    await gate;
+    return { status: 201, body: { inviteId: `invite-${runs}` } };
+  });
+  const keyed = () => {
+    const req = makeReq({ token: 'good', body: { email: 'cal@example.org' } });
+    req.headers['idempotency-key'] = 'k-0123456789abcdef';
+    return req;
+  };
+  const first = makeRes();
+  const firstDone = handler(keyed(), first);
+  await started;
+  const concurrent = makeRes();
+  await handler(keyed(), concurrent);
+  assert.equal(concurrent.statusCode, 409);
+  assert.equal(concurrent.body.error.code, 'request-in-progress');
+  finish();
+  await firstDone;
+  const repeat = makeRes();
+  await handler(keyed(), repeat);
+  assert.deepEqual([first.statusCode, first.body], [201, { inviteId: 'invite-1' }]);
+  assert.deepEqual([repeat.statusCode, repeat.body], [201, { inviteId: 'invite-1' }]);
+  assert.equal(runs, 1);
+});
+
+test('postEndpoint releases the key after a refusal, so the retry runs', async () => {
+  const { makeFakeDb } = require('./fakes.cjs');
+  const db = makeFakeDb();
+  let runs = 0;
+  const handler = postEndpoint({ auth, db, log: QUIET }, async () => {
+    runs += 1;
+    if (runs === 1) throw new ConsoleError(503, 'mail-unavailable', 'Try again.');
+    return { body: { ok: runs } };
+  });
+  const keyed = () => {
+    const req = makeReq({ token: 'good', body: {} });
+    req.headers['idempotency-key'] = 'k-0123456789abcdef';
+    return req;
+  };
+  const refused = makeRes();
+  await handler(keyed(), refused);
+  assert.equal(refused.statusCode, 503);
+  const retried = makeRes();
+  await handler(keyed(), retried);
+  assert.deepEqual(retried.body, { ok: 2 });
+  assert.equal(runs, 2);
+});
