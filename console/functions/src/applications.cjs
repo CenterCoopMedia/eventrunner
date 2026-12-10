@@ -27,7 +27,7 @@ const { requireMemberOrOperator, toIso, toMillis, validOrgId } = require('./acce
 const { emptyAnswers, withDefaults } = require('./answers.cjs');
 const { RETRY_STATUSES, buildForClient, readBuild } = require('./buildState.cjs');
 const { checkAnswers } = require('./checks.cjs');
-const { connectionsForClient } = require('./connectionState.cjs');
+const { connectionsForClient, mayAddStripeToBuiltSite } = require('./connectionState.cjs');
 const { siteAddress } = require('./siteNames.cjs');
 const { LAUNCH_OWNERS } = require('./organizations.cjs');
 const { readSignupTerms } = require('./consoleSettings.cjs');
@@ -98,7 +98,7 @@ function stepProgress(errors, data) {
 }
 
 /** What the browser gets. The operator also gets who did each change and the review. */
-function applicationForClient(id, data, { role, operator, ownersNeeded, signups, available, build, publicBase, testMode = false }) {
+function applicationForClient(id, data, { role, operator, ownersNeeded, signups, available, build, publicBase, testMode = false, completedBuild = false }) {
   const answers = withDefaults(data.answers);
   const errors = checkAnswers(answers, data.connections, { testMode });
   const draft = data.status === 'draft';
@@ -135,6 +135,8 @@ function applicationForClient(id, data, { role, operator, ownersNeeded, signups,
     canAccept: owner && draft,
     canWithdraw: owner && WITHDRAWABLE.includes(data.status),
     connections: connectionsForClient(data.connections, { available, status: data.status, role, reconnect: build.failed }),
+    ...(owner && completedBuild && mayAddStripeToBuiltSite(data) ? { canAddStripe: true } : {}),
+    ...(owner && data.stripeSetup ? { stripeSetup: data.stripeSetup.state } : {}),
   };
   if (operator) {
     body.frozen = data.frozen || null;
@@ -196,7 +198,8 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
   const ownersNeeded = Math.max(0, LAUNCH_OWNERS - await countOwners(db, orgId));
   const { open } = await readSignupTerms((r) => r.get(), db);
   const route = data.eventMountConsent ? (await eventMountRef(db, ref.id).get()).data() : null;
-  const record = RETRY_STATUSES.includes(data.status) ? await readBuild((r) => r.get(), db, ref.id) : null;
+  const record = RETRY_STATUSES.includes(data.status) || (access.role === 'owner' && mayAddStripeToBuiltSite(data))
+    ? await readBuild((r) => r.get(), db, ref.id) : null;
   const publicBase = route?.appliedPublicBase || route?.standalonePublicBase;
   return {
     body: {
@@ -206,6 +209,7 @@ async function getApplication({ db, connectionsAvailable, consoleTestMode, now =
         signups: { open },
         available: connectionsAvailable,
         build: buildForClient(data, record, now(), { testMode: consoleTestMode }),
+        completedBuild: record?.state === 'done',
         publicBase,
         testMode: consoleTestMode,
       }), confirmationVersion: confirmationVersion(snap) },

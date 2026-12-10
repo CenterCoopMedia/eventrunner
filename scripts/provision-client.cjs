@@ -53,7 +53,7 @@ const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
 const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { ACCOUNT_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
-const { PROVIDERS, PROVIDER_NAMES, liveConnection } = require('../console/functions/src/connectionState.cjs');
+const { PROVIDERS, PROVIDER_NAMES, liveConnection, mayAddStripeToBuiltSite } = require('../console/functions/src/connectionState.cjs');
 const { senderAddress, toInitAnswers } = require('../console/functions/src/checks.cjs');
 const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
@@ -1299,6 +1299,25 @@ async function writeEnvironmentVariables(ctx, { headers, base, stored }, variabl
   return written;
 }
 
+async function writeStripeEnvironmentAccount(ctx, { base, headers }, accountId) {
+  if (!accountId) return false;
+  const secretUrl = `${base}/secrets/EVENT_STRIPE_ACCOUNT_ID`;
+  const secret = await call(ctx, 'read the Stripe identifier metadata', secretUrl, { headers, quiet: true, allow: [404] });
+  const binding = `${ctx.settings.environment}:${accountId}`;
+  // Secret metadata cannot prove the stored value. Keep the last binding in the private build record.
+  if (secret && ctx.stripeEnvironmentBinding === binding) return false;
+  const sodium = require('libsodium-wrappers');
+  await sodium.ready;
+  const key = await call(ctx, 'read the Environment encryption key', `${base}/secrets/public-key`, { headers, quiet: true });
+  const encrypted = sodium.crypto_box_seal(Buffer.from(accountId), Buffer.from(key.key, 'base64'));
+  await call(ctx, 'write the Stripe account identifier', secretUrl, {
+    method: 'PUT', headers, quiet: true,
+    json: { key_id: key.key_id, encrypted_value: Buffer.from(encrypted).toString('base64') },
+  });
+  await ctx.recordRef.update({ stripeEnvironmentBinding: binding });
+  return true;
+}
+
 async function stepEnvironment(ctx) {
   ctx.eventMount = (await eventMountRef(ctx.deps.db, ctx.appId).get()).data();
   const { environment } = ctx.settings;
@@ -1347,24 +1366,7 @@ async function stepEnvironment(ctx) {
   await recordStandalonePublicBase(ctx.deps.db, appId, ctx.publicConfig);
   ctx.vars = deployVariables(ctx);
   const { EVENT_STRIPE_ACCOUNT_ID: stripeAccountId, ...variables } = ctx.vars;
-  if (stripeAccountId) {
-    const secretUrl = `${base}/secrets/EVENT_STRIPE_ACCOUNT_ID`;
-    const secret = await call(ctx, 'read the Stripe identifier metadata', secretUrl, { headers, quiet: true, allow: [404] });
-    const binding = `${environment}:${stripeAccountId}`;
-    // GitHub exposes secret metadata, so the private build record retains the last value written.
-    if (!secret || ctx.stripeEnvironmentBinding !== binding) {
-      const sodium = require('libsodium-wrappers');
-      await sodium.ready;
-      const key = await call(ctx, 'read the Environment encryption key', `${base}/secrets/public-key`, { headers, quiet: true });
-      const encrypted = sodium.crypto_box_seal(Buffer.from(stripeAccountId), Buffer.from(key.key, 'base64'));
-      await call(ctx, 'write the Stripe account identifier', secretUrl, {
-        method: 'PUT', headers, quiet: true,
-        json: { key_id: key.key_id, encrypted_value: Buffer.from(encrypted).toString('base64') },
-      });
-      await ctx.recordRef.update({ stripeEnvironmentBinding: binding });
-      notes.push('wrote the masked Stripe account identifier');
-    }
-  }
+  if (await writeStripeEnvironmentAccount(ctx, env, stripeAccountId)) notes.push('wrote the masked Stripe account identifier');
   const written = await writeEnvironmentVariables(ctx, env, variables);
   if (written > 0) {
     const confirmed = await readEnvironmentVariables(ctx, base, headers);
@@ -1374,6 +1376,69 @@ async function stepEnvironment(ctx) {
     notes.push(`wrote ${written} variables`);
   }
   return summary(notes);
+}
+
+function activeStripeSetup(app) {
+  const connection = liveConnection(app.connections, 'stripe');
+  const connectedAt = toMillis(connection?.connectedAt);
+  return mayAddStripeToBuiltSite(app) && app.stripeSetup?.state === 'authorized' && connectedAt > 0
+    && connectedAt === toMillis(app.stripeSetup.connectedAt) ? connectedAt : null;
+}
+
+async function syncTicketing({ appId, deps }) {
+  const { db, clientDb, clientSecrets } = deps;
+  const appRef = db.collection('applications').doc(appId);
+  const recordRef = db.collection(BUILD_COLLECTION).doc(appId);
+  const [application, build] = await Promise.all([appRef.get(), recordRef.get()]);
+  const app = application.data();
+  const record = build.data();
+  if (app?.stripeSetup?.state === 'applied') return 0;
+  const authorizedAt = app && activeStripeSetup(app);
+  const { projectId, site, environment, domain, region } = record?.resources || {};
+  if (!authorizedAt || record?.state !== 'done' || !projectId || !site || !environment || !domain || !region) {
+    throw new Error('the event must have a completed build and an authorized Stripe connection');
+  }
+
+  const frozen = reviewedAnswers(app);
+  const ctx = {
+    appId, app, deps, recordRef, projectId, site, domain, region, settings: { environment }, name: siteNameOf(app),
+    frozen: { ...frozen, tickets: { ...frozen.tickets, choice: 'stripe' } },
+    testMode: record.testMode === true, clientSecrets: clientSecrets(projectId),
+    ticketsKey: record.ticketsKey, ticketsChangedAt: record.ticketsChangedAt,
+    stripeEndpointId: record.stripeEndpointId, stripeEndpointOwner: record.stripeEndpointOwner,
+    stripeRouteAccountId: record.stripeRouteAccountId, stripeEnvironmentBinding: record.stripeEnvironmentBinding,
+  };
+  const target = await readEnvironment(ctx, environment);
+  if (!target.existing || target.stored.get(OWNER_VARIABLE) !== appId || target.stored.get('EVENT_FIREBASE_PROJECT_ID') !== projectId
+      || target.stored.get('EVENT_HOSTING_SITE') !== site || !['manual', 'stripe'].includes(target.stored.get('EVENT_TICKETING_PROVIDER'))) {
+    throw new Error('the deployment environment is not the event’s spreadsheet or Stripe site');
+  }
+
+  // A missing catalog is already closed. Preserve draft inventory and prevent a previously saved catalog from opening during the switch.
+  const client = clientDb(projectId);
+  const catalog = client.doc('ticket_catalog/current');
+  await client.runTransaction(async (tx) => {
+    const current = await tx.get(catalog);
+    if (current.exists && current.data().salesPaused !== true) tx.update(catalog, { salesPaused: true });
+  });
+
+  await stepTickets(ctx);
+  await recordTicketRegistration(ctx, client, []);
+  const { EVENT_STRIPE_ACCOUNT_ID: accountId, ...variables } = ctx.ticketVars;
+  await writeStripeEnvironmentAccount(ctx, target, accountId);
+  await writeEnvironmentVariables(ctx, target, variables);
+  const confirmed = await readEnvironmentVariables(ctx, target.base, target.headers);
+  if (confirmed.get(OWNER_VARIABLE) !== appId || Object.entries(variables).some(([name, value]) => confirmed.get(name) !== value)) {
+    throw new Error('the deployment ticket settings could not be confirmed');
+  }
+  await deploy(ctx, { bootstrap: false, after: toMillis(ctx.ticketsChangedAt), fresh: true });
+
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(appRef)).data();
+    if (!current || activeStripeSetup(current) !== authorizedAt) throw new Error('the Stripe authorization changed during deployment');
+    tx.update(appRef, { stripeSetup: { ...current.stripeSetup, state: 'applied' } });
+  });
+  return 0;
 }
 
 /** Apply the effective address for a completed event through a full ordinary deploy. */
@@ -1799,6 +1864,12 @@ async function stepSeed(ctx) {
   if (synced === 'changed') notes.push('updated the site team');
   if (synced === 'last-operator') notes.push('kept the site operators, because the console team has no Owner');
 
+  await recordTicketRegistration(ctx, db, notes);
+  return summary(notes);
+}
+
+async function recordTicketRegistration(ctx, db, notes) {
+  const { runCommand } = ctx.deps;
   const provider = ctx.ticketVars.EVENT_TICKETING_PROVIDER;
   if (PROVIDERS.includes(provider)) {
     const providers = db.collection('config').doc('providers');
@@ -1826,7 +1897,6 @@ async function stepSeed(ctx) {
       notes.push('registered the ticket webhook');
     }
   }
-  return summary(notes);
 }
 
 /** ADR §6.9: attempt the Owner notices, then `ready`. Record the attempt to avoid duplicates. */
@@ -2289,6 +2359,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--restore-auto-deploy') args.restoreAutoDeploy = true;
     else if (argv[i] === '--sync-access') args.syncAccess = true;
     else if (argv[i] === '--sync-event-mount') args.syncEventMount = true;
+    else if (argv[i] === '--sync-ticketing') args.syncTicketing = true;
     else if (argv[i] === '--if-purge-due') args.removeDue = true;
     else if (argv[i] === '--for-archive') args.forArchive = true;
     else if (argv[i] === '--confirm-site') args.confirmSite = argv[++i] || '';
@@ -2296,12 +2367,13 @@ function parseArgs(argv) {
   }
   const modes = [args.enrollAutoDeploy, args.removeAutoDeploy, args.restoreAutoDeploy].filter(Boolean).length;
   const enrollment = modes > 0;
+  const syncModes = [args.syncAccess, args.syncEventMount, args.syncTicketing].filter(Boolean).length;
   return APP_ID_RE.test(args.appId) && !(enrollment && (args.testMode || args.markStopped))
-    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
+    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || syncModes || args.removeDue || args.confirmSite !== undefined))
     && modes <= 1
-    && !((args.syncAccess || args.syncEventMount)
+    && !(syncModes
       && (args.testMode || args.markStopped || enrollment || args.removeDue || args.confirmSite !== undefined))
-    && !(args.syncAccess && args.syncEventMount)
+    && syncModes <= 1
     && (!args.removeDue || args.removeAutoDeploy)
     && (!args.forArchive || (args.removeAutoDeploy && !args.removeDue && args.confirmSite === undefined))
     && (args.confirmSite === undefined || (args.removeAutoDeploy && Boolean(args.confirmSite))) ? args : null;
@@ -2358,7 +2430,7 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount | --sync-ticketing] | --sync-teams');
     return 2;
   }
   const deps = makeDeps(env);
@@ -2372,6 +2444,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.enrollAutoDeploy || args.removeAutoDeploy || args.restoreAutoDeploy) return enrollAutoDeploy({ appId: args.appId, remove: args.removeAutoDeploy, removeDue: args.removeDue, forArchive: args.forArchive, restore: args.restoreAutoDeploy, confirmSite: args.confirmSite, deps });
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
   if (args.syncEventMount) return syncEventMount({ appId: args.appId, deps });
+  if (args.syncTicketing) return syncTicketing({ appId: args.appId, deps });
   return provision({ appId: args.appId, testMode: args.testMode, deps });
 }
 
@@ -2385,4 +2458,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };
+module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams, syncTicketing };

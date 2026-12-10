@@ -197,6 +197,7 @@ export default function ApplicationStatus() {
   const [withdrawResult, setWithdrawResult] = useState(null);
   const [retryResult, setRetryResult] = useState(null);
   const [connectionResults, setConnectionResults] = useState({});
+  const [applyingStripe, setApplyingStripe] = useState(false);
   const [refreshing, setRefreshing] = useState('');
   const [retrying, setRetrying] = useState(false);
   const readSequence = useRef(0);
@@ -308,12 +309,25 @@ export default function ApplicationStatus() {
     } }));
   }
 
+  async function applyStripe() {
+    setApplyingStripe(true);
+    try {
+      await callApi('applyAuthorizedStripe', { orgId, appId });
+      setConnectionResults((current) => ({ ...current, stripe: { kind: 'success', message: 'The site setup is queued. Paid ticket sales stay closed.' } }));
+    } catch (err) {
+      setConnectionResults((current) => ({ ...current, stripe: { kind: 'error', message: err.message } }));
+    } finally {
+      setApplyingStripe(false);
+    }
+  }
+
   if (!app) return error ? <div className="console-workspace"><p className="message error" role="alert">{error}</p><IconControl icon="refresh" label="Refresh request" onClick={() => load()} /></div> : <LoadingState long className="console-workspace" onRetry={load}>Loading your request.</LoadingState>;
 
   const title = app.answers.event.name || 'New event site';
   const closed = [...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(app.status);
   const choice = app.answers.tickets.choice;
-  const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
+  const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished
+    || (provider === choice && !closed) || (provider === 'stripe' && app.canAddStripe));
   // An account that is gone blocks a retry whichever step failed, so it needs the same way back.
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && PROVIDERS.includes(choice) && (app.build.needsReconnect || !app.connections[choice].connected) ? choice : null;
@@ -327,8 +341,8 @@ export default function ApplicationStatus() {
         appId={appId}
         connections={app.connections}
         errors={provider === choice ? app.errors : {}}
-        // Once the answers are frozen, only the account they chose can connect, and only to recover a failed build.
-        canConnect={(app.connections.canChange && app.canEdit && (provider === choice || app.connections[provider].connected || app.connections[provider].unfinished)) || (canReconnect && provider === reconnectProvider)}
+        canConnect={(app.connections.canChange && app.canEdit && (provider === choice || app.connections[provider].connected || app.connections[provider].unfinished))
+          || (canReconnect && provider === reconnectProvider) || (provider === 'stripe' && app.canAddStripe && !app.connections.stripe.connected)}
         connectLabel={provider === reconnectProvider && canReconnect ? 'Reconnect' : undefined}
         needsReconnect={provider === reconnectProvider && app.build.needsReconnect === true && app.build.reconnected !== true}
         myRole={app.myRole}
@@ -336,6 +350,12 @@ export default function ApplicationStatus() {
         onConnections={() => refreshConnection(provider)}
         onNotice={(message) => setConnectionResults((current) => ({ ...current, [provider]: { kind: 'success', message } }))}
       />
+      {provider === 'stripe' && app.canAddStripe && app.stripeSetup === 'authorized' && app.connections.stripe.connected ? (
+        <>
+          <p>Stripe is authorized. Check Ticketing in your event admin after the site updates. Paid sales stay closed.</p>
+          <BusyButton className="button" busy={applyingStripe} pending="Queuing Stripe setup…" onClick={applyStripe}>Retry Stripe setup</BusyButton>
+        </>
+      ) : null}
       </fieldset>
       <ActionNotice result={connectionResults[provider]} onRefresh={() => refreshResult(provider)} refreshing={refreshing === provider} />
     </div>

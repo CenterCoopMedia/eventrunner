@@ -36,6 +36,12 @@ const CLOSED_STATUSES = CONSOLE_REQUEST_GROUPS.closed;
 // operator step (docs/DEPLOY_RUNBOOK.md §12.5).
 const BUILT_STATUSES = CONSOLE_REQUEST_GROUPS.built;
 
+function mayAddStripeToBuiltSite(application) {
+  return BUILT_STATUSES.includes(application.status)
+    && (application.frozen || application.answers)?.tickets?.choice === 'spreadsheet'
+    && application.stripeSetup?.state !== 'applied';
+}
+
 /** @returns {object|null} the connection state of one provider, when it is connected */
 function liveConnection(connections, provider) {
   const connection = connections && typeof connections === 'object' ? connections[provider] : null;
@@ -122,4 +128,5 @@ module.exports = {
   connectionProblem,
   connectionsForClient,
   liveConnection,
+  mayAddStripeToBuiltSite,
 };

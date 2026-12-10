@@ -316,7 +316,7 @@ export default function ConnectionPanel({
               <div className="step-actions"><Disconnect name={copy.name} warning={warning} requireConfirmation={requireConfirmation} orderContext={requireConfirmation ? <StripeOrderContext orgId={orgId} appId={appId} /> : null} onDisconnect={disconnect} disabled={leaving} /></div>
             </>
           ) : null}
-          {connections.built ? (
+          {connections.built && !canConnect ? (
             account.unfinished ? null : <p>No account is connected, so your site does not sell paid tickets or receive ticket updates through {copy.name}. To connect one, ask {hostName()}.</p>
           ) : account.available ? (
             <>

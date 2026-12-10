@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const {
-  STATE_TTL_MS, chooseEventbriteEvent, completeConnection, connectionSecretId, deleteStoredConnection, disconnectAccount, stripeDisconnectContext,
+  STATE_TTL_MS, applyAuthorizedStripe, chooseEventbriteEvent, completeConnection, connectionSecretId, deleteStoredConnection, disconnectAccount, stripeDisconnectContext,
   listEventbriteEvents, readStoredConnection, recordStripeDeauthorization, retryTokenDeletions, startConnection,
 } = require('./connections.cjs');
 const { getApplication } = require('./applications.cjs');
@@ -68,6 +68,36 @@ const complete = (deps, fields, user = ana) => completeConnection(deps, { body: 
 const stateRows = (db) => db.paths('console_connection_states/');
 const stored = (db) => db.read('applications/a1').connections;
 const privateRow = (db) => db.read('console_connections/a1');
+
+test('an Owner can authorize Stripe for a built spreadsheet site and retry applying it', async () => {
+  const frozen = { ...validAnswers(), tickets: { choice: 'spreadsheet' } };
+  const { db, deps } = setup({ application: { status: 'ready', frozen, answers: frozen }, extra: {
+    'console_builds/a1': { state: 'done' },
+  } });
+  const calls = [];
+  deps.startBuild = async (request) => calls.push(request);
+  await assert.rejects(start(deps, 'stripe', ben), { status: 403 });
+  const state = await start(deps);
+  await complete(deps, { state });
+  assert.equal(db.read('applications/a1').stripeSetup.state, 'authorized');
+  assert.equal(db.read('applications/a1').frozen.tickets.choice, 'spreadsheet');
+  assert.equal(privateRow(db).stripe.accountId, 'acct_new');
+  assert.deepEqual(calls, [{ appId: 'a1', syncTicketing: true }]);
+  await assert.rejects(start(deps), { status: 409 });
+  await assert.rejects(applyAuthorizedStripe(deps, { body: BASE, user: ben }), { status: 403 });
+  await applyAuthorizedStripe(deps, { body: BASE, user: ana });
+  assert.deepEqual(calls, [{ appId: 'a1', syncTicketing: true }, { appId: 'a1', syncTicketing: true }]);
+});
+
+test('a draft Stripe authorization cannot change an application after a spreadsheet build', async () => {
+  const { db, deps, stripe } = setup();
+  const state = await start(deps);
+  const frozen = { ...validAnswers(), tickets: { choice: 'spreadsheet' } };
+  await db.doc('applications/a1').update({ status: 'ready', frozen });
+  await assert.rejects(complete(deps, { state }), { status: 409 });
+  assert.equal(stripe.exchanged.length, 0);
+  assert.equal(db.read('applications/a1').stripeSetup, undefined);
+});
 
 /** Stripe's OAuth boundary, including the mode selected by the platform key. */
 function stripeHttp({ livemode = true, onExchange = async () => {}, revokeStatus = 200 } = {}) {

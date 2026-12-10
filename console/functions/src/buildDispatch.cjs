@@ -92,7 +92,7 @@ async function installationToken({ appId, installationId, privateKey, repository
  * @returns {({ appId: string }) => Promise<void>} throws when it did not dispatch
  */
 function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
-  return async function startBuild({ appId, attemptId }) {
+  return async function startBuild({ appId, attemptId, syncTicketing = false }) {
     const githubAppId = (env.CONSOLE_GITHUB_APP_ID || '').trim();
     const installationId = (env.CONSOLE_GITHUB_INSTALLATION_ID || '').trim();
     const repository = (env.CONSOLE_GITHUB_REPOSITORY || '').trim();
@@ -108,7 +108,8 @@ function createStartBuild({ env, privateKey, fetch, now = Date.now, sleep }) {
       headers: { ...GITHUB_HEADERS, 'X-GitHub-Api-Version': '2026-03-10', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         ref: 'main',
-        inputs: { application_id: appId, ...(attemptId ? { attempt_id: attemptId } : {}), ...(env.CONSOLE_TEST_MODE === 'true' ? { test_mode: 'true' } : {}) },
+        inputs: { application_id: appId, ...(attemptId ? { attempt_id: attemptId } : {}),
+          ...(syncTicketing ? { sync_ticketing: 'true' } : (env.CONSOLE_TEST_MODE === 'true' ? { test_mode: 'true' } : {})) },
       }),
     }, attemptId ? { sleep } : undefined);
     if (response.status === 200) {

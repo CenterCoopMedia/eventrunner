@@ -59,6 +59,7 @@ describe('AdminTicketing', () => {
   it('loads and renders the provider status card', async () => {
     renderTicketing();
     await waitFor(() => expect(screen.getByText('Manual list')).toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'Connect Stripe in Console' })).toHaveAttribute('href', 'https://console.eventrunner.org');
     expect(callMock).toHaveBeenCalledWith('getTicketingStatus', {});
   });
 

@@ -27,6 +27,7 @@ import '../plannerFields.css';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseCsvFile } from '../../lib/csv.js';
 import { useAdminApi } from '../adminApi.js';
+import { CONSOLE_ORIGIN } from '../consoleOrigin.js';
 import AdminIcon from '../components/AdminIcon.jsx';
 import RecordList from '../components/RecordList.jsx';
 import {
@@ -267,7 +268,12 @@ function StatusCard({ status, error, onRefresh, busy, call }) {
         <dl className="grid grid-cols-1 gap-sm text-admin-sm sm:grid-cols-2">
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Provider</dt>
-            <dd className="tabular-nums text-admin-ink">{PROVIDER_LABELS[status.provider] || 'Other'}</dd>
+            <dd className="flex flex-wrap gap-x-sm text-admin-ink">
+              <span className="tabular-nums">{PROVIDER_LABELS[status.provider] || 'Other'}</span>
+              {status.provider === 'manual' ? (
+                <a href={CONSOLE_ORIGIN} className="font-semibold underline underline-offset-2">Connect Stripe in Console</a>
+              ) : null}
+            </dd>
           </div>
           <div>
             <dt className="font-admin-ui text-admin-base font-semibold text-admin-ink">Automatic updates</dt>

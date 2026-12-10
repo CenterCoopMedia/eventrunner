@@ -54,6 +54,7 @@ const { ARCHIVED_MESSAGE, CLOSED, readApplication } = require('./applications.cj
 const { hostName } = require('./hostName.cjs');
 const {
   BUILT_STATUSES, CHANGEABLE, PROVIDERS, PROVIDER_NAMES, connectionChanging, connectionsForClient, liveConnection,
+  mayAddStripeToBuiltSite,
 } = require('./connectionState.cjs');
 
 const STATE_COLLECTION = 'console_connection_states';
@@ -120,9 +121,14 @@ function requireChangeable(data) {
  * and only while a failed build waits for its retry. `get` is a transaction's
  * or the database's.
  */
-async function requireConnectable({ db, now = Date.now }, get, { appId, data, provider }) {
+async function requireConnectable({ db, now = Date.now }, get, { appId, data, provider, builtStripe = false, apply = false }) {
   if (CLOSED.includes(data.status)) throw new ConsoleError(409, 'locked', 'This request is closed.');
   if (data.status === 'archived') throw new ConsoleError(409, 'locked', ARCHIVED_MESSAGE);
+  if (builtStripe) {
+    if (provider === 'stripe' && mayAddStripeToBuiltSite(data) && (apply || !liveConnection(data.connections, 'stripe'))
+        && (await readBuild(get, db, appId))?.state === 'done') return;
+    throw new ConsoleError(409, 'locked', 'This site is no longer eligible to add Stripe.');
+  }
   if (CHANGEABLE.includes(data.status)) return;
   if (!canRetryBuild(data, await readBuild(get, db, appId), now())) throw new ConsoleError(409, 'locked', stillBuilding);
   if (withDefaults(data.frozen || data.answers).tickets.choice !== provider) {
@@ -275,7 +281,7 @@ function changingState(data, provider, at, id) {
 const holdsChange = (data, provider, changeId) => data.connections?.[provider]?.change?.id === changeId;
 
 /** End this call's change, leaving `connection`, or no state when it is null. */
-async function finishChange({ db }, { orgId, appId, provider, changeId, connection, previousAccount }) {
+async function finishChange({ db }, { orgId, appId, provider, changeId, connection, previousAccount, builtStripe }) {
   return db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     if (!holdsChange(data, provider, changeId)) throw new Error('lost the connection change');
@@ -288,7 +294,10 @@ async function finishChange({ db }, { orgId, appId, provider, changeId, connecti
       tx.set(privateRef, keepPrevious ? { ...restAccounts, [provider]: previousAccount } : restAccounts);
     }
     const rest = withoutProvider(data.connections, provider);
-    tx.update(ref, { connections: connection && !revoked ? { ...rest, [provider]: connection } : rest });
+    tx.update(ref, {
+      connections: connection && !revoked ? { ...rest, [provider]: connection } : rest,
+      ...(connection && !revoked && builtStripe ? { stripeSetup: { state: 'authorized', connectedAt: connection.connectedAt } } : {}),
+    });
     return !revoked;
   });
 }
@@ -324,7 +333,8 @@ async function startConnection(deps, { body, user }) {
   const provider = requireProvider(body.provider);
   await requireOwner(db, orgId, user, ONLY_OWNER);
   const { data } = await readApplication((r) => r.get(), db, orgId, appId);
-  await requireConnectable(deps, (r) => r.get(), { appId, data, provider });
+  const builtStripe = provider === 'stripe' && mayAddStripeToBuiltSite(data);
+  await requireConnectable(deps, (r) => r.get(), { appId, data, provider, builtStripe });
   const connector = requireConnector(deps, provider);
   await takeSlot(db, {
     key: `connect-${user.uid}`,
@@ -336,7 +346,8 @@ async function startConnection(deps, { body, user }) {
   const state = randomBytes(32).toString('base64url');
   const at = now();
   await stateRef(db, state).create({
-    uid: user.uid, orgId, appId, provider, createdAt: new Date(at), expiresAt: new Date(at + STATE_TTL_MS),
+    uid: user.uid, orgId, appId, provider, ...(builtStripe ? { builtStripe } : {}),
+    createdAt: new Date(at), expiresAt: new Date(at + STATE_TTL_MS),
   });
   return { body: { url: connector.authorizeUrl({ state, redirectUri: redirectUri(publicUrl, provider) }) } };
 }
@@ -373,7 +384,7 @@ async function completeConnection(deps, { body, user }) {
   const { db, now = Date.now, secrets } = deps;
   const provider = PROVIDERS.includes(body.provider) ? body.provider : null;
   if (!provider) throw new ConsoleError(400, 'state-mismatch', MISMATCH);
-  const { orgId, appId } = await consumeState(deps, { state: body.state, provider, user });
+  const { orgId, appId, builtStripe } = await consumeState(deps, { state: body.state, provider, user });
   await requireOwner(db, orgId, user, ONLY_OWNER);
   if (body.denied === true) return { body: { connected: false, provider, orgId, appId } };
   if (typeof body.code !== 'string' || !body.code || body.code.length > CODE_MAX) {
@@ -381,7 +392,7 @@ async function completeConnection(deps, { body, user }) {
   }
   const connector = requireConnector(deps, provider);
   const first = await readApplication((r) => r.get(), db, orgId, appId);
-  await requireConnectable(deps, (r) => r.get(), { appId, data: first.data, provider });
+  await requireConnectable(deps, (r) => r.get(), { appId, data: first.data, provider, builtStripe });
 
   const answer = await exchange(deps, { connector, provider, code: body.code });
 
@@ -394,7 +405,7 @@ async function completeConnection(deps, { body, user }) {
     // on the provider's page, this refuses, and nothing has been stored.
     await db.runTransaction(async (tx) => {
       const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
-      await requireConnectable(deps, (r) => tx.get(r), { appId, data, provider });
+      await requireConnectable(deps, (r) => tx.get(r), { appId, data, provider, builtStripe });
       const changing = changingState(data, provider, at, changeId);
       const accounts = accountsOf(await tx.get(accountsRef(db, appId)));
       if (provider === 'stripe' && answer.details?.livemode === true) {
@@ -426,7 +437,7 @@ async function completeConnection(deps, { body, user }) {
   }
 
   try {
-    if (!(await finishChange(deps, { orgId, appId, provider, changeId, connection, previousAccount: previous.account }))) {
+    if (!(await finishChange(deps, { orgId, appId, provider, changeId, connection, previousAccount: previous.account, builtStripe }))) {
       throw new Error('Stripe ended the connection while the credential was being stored.');
     }
   } catch (err) {
@@ -438,7 +449,27 @@ async function completeConnection(deps, { body, user }) {
   const older = previous.account?.accountId;
   if (older && older !== answer.accountId) await revokeIfUnused(deps, provider, older, { releasingAppId: appId });
   if (provider === 'stripe') await releaseStripeRoutesOrRecord(deps, appId);
+  if (builtStripe) {
+    try {
+      await deps.startBuild({ appId, syncTicketing: true });
+    } catch {
+      deps.log?.warn('console could not queue the Stripe setup');
+    }
+  }
   return { body: { connected: true, provider, orgId, appId } };
+}
+
+async function applyAuthorizedStripe(deps, { body, user }) {
+  const { db, startBuild } = deps;
+  const { orgId, appId } = body;
+  await requireOwner(db, orgId, user, ONLY_OWNER);
+  const { data } = await readApplication((r) => r.get(), db, orgId, appId);
+  await requireConnectable(deps, (r) => r.get(), { appId, data, provider: 'stripe', builtStripe: true, apply: true });
+  if (data.stripeSetup?.state !== 'authorized' || !liveConnection(data.connections, 'stripe')) {
+    throw new ConsoleError(409, 'locked', 'Connect your Stripe account first.');
+  }
+  await startBuild({ appId, syncTicketing: true });
+  return { body: { queued: true } };
 }
 
 /**
@@ -708,6 +739,7 @@ async function sweepExpiredStates({ db, log = console }, at, batchSize) {
 }
 
 module.exports = {
+  applyAuthorizedStripe,
   ACCOUNT_COLLECTION,
   DELETION_COLLECTION,
   STATE_COLLECTION,

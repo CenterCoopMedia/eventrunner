@@ -482,6 +482,19 @@ content here:
   theme, badges. Pair it with [`docs/ADMIN_GUIDE.md`](ADMIN_GUIDE.md) for the task-by-task reference
   to every admin surface.
 
+### Add Stripe to a site that started with spreadsheet import
+
+Open **Ticketing** in the event admin and follow **Connect Stripe in Console**.
+Sign in to the Console as an organization Owner, open the event, and select
+**Connect** in its Stripe panel. Finish authorization in the same browser session
+with the standard Stripe account that will receive ticket revenue.
+
+After authorization, the Console starts applying Stripe to the event. Use
+**Retry Stripe setup** on the event's Console page if the setup needs another
+attempt. Refresh **Ticketing** in the event admin to verify the provider. Imported
+ticket records stay in the event, and paid sales stay closed. Preview the ticket
+page before opening sales.
+
 ### After the event: data export and archive
 
 The public site stays online at no extra hosting cost, including after 30 days. The client keeps

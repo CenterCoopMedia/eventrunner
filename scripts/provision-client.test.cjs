@@ -19,7 +19,7 @@ const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs'
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
-const { SERVICES, STEPS, brandingProblem, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
+const { SERVICES, STEPS, brandingProblem, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams, syncTicketing } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -1848,6 +1848,38 @@ test('with no ticket account nothing moves, and any leftover is deleted', async 
   assert.deepEqual(remainingConnectionTokens(fake), []);
   assert.equal(fake.clientSecrets.store.has('TICKETING_API_TOKEN'), false);
   assert.ok(!fake.commands.some((c) => c.args[0].includes('register-ticketing')));
+});
+
+test('apply an Owner’s Stripe authorization to an existing spreadsheet site with paid sales closed', async () => {
+  const frozen = { ...application().frozen, tickets: { choice: 'spreadsheet' } };
+  const fake = setup({ app: { frozen, answers: frozen, connections: {} }, accounts: {} });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const sync = () => syncTicketing({ appId: 'a1', deps: fake.deps });
+  await assert.rejects(sync(), /authorized Stripe connection/);
+  const connectedAt = new Date(NOW);
+  await fake.db.doc('applications/a1').update({
+    connections: { stripe: { connected: true, connectedAt, livemode: true } },
+    stripeSetup: { state: 'authorized', connectedAt },
+  });
+  await fake.db.doc('console_connections/a1').set({ stripe: { accountId: 'acct_1', livemode: true, connectedBy: 'ana' } });
+  fake.consoleSecrets.store.set('connection-stripe-a1', STRIPE_TOKEN);
+  const importedTicket = { provider: 'manual', externalId: 'sheet-1', status: 'valid' };
+  await fake.clientFirestore.doc('tickets/sheet-1').set(importedTicket);
+  await fake.clientFirestore.doc('ticket_catalog/current').set({ salesPaused: false, revision: 5, ticketTypes: [] });
+  const oldRuns = fake.state.runs.length;
+  assert.equal(await sync(), 0);
+  assert.equal(fake.state.variables.EVENT_TICKETING_PROVIDER, 'stripe');
+  assert.equal(fake.state.variables.EVENT_STRIPE_ACCOUNT_ID, undefined);
+  assert.equal(fake.clientFirestore.read('ticket_catalog/current').salesPaused, true);
+  assert.equal(fake.clientFirestore.read('ticket_catalog/current').revision, 5);
+  assert.deepEqual(fake.clientFirestore.read('tickets/sheet-1'), importedTicket);
+  assert.equal(fake.clientFirestore.read('config/providers').ticketing.webhookId, 'route:acct_1');
+  assert.equal(fake.db.read('console_builds/a1').stripeEnvironmentBinding, 'nclocal:acct_1');
+  assert.equal(fake.db.read('applications/a1').stripeSetup.state, 'applied');
+  assert.equal(fake.db.read('applications/a1').frozen.tickets.choice, 'spreadsheet');
+  assert.equal(fake.state.runs.length, oldRuns + 1);
+  assert.equal(await sync(), 0);
+  assert.equal(fake.state.runs.length, oldRuns + 1);
 });
 
 test('the Environment masks the Stripe identifier and preserves the deploy settings', async () => {

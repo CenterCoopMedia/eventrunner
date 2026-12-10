@@ -57,7 +57,7 @@ const { createDeploymentRuns } = require('./deploymentRuns.cjs');
 const { checkSiteHealth } = require('./siteHealth.cjs');
 const { createWorkflowDispatcher, dispatchJob } = require('./workflowDispatch.cjs');
 const {
-  chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
+  applyAuthorizedStripe, chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
 const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
 const { reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = require('./problemReports.cjs');
@@ -120,7 +120,8 @@ const ENDPOINTS = Object.freeze({
   saveAgreement: { action: saveAgreement },
   // Account connections (ADR 0007).
   startConnection: { action: startConnection, connect: true },
-  completeConnection: { action: completeConnection, connect: true },
+  completeConnection: { action: completeConnection, connect: true, build: true },
+  applyAuthorizedStripe: { action: applyAuthorizedStripe, build: true, timeoutSeconds: 120 },
   disconnectAccount: { action: disconnectAccount, connect: true },
   stripeDisconnectContext: { action: stripeDisconnectContext, connect: true },
   listEventbriteEvents: { action: listEventbriteEvents, connect: true },

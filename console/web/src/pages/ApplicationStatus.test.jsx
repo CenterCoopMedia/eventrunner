@@ -415,6 +415,14 @@ describe('ApplicationStatus', () => {
       expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Connect with/ })).not.toBeInTheDocument();
     });
+
+    it('offers Stripe to an eligible Owner after a spreadsheet site is built', async () => {
+      const answers = { ...application().answers, tickets: { choice: 'spreadsheet' } };
+      serveStatus({ status: 'ready', canEdit: false, canAddStripe: true, answers,
+        connections: connections({ canChange: false, built: true, stripe: notConnected }) });
+      page();
+      expect(await screen.findByRole('button', { name: 'Connect with Stripe' })).toBeInTheDocument();
+    });
   });
 
   it('shows a load error', async () => {
