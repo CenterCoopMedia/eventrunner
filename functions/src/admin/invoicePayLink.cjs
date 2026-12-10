@@ -76,8 +76,6 @@ const LINK_LIFETIME_MS = 23 * 60 * 60 * 1000;
  * 30 minutes ahead when the request is sent again.
  */
 const RETRY_WINDOW_MS = 22 * 60 * 60 * 1000;
-/** An open link that ends sooner than this is not handed out again. */
-const REUSE_MARGIN_MS = 15 * 60 * 1000;
 /** The most links one invoice keeps. Each needs a press, so this is generous. */
 const MAX_LINKS = 25;
 const MAX_REVIEWS = 25;
@@ -335,17 +333,10 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
     const links = (Array.isArray(stored.payLinks) ? stored.payLinks : []).map((link) => ({ ...link }));
     settleEnded(links, at);
     const last = links.at(-1);
-    let replaced = null;
-    if (last?.status === 'open') {
-      if (timeOf(last.expiresAt) - at.getTime() > REUSE_MARGIN_MS) return { reuse: true, stored };
-      // An email being sent now states this link; it is not closed under it.
-      require('./invoices.cjs').internals.refuseWhileSending(stored, at);
-      // Close to its end: a new link replaces it, and its page in Stripe is
-      // ended below, so two pages are never open for long. A payment that
-      // completes on it first still counts (applyInvoiceCheckout).
-      Object.assign(last, { status: 'cancelled', closedAt: at, closedReason: 'replaced' });
-      replaced = last;
-    }
+    // An open link is handed out again until it ends, however close its end
+    // is (#1790). Replacing it early left two Stripe pages the payer could
+    // both complete when the old one did not close in time.
+    if (last?.status === 'open') return { reuse: true, stored };
     if (last?.status === 'creating') {
       if (at.getTime() - timeOf(last.createdAt) < RETRY_WINDOW_MS && last.request && last.idempotencyKey) {
         tx.update(ref, { payLinks: links });
@@ -367,12 +358,9 @@ async function createPayLink({ db, actor, body, now, getPayments, log }) {
       createdAt: at, createdBy: actor.uid, expiresAt: new Date(request.expires_at * 1000),
     };
     tx.update(ref, { payLinks: [...links, attempt] });
-    return { attempt, replaced };
+    return { attempt };
   });
   if (plan.reuse) return { ...invoiceAnswer(plan.stored, id), repeated: true };
-  if (plan.replaced) {
-    await expireClosedLinksAtStripe({ db, id, closed: [plan.replaced], getPayments: () => payments, now, log });
-  }
 
   const { attempt } = plan;
   let session;
@@ -707,5 +695,5 @@ module.exports = {
   cardPaymentsStatus,
   invoiceCheckoutRequest,
   REVIEW_WORDS,
-  internals: { LINK_LIFETIME_MS, RETRY_WINDOW_MS, REUSE_MARGIN_MS, MAX_LINKS, safeUrl, isRefusal, linkRefusal },
+  internals: { LINK_LIFETIME_MS, RETRY_WINDOW_MS, MAX_LINKS, safeUrl, isRefusal, linkRefusal },
 };

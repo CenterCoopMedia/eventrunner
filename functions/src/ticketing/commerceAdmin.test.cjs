@@ -602,6 +602,66 @@ test('an operator releases the hold of an unpaid exception order, once, with an 
   assert.equal((await call(admin(pending), body, 'operator')).statusCode, 409);
 });
 
+// #1790: the buyer could pay the old checkout page after the release and a
+// new order, and that payment was only flagged. The release closes the page
+// at Stripe first, and keeps the seats when Stripe does not confirm it.
+test('releasing a hold closes its Stripe checkout page first; a double or concurrent release frees the seats once', async () => {
+  const sessions = new Map([['cs_test_stuck', { id: 'cs_test_stuck', status: 'open', payment_status: 'unpaid' }]]);
+  const calls = { expire: [], retrieve: [] };
+  const stripe = {
+    ...provider,
+    async expireCheckoutSession(id) {
+      calls.expire.push(id);
+      const session = sessions.get(id);
+      if (session.status !== 'open') throw Object.assign(new Error('not open'), { statusCode: 400 });
+      session.status = 'expired';
+      return { ...session };
+    },
+    async retrieveCheckoutSession(id) {
+      calls.retrieve.push(id);
+      return { ...sessions.get(id) };
+    },
+  };
+  const stuck = {
+    ...order, id: 'order-stuck', status: 'exception', paymentStatus: 'pending', inventoryState: 'held',
+    stripePaymentIntentId: null, stripeSessionId: 'cs_test_stuck', ticketIds: [],
+    reconciliationException: { code: 'payment-snapshot-mismatch', message: 'Payment details do not match.' },
+  };
+  const seeded = () => dbFor({
+    'ticket_orders/order-stuck': stuck,
+    'ticket_inventory/current': { eventId: provider.externalEventId, held: 2, sold: 2, types: { general: { held: 2, sold: 2 } } },
+  });
+  const body = { action: 'releaseHold', orderId: 'order-stuck', reason: 'The buyer abandoned this order.', confirmed: true };
+  const handler = (db) => admin(db, { provider: stripe });
+
+  // The buyer already paid: nothing is released.
+  sessions.get('cs_test_stuck').status = 'complete';
+  let db = seeded();
+  const paid = await call(handler(db), body, 'operator');
+  assert.equal(paid.statusCode, 409);
+  assert.match(paid.body.error.message, /paid through this order/);
+  assert.equal(db.read('ticket_inventory', 'current').held, 2);
+
+  // Stripe does not answer: the seats stay held.
+  sessions.get('cs_test_stuck').status = 'open';
+  const silent = { ...stripe, async retrieveCheckoutSession() { throw new Error('timeout'); }, async expireCheckoutSession() { throw new Error('timeout'); } };
+  const unknown = await call(admin(db, { provider: silent }), body, 'operator');
+  assert.equal(unknown.statusCode, 503);
+  assert.equal(db.read('ticket_inventory', 'current').held, 2);
+  assert.equal(sessions.get('cs_test_stuck').status, 'open');
+
+  // An open page: closed at Stripe, then the seats are released once.
+  db = seeded();
+  const results = await Promise.all([call(handler(db), body, 'operator'), call(handler(db), body, 'operator')]);
+  const again = await call(handler(db), body, 'operator');
+  const codes = [...results, again].map((res) => res.statusCode).sort();
+  assert.deepEqual(codes, [200, 409, 409], JSON.stringify([...results, again].map((res) => res.body)));
+  assert.equal(sessions.get('cs_test_stuck').status, 'expired');
+  assert.deepEqual(db.read('ticket_inventory', 'current').types.general, { held: 0, sold: 2 });
+  assert.equal(db.read('ticket_inventory', 'current').held, 0);
+  assert.equal(db.read('ticket_orders', 'order-stuck').inventoryState, 'released');
+});
+
 test('the order list filters by order status, so staff can find orders that need review', async () => {
   const db = dbFor({ 'ticket_orders/order-stuck': { ...order, id: 'order-stuck', status: 'exception', inventoryState: 'held' } });
   const listed = await call(admin(db), { action: 'orders', status: 'exception' });

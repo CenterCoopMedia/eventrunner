@@ -621,28 +621,31 @@ test('two presses at once share one session, and neither closes the link the oth
   assert.equal(env.audits().filter((row) => row.action === 'invoices.pay-link-created').length, 1);
 });
 
-test('a link near its end is replaced and closed at Stripe; a payment through it still counts, and closes the new one', async () => {
+test('a press near the end of a link reuses it, so the payer never has two open pages; a new link comes only after it ends', async () => {
   const env = setup();
   const first = await env.call({ action: 'createPayLink', invoiceId: ID });
   const oldSession = first.body.invoice.payLinks[0].sessionId;
-  // The payer completes the old page just before staff make a new link.
-  env.fake.pay(oldSession);
-  env.advance(LINK_LIFETIME_MS - 10 * 60 * 1000);
-  const second = await env.call({ action: 'createPayLink', invoiceId: ID });
-  assert.equal(second.statusCode, 200, JSON.stringify(second.body));
-  assert.deepEqual(second.body.invoice.payLinks.map((link) => [link.status, link.closedReason]), [['cancelled', 'replaced'], ['open', null]]);
-  assert.deepEqual(env.fake.calls.expire, [oldSession]);
-  const newSession = second.body.invoice.payLinks[1].sessionId;
+  env.advance(LINK_LIFETIME_MS - 60 * 1000);
+  // A double press and a second staff member's press, one minute before the end.
+  const presses = await Promise.all([
+    env.call({ action: 'createPayLink', invoiceId: ID }),
+    env.call({ action: 'createPayLink', invoiceId: ID }),
+    env.call({ action: 'createPayLink', invoiceId: ID }),
+  ]);
+  for (const res of presses) {
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(res.body.repeated, true);
+    assert.equal(res.body.invoice.payLinks.at(-1).sessionId, oldSession);
+  }
+  assert.equal(env.fake.calls.create.length, 1);
+  assert.deepEqual(env.fake.calls.expire, []);
+  assert.deepEqual(env.stored().payLinks.map((link) => link.status), ['open']);
 
-  const res = await env.deliver(env.fake.delivery('evt_old_page', 'checkout.session.completed', oldSession));
-  assert.equal(res.body.invoice, 'paid');
-  const stored = env.stored();
-  assert.equal(stored.status, 'paid');
-  assert.deepEqual(stored.payLinks.map((link) => link.status), ['paid', 'cancelled']);
-  assert.equal(stored.payLinks[1].closedReason, 'paid');
-  assert.equal(stored.payLinks[1].stripeClosed, true);
-  assert.deepEqual(env.fake.calls.expire, [oldSession, newSession]);
-  assert.equal(env.alerts().length, 0);
+  env.advance(2 * 60 * 1000);
+  const next = await env.call({ action: 'createPayLink', invoiceId: ID });
+  assert.equal(next.statusCode, 200, JSON.stringify(next.body));
+  assert.deepEqual(next.body.invoice.payLinks.map((link) => [link.status, link.closedReason]), [['expired', 'ended'], ['open', null]]);
+  assert.equal(env.fake.calls.create.length, 2);
 });
 
 // ------------------------------------------------------------- review round 1 (PR #537)
@@ -698,20 +701,4 @@ test('the paid date is the day Stripe recorded the payment, on the event clock',
   const stored = env.stored();
   assert.equal(stored.payment.paidOn, '2026-10-18');
   assert.ok(stored.payment.recordedAt.getTime() > NOW.getTime());
-});
-
-test('a link is not replaced while the invoice is being emailed', async () => {
-  const env = setup();
-  const made = await env.call({ action: 'createPayLink', invoiceId: ID });
-  env.advance(LINK_LIFETIME_MS - 10 * 60 * 1000);
-  const at = new Date(NOW.getTime() + LINK_LIFETIME_MS - 9 * 60 * 1000);
-  await env.db.collection('invoices').doc(ID).update({ sends: [{ sendId: 'send-0001', status: 'sending', to: 'billing@example.org', at }] });
-  const refused = await env.call({ action: 'createPayLink', invoiceId: ID });
-  assert.equal(refused.statusCode, 409);
-  assert.match(refused.body.error.message, /being emailed/);
-  assert.equal(env.stored().payLinks[0].status, 'open');
-  assert.equal(env.stored().payLinks.length, 1);
-  assert.deepEqual(env.fake.calls.expire, []);
-  assert.equal(env.fake.calls.create.length, 1);
-  assert.equal(made.statusCode, 200);
 });
