@@ -19,6 +19,7 @@ const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs'
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
+const { getTeam } = require('../console/functions/src/organizations.cjs');
 const { SERVICES, STEPS, brandingProblem, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
@@ -1516,6 +1517,11 @@ test('existing-site access sync refuses mismatched application, build and projec
 });
 
 const ANA = { uid: 'ana', email: 'ana@example.org' };
+// A removal confirms the member the Team page read.
+async function memberVersion(db, uid) {
+  const { body } = await getTeam({ db }, { body: { orgId: 'o1' }, user: ANA });
+  return body.members.find((member) => member.uid === uid).confirmationVersion;
+}
 
 /** An Owner invites through the console; returns the token from the email. */
 async function invite(fake, email, role) {
@@ -1549,7 +1555,7 @@ test('console team changes after the build reach the site without a rebuild', as
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), 'operator');
 
-  await changeMemberRole({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', role: 'editor' }, user: ANA });
+  await changeMemberRole({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', role: 'editor', expectedVersion: await memberVersion(fake.db, 'cara') }, user: ANA });
   const logged = fake.clientFirestore.paths('admin_logs/');
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), 'staff');
@@ -1559,8 +1565,8 @@ test('console team changes after the build reach the site without a rebuild', as
     { action: 'syncConsoleTeam', uid: 'system', details: { email: 'cara@example.org', tier: 'staff', previousTier: 'operator' } },
   ]);
 
-  await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara' }, user: ANA });
-  await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'ben' }, user: ANA });
+  await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'cara', expectedVersion: await memberVersion(fake.db, 'cara') }, user: ANA });
+  await removeMember({ db: fake.db }, { body: { orgId: 'o1', uid: 'ben', expectedVersion: await memberVersion(fake.db, 'ben') }, user: ANA });
   assert.equal(await syncTeams({ deps: fake.deps }), 0);
   assert.equal(tierOn(fake, 'cara@example.org'), null);
   assert.equal(tierOn(fake, 'ben@example.org'), null);
@@ -1603,7 +1609,7 @@ test('the first sync on an older site lists console and site differences and cha
   const ref = fake.clientFirestore.doc('config/bootstrap');
   const { consoleAdminEmails, consoleStaffEmails, ...older } = (await ref.get()).data();
   await ref.set({ ...older, adminEmails: [...older.adminEmails, 'local@example.org'] });
-  await changeMemberRole({ db: fake.db }, { body: { orgId: 'o1', uid: 'bo', role: 'editor' }, user: ANA });
+  await changeMemberRole({ db: fake.db }, { body: { orgId: 'o1', uid: 'bo', role: 'editor', expectedVersion: await memberVersion(fake.db, 'bo') }, user: ANA });
   await invite(fake, 'cara@example.org', 'owner');
   const warnings = [];
   fake.deps.log = { ...fake.deps.log, warn: (line) => warnings.push(line) };
@@ -2088,6 +2094,11 @@ test('retry deploys environment input changes if a previous attempt lost its rea
 
 const MOUNT = 'https://client.example.test/events/summit/';
 
+// Publish and remove confirm the route the operator's page read with get.
+async function mountVersion(db, routeMaps) {
+  return (await manageEventMount({ db, routeMaps }, { body: { action: 'get', appId: 'a1' }, user: ops })).body.route?.confirmationVersion;
+}
+
 async function enrollMountedEvent(db, publicBase = MOUNT) {
   await consentEventMount({ db }, { body: { appId: 'a1', orgId: 'o1', publicBase, confirm: true }, user: ana });
   await manageEventMount({ db }, { body: {
@@ -2111,7 +2122,7 @@ test('provision retries keep the root while staged and preserve the published ba
   assert.equal(fake.mailer.sent.find(({ status }) => status === 'ready').adminLink, `https://${DOMAIN}/admin`);
 
   await manageEventMount({ db: fake.db, routeMaps }, { body: {
-    action: 'publish', appId: 'a1', publicBase: MOUNT, publicTitle: 'Summit', confirm: true,
+    action: 'publish', appId: 'a1', expectedVersion: await mountVersion(fake.db, routeMaps), publicBase: MOUNT, publicTitle: 'Summit', confirm: true,
   }, user: ops });
   await fake.db.doc('applications/a1').update({ status: 'building' });
   await fake.db.doc('console_builds/a1').update({ state: 'failed', ownersEmailedAt: null });
@@ -2164,7 +2175,7 @@ test('sync preserves a custom standalone address through mounted publication and
   assert.equal(fake.calls.length, 0);
   assert.equal(fake.state.variables.EVENT_PUBLIC_URL, standalone);
   await manageEventMount({ db: fake.db, routeMaps }, { body: {
-    action: 'publish', appId: 'a1', publicBase, publicTitle: 'Summit', confirm: true,
+    action: 'publish', appId: 'a1', expectedVersion: await mountVersion(fake.db, routeMaps), publicBase, publicTitle: 'Summit', confirm: true,
   }, user: ops });
   await assert.rejects(sync(), /deployment environment does not match/);
   fake.state.variables.EVENTRUNNER_REQUEST_ID = 'a1';
@@ -2187,7 +2198,7 @@ test('sync preserves a custom standalone address through mounted publication and
   assert.equal(fake.calls.filter(({ method, url }) => method === 'PATCH' && url.includes('/environments/')).length, writes);
   assert.equal(fake.state.runs.length, 1);
   assert.equal(fake.mailer.sent.length, 0);
-  await manageEventMount({ db: fake.db, routeMaps }, { body: { action: 'remove', appId: 'a1', confirm: true }, user: ops });
+  await manageEventMount({ db: fake.db, routeMaps }, { body: { action: 'remove', appId: 'a1', confirm: true, expectedVersion: await mountVersion(fake.db, routeMaps) }, user: ops });
   assert.equal(await sync(), 0);
   assert.equal(fake.state.variables.EVENT_PUBLIC_URL, standalone);
   assert.equal(fake.state.variables.VITE_EVENT_PUBLIC_URL, standalone);
@@ -2204,7 +2215,7 @@ test('a failed full deploy keeps the previously applied address', async () => {
   await existingSite(fake, { record: { resources: { site: PROJECT, domain: DOMAIN, environment: 'nclocal' } } });
   await enrollMountedEvent(fake.db);
   await manageEventMount({ db: fake.db, routeMaps }, { body: {
-    action: 'publish', appId: 'a1', publicBase: MOUNT, publicTitle: 'Summit', confirm: true,
+    action: 'publish', appId: 'a1', expectedVersion: await mountVersion(fake.db, routeMaps), publicBase: MOUNT, publicTitle: 'Summit', confirm: true,
   }, user: ops });
   fake.state.environment = { name: 'nclocal' };
   fake.state.variables = {

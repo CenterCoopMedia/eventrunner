@@ -172,8 +172,9 @@ export default function ReviewApplication() {
     setDecisionResult(null);
     try {
       // The revision ties the decision to the version on this page.
+      // The version confirms the record as this page shows it (#1790).
       const revision = name === 'deleteSpamApplication' ? {} : { revision: data?.application.revision };
-      const result = await callApi(name, { appId, ...revision, ...body });
+      const result = await callApi(name, { appId, ...revision, expectedVersion: data?.application.confirmationVersion, ...body });
       if (name === 'deleteSpamApplication') {
         navigate('/review', { state: { notice: 'The request is deleted. Its web address is free again if site setup never began.' } });
         return true;

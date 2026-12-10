@@ -160,7 +160,7 @@ export default function SignupLinks() {
     setPending(link.id);
     setResults((current) => ({ ...current, [link.id]: null }));
     try {
-      await callApi('revokeSignupLink', { linkId: link.id });
+      await callApi('revokeSignupLink', { linkId: link.id, expectedVersion: link.confirmationVersion });
       if (created?.link.id === link.id) setCreated(null);
       // The server confirmed revocation. A failed read must not offer it again.
       setLinks((current) => current.map((item) => item.id === link.id ? { ...item, status: 'revoked' } : item));

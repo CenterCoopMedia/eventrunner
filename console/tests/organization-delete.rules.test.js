@@ -19,6 +19,11 @@ let secrets;
 const request = (status = 'draft', extra = {}) => ({ orgId: 'unused', status, history: [{ status: 'draft' }], ...extra });
 const input = { body: { orgId: 'unused', confirm: true }, user: ops };
 const deps = () => ({ db, secrets, now: () => at.getTime(), log: { error() {} } });
+/** The confirmed delete, with the version the operator's preview read. */
+async function confirmed() {
+  const { body } = await deleteOrganization(deps(), { ...input, body: { orgId: 'unused', preview: true } });
+  return { ...input, body: { ...input.body, expectedVersion: body.confirmationVersion } };
+}
 
 async function seed(records) {
   const batch = db.batch();
@@ -133,7 +138,7 @@ describe('operator deletion of an unused organization', () => {
       'console_audit/existing': { action: 'create-signup-link', linkId: 'used', by: 'ops', at },
     };
     await seed({ ...removed, ...kept });
-    await expect(deleteOrganization(deps(), input)).resolves.toEqual({ body: { orgId: 'unused', deleted: true } });
+    await expect(deleteOrganization(deps(), await confirmed())).resolves.toEqual({ body: { orgId: 'unused', deleted: true } });
     for (const path of Object.keys(removed)) expect((await db.doc(path).get()).exists, path).toBe(false);
     for (const path of Object.keys(kept)) expect((await db.doc(path).get()).exists, path).toBe(true);
     expect((await db.collection('console_token_deletions').get()).empty).toBe(true);
@@ -146,7 +151,7 @@ describe('operator deletion of an unused organization', () => {
   it('keeps token cleanup durable when the provider store is unavailable', async () => {
     secrets.failDelete = true;
     await seed({ 'console_connections/draft': { stripe: { accountId: 'acct_test' } } });
-    await deleteOrganization(deps(), input);
+    await deleteOrganization(deps(), await confirmed());
     expect((await db.doc('organizations/unused').get()).exists).toBe(false);
     expect((await db.doc('console_token_deletions/draft').get()).data().connected).toEqual([{ provider: 'stripe', accountId: 'acct_test' }]);
   });

@@ -32,6 +32,12 @@ async function made(db, name = 'Example Press') {
   return { linkId: body.link.id, token: url.hash.replace('#token=', ''), url: body.url };
 }
 
+/** The version the links list read for this link, as the operator's page sends it back. */
+async function listedVersion(db, linkId) {
+  const { links } = (await listSignupLinks(deps(db), { body: {}, user: ops })).body;
+  return links.find((link) => link.id === linkId)?.confirmationVersion;
+}
+
 const orgsBefore = (db) => db.paths('organizations/').filter((p) => p.split('/').length === 2).length;
 
 test('an operator makes a link: the url holds the token after the hash, and only its hash is stored', async () => {
@@ -142,13 +148,29 @@ test('the list is newest first, shows an expired link as expired, and never hold
 test('a revoked link stops working, is audited, and only an open link can be revoked', async () => {
   const db = open();
   const { linkId, token } = await made(db);
-  assert.deepEqual((await revokeSignupLink(deps(db), { body: { linkId }, user: ops })).body, { linkId, status: 'revoked' });
+  assert.deepEqual(
+    (await revokeSignupLink(deps(db), { body: { linkId, expectedVersion: await listedVersion(db, linkId) }, user: ops })).body,
+    { linkId, status: 'revoked' },
+  );
   assert.ok(db.paths('console_audit/').map((p) => db.read(p)).some((a) => a.action === 'revoke-signup-link' && a.linkId === linkId && a.by === 'ops'));
-  await assert.rejects(revokeSignupLink(deps(db), { body: { linkId }, user: ops }), { status: 409, code: 'link-not-open' });
+  await assert.rejects(
+    revokeSignupLink(deps(db), { body: { linkId, expectedVersion: await listedVersion(db, linkId) }, user: ops }),
+    { status: 409, code: 'link-not-open' },
+  );
   await assert.rejects(revokeSignupLink(deps(db), { body: { linkId: 'nope' }, user: ops }), { status: 404 });
   await assert.rejects(getSignupLink(deps(db), { body: { linkId, token }, user: ana }), { status: 410, code: 'link-revoked', message: /new link/ });
   await assert.rejects(redeemSignupLink(deps(db), { body: { linkId, token, ...REDEEM }, user: ana }), { status: 410, code: 'link-revoked' });
   assert.equal(orgsBefore(db), 2, 'only the seeded organizations');
+});
+
+test('a revoke without the version the list read is refused, writes nothing and the link still works', async () => {
+  const db = open();
+  const { linkId, token } = await made(db);
+  const auditBefore = db.paths('console_audit/').length;
+  await assert.rejects(revokeSignupLink(deps(db), { body: { linkId }, user: ops }), { status: 409, code: 'stale-confirmation' });
+  assert.equal(db.read(`signup_links/${linkId}`).status, 'open');
+  assert.equal(db.paths('console_audit/').length, auditBefore);
+  assert.ok((await getSignupLink(deps(db), { body: { linkId, token }, user: ana })).body);
 });
 
 test('a wrong token and a missing link read the same, whatever state the link is in', async () => {
@@ -169,7 +191,7 @@ test('a wrong token and a missing link read the same, whatever state the link is
     await assert.rejects(getSignupLink(deps(db), { body, user: ana }), invalid);
     await assert.rejects(redeemSignupLink(deps(db), { body: { ...body, ...REDEEM }, user: ana }), invalid);
   }
-  await revokeSignupLink(deps(db), { body: { linkId }, user: ops });
+  await revokeSignupLink(deps(db), { body: { linkId, expectedVersion: await listedVersion(db, linkId) }, user: ops });
   await assert.rejects(getSignupLink(deps(db), { body: { linkId, token: 'wrong' }, user: ana }), invalid, 'a wrong token learns nothing about a revoked link');
 });
 

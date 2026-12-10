@@ -59,7 +59,7 @@ function Site({ site, checkedAt, nextPage, disabled, onAction }) {
       <p>{confirm === 'stop' ? `Stop the build for ${site.eventName} and the deploy runs it started? Resources already created stay in place.` : `Deploy the current main version to ${site.eventName}?`}</p>
       <button type="button" className="button primary" disabled={disabled} onClick={async () => {
         const body = confirm === 'stop' ? { appId: site.id, runId: build.runUrl.split('/').at(-1), confirm: true }
-          : { appId: site.id, environment: site.environment, confirm: true };
+          : { appId: site.id, environment: site.environment, confirm: true, expectedVersion: site.confirmationVersion };
         if (await onAction(confirm === 'stop' ? 'stopBuild' : 'redeploySite', body)) setConfirm('');
       }}>{disabled ? 'Working…' : 'Confirm'}</button>
       <button type="button" className="button quiet" disabled={disabled} onClick={() => setConfirm('')}>Keep as is</button>

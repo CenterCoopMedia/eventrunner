@@ -40,7 +40,7 @@ async function withTeam(db, { orgId, uid, user, expectedVersion }, change) {
 async function changeMemberRole({ db }, { body, user }) {
   const { orgId, uid, role } = body;
   if (!ROLES.includes(role)) throw new ConsoleError(400, 'bad-request', 'Choose Owner or Editor.');
-  await withTeam(db, { orgId, uid, user }, ({ tx, ref, members }) => {
+  await withTeam(db, { orgId, uid, user, expectedVersion: body.expectedVersion }, ({ tx, ref, members }) => {
     const after = members.map((m) => (m.uid === uid ? { ...m, role } : m));
     tx.update(ref, { role });
     return after;

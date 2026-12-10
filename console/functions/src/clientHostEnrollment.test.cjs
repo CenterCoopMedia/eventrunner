@@ -6,6 +6,7 @@ const { consentEventMount, manageEventMount } = require('./clientHostEnrollment.
 const { closeApplication, declineApplication } = require('./reviewDecisions.cjs');
 const { withdrawApplication } = require('./applicationStatus.cjs');
 const { getApplication } = require('./applications.cjs');
+const { getApplicationForReview } = require('./reviewQueue.cjs');
 const { recordAppliedPublicBase } = require('./clientHostPublish.cjs');
 const { saveApplicationStep } = require('./applicationSave.cjs');
 const { checkWebAddress } = require('./siteNames.cjs');
@@ -40,9 +41,18 @@ function consent(d, { appId = 'a1', orgId = 'o1', url = publicBase, user = ana, 
   return consentEventMount(d, { body: { appId, orgId, publicBase: url, confirm }, user });
 }
 
-function manage(d, action, fields = {}, user = ops) {
+/**
+ * Publish and remove confirm the route the operator's page read with `get`,
+ * so they send back its version, read fresh before each change.
+ */
+async function routeVersion(d, appId = 'a1') {
+  return (await manageEventMount(d, { body: { action: 'get', appId }, user: ops })).body.route?.confirmationVersion;
+}
+
+async function manage(d, action, fields = {}, user = ops) {
+  const confirmed = ['publish', 'remove'].includes(action) && { expectedVersion: await routeVersion(d, fields.appId) };
   return manageEventMount(d, { body: {
-    action, appId: 'a1', publicBase, ...(action === 'publish' && { publicTitle: 'Conference' }), ...fields,
+    action, appId: 'a1', publicBase, ...(action === 'publish' && { publicTitle: 'Conference' }), ...confirmed, ...fields,
   }, user });
 }
 
@@ -118,6 +128,20 @@ test('publication and removal change only the selected event’s public address'
   const renewed = (await manage(d, 'enroll')).body.route;
   assert.equal(renewed.state, 'enrolled');
   assert.equal(renewed.consent.by, 'bo');
+});
+
+test('a publish or removal without the version the get read is refused and writes nothing', async () => {
+  const d = setup();
+  await consent(d);
+  await manage(d, 'enroll', verified);
+  const enrolled = d.db.read('console_event_mounts/a1');
+  const before = d.db.writes.length;
+  for (const action of ['publish', 'remove']) {
+    await assert.rejects(manage(d, action, { confirm: true, expectedVersion: undefined }), { status: 409, code: 'stale-confirmation' }, action);
+  }
+  assert.equal(d.db.writes.length, before);
+  assert.deepEqual(d.db.read('console_event_mounts/a1'), enrolled);
+  assert.deepEqual((await d.routeMaps.read(host)).routes, []);
 });
 
 test('reserved paths, overlapping mounts and incompatible hosts are refused', async () => {
@@ -203,13 +227,17 @@ test('decline and withdrawal discard pending consent while a failed build’s cl
   await manage(d, 'enroll', verified);
   const enrolled = d.db.read('console_event_mounts/a1');
   for (const appId of ['withdrawn', 'declined']) await consent(d, { appId, url: siblingBase });
-  await withdrawApplication(d, { body: { appId: 'withdrawn', orgId: 'o1' }, user: ana });
-  await declineApplication(d, { body: { appId: 'declined', revision: 2, note: 'Fixture.' }, user: ops });
+  const ownerVersion = async (appId) => (await getApplication(d, { body: { orgId: 'o1', appId }, user: ana })).body.application.confirmationVersion;
+  const reviewVersion = async (appId) => (await getApplicationForReview(d, { body: { appId }, user: ops })).body.application.confirmationVersion;
+  await withdrawApplication(d, { body: { appId: 'withdrawn', orgId: 'o1', expectedVersion: await ownerVersion('withdrawn') }, user: ana });
+  await declineApplication(d, {
+    body: { appId: 'declined', revision: 2, note: 'Fixture.', expectedVersion: await reviewVersion('declined') }, user: ops,
+  });
   assert.equal(d.db.read('applications/withdrawn').eventMountConsent, null);
   assert.equal(d.db.read('applications/declined').eventMountConsent, null);
   await consent(d, { appId: 'a2', orgId: 'o2', url: siblingBase, user: otherOwner });
   await manage(d, 'enroll', { appId: 'a2', publicBase: siblingBase });
-  await closeApplication(d, { body: { appId: 'a2', revision: 2, note: 'Fixture.' }, user: ops });
+  await closeApplication(d, { body: { appId: 'a2', revision: 2, note: 'Fixture.', expectedVersion: await reviewVersion('a2') }, user: ops });
   assert.equal(d.db.read('console_event_mounts/a2').state, 'removed');
   assert.deepEqual(d.db.read('console_event_mounts/a1'), enrolled);
   assert.equal(d.db.read('site_names/nclocal').appId, 'a1');

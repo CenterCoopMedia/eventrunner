@@ -4,15 +4,22 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { deleteSpamApplication, isExpired, runRetention } = require('./cleanup.cjs');
 const { makeFakeConnector, makeFakeSecrets } = require('./fakes.cjs');
+const { getApplicationForReview } = require('./reviewQueue.cjs');
 const { DAY, NOW, QUIET, ana, answers, application, deps, ops, seeded: seededReview, } = require('./fakeReview.cjs');
 
 const seeded = (extra) => seededReview({ 'applications/a1': application({ status: 'draft' }), ...extra });
+
+/** A spam delete as the review page sends it: confirmed, with the version that page read. */
+async function spamDelete(d, user = ops) {
+  const { body } = await getApplicationForReview(d, { body: { appId: 'a1' }, user: ops });
+  return deleteSpamApplication(d, { body: { appId: 'a1', confirm: true, expectedVersion: body.application.confirmationVersion }, user });
+}
 
 const auditRows = (db) => db.paths('console_audit/').map((p) => db.read(p));
 
 test('an operator deletes a spam request, frees its name and leaves an audit record with no client data', async () => {
   const db = seeded();
-  const result = await deleteSpamApplication(deps(db), { body: { appId: 'a1', confirm: true }, user: ops });
+  const result = await spamDelete(deps(db));
   assert.deepEqual(result.body, { appId: 'a1', deleted: true });
   assert.equal(db.read('applications/a1'), undefined);
   assert.equal(db.read('site_names/nclocal'), undefined);
@@ -30,14 +37,14 @@ test('deleteSpamApplication needs confirm: true', async () => {
 
 test('a client cannot delete a request as spam', async () => {
   const db = seeded();
-  await assert.rejects(deleteSpamApplication(deps(db), { body: { appId: 'a1', confirm: true }, user: ana }), { status: 403 });
+  await assert.rejects(spamDelete(deps(db), ana), { status: 403 });
   assert.ok(db.read('applications/a1'));
 });
 
 test('an approved or later request is never deleted as spam', async () => {
   for (const status of ['approved', 'building', 'ready', 'launched']) {
     const db = seeded({ 'applications/a1': application({ status }) });
-    await assert.rejects(deleteSpamApplication(deps(db), { body: { appId: 'a1', confirm: true }, user: ops }), { status: 409, code: 'cannot-delete' });
+    await assert.rejects(spamDelete(deps(db)), { status: 409, code: 'cannot-delete' });
     assert.ok(db.read('applications/a1'), status);
     assert.equal(auditRows(db).length, 0);
   }
@@ -48,7 +55,7 @@ test('a closed request whose build began is not deleted as spam', async () => {
     'applications/a1': application({ status: 'declined' }),
     'console_builds/a1': { state: 'failed' },
   });
-  await assert.rejects(deleteSpamApplication(deps(db), { body: { appId: 'a1', confirm: true }, user: ops }), {
+  await assert.rejects(spamDelete(deps(db)), {
     status: 409, code: 'build-began',
   });
   assert.ok(db.read('applications/a1'));
@@ -185,7 +192,7 @@ test('a spam delete frees every name the request holds', async () => {
     'applications/a1': application({ status: 'draft', answers: live }),
     'site_names/nclocal2': { appId: 'a1', orgId: 'o1' },
   });
-  await deleteSpamApplication(deps(db), { body: { appId: 'a1', confirm: true }, user: ops });
+  await spamDelete(deps(db));
   assert.equal(db.read('site_names/nclocal2'), undefined);
   assert.equal(db.read('site_names/nclocal'), undefined);
 });
@@ -221,7 +228,7 @@ for (const action of ['spam', 'retention', 'retry']) test(`${action} releases it
     const stripe = makeFakeConnector();
     const secrets = makeFakeSecrets({ [TOKEN_ID]: 'sk_test_stored' });
     const d = deps(db, { secrets, connectors: { stripe }, now: () => NOW, log: QUIET });
-    if (action === 'spam') await deleteSpamApplication(d, { body: { appId: 'a1', confirm: true }, user: ops });
+    if (action === 'spam') await spamDelete(d);
     else await runRetention(d);
     assert.deepEqual(stripe.revoked, routeOwner === 'a1' ? ['acct_client1'] : []);
     assert.deepEqual(db.read('console_stripe_routes/acct_client1'), routeOwner === 'a1' ? undefined : route);
@@ -344,7 +351,7 @@ test('a request with a connection change running is not deleted', async () => {
   const old = seeded({ 'applications/a1': application({ ...closedOld, ...changing }) });
   assert.deepEqual((await runRetention({ db: old, secrets, now: () => NOW, log: QUIET })).deleted, []);
   const db = seeded({ 'applications/a1': application({ status: 'draft', ...changing }) });
-  await assert.rejects(deleteSpamApplication(deps(db, { secrets }), { body: { appId: 'a1', confirm: true }, user: ops }), { code: 'connection-busy' });
+  await assert.rejects(spamDelete(deps(db, { secrets })), { code: 'connection-busy' });
   assert.equal(secrets.store.size, 1);
 });
 
@@ -375,7 +382,7 @@ test('a spam delete keeps the accounts an earlier close left to end', async () =
   });
   const stripe = makeFakeConnector();
   const secrets = makeFakeSecrets();
-  await deleteSpamApplication(deps(db, { secrets, connectors: { stripe, eventbrite: null } }), { body: { appId: 'a1', confirm: true }, user: ops });
+  await spamDelete(deps(db, { secrets, connectors: { stripe, eventbrite: null } }));
   assert.deepEqual(stripe.revoked, ['acct_client1']);
   assert.equal(db.read('console_token_deletions/a1'), undefined);
 });
@@ -383,9 +390,24 @@ test('a spam delete keeps the accounts an earlier close left to end', async () =
 test('a spam delete removes the stored tokens, and an approved request keeps them', async () => {
   const secrets = makeFakeSecrets({ [TOKEN_ID]: 'sk_test_stored' });
   const approved = seeded({ 'applications/a1': application({ status: 'approved' }) });
-  await assert.rejects(deleteSpamApplication(deps(approved, { secrets }), { body: { appId: 'a1', confirm: true }, user: ops }), { code: 'cannot-delete' });
+  await assert.rejects(spamDelete(deps(approved, { secrets })), { code: 'cannot-delete' });
   assert.equal(secrets.store.size, 1);
   const db = seeded();
-  await deleteSpamApplication(deps(db, { secrets }), { body: { appId: 'a1', confirm: true }, user: ops });
+  await spamDelete(deps(db, { secrets }));
   assert.equal(secrets.store.size, 0);
+});
+
+test('a spam delete without the version the review page read is refused and writes nothing', async () => {
+  const db = seeded();
+  const secrets = makeFakeSecrets({ [TOKEN_ID]: 'sk_test_stored' });
+  const before = db.writes.length;
+  await assert.rejects(
+    deleteSpamApplication(deps(db, { secrets }), { body: { appId: 'a1', confirm: true }, user: ops }),
+    { status: 409, code: 'stale-confirmation' },
+  );
+  assert.equal(db.writes.length, before);
+  assert.ok(db.read('applications/a1'));
+  assert.ok(db.read('site_names/nclocal'));
+  assert.equal(auditRows(db).length, 0);
+  assert.equal(secrets.store.size, 1);
 });

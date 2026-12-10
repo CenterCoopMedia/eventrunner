@@ -10,7 +10,14 @@ const { NOW, PUBLIC_URL, ana, application, deps, fakeMailer, ops, ops2, seeded }
 
 const DRAFT = { status: 'draft', frozen: null };
 const draft = (extra = {}) => seeded({ 'applications/a1': application(DRAFT), ...extra });
-const decline = (d, note = 'Not an event.', user = ops, appId = 'a1') => declineApplication(d, { body: { appId, revision: 2, note }, user });
+/** The version the operator's review page read, as it is sent back with a decision. */
+async function reviewVersion(d, appId = 'a1') {
+  return (await getApplicationForReview(d, { body: { appId }, user: ops })).body.application.confirmationVersion;
+}
+
+const decline = async (d, note = 'Not an event.', user = ops, expectedVersion = undefined) => declineApplication(d, {
+  body: { appId: 'a1', revision: 2, note, expectedVersion: expectedVersion ?? await reviewVersion(d) }, user,
+});
 
 test('declineApplication closes a draft, keeps the note, frees the name and emails each Owner', async () => {
   const db = draft();
@@ -55,8 +62,9 @@ test('only a draft can be declined: a build is under way after that', async () =
 test('two operators cannot act twice: the second gets status-changed and nothing more is written or sent', async () => {
   const db = draft();
   const second = deps(db);
+  const secondPage = await reviewVersion(second);
   await decline(deps(db));
-  await assert.rejects(decline(second, 'Two', ops2), { status: 409, code: 'status-changed' });
+  await assert.rejects(decline(second, 'Two', ops2, secondPage), { status: 409, code: 'status-changed' });
   assert.equal(db.read('applications/a1').history.length, 3);
   assert.equal(second.mailer.sent.length, 0);
 });
@@ -69,7 +77,7 @@ test('a decision on a page opened before the request changed is refused', async 
   });
   await assert.rejects(decline(deps(db)), { status: 409, code: 'status-changed' });
   assert.equal(db.read('applications/a1').status, 'draft');
-  await declineApplication(deps(db), { body: { appId: 'a1', revision: 3, note: 'No.' }, user: ops });
+  await declineApplication(deps(db), { body: { appId: 'a1', revision: 3, note: 'No.', expectedVersion: await reviewVersion(deps(db)) }, user: ops });
   assert.equal(db.read('applications/a1').status, 'declined');
 });
 
@@ -154,7 +162,7 @@ test('one refused address does not stop the email to the other Owners', async ()
 });
 
 test('a missing request is a 404', async () => {
-  await assert.rejects(decline(deps(draft()), 'n', ops, 'nope'), { status: 404 });
+  await assert.rejects(declineApplication(deps(draft()), { body: { appId: 'nope', revision: 2, note: 'n' }, user: ops }), { status: 404 });
 });
 
 const FAILED = { status: 'building', buildStart: { state: 'started', at: new Date(NOW - 1000) } };
@@ -164,7 +172,9 @@ const closeDb = (app = FAILED, record = { state: 'failed' }) => seeded({
   'console_connections/a1': { stripe: { accountId: 'acct_1' } },
 });
 const closeDeps = (db) => ({ ...deps(db), secrets: makeFakeSecrets(), log: { error() {} } });
-const close = (d, user = ops, body = {}) => closeApplication(d, { body: { appId: 'a1', revision: 2, note: 'Wrong person.', ...body }, user });
+const close = async (d, user = ops, body = {}) => closeApplication(d, {
+  body: { appId: 'a1', revision: 2, note: 'Wrong person.', expectedVersion: await reviewVersion(d), ...body }, user,
+});
 
 test('closeApplication closes an accepted request whose build stopped', async () => {
   const db = closeDb();
@@ -222,7 +232,9 @@ test('closeApplication is for operators, on an accepted request the page still s
 // The Launch action (state machine plan S1b): the hosting team marks a ready
 // site as open to the public. Nothing set 'launched' before this.
 const READY = { status: 'ready' };
-const launch = (d, { user = ops, revision = 2 } = {}) => launchApplication(d, { body: { appId: 'a1', revision }, user });
+const launch = async (d, { user = ops, revision = 2 } = {}) => launchApplication(d, {
+  body: { appId: 'a1', revision, expectedVersion: await reviewVersion(d) }, user,
+});
 
 test('launchApplication moves a ready site to launched, keeps its name and emails each Owner', async () => {
   const db = seeded({ 'applications/a1': application(READY) });
@@ -246,4 +258,22 @@ test('only a ready site can be launched, only by the hosting team, and only from
   await assert.rejects(launch(deps(db), { user: ana }), { status: 403 });
   await assert.rejects(launch(deps(db), { revision: 1 }), { status: 409, code: 'status-changed' });
   assert.equal(db.read('applications/a1').status, 'ready');
+});
+
+test('a decision without the version the review page read is refused and nothing is written or sent', async () => {
+  const cases = [
+    [() => seeded({ 'applications/a1': application(DRAFT) }), declineApplication, 'draft', { note: 'No.' }],
+    [() => seeded({ 'applications/a1': application(READY) }), launchApplication, 'ready', {}],
+    [() => closeDb(), closeApplication, 'building', { note: 'Wrong person.' }],
+  ];
+  for (const [make, decide, status, extra] of cases) {
+    const db = make();
+    const d = closeDeps(db);
+    const before = db.writes.length;
+    await assert.rejects(decide(d, { body: { appId: 'a1', revision: 2, ...extra }, user: ops }), { status: 409, code: 'stale-confirmation' });
+    assert.equal(db.writes.length, before, status);
+    assert.equal(db.read('applications/a1').status, status);
+    assert.ok(db.read('site_names/nclocal'), 'the name stays');
+    assert.equal(d.mailer.sent.length, 0);
+  }
 });

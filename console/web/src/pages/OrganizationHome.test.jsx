@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { callApi } from '../api.js';
 import { serveApi, team } from '../test/application.js';
@@ -18,6 +18,12 @@ function list(overrides = {}) {
     ...overrides,
   };
 }
+
+// The delete dialog reads the server's preview first; a confirmed delete
+// sends back its version.
+const PREVIEW = { requests: 2, members: 1, invites: 0, signupLinks: 0, confirmationVersion: 'v-preview' };
+const deletes = (confirmed = () => ({ deleted: true })) => (body) => (body.preview ? PREVIEW : confirmed(body));
+const confirmedDeletes = () => callApi.mock.calls.filter(([name, body]) => name === 'deleteOrganization' && !body.preview);
 
 const page = () => renderPage(<OrganizationHome />, { path: '/organizations/o1', route: '/organizations/:orgId' });
 
@@ -52,7 +58,7 @@ describe('OrganizationHome', () => {
   });
 
   it('names the organization and the irreversible delete, and Cancel keeps it', async () => {
-    serveApi({ listApplications: list({ operator: true, myRole: null }), getTeam: team() });
+    serveApi({ listApplications: list({ operator: true, myRole: null }), getTeam: team(), deleteOrganization: deletes() });
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete organization' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete NC Local?' });
@@ -60,30 +66,32 @@ describe('OrganizationHome', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(callApi.mock.calls.filter(([name]) => name === 'deleteOrganization')).toHaveLength(0);
+    expect(confirmedDeletes()).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Delete organization' })).toHaveFocus();
   });
 
   it('sends one confirmed delete and returns to the directory after success', async () => {
     let complete;
-    serveApi({ listApplications: list({ operator: true }), getTeam: team(), deleteOrganization: () => new Promise((resolve) => { complete = resolve; }) });
+    serveApi({ listApplications: list({ operator: true }), getTeam: team(), deleteOrganization: deletes(() => new Promise((resolve) => { complete = resolve; })) });
     renderPage(<OrganizationHome />, { path: '/organizations/o1', route: '/organizations/:orgId', routes: { '/': 'Organization directory' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Delete organization' }));
     const confirm = screen.getByRole('button', { name: 'Delete this organization' });
+    await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     expect(screen.getByRole('button', { name: 'Deleting…' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    expect(callApi.mock.calls.filter(([name]) => name === 'deleteOrganization')).toEqual([['deleteOrganization', { orgId: 'o1', confirm: true }]]);
+    expect(confirmedDeletes()).toEqual([['deleteOrganization', { orgId: 'o1', confirm: true, expectedVersion: 'v-preview' }]]);
     await act(async () => complete({ deleted: true, orgId: 'o1' }));
     expect(await screen.findByText('Organization directory')).toBeInTheDocument();
   });
 
   it('keeps a server refusal in the confirmation and permits a retry', async () => {
     const remove = vi.fn().mockRejectedValueOnce(new Error('This organization was approved. Archive the site instead.')).mockResolvedValue({ deleted: true });
-    serveApi({ listApplications: list({ operator: true }), getTeam: team(), deleteOrganization: remove });
+    serveApi({ listApplications: list({ operator: true }), getTeam: team(), deleteOrganization: deletes(remove) });
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete organization' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete this organization' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Delete this organization' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Archive the site instead.');
     expect(screen.getByRole('dialog', { name: 'Delete NC Local?' })).toBeInTheDocument();
