@@ -27,7 +27,7 @@ const METADATA = { eventRunnerOrderId: ORDER.id, eventRunnerEventId: ORDER.event
 function state() {
   return {
     session: { id: ORDER.stripeSessionId, metadata: METADATA, livemode: false, mode: 'payment', ui_mode: 'hosted_page',
-      payment_method_types: ['card', 'link'], payment_intent: 'pi_fixture', currency: 'usd', amount_total: 3000,
+      payment_method_types: ['card', 'link', 'us_bank_account'], payment_intent: 'pi_fixture', currency: 'usd', amount_total: 3000,
       amount_subtotal: 3000, total_details: { amount_discount: 0, amount_tax: 0, amount_shipping: 0 },
       status: 'complete', payment_status: 'paid', expires_at: T0.getTime() / 1000 + 3600,
       customer_details: { email: 'not-the-identity@example.org' }, client_secret: 'do-not-store' },
@@ -264,19 +264,81 @@ test('a released hold whose promo code was removed still releases', async () => 
   assert.equal(db.ids('ticket_promo_codes').length, 0);
 });
 
-test('a processing payment keeps inventory and cannot enter the pending_info entitlement hold', async () => {
+// ACH Direct Debit through Checkout. Shapes and states follow Stripe's docs:
+// the Checkout Session object (https://docs.stripe.com/api/checkout/sessions/object:
+// `complete` with `unpaid` means "funds are not yet available"), delayed
+// fulfillment (https://docs.stripe.com/checkout/fulfillment), and the ACH
+// PaymentIntent, which "transitions to `processing`", then to `succeeded`, or to
+// `requires_payment_method` if the bank rejects the debit
+// (https://docs.stripe.com/payments/ach-direct-debit/accept-a-payment?payment-ui=checkout).
+function achState(paymentIntentStatus, { paid = false } = {}) {
+  const data = state();
+  return { ...data,
+    session: { ...data.session, payment_method_types: ['card', 'link', 'us_bank_account'],
+      status: 'complete', payment_status: paid ? 'paid' : 'unpaid' },
+    paymentIntent: { ...data.paymentIntent, payment_method_types: ['us_bank_account'], status: paymentIntentStatus,
+      amount_received: paid ? 3000 : 0 } };
+}
+
+test('a settling bank debit holds its seats, issues no ticket and waits for the webhook instead of polling', async () => {
   const { db, provider, reconcile } = fixture({ order: { ...ORDER, checkoutUrl: 'https://checkout.stripe.com/c/pay/example' } });
-  provider.readFinancialState = async () => {
-    const data = state();
-    return { ...data, session: { ...data.session, payment_status: 'unpaid' },
-      paymentIntent: { ...data.paymentIntent, status: 'processing', amount_received: 0 } };
-  };
+  provider.readFinancialState = async () => achState('processing');
   const result = await reconcile();
-  assert.equal(result.paymentPending, true);
+  assert.equal(result.paymentPending, false);
   assert.equal(db.ids('tickets').length, 0);
-  assert.equal(db.read('ticket_orders', ORDER.id).paymentStatus, 'pending');
-  assert.equal(db.read('ticket_orders', ORDER.id).checkoutUrl, null);
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'pending');
+  assert.equal(order.paymentStatus, 'pending');
+  assert.equal(order.checkoutStatus, 'complete');
+  assert.equal(order.checkoutUrl, null);
+  assert.equal(order.inventoryState, 'held');
   assert.equal(db.read('ticket_inventory', 'current').held, 2);
+});
+
+test('a settled bank debit issues the tickets once, whatever order its events arrive in', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => achState('processing');
+  await reconcile();
+  provider.readFinancialState = async () => achState('succeeded', { paid: true });
+  for (let i = 0; i < 3; i += 1) await reconcile();
+  // checkout.session.completed delivered last still reads the settled Session.
+  await reconcile();
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.paymentStatus, 'succeeded');
+  assert.equal(order.inventoryState, 'sold');
+  assert.equal(db.ids('tickets').length, 2);
+  assert.deepEqual(db.read('ticket_inventory', 'current'), { eventId: ORDER.eventId, held: 0, sold: 2, types: { general: { held: 0, sold: 2 } } });
+});
+
+test('a refused bank debit fails the order and releases its seats and promo use once', async () => {
+  const promo = { code: 'EARLY', kind: 'percent', value: 20, discountedSeats: 2, discountAmount: 600 };
+  const { db, provider, reconcile } = fixture({ order: { ...ORDER, promo } });
+  await db.collection('ticket_promo_codes').doc('EARLY').set({ code: 'EARLY', used: 3 });
+  provider.readFinancialState = async () => achState('processing');
+  await reconcile();
+  provider.readFinancialState = async () => achState('requires_payment_method');
+  const first = await reconcile();
+  assert.equal(first.paymentPending, false);
+  for (let i = 0; i < 2; i += 1) await reconcile();
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'failed');
+  assert.equal(order.paymentStatus, 'failed');
+  assert.equal(order.inventoryState, 'released');
+  assert.equal(db.ids('tickets').length, 0);
+  assert.equal(db.read('ticket_promo_codes', 'EARLY').used, 1);
+  assert.deepEqual(db.read('ticket_inventory', 'current'), { eventId: ORDER.eventId, held: 0, sold: 0, types: { general: { held: 0, sold: 0 } } });
+});
+
+test('a refused bank debit read before its completion event leaves no seat held', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => achState('requires_payment_method');
+  await reconcile();
+  provider.readFinancialState = async () => achState('requires_payment_method');
+  await reconcile();
+  assert.equal(db.read('ticket_orders', ORDER.id).status, 'failed');
+  assert.equal(db.read('ticket_inventory', 'current').held, 0);
+  assert.equal(db.ids('tickets').length, 0);
 });
 
 test('an expired Session with an unresolved or received payment cannot release held capacity', async () => {

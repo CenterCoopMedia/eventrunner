@@ -42,6 +42,8 @@ const DEFAULTS = {
   'ticket.claim_prompt': require('./templates/ticket.claim_prompt.cjs'),
   'ticket.order_confirmation': require('./templates/ticket.order_confirmation.cjs'),
   'ticket.attendee_confirmation': require('./templates/ticket.attendee_confirmation.cjs'),
+  'ticket.payment_processing': require('./templates/ticket.payment_processing.cjs'),
+  'ticket.payment_failed': require('./templates/ticket.payment_failed.cjs'),
   'pitch.receipt': require('./templates/pitch.receipt.cjs'),
   'pitch.accepted': require('./templates/pitch.accepted.cjs'),
   'pitch.declined': require('./templates/pitch.declined.cjs'),

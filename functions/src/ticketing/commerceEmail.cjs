@@ -2,7 +2,7 @@
 
 // Firestore is a wake-up only. Re-read current financial and admission state,
 // then use the existing managed-email send-once contract. No email work queue.
-const { isOrderFulfilled } = require('shared/ticketCommerce');
+const { isOrderFulfilled, isSettlingPayment } = require('shared/ticketCommerce');
 const { joinEventPath } = require('shared/config/publicPath');
 const { eventPublicAddress } = require('../core/config.cjs');
 const { createHash } = require('node:crypto');
@@ -169,6 +169,52 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   return { sent, failed, pending, alreadySent: sent === 0 && failed === 0 && skipped > 0 };
 }
 
+/**
+ * The purchaser's notice about a bank payment (ACH Direct Debit) that settles
+ * after Checkout: "processing" while the seats are held, "failed" after the
+ * bank refused it and the seats were released (stripeReconcile.cjs). It reads
+ * the order's current state, so a repeated or late trigger sends only what is
+ * true now, and each notice is sent at most once per Checkout Session.
+ */
+async function sendPaymentNotice({ db, getConfig, orderId, sendEmail, env = process.env, now = () => new Date() }) {
+  const policy = await checkDemoWrites({ db });
+  throwIfDemoPolicyUnavailable(policy);
+  if (!policy.ok) return { sent: false, skipped: 'read-only-demo' };
+  const order = (await db.collection('ticket_orders').doc(orderId).get()).data();
+  if (!order || order.provider !== 'stripe' || !order.purchaserEmail || !order.stripeSessionId ||
+      !scopeMatches(order, stripeScope(env))) {
+    return { sent: false, skipped: 'no-notice' };
+  }
+  let notice = null;
+  if (order.status === 'failed') notice = 'failed';
+  else if (isSettlingPayment(order)) notice = 'processing';
+  if (!notice) return { sent: false, skipped: 'no-notice' };
+  const templateId = notice === 'failed' ? 'ticket.payment_failed' : 'ticket.payment_processing';
+  const publicBase = confirmationPublicBase(env);
+  const config = await getConfig();
+  const language = attendeeLanguage(order, config?.event);
+  const ctaUrl = notice === 'failed'
+    ? joinEventPath(publicBase, '/tickets')
+    : joinEventPath(publicBase, `/tickets/status?orderId=${encodeURIComponent(orderId)}`);
+  const tokenValues = {
+    order_reference: orderId, ticket_count: String(order.ticketIds?.length || 0),
+    total_amount: receiptAmount(order, language), cta_url: attendeeUrl(ctaUrl, language),
+  };
+  const { template, override } = await loadTemplate({ db, id: templateId, now: () => now().getTime() });
+  const rendered = renderAttendeeTemplate({ template, override, tokenValues, config, now, language });
+  let send = sendEmail;
+  if (!send) {
+    const { getEmailProvider } = require('../email/providers/index.cjs');
+    send = createEmailCore({ db, provider: getEmailProvider({ env }), getConfig }).send;
+  }
+  const outcome = await send({
+    to: order.purchaserEmail, ...rendered, tag: templateId,
+    onceKey: `ticket-payment:${orderId}:${order.stripeSessionId}:${notice}`,
+    source: 'ticketing-payment-notice', storeRendered: false,
+  });
+  return { sent: outcome.status === 'sent' && !outcome.skipped, notice };
+}
+
 const CHECK_GRACE_MS = 10 * 60 * 1000;
 const CHECK_AUDIENCE = 'eventrunner-order-email-check';
 const CHECK_WORKFLOW = '.github/workflows/email-reconcile.yml';
@@ -271,6 +317,7 @@ function buildHandlers() {
       const { getAuth } = require('firebase-admin/auth');
       const db = getDb();
       await sendOrderConfirmations({ db, getConfig: () => getEventConfig({ db }), auth: getAuth(), orderId: event.params.orderId });
+      await sendPaymentNotice({ db, getConfig: () => getEventConfig({ db }), orderId: event.params.orderId });
     }),
     orderEmailCheck: onRequest({ region, timeoutSeconds: 120 }, (req, res) => orderEmailCheckHandler({
       db: () => require('../core/firestore.cjs').getDb(),
@@ -279,6 +326,6 @@ function buildHandlers() {
 }
 
 module.exports = {
-  findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations,
+  findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations, sendPaymentNotice,
   get handlers() { return buildHandlers(); }, internals: { receiptAmount, addOnSummary },
 };

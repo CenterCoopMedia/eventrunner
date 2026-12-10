@@ -6,8 +6,11 @@
   live mode and one currency. The organizer owns receipts, refunds, disputes, payouts and payment
   support. Event Runner takes no platform fee and routes no funds.
 - Buyers pay on Stripe-hosted Checkout with a fixed set of payment methods: cards, including card
-  wallets such as Apple Pay and Google Pay, and Link. Checkout offers a method from that set only
-  when the organizer's account has it on. No card or bank data enters Event Runner.
+  wallets such as Apple Pay and Google Pay, Link, and for tickets ACH Direct Debit. Checkout offers
+  a method from that set only when the organizer's account has it on. No card or bank data enters
+  Event Runner.
+- An ACH payment settles days after Checkout completes. Its seats stay held until it settles and
+  are released if the bank refuses it. Invoice pay links take only methods that confirm at once.
 - The server is the only pricing authority. It prices tickets, add-ons and Event Runner promo
   codes from its private catalog inside the reservation transaction. Stripe's adaptive pricing,
   automatic tax and promotion codes stay off, and no client amount or Price ID is trusted.

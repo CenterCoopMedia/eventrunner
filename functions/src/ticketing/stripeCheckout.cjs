@@ -5,6 +5,7 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 /** Server-authoritative catalog, reservations, Checkout, and purchaser recovery. */
 const {
   CURRENCY_EXPONENTS, validateTicketCatalog, validateCheckoutRequest, isCommerceRequestId, isCommerceOrderId, isSalesWindowOpen,
+  isSettlingPayment,
 } = require('shared/ticketCommerce');
 const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
@@ -662,6 +663,7 @@ async function readPurchaserOrder({ db, provider, actor, orderId, requestId, now
   return {
     ...checkoutResponse(order), currency: order.currency, currencyExponent: order.currencyExponent,
     canRecoverCheckout: order.status === 'pending' && !order.stripeSessionId,
+    paymentSettling: isSettlingPayment(order),
     subtotalAmount: order.subtotalAmount, totalAmount: order.totalAmount,
     taxAmount: order.taxAmount, feeAmount: order.feeAmount, taxTreatment: order.taxTreatment,
     refundStatus: order.refundStatus, refundedAmount: order.refundedAmount,

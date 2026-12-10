@@ -133,6 +133,22 @@ describe('authoritative order status and attendee confirmation', () => {
     expect(screen.queryByText(/Wait for this order to be confirmed/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Recover existing checkout' })).not.toBeInTheDocument();
   });
+  it('tells the buyer a settling bank payment holds the seats and issues no ticket yet', async () => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, status: 'pending', paymentStatus: 'pending', paymentSettling: true, checkoutUrl: null, canRecoverCheckout: false, tickets: [] });
+    render(surface());
+    await screen.findByRole('heading', { name: 'Your bank payment is processing' });
+    expect(screen.getByText(/can take up to four business days to clear\. Your seats are held/)).toBeInTheDocument();
+    expect(screen.queryByText(/Closing Stripe or returning here/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/opaque-ticket-synthetic/)).not.toBeInTheDocument();
+  });
+  it('offers a new order after the bank refused the payment and the seats were released', async () => {
+    ticketingRequest.mockResolvedValue({ ...ORDER, status: 'failed', paymentStatus: 'failed', checkoutUrl: null, canRecoverCheckout: false, tickets: [] });
+    render(surface());
+    await screen.findByRole('heading', { name: 'Your bank payment did not go through' });
+    expect(screen.getByText(/no tickets were issued and the seats held for this order were released/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose tickets for a new order' })).toBeInTheDocument();
+    expect(screen.queryByText(/Contact the organizers before trying to pay again/)).not.toBeInTheDocument();
+  });
   it('recovers a pending order by its owner-scoped reference on a different device', async () => {
     ticketingRequest.mockResolvedValue({ ...ORDER, status: 'pending', paymentStatus: 'pending', tickets: [], checkoutUrl: null, canRecoverCheckout: true });
     render(surface());

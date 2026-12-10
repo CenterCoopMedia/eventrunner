@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
-const { findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations } = require('./commerceEmail.cjs');
+const { findUnconfirmedOrders, orderEmailCheckHandler, sendOrderConfirmations, sendPaymentNotice } = require('./commerceEmail.cjs');
 const { createEmailCore } = require('../email/send.cjs');
 const { resetTemplateCacheForTest } = require('../email/templates.cjs');
 const { createOnTicketWritten } = require('./entitlement.cjs');
@@ -436,4 +436,45 @@ test('the order email check answers only the email-reconcile workflow token', as
   const res = await call(sign(claims));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { misses: [{ orderId: 'never', state: 'never attempted' }] });
+});
+
+test('a settling bank payment sends one processing notice, then one failure notice, whatever the triggers repeat', async () => {
+  const settling = { ...order, status: 'pending', paymentStatus: 'pending', checkoutStatus: 'complete', inventoryState: 'held', stripeSessionId: 'cs_test_bank' };
+  const db = fixture({ 'ticket_orders/order-1': settling });
+  const sent = [];
+  const provider = { name: 'test', async send(message) { sent.push(message); return { status: 'sent', providerMessageId: `synthetic-${sent.length}` }; } };
+  const sendEmail = createEmailCore({ db, provider, getConfig }).send;
+  const run = () => sendPaymentNotice({ db, getConfig, orderId: 'order-1', env, sendEmail });
+  assert.deepEqual(await run(), { sent: true, notice: 'processing' });
+  await run();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'buyer@example.org');
+  assert.match(sent[0].subject, /bank payment for Synthetic conference is processing/);
+  assert.match(sent[0].text, /\$100\.00/);
+  assert.match(sent[0].text, /View your order: https:\/\/event\.example\.org\/tickets\/status\?orderId=order-1/);
+  // No ticket confirmation while the payment settles.
+  assert.equal((await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail })).skipped, 'not-confirmed');
+
+  await db.collection('ticket_orders').doc('order-1').set({ status: 'failed', paymentStatus: 'failed', inventoryState: 'released' }, { merge: true });
+  assert.deepEqual(await run(), { sent: true, notice: 'failed' });
+  await run();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].subject, /did not go through/);
+  assert.match(sent[1].text, /Choose tickets: https:\/\/event\.example\.org\/tickets\n/);
+});
+
+test('a payment notice is sent only for its current state', async () => {
+  const sent = [];
+  const provider = { name: 'test', async send(message) { sent.push(message); return { status: 'sent' }; } };
+  for (const state of [
+    { status: 'paid', paymentStatus: 'succeeded', checkoutStatus: 'complete' },
+    // A card payment processing inside an open Session is not a bank debit.
+    { status: 'pending', paymentStatus: 'pending', checkoutStatus: 'open' },
+    { status: 'expired', paymentStatus: 'expired', checkoutStatus: 'expired' },
+  ]) {
+    const db = fixture({ 'ticket_orders/order-1': { ...order, ...state, stripeSessionId: 'cs_test_bank' } });
+    const sendEmail = createEmailCore({ db, provider, getConfig }).send;
+    assert.equal((await sendPaymentNotice({ db, getConfig, orderId: 'order-1', env, sendEmail })).skipped, 'no-notice', state.status);
+  }
+  assert.equal(sent.length, 0);
 });

@@ -105,6 +105,23 @@ test('official SDK verifies exact bytes, and independent account-scoped retrieva
   assert.equal((await provider.verifyWebhook(null, delivery.headers)).valid, false);
 });
 
+// The delayed-payment Session events carry a checkout.session object
+// (https://docs.stripe.com/api/events/types, checkout.session.async_payment_*;
+// event shape https://docs.stripe.com/api/events/object).
+test('each bank-payment Session event wakes its order through the same verified route', async () => {
+  for (const type of ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed']) {
+    const event = { id: `evt_${type.split('.').at(-1)}`, object: 'event', api_version: '2026-09-30.endive', created: 1765400000,
+      type, livemode: false, pending_webhooks: 1, request: { id: null, idempotency_key: null },
+      data: { object: { id: 'cs_test_fixture', object: 'checkout.session', mode: 'payment', status: 'complete',
+        payment_status: type.endsWith('succeeded') ? 'paid' : 'unpaid', payment_intent: 'pi_fixture',
+        payment_method_types: ['card', 'link', 'us_bank_account'], metadata: METADATA } } };
+    const { provider } = fixture({ event });
+    const delivery = signed(event);
+    const result = await provider.verifyWebhook(delivery.rawBody, delivery.headers);
+    assert.deepEqual([result.valid, result.eventType, result.resourceId], [true, 'order.updated', ORDER.id], type);
+  }
+});
+
 test('missing rawBody fails closed before provider verification even if reserialized body matches signature', async () => {
   const { db, provider } = fixture();
   const delivery = signed();
@@ -225,15 +242,15 @@ test('refund deliveries follow their PaymentIntent metadata, not an arbitrary ca
 
 test('hosted creation offers exactly the site payment methods, uses current SDK v23 parameters and persisted idempotency key', async () => {
   const { provider, calls } = fixture();
-  const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link'],
+  const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link', 'us_bank_account'],
     adaptive_pricing: { enabled: false }, metadata: METADATA, payment_intent_data: { metadata: METADATA } };
   await provider.createCheckoutSession(params, { idempotencyKey: 'order-attempt-key' });
   assert.deepEqual(calls.create, [[params, { idempotencyKey: 'order-attempt-key' }]]);
   for (const change of [
     { ui_mode: 'embedded_page' }, { ui_mode: 'hosted' },
-    { allowed_payment_method_types: ['card', 'link', 'klarna'] }, { allowed_payment_method_types: [] },
+    { allowed_payment_method_types: ['card', 'link', 'us_bank_account', 'klarna'] }, { allowed_payment_method_types: [] },
     { allowed_payment_method_types: ['card', 'card'] },
-    { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
+    { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link', 'us_bank_account'] },
     { adaptive_pricing: { enabled: true } },
     { payment_intent_data: { metadata: METADATA, transfer_data: { destination: 'acct_other' } } },
   ]) await assert.rejects(provider.createCheckoutSession({ ...params, ...change }, { idempotencyKey: 'same' }));
@@ -283,6 +300,8 @@ test('an invoice Checkout Session is one fixed amount for one invoice of this ev
   for (const change of [
     { ui_mode: 'embedded_page' }, { mode: 'subscription' },
     { allowed_payment_method_types: ['card', 'link', 'affirm'] }, { allowed_payment_method_types: [] },
+    // An invoice link takes no bank debit that settles later.
+    { allowed_payment_method_types: ['card', 'link', 'us_bank_account'] },
     { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
     { adaptive_pricing: { enabled: true } },
     { automatic_tax: { enabled: true } }, { allow_promotion_codes: true },

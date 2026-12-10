@@ -110,6 +110,9 @@ test('listTemplateIds includes account, speaker, claim, and native ticket confir
     'ticket.claim_prompt',
     'ticket.get_ticket',
     'ticket.order_confirmation',
+    // Bank payments that settle later (ticketing/commerceEmail.cjs).
+    'ticket.payment_failed',
+    'ticket.payment_processing',
   ]);
 });
 
