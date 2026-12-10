@@ -74,6 +74,8 @@ const STILL_RUNNING =
   'These changes are still publishing. Wait for the publish to finish, then try again.';
 
 /** Give a recovery action without exposing server diagnostics. */
+const LAUNCH_UNCONFIRMED = 'We did not hear back, so the change may or may not have gone through. The button at the top of this page shows what visitors see now. Pressing it again is safe.';
+
 function errorText(err) {
   if (err?.queueId) return PART_WAY;
   if (err?.code === 'request-id-in-use') return 'Check Recent publishes for the status of this publish.';
@@ -285,7 +287,14 @@ export default function AdminUnpublishedChanges() {
     setLaunchError(null);
     try {
       await call('cmsSetSiteLaunch', { comingSoon: key === 'close' });
-    } catch {
+    } catch (err) {
+      if (err?.code === 'unconfirmed') {
+        // The change may be stored. The buttons here follow the live state,
+        // and a repeat sets the same state, so the dialog closes.
+        setLaunchDialog(null);
+        setNotice({ key, tone: 'error', message: LAUNCH_UNCONFIRMED });
+        return;
+      }
       setLaunchError(key === 'open'
         ? 'The site could not be opened. Try again.'
         : 'The coming-soon page could not be put back. Try again.');

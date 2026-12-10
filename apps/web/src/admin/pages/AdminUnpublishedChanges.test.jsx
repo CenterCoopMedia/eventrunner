@@ -343,10 +343,21 @@ describe('the Unpublished changes page', () => {
     expect(await within(main()).findByText('Visitors now see the coming-soon page.')).toBeInTheDocument();
   });
 
+  it('says the change may have gone through when no answer comes back', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts();
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show the coming-soon page' }));
+    expect(await within(main()).findByText(/may or may not have gone through/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('The coming-soon page could not be put back. Try again.')).toBeNull();
+  });
+
   it('keeps the dialog open with the reason when the change fails', async () => {
     await renderAt('/admin/unpublished');
     pushDrafts();
-    fetch.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: { code: 'internal', message: 'boom' } }) });
+    fetch.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: { code: 'permission-denied', message: 'Admins only.' } }) });
     fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Show the coming-soon page' }));
