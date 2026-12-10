@@ -521,19 +521,63 @@ async function issueCompCsv({ actor, body, log, ...deps }) {
   return { results };
 }
 
+/** The checks a release passes, read in `tx`: before Stripe is touched, and again when it commits. */
+async function requireReleasable({ db, tx, order, body }) {
+  await confirmOrder({ db, tx, order, body });
+  if (order.inventoryState !== 'held') fail(409, 'conflict', 'This order holds no seats.');
+  if (order.paymentStatus === 'succeeded') fail(409, 'conflict', 'This order is paid. Reconcile it instead.');
+  if (order.status !== 'exception') fail(409, 'conflict', 'Only an order that needs review is released by hand. Checkout releases other holds when they expire.');
+}
+
+/**
+ * Close the order's Stripe checkout page before its seats are released
+ * (#1790). Without this the buyer could pay the old page after starting a
+ * new order, and that payment was only flagged. An order with no stored
+ * session id has a page nobody holds: its address reaches the buyer only
+ * through the stored order (stripeCheckout.cjs recoverCheckoutAttempt).
+ * Resolves to the session id, or null when the order has none.
+ */
+async function closeCheckoutPage({ provider, sessionId }) {
+  if (!sessionId) return null;
+  try {
+    await provider.expireCheckoutSession(sessionId);
+  } catch {
+    // Stripe refuses to expire a page that already ended; the read decides.
+  }
+  let session = null;
+  try {
+    session = await provider.retrieveCheckoutSession(sessionId);
+  } catch {
+    session = null;
+  }
+  if (session?.status === 'complete' || session?.payment_status === 'paid') {
+    fail(409, 'conflict', 'The buyer paid through this order\'s checkout page. Reconcile the order instead.');
+  }
+  if (session?.status !== 'expired') {
+    fail(503, 'stripe-unavailable', 'Stripe did not confirm that this order\'s checkout page is closed, so the seats stay held. Try again.');
+  }
+  return sessionId;
+}
+
 async function releaseHold({ db, provider, actor, body, now }) {
   if (body.confirmed !== true) fail(400, 'confirmation-required', 'Confirm that the buyer has not paid for this order.');
   const orderId = idOf(body.orderId, 'Order');
   const reason = reasonOf(body);
   const logRef = auditRef(db);
+  const orderRef = db.collection(ORDERS).doc(orderId);
+  // A release that would be refused never closes the buyer's page.
+  const sessionId = await db.runTransaction(async (tx) => {
+    await requireWrites(db, tx);
+    const order = requireOrder(await tx.get(orderRef), provider);
+    await requireReleasable({ db, tx, order, body });
+    return order.stripeSessionId || null;
+  });
+  const closedSessionId = await closeCheckoutPage({ provider, sessionId });
   await db.runTransaction(async (tx) => {
     await requireWrites(db, tx);
-    const orderRef = db.collection(ORDERS).doc(orderId);
     const order = requireOrder(await tx.get(orderRef), provider);
-    await confirmOrder({ db, tx, order, body });
-    if (order.inventoryState !== 'held') fail(409, 'conflict', 'This order holds no seats.');
-    if (order.paymentStatus === 'succeeded') fail(409, 'conflict', 'This order is paid. Reconcile it instead.');
-    if (order.status !== 'exception') fail(409, 'conflict', 'Only an order that needs review is released by hand. Checkout releases other holds when they expire.');
+    await requireReleasable({ db, tx, order, body });
+    if ((order.stripeSessionId || null) !== closedSessionId) fail(409, 'conflict', 'This order changed. Reload it and try again.');
     const inventoryRef = db.collection(INVENTORY).doc('current');
     const inventorySnap = await tx.get(inventoryRef);
     const promoSnap = order.promo?.code ? await tx.get(promoRef(db, order.promo.code)) : null;
