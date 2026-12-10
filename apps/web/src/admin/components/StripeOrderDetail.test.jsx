@@ -14,9 +14,13 @@ async function setup(outcomes) {
     if (outcome instanceof Error) resend.mockRejectedValueOnce(outcome);
     else resend.mockResolvedValueOnce(outcome);
   }
-  const call = vi.fn(async (_name, body) => body.action === 'resend'
-    ? resend(body)
-    : { ...DETAIL, order: { ...DETAIL.order, id: body.orderId } });
+  // The server's resend round: each resend from a view that saw N rounds is round N + 1.
+  let rounds = 0;
+  const call = vi.fn(async (_name, body) => {
+    if (body.action !== 'resend') return { ...DETAIL, order: { ...DETAIL.order, id: body.orderId, confirmationResends: rounds } };
+    rounds = Math.max(rounds, body.resendsSeen + 1);
+    return resend(body);
+  });
   const props = { call, orderId: 'order-1', isOperator: true, timezone: 'UTC', onChanged: vi.fn(), onClose: vi.fn() };
   const view = render(<StripeOrderDetail {...props} />);
   await screen.findByRole('button', { name: 'Resend ticket confirmation' });
@@ -24,7 +28,7 @@ async function setup(outcomes) {
 }
 
 function clickResend() { fireEvent.click(screen.getByRole('button', { name: 'Resend ticket confirmation' })); }
-function requestIds(resend) { return resend.mock.calls.map(([body]) => body.requestId); }
+function requestIds(resend) { return resend.mock.calls.map(([body]) => body.resendsSeen); }
 
 const UNUSED_TICKET = { externalId: 'seat-unused', firstName: 'Unused', lastName: 'Attendee', email: 'unused@example.test', status: 'valid', checkedInAt: null };
 const USED_TICKET = { ...UNUSED_TICKET, externalId: 'seat-used', firstName: 'Used', email: 'used@example.test', checkedInAt: '2026-01-02T10:00:00Z' };
@@ -136,7 +140,7 @@ describe('order confirmation resend outcomes', () => {
     clickResend();
     await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
     const ids = requestIds(resend);
-    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[0]).toBe(0);
     expect(ids[1]).not.toBe(ids[0]);
     expect(resend.mock.calls.every(([body]) => body.orderId === 'order-1')).toBe(true);
     expect(screen.getByText('2 confirmation messages sent. Stripe’s payment receipt is separate.')).toBeInTheDocument();

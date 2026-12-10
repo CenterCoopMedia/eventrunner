@@ -4,7 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import ExternalLink from '../../components/ExternalLink.jsx';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { addOnLabel, formatTicketMoney, formatTicketTime, newTicketingRequestId, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnLabel, formatTicketMoney, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
@@ -222,9 +222,9 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
         <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => {
           if (busyRef.current) return;
           if (!resendRef.current || resendRef.current.orderId !== orderId) {
-            resendRef.current = { orderId, requestId: newTicketingRequestId(), unconfirmed: false };
+            resendRef.current = { orderId, resendsSeen: order.confirmationResends ?? 0, unconfirmed: false };
           }
-          run({ action: 'resend', orderId, requestId: resendRef.current.requestId });
+          run({ action: 'resend', orderId, resendsSeen: resendRef.current.resendsSeen });
         }}>Resend ticket confirmation</button>
         {dashboardUrl ? <ExternalLink href={dashboardUrl} className={secondaryButtonClass}>Open this payment in Stripe Dashboard</ExternalLink> : null}
         {isOperator && order.status === 'exception' && order.inventoryState === 'held' && order.paymentStatus !== 'succeeded' ? (

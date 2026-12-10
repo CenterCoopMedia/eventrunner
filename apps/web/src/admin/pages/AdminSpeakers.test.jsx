@@ -828,6 +828,18 @@ describe('invite actions', () => {
     expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
   });
 
+  it('names the resend round it shows, and says when another press already sent it (#1790)', async () => {
+    speakerDocs = [{ ...RAE, status: 'invited', inviteResends: 2 }];
+    routeInviteFetch({ action: okResponse({ speakerId: RAE.id, status: 'invited', alreadyResent: true }) });
+    await renderAt('/admin/speakers');
+    const row = table().getByRole('button', { name: /^Rae Okonkwo/ }).closest('tr');
+    await act(async () => {
+      fireEvent.click(within(row).getByRole('button', { name: 'Resend invite Rae Okonkwo' }));
+    });
+    await waitFor(() => expect(row.querySelector('.admin-row-result')).toHaveTextContent('A new invitation already went to Rae Okonkwo from another press. This one sent nothing.'));
+    expect(JSON.parse(callTo('resendSpeakerInvite')[1].body)).toMatchObject({ speakerId: RAE.id, resendsSeen: 2 });
+  });
+
   it("shows a phone card's result in its own card, even when the press moved no focus", async () => {
     speakerDocs = [{ ...RAE, status: 'invited' }];
     routeInviteFetch({ action: okResponse({}) });

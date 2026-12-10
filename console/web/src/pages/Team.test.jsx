@@ -74,6 +74,20 @@ describe('Team', () => {
     expect(callApi.mock.calls.filter(([name]) => name === 'getTeam')).toHaveLength(2);
   });
 
+  it('says an address with an open invite keeps it, and sends a new link only on request', async () => {
+    serve(team(), { inviteMember: (body) => (body.replaces
+      ? { invite: { id: 'i3' } }
+      : { invite: { id: 'i1' }, alreadyOpen: true }) });
+    page();
+    fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'dee@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText(/dee@example\.org already has an open invite\. The link in that email still works\./)).toBeInTheDocument();
+    const pendingInvite = within(screen.getByRole('list', { name: 'Pending invites' })).getAllByRole('listitem')[0];
+    fireEvent.click(within(pendingInvite).getByRole('button', { name: 'Send a new link' }));
+    expect(await screen.findByText('We sent a new link to dee@example.org. The earlier link no longer works.')).toBeInTheDocument();
+    expect(callApi).toHaveBeenCalledWith('inviteMember', { orgId: 'o1', email: 'dee@example.org', role: 'editor', replaces: 'i1' });
+  });
+
   it('checks the invite address on submit and focuses the field', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Send invite' }));

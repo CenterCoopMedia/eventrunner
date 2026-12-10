@@ -177,7 +177,7 @@ test('resend mints a new token and the old one stops working in the same commit'
   const db = makeSpeakersDb(world());
   const first = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: NOW });
   const second = await applyMintInvite({
-    db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR, now: () => T0 + 1000,
+    db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: 0, actor: ACTOR, now: () => T0 + 1000,
   });
 
   assert.equal(second.ok, true);
@@ -194,7 +194,7 @@ test('resend mints a new token and the old one stops working in the same commit'
 
 test('a resend with no outstanding invitation is refused by status', async () => {
   const db = makeSpeakersDb(world());
-  const result = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR, now: NOW });
+  const result = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: 0, actor: ACTOR, now: NOW });
   assert.equal(result.ok, false);
   assert.equal(result.status, 409);
   assert.match(result.message, /no outstanding invitation to resend/);
@@ -207,12 +207,12 @@ test('the per-speaker send budget refuses the sixth mail in an hour and changes 
   assert.equal(first.ok, true);
   for (let i = 1; i < internals.SEND_LIMIT_MAX; i += 1) {
     at += 60_000;
-    const again = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR, now: () => at });
+    const again = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: i - 1, actor: ACTOR, now: () => at });
     assert.equal(again.ok, true, `resend ${i} should pass the budget`);
   }
   at += 60_000;
   const writesBefore = db.writes.length;
-  const refused = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR, now: () => at });
+  const refused = await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: internals.SEND_LIMIT_MAX - 1, actor: ACTOR, now: () => at });
   assert.equal(refused.ok, false);
   assert.equal(refused.status, 429);
   assert.equal(typeof refused.retryAfterMs, 'number');
@@ -220,7 +220,7 @@ test('the per-speaker send budget refuses the sixth mail in an hour and changes 
 
   // The window slides: an hour after the first send there is room again.
   const later = await applyMintInvite({
-    db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR,
+    db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: internals.SEND_LIMIT_MAX - 1, actor: ACTOR,
     now: () => T0 + internals.SEND_LIMIT_WINDOW_MS + 1,
   });
   assert.equal(later.ok, true);
@@ -320,7 +320,7 @@ test('hard delete removes the accepted and superseded invites for just that spea
   }));
   const send = { db, speakerId: 'rae', inviteType: 'speaker', actor: ACTOR, now: NOW };
   const first = await applyMintInvite({ ...send, mode: 'send' });
-  const second = await applyMintInvite({ ...send, mode: 'resend' });
+  const second = await applyMintInvite({ ...send, mode: 'resend', resendsSeen: 0 });
   const accepted = await acceptWith({ db, token: second.token, uid: 'u1', email: 'rae@example.org', now: NOW });
   assert.equal(accepted.ok, true);
   assert.equal(db.read('speakers', 'rae').inviteToken, null);
@@ -525,7 +525,7 @@ test('the listing orders and caps in the QUERY, not after it', async () => {
   await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'send', actor: ACTOR, now: () => at });
   for (let i = 0; i < 4; i += 1) {
     at += 2 * internals.SEND_LIMIT_WINDOW_MS;
-    await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', actor: ACTOR, now: () => at });
+    await applyMintInvite({ db, speakerId: 'rae', inviteType: 'speaker', mode: 'resend', resendsSeen: i, actor: ACTOR, now: () => at });
   }
   assert.equal(db.ids(SPEAKER_INVITES).length, 5);
 
@@ -642,9 +642,9 @@ test('resend keys its send-once claim on the minted token, not on the minute', a
   // ever carrying it — leaving the speaker with a dead link.
   const { sent, deps: d } = deps(db);
   await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
-  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: 0 }), fakeRes());
   const res = fakeRes();
-  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), res);
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: 1 }), res);
 
   assert.equal(res.statusCode, 200);
   assert.equal(sent.length, 3);
@@ -662,6 +662,50 @@ test('resend keys its send-once claim on the minted token, not on the minute', a
   assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(lastToken));
 });
 
+test('double and concurrent resends from one view mint and mail one invitation (#1790)', async () => {
+  const db = makeSpeakersDb(world());
+  const { sent, deps: d } = deps(db);
+  await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+  const resend = createResendSpeakerInviteHandler(d);
+
+  // Three presses at once from views that all showed round 0.
+  const presses = [fakeRes(), fakeRes(), fakeRes()];
+  await Promise.all(presses.map((res) => resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), res)));
+  // And a late repeat from the same stale view.
+  const repeat = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), repeat);
+
+  for (const res of [...presses, repeat]) assert.equal(res.statusCode, 200);
+  assert.equal([...presses, repeat].filter((res) => !res.body.alreadyResent).length, 1);
+  assert.equal(sent.length, 2, 'one invite and one resend');
+  const live = sent[1].text.match(/token=([0-9a-f]{64})/)[1];
+  assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(live));
+  assert.equal(db.read('speakers', 'rae').inviteResends, 1);
+  assert.equal(db.read(SPEAKER_INVITES, hashInviteToken(live)).status, 'pending');
+  assert.equal(db.ids(SPEAKER_INVITES).length, 2);
+
+  // A view that shows round 1 is a new intent and sends again.
+  const next = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 1 }), next);
+  assert.equal(next.body.alreadyResent, undefined);
+  assert.equal(sent.length, 3);
+});
+
+test('a resend must name the round it saw', async () => {
+  const db = makeSpeakersDb(world());
+  const { sent, deps: d } = deps(db);
+  await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+  for (const resendsSeen of [undefined, -1, 1.5, '0']) {
+    const res = fakeRes();
+    await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen }), res);
+    assert.equal(res.statusCode, 400);
+  }
+  const ahead = fakeRes();
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: 3 }), ahead);
+  assert.equal(ahead.statusCode, 409);
+  assert.equal(sent.length, 1);
+});
+
 test('two speakers invited in the same minute by one admin both get mail', async () => {
   const db = makeSpeakersDb(world({
     'speakers/sam': { firstName: 'Sam', lastName: 'Other', email: 'sam@example.org', status: 'invited', inviteToken: null },
@@ -671,8 +715,8 @@ test('two speakers invited in the same minute by one admin both get mail', async
   const { sent, deps: d } = deps(db);
   await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
   await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'sam' }), fakeRes());
-  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
-  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'sam' }), fakeRes());
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: 0 }), fakeRes());
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'sam', resendsSeen: 0 }), fakeRes());
 
   assert.equal(sent.length, 4);
   assert.equal(new Set(sent.map((m) => m.onceKey)).size, 4);
@@ -688,11 +732,11 @@ test('the rate-limited resend answers 429 with a Retry-After', async () => {
   await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
   for (let i = 1; i < internals.SEND_LIMIT_MAX; i += 1) {
     at += 1000;
-    await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+    await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: i - 1 }), fakeRes());
   }
   at += 1000;
   const res = fakeRes();
-  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), res);
+  await createResendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae', resendsSeen: internals.SEND_LIMIT_MAX - 1 }), res);
   assert.equal(res.statusCode, 429);
   assert.equal(res.body.error.code, 'rate-limited');
   assert.equal(typeof res.headers['Retry-After'], 'string');

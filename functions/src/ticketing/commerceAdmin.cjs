@@ -79,6 +79,20 @@ function publicTicket(ticket, id) {
     createdAt: iso(ticket.createdAt), updatedAt: iso(ticket.updatedAt),
   };
 }
+/**
+ * The order as a staff view confirms it. The resend round is left out: a
+ * resend changes no admission, so it must not make another open view of the
+ * order stale.
+ */
+function reviewedOrder(order) {
+  const { confirmationResends: _rounds, ...rest } = order;
+  return rest;
+}
+
+function confirmationResends(order) {
+  return Number.isSafeInteger(order.confirmationResends) && order.confirmationResends >= 0 ? order.confirmationResends : 0;
+}
+
 function publicOrder(order) {
   return {
     id: order.id, orderId: order.id, eventId: order.eventId,
@@ -100,6 +114,7 @@ function publicOrder(order) {
       code: order.reconciliationException.code, message: order.reconciliationException.message,
     } : null,
     disputes: (order.disputes || []).map(({ id, status, amount, currency }) => ({ id, status, amount, currency })),
+    confirmationResends: confirmationResends(order),
   };
 }
 function dashboardUrl(order) {
@@ -120,7 +135,7 @@ async function readOrderTickets(db, order, get) {
 async function confirmOrder({ db, tx, order, body }) {
   if (body.expectedVersion === undefined) return undefined;
   const tickets = await readOrderTickets(db, order, (ref) => tx.get(ref));
-  requireConfirmation(body.expectedVersion, order, tickets);
+  requireConfirmation(body.expectedVersion, reviewedOrder(order), tickets);
   return { order, tickets };
 }
 
@@ -131,7 +146,7 @@ async function readOrderDetail({ db, provider, orderId }) {
   });
   const logs = await db.collection(AUDIT).where('orderId', '==', order.id).orderBy('at', 'desc').limit(50).get();
   return {
-    confirmationVersion: confirmationVersion(order, tickets),
+    confirmationVersion: confirmationVersion(reviewedOrder(order), tickets),
     order: publicOrder(order),
     tickets: tickets.map((ticket) => publicTicket(ticket, ticket.id)),
     audit: logs.docs.map((snap) => {
@@ -646,15 +661,24 @@ function createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, no
         result = await readOrderDetail({ ...deps, orderId });
       } else if (action === 'resend') {
         const orderId = idOf(body.orderId, 'Order');
-        const requestId = idOf(body.requestId, 'Send request');
+        // The resend count the caller saw (#1790). Every press made from that
+        // view, in any tab and by any staff member, is the same resend round
+        // and shares its send-once keys; the next round needs a view that
+        // shows this one.
+        const seen = body.resendsSeen;
+        if (!Number.isSafeInteger(seen) || seen < 0) fail(400, 'bad-request', 'Reload the order, then resend.');
         const orderRef = db.collection(ORDERS).doc(orderId);
-        const confirmedOrder = await db.runTransaction(async (tx) => {
+        const { confirmedOrder, round } = await db.runTransaction(async (tx) => {
           const order = requireOrder(await tx.get(orderRef), provider);
           if (order.inventoryState !== 'sold') fail(409, 'conflict', 'Confirm payment before sending ticket information.');
-          return confirmOrder({ db, tx, order, body });
+          const rounds = confirmationResends(order);
+          if (seen > rounds) fail(409, 'stale-confirmation', 'Reload the order, then resend.');
+          const confirmed = await confirmOrder({ db, tx, order, body });
+          if (rounds < seen + 1) tx.update(orderRef, { confirmationResends: seen + 1 });
+          return { confirmedOrder: confirmed, round: seen + 1 };
         });
         const send = sendConfirmations || require('./commerceEmail.cjs').sendOrderConfirmations;
-        result = await send({ db, getConfig, orderId, resendKey: `${actor.uid}:${requestId}`, actorUid: actor.uid, now, env, confirmedOrder });
+        result = await send({ db, getConfig, orderId, resendKey: `resend-${round}`, actorUid: actor.uid, now, env, confirmedOrder });
       }
       return res.status(200).json(result);
     } catch (error) {

@@ -153,7 +153,7 @@ test('order confirmation refuses a changed ticket before cancellation or resend'
   await db.collection('tickets').doc('ticket-1').update({ email: 'replacement@example.test' });
   const before = db.writes.length;
   const cancel = { action: 'cancelTickets', orderId, ticketIds: ['ticket-1'], confirmed: true, reason: 'Attendee requested cancellation.' };
-  const resend = { action: 'resend', orderId, requestId: 'resend-1' };
+  const resend = { action: 'resend', orderId, resendsSeen: 0 };
   for (const body of [cancel, resend]) {
     const stale = await call(handler, { ...body, expectedVersion: original });
     assert.equal(stale.statusCode, 409);
@@ -166,6 +166,31 @@ test('order confirmation refuses a changed ticket before cancellation or resend'
   assert.deepEqual(delivered, ['replacement@example.test']);
   assert.equal((await call(handler, { ...cancel, expectedVersion })).statusCode, 200);
   assert.equal(db.read('tickets', 'ticket-1').status, 'cancelled');
+});
+
+// #1790: the resend key was a request id minted in the browser, so a reload,
+// a second tab or a second staff member sent every confirmation again.
+test('a resend from one view is one round: a double, concurrent or second-staff press sends once; the next view sends again', async () => {
+  const db = dbFor({ 'ticket_orders/order-1': { ...order, inventoryState: 'sold', status: 'paid' } });
+  const keys = [];
+  const handler = admin(db, { sendConfirmations: async ({ resendKey }) => {
+    keys.push(resendKey);
+    return { sent: 1 };
+  } });
+  const view = (await call(handler, { action: 'order', orderId: 'order-1' })).body;
+  assert.equal(view.order.confirmationResends, 0);
+  const resend = { action: 'resend', orderId: 'order-1', resendsSeen: view.order.confirmationResends };
+  const presses = await Promise.all([call(handler, resend), call(handler, resend), call(handler, resend, 'operator')]);
+  assert.deepEqual(presses.map((res) => res.statusCode), [200, 200, 200]);
+  assert.deepEqual([...new Set(keys)], ['resend-1']);
+  const next = (await call(handler, { action: 'order', orderId: 'order-1' })).body;
+  assert.equal(next.order.confirmationResends, 1);
+  // The resend leaves the order's review version alone.
+  assert.equal(next.confirmationVersion, view.confirmationVersion);
+  await call(handler, { ...resend, resendsSeen: 1 });
+  assert.equal(keys.at(-1), 'resend-2');
+  assert.equal((await call(handler, { ...resend, resendsSeen: 5 })).statusCode, 409);
+  assert.equal((await call(handler, { action: 'resend', orderId: 'order-1' })).statusCode, 400);
 });
 
 test('refresh reports an incomplete payment check and returns current details on retry', async () => {

@@ -43,6 +43,13 @@ export default function TeamSections({ team, myUid }) {
                 <span className="card-title">{invite.email}</span>
                 <span className="tag">{ROLE_LABELS[invite.role]}</span>
                 <span className="muted">Link expires {formatDate(invite.expiresAt)}</span>
+                {isOwner ? (
+                  <button type="button" className="button" disabled={Boolean(pending) || stale}
+                    onClick={() => change('inviteMember', { email: invite.email, role: invite.role, replaces: invite.id },
+                      `We sent a new link to ${invite.email}. The earlier link no longer works.`)}>
+                    Send a new link
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
