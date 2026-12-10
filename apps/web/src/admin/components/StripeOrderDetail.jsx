@@ -4,7 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import ExternalLink from '../../components/ExternalLink.jsx';
 import { Checkbox } from '../../components/forms/Choice.jsx';
-import { addOnLabel, formatTicketMoney, formatTicketTime, newTicketingRequestId, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
+import { addOnLabel, formatTicketMoney, formatTicketTime, safeStripeDashboardUrl, disputeStatusLabel, paymentStatusLabel, refundLabel, refundStateLabel, ticketStatusLabel } from '../../lib/ticketingDetails.js';
 import { AdminLoadingState, StatusBadge } from './adminChrome.jsx';
 import { Notice, Panel, secondaryButtonClass, dangerButtonClass, linkButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
@@ -18,7 +18,7 @@ function attendeeOf(ticket) {
   return { firstName: ticket?.firstName || '', lastName: ticket?.lastName || '', email: ticket?.email || '' };
 }
 
-function confirmationOutcome(result, unconfirmed) {
+function confirmationOutcome(result, unconfirmed, waiting = false) {
   const review = 'Retrying keeps this request. Review the email log before another send.';
   if (result?.skipped) {
     const reason = {
@@ -34,12 +34,21 @@ function confirmationOutcome(result, unconfirmed) {
     return { tone: 'caution', message: `The confirmation response did not confirm delivery. ${review}`, unconfirmed: true };
   }
   const sentMessage = `${sent} confirmation ${sent === 1 ? 'message' : 'messages'} sent.`;
+  const pending = Number.isSafeInteger(result?.pending) ? result.pending : 0;
+  if (pending > 0) {
+    return { tone: 'caution', message: `${sentMessage} ${pending} ${pending === 1 ? 'message is' : 'messages are'} not confirmed yet; another request may still be sending ${pending === 1 ? 'it' : 'them'}. ${review}`, unconfirmed: true, waiting: true };
+  }
   if (failed > 0) {
     return { tone: 'caution', message: `${sentMessage} ${failed} ${failed === 1 ? 'message' : 'messages'} failed or could not be confirmed. ${review}`, unconfirmed: true };
   }
   // The backend claims each recipient before delivery. Replayed claims also
   // cover failed or uncertain sends, so neither alreadySent nor a positive
   // retry count proves that every earlier recipient was sent its message.
+  // Unconfirmed only because another request was still sending: once that
+  // request reports nothing pending and nothing failed, the round is done.
+  if (result.alreadySent && waiting) {
+    return { tone: 'ok', message: 'Another request finished sending these confirmations. Stripe’s payment receipt is separate.', complete: true };
+  }
   if (result.alreadySent) {
     return { tone: 'caution', message: `This request is already recorded. No messages were sent again. Delivery is still unconfirmed. ${review}`, unconfirmed: true };
   }
@@ -124,9 +133,15 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       if (result.order && result.tickets) setData(result);
       else setRefresh((value) => value + 1);
       if (resend) {
-        const outcome = confirmationOutcome(result, resend.unconfirmed);
+        const outcome = confirmationOutcome(result, resend.unconfirmed, resend.waiting === true);
+        // Waiting holds only while nothing but a pending send left it unconfirmed.
+        resend.waiting = outcome.waiting === true && (!resend.unconfirmed || resend.waiting === true);
         resend.unconfirmed = outcome.unconfirmed === true;
-        if (outcome.complete && resendRef.current === resend) resendRef.current = null;
+        // A completed round moves the next press to the next round here, so
+        // it never waits on the order read that follows.
+        if (outcome.complete && resendRef.current === resend) {
+          resendRef.current = { orderId: resend.orderId, resendsSeen: resend.resendsSeen + 1, unconfirmed: false, completed: true };
+        }
         setNotice(outcome);
       } else setNotice({ tone: 'ok', message });
       setConfirm(null);
@@ -145,6 +160,7 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       }
       if (resend) {
         resend.unconfirmed = true;
+        resend.waiting = false;
         setNotice({ tone: 'caution', message: 'Delivery is unconfirmed. Retrying keeps this request. Review the email log before another send.' });
       }
       setError(plannerMessage(err.message));
@@ -221,10 +237,14 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
         <AdminIconControl label="Refresh order" icon="refresh" className={secondaryButtonClass} aria-busy={busy} disabled={busy} onClick={() => run({ action: 'reconcile', orderId }, 'Order updated.')} />
         <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => {
           if (busyRef.current) return;
-          if (!resendRef.current || resendRef.current.orderId !== orderId) {
-            resendRef.current = { orderId, requestId: newTicketingRequestId(), unconfirmed: false };
+          const last = resendRef.current;
+          if (!last || last.orderId !== orderId || last.completed) {
+            // After a completed round, a later round shown by the order wins.
+            const shown = order.confirmationResends ?? 0;
+            const resendsSeen = last?.completed && last.orderId === orderId ? Math.max(last.resendsSeen, shown) : shown;
+            resendRef.current = { orderId, resendsSeen, unconfirmed: false };
           }
-          run({ action: 'resend', orderId, requestId: resendRef.current.requestId });
+          run({ action: 'resend', orderId, resendsSeen: resendRef.current.resendsSeen });
         }}>Resend ticket confirmation</button>
         {dashboardUrl ? <ExternalLink href={dashboardUrl} className={secondaryButtonClass}>Open this payment in Stripe Dashboard</ExternalLink> : null}
         {isOperator && order.status === 'exception' && order.inventoryState === 'held' && order.paymentStatus !== 'succeeded' ? (

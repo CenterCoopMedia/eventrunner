@@ -620,7 +620,12 @@ function createEmailCore({ db, provider, getConfig, sleep, log = console }) {
   function claimedResult(claim) {
     const failure = claim?.failure;
     const gap = claim?.auditFailed === true ? { auditFailed: true } : {};
-    if (!failure) return { providerMessageId: null, status: 'sent', skipped: true, retries: 0, ...gap };
+    // `accepted` false: the earlier call holds the claim but its provider has
+    // not accepted the message yet, so it may still fail.
+    if (!failure) {
+      const acceptance = claim ? { accepted: Boolean(claim.acceptedAt) } : {};
+      return { providerMessageId: null, status: 'sent', skipped: true, ...acceptance, retries: 0, ...gap };
+    }
     return {
       providerMessageId: null,
       status: 'failed',

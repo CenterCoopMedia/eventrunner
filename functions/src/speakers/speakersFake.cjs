@@ -78,8 +78,15 @@ function makeSpeakersDb(seed = {}) {
     colMap(path.slice(0, slash)).set(path.slice(slash + 1), clone(data));
   }
 
+  // Per-document write count, so a transaction can tell that a document it
+  // read was written before it committed, as Firestore's optimistic
+  // transactions do.
+  const versions = new Map();
+  const versionOf = (col, id) => versions.get(`${col}/${id}`) ?? 0;
+
   function applyWrite(op) {
     const docs = colMap(op.col);
+    versions.set(`${op.col}/${op.id}`, versionOf(op.col, op.id) + 1);
     if (op.type === 'delete') {
       docs.delete(op.id);
     } else if (op.type === 'create') {
@@ -218,11 +225,23 @@ function makeSpeakersDb(seed = {}) {
       return refs.map((ref) => snapshot(ref._col, ref.id));
     },
     async runTransaction(fn) {
+      // A transaction whose read documents were written by another commit
+      // runs again from the start, as Firestore retries a contended one.
+      for (let attempt = 1; ; attempt += 1) {
+        const outcome = await db._attempt(fn);
+        if (outcome.committed) return outcome.result;
+        if (attempt >= 5) throw new Error('ABORTED: too much contention on these documents');
+      }
+    },
+    async _attempt(fn) {
       const ops = [];
+      const seen = new Map();
       const tx = {
         async get(target) {
           if (target?._kind === 'query') return target.get();
           reads.push(target.path);
+          const key = `${target._col}/${target.id}`;
+          if (!seen.has(key)) seen.set(key, versionOf(target._col, target.id));
           return snapshot(target._col, target.id);
         },
         create(ref, data) {
@@ -245,8 +264,11 @@ function makeSpeakersDb(seed = {}) {
         db.failAtCommit = null;
         throw new Error('injected transaction commit failure');
       }
+      for (const [key, version] of seen) {
+        if ((versions.get(key) ?? 0) !== version) return { committed: false };
+      }
       for (const op of ops) applyWrite(op);
-      return result;
+      return { committed: true, result };
     },
     /** Test helper: raw data for one doc, or undefined. */
     read(col, id) {

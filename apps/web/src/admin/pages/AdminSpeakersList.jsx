@@ -136,6 +136,10 @@ export default function AdminSpeakersList({ creating = false }) {
     discard: (name) => `${name}'s pending changes were discarded.`,
   };
 
+  // The resend round this view shows. Every press from it is one resend
+  // (#1790); the live record moves the view to the next round.
+  const resendsSeen = (speaker) => (Number.isSafeInteger(speaker.inviteResends) && speaker.inviteResends >= 0 ? speaker.inviteResends : 0);
+
   // `from` is the pressed control: it names the copy, row or card, that
   // shows the result, whether or not the press moved focus.
   async function run(from, action, endpoint, speaker, body = {}) {
@@ -147,8 +151,11 @@ export default function AdminSpeakersList({ creating = false }) {
     setResult(speaker.id, null);
     const name = nameOf(speaker);
     try {
-      await call(endpoint, { speakerId: speaker.id, ...body });
-      setResult(speaker.id, { tone: 'ok', message: (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name) });
+      const answer = await call(endpoint, { speakerId: speaker.id, ...body });
+      const notice = answer?.alreadyResent
+        ? `A new invitation already went to ${name} from another press. This one sent nothing.`
+        : (ACTION_NOTICES[action] ?? ((who) => `Invitation emailed to ${who}.`))(name);
+      setResult(speaker.id, { tone: 'ok', message: notice });
       await refreshInvites();
     } catch (err) {
       // Verbatim: the server's message is the actionable part — which
@@ -222,7 +229,7 @@ export default function AdminSpeakersList({ creating = false }) {
         {speaker.status === 'draft' ? actionButton(speaker, 'invite', 'Invite', 'Inviting…', (event) => run(event.currentTarget, 'invite', 'sendSpeakerInvite', speaker)) : null}
         {speaker.status === 'invited' ? (
           <>
-            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker))}
+            {actionButton(speaker, 'resend', 'Resend invite', 'Resending…', (event) => run(event.currentTarget, 'resend', 'resendSpeakerInvite', speaker, { resendsSeen: resendsSeen(speaker) }))}
             {actionButton(speaker, 'cancel', 'Cancel invite', 'Cancelling…', (event) => run(event.currentTarget, 'cancel', 'cancelSpeakerInvite', speaker), linkButtonClass)}
           </>
         ) : null}

@@ -365,6 +365,52 @@ for (const backend of backends) {
     }
   });
 
+  // #1790: the send identity was minted per preview, so a second preview or
+  // a second tab mailed the whole audience again.
+  t('two previews, two tabs and a concurrent confirm of one email send it once; a new preview after it ended sends again', async () => {
+    const h = await harness({ backend });
+    const first = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    const second = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(first.body.sendId, second.body.sendId);
+    const confirm = (preview) => call(h.send, { body: {
+      sendId: preview.body.sendId, receipt: preview.body.receipt, draft: DRAFT, audience: 'registered',
+    } });
+    const answers = await Promise.all([confirm(first), confirm(second), confirm(first)]);
+    assert.ok(answers.every((res) => res.status === 200), JSON.stringify(answers.map((res) => res.body)));
+    let state = answers.map((res) => res.body.send).find((send) => send.status === 'sent');
+    for (let i = 0; i < 5 && !state; i += 1) {
+      const next = (await confirm(first)).body.send;
+      if (next.status === 'sent') state = next;
+    }
+    assert.equal(state.status, 'sent');
+    const recipients = h.mail.map((message) => message.to);
+    assert.equal(recipients.length, first.body.recipientCount);
+    assert.equal(new Set(recipients).size, recipients.length);
+    assert.equal((await docsOf(h.db, 'announcement_sends')).length, 1);
+
+    // A late press from the first preview is still that send.
+    const late = await confirm(first);
+    assert.equal(late.body.send.status, 'sent');
+    assert.equal(h.mail.length, recipients.length);
+
+    // A saved message loaded again and previewed again is a new intent.
+    const again = await call(h.preview, { body: { draft: DRAFT, audience: 'registered' } });
+    const otherTab = await call(h.preview, { token: 'operator', body: { draft: DRAFT, audience: 'registered' } });
+    assert.equal(again.body.canSend, true);
+    assert.notEqual(again.body.sendId, first.body.sendId);
+    assert.equal(otherTab.body.sendId, again.body.sendId);
+    await Promise.all([confirm(again), confirm(otherTab)]);
+    let resent = null;
+    for (let i = 0; i < 5 && resent?.status !== 'sent'; i += 1) resent = (await confirm(again)).body.send;
+    assert.equal(resent.status, 'sent');
+    assert.equal(h.mail.length, 2 * recipients.length);
+    assert.equal((await docsOf(h.db, 'announcement_sends')).length, 2);
+    // A client that names its own identity cannot start a second send.
+    const forged = await call(h.send, { body: { sendId: 'send-mine-0001', receipt: first.body.receipt, draft: DRAFT, audience: 'registered' } });
+    assert.equal(forged.status, 409);
+    assert.equal(forged.body.error.code, 'preview-stale');
+  });
+
   t('a continued announcement send stops before another chunk when the mailing address is removed', async () => {
     const people = Array.from({ length: sendsInternals.CHUNK_SIZE + 1 }, (_, n) => ({
       uid: `p${n}`, email: `person${n}@example.org`, registrationStatus: 'approved', speakerId: null,

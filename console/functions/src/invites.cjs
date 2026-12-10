@@ -13,8 +13,15 @@
  *
  * The token exists only in the email. The link puts it after `#`, so the
  * browser never sends it to a server log; the web app reads it and posts
- * it to acceptInvite. A new invite to the same address replaces the open
- * one, so only the latest email works.
+ * it to acceptInvite.
+ *
+ * One open invite per address (#1790). A repeat, a second tab or a second
+ * Owner inviting an address that has an open invite with the same role gets
+ * that invite back: no new token and no second email, so the link already
+ * sent keeps working. `invite_locks/{hash(org, email)}` names the open
+ * invite and is read in the transaction that creates one. A new link is a
+ * deliberate choice: `replaces` names the open invite it replaces, and only
+ * the latest email then works.
  */
 
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
@@ -56,6 +63,22 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   const members = await orgRef.collection('members').where('email', '==', email).get();
   if (!members.empty) throw new ConsoleError(409, 'already-member', 'That person is already on the team.');
 
+  const replaces = typeof body.replaces === 'string' ? body.replaces : null;
+  const lockRef = db.collection('invite_locks').doc(createHash('sha256').update(`${orgId}\n${email}`, 'utf8').digest('hex'));
+  // A repeat spends no rate slot: the open invite answers it.
+  const reusable = async (read) => {
+    const lock = await read(lockRef);
+    const openId = lock.exists ? lock.data().inviteId : null;
+    if (!openId) return null;
+    const snap = await read(db.collection('invites').doc(openId));
+    const open = snap.exists ? snap.data() : null;
+    if (!open || open.status !== 'pending' || toMillis(open.expiresAt) <= now()) return null;
+    if (open.role !== body.role || replaces === openId) return null;
+    return { id: openId, ...open };
+  };
+  const earlier = await reusable((ref) => ref.get());
+  if (earlier) return alreadyOpen(earlier);
+
   const message = 'This organization has sent too many invites today. Try again tomorrow.';
   await takeSlot(db, { key: `invite-org-${orgId}`, max: INVITES_PER_ORG_PER_DAY, windowMs: DAY_MS, now, message });
   await takeSlot(db, { key: `invite-user-${user.uid}`, max: INVITES_PER_USER_PER_DAY, windowMs: DAY_MS, now, message });
@@ -73,11 +96,23 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
     invitedByEmail: inviter.email || user.email,
     createdAt: new Date(at),
     expiresAt: new Date(at + EXPIRES_IN_DAYS * DAY_MS),
+    // Stamped once the email is accepted. Until then a repeat is told the
+    // first is still sending, so it never reports an email that may fail.
+    sentAt: null,
   };
-  await inviteRef.create(invite);
+  // A concurrent invite to the same address that won the lock answers this one.
+  const raced = await db.runTransaction(async (tx) => {
+    const winner = await reusable((ref) => tx.get(ref));
+    if (winner) return winner;
+    tx.create(inviteRef, invite);
+    tx.set(lockRef, { orgId, inviteId: inviteRef.id });
+    return null;
+  });
+  if (raced) return alreadyOpen(raced);
 
-  const organizationName = (await orgRef.get()).data().name;
   try {
+    // Inside the cleanup: a failure here leaves no unsent invite behind.
+    const organizationName = (await orgRef.get()).data().name;
     await mailer.sendInvite({
       to: email,
       organizationName,
@@ -101,6 +136,7 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   const mine = toMillis(invite.createdAt);
   const older = (data) => toMillis(data.createdAt) <= mine;
   const batch = db.batch();
+  batch.update(inviteRef, { sentAt: new Date(now()) });
   for (const doc of open.docs) {
     if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
       batch.update(doc.ref, { status: 'replaced' });
@@ -111,6 +147,24 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   return {
     status: 201,
     body: { invite: { id: inviteRef.id, email, role: body.role, expiresAt: invite.expiresAt.toISOString() } },
+  };
+}
+
+/**
+ * The answer for an address that already has an open invite. One whose email
+ * is still going out answers request-in-progress, which the console client
+ * retries with the same key. An invite from before `sentAt` has none.
+ */
+function alreadyOpen(open) {
+  if (open.sentAt === null) {
+    throw new ConsoleError(409, 'request-in-progress', 'An invite to this address is being sent. Check the team list in a moment.');
+  }
+  return {
+    status: 200,
+    body: {
+      invite: { id: open.id, email: open.email, role: open.role, expiresAt: new Date(toMillis(open.expiresAt)).toISOString() },
+      alreadyOpen: true,
+    },
   };
 }
 

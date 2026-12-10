@@ -26,8 +26,15 @@
  * recipient the first call reached, so nobody gets two copies.
  *
  * Per-recipient send-once key: `announcement:{sendId}:{suppression id}`.
- * The same send identity and recipient always give the same key. A
- * deliberate resend is a new send with a new identity.
+ * The same send identity and recipient always give the same key.
+ *
+ * ONE SEND PER INTENT (#1790). The send identity comes from the preview's
+ * receipt (the audience, its recipients, the rendered email, the sender
+ * and the channel), not from each preview. A second preview, a second tab
+ * or a second staff member with the same email for the same audience gets
+ * the same identity, so the send continues instead of mailing everybody
+ * again. Once that send has ended, the preview says so and offers no send:
+ * a new send needs a changed message or a changed audience.
  *
  * RETRY OF FAILED ADDRESSES. Claims are never released, so a recipient
  * whose message failed is never sent again under the same identity. When
@@ -143,6 +150,34 @@ function summarize(id, data, nowMs) {
     retryOf: data.retryOf || null,
     retriedBy: data.retriedBy || null,
   };
+}
+
+/**
+ * The send identity for one receipt, the same email to the same people, in
+ * one round. Every press made from one preview is the same send. A new
+ * preview after that send ended is a new intent and takes the next round,
+ * so a saved message can go to the same audience again.
+ */
+function sendIdFor(receipt, round = 0) {
+  const base = `send-${receipt.slice(0, 40)}`;
+  return round === 0 ? base : `${base}-${round}`;
+}
+
+/** True when sendId is one of receipt's rounds. */
+function isSendIdOf(sendId, receipt) {
+  const base = sendIdFor(receipt);
+  if (sendId === base) return true;
+  const rest = typeof sendId === 'string' && sendId.startsWith(`${base}-`) ? sendId.slice(base.length + 1) : '';
+  return /^[1-9][0-9]{0,5}$/.test(rest);
+}
+
+/** The first round of receipt with no ended send: the one a new preview offers. */
+async function openSendId(db, receipt) {
+  for (let round = 0; ; round += 1) {
+    const sendId = sendIdFor(receipt, round);
+    const earlier = await db.collection(SENDS).doc(sendId).get();
+    if (!earlier.exists || earlier.data()?.status === 'sending') return sendId;
+  }
 }
 
 class RetryError extends Error {
@@ -341,15 +376,17 @@ function createPreviewAnnouncementEmailHandler(deps) {
       const rendered = renderAnnouncement({ config, draft: draft.value, mode });
       const sender = senderOf(config);
       const shown = previewBodies({ rendered, config });
+      const receipt = channel.ok
+        ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, sender, channel })
+        : null;
+      const sendId = receipt ? await openSendId(db, receipt) : newId();
       let blocker = null;
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
       else if (recipients.length === 0) blocker = noRecipientsReason({ audience, retryOf, suppressed, unusable });
       return res.status(200).json({
-        sendId: newId(),
-        receipt: channel.ok
-          ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, sender, channel })
-          : null,
+        sendId,
+        receipt,
         audience,
         retryOf,
         audienceLabel: AUDIENCES[audience].label,
@@ -455,7 +492,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   const receipt = receiptFor({
     audience: receiptAudience(body.audience, retryOf), recipients: audience.recipients, rendered, sender, channel,
   });
-  if (receipt !== body.receipt) {
+  if (receipt !== body.receipt || !isSendIdOf(sendId, receipt)) {
     return { error: [409, 'preview-stale', 'The audience or the email changed after the preview. Preview the email again.'] };
   }
   if (audience.recipients.length === 0) {

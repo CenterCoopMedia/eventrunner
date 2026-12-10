@@ -22,7 +22,11 @@ export default function TeamInviteForm({ onInvite, outcome, disabled, onRefresh,
     setFieldError('');
     setBusy(true);
     const address = email.trim().toLowerCase();
-    const sent = await onInvite('inviteMember', { email: address, role }, `We sent an invite to ${address}.`);
+    // An address with an open invite keeps it: no second email, and the link
+    // already sent still works (#1790).
+    const sent = await onInvite('inviteMember', { email: address, role }, (result) => (result?.alreadyOpen
+      ? `${address} already has an open invite. The link in that email still works. To send a new link, use Send a new link under Pending invites.`
+      : `We sent an invite to ${address}.`));
     setBusy(false);
     if (sent) setEmail('');
   }

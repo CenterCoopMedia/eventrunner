@@ -554,12 +554,49 @@ test('concurrent last-quota free orders consume one slot and failed selections d
 test('staff comps are exempt from the public purchaser rate ceiling', async () => {
   const { deps, db } = setup();
   for (let i = 1; i <= 6; i += 1) {
-    const result = await createCompOrder({ ...deps, actorUid: 'organizer-uid', ticketTypeId: 'general', attendees: [PERSON], requestId: `organizer-comp-000${i}`, reason: 'Approved press access' });
+    const attendee = { ...PERSON, email: `press${i}@example.org` };
+    const result = await createCompOrder({ ...deps, actorUid: 'organizer-uid', ticketTypeId: 'general', attendees: [attendee], requestId: `organizer-comp-000${i}`, reason: 'Approved press access' });
     assert.equal(result.status, 'free');
   }
   assert.equal(db.ids('ticket_orders').length, 6);
   assert.equal(db.read('ticket_inventory', 'current').sold, 6);
   assert.equal(db.ids('admin_logs').length, 6);
+});
+
+// #1790: the comp request id was minted per form, so a reload, a second tab
+// or a second staff member issued the same person a second comp.
+test('a comp for the same person and type from a double submit, two tabs or two staff issues one ticket; a cancelled one is replaced', async () => {
+  const { deps, db } = setup();
+  const issue = (actorUid, requestId) => createCompOrder({
+    ...deps, actorUid, ticketTypeId: 'general', attendees: [PERSON], requestId, reason: 'Approved press access',
+  }).then((value) => ({ value }), (error) => ({ error }));
+  const results = await Promise.all([
+    issue('organizer-uid', 'organizer-comp-tab1'),
+    issue('organizer-uid', 'organizer-comp-tab1'),
+    issue('organizer-uid', 'organizer-comp-tab2'),
+    issue('second-organizer', 'organizer-comp-tab3'),
+  ]);
+  const issued = new Set(results.filter((result) => result.value).map((result) => result.value.orderId));
+  assert.equal(issued.size, 1);
+  for (const { error } of results.filter((result) => result.error)) assert.equal(error.code, 'comp-exists');
+  assert.equal(db.ids('ticket_orders').length, 1);
+  assert.equal(db.read('ticket_inventory', 'current').sold, 1);
+
+  const [ticketId] = db.ids('tickets');
+  await db.collection('tickets').doc(ticketId).set({ status: 'cancelled' }, { merge: true });
+  const replacement = await issue('organizer-uid', 'organizer-comp-tab4');
+  assert.equal(replacement.value.status, 'free');
+  assert.equal(db.ids('ticket_orders').length, 2);
+
+  // An attendee correction that moves the comp to another address frees
+  // this address for a comp of its own.
+  const [held] = db.ids('tickets').filter((id) => db.read('tickets', id).status !== 'cancelled');
+  await db.collection('tickets').doc(held).set({ email: 'someone.else@example.org' }, { merge: true });
+  const afterMove = await issue('organizer-uid', 'organizer-comp-tab5');
+  assert.equal(afterMove.value.status, 'free');
+  assert.equal(db.ids('ticket_orders').length, 3);
+  const again = await issue('organizer-uid', 'organizer-comp-tab6');
+  assert.equal(again.error.code, 'comp-exists');
 });
 
 test('an unknown create result retains the reservation and replays the exact stored request', async () => {

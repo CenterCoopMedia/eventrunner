@@ -14,9 +14,13 @@ async function setup(outcomes) {
     if (outcome instanceof Error) resend.mockRejectedValueOnce(outcome);
     else resend.mockResolvedValueOnce(outcome);
   }
-  const call = vi.fn(async (_name, body) => body.action === 'resend'
-    ? resend(body)
-    : { ...DETAIL, order: { ...DETAIL.order, id: body.orderId } });
+  // The server's resend round: each resend from a view that saw N rounds is round N + 1.
+  let rounds = 0;
+  const call = vi.fn(async (_name, body) => {
+    if (body.action !== 'resend') return { ...DETAIL, order: { ...DETAIL.order, id: body.orderId, confirmationResends: rounds } };
+    rounds = Math.max(rounds, body.resendsSeen + 1);
+    return resend(body);
+  });
   const props = { call, orderId: 'order-1', isOperator: true, timezone: 'UTC', onChanged: vi.fn(), onClose: vi.fn() };
   const view = render(<StripeOrderDetail {...props} />);
   await screen.findByRole('button', { name: 'Resend ticket confirmation' });
@@ -24,7 +28,7 @@ async function setup(outcomes) {
 }
 
 function clickResend() { fireEvent.click(screen.getByRole('button', { name: 'Resend ticket confirmation' })); }
-function requestIds(resend) { return resend.mock.calls.map(([body]) => body.requestId); }
+function requestIds(resend) { return resend.mock.calls.map(([body]) => body.resendsSeen); }
 
 const UNUSED_TICKET = { externalId: 'seat-unused', firstName: 'Unused', lastName: 'Attendee', email: 'unused@example.test', status: 'valid', checkedInAt: null };
 const USED_TICKET = { ...UNUSED_TICKET, externalId: 'seat-used', firstName: 'Used', email: 'used@example.test', checkedInAt: '2026-01-02T10:00:00Z' };
@@ -136,7 +140,7 @@ describe('order confirmation resend outcomes', () => {
     clickResend();
     await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
     const ids = requestIds(resend);
-    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[0]).toBe(0);
     expect(ids[1]).not.toBe(ids[0]);
     expect(resend.mock.calls.every(([body]) => body.orderId === 'order-1')).toBe(true);
     expect(screen.getByText('2 confirmation messages sent. Stripe’s payment receipt is separate.')).toBeInTheDocument();
@@ -196,6 +200,37 @@ describe('order confirmation resend outcomes', () => {
     expect(new Set(requestIds(resend)).size).toBe(1);
   });
 
+  it('completes a round once another request finishes its pending sends, so the next press starts a new round', async () => {
+    const { resend } = await setup([
+      { sent: 0, failed: 0, pending: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 0, alreadySent: true },
+      { sent: 1, failed: 0, alreadySent: false },
+    ]);
+    clickResend();
+    await screen.findByText(/1 message is not confirmed yet/);
+    clickResend();
+    await screen.findByText('Another request finished sending these confirmations. Stripe’s payment receipt is separate.');
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(3));
+    // The retry kept the round; the press after it completed moved on.
+    expect(requestIds(resend)[1]).toBe(requestIds(resend)[0]);
+    expect(requestIds(resend)[2]).toBe(requestIds(resend)[0] + 1);
+  });
+
+  it('keeps a round unconfirmed when a send failed before another request reported nothing pending', async () => {
+    await setup([
+      { sent: 0, failed: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 0, alreadySent: true },
+    ]);
+    clickResend();
+    await screen.findByText(/1 message failed or could not be confirmed/);
+    clickResend();
+    await screen.findByText(/1 message is not confirmed yet/);
+    clickResend();
+    await screen.findByText(/This request is already recorded. No messages were sent again. Delivery is still unconfirmed/);
+  });
+
   it('does not assume a positive retry count confirms recipients skipped after an earlier partial failure', async () => {
     const { resend } = await setup([
       { sent: 1, failed: 1, alreadySent: false },
@@ -230,6 +265,45 @@ describe('order confirmation resend outcomes', () => {
     clickResend();
     await waitFor(() => expect(resend).toHaveBeenCalledTimes(3));
     expect(requestIds(resend)[2]).not.toBe(requestIds(resend)[1]);
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('Network error'))],
+    ['never answers', () => new Promise(() => {})],
+  ])('starts a new round after a completed send even when the order read that follows %s', async (_label, laterRead) => {
+    const resend = vi.fn().mockResolvedValue({ sent: 1, failed: 0, alreadySent: false });
+    let reads = 0;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'resend') return resend(body);
+      reads += 1;
+      return reads === 1 ? { ...DETAIL, order: { ...DETAIL.order, confirmationResends: 0 } } : laterRead();
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Resend ticket confirmation' });
+    clickResend();
+    await screen.findByText('1 confirmation message sent. Stripe’s payment receipt is separate.');
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
+    expect(requestIds(resend)).toEqual([0, 1]);
+  });
+
+  it('adopts a later round shown by the order after a completed send', async () => {
+    const resend = vi.fn().mockResolvedValue({ sent: 1, failed: 0, alreadySent: false });
+    let reads = 0;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'resend') return resend(body);
+      reads += 1;
+      // Another staff member sent two more rounds meanwhile.
+      return { ...DETAIL, order: { ...DETAIL.order, confirmationResends: reads === 1 ? 0 : 3 } };
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Resend ticket confirmation' });
+    clickResend();
+    await screen.findByText('1 confirmation message sent. Stripe’s payment receipt is separate.');
+    await waitFor(() => expect(reads).toBe(2));
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
+    expect(requestIds(resend)).toEqual([0, 3]);
   });
 
   it('keeps an already-recorded response without prior completion under review', async () => {

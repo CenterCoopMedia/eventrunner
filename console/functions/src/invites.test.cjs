@@ -64,6 +64,7 @@ test('an Owner invites a teammate: the invite stores a hash of the token, and th
     invitedByEmail: 'ana@example.org',
     createdAt: new Date(NOW),
     expiresAt: new Date(NOW + 7 * DAY),
+    sentAt: new Date(NOW),
   });
   assert.ok(!JSON.stringify(stored).includes(token), 'the token itself is never stored');
   assert.ok(!JSON.stringify(result.body).includes(token), 'the token is never in the response');
@@ -238,23 +239,112 @@ test('with no console address set, no invite is made and no email with a broken 
   assert.equal((await db.collection('invites').get()).size, 0);
 });
 
-test('two invites to one address sent at the same time leave the newer link working', async () => {
+// #1790: each repeat minted a new token, sent another email and killed the
+// link already sent.
+test('a repeat, a second tab or a second Owner gets the open invite: one token, one email, and the first link works', async () => {
   const db = seeded();
   const releases = [];
   const sent = [];
   const slowMailer = { async sendInvite(message) { await new Promise((resolve) => { releases.push(resolve); }); sent.push(message); } };
-  let clock = NOW;
-  const tick = () => { clock += 1000; return clock; };
-  const first = inviteMember({ db, mailer: slowMailer, now: tick, publicUrl: PUBLIC_URL }, { body: { orgId: 'o1', email: 'sam@example.org', role: 'editor' }, user: ana });
-  await new Promise((resolve) => setImmediate(resolve));
-  const second = inviteMember({ db, mailer: slowMailer, now: tick, publicUrl: PUBLIC_URL }, { body: { orgId: 'o1', email: 'sam@example.org', role: 'editor' }, user: ana });
+  const body = { orgId: 'o1', email: 'sam@example.org', role: 'editor' };
+  const first = inviteMember({ ...deps(db), mailer: slowMailer }, { body, user: ana });
+  while (releases.length < 1) await new Promise((resolve) => setImmediate(resolve));
+  // The first email is still being sent.
+  // A repeat while it is sending is told so, never that the email went out:
+  // the client retries it with the same key.
+  await assert.rejects(inviteMember({ ...deps(db), mailer: slowMailer }, { body, user: ana }), { status: 409, code: 'request-in-progress' });
+  releases[0]();
+  const made = await first;
+  const during = await inviteMember({ ...deps(db), mailer: slowMailer }, { body, user: ana });
+  const after = await inviteMember({ ...deps(db), mailer: slowMailer }, { body: { ...body, email: 'SAM@example.org' }, user: ana });
+  assert.equal(made.status, 201);
+  for (const repeat of [during, after]) {
+    assert.equal(repeat.status, 200);
+    assert.equal(repeat.body.alreadyOpen, true);
+    assert.equal(repeat.body.invite.id, made.body.invite.id);
+  }
+  assert.equal(sent.length, 1);
+  const invites = (await db.collection('invites').get()).docs.map((doc) => doc.data());
+  assert.deepEqual(invites.map((invite) => invite.status), ['pending']);
+  const [, inviteId, token] = sent[0].link.match(/invite\/([^#]+)#token=(.+)$/);
+  await assert.doesNotReject(acceptInvite(deps(db), { body: { inviteId, token }, user: sam }));
+});
+
+test('a repeat while the first invite email fails ends with one invite that was emailed', async () => {
+  const db = seeded();
+  const releases = [];
+  const sent = [];
+  let fail = true;
+  const mailer = { async sendInvite(message) {
+    await new Promise((resolve) => { releases.push(resolve); });
+    if (fail) throw new Error('provider refused');
+    sent.push(message);
+  } };
+  const body = { orgId: 'o1', email: 'sam@example.org', role: 'editor' };
+  const first = inviteMember({ ...deps(db), mailer }, { body, user: ana });
+  while (releases.length < 1) await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(inviteMember({ ...deps(db), mailer }, { body, user: ana }), { code: 'request-in-progress' });
+  releases[0]();
+  await assert.rejects(first, { code: 'mail-failed' });
+  fail = false;
+  const retry = inviteMember({ ...deps(db), mailer }, { body, user: ana });
   while (releases.length < 2) await new Promise((resolve) => setImmediate(resolve));
-  releases[1]();          // the newer email goes out first
-  await second;
-  releases[0]();          // then the older one
-  await first;
-  const invites = (await db.collection('invites').get()).docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-  const newest = invites.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
-  assert.equal(newest.status, 'pending');
-  assert.equal(invites.filter((invite) => invite.status === 'pending').length, 1);
+  releases[1]();
+  const made = await retry;
+  assert.equal(made.status, 201);
+  assert.equal(sent.length, 1);
+  const invites = (await db.collection('invites').get()).docs.map((doc) => doc.data());
+  assert.equal(invites.length, 1);
+  assert.ok(invites[0].sentAt instanceof Date);
+});
+
+test('a failed read before the invite email leaves no invite behind, and the next press sends it', async () => {
+  const db = seeded();
+  const realCollection = db.collection.bind(db);
+  let orgReads = 0;
+  // The owner check reads the organization first; the second read, for its
+  // name in the email, fails once.
+  db.collection = (name) => {
+    const col = realCollection(name);
+    if (name !== 'organizations') return col;
+    return new Proxy(col, { get(target, prop) {
+      const value = Reflect.get(target, prop);
+      if (prop !== 'doc') return typeof value === 'function' ? value.bind(target) : value;
+      return (id) => new Proxy(target.doc(id), { get(ref, key) {
+        if (key === 'get') {
+          return async () => {
+            orgReads += 1;
+            if (orgReads === 2) throw new Error('read failed');
+            return ref.get();
+          };
+        }
+        const field = Reflect.get(ref, key);
+        return typeof field === 'function' ? field.bind(ref) : field;
+      } });
+    } });
+  };
+  const mailer = fakeMailer();
+  const body = { orgId: 'o1', email: 'sam@example.org', role: 'editor' };
+  await assert.rejects(inviteMember(deps(db, mailer), { body, user: ana }), { code: 'mail-failed' });
+  assert.equal((await realCollection('invites').get()).docs.length, 0);
+  const made = await inviteMember(deps(db, mailer), { body, user: ana });
+  assert.equal(made.status, 201);
+  assert.equal(mailer.sent.length, 1);
+});
+
+test('a new link for an open invite is a deliberate replace, and only the latest link works', async () => {
+  const db = seeded();
+  const mailer = fakeMailer();
+  const body = { orgId: 'o1', email: 'sam@example.org', role: 'editor' };
+  const made = await inviteMember(deps(db, mailer), { body, user: ana });
+  const first = linkParts(mailer);
+  const fresh = await inviteMember(deps(db, mailer), { body: { ...body, replaces: made.body.invite.id }, user: ana });
+  assert.equal(fresh.status, 201);
+  assert.equal(mailer.sent.length, 2);
+  assert.equal(db.read(`invites/${first.inviteId}`).status, 'replaced');
+  // A second press of the same "new link" (it names the invite already replaced) gets the newer one.
+  const again = await inviteMember(deps(db, mailer), { body: { ...body, replaces: made.body.invite.id }, user: ana });
+  assert.equal(again.body.alreadyOpen, true);
+  assert.equal(again.body.invite.id, fresh.body.invite.id);
+  assert.equal(mailer.sent.length, 2);
 });

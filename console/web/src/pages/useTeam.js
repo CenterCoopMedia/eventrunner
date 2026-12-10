@@ -60,11 +60,11 @@ export function useTeam(orgId) {
     setPending(key);
     setOutcome(null);
     try {
-      await callApi(name, { orgId, ...body });
+      const result = await callApi(name, { orgId, ...body });
       if (reads.current.orgId !== orgId) return true;
       const problem = await load();
       if (problem !== null) setStale(Boolean(problem));
-      setOutcome({ key, kind: 'success', message, refreshError: problem ? `The change is saved, but we could not refresh the team. ${problem}` : '' });
+      setOutcome({ key, kind: 'success', message: typeof message === 'function' ? message(result) : message, refreshError: problem ? `The change is saved, but we could not refresh the team. ${problem}` : '' });
       return true;
     } catch (err) {
       setOutcome({ key, kind: 'error', message: err.message });

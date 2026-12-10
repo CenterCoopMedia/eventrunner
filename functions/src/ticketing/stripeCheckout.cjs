@@ -25,6 +25,8 @@ const RETRY_BACKOFF_MS = 5 * 1000;
 const PURCHASER_WINDOW_MS = 60 * 60 * 1000;
 const MAX_PURCHASER_ORDERS = 5;
 const MAX_PUBLIC_FREE_SEATS = 20;
+/** Ticket statuses that admit their holder (commerceAdmin.cjs ADMITTING). */
+const ADMITTING = ['valid', 'pending_info'];
 
 function assertWritableEvent(event) {
   if (!event || typeof event !== 'object' || Array.isArray(event)
@@ -325,6 +327,35 @@ async function reserveCommerceOrder({
       }
       freeBudget = { allocated: allocated + freeSeats.length, updatedAt: at };
     }
+    // One complimentary ticket of a type per email, whoever issues it and
+    // however often (#1790): a claim per type and email, written with the
+    // tickets. A second tab, a reload or a second staff member gets a refusal
+    // while the first ticket admits; a cancelled or refunded one, or one an
+    // attendee correction moved to another address, gives way to a
+    // replacement.
+    const compClaims = new Map();
+    if (comp) {
+      for (const seat of seats) {
+        const email = seat.email.trim().toLowerCase();
+        const key = orderIdFor(scope.eventId, JSON.stringify(['comp', seat.ticketTypeId, email])).slice(4);
+        if (!compClaims.has(key)) {
+          compClaims.set(key, { ref: db.collection(INVENTORY).doc(`comp_claim_${key}`), ticketId: seat.externalId, email, ticketTypeId: seat.ticketTypeId });
+        }
+      }
+      const claims = [...compClaims.values()];
+      const claimSnaps = await tx.getAll(...claims.map((claim) => claim.ref));
+      const heldBy = claimSnaps.map((snap, index) => ({ claim: claims[index], ticketId: snap.exists ? snap.data().ticketId : null }))
+        .filter(({ ticketId }) => typeof ticketId === 'string');
+      const held = heldBy.length ? await tx.getAll(...heldBy.map(({ ticketId }) => db.collection('tickets').doc(ticketId))) : [];
+      const stillHolds = (snap, { claim }) => {
+        const ticket = snap.exists ? snap.data() : null;
+        return Boolean(ticket) && ADMITTING.includes(ticket.status)
+          && String(ticket.email ?? '').trim().toLowerCase() === claim.email && ticket.ticketTypeId === claim.ticketTypeId;
+      };
+      if (held.some((snap, index) => stillHolds(snap, heldBy[index]))) {
+        throw new CommerceError('comp-exists', 'An attendee already has a complimentary ticket of this type. Open that order to resend it instead.', 409);
+      }
+    }
     const accountLanguage = accountSnap?.data()?.registrationLanguage;
     const savedLanguage = accountLanguage === 'en' || accountLanguage === 'es'
       ? accountLanguage : registrationLanguage(eventSnap.data(), request.lang);
@@ -376,6 +407,7 @@ async function reserveCommerceOrder({
     }
     tx.create(orderRef, order);
     tx.create(attemptRef, attempt);
+    for (const claim of compClaims.values()) tx.set(claim.ref, { orderId: id, ticketId: claim.ticketId, updatedAt: at });
     tx.set(inventoryRef, { ...inventory, updatedAt: at });
     if (!comp) tx.set(purchaserRef, { orderId: id, ...rate, updatedAt: at });
     if (paid) {
