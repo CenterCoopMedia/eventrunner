@@ -627,14 +627,20 @@ test('one approved request becomes a built site, and the record and the status s
   assert.equal(ready.adminLink, `https://${DOMAIN}/admin`);
 });
 
-test('a transient read and a lost bucket create response converge on the one created bucket', async () => {
+test('rate limits, transient reads and a lost bucket create response converge on one bucket', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
   let reads = 0;
   let creates = 0;
+  const waits = [];
+  fake.deps.sleep = async (ms) => waits.push(ms);
   fake.deps.fetch = async (url, request) => {
     if (!url.endsWith('/defaultBucket')) return fetch(url, request);
-    if (request.method === 'GET' && ++reads === 1) return answer({ error: { message: 'temporary provider failure' } }, 503);
+    if (request.method === 'GET') {
+      reads += 1;
+      if (reads === 1) return answer({ error: { message: 'rate limited' } }, 429);
+      if (reads === 2) return answer({ error: { message: 'temporary provider failure' } }, 503);
+    }
     const response = await fetch(url, request);
     if (request.method !== 'POST') return response;
     creates += 1;
@@ -642,7 +648,8 @@ test('a transient read and a lost bucket create response converge on the one cre
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(creates, 1);
-  assert.equal(reads, 3);
+  assert.equal(reads, 4);
+  assert.deepEqual(waits.slice(0, 2), [60_000, 120_000]);
   assert.deepEqual(fake.db.read('console_builds/a1').resources.buckets, [`${PROJECT}.firebasestorage.app`]);
 });
 

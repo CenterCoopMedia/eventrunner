@@ -242,7 +242,8 @@ async function call(ctx, label, url, {
   }
   try {
     response = await retryHttp(() => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }), {
-      sleep, retryStatus, retryError: (err) => replay && transportError(err),
+      attempts: 4, sleep, backoff: (attempt) => attempt * MINUTE,
+      retryStatus, retryError: (err) => replay && transportError(err),
     });
   } catch (error) {
     throw Object.assign(new Error(`${label}: no answer`), { needsHelp: transportError(error) });
@@ -322,7 +323,7 @@ async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson 
     }
     bindings = bindings.filter((binding) => binding.members.length > 0);
     for (const service of new Set(missing.map(({ member }) => agents[member]).filter(Boolean))) {
-      const op = await google(ctx, `${label}: make the ${service} agent`, `${USAGE_BETA}/projects/${ctx.projectNumber}/services/${service}:generateServiceIdentity`, { method: 'POST', json: {} });
+      const op = await google(ctx, `${label}: make the ${service} agent`, `${USAGE_BETA}/projects/${ctx.projectNumber}/services/${service}:generateServiceIdentity`, { method: 'POST', json: {}, replay: true });
       await finish(ctx, `${label}: make the ${service} agent`, USAGE_BETA, op);
     }
     for (const { role, member } of missing) {
@@ -331,7 +332,7 @@ async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson 
       else bindings.push({ role, members: [member] });
     }
     try {
-      await google(ctx, `${label}: write`, `${resource}:setIamPolicy`, { method: 'POST', json: { policy: { ...policy, bindings } } });
+      await google(ctx, `${label}: write`, `${resource}:setIamPolicy`, { method: 'POST', json: { policy: { ...policy, bindings } }, replay: Boolean(policy.etag) });
       return missing.length + held.length;
     } catch (err) {
       if (attempt >= IAM_ATTEMPTS || ![400, 409].includes(err.status)) throw err;
@@ -940,13 +941,19 @@ async function stepEmail(ctx) {
     if (!hasAnnouncementStream(streams)) throw Object.assign(new Error('the announcement stream could not be confirmed'), { needsHelp: true });
     notes.push('created the announcement stream');
   }
-  const domains = await postmarkAccount(ctx, 'read the sender domains', '/domains?count=500&offset=0');
-  let id = (domains.Domains || []).find((item) => item.Name === domain)?.ID;
+  const readDomainId = async () => {
+    const domains = await postmarkAccount(ctx, 'read the sender domains', '/domains?count=500&offset=0');
+    return (domains.Domains || []).find((item) => item.Name === domain)?.ID;
+  };
+  let id = await readDomainId();
   if (!id) {
-    id = (await postmarkAccount(ctx, 'add the sender domain', '/domains', {
-      method: 'POST',
-      json: { Name: domain, ReturnPathDomain: `pm-bounces.${domain}` },
-    })).ID;
+    id = await createAndRead(
+      () => postmarkAccount(ctx, 'add the sender domain', '/domains', {
+        method: 'POST', json: { Name: domain, ReturnPathDomain: `pm-bounces.${domain}` },
+      }),
+      readDomainId,
+    );
+    if (!id) throw Object.assign(new Error('the sender domain could not be confirmed'), { needsHelp: true });
     notes.push('added the sender domain');
   }
   await rememberResources(ctx, { postmarkDomainId: id });
@@ -1331,9 +1338,15 @@ async function stepEnvironment(ctx) {
     await call(ctx, `create ${OWNER_VARIABLE}`, `${base}/variables`, { method: 'POST', headers, json: { name: OWNER_VARIABLE, value: ctx.appId } });
     stored.set(OWNER_VARIABLE, ctx.appId);
   }
-  const policies = await call(ctx, 'read the branch rule', `${base}/deployment-branch-policies`, { headers });
-  if (!(policies.branch_policies || []).some((policy) => policy.name === 'main' && policy.type !== 'tag')) {
-    await call(ctx, 'write the branch rule', `${base}/deployment-branch-policies`, { method: 'POST', headers, json: { name: 'main', type: 'branch' } });
+  const branchRules = `${base}/deployment-branch-policies`;
+  const readRules = () => call(ctx, 'read the branch rule', branchRules, { headers });
+  const hasMainRule = (policies) => (policies.branch_policies || []).some((policy) => policy.name === 'main' && policy.type !== 'tag');
+  if (!hasMainRule(await readRules())) {
+    const policies = await createAndRead(
+      () => call(ctx, 'write the branch rule', branchRules, { method: 'POST', headers, json: { name: 'main', type: 'branch' } }),
+      readRules,
+    );
+    if (!hasMainRule(policies)) throw Object.assign(new Error('the main-only branch rule could not be confirmed'), { needsHelp: true });
     notes.push('added the main-only rule');
   }
 

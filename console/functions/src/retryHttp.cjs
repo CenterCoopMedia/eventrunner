@@ -6,7 +6,10 @@ const transientStatus = (status) => status === 408 || status === 429 || (status 
 const transportError = (err) => err instanceof TypeError || ['AbortError', 'TimeoutError'].includes(err?.name);
 
 /** Repeat a safe HTTP request after a provider outage or transport failure. */
-async function retryHttp(request, { attempts = 3, sleep = delay, retryStatus = transientStatus, retryError = transportError } = {}) {
+async function retryHttp(request, {
+  attempts = 3, sleep = delay, backoff = (attempt) => 1000 * attempt,
+  retryStatus = transientStatus, retryError = transportError,
+} = {}) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const response = await request();
@@ -15,7 +18,7 @@ async function retryHttp(request, { attempts = 3, sleep = delay, retryStatus = t
     } catch (err) {
       if (attempt === attempts || !retryError(err)) throw err;
     }
-    await sleep(1000 * attempt);
+    await sleep(backoff(attempt));
   }
 }
 
