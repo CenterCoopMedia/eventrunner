@@ -23,6 +23,9 @@ const RETRY_DELAYS_MS = Object.freeze([500, 1500, 4000]);
 // The server's answers to a repeat of a keyed write (shared/idempotency).
 const ALREADY_DONE = 'already-done';
 const IN_PROGRESS = 'request-in-progress';
+// The server could not check the sign-in, so nothing ran; the same key is
+// tried again at the listed pauses.
+const AUTH_UNAVAILABLE = 'auth-unavailable';
 
 // A first try still running is checked again, quietly, at the last pause,
 // this many times before the call gives up and reports it.
@@ -53,19 +56,23 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * resolves to `{ result, retry, code }`: `retry` is true when no answer
  * arrived, and `code` is the server's error code, if any. A first try still
  * running is checked again quietly. A first try that already ran had its
- * answer lost, and the server keeps no copy: `onAlreadyDone` reloads the
- * page so it shows the result from the store, with no error, and the call
- * never settles, so no caller reads an answer that does not exist. A call for the same URL
- * and body already in flight on this page shares that call's result.
+ * answer lost, and the server keeps no copy. A caller whose workflow goes
+ * on after the write passes `recover`, which gets the already-done answer
+ * and reads the result back; its answer is the call's. Otherwise `onAlreadyDone` reloads the page so it
+ * shows the result from the store, with no error, and the call never
+ * settles, so no caller reads an answer that does not exist. A call for the
+ * same URL and body already in flight on this page shares that call's
+ * result.
  *
  * @template T
  * @param {{ url: string, body?: object,
  *   attempt: (key: string) => Promise<{ result: T, retry: boolean }>,
  *   delays?: readonly number[], sleep?: (ms: number) => Promise<void>,
- *   signal?: AbortSignal }} options
+ *   signal?: AbortSignal, onAlreadyDone: () => void,
+ *   recover?: (result: T) => Promise<T> }} options
  * @returns {Promise<T>}
  */
-async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone }) {
+async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone, recover }) {
   const id = `${url}\n${JSON.stringify(body ?? {})}`;
   const running = inFlight.get(id);
   if (running) return running;
@@ -77,7 +84,8 @@ async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep =
       const waits = [...delays, ...Array(IN_PROGRESS_CHECKS).fill(delays.at(-1) ?? 0)];
       for (let i = 0; i < waits.length; i += 1) {
         const waiting = outcome.code === IN_PROGRESS;
-        if ((!outcome.retry && !waiting) || signal?.aborted) break;
+        const lost = outcome.retry || outcome.code === AUTH_UNAVAILABLE;
+        if ((!lost && !waiting) || signal?.aborted) break;
         // A lost answer is retried at the listed pauses only.
         if (!waiting && i >= delays.length) break;
         await sleep(waits[i]);
@@ -87,6 +95,7 @@ async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep =
       inFlight.delete(id);
     }
     if (outcome.code === ALREADY_DONE) {
+      if (recover) return recover(outcome.result);
       onAlreadyDone();
       return new Promise(() => {});
     }
@@ -98,9 +107,11 @@ async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep =
 
 module.exports = {
   ALREADY_DONE,
+  AUTH_UNAVAILABLE,
   CONSOLE_READ_ACTIONS,
   IN_PROGRESS,
   IDEMPOTENCY_HEADER,
   RETRY_DELAYS_MS,
+  newKey,
   runIntent,
 };

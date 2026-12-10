@@ -133,7 +133,7 @@ test('a revoked token never reaches the claims made for its user', async () => {
   const auth = {
     verifyIdToken: async (token, checkRevoked) => {
       checks.push(checkRevoked);
-      if (checkRevoked && revoked.has(token)) throw new Error('auth/id-token-revoked');
+      if (checkRevoked && revoked.has(token)) throw Object.assign(new Error('revoked'), { code: 'auth/id-token-revoked' });
       return { uid: 'u1' };
     },
   };
@@ -162,26 +162,43 @@ test('a call with no action is a read where the endpoint defaults to a read', as
   }
 });
 
-test('a token that cannot be verified gets no replay, so nothing is stored for a request without it', async () => {
+test('a token that cannot be checked now is refused before the write runs, so a retry cannot run it twice', async () => {
   const db = fakeDb();
   let down = true;
   const auth = {
     verifyIdToken: async () => {
-      if (down) throw new Error('auth/internal-error');
+      if (down) throw Object.assign(new Error('unavailable'), { code: 'auth/internal-error' });
       return { uid: 'u1' };
     },
   };
   let runs = 0;
-  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs, private: true }); }, {
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
     getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
   });
-  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 1, private: true });
-  // The same key and body with no token is a public request: it runs and is
-  // not answered with the first one.
-  const anonymous = await call(handler, { token: '', key: 'k-0123456789abcdef' });
-  assert.deepEqual(anonymous.sent, { run: 2, private: true });
+  const refused = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(refused.statusCode, 503);
+  assert.equal(refused.sent.error.code, 'auth-unavailable');
+  assert.equal(runs, 0);
+  assert.deepEqual(db.stored(), []);
+  // The client's retry with the same key runs it once, under a claim.
   down = false;
-  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 3, private: true });
+  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 1 });
+  assert.equal((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent.error.code, 'already-done');
+  assert.equal(runs, 1);
+});
+
+test('a token Firebase Auth calls invalid reaches the endpoint, which refuses it', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async () => { throw Object.assign(new Error('expired'), { code: 'auth/id-token-expired' }); } };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.status(401).json({ error: { code: 'unauthenticated' } }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  const res = await call(handler, { token: 'old', key: 'k-0123456789abcdef' });
+  assert.equal(res.statusCode, 401);
+  assert.equal(runs, 1);
+  // A refusal releases the claim.
+  assert.deepEqual(db.stored(), []);
 });
 
 test('a repeat of a write runs once and no answer body is stored', async () => {

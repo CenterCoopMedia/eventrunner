@@ -101,9 +101,12 @@ const isReadCall = isSiteReadCall;
  * @param {string} name Deployed function name, e.g. 'cmsSavePage'.
  * @param {object} body JSON body.
  * @param {() => Promise<string>} getIdToken
+ * @param {{ alreadyDone?: 'reload'|'resend'|'report' }} [options] what a
+ *   repeat of a write that already ran does (lib/authedWrite postAuthed);
+ *   with `report` it throws code `already-done`
  * @returns {Promise<object>} the parsed JSON response
  */
-export async function callAdminEndpoint(name, body, getIdToken) {
+export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } = {}) {
   let token;
   try {
     token = await getIdToken();
@@ -119,6 +122,7 @@ export async function callAdminEndpoint(name, body, getIdToken) {
     token,
     body,
     idempotent: !isReadCall(name, body),
+    alreadyDone,
   });
   if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
     // A read changes nothing, so a lost answer is only a load failure.
@@ -170,13 +174,13 @@ function conflictOf(error) {
 export function useAdminApi() {
   const { user } = useAuth();
   return useCallback(
-    (name, body, { freshToken = false } = {}) =>
+    (name, body, { freshToken = false, alreadyDone } = {}) =>
       callAdminEndpoint(name, body, () => {
         if (!user || typeof user.getIdToken !== 'function') {
           return Promise.reject(new Error('not signed in'));
         }
         return freshToken ? user.getIdToken(true) : user.getIdToken();
-      }),
+      }, { alreadyDone }),
     [user],
   );
 }

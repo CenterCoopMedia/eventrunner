@@ -12,25 +12,32 @@ const { isSiteReadCall } = require('shared/siteReadCalls');
 const { internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
 
+// Firebase Auth's answers that a token is not valid, as opposed to a failure
+// to check it.
+const INVALID_TOKEN_CODES = new Set([
+  'auth/argument-error', 'auth/id-token-expired', 'auth/id-token-revoked',
+  'auth/invalid-id-token', 'auth/user-disabled', 'auth/user-not-found',
+]);
+
 /**
- * Whose answer a request's is: the uid of a valid token, `public` with no
- * token, or null when a token was sent but could not be verified. A null
- * scope runs the request with no replay, so an answer the endpoint's own
- * check allows is never stored where a request without that token could
- * reach it. This only names the replay scope. It never authorizes anything
- * and is not cached on the request, so each endpoint still runs its own,
- * possibly stricter, check (requestScreenshots.cjs freshScreenshotAuth).
+ * Whose request this is: the uid of a valid token, `public` with no token,
+ * `unverified` for a token Firebase Auth says is not valid (the endpoint's
+ * own check refuses it), or null when the token could not be checked now,
+ * which the wrapper refuses with 503 auth-unavailable. This only names the
+ * claim's scope. It never authorizes anything and is not cached on the
+ * request, so each endpoint still runs its own, possibly stricter, check
+ * (requestScreenshots.cjs freshScreenshotAuth).
  */
 function scopeOf(getAuth) {
   return async (req) => {
     const token = extractBearerToken(req);
     if (!token) return 'public';
     try {
-      // checkRevoked: a revoked token must not reach answers stored for it.
+      // checkRevoked: a revoked token gets no claim under its user's scope.
       const decoded = await getAuth().verifyIdToken(token, true);
-      return decoded?.uid ? `uid:${decoded.uid}` : null;
-    } catch {
-      return null;
+      return decoded?.uid ? `uid:${decoded.uid}` : 'unverified';
+    } catch (error) {
+      return INVALID_TOKEN_CODES.has(error?.code) ? 'unverified' : null;
     }
   };
 }

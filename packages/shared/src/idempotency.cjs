@@ -37,6 +37,11 @@ const IN_PROGRESS = Object.freeze({
   message: 'This request is still running. Wait a moment before you check the result.',
 });
 
+const AUTH_UNAVAILABLE = Object.freeze({
+  code: 'auth-unavailable',
+  message: 'Sign-in could not be checked. Try again.',
+});
+
 const ALREADY_DONE = Object.freeze({
   code: 'already-done',
   message: 'This request already ran.',
@@ -81,8 +86,10 @@ async function claimReplay({ db, id, scope, endpoint, now = Date.now }) {
 
 /**
  * Wrap an express-style handler. A POST without the header runs as before.
- * `scopeOf(req)` names whose answer this is (a uid, or `public`). A null
- * scope means it cannot be told, and the request runs with no replay.
+ * `scopeOf(req)` names whose request this is (a uid, `public`, or another
+ * fixed name). A null scope means it cannot be told now, so the request is
+ * refused with 503 auth-unavailable before anything runs: a write that ran
+ * unclaimed would run again on the client's retry with the same key.
  *
  * The handler's `res.json` marks the key done before a 2xx answer is sent,
  * so a repeat of a reply the browser never received is told it already ran.
@@ -100,7 +107,10 @@ function withIdempotency({
     }
     const db = getDb();
     const scoped = await scopeOf(req);
-    if (scoped === null || scoped === undefined) return handler(req, res);
+    if (scoped === null || scoped === undefined) {
+      res.status(503).json({ error: { ...AUTH_UNAVAILABLE } });
+      return undefined;
+    }
     const scope = String(scoped);
     const name = String(endpoint(req) || '');
     const id = replayId({ scope, endpoint: name, key, body: req.body });

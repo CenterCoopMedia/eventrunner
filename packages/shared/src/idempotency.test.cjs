@@ -58,7 +58,7 @@ function setup(action) {
   const runs = [];
   const handler = withIdempotency({
     getDb: () => db,
-    scopeOf: (req) => req.scope ?? 'uid:staff-1',
+    scopeOf: (req) => ('scope' in req ? req.scope : 'uid:staff-1'),
     endpoint: () => 'saveLiveUpdate',
     log: { error: () => {} },
   }, async (req, res) => {
@@ -141,6 +141,15 @@ test('a key never stands for another caller or another body, and a request witho
   await call(request());
   await call(request());
   assert.equal(runs.length, 5);
+});
+
+test('a keyed write whose caller cannot be told now is refused, runs nothing and stores nothing', async () => {
+  const { db, runs, call } = setup((req, res) => { res.json({ ok: true }); });
+  const res = await call({ ...request({ key: KEY }), scope: null });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.sent.body.error.code, 'auth-unavailable');
+  assert.equal(runs.length, 0);
+  assert.equal(db.docs.size, 0);
 });
 
 test('a malformed key is refused before the action runs', async () => {

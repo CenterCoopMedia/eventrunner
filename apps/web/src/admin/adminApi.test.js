@@ -54,6 +54,24 @@ describe('callAdminEndpoint', () => {
     expect(settled).toBe(false);
   });
 
+  it('retries a write the server could not check the sign-in for with the same key, and shows nothing until it runs', async () => {
+    fetch.mockResolvedValueOnce(response(503, { error: { code: 'auth-unavailable', message: 'Sign-in could not be checked. Try again.' } }))
+      .mockResolvedValueOnce(response(200, { ok: true }));
+    expect(await afterRetries(() => callAdminEndpoint('saveLiveUpdate', { text: 'Doors open, auth case' }, getIdToken))).toEqual({ ok: true });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it('reports a write that already ran to a caller that reads its result back', async () => {
+    reloadPage.mockClear();
+    fetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(409, { error: { code: 'already-done', message: 'This request already ran.' } }));
+    const caught = await afterRetries(() => callAdminEndpoint('cmsSavePage', { page: { id: 'p' } }, getIdToken, { alreadyDone: 'report' }));
+    expect(caught).toMatchObject({ name: 'AdminApiError', code: 'already-done' });
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
   it('sends one key per write intent and retries a lost answer with it; a read carries none', async () => {
     fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(409, { error: { code: 'request-in-progress' } }))
       .mockResolvedValueOnce(response(200, { ok: true }));

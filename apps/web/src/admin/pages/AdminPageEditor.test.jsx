@@ -72,6 +72,7 @@ import { NAV_PLACEMENT_LABELS } from '../../lib/themeRuntime.js';
 import '../AdminApp.jsx';
 import './AdminPageEditor.jsx';
 import { waitForListener } from '../testListeners.js';
+import { reloadPage } from '@/lib/pageReload.js';
 
 const SCHOLARSHIPS_DRAFT = {
   id: 'scholarships',
@@ -850,6 +851,27 @@ describe('page editor', () => {
     expect(bodyOf(0).create).toBeUndefined();
     expect(urlOf(1)).toMatch(/\/cmsPublish$/);
     expect(bodyOf(1)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
+  });
+
+  it('reads back a save whose answer was lost and goes on to publish', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT];
+    readAdminPage.mockResolvedValueOnce({ id: 'scholarships', draft: { ...SCHOLARSHIPS_DRAFT, draftRevision: 'stored-revision' }, live: null });
+    fetch
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'))
+      .mockResolvedValueOnce(okResponse({ queueId: 'q1', status: 'done' }));
+    await renderAt('/admin/pages/scholarships');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    // The retry is the same save, under the same key.
+    expect(urlOf(1)).toMatch(/\/cmsSavePage$/);
+    expect(fetch.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetch.mock.calls[0][1].headers['Idempotency-Key']);
+    expect(readAdminPage).toHaveBeenCalledWith('scholarships');
+    expect(urlOf(2)).toMatch(/\/cmsPublish$/);
+    expect(bodyOf(2)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
+    expect(reloadPage).not.toHaveBeenCalled();
   });
 
   it('keeps typed text after a revision conflict and loads the newer version on request', async () => {
