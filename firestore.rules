@@ -966,7 +966,7 @@ service cloud.firestore {
     match /auth_send_ceiling/{docId} { allow read, write: if false; }
     match /sent_emails/{docId} { allow read, write: if false; }
     match /email_claims/{docId} { allow read, write: if false; }
-    // Stored first answers to a write, replayed for a repeat (#1790).
+    // Claims on keyed writes, so a repeat runs once; no answers are kept (#1790).
     match /request_replays/{docId} { allow read, write: if false; }
     // Announcement email (issues #202, #490): the send records hold the
     // recipient list and the unsubscribe signing key; the suppression

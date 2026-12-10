@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { auth } from './firebase.js';
 import { ApiError, callApi } from './api.js';
+import { reloadPage } from './pageReload.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -224,6 +225,22 @@ describe('callApi', () => {
       json: async () => ({ error: { code, message } }),
     }));
     await expect(callApi('getTeam')).rejects.toThrow('We could not complete this action. Try again.');
+  });
+
+  it('a double click whose answer was lost and that already ran reloads the page once, with no error', async () => {
+    auth.currentUser = { getIdToken: async () => 't' };
+    reloadPage.mockClear();
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'already-done', message: 'This request already ran.' } }) });
+    vi.stubGlobal('fetch', fetch);
+    const body = { orgId: 'o1', email: 'dee@example.org' };
+    let settled = 0;
+    callApi('inviteMember', body).finally(() => { settled += 1; });
+    callApi('inviteMember', body).finally(() => { settled += 1; });
+    await vi.waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(settled).toBe(0);
   });
 
   it('retries a write that got no answer with the same key, and sends a double click once', async () => {

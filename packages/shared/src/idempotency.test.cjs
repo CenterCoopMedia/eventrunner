@@ -75,18 +75,23 @@ function setup(action) {
 
 const KEY = 'k-0123456789abcdef';
 
-test('a repeat with the same key gets the first answer and the action runs once', async () => {
-  const { runs, call, db } = setup((req, res, n) => { res.status(201).json({ id: `item-${n}` }); });
+test('a repeat with the same key is told it already ran, the action runs once, and no answer is stored', async () => {
+  const { runs, call, db } = setup((req, res, n) => { res.status(201).json({ id: `item-${n}`, email: 'private@example.org' }); });
   const first = await call(request({ key: KEY }));
   const second = await call(request({ key: KEY }));
-  assert.deepEqual(first.sent, { status: 201, body: { id: 'item-1' } });
-  assert.deepEqual(second.sent, { status: 201, body: { id: 'item-1' } });
-  assert.equal(second.headers['Idempotent-Replayed'], 'true');
+  assert.deepEqual(first.sent, { status: 201, body: { id: 'item-1', email: 'private@example.org' } });
+  assert.equal(second.statusCode, 409);
+  assert.equal(second.sent.body.error.code, 'already-done');
   assert.equal(runs.length, 1);
   assert.equal([...db.docs.keys()].every((path) => path.startsWith(`${COLLECTION}/`)), true);
+  // The record holds the state and status, never the answer.
+  for (const record of db.docs.values()) {
+    assert.deepEqual(Object.keys(record).sort(), ['createdAt', 'endpoint', 'scope', 'state', 'status']);
+    assert.equal(JSON.stringify(record).includes('private@example.org'), false);
+  }
 });
 
-test('concurrent submits run the action once; the other is told it is still running, then replays', async () => {
+test('concurrent submits run the action once; the other is told it is still running, then that it ran', async () => {
   let finish;
   const gate = new Promise((resolve) => { finish = resolve; });
   const { runs, call } = setup(async (req, res, n) => { await gate; res.json({ id: `item-${n}` }); });
@@ -98,7 +103,7 @@ test('concurrent submits run the action once; the other is told it is still runn
   const first = await firstCall;
   const retry = await call(request({ key: KEY }));
   assert.deepEqual(first.sent.body, { id: 'item-1' });
-  assert.deepEqual(retry.sent.body, { id: 'item-1' });
+  assert.equal(retry.sent.body.error.code, 'already-done');
   assert.equal(runs.length, 1);
 });
 
@@ -122,11 +127,11 @@ test('a refusal or a thrown error releases the key, so a retry runs the action a
   assert.equal((await call(request({ key: KEY }))).statusCode, 429);
   await assert.rejects(call(request({ key: KEY })), /boom/);
   assert.deepEqual((await call(request({ key: KEY }))).sent.body, { id: 'item-3' });
-  assert.deepEqual((await call(request({ key: KEY }))).sent.body, { id: 'item-3' });
+  assert.equal((await call(request({ key: KEY }))).sent.body.error.code, 'already-done');
   assert.equal(runs.length, 3);
 });
 
-test('a key never replays another caller or another body, and a request without a key runs as before', async () => {
+test('a key never stands for another caller or another body, and a request without a key runs as before', async () => {
   const { runs, call } = setup((req, res, n) => { res.json({ id: `item-${n}` }); });
   await call(request({ key: KEY }));
   const other = request({ key: KEY });

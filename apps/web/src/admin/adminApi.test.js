@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminApiError, callAdminEndpoint, fieldErrorsOf } from './adminApi.js';
 import { lastAdminWrite } from './adminWriteClock.js';
+import { reloadPage } from '@/lib/pageReload.js';
 
 const getIdToken = async () => 'id-token';
 
@@ -40,10 +41,23 @@ describe('callAdminEndpoint', () => {
     expect(fetch.mock.calls[0][1].method).toBe('POST');
   });
 
+  it('a write whose answer was lost and that already ran reloads the page, with no error shown', async () => {
+    reloadPage.mockClear();
+    fetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(409, { error: { code: 'already-done', message: 'This request already ran.' } }));
+    let settled = false;
+    callAdminEndpoint('saveLiveUpdate', { text: 'Doors open, already-done case' }, getIdToken).finally(() => { settled = true; });
+    await vi.waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // The call never settles, so no caller shows an error or reads a missing answer.
+    await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+    expect(settled).toBe(false);
+  });
+
   it('sends one key per write intent and retries a lost answer with it; a read carries none', async () => {
     fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(409, { error: { code: 'request-in-progress' } }))
-      .mockResolvedValueOnce(response(200, { ok: true, replayed: true }));
-    expect(await afterRetries(() => callAdminEndpoint('saveLiveUpdate', { text: 'Doors open' }, getIdToken))).toEqual({ ok: true, replayed: true });
+      .mockResolvedValueOnce(response(200, { ok: true }));
+    expect(await afterRetries(() => callAdminEndpoint('saveLiveUpdate', { text: 'Doors open' }, getIdToken))).toEqual({ ok: true });
     const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
     expect(keys).toHaveLength(3);
     expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{16,128}$/);

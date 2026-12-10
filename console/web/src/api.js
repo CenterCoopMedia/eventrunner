@@ -4,6 +4,7 @@
 // local dev server at the functions emulator instead.
 import { CONSOLE_READ_ACTIONS, IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
 import { auth } from './firebase.js';
+import { reloadPage } from './pageReload.js';
 
 const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 
@@ -55,19 +56,22 @@ export async function callApi(name, body = {}, { keepalive = false, freshToken =
 }
 
 // A write carries one key per intent and is retried with it while no answer
-// arrives; the server answers every repeat with the first answer (#1790,
+// arrives. The server keeps no answers: a repeat of a try that already ran
+// is told so, and the page reloads to show the result (#1790,
 // shared/requestIntent and shared/idempotency).
 async function postWrite(user, name, body, keepalive) {
   const outcome = await runIntent({
     url: `/api/${name}`,
     body,
+    onAlreadyDone: reloadPage,
     attempt: async (key) => {
       try {
         return { result: { ok: await postApi(user, name, body, keepalive, undefined, false, key) }, retry: false };
       } catch (error) {
-        // Retry only when no answer arrived or the first try still runs.
-        const lost = error instanceof ApiError && (error.code === 'network' || error.code === 'request-in-progress');
-        return { result: { error }, retry: lost };
+        // Retry only when no answer arrived. request-in-progress and
+        // already-done are handled by runIntent.
+        const lost = error instanceof ApiError && error.code === 'network';
+        return { result: { error }, retry: lost, code: error.code };
       }
     },
   });

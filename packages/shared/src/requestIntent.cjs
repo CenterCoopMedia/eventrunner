@@ -1,7 +1,7 @@
 'use strict';
 
 // One key per write intent (#1790). The server half is idempotency.cjs: it
-// stores the first 2xx answer under the key and replays it for a repeat.
+// runs a key once and tells a repeat that it is still running or already ran.
 //
 // An intent is one call: its first try and the automatic retries of a lost
 // answer share a key, and a second identical call made while the first is
@@ -10,7 +10,7 @@
 // with an earlier result that a change in between has made untrue.
 //
 // CONSOLE_READ_ACTIONS is the one statement of which console calls only
-// read, for the console client and its server, which never replays a read.
+// read, for the console client and its server, which never claims a read.
 // The site's list is shared/siteReadCalls, kept apart so the console bundle
 // does not carry it.
 
@@ -19,6 +19,14 @@ const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 // Pauses between automatic retries of an answer that did not arrive, or of
 // a repeat the server reports as still running.
 const RETRY_DELAYS_MS = Object.freeze([500, 1500, 4000]);
+
+// The server's answers to a repeat of a keyed write (shared/idempotency).
+const ALREADY_DONE = 'already-done';
+const IN_PROGRESS = 'request-in-progress';
+
+// A first try still running is checked again, quietly, at the last pause,
+// this many times before the call gives up and reports it.
+const IN_PROGRESS_CHECKS = 15;
 
 // Console actions that only read.
 const CONSOLE_READ_ACTIONS = new Set([
@@ -42,8 +50,12 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
  * Run one write intent. `attempt(key)` sends the request with the key and
- * resolves to `{ result, retry }`: `retry` is true when no answer arrived or
- * the server says the first try is still running. A call for the same URL
+ * resolves to `{ result, retry, code }`: `retry` is true when no answer
+ * arrived, and `code` is the server's error code, if any. A first try still
+ * running is checked again quietly. A first try that already ran had its
+ * answer lost, and the server keeps no copy: `onAlreadyDone` reloads the
+ * page so it shows the result from the store, with no error, and the call
+ * never settles, so no caller reads an answer that does not exist. A call for the same URL
  * and body already in flight on this page shares that call's result.
  *
  * @template T
@@ -53,30 +65,41 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  *   signal?: AbortSignal }} options
  * @returns {Promise<T>}
  */
-async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal }) {
+async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone }) {
   const id = `${url}\n${JSON.stringify(body ?? {})}`;
   const running = inFlight.get(id);
   if (running) return running;
   const run = (async () => {
-    const key = newKey();
-    let outcome = await attempt(key);
-    for (const delay of delays) {
-      if (!outcome.retry || signal?.aborted) break;
-      await sleep(delay);
+    let outcome;
+    try {
+      const key = newKey();
       outcome = await attempt(key);
+      const waits = [...delays, ...Array(IN_PROGRESS_CHECKS).fill(delays.at(-1) ?? 0)];
+      for (let i = 0; i < waits.length; i += 1) {
+        const waiting = outcome.code === IN_PROGRESS;
+        if ((!outcome.retry && !waiting) || signal?.aborted) break;
+        // A lost answer is retried at the listed pauses only.
+        if (!waiting && i >= delays.length) break;
+        await sleep(waits[i]);
+        outcome = await attempt(key);
+      }
+    } finally {
+      inFlight.delete(id);
+    }
+    if (outcome.code === ALREADY_DONE) {
+      onAlreadyDone();
+      return new Promise(() => {});
     }
     return outcome.result;
   })();
   inFlight.set(id, run);
-  try {
-    return await run;
-  } finally {
-    inFlight.delete(id);
-  }
+  return run;
 }
 
 module.exports = {
+  ALREADY_DONE,
   CONSOLE_READ_ACTIONS,
+  IN_PROGRESS,
   IDEMPOTENCY_HEADER,
   RETRY_DELAYS_MS,
   runIntent,

@@ -17,6 +17,7 @@
 // happened, so it is a refusal whose message is kept intact.
 
 import { IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
+import { reloadPage } from '@/lib/pageReload.js';
 
 export const CONFIRMED = 'confirmed';
 export const REFUSED = 'refused';
@@ -57,8 +58,9 @@ export function responseOutcome(status, body) {
  *
  * A write carries one idempotency key per intent (shared/requestIntent) and
  * is retried with that key while no answer arrives or the server reports
- * the first try still running; the server answers every repeat with the
- * first answer (#1790). `idempotent: false` is for a call that only reads.
+ * the first try still running. A repeat of a try that already ran is told so
+ * (the server keeps no answers), and the page reloads to show the result
+ * (#1790). `idempotent: false` is for a call that only reads.
  *
  * @param {string} url
  * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
@@ -72,6 +74,7 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   const send = (extra) => postOnce(url, { token, body, fetchImpl, headers: { ...headers, ...extra }, signal });
   if (!idempotent) return send({});
   return runIntent({
+    onAlreadyDone: reloadPage,
     ...intent,
     url,
     body,
@@ -82,7 +85,8 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
       // included) is the server's answer, and it released the key, so a
       // retry would run the action again.
       const noAnswer = answer.outcome === UNCONFIRMED && (answer.status === 0 || answer.status === 408 || answer.body === null);
-      return { result: answer, retry: noAnswer || answer.body?.error?.code === 'request-in-progress' };
+      // request-in-progress and already-done are handled by runIntent.
+      return { result: answer, retry: noAnswer, code: answer.body?.error?.code };
     },
   });
 }

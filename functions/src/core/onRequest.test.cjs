@@ -34,6 +34,7 @@ function fakeDb() {
   });
   let queue = Promise.resolve();
   return {
+    stored: () => [...docs.values()],
     collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
     runTransaction(fn) {
       const run = queue.then(() => fn({
@@ -70,12 +71,13 @@ test('a site write repeated with its key runs once per signed-in user', async ()
   }, { getDb: () => db, getAuth: () => auth });
   const key = 'k-0123456789abcdef';
   const [a, b] = await Promise.all([call(handler, { token: 'u1', key }), call(handler, { token: 'u1', key })]);
-  // The second is either told the first is still running or gets its answer.
-  for (const res of [a, b]) {
-    if (res.statusCode === 409) assert.equal(res.sent.error.code, 'request-in-progress');
-    else assert.deepEqual(res.sent, { id: 'item-1' });
+  // One runs; the other is told the first is still running or already ran.
+  const answers = [a, b].filter((res) => res.statusCode !== 409);
+  assert.deepEqual(answers.map((res) => res.sent), [{ id: 'item-1' }]);
+  for (const res of [a, b].filter((r) => r.statusCode === 409)) {
+    assert.ok(['request-in-progress', 'already-done'].includes(res.sent.error.code));
   }
-  assert.deepEqual((await call(handler, { token: 'u1', key })).sent, { id: 'item-1' });
+  assert.equal((await call(handler, { token: 'u1', key })).sent.error.code, 'already-done');
   assert.deepEqual((await call(handler, { token: 'u2', key })).sent, { id: 'item-2' });
   assert.equal(runs, 2);
 });
@@ -96,7 +98,7 @@ test('the replay scope never stands in for an endpoint\'s own, stricter token ch
   assert.equal(res.statusCode, 401);
 });
 
-test('a read endpoint is never replayed, and a replay carries the CORS headers', async () => {
+test('a read endpoint is never claimed, and an already-done answer carries the CORS headers', async () => {
   const db = fakeDb();
   const auth = { verifyIdToken: async (token) => ({ uid: token }) };
   let reads = 0;
@@ -115,7 +117,8 @@ test('a read endpoint is never replayed, and a replay carries the CORS headers',
     });
     await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
     const replay = await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
-    assert.deepEqual(replay.sent, { ok: true });
+    assert.equal(replay.statusCode, 409);
+    assert.equal(replay.sent.error.code, 'already-done');
     assert.equal(replay.headers['Access-Control-Allow-Origin'], 'https://event.example');
   } finally {
     if (previous === undefined) delete process.env.EVENT_ALLOWED_ORIGINS;
@@ -123,7 +126,7 @@ test('a read endpoint is never replayed, and a replay carries the CORS headers',
   }
 });
 
-test('a revoked token never reaches the answers stored for its user', async () => {
+test('a revoked token never reaches the claims made for its user', async () => {
   const db = fakeDb();
   const revoked = new Set();
   const checks = [];
@@ -140,8 +143,7 @@ test('a revoked token never reaches the answers stored for its user', async () =
   });
   assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 1 });
   revoked.add('old');
-  // Unscoped, so the stored answer is out of reach and the handler runs its
-  // own check.
+  // Unscoped, so the claim is out of reach and the handler runs its own check.
   assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 2 });
   assert.ok(checks.every((value) => value === true));
 });
@@ -182,7 +184,7 @@ test('a token that cannot be verified gets no replay, so nothing is stored for a
   assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 3, private: true });
 });
 
-test('a repeat of a write whose answer holds private data runs once and gets no stored body', async () => {
+test('a repeat of a write runs once and no answer body is stored', async () => {
   const db = fakeDb();
   const auth = { verifyIdToken: async (token) => ({ uid: token }) };
   let runs = 0;
@@ -195,7 +197,10 @@ test('a repeat of a write whose answer holds private data runs once and gets no 
   assert.equal(first.sent.invoice.id, 'inv-2');
   const repeat = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body });
   assert.equal(repeat.statusCode, 409);
-  assert.deepEqual(repeat.sent, { error: { code: 'already-done', message: 'This request already ran. Reload the page to see its result.' } });
+  assert.deepEqual(repeat.sent, { error: { code: 'already-done', message: 'This request already ran.' } });
   assert.equal(JSON.stringify(repeat.sent).includes('payer@example.org'), false);
+  // No answer body is stored for any endpoint.
+  assert.equal(JSON.stringify(db.stored()).includes('payer@example.org'), false);
+  for (const record of db.stored()) assert.equal('response' in record || 'body' in record, false);
   assert.equal(runs, 1);
 });

@@ -128,7 +128,7 @@ test('applyCors answers a preflight and allows only listed origins', () => {
   assert.deepEqual(parseAllowedOrigins(undefined), []);
 });
 
-test('postEndpoint runs a repeated or concurrent submit with one key once and answers each with the first result', async () => {
+test('postEndpoint runs a repeated or concurrent submit with one key once and tells a repeat it already ran', async () => {
   const { makeFakeDb } = require('./fakes.cjs');
   const db = makeFakeDb();
   let runs = 0;
@@ -159,8 +159,11 @@ test('postEndpoint runs a repeated or concurrent submit with one key once and an
   const repeat = makeRes();
   await handler(keyed(), repeat);
   assert.deepEqual([first.statusCode, first.body], [201, { inviteId: 'invite-1' }]);
-  assert.deepEqual([repeat.statusCode, repeat.body], [201, { inviteId: 'invite-1' }]);
+  assert.deepEqual([repeat.statusCode, repeat.body.error.code], [409, 'already-done']);
   assert.equal(runs, 1);
+  // The claim holds no answer body.
+  const [claim] = db.paths('request_replays');
+  assert.equal(JSON.stringify(db.read(claim)).includes('invite-1'), false);
 });
 
 test('postEndpoint releases the key after a refusal, so the retry runs', async () => {
