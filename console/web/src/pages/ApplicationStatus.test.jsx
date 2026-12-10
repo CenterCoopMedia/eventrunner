@@ -563,16 +563,16 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByText(consent)).not.toBeInTheDocument();
     });
 
-    it('keeps a platform failure with the hosting team even when the account is disconnected', async () => {
+    it('lets an Owner reconnect a missing account while the hosting team handles a platform failure', async () => {
       serveStatus({
         ...FAILED,
-        build: { failed: true, needsReconnect: false, needsHelp: true },
-        connections: connections({ canChange: false, canDisconnect: false, stripe: notConnected }),
+        build: { failed: true, needsReconnect: true, needsHelp: true },
+        connections: connections({ canChange: true, canDisconnect: false, stripe: notConnected }),
       });
       page();
-      expect(await screen.findByText('We are still setting up your site. There is nothing you need to do.')).toHaveAttribute('role', 'status');
+      expect(await screen.findByText('Reconnect your Stripe account so the Event Runner team can continue setup.')).toBeInTheDocument();
       expect(screen.queryByText('Did not finish')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 

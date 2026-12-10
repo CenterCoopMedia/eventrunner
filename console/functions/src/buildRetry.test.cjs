@@ -262,9 +262,14 @@ test('a retry on a connection that can only fail again asks to reconnect first',
   ];
   for (const connections of cases) {
     const { db, deps: d, started } = setup({ app: { connections }, record: FAILED_RECORD });
+    assert.deepEqual(buildForClient(db.read('applications/a1'), FAILED_RECORD, NOW),
+      { failed: true, needsReconnect: true, needsHelp: true });
     await assert.rejects(retryBuild(d, { body: { appId: 'a1' }, user: ana }), { status: 409, code: 'connection-needed', message: /(Connect|test mode|Choose).* Then retry the build\.$/ });
+    await assert.rejects(retryBuild(d, { body: { appId: 'a1' }, user: ops }), { status: 409, code: 'connection-needed' });
     assert.equal(started.length, 0);
     assert.equal(db.read('console_builds/a1').state, 'failed');
+    await db.doc('applications/a1').update({ connections: application().connections });
+    assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ops })).body, { started: true });
   }
 });
 
@@ -340,7 +345,8 @@ test('a client hears only that the build failed and whether the ticket account i
     frozen: { tickets: { choice: 'stripe' } },
     connections: { stripe: { connected: true, livemode: false } },
   };
-  assert.equal(buildForClient(rehearsed, null, NOW).needsReconnect, false, 'the dispatch failure stays with the hosting team');
+  assert.deepEqual(buildForClient(rehearsed, null, NOW), { failed: true, needsReconnect: true, needsHelp: true },
+    'the Owner can fix an account that blocks retry while the hosting team handles the dispatch failure');
   assert.equal(buildForClient(rehearsed, null, NOW, { testMode: true }).needsReconnect, false);
 });
 

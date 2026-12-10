@@ -31,7 +31,7 @@ function Stages({ app }) {
   return (
     <ol className="stages">
       {STAGES.map((stage, i) => {
-        const stopped = i === at && app.build?.failed && (app.build.needsReconnect || app.operator);
+        const stopped = i === at && app.build?.failed && ((!app.build.needsHelp && app.build.needsReconnect) || app.operator);
         let state = 'Not started';
         if (i < at) state = 'Done';
         if (i === at) state = stopped ? 'Did not finish' : app.build?.waiting ? 'Waiting' : 'Now';
@@ -166,14 +166,15 @@ function Withdraw({ onWithdraw }) {
 function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }) {
   const waiting = app.build?.waiting === true;
   const name = provider ? PROVIDER_COPY[provider].name : null;
-  const mayRetry = app.operator || (!waiting && Boolean(provider) && app.myRole === 'owner');
+  const needsHostingTeam = waiting || app.build?.needsHelp === true;
+  const mayRetry = app.operator || (!needsHostingTeam && Boolean(provider) && app.myRole === 'owner');
   const waitsForAccount = Boolean(provider) && !app.connections[provider].connected;
   const reconnected = app.build?.reconnected === true;
   let words = waiting
     ? 'Your web address needs more time. Select Check again to look for an update.'
     : 'Your site setup did not finish. Select Retry to continue.';
   if (provider) {
-    if (waiting) words = `Reconnect your ${name} account so the Event Runner team can continue setup.`;
+    if (needsHostingTeam) words = `Reconnect your ${name} account so the Event Runner team can continue setup.`;
     else if (reconnected) words = `You reconnected your ${name} account. Retry the build to continue.`;
     else words = waitsForAccount
       ? `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below. You can then retry the build.`
@@ -181,7 +182,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
   }
   return (
     <aside className="note stack" role="note">
-      <p className="note-title">{waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
+      <p className="note-title">{provider && needsHostingTeam ? 'Your ticket account needs attention' : waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
       <p>{words}</p>
       {reconnect}
       {mayRetry && !waitsForAccount ? (
@@ -324,6 +325,7 @@ export default function ApplicationStatus() {
   const recoverable = buildFailed || buildWaiting;
   const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;
   const hostingTeamHandling = buildFailed && !reconnectProvider && !app.operator;
+  const showPlatformStatus = buildFailed && (hostingTeamHandling || (app.build.needsHelp && !app.operator));
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
   const accountPanel = (provider) => (
     <div className="section" key={provider}>
@@ -358,7 +360,7 @@ export default function ApplicationStatus() {
         <div className="application-summary">
           <header className="workspace-heading">
             <PageHeading id="status-title" tabIndex={-1}>{title}</PageHeading>
-            <p className="lead application-state">{hostingTeamHandling ? 'Setting up your site' : buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
+            <p className="lead application-state">{showPlatformStatus ? 'Setting up your site' : buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
           </header>
           {/* The address shows once the site answers there, so nobody opens it to a hosting error page mid-build. */}
           {live && webUrl ? (
