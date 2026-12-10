@@ -16,6 +16,7 @@
     "cmsEnsurePendingCounts",
     "cmsGetPublishQueue",
     "cmsUpdatePublishStatus",
+    "cmsSetSiteLaunch",
     "cmsSaveUpdate",
     "cmsDeleteUpdate",
     "ownOrganizationProfile",

@@ -35,10 +35,9 @@ const { confirmationVersion, matchesConfirmation, ConfirmationConflict } = requi
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, internals } = require('./store.cjs');
-const { publisherNotificationSecrets, refreshSiteAfterPublish, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
+const { publisherNotificationSecrets, requestSitePublish, resolvePublisherConfig, withPublisherNotifier } = require('./publisher.cjs');
 const { runMediaReplacement } = require('../media/replace.cjs');
 const { checkSchedulePublishSet } = require('../schedule/sessions.cjs');
-const { isComingSoon } = require('./launch.cjs');
 const { publishMenuOrder } = require('./menuOrder.cjs');
 
 const MAX_DOC_IDS = 2000;
@@ -187,7 +186,6 @@ function createCmsPublishHandler({
     let queueRef;
     let request;
     let expectedVersions;
-    let openingOnly = false;
     if (queueId !== undefined) {
       // Resume: the stored request is authoritative; progress on the row
       // makes the re-run skip whatever already committed.
@@ -266,18 +264,10 @@ function createCmsPublishHandler({
         const conflict = new ConfirmationConflict();
         return sendError(res, conflict.status, conflict.code, conflict.message);
       }
-      openingOnly = Object.keys(request).length === 0;
-      if (openingOnly) {
-        // Nothing dirty: no queue row for a no-op. A team that publishes a
-        // new site without changing anything still means to open it, and
-        // the deployed snapshot still says coming soon, so that one case
-        // gets a row and a snapshot refresh like any other publish.
-        // The row is written before the flag is cleared: if the row's write
-        // failed after the site opened, a retry would find nothing to do and
-        // the snapshot would never be rebuilt.
-        if (!(await isComingSoon({ db, log }))) {
-          return res.status(200).json({ queueId: null, status: 'done', results: {} });
-        }
+      // Nothing dirty: no queue row for a no-op. Publishing never opens a
+      // coming-soon site; only cmsSetSiteLaunch does (launch.cjs).
+      if (Object.keys(request).length === 0) {
+        return res.status(200).json({ queueId: null, status: 'done', results: {} });
       }
       const refusal = await structuralRefusal({ db }, request);
       if (refusal) return badRequest(res, refusal);
@@ -286,7 +276,7 @@ function createCmsPublishHandler({
       const timestamp = new Date(now());
       try {
         await queueRef.create({
-          status: openingOnly ? 'done' : 'running',
+          status: 'running',
           request,
           ...(expectedVersions === undefined ? {} : { expectedVersions }),
           progress: {},
@@ -294,7 +284,6 @@ function createCmsPublishHandler({
           requestedBy: actor.email,
           requestedAt: timestamp,
           updatedAt: timestamp,
-          ...(openingOnly ? { finishedAt: timestamp } : {}),
         });
       } catch (err) {
         if (!isAlreadyExistsError(err)) throw err;
@@ -339,9 +328,7 @@ function createCmsPublishHandler({
       });
     }
 
-    if (!openingOnly) {
-      await queueRef.set({ status: 'done', finishedAt: new Date(now()), updatedAt: new Date(now()) }, { merge: true });
-    }
+    await queueRef.set({ status: 'done', finishedAt: new Date(now()), updatedAt: new Date(now()) }, { merge: true });
     await logAdminAction({ db, action: 'cms-publish', docPath: queueRef.path, actor, now, log });
     // The publish is committed and the row says so. Refreshing the static
     // snapshot is a separate, best-effort concern (§8.4 phase 5): the
@@ -350,7 +337,7 @@ function createCmsPublishHandler({
     // paint stale — the exact phase 2-4 state. So this is fail-soft by
     // construction: requestSitePublish never throws, records its own
     // outcome on the row, and raises an OperatorEvent on failure.
-    const publisher = await refreshSiteAfterPublish({
+    const publisher = await requestSitePublish({
       db, queueId: queueRef.id, env, fetchImpl, notifyOperator, now, log,
     });
 

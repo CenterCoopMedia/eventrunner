@@ -308,16 +308,63 @@ describe('the Unpublished changes page', () => {
     await waitFor(() => expect(document.activeElement).toBe(notice.parentElement));
   });
 
-  it('opens a coming-soon site with nothing pending through one publish', async () => {
+  it('opens a coming-soon site only after the confirmation', async () => {
     launch.comingSoon = true;
     await renderAt('/admin/unpublished');
-    pushDrafts();
-    expect(screen.queryByRole('button', { name: /^Publish all/ })).toBeNull();
-    fetch.mockResolvedValueOnce(ok({ queueId: 'q-open', status: 'done', results: {} }));
+    pushDrafts({ cmsPages: [{ id: 'home', title: 'Home', status: 'dirty' }] });
     fireEvent.click(within(main()).getByRole('button', { name: 'Open the site' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Open the site to visitors?' });
+    expect(dialog).toHaveTextContent('One unpublished change stays hidden until you publish.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce(ok({ comingSoon: false, changed: true, queueId: 'q-open' }));
+    fireEvent.click(within(main()).getByRole('button', { name: 'Open the site' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open the site' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0)).toEqual({ all: true, requestId: expect.any(String) });
+    expect(fetch.mock.calls[0][0]).toMatch(/\/cmsSetSiteLaunch$/);
+    expect(bodyOf(0)).toEqual(expect.objectContaining({ comingSoon: false }));
     expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('puts the coming-soon page back only after the confirmation', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts();
+    fetch.mockResolvedValueOnce(ok({ comingSoon: true, changed: true, queueId: 'q-close' }));
+    fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Show the coming-soon page again?' });
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show the coming-soon page' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(fetch.mock.calls[0][0]).toMatch(/\/cmsSetSiteLaunch$/);
+    expect(bodyOf(0)).toEqual(expect.objectContaining({ comingSoon: true }));
+    expect(await within(main()).findByText('Visitors now see the coming-soon page.')).toBeInTheDocument();
+  });
+
+  it('says the change may have gone through when no answer comes back', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts();
+    // A lost reply is retried automatically with the same key; every try loses it.
+    for (let i = 0; i < 4; i += 1) fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show the coming-soon page' }));
+    expect(await within(main()).findByText(/may or may not have gone through/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(new Set(fetch.mock.calls.map((call) => call[1].headers['Idempotency-Key'])).size).toBe(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('The coming-soon page could not be put back. Try again.')).toBeNull();
+  });
+
+  it('keeps the dialog open with the reason when the change fails', async () => {
+    await renderAt('/admin/unpublished');
+    pushDrafts();
+    fetch.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: { code: 'permission-denied', message: 'Admins only.' } }) });
+    fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show the coming-soon page' }));
+    expect(await within(dialog).findByText('The coming-soon page could not be put back. Try again.')).toBeInTheDocument();
   });
 
   it('publishes everything with { all: true } and reads the whole answer', async () => {

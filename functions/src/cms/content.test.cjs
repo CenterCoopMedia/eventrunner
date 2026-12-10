@@ -767,7 +767,7 @@ test('cmsMoveContent publishes to the next available destination key and keeps e
       const [queueId] = db.ids('cmsPublishQueue');
       assert.equal(db.read('cmsPublishQueue', queueId).status, 'done');
       assert.equal(db.read('cmsContent', 'faq__answer-2').answer, 'At nine.');
-      assert.equal(db.read('config', 'launch').comingSoon, false);
+      assert.equal(db.read('config', 'launch').comingSoon, true, 'a publish leaves the coming-soon page up');
       assert.deepEqual(JSON.parse(request.body).overrides.containerOverrides[0].env,
         [{ name: 'PUBLISH_QUEUE_ID', value: queueId }]);
       return { ok: true, json: async () => ({}) };

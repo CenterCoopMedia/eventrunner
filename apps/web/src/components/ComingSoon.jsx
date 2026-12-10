@@ -1,4 +1,4 @@
-// The page a new site shows visitors until its team first publishes
+// The page a new site shows visitors until its team opens the site
 // (lib/launchSource.js). It states what is already true from setup — the
 // event's name, its dates, its place — and the one action a visitor can
 // take, so a client's link is never a page of starter text.

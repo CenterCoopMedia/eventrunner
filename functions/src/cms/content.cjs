@@ -58,7 +58,7 @@ const { readOrganizationAccess, removeOrganizationAccess } = require('./organiza
 const { sanitizeRichTextFields } = require('./richText.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { writePendingDelta } = require('./pendingCounts.cjs');
-const { publisherNotificationSecrets, refreshSiteAfterPublish, withPublisherNotifier } = require('./publisher.cjs');
+const { publisherNotificationSecrets, requestSitePublish, withPublisherNotifier } = require('./publisher.cjs');
 
 const SECTION_FIELD_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const PAGE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -895,7 +895,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
       details: { from: `${collection}/${docId}` },
     });
     if (asDraft) return res.status(200).json({ docId: destinationId, status: 'dirty' });
-    const publisher = await refreshSiteAfterPublish({ db, queueId: queueRef.id, env, fetchImpl, notifyOperator, now, log });
+    const publisher = await requestSitePublish({ db, queueId: queueRef.id, env, fetchImpl, notifyOperator, now, log });
     res.status(200).json({ docId: destinationId, queueId: queueRef.id, publisher });
   };
 }

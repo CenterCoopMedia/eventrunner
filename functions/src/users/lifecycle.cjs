@@ -101,7 +101,9 @@ async function sendWelcomeEmail({ db, sendEmail, getConfig, uid, email, displayN
     // Whoever runs the site is not welcomed to it: an Owner or an Editor
     // gets no welcome, as with the ticket prompt (ticketing/registrationPrompt.cjs).
     if (listedAdminTier(await loadBootstrap({ db }), email)) return { sent: false, reason: 'site-team' };
-    // A coming-soon site has not opened: no welcome until the first publish.
+    // No welcome while the coming-soon page shows, before launch or after an
+    // admin closes the site again (cms/launch.cjs): the same rule both times.
+    // A skipped welcome is not sent later when the site opens.
     const { isComingSoon } = require('../cms/launch.cjs');
     if (await isComingSoon({ db, log })) return { sent: false, reason: 'coming-soon' };
     const config = await getConfig();
