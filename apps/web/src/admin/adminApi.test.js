@@ -28,7 +28,6 @@ async function afterRetries(call) {
 }
 
 beforeEach(() => {
-  sessionStorage.clear();
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -55,6 +54,17 @@ describe('callAdminEndpoint', () => {
     fetch.mockResolvedValueOnce(response(200, { items: [] }));
     await callAdminEndpoint('listSentEmails', {}, getIdToken);
     expect(fetch.mock.calls[4][1].headers['Idempotency-Key']).toBeUndefined();
+  });
+
+  it('never carries a key past its call, so a later press cannot get an answer a change in between made untrue', async () => {
+    fetch.mockRejectedValue(new Error('offline'));
+    await afterRetries(() => callAdminEndpoint('setScheduleVisibility', { visibility: 'private' }, getIdToken));
+    const first = fetch.mock.calls[0][1].headers['Idempotency-Key'];
+    fetch.mockReset();
+    fetch.mockResolvedValue(response(200, { ok: true }));
+    await callAdminEndpoint('setScheduleVisibility', { visibility: 'public' }, getIdToken);
+    await callAdminEndpoint('setScheduleVisibility', { visibility: 'private' }, getIdToken);
+    expect(fetch.mock.calls[1][1].headers['Idempotency-Key']).not.toBe(first);
   });
 
   it('sends a double click of one write once and gives both callers its answer', async () => {

@@ -12,6 +12,7 @@
  */
 
 const { withIdempotency } = require('shared/idempotency');
+const { CONSOLE_READ_ACTIONS } = require('shared/requestIntent');
 
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
 
@@ -114,13 +115,14 @@ async function requireVerifiedUser({ auth }, req) {
  *
  * A write from console/web/src/api.js carries an Idempotency-Key: a repeat
  * by the same user gets the first 2xx answer and the action runs once
- * (#1790, shared/idempotency).
+ * (#1790, shared/idempotency). `endpoint` names the action; a read is never
+ * replayed.
  *
- * @param {{ auth: object, db?: object, log?: { error: Function } }} deps
+ * @param {{ auth: object, db?: object, endpoint?: string, log?: { error: Function } }} deps
  * @param {(input: { body: object, user: { uid: string, email: string } }) =>
  *   Promise<{ status?: number, body: object }>} action
  */
-function postEndpoint({ auth, db, log = console }, action) {
+function postEndpoint({ auth, db, endpoint = process.env.FUNCTION_TARGET || '', log = console }, action) {
   return async (req, res) => {
     if (req.method !== 'POST') {
       res.set('Allow', 'POST');
@@ -140,7 +142,8 @@ function postEndpoint({ auth, db, log = console }, action) {
     const once = withIdempotency({
       getDb: () => db,
       scopeOf: () => `uid:${gate.uid}`,
-      endpoint: () => process.env.FUNCTION_TARGET || '',
+      endpoint: () => endpoint,
+      isRead: () => CONSOLE_READ_ACTIONS.has(endpoint),
       log,
     }, (request, response) => respond(response, () => action({ body, user: gate }), log));
     try {

@@ -2,21 +2,14 @@
 // with the signed-in user's ID token. console/firebase.json rewrites each
 // path to the function of the same name. VITE_CONSOLE_API_BASE points a
 // local dev server at the functions emulator instead.
-import { IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
+import { CONSOLE_READ_ACTIONS, IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
 import { auth } from './firebase.js';
 
 const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 
 // Only known reads may time out: a write can still commit after the browser
 // stops waiting. Unknown actions stay untimed until their contract is known.
-const READ_ACTIONS = new Set([
-  'listOrganizations', 'getTeam', 'getApplication', 'listApplications',
-  'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getInvite', 'getAgreement',
-  'listApplicationsForReview', 'getApplicationForReview', 'getConsoleSettings',
-  'listEventbriteEvents', 'stripeDisconnectContext',
-  'listDeployments', 'deploymentHistory',
-  'getProblemReportReceipts', 'readProblemReportScreenshot',
-]);
+const READ_ACTIONS = CONSOLE_READ_ACTIONS;
 const READ_TIMEOUT_MS = 30000;
 
 export class ApiError extends Error {

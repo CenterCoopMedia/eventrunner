@@ -46,14 +46,15 @@ function fakeDb() {
   };
 }
 
-function call(handler, { token, key }) {
-  const headers = { authorization: `Bearer ${token}`, 'idempotency-key': key };
+function call(handler, { token, key, origin }) {
+  const headers = { authorization: `Bearer ${token}`, 'idempotency-key': key, ...(origin ? { origin } : {}) };
   const req = { method: 'POST', headers, body: { text: 'Doors open' }, get: (name) => headers[name.toLowerCase()] };
   const res = {
     statusCode: 200,
     sent: null,
+    headers: {},
     status(code) { res.statusCode = code; return res; },
-    set() { return res; },
+    set(name, value) { res.headers[name] = value; return res; },
     json(body) { res.sent = body; return res; },
   };
   return handler(req, res).then(() => res);
@@ -77,4 +78,47 @@ test('a site write repeated with its key runs once per signed-in user', async ()
   assert.deepEqual((await call(handler, { token: 'u1', key })).sent, { id: 'item-1' });
   assert.deepEqual((await call(handler, { token: 'u2', key })).sent, { id: 'item-2' });
   assert.equal(runs, 2);
+});
+
+test('the replay scope never stands in for an endpoint\'s own, stricter token check', async () => {
+  const { verifyAuthToken } = require('./auth.cjs');
+  const db = fakeDb();
+  const scopeAuth = { verifyIdToken: async (token) => ({ uid: token }) };
+  const strict = { calls: 0, verifyIdToken: async () => { strict.calls += 1; throw new Error('token too old'); } };
+  let decoded = 'unset';
+  const handler = idempotentHandler(async (req, res) => {
+    decoded = await verifyAuthToken({ auth: strict }, req);
+    res.status(decoded ? 200 : 401).json({});
+  }, { getDb: () => db, getAuth: () => scopeAuth });
+  const res = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(strict.calls, 1);
+  assert.equal(decoded, null);
+  assert.equal(res.statusCode, 401);
+});
+
+test('a read endpoint is never replayed, and a replay carries the CORS headers', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let reads = 0;
+  const read = idempotentHandler(async (req, res) => { reads += 1; res.json({ n: reads }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'getSentEmail',
+  });
+  await call(read, { token: 'u1', key: 'k-0123456789abcdef' });
+  await call(read, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(reads, 2);
+
+  const previous = process.env.EVENT_ALLOWED_ORIGINS;
+  process.env.EVENT_ALLOWED_ORIGINS = 'https://event.example';
+  try {
+    const write = idempotentHandler(async (req, res) => { res.json({ ok: true }); }, {
+      getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+    });
+    await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
+    const replay = await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
+    assert.deepEqual(replay.sent, { ok: true });
+    assert.equal(replay.headers['Access-Control-Allow-Origin'], 'https://event.example');
+  } finally {
+    if (previous === undefined) delete process.env.EVENT_ALLOWED_ORIGINS;
+    else process.env.EVENT_ALLOWED_ORIGINS = previous;
+  }
 });

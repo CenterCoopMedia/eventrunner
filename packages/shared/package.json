@@ -67,7 +67,7 @@
     "./languageUrls": { "require": "./src/languageUrls.cjs", "import": "./src/languageUrls.mjs" },
     "./appIcons": { "require": "./src/appIcons.cjs", "import": "./src/appIcons.mjs" },
     "./png": { "require": "./src/png.cjs", "import": "./src/png.mjs" },
-    "./idempotency": { "require": "./src/idempotency.cjs" },
-    "./requestIntent": { "import": "./src/requestIntent.mjs" }
+    "./idempotency": { "require": "./src/idempotency.cjs", "import": "./src/idempotency.mjs" },
+    "./requestIntent": { "require": "./src/requestIntent.cjs", "import": "./src/requestIntent.mjs" }
   }
 }

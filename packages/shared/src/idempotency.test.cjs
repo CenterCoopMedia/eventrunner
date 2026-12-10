@@ -144,3 +144,29 @@ test('a malformed key is refused before the action runs', async () => {
   assert.equal(res.statusCode, 400);
   assert.equal(runs.length, 0);
 });
+
+test('a 2xx whose record cannot be stored keeps the claim, so a repeat cannot run the committed action again', async () => {
+  const { runs, call, db } = setup((req, res, n) => { res.json({ id: `item-${n}` }); });
+  const collection = db.collection.bind(db);
+  db.collection = (name) => {
+    const col = collection(name);
+    return { doc: (id) => ({ ...col.doc(id), update: async () => { throw new Error('quota'); } }) };
+  };
+  const first = await call(request({ key: KEY }));
+  assert.deepEqual(first.sent.body, { id: 'item-1' });
+  const repeat = await call(request({ key: KEY }));
+  assert.equal(repeat.statusCode, 409);
+  assert.equal(repeat.sent.body.error.code, 'request-in-progress');
+  assert.equal(runs.length, 1);
+});
+
+test('a read is never replayed: each one runs and passes its own checks', async () => {
+  const db = fakeDb();
+  let runs = 0;
+  const handler = withIdempotency({
+    getDb: () => db, scopeOf: () => 'uid:staff-1', isRead: () => true, log: { error: () => {} },
+  }, async (req, res) => { runs += 1; res.json({ row: runs }); });
+  for (let i = 0; i < 2; i += 1) await handler(request({ key: KEY }), response());
+  assert.equal(runs, 2);
+  assert.equal(db.docs.size, 0);
+});

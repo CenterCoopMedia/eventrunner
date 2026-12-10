@@ -3,31 +3,55 @@
 // Every HTTP function on a site is created here, so every write gets the
 // shared idempotency key handling (#1790, shared/idempotency): a repeat of
 // a request with the same Idempotency-Key gets the first 2xx answer and the
-// action runs once. A request without the key runs as before.
+// action runs once. A request without the key, and every read, runs as
+// before.
 
 const { onRequest: firebaseOnRequest } = require('firebase-functions/v2/https');
-const { withIdempotency } = require('shared/idempotency');
-const { verifyAuthToken } = require('./auth.cjs');
+const { idempotencyKeyOf, withIdempotency } = require('shared/idempotency');
+const { isSiteReadCall } = require('shared/requestIntent');
+const { internals: { extractBearerToken } } = require('./auth.cjs');
+const { applyCors, eventAllowedOrigins } = require('./http.cjs');
 
+/**
+ * Whose answer a request's is: the uid of a token with a valid signature, or
+ * `public`. This only names the replay scope. It never authorizes anything
+ * and is not cached on the request, so each endpoint still runs its own,
+ * possibly stricter, check (requestScreenshots.cjs freshScreenshotAuth).
+ */
 function scopeOf(getAuth) {
   return async (req) => {
-    // The handler verifies the same token again and reads the cached result.
-    const decoded = await verifyAuthToken({ auth: getAuth() }, req);
-    return decoded?.uid ? `uid:${decoded.uid}` : 'public';
+    const token = extractBearerToken(req);
+    if (!token) return 'public';
+    try {
+      const decoded = await getAuth().verifyIdToken(token);
+      return decoded?.uid ? `uid:${decoded.uid}` : 'public';
+    } catch {
+      return 'public';
+    }
   };
 }
 
 function idempotentHandler(handler, {
   getDb = () => require('./firestore.cjs').getDb(),
   getAuth = () => require('firebase-admin/auth').getAuth(),
+  target = () => process.env.FUNCTION_TARGET || '',
   log = console,
 } = {}) {
-  return withIdempotency({
+  const once = withIdempotency({
     getDb,
     scopeOf: scopeOf(getAuth),
-    endpoint: () => process.env.FUNCTION_TARGET || '',
+    endpoint: target,
+    isRead: (req) => isSiteReadCall(target(), req.body),
     log,
   }, handler);
+  return (req, res) => {
+    // A replayed or still-running answer returns before the handler sets its
+    // CORS headers, and the site calls its functions cross-origin.
+    if (req?.method === 'POST' && idempotencyKeyOf(req)) {
+      applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) });
+    }
+    return once(req, res);
+  };
 }
 
 /** firebase-functions onRequest, with the idempotency key handling. */

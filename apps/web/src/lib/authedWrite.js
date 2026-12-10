@@ -64,7 +64,7 @@ export function responseOutcome(status, body) {
  * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
  *           headers?: Record<string, string>, signal?: AbortSignal,
  *           idempotent?: boolean, intent?: object }} options `intent`
- *           passes storage, delays or sleep to runIntent
+ *           passes delays or sleep to runIntent
  * @returns {Promise<{ outcome: 'confirmed'|'refused'|'unconfirmed',
  *   status: number, body: any }>} status is 0 when no answer came back
  */

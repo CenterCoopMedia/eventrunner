@@ -2,18 +2,23 @@
 
 /**
  * One answer per user intent (#1790). A browser sends `Idempotency-Key` on
- * a write; the key is minted once for the intent and kept until the server
- * confirms it (shared/requestIntent). The server claims the key in a
+ * a write; the key is minted once for the intent and shared by its
+ * automatic retries (shared/requestIntent). The server claims the key in a
  * transaction before the action runs and stores the action's 2xx answer.
- * A repeat, a second click, an automatic retry or a reload with the same
- * key gets that stored answer and the action does not run again. A repeat
+ * A repeat with the same key gets that stored answer and the action does
+ * not run again. A repeat
  * that arrives while the first is still running gets 409
  * `request-in-progress`, which the client retries with the same key.
  *
- * A refusal or failure releases the claim, so a retry runs the action again.
- * The record id hashes the caller's scope, the endpoint, the key and the
- * body, so one key can never replay another user's answer or the answer to
- * a different body.
+ * A refusal or a thrown error releases the claim, so a retry runs the
+ * action again. A 2xx answer whose record could not be stored keeps the
+ * claim running: the action committed, so a repeat is told it is still
+ * running rather than run a second time. The record id hashes the caller's
+ * scope, the endpoint, the key and the body, so one key can never replay
+ * another user's answer or the answer to a different body.
+ *
+ * A read is never replayed (`isRead`, from shared/requestIntent's lists):
+ * every read passes the endpoint's own authorization check as it is now.
  */
 
 const crypto = require('node:crypto');
@@ -72,10 +77,10 @@ async function claimReplay({ db, id, scope, endpoint, now = Date.now }) {
  * reply the browser never received is still replayable. Any other answer,
  * or a thrown error, releases the claim.
  */
-function withIdempotency({ getDb, scopeOf, endpoint = () => '', log = console, now = Date.now }, handler) {
+function withIdempotency({ getDb, scopeOf, endpoint = () => '', isRead = () => false, log = console, now = Date.now }, handler) {
   return async (req, res) => {
     const key = req?.method === 'POST' ? idempotencyKeyOf(req) : null;
-    if (key === null) return handler(req, res);
+    if (key === null || isRead(req)) return handler(req, res);
     if (key === false) {
       res.status(400).json({ error: { code: 'bad-request', message: 'The request is not valid.' } });
       return undefined;
@@ -109,7 +114,11 @@ function withIdempotency({ getDb, scopeOf, endpoint = () => '', log = console, n
       settled = store.then(
         () => send(body),
         (error) => {
-          if (error) log.error('idempotency store failed', error);
+          // The action committed: keep the claim, so a repeat cannot run it again.
+          if (error) {
+            log.error('idempotency store failed', error);
+            return send(body);
+          }
           return release().then(() => send(body));
         },
       );

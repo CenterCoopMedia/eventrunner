@@ -15,6 +15,7 @@
 // A request that got no answer, or an answer that does not say whether the
 // change was stored, throws AdminApiError('unconfirmed') with a sentence
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
+import { isSiteReadCall } from 'shared/requestIntent';
 import { noteAdminWrite } from './adminWriteClock.js';
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -89,24 +90,10 @@ export function fieldErrorsOf(message) {
     });
 }
 
-// Calls that only read. Their lost answer is a load failure, not an
-// unconfirmed change (#1525). The actions match the servers' own read sets:
-// ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
-// reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
-// admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
-// `check` is not one: it can store the connection state.
-const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
-const READ_ACTIONS = new Set([
-  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
-]);
-
-// A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
-// `preview`, imports/recordImport.cjs `dryRun`) sends and stores nothing.
-function isReadCall(name, body) {
-  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action)
-    || body?.preview === true || body?.dryRun === true;
-}
+// Calls that only read (shared/requestIntent isSiteReadCall). Their lost
+// answer is a load failure, not an unconfirmed change (#1525), and they carry
+// no idempotency key.
+const isReadCall = isSiteReadCall;
 
 /**
  * POST one admin endpoint with the caller's ID token.

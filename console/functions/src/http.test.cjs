@@ -185,3 +185,17 @@ test('postEndpoint releases the key after a refusal, so the retry runs', async (
   assert.deepEqual(retried.body, { ok: 2 });
   assert.equal(runs, 2);
 });
+
+test('postEndpoint never replays a read action', async () => {
+  const { makeFakeDb } = require('./fakes.cjs');
+  const db = makeFakeDb();
+  let runs = 0;
+  const handler = postEndpoint({ auth, db, endpoint: 'getTeam', log: QUIET }, async () => ({ body: { n: (runs += 1) } }));
+  for (let i = 0; i < 2; i += 1) {
+    const req = makeReq({ token: 'good', body: { orgId: 'o1' } });
+    req.headers['idempotency-key'] = 'k-0123456789abcdef';
+    await handler(req, makeRes());
+  }
+  assert.equal(runs, 2);
+  assert.deepEqual(db.paths('request_replays'), []);
+});

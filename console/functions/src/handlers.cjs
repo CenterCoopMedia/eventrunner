@@ -240,6 +240,7 @@ function buildHandlers({ startBuild } = {}) {
       const { db, auth } = adminServices();
       const deps = {
         db,
+        endpoint: name,
         auth: spec.privateRead ? freshScreenshotAuth(auth) : auth,
         now: Date.now,
         log: console,
