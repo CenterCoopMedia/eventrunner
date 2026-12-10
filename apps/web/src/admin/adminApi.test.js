@@ -75,6 +75,15 @@ describe('callAdminEndpoint', () => {
     expect(reloadPage).not.toHaveBeenCalled();
   });
 
+  it('answers a write that already ran as unconfirmed to a caller whose own recovery reads it back', async () => {
+    reloadPage.mockClear();
+    fetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response(409, { error: { code: 'already-done', message: 'This request already ran.' } }));
+    const caught = await afterRetries(() => callAdminEndpoint('profilePhotoUpload', { contentType: 'image/png', data: 'AA==' }, getIdToken, { alreadyDone: 'unconfirmed' }));
+    expect(caught).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed' });
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
   it('sends one key per write intent and retries a lost answer with it; a read carries none', async () => {
     fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(409, { error: { code: 'request-in-progress' } }))
       .mockResolvedValueOnce(response(200, { ok: true }));

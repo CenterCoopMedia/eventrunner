@@ -60,7 +60,7 @@ const {
   chooseEventbriteEvent, completeConnection, disconnectAccount, listEventbriteEvents, startConnection, stripeDisconnectContext,
 } = require('./connections.cjs');
 const { connectionsAvailable, createConnectors } = require('./connectors.cjs');
-const { reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = require('./problemReports.cjs');
+const { REPORT_ALLOWED_HEADERS, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail } = require('./problemReports.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { reportOutcomeHandler } = require('./problemReportOutcome.cjs');
 const { emailReconcileHandler } = require('./emailReconcile.cjs');
@@ -284,7 +284,7 @@ function buildHandlers({ startBuild } = {}) {
       res.set('Access-Control-Allow-Origin', origin);
       res.set('Vary', 'Origin');
       res.set('Access-Control-Allow-Methods', 'POST');
-      res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.set('Access-Control-Allow-Headers', REPORT_ALLOWED_HEADERS);
       res.set('Access-Control-Max-Age', '3600');
       res.set('Access-Control-Expose-Headers', 'Retry-After');
     }

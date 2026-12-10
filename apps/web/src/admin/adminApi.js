@@ -101,7 +101,7 @@ const isReadCall = isSiteReadCall;
  * @param {string} name Deployed function name, e.g. 'cmsSavePage'.
  * @param {object} body JSON body.
  * @param {() => Promise<string>} getIdToken
- * @param {{ alreadyDone?: 'reload'|'resend'|'report' }} [options] what a
+ * @param {{ alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed' }} [options] what a
  *   repeat of a write that already ran does (lib/authedWrite postAuthed);
  *   with `report` it throws code `already-done`
  * @returns {Promise<object>} the parsed JSON response

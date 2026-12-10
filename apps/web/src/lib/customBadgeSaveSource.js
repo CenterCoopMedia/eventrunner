@@ -53,6 +53,9 @@ export async function saveOwnCustomBadges(user, customBadges, { profileVisibilit
       customBadges,
       ...(profileVisibility !== undefined ? { profileVisibility } : {}),
     },
+    // The profile form saves more after this; an already-ran save takes
+    // the read-back path below rather than a reload that loses the form.
+    alreadyDone: 'unconfirmed',
   });
   if (outcome === UNCONFIRMED) {
     // The list may be stored (#1525): the form re-reads the account to say.

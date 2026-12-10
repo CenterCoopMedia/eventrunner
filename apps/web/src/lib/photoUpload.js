@@ -29,7 +29,9 @@ export async function uploadProfilePhoto({ uid, file }) {
   const user = auth.currentUser;
   if (!user || user.uid !== uid) throw new Error('Sign in again to upload your photo.');
   const data = await fileToBase64(file);
-  const payload = await callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken());
+  // An upload that already ran is reported as unconfirmed, so the profile
+  // form keeps its other edits (#1790).
+  const payload = await callAdminEndpoint('profilePhotoUpload', { contentType: file.type, data }, () => user.getIdToken(), { alreadyDone: 'unconfirmed' });
   return { path: payload.path, expiresAtMs: payload.expiresAtMs };
 }
 

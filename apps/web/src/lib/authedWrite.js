@@ -63,13 +63,15 @@ export function responseOutcome(status, body) {
  * then: `reload` (the default) reloads the page to show the result;
  * `resend` sends once more with a new key, for an endpoint that answers a
  * repeat with its first success; `report` returns the already-done answer
- * so the caller reads the result back and goes on. `idempotent: false` is
+ * so the caller reads the result back and goes on; `unconfirmed` answers as
+ * a lost answer, for a caller whose own recovery (#1525) reads it back and
+ * keeps the rest of its form. `idempotent: false` is
  * for a call that only reads.
  *
  * @param {string} url
  * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
  *           headers?: Record<string, string>, signal?: AbortSignal,
- *           idempotent?: boolean, alreadyDone?: 'reload'|'resend'|'report',
+ *           idempotent?: boolean, alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed',
  *           intent?: object }} options `intent`
  *           passes delays or sleep to runIntent
  * @returns {Promise<{ outcome: 'confirmed'|'refused'|'unconfirmed',
@@ -81,6 +83,8 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   const recover = {
     resend: () => send({ [IDEMPOTENCY_HEADER]: newKey() }),
     report: (answer) => answer,
+    // The caller's own lost-answer recovery (#1525) reads the result back.
+    unconfirmed: (answer) => ({ outcome: UNCONFIRMED, status: answer.status, body: null }),
   }[alreadyDone];
   return runIntent({
     onAlreadyDone: reloadPage,
@@ -165,7 +169,7 @@ export function isUnconfirmedError(error) {
  *           headers?: Record<string, string>,
  *           toError: (fields: { code: string, status: number, message: string, error: object }) => Error,
  *           refusal: string, unconfirmed?: string,
- *           alreadyDone?: 'reload'|'resend'|'report' }} options
+ *           alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed' }} options
  * @returns {Promise<any>}
  */
 export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE, alreadyDone, intent }) {

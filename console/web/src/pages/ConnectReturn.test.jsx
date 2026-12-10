@@ -49,6 +49,15 @@ describe('Coming back from a provider', () => {
     expect(await screen.findByText(`Landed ${TICKETS}${query}: success: Your Stripe account is connected.`)).toBeInTheDocument();
   });
 
+  it('returns to the step, with no error, when the completion already ran and its answer was lost', async () => {
+    callApi.mockRejectedValue(new ApiError(409, 'already-done', 'This request already ran.'));
+    rememberConnectReturn(TICKETS);
+    renderReturn('?code=c1&state=s1');
+    expect(await screen.findByText(`Landed ${TICKETS}: info: The Stripe account connection finished. Its status is shown here.`)).toBeInTheDocument();
+    // It asks to be told, so the page never reloads into a used-up callback.
+    expect(callApi.mock.calls[0][2]).toEqual({ alreadyDone: 'report' });
+  });
+
   it('hands the code and state to the server once, takes them out of the address, and returns to the step', async () => {
     callApi.mockResolvedValue(DONE);
     rememberConnectReturn(TICKETS);

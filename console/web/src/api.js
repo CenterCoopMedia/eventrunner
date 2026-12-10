@@ -29,13 +29,16 @@ export class ApiError extends Error {
 /**
  * @param {string} name the function name, for example 'getTeam'
  * @param {object} body
+ * @param {{ keepalive?: boolean, freshToken?: boolean, alreadyDone?: 'reload'|'report' }} [options]
+ *   `alreadyDone: 'report'` throws ApiError code `already-done` for a write
+ *   that already ran with its answer lost, rather than reloading the page
  * @returns {Promise<object>} the response body
  * @throws {ApiError} with a message that is safe to show
  */
-export async function callApi(name, body = {}, { keepalive = false, freshToken = false } = {}) {
+export async function callApi(name, body = {}, { keepalive = false, freshToken = false, alreadyDone } = {}) {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
-  if (!READ_ACTIONS.has(name)) return postWrite(user, name, body, keepalive);
+  if (!READ_ACTIONS.has(name)) return postWrite(user, name, body, keepalive, alreadyDone);
 
   const controller = new AbortController();
   let timer;
@@ -59,12 +62,13 @@ export async function callApi(name, body = {}, { keepalive = false, freshToken =
 // arrives. The server keeps no answers: a repeat of a try that already ran
 // is told so, and the page reloads to show the result (#1790,
 // shared/requestIntent and shared/idempotency).
-async function postWrite(user, name, body, keepalive) {
+async function postWrite(user, name, body, keepalive, alreadyDone) {
   const outcome = await runIntent({
     url: `/api/${name}`,
     body,
     scope: user?.uid ?? '',
     onAlreadyDone: reloadPage,
+    ...(alreadyDone === 'report' ? { recover: (result) => result } : {}),
     attempt: async (key) => {
       try {
         return { result: { ok: await postApi(user, name, body, keepalive, undefined, false, key) }, retry: false };
