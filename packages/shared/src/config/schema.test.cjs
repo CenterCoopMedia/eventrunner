@@ -982,12 +982,12 @@ test('validateTheme accepts the nameplate mark, ticket band and photo style, and
 
 test('validateTheme takes each look switch as true or false only', () => {
   const base = { colors: {} };
-  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true };
+  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true };
   assert.equal(validateTheme(on).ok, true);
-  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false }).ok, true);
-  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on' });
+  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true' });
   assert.equal(ok, false);
-  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion']) {
+  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers']) {
     assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
   }
 });

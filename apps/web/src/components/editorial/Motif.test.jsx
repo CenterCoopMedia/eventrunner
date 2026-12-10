@@ -57,7 +57,8 @@ describe('Motif', () => {
   it('is taken out of the layout entirely under the `none` set', () => {
     // The gate is attribute-scoped, not :root-only, so the admin's
     // live-preview frame resolves it the same way a whole page does.
-    expect(indexCss).toMatch(/\[data-motif-set='none'\] \.motif \{\s*display: none;\s*\}/);
+    // An owner's SVG upload is the one mask that stays: it is the owner's.
+    expect(indexCss).toMatch(/\[data-motif-set='none'\] \.motif:not\(\.motif--uploaded\) \{\s*display: none;\s*\}/);
   });
 
   it('has an asset or an explicit display gate for every supported slot', () => {
@@ -69,7 +70,7 @@ describe('Motif', () => {
       for (const slot of motifs.slots) {
         if (id === 'cartographic' && slot === 'empty-state') {
           expect(set.slots[slot]).toBeNull();
-          expect(indexCss).toMatch(/\[data-motif-set='cartographic'\] \.motif--empty-state \{\s*display: none;\s*\}/);
+          expect(indexCss).toMatch(/\[data-motif-set='cartographic'\] \.motif--empty-state:not\(\.motif--uploaded\) \{\s*display: none;\s*\}/);
           continue;
         }
         expect(set.slots[slot], `${id} declares the ${slot} slot`).toBeTruthy();
@@ -92,6 +93,19 @@ describe('Motif', () => {
     expect(img).toHaveClass('motif-art', 'motif-art--empty-state');
     expect(img).not.toHaveClass('motif');
     expect(indexCss).toMatch(/\.motif-art \{[^}]*pointer-events: none;/);
+  });
+
+  it('masks an uploaded SVG with the theme ink, so one-color line art shows on any ground', () => {
+    const src = 'https://cdn.test/v0/b/site/o/branding%2Fa1b2%2Fvine.svg?alt=media';
+    const { container } = render(<Motif slot="divider" src={src} />);
+    const layer = container.firstChild;
+    expect(container.querySelector('img')).toBeNull();
+    expect(layer).toHaveClass('motif', 'motif--divider', 'motif--uploaded');
+    expect(layer).toHaveAttribute('aria-hidden', 'true');
+    expect(layer.style.getPropertyValue('--motif-upload')).toBe(`url(${JSON.stringify(src)})`);
+    expect(indexCss).toMatch(/\.motif\.motif--uploaded \{[^}]*mask-image: var\(--motif-upload\);/);
+    const mark = render(<Motif slot="nameplate-mark" src={src} className="site-header-motif-mark" />).container.firstChild;
+    expect(mark).toHaveClass('motif', 'motif--nameplate-mark', 'motif--uploaded', 'site-header-motif-mark');
   });
 
   it('reads only an uploaded path from config/theme.motifArt, and nothing outside a provider', () => {

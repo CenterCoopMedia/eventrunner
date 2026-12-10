@@ -33,13 +33,29 @@ describe('SectionHead', () => {
     const withArt = (theme, props = {}) => render(
       <EventConfigContext.Provider value={{ theme }}><SectionHead title="Dates" {...props} /></EventConfigContext.Provider>,
     ).container;
-    const uploaded = withArt({ motifArt: { divider: 'branding/a1b2/vine.svg' } });
+    const uploaded = withArt({ motifArt: { divider: 'branding/a1b2/vine.png' } });
     expect(uploaded.querySelector('.section-rule')).toBeNull();
     expect(uploaded.querySelector('img.motif-art--divider')).toHaveAttribute('alt', '');
 
     expect(withArt({}).querySelector('.section-rule')).not.toBeNull();
-    const hairline = withArt({ motifArt: { divider: 'branding/a1b2/vine.svg' } }, { rule: 'hairline' });
+    const hairline = withArt({ motifArt: { divider: 'branding/a1b2/vine.png' } }, { rule: 'hairline' });
     expect(hairline.querySelector('img')).toBeNull();
+    expect(hairline.querySelector('[data-motif-slot]')).toBeNull();
+  });
+
+  it('opens with the set’s divider only when the site turns it on and its set draws one', () => {
+    const head = (theme) => render(
+      <EventConfigContext.Provider value={{ theme }}><SectionHead title="Dates" /></EventConfigContext.Provider>,
+    ).container;
+    const on = head({ motifSet: 'windowsill', setDividers: true });
+    expect(on.querySelector('.section-rule')).toBeNull();
+    expect(on.querySelector('.motif.motif--divider')).not.toHaveClass('motif--uploaded');
+
+    expect(head({ motifSet: 'windowsill' }).querySelector('.section-rule')).not.toBeNull();
+    expect(head({ motifSet: 'windowsill', setDividers: 'true' }).querySelector('.section-rule')).not.toBeNull();
+    expect(head({ motifSet: 'none', setDividers: true }).querySelector('.section-rule')).not.toBeNull();
+    const upload = head({ motifSet: 'windowsill', setDividers: true, motifArt: { divider: 'branding/a1b2/vine.png' } });
+    expect(upload.querySelector('img.motif-art--divider')).not.toBeNull();
   });
 
   it('draws a hairline or no rule at all when asked', () => {

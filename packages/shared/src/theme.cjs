@@ -140,7 +140,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'colors', 'fonts', 'hyphenateWords', 'texture', 'radius', 'density', 'mode', 'header',
   'logos', 'motifArt', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
-  'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion',
+  'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
 ]);
 
 /** The longest logo description a theme may store. */

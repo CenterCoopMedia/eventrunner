@@ -156,7 +156,7 @@ const MOTIF_ART_FIELDS = [
   {
     slot: 'divider',
     label: 'Divider above each section',
-    hint: 'A wide, short drawing. It takes the place of the line above each section heading, and runs under the event name in the page heading. Leave it empty to keep the line.',
+    hint: 'A wide, short drawing. It takes the place of the line above each section heading, and runs under the event name in the page heading. Leave it empty to keep the line, or to use the set’s divider when that is on.',
   },
   {
     slot: 'nameplate-mark',
@@ -278,6 +278,7 @@ function toForm(theme) {
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
     nameplateMark: theme?.nameplateMark === true,
     motifMotion: theme?.motifMotion === true,
+    setDividers: theme?.setDividers === true,
     hideHeroMark: theme?.hideHeroMark === true,
     fullWidthHeadlines: theme?.fullWidthHeadlines === true,
     sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
@@ -397,6 +398,7 @@ export function toThemeDoc(form) {
   // "on" after someone turned it off.
   doc.nameplateMark = form.nameplateMark;
   doc.motifMotion = form.motifMotion;
+  doc.setDividers = form.setDividers;
   doc.hideHeroMark = form.hideHeroMark;
   doc.fullWidthHeadlines = form.fullWidthHeadlines;
   doc.sectionBand = form.sectionBand;
@@ -547,6 +549,7 @@ const CONFLICT_LABELS = {
   motifSet: 'Illustration set',
   nameplateMark: 'Show a small drawing beside the event name',
   motifMotion: 'Let the drawing beside the event name move',
+  setDividers: 'Open each section with the set’s divider',
   hideHeroMark: 'Hide the printer’s mark on the homepage photo',
   fullWidthHeadlines: 'Run headlines the full width',
   sectionBand: 'Ticket page background',
@@ -1292,8 +1295,16 @@ export default function AdminBranding() {
                     onChange={(motifMotion) => setForm((current) => ({ ...current, motifMotion }))}
                   />
                 </div>
+                <div className="mt-sm">
+                  <CheckboxField
+                    label="Open each section with the set’s divider"
+                    hint="The illustration set’s divider takes the place of the line above each section heading. A divider you upload below is used instead."
+                    checked={form.setDividers}
+                    onChange={(setDividers) => setForm((current) => ({ ...current, setDividers }))}
+                  />
+                </div>
                 <p className="mt-md text-admin-sm text-admin-ink-secondary">
-                  Use your own drawings in place of the set’s. Your files keep their own colors. The browser tab icon and the square icon are under Logo and icon.
+                  Use your own drawings in place of the set’s. An SVG drawing takes the page’s ink color, like the set’s own, so it shows in light and dark. A PNG, JPG or WebP keeps its own colors. The browser tab icon and the square icon are under Logo and icon.
                 </p>
                 <div className="admin-branding-grid mt-sm grid gap-md">
                   {MOTIF_ART_FIELDS.map(({ slot, label, hint }) => (

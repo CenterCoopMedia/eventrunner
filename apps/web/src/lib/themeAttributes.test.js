@@ -22,8 +22,8 @@ describe('resolveRootAttributes, look switches', () => {
   });
 
   it('names every switch that is literally on', () => {
-    expect(resolveRootAttributes({ hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true }).themeOptions)
-      .toBe('hide-hero-mark full-width-headlines motif-motion');
+    expect(resolveRootAttributes({ hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true }).themeOptions)
+      .toBe('hide-hero-mark full-width-headlines motif-motion set-dividers');
     expect(resolveRootAttributes({ fullWidthHeadlines: true }).themeOptions).toBe('full-width-headlines');
   });
 });

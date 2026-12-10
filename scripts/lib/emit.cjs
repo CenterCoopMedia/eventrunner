@@ -144,6 +144,7 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     hideHeroMark: theme.hideHeroMark,
     fullWidthHeadlines: theme.fullWidthHeadlines,
     motifMotion: theme.motifMotion,
+    setDividers: theme.setDividers,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

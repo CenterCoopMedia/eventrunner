@@ -1502,10 +1502,10 @@
     -webkit-mask-position: center;
     mask-position: center;
   }
-  [data-motif-set='none'] .motif {
+  [data-motif-set='none'] .motif:not(.motif--uploaded) {
     display: none;
   }
-  [data-motif-set='cartographic'] .motif--empty-state {
+  [data-motif-set='cartographic'] .motif--empty-state:not(.motif--uploaded) {
     display: none;
   }
   /* Owner art (config/theme.motifArt) keeps its own colors, so it is an
@@ -1550,6 +1550,12 @@
   .motif--nameplate-mark {
     -webkit-mask-image: var(--motif-nameplate-mark);
     mask-image: var(--motif-nameplate-mark);
+  }
+  /* An owner's SVG upload (Motif.jsx) masks with its own file in place of
+     the set's, so it takes the same ink. */
+  .motif.motif--uploaded {
+    -webkit-mask-image: var(--motif-upload);
+    mask-image: var(--motif-upload);
   }
   .motif--nameplate-tail {
     display: var(--motif-nameplate-tail-display, none);

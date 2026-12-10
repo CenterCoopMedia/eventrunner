@@ -323,11 +323,14 @@ function resolveNameplateMark(theme) {
  * - hideHeroMark: hides the press registration mark on the hero art (Zine).
  * - fullWidthHeadlines: headlines wrap to their full column, not balanced.
  * - motifMotion: the nameplate mark breathes and flicks its tail.
+ * - setDividers: the motif set's divider opens each section in place of
+ *   the strong rule. SectionHead reads it from the theme.
  */
 const THEME_LOOK_SWITCHES = Object.freeze({
   hideHeroMark: 'hide-hero-mark',
   fullWidthHeadlines: 'full-width-headlines',
   motifMotion: 'motif-motion',
+  setDividers: 'set-dividers',
 });
 
 /**
