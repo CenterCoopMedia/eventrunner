@@ -1463,8 +1463,8 @@ Check after the first deploy:
 A client starts from a signup link and from nowhere else. The event fee is invoiced outside the console ([ADR 0007](adr/0007-client-console-self-serve-onboarding.md)), and the console holds no fee, price or invoice data. Once the invoice is paid:
 
 1. Sign in as an operator and open `/review/links`, which the review queue links to.
-2. Enter the organization name. The client can change it when they use the link.
-3. Copy the link and send it to the client. It is shown once and cannot be read back. If it is lost, revoke it and create another.
+2. Enter the organization name and the recipient's email address. The client can change the organization name when they use the link.
+3. Select **Create link**. The Console sends it and reports whether Postmark accepted the message. Use **Copy signup link** if the send could not be confirmed or you need to share the link another way. The Console shows the URL once. If you lose it, revoke it and create another.
 
 From there the client signs in, enters the details and accepts the agreement, and the build starts. No operator step follows.
 

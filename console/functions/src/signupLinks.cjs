@@ -14,16 +14,18 @@ const { confirmationVersion, requireConfirmation } = require('./confirmation.cjs
  *   organizationName, tokenHash,  // sha256 hex of the random token, never the token
  *   status: 'open'|'used'|'revoked',
  *   createdBy, createdAt, expiresAt,
+ *   emailReceipt?: { messageId, at },
  *   usedBy?, usedEmail?, usedAt?, orgId?, appId?
  * }
  *
- * The token exists only in the one answer to its creation. The link puts it
- * after `#`, so the browser never sends it to a server log. The link names no
- * email address, so a forwarded link still works, once. No browser can read
+ * The token appears in the creation answer and the recipient's email. The
+ * link puts it after `#`, so navigation does not send it to a server log.
+ * A forwarded link still works once. No browser can read
  * this collection (console/firestore.rules).
  */
 
 const { randomBytes } = require('node:crypto');
+const { isBareEmailAddress } = require('shared/email');
 const { ConsoleError } = require('./http.cjs');
 const { requireOwner, toIso, toMillis, validOrgId } = require('./access.cjs');
 const { COLLECTION: APPLICATIONS, carriedAnswers, newApplicationData } = require('./applications.cjs');
@@ -89,8 +91,34 @@ async function createLink({ db, now = Date.now, publicUrl }, { organizationName,
 }
 
 async function createSignupLink(deps, { body, user }) {
-  await requireOperator(deps.db, user);
-  return { status: 201, body: await createLink(deps, { organizationName: body.organizationName, by: user.uid }) };
+  const { db, mailer, now = Date.now, log = console } = deps;
+  await requireOperator(db, user);
+  const to = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
+  if (!isBareEmailAddress(to)) {
+    const err = new ConsoleError(400, 'bad-request', 'Enter one email address.');
+    err.field = 'recipientEmail';
+    throw err;
+  }
+  const created = await createLink(deps, { organizationName: body.organizationName, by: user.uid });
+  const { link, url } = created;
+  let messageId;
+  try {
+    ({ messageId } = await mailer.sendSignupLink({ to, organizationName: link.organizationName, link: url, expiresInDays: EXPIRES_IN_DAYS }));
+  } catch (error) {
+    // Preserve only the numeric provider diagnostic. The message body contains the link.
+    const provider = /^Postmark (?:refused the signup link email:|answered the signup link email with) HTTP \d{3}(?: \(code \d+\))?/.exec(error?.message || '')?.[0];
+    const reason = provider || (error?.name === 'TimeoutError' ? 'provider timeout' : 'mail configuration or transport failure');
+    log.error('Console signup email could not be confirmed', link.id, reason);
+  }
+  const emailAccepted = typeof messageId === 'string' && messageId.length > 0;
+  if (emailAccepted) {
+    try {
+      await db.collection(COLLECTION).doc(link.id).update({ emailReceipt: { messageId, at: new Date(now()) } });
+    } catch {
+      log.error('Console signup email receipt could not be saved', link.id);
+    }
+  }
+  return { status: 201, body: { ...created, emailAccepted } };
 }
 
 async function listSignupLinks({ db, now = Date.now }, { user }) {
