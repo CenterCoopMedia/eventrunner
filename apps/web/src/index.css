@@ -1568,6 +1568,15 @@
     padding-block: var(--space-lg);
   }
 
+  /* Beside a side navigation rail the band stays in the page column: a
+     bleed would run under the rail, whose links keep the page palette. */
+  @media (min-width: 1024px) {
+    .site-header-nav[data-placement='side'] ~ main .tone-band {
+      border-image-outset: 0;
+      padding-inline: var(--space-md);
+    }
+  }
+
   /* The halftone treatment (THEME_IMAGE_TREATMENTS). The photograph turns to
      warm monochrome and shows through a dot screen: a mask, so the dots need
      no colour of their own and the image keeps its box, position and focal
