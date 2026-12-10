@@ -170,7 +170,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Main pushes and manual runs scan all history.
+          # Main pushes and manual runs scan the checked-out ref's full history.
           fetch-depth: 0
       - name: Install gitleaks
         timeout-minutes: 2
@@ -186,7 +186,9 @@ jobs:
           ./gitleaks detect --source . --log-opts="$GITHUB_BASE_SHA..$GITHUB_HEAD_SHA" --redact -v
       - name: gitleaks (full history)
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        run: ./gitleaks detect --source . --log-opts="--all" --redact -v
+        # HEAD, not --all: fetch-depth 0 also fetches open PR branches, and
+        # their content must not fail main (runs 48610751508, 48617980335).
+        run: ./gitleaks detect --source . --log-opts="HEAD" --redact -v
 
   docs:
     name: Documentation checks

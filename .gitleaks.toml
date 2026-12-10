@@ -38,3 +38,18 @@ regexes = [
   '''^an-older-secret-0123456789abcdef0123$''',
   '''^sk_test_THEsecretTOKEN$''',
 ]
+
+# Idempotency-key test fixtures: `k-` plus 16 hex characters, such as
+# `k-0123456789abcdef`, trip `generic-api-key` on shape alone. They are made-up
+# request keys, not credentials. The exemption needs both the value shape and a
+# `*.test.cjs` path, so the same value in source code, or any other key in a
+# test file, is still reported. Incident: main's push scan failed on 20 such
+# fixtures in the useract/1-idempotency-key branch (runs 48610751508,
+# 48617980335, 48620357573).
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "Fake idempotency keys in unit tests"
+condition = "AND"
+paths = ['''\.test\.cjs$''']
+regexes = ['''^k-[0-9a-f]{16}$''']
