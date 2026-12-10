@@ -135,7 +135,7 @@ test('statusChangeMessage says the status in plain words, with the note and the 
 
 test('statusChangeMessage has words for every status after draft and refuses an unknown one', () => {
   assert.deepEqual(Object.keys(STATUS_WORDS).sort(), [
-    'approved', 'build-failed', 'build-waiting', 'declined', 'launched', 'ready', 'withdrawn',
+    'approved', 'build-reconnect', 'declined', 'launched', 'ready', 'withdrawn',
   ]);
   for (const status of Object.keys(STATUS_WORDS)) {
     assert.ok(statusChangeMessage({ ...change, status, note: null }).text.length > 0, status);
@@ -144,14 +144,9 @@ test('statusChangeMessage has words for every status after draft and refuses an 
   assert.match(accepted, /accepted the agreement/);
   assert.match(accepted, /building your site/);
   assert.match(accepted, /email you when it is ready/);
-  assert.match(statusChangeMessage({ ...change, status: 'build-failed', note: null }).text, /did not finish building/);
-  const waiting = statusChangeMessage({ ...change, status: 'build-waiting', note: null });
-  assert.match(waiting.subject, /^Your web address needs more time:/);
-  assert.match(waiting.text, /Setup is paused/);
-  assert.match(waiting.text, /select Check again to resume setup/);
-  assert.match(waiting.text, /must check again before setup can continue/);
-  assert.match(waiting.html, /select Check again/);
-  assert.ok(!/failed|did not finish/.test(waiting.text));
+  const reconnect = statusChangeMessage({ ...change, status: 'build-reconnect', note: null });
+  assert.match(reconnect.subject, /^Reconnect your ticket account:/);
+  assert.match(reconnect.text, /select Reconnect.*select Retry/);
   assert.ok(!statusChangeMessage({ ...change, link: '' }).text.includes('Open your request'));
   assert.throws(() => statusChangeMessage({ ...change, status: 'lost' }), TypeError);
 });
@@ -163,21 +158,23 @@ test('operatorNoticeMessage names the organization and the event', () => {
 });
 
 test('operatorNoticeMessage says what happened to a build, and nothing about a payment', () => {
-  const notice = { organizationName: 'NC Local', eventName: 'Summit', link: 'https://x.example/a' };
-  const notStarted = operatorNoticeMessage({ ...notice, kind: 'build-failed' }).text;
-  assert.match(notStarted, /build did not start/);
+  const notice = { organizationName: 'NC Local', eventName: 'Summit', link: 'https://x.example/a', site: 'test-site', appId: 'test-app-record', failedStep: 'first-deploy', attempt: 3, attempts: 3, runUrl: 'https://github.com/example/repo/actions/runs/42' };
+  const notStarted = operatorNoticeMessage({ ...notice, kind: 'build-failed' });
+  assert.equal(notStarted.subject, '[test-site] BUILD_NEEDS_AGENT: The build did not start');
   const failed = operatorNoticeMessage({ ...notice, kind: 'build-run-failed', problem: 'Web address: no certificate.' });
-  assert.match(failed.subject, /^Build failed:/);
+  assert.equal(failed.subject, '[test-site] BUILD_NEEDS_AGENT: The build stopped');
+  assert.match(failed.html, /Event Runner operator alert/);
+  assert.match(failed.text, /record: test-app-record\nfailed step: first-deploy\nattempt: 3 of 3/);
+  assert.match(failed.text, /url: https:\/\/github\.com\/example\/repo\/actions\/runs\/42/);
   assert.match(failed.text, /Web address: no certificate\./);
   assert.match(failed.text, /Retry the build/);
   const waiting = operatorNoticeMessage({ ...notice, kind: 'build-waiting' });
-  assert.match(waiting.subject, /^Waiting for the web address:/);
+  assert.equal(waiting.subject, '[test-site] BUILD_NEEDS_AGENT: Waiting for the web address');
   assert.match(waiting.text, /Setup is paused/);
-  assert.match(waiting.text, /open Deployments and select Retry the build to resume setup/);
-  assert.match(waiting.text, /An Owner can also check again on the request status page/);
+  assert.match(waiting.text, /open Deployments and select Retry the build to check the address again/i);
   assert.match(waiting.html, /select Retry the build/);
-  assert.ok(!/failed|did not finish/.test(waiting.text));
-  for (const text of [notStarted, failed.text, waiting.text]) assert.ok(!/pay/i.test(text), text);
+  assert.doesNotMatch(waiting.text.split('\n')[0], /failed|did not finish/);
+  for (const text of [notStarted.text, failed.text, waiting.text]) assert.ok(!/pay/i.test(text), text);
 });
 
 const COPY = Object.freeze({

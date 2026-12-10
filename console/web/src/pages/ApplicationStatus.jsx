@@ -14,7 +14,8 @@ import BusyButton from '../BusyButton.jsx';
 
 const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;
-const BUILD_TOTAL = CONSOLE_BUILD_PHASES.flatMap((phase) => phase.steps).length;
+const BUILD_PHASE_ENDS = CONSOLE_BUILD_PHASES.map((_, index) =>
+  CONSOLE_BUILD_PHASES.slice(0, index + 1).reduce((count, phase) => count + phase.steps.length, 0));
 
 /** The plain steps (ADR 0007), and the statuses that reach each one. */
 const STAGES = [
@@ -30,7 +31,7 @@ function Stages({ app }) {
   return (
     <ol className="stages">
       {STAGES.map((stage, i) => {
-        const stopped = i === at && app.build?.failed;
+        const stopped = i === at && app.build?.failed && ((!app.build.needsHelp && app.build.needsReconnect) || app.operator);
         let state = 'Not started';
         if (i < at) state = 'Done';
         if (i === at) state = stopped ? 'Did not finish' : app.build?.waiting ? 'Waiting' : 'Now';
@@ -53,30 +54,42 @@ function Stages({ app }) {
   );
 }
 
-/** A build takes a while, so this says the client can leave, then what is happening and what comes next. */
+function elapsedBuildTime(minutes) {
+  if (minutes === 0) return 'less than a minute';
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : '', rest ? `${rest} ${rest === 1 ? 'minute' : 'minutes'}` : '']
+    .filter(Boolean).join(' ');
+}
+
+/** Show the provisioner's progress and the next build stage. */
 function BuildUnderway({ app, restarted }) {
   const current = app.build?.current;
   const at = current ? CONSOLE_BUILD_PHASES.findIndex((phase) => phase.steps.includes(current)) : -1;
-  const now = app.build?.phrase || 'Starting the build';
+  const now = CONSOLE_BUILD_PHASES[at]?.label || 'Starting the build';
   const next = !current || at >= 0 ? CONSOLE_BUILD_PHASES[at + 1]?.label : null;
-  const total = app.build?.total ?? BUILD_TOTAL;
-  const done = app.build?.done ?? 0;
-  const step = app.build?.step ?? 0;
+  const total = CONSOLE_BUILD_PHASES.length;
+  const done = BUILD_PHASE_ENDS.filter((end) => (app.build?.done ?? 0) >= end).length;
+  const step = at + 1;
+  const elapsed = app.build?.elapsedMinutes;
+  let update = 'If something goes wrong, the Event Runner team gets the details right away.';
+  if (app.build?.waiting) update = 'Your web address needs more time. The Event Runner team will check it again.';
+  if (app.build?.delayed) update = 'We are still working on your site. Some builds take longer.';
+  if (app.build?.retrying) update = 'We hit a problem and are trying again automatically. The Event Runner team already has the details.';
   return (
     <aside className="note build-note" role="note">
       <WaitingBuddy />
       <div className="stack">
         <p className="note-title">You can close this page</p>
-        <p>Most sites take about an hour and a half to build. Setting up your web address takes the longest.</p>
-        <p>{app.myRole === 'owner' ? 'You' : 'Your team owners'} will receive an email when your site is ready, with a link to finish setting it up.</p>
+        <p>Builds usually take about an hour. {app.myRole === 'owner' ? 'We will email you' : 'We will email your team owners'} when your site is ready.</p>
         {restarted ? <p>The build started again. Completed setup is being checked again, so the count starts again.</p> : null}
         <p role="status" aria-atomic="true">{step > 0 ? `Step ${step} of ${total}. ` : `0 of ${total} steps done. `}Now: {now}.{next ? ` Next: ${next}.` : ''}</p>
         <progress className="build-progress" aria-label="Build progress" value={done} max={total} />
-        {app.build?.delayed ? <p role="status">This step is taking longer than usual. You can leave this page and check back later.</p> : null}
+        {elapsed !== undefined ? <p>Time since setup started: {elapsedBuildTime(elapsed)}.</p> : null}
+        <p className="build-update" aria-live="polite">{update}</p>
         <ol className="build-steps" aria-label="Build steps">
           {CONSOLE_BUILD_PHASES.map((phase, i) => {
-            const phaseEnd = CONSOLE_BUILD_PHASES.slice(0, i + 1).flatMap((item) => item.steps).length;
-            const state = done >= phaseEnd ? 'done' : i === at ? 'now' : 'later';
+            const state = i < done ? 'done' : i === at ? 'now' : 'later';
             return (
               <li key={phase.label} className={`build-step ${state}`} aria-current={state === 'now' ? 'step' : undefined}>
                 <svg className="build-step-mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -84,10 +97,7 @@ function BuildUnderway({ app, restarted }) {
                   {state === 'done' ? <path d="m6.5 10 2.5 2.5 4.5-5" /> : null}
                   {state === 'now' ? <circle className="build-step-dot" cx="10" cy="10" r="3" /> : null}
                 </svg>
-                <span className="build-step-text">
-                  <span className="build-step-label">{phase.label}<span className="visually-hidden">{state === 'done' ? ', done' : state === 'now' ? ', happening now' : ''}</span></span>
-                  {state === 'now' && phase.detail ? <span className="build-step-detail">{phase.detail}</span> : null}
-                </span>
+                <span>{phase.label}<span className="visually-hidden">{state === 'done' ? ', done' : state === 'now' ? ', happening now' : ''}</span></span>
               </li>
             );
           })}
@@ -156,14 +166,15 @@ function Withdraw({ onWithdraw }) {
 function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }) {
   const waiting = app.build?.waiting === true;
   const name = provider ? PROVIDER_COPY[provider].name : null;
-  const mayRetry = app.myRole === 'owner' || app.operator;
+  const needsHostingTeam = waiting || app.build?.needsHelp === true;
+  const mayRetry = app.operator || (!needsHostingTeam && Boolean(provider) && app.myRole === 'owner');
   const waitsForAccount = Boolean(provider) && !app.connections[provider].connected;
   const reconnected = app.build?.reconnected === true;
   let words = waiting
-    ? 'Your web address needs more time. Wait, then select Check again to continue setup.'
+    ? 'Your web address needs more time. Select Check again to look for an update.'
     : 'Your site setup did not finish. Select Retry to continue.';
   if (provider) {
-    if (waiting) words = `Reconnect your ${name} account below before continuing setup. Then select Check again.`;
+    if (needsHostingTeam) words = `Reconnect your ${name} account so the Event Runner team can continue setup.`;
     else if (reconnected) words = `You reconnected your ${name} account. Retry the build to continue.`;
     else words = waitsForAccount
       ? `We did not finish building your site, because we could not use your ${name} account. Reconnect the account below. You can then retry the build.`
@@ -171,7 +182,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
   }
   return (
     <aside className="note stack" role="note">
-      <p className="note-title">{waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
+      <p className="note-title">{provider && needsHostingTeam ? 'Your ticket account needs attention' : waiting ? 'Waiting for your web address' : 'The build did not finish'}</p>
       <p>{words}</p>
       {reconnect}
       {mayRetry && !waitsForAccount ? (
@@ -181,9 +192,7 @@ function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }
           </BusyButton>
         </div>
       ) : null}
-      {mayRetry ? null : <p className="muted">{waiting
-        ? 'Only an Owner can check setup again. Ask an Owner on your team to open this page.'
-        : 'Only an Owner can reconnect an account or retry the build. Ask an Owner on your team to open this page.'}</p>}
+      {!mayRetry && app.myRole !== 'owner' ? <p className="muted">Only an Owner can reconnect an account or retry the build. Ask an Owner on your team to open this page.</p> : null}
     </aside>
   );
 }
@@ -226,7 +235,6 @@ export default function ApplicationStatus() {
   const status = app?.status;
   const buildFailed = app?.build?.failed === true;
   const buildWaiting = app?.build?.waiting === true;
-  const buildNeedsHelp = app?.build?.needsHelp === true;
   // Paused or failed builds can resume externally; only terminal statuses stop.
   useEffect(() => {
     if (!status || [...CONSOLE_REQUEST_GROUPS.built, ...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(status)) return undefined;
@@ -314,9 +322,10 @@ export default function ApplicationStatus() {
   const closed = [...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(app.status);
   const choice = app.answers.tickets.choice;
   const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
-  // An account that is gone blocks a retry whichever step failed, so it needs the same way back.
   const recoverable = buildFailed || buildWaiting;
-  const reconnectProvider = recoverable && PROVIDERS.includes(choice) && (app.build.needsReconnect || !app.connections[choice].connected) ? choice : null;
+  const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;
+  const hostingTeamHandling = buildFailed && !reconnectProvider && !app.operator;
+  const showPlatformStatus = buildFailed && (hostingTeamHandling || (app.build.needsHelp && !app.operator));
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
   const accountPanel = (provider) => (
     <div className="section" key={provider}>
@@ -341,6 +350,7 @@ export default function ApplicationStatus() {
     </div>
   );
   const underway = CONSOLE_REQUEST_GROUPS.building.includes(app.status) && !recoverable;
+  const waitingForTeam = buildWaiting && !app.operator && !reconnectProvider;
   const live = CONSOLE_REQUEST_GROUPS.built.includes(app.status);
   const webUrl = app.publicBase === undefined && app.address ? `https://${app.address}` : app.publicBase;
   const webAddress = app.publicBase ? app.publicBase.slice('https://'.length) : app.address;
@@ -350,7 +360,7 @@ export default function ApplicationStatus() {
         <div className="application-summary">
           <header className="workspace-heading">
             <PageHeading id="status-title" tabIndex={-1}>{title}</PageHeading>
-            <p className="lead application-state">{buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
+            <p className="lead application-state">{showPlatformStatus ? 'Setting up your site' : buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
           </header>
           {/* The address shows once the site answers there, so nobody opens it to a hosting error page mid-build. */}
           {live && webUrl ? (
@@ -361,10 +371,10 @@ export default function ApplicationStatus() {
           {error ? <p className="message error" role="alert">{error}</p> : null}
 
           {state?.copyFailed ? <p className="message error">We could not email your copy of the agreement. Your acceptance is saved, and you can read it below.</p> : null}
-          {buildNeedsHelp ? <p className="message" role="status">The hosting team is working on your site. Check this page for updates.</p> : null}
-          {recoverable && !buildNeedsHelp ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
+          {hostingTeamHandling ? <p className="message" role="status">We are still setting up your site. There is nothing you need to do.</p> : null}
+          {recoverable && !hostingTeamHandling && !waitingForTeam ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
           <ActionNotice result={retryResult} onRefresh={() => refreshResult('retry')} refreshing={refreshing === 'retry'} />
-          {underway ? <BuildUnderway app={app} restarted={restarted} /> : null}
+          {underway || waitingForTeam ? <BuildUnderway app={app} restarted={restarted} /> : null}
           {app.status === 'declined' && app.note ? (
             <aside className="note" role="note">
               <p className="note-title">Note from {hostName()}</p>
@@ -385,6 +395,7 @@ export default function ApplicationStatus() {
             ) : null}
             <p><Link className="button" to={`/organizations/${orgId}`}>Back to your event sites</Link></p>
           </div>
+          <p className="muted">Questions? Email <a href="mailto:info@eventrunner.org">info@eventrunner.org</a>.</p>
         </div>
         {closed ? null : (
           <aside className="application-progress" aria-labelledby="progress-title">
@@ -396,7 +407,7 @@ export default function ApplicationStatus() {
           {app.acceptance ? (
             <section className="application-agreement" aria-labelledby="accepted-agreement-title">
               <h2 id="accepted-agreement-title">Agreement</h2>
-              <p className="muted">{app.acceptance.name} accepted the agreement on {formatDate(app.acceptance.at)}. <Link to={`${statusPath(orgId, appId)}/accepted-agreement`}>Read the agreement</Link>.{underway ? '' : ' We email the Owners when the status changes.'}</p>
+              <p className="muted">{app.acceptance.name} accepted the agreement on {formatDate(app.acceptance.at)}. <Link to={`${statusPath(orgId, appId)}/accepted-agreement`}>Read the agreement</Link>.</p>
             </section>
           ) : null}
           {accounts.filter((provider) => !(canReconnect && provider === reconnectProvider)).map(accountPanel)}

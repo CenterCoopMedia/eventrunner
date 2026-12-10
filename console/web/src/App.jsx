@@ -1,6 +1,6 @@
 import PageHeading from './PageHeading.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLocation } from 'react-router';
 import { AuthProvider, forgetReturn, rememberReturn, signInErrorMessage, useAuth } from './auth.jsx';
 import SignIn from './pages/SignIn.jsx';
 import SignInFinish from './pages/SignInFinish.jsx';
@@ -63,6 +63,7 @@ function Layout() {
   const helpName = import.meta.env.VITE_CONSOLE_HELP_NAME?.trim();
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
+  const buildTracker = matchPath('/organizations/:orgId/applications/:appId', pathname);
   const beforeSignOut = useRef(null);
   const signOutPending = useRef(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -116,7 +117,7 @@ function Layout() {
             <Outlet />
           </SetupSaveContext.Provider>
         </RouteBoundary>
-        {helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
+        {!buildTracker && helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
       </main>
     </>
   );

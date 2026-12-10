@@ -3,6 +3,7 @@ import { CONSOLE_BUILD_PHASES } from 'shared/consoleRequest';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../auth.jsx';
+import { AppRoutes } from '../App.jsx';
 import { application, callsTo, connections, fullAnswers, serveApi } from '../test/application.js';
 import { fakeAuth, renderPage } from '../test/renderPage.jsx';
 import ApplicationStatus from './ApplicationStatus.jsx';
@@ -71,36 +72,36 @@ describe('ApplicationStatus', () => {
   it('tells a client they can leave during a build, and what is next', async () => {
     serveStatus({ status: 'building', myRole: 'owner', canEdit: false, canWithdraw: false, build: {
       failed: false, needsReconnect: false, current: 'web-address', done: 3, total: 13, step: 4,
-      phrase: 'Setting up your web address', startedAt: '2026-11-04T15:00:00.000Z', delayed: false,
+      phrase: 'Setting up your web address', startedAt: '2026-11-04T15:00:00.000Z', elapsedMinutes: 38, delayed: false,
     } });
     page();
     expect(await screen.findByText('You can close this page')).toBeInTheDocument();
-    expect(screen.getByText(/You will receive an email when your site is ready, with a link to finish setting it up/)).toBeInTheDocument();
-    expect(screen.getByText('Most sites take about an hour and a half to build. Setting up your web address takes the longest.')).toBeInTheDocument();
-    expect(screen.getByText('Step 4 of 13. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
+    expect(screen.getByText('Builds usually take about an hour. We will email you when your site is ready.')).toBeInTheDocument();
+    expect(screen.getByText('Time since setup started: 38 minutes.')).toBeInTheDocument();
+    expect(screen.getByText(/the Event Runner team gets the details right away/)).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
     // Every build step shows in plain words, with the one underway marked and explained.
     const steps = within(screen.getByRole('list', { name: 'Build steps' })).getAllByRole('listitem');
     expect(steps).toHaveLength(7);
     expect(steps[0]).toHaveTextContent('Setting up your hosting, done');
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
-    expect(steps[1]).toHaveTextContent('This step can take up to an hour.');
     expect(steps[2]).not.toHaveAttribute('aria-current');
     const progress = screen.getByRole('progressbar', { name: 'Build progress' });
-    expect(progress).toHaveAttribute('value', '3');
-    expect(progress).toHaveAttribute('max', '13');
-    expect(screen.getByRole('status')).toHaveTextContent('Step 4 of 13');
+    expect(progress).toHaveAttribute('value', '1');
+    expect(progress).toHaveAttribute('max', '7');
+    expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 7');
   });
 
   it('says the build is starting before its first step, and names no next step after the last', async () => {
     serveStatus({ status: 'approved', myRole: 'editor', canEdit: false, canWithdraw: false });
     const { unmount } = page();
-    expect(await screen.findByText('0 of 13 steps done. Now: Starting the build. Next: Setting up your hosting.')).toBeInTheDocument();
-    expect(screen.getByText(/Your team owners will receive an email when your site is ready/)).toBeInTheDocument();
+    expect(await screen.findByText('0 of 7 steps done. Now: Starting the build. Next: Setting up your hosting.')).toBeInTheDocument();
+    expect(screen.getByText(/We will email your team owners when your site is ready/)).toBeInTheDocument();
     unmount();
     serveStatus({ status: 'building', canEdit: false, canWithdraw: false, build: { failed: false, needsReconnect: false,
       current: 'ready', done: 12, total: 13, step: 13, phrase: 'Emailing the link to your site' } });
     page();
-    expect(await screen.findByText('Step 13 of 13. Now: Emailing the link to your site.')).toBeInTheDocument();
+    expect(await screen.findByText('Step 7 of 7. Now: Emailing the link to your site.')).toBeInTheDocument();
   });
 
   it('shows the building and ready states', async () => {
@@ -121,6 +122,28 @@ describe('ApplicationStatus', () => {
     expect(back).toHaveClass('button');
     expect(screen.getByRole('link', { name: 'nclocal.eventrunner.org' })).toHaveAttribute('href', 'https://nclocal.eventrunner.org');
     expect(screen.queryByText('You can close this page')).not.toBeInTheDocument();
+  });
+
+  it('uses the Event Runner help inbox on the build tracker', async () => {
+    serveStatus({ status: 'ready', canEdit: false, canWithdraw: false });
+    render(
+      <AuthContext.Provider value={fakeAuth()}>
+        <MemoryRouter initialEntries={['/organizations/o1/applications/a1']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    expect(await screen.findByRole('link', { name: 'info@eventrunner.org' }))
+      .toHaveAttribute('href', 'mailto:info@eventrunner.org');
+  });
+
+  it('shows an automatic retry as activity without asking the Owner to retry', async () => {
+    serveStatus({ status: 'building', canEdit: false, canWithdraw: false,
+      build: { ...progressAt(8), elapsedMinutes: 64, delayed: true, retrying: true } });
+    page();
+    expect(await screen.findByText(/trying again automatically.*already has the details/)).toBeInTheDocument();
+    expect(screen.getByText('Time since setup started: 1 hour 4 minutes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('shows the mounted admin link after the route is published', async () => {
@@ -145,7 +168,7 @@ describe('ApplicationStatus', () => {
       current: 'web-address', done: 3, total: 13, step: 4, phrase: 'Setting up your web address' } });
     page();
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.getByRole('status')).toHaveTextContent('Step 4 of 13. Now: Setting up your web address. Next: Setting up email and tickets.');
+    expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.');
   });
 
   it('moves through every step at five-second reads, explains a restart, and stops when ready', async () => {
@@ -159,9 +182,10 @@ describe('ApplicationStatus', () => {
       for (let index = 0; index < BUILD_IDS.length; index += 1) {
         build = progressAt(index);
         if (index > 0) await advanceClock(5000);
-        expect(screen.getByRole('progressbar', { name: 'Build progress' })).toHaveAttribute('value', String(index));
         expect(screen.getAllByRole('status')).toHaveLength(1);
-        expect(screen.getByRole('status')).toHaveTextContent(`Step ${index + 1} of 13.`);
+        const stage = CONSOLE_BUILD_PHASES.findIndex((phase) => phase.steps.includes(BUILD_IDS[index]));
+        expect(screen.getByRole('status')).toHaveTextContent(`Step ${stage + 1} of 7.`);
+        expect(screen.getByRole('progressbar')).toHaveAttribute('value', String(stage));
       }
       build = { failed: false, current: null, done: 0, total: 13, step: 0, phrase: 'Starting the build',
         startedAt: '2026-11-04T16:00:00.000Z', delayed: false };
@@ -171,7 +195,7 @@ describe('ApplicationStatus', () => {
       build = progressAt(0, '2026-11-04T16:01:00.000Z');
       await advanceClock(5000);
       expect(screen.getByText(/The build started again/)).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 13.');
+      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 7.');
       status = 'ready';
       await advanceClock(5000);
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -201,12 +225,12 @@ describe('ApplicationStatus', () => {
       await advanceClock(30_000);
       expect(reads).toBe(2);
       await act(async () => finishRead({ application: { ...running, build: { ...running.build, delayed: true } } }));
-      expect(screen.getByText(/This step is taking longer than usual/)).toBeInTheDocument();
-      expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 4 of 13'))).toHaveLength(1);
+      expect(screen.getByText('We are still working on your site. Some builds take longer.')).toBeInTheDocument();
+      expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 2 of 7'))).toHaveLength(1);
       await advanceClock(5000);
       await act(async () => finishRead({ application: { ...running, build: { failed: true, needsReconnect: false } } }));
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('There is nothing you need to do.');
       expect(screen.queryByText(/is told about every build/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
       const failedReads = reads;
@@ -216,7 +240,7 @@ describe('ApplicationStatus', () => {
       expect(reads).toBe(failedReads + 1);
       await act(async () => finishRead({ application: { ...running, build: progressAt(0, '2026-11-04T17:00:00.000Z') } }));
       expect(screen.queryByText('The build did not finish')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 13.');
+      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 7.');
       expect(screen.getByText(/The build started again/)).toBeInTheDocument();
       await advanceClock(5000);
       expect(reads).toBe(failedReads + 2);
@@ -274,8 +298,8 @@ describe('ApplicationStatus', () => {
   it('does not show activity when the build did not finish', async () => {
     serveStatus({ status: 'building', canEdit: false, canWithdraw: false, build: { failed: true, needsReconnect: false } });
     page();
-    expect(await screen.findByText('The build did not finish')).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(await screen.findByText(/There is nothing you need to do/)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it('offers to continue a draft', async () => {
@@ -438,10 +462,10 @@ describe('ApplicationStatus', () => {
     const WAITING = { status: 'building', myRole: 'owner', canEdit: false, canWithdraw: false,
       build: { ...progressAt(3), waiting: true } };
 
-    it('explains waiting without failure wording and resumes through the existing action', async () => {
+    it('lets an operator resume a wait through the existing action', async () => {
       let waiting = true;
       serveApi({
-        getApplication: () => ({ application: application({ ...WAITING, build: { ...progressAt(3), ...(waiting ? { waiting: true } : {}) } }) }),
+        getApplication: () => ({ application: application({ ...WAITING, operator: true, myRole: null, build: { ...progressAt(3), ...(waiting ? { waiting: true } : {}) } }) }),
         retryBuild: () => { waiting = false; return { started: true }; },
       });
       page();
@@ -460,10 +484,10 @@ describe('ApplicationStatus', () => {
       expect(screen.getByText('You can close this page')).toBeInTheDocument();
     });
 
-    it('shows an Editor the wait while keeping the resume action with Owners', async () => {
-      serveStatus({ ...WAITING, myRole: 'editor' });
+    it.each(['owner', 'editor'])('shows a %s the wait while the hosting team handles it', async (myRole) => {
+      serveStatus({ ...WAITING, myRole });
       page();
-      expect(await screen.findByRole('note')).toHaveTextContent('Only an Owner can check setup again');
+      expect(await screen.findByText(/The Event Runner team will check it again/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
       expect(screen.queryByText('The build did not finish')).not.toBeInTheDocument();
     });
@@ -485,7 +509,7 @@ describe('ApplicationStatus', () => {
     it('says the build did not finish and retries it, with no error text', async () => {
       let failed = true;
       serveApi({
-        getApplication: () => ({ application: application({ ...FAILED, build: failed ? { failed: true, needsReconnect: false } : { failed: false, needsReconnect: false } }) }),
+        getApplication: () => ({ application: application({ ...FAILED, operator: true, myRole: null, build: failed ? { failed: true, needsReconnect: false } : { failed: false, needsReconnect: false } }) }),
         retryBuild: () => { failed = false; return { started: true }; },
       });
       page();
@@ -500,7 +524,7 @@ describe('ApplicationStatus', () => {
 
     it('shows a refused retry', async () => {
       serveApi({
-        getApplication: { application: application({ ...FAILED, build: { failed: true, needsReconnect: false } }) },
+        getApplication: { application: application({ ...FAILED, operator: true, myRole: null, build: { failed: true, needsReconnect: false } }) },
         retryBuild: () => { throw new Error('You have retried this build too many times today.'); },
       });
       page();
@@ -539,14 +563,16 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByText(consent)).not.toBeInTheDocument();
     });
 
-    it('an account that is gone needs reconnecting whichever step failed', async () => {
+    it('lets an Owner reconnect a missing account while the hosting team handles a platform failure', async () => {
       serveStatus({
         ...FAILED,
-        build: { failed: true, needsReconnect: false },
+        build: { failed: true, needsReconnect: true, needsHelp: true },
         connections: connections({ canChange: true, canDisconnect: false, stripe: notConnected }),
       });
       page();
-      expect(await screen.findByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+      expect(await screen.findByText('Reconnect your Stripe account so the Event Runner team can continue setup.')).toBeInTheDocument();
+      expect(screen.queryByText('Did not finish')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
@@ -597,7 +623,7 @@ describe('ApplicationStatus', () => {
       build: { failed: true, needsReconnect: false },
     });
     const { container } = page();
-    await screen.findByRole('note');
+    await screen.findByText(/There is nothing you need to do/);
     expect(container.textContent).not.toMatch(/firebase|project|tenant|environment|webhook|secret|stripe|checkout/i);
   });
 });

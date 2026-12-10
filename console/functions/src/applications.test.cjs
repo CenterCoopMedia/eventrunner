@@ -107,7 +107,7 @@ test('a failed build says only that: never the error, the run or the step detail
   const failed = (failedStep) => seededDb({
     'applications/a1': applicationDoc({ status: 'building', buildStart: { state: 'started', at } }),
     'console_builds/a1': {
-      state: 'failed', failedStep, error: 'secret-error-text', runUrl: 'https://github.example/run/1',
+      state: 'failed', failedStep, needsReconnect: failedStep === 'tickets', error: 'secret-error-text', runUrl: 'https://github.example/run/1',
       steps: [{ id: failedStep, state: 'failed', detail: 'secret-step-detail' }],
     },
   });
@@ -121,7 +121,7 @@ test('a failed build says only that: never the error, the run or the step detail
   for (const hidden of ['secret-error-text', 'secret-step-detail', 'github.example']) assert.ok(!text.includes(hidden), hidden);
 
   const other = await read(failed('web-address'));
-  assert.deepEqual(other.build, { failed: true, needsReconnect: false });
+  assert.deepEqual(other.build, { failed: true, needsReconnect: false, needsHelp: true });
 
   const forBen = (await getApplication(deps(failed('tickets')), { body: { orgId: 'o1', appId: 'a1' }, user: ben })).body.application;
   assert.equal(forBen.connections.canChange, false, 'an Editor cannot');
@@ -136,13 +136,13 @@ test('a failed build says only that: never the error, the run or the step detail
   assert.equal(quiet.connections.canChange, false);
 });
 
-test('listApplications says when a build failed, so an Owner opens the request and finds Retry', async () => {
+test('the organization list leaves platform failures with the hosting team', async () => {
   const db = seededDb({
     'applications/a1': applicationDoc({ status: 'approved', buildStart: { state: 'started', at: new Date(NOW) } }),
     'console_builds/a1': { state: 'failed', error: 'secret detail' },
   });
   const { body } = await listApplications(deps(db), { body: { orgId: 'o1' }, user: ben });
-  assert.equal(body.applications[0].buildFailed, true);
+  assert.equal(body.applications[0].buildFailed, false);
   assert.ok(!JSON.stringify(body).includes('secret detail'));
 });
 
@@ -161,7 +161,7 @@ test('a running build exposes factual client progress without operator metadata 
     const app = (await getApplication(deps(db), { body: { orgId: 'o1', appId: 'a1' }, user })).body.application;
     assert.deepEqual(app.build, {
       failed: false, needsReconnect: false, current: 'web-address', done: 3, total: 13, step: 4,
-      phrase: 'Setting up your web address', startedAt: startedAt.toISOString(), delayed: false,
+      phrase: 'Setting up your web address', startedAt: startedAt.toISOString(), elapsedMinutes: 1, delayed: false,
     });
     const text = JSON.stringify(app);
     for (const hidden of ['operator-only failure', 'operator-only label', 'operator-only detail', 'private-run']) assert.ok(!text.includes(hidden));

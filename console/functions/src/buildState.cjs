@@ -78,15 +78,21 @@ function clientProgress(app, build, at) {
   const current = index >= 0 ? last.id : null;
   const phase = CONSOLE_BUILD_PHASES.find((item) => item.steps.includes(current));
   const done = new Set(rows.filter((row) => row.state === 'done' && BUILD_IDS.includes(row.id)).map((row) => row.id)).size;
-  const started = new Date(toMillis(hasProgress ? build.startedAt : app.buildStart?.at));
+  const startedAt = toMillis(hasProgress ? build.startedAt : app.buildStart?.at);
+  const elapsedMinutes = Number.isFinite(startedAt) ? Math.max(0, Math.floor((at - startedAt) / 60_000)) : null;
+  const retrying = hasProgress
+    ? last?.state === 'running' && last.retrying === true
+    : app.buildStart?.state === 'pending' && app.buildStart.retrying === true;
   return {
     current,
     done,
     total: BUILD_IDS.length,
     step: index + 1,
     phrase: phase?.label || 'Starting the build',
-    startedAt: Number.isNaN(started.getTime()) ? null : started.toISOString(),
-    delayed: Boolean(phase && last.state === 'running' && at - toMillis(last.at) > phase.slowAfterMinutes * 60_000),
+    startedAt: elapsedMinutes === null ? null : new Date(startedAt).toISOString(),
+    ...(elapsedMinutes !== null ? { elapsedMinutes } : {}),
+    ...(retrying ? { retrying: true } : {}),
+    delayed: elapsedMinutes >= 60 && build?.state !== 'waiting',
   };
 }
 
@@ -96,17 +102,18 @@ function buildForClient(app, build, at, { testMode = false } = {}) {
   const waiting = retryable && build?.state === 'waiting';
   const failed = retryable && !waiting;
   const choice = reviewedAnswers(app)?.tickets?.choice;
-  // A retry whose dispatch failed leaves the record `queued`, with the failed step still on it.
-  const ticketsFailed = build?.failedStep === TICKETS_STEP;
-  // The same check a retry makes, so the page offers a way out of every connection refusal.
-  const refused = Boolean(connectionProblem(choice, app.connections, { testMode }));
+  // A retry whose dispatch failed leaves the record `queued`, with the previous ticket action still on it.
+  const ticketsFailed = build?.failedStep === TICKETS_STEP && build.needsReconnect === true;
+  const retryNeedsAccount = retryable && Boolean(connectionProblem(choice, app.connections, { testMode }));
   // An account connected after the failed run finished is a new one. The page then
   // stops calling it the account we could not use; reconnecting stays open until the retry.
   const reconnected = retryable && ticketsFailed && toMillis(app.connections?.[choice]?.connectedAt) > toMillis(build.finishedAt);
+  const needsHelp = failed && (app.buildStart?.needsHelp === true || !ticketsFailed);
+  const needsReconnect = retryable && (retryNeedsAccount || (ticketsFailed && !(needsHelp && reconnected)));
   return {
-    failed, needsReconnect: retryable && (ticketsFailed || refused),
-    ...(failed && app.buildStart?.needsHelp ? { needsHelp: true } : {}),
-    ...(reconnected ? { reconnected: true } : {}),
+    failed, needsReconnect,
+    ...(needsHelp ? { needsHelp: true } : {}),
+    ...(needsReconnect && reconnected ? { reconnected: true } : {}),
     ...(waiting ? { waiting: true } : {}),
     ...(!failed && RETRY_STATUSES.includes(app.status) ? clientProgress(app, build, at) : {}),
   };

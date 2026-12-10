@@ -143,14 +143,15 @@ test('console directories and application progress are readable across widths an
   await page.goto(`${origin}${APPLICATION_PATH}`);
   await expect(page.getByText('You can close this page')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Setup progress' }).locator('[aria-current="step"]')).toHaveText('We are building your siteNow');
-  await expect(page.getByRole('status')).toHaveText('Step 4 of 13. Now: Setting up your web address. Next: Setting up email and tickets.');
+  await expect(page.getByRole('status')).toHaveText('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.');
   const progress = page.getByRole('progressbar', { name: 'Build progress' });
-  await expect(progress).toHaveAttribute('value', '3');
-  await expect(progress).toHaveAttribute('max', '13');
+  await expect(progress).toHaveAttribute('value', '1');
+  await expect(progress).toHaveAttribute('max', '7');
   await expect(page.locator('.build-note .wb-body')).toHaveCSS('animation-name', 'none');
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+    await expect(page.locator('.build-note .wait-buddy')).not.toBeVisible();
     const bounds = await progress.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
@@ -158,11 +159,18 @@ test('console directories and application progress are readable across widths an
     await expect(progress).toHaveCSS('transition-duration', '0s');
     await page.screenshot({ path: path.join(EVIDENCE, `console-building-320-${colorScheme}-reduced-motion.png`), fullPage: true });
   }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('.build-note .wait-buddy')).toBeVisible();
   await expect(page.locator('.build-note .wb-body')).toHaveCSS('animation-name', 'wb-bob');
-  currentApplication = { ...application('building'), build: { failed: true, needsReconnect: false } };
+  currentApplication = { ...application('building'), build: { failed: true, needsReconnect: false, needsHelp: true } };
   await page.goto(`${origin}${APPLICATION_PATH}`);
   await expect(page.getByText('The build did not finish', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  currentApplication = { ...currentApplication, operator: false };
+  await page.goto(`${origin}${APPLICATION_PATH}`);
+  await expect(page.getByText('We are still setting up your site. There is nothing you need to do.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
   // The still page-heading mascot is decorative; loading and build indicators must be gone.
   await expect(page.locator('.console-loading .wait-buddy, .build-note .wait-buddy')).toHaveCount(0);
   expect(browserErrors).toEqual([]);

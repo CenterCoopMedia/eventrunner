@@ -1631,17 +1631,17 @@ After those checks, the sync reads the existing compute account and its IAM poli
 
 ### 12.2 When a build fails
 
-Certificate preparation, validation or propagation can outlast the initial check. The run records **Waiting** and ends successfully, while the request stays **Building**. Each run that ends waiting sends Owners and the build-failure recipients (§12.1) a waiting notice with the request link and the action needed to resume. Owners and operators see **Check again** on the request. Wait for DNS and certificate setup, then use that action to resume through the existing retry checks. Setup stays paused until someone checks again. The run preserves its completed steps and sends no failure email. The silent-build watch leaves it alone. Host or ownership conflicts, provider/API errors and expired certificates still follow the failure path below.
+Certificate preparation, validation or propagation can outlast the initial check. The run records **Waiting** and ends successfully. The request stays **Building**. The build-failure recipients (§12.1) get a notice with a link to Deployments. When the address is ready to check, select **Retry the build** in Deployments or **Check again** on the operator's request page. The run preserves its completed steps. The Owner sees that the Event Runner team will check the address again. The silent-build watch leaves this run alone.
 
-The review page shows each step, the failed step, its error and a link to the run. Operators get an email with the same error. Fix the cause, then select **Retry the build**.
+The review page shows each step, the failed step, its error and a link to the run. Build alerts include the request record, step, attempt and run link when available. A **BUILD_RETRYING** alert tells the hosting team the system will try again. A **BUILD_RECOVERED** alert reports a successful retry. For **BUILD_NEEDS_AGENT**, read the error, fix the cause and select **Retry the build**.
 
-The Owners get an email saying the build did not finish, with a link to the status page. That page says the same and offers **Retry the build**, and **Reconnect** when the failed step is `tickets`. It never shows the error, the run or the step detail. An Owner can retry alone, up to a daily limit.
+The client tracker shows the stage, next stage and elapsed time. It tells the client when an automatic retry is running. A platform failure stays with the hosting team. The Owner gets an email when setup needs a valid ticket account or an Eventbrite event. The email links to the request, where the Owner can reconnect or select the event and retry. The daily limit applies to Owner retries.
 
 | Error | Meaning |
 |---|---|
 | A sender domain that is not ready | DNS is still moving. Retry later. |
 | `the deploy failed 3 times` | Read the linked run. A first deploy's quota and Eventarc failures are usually transient, so a retry often clears them. |
-| A token that fails its test, or a test-mode connection | The client connects the account again from the status page, then retries. They can do this alone: an Owner can reconnect the chosen account, and only that one, while the build has failed. The frozen answers stay as they are. A retry without reconnecting fails the same way, because the step deletes a test-mode token. |
+| A missing or rejected ticket credential, a test-mode account, or an unavailable Eventbrite event | Ask the Owner to reconnect the chosen account or select a valid Eventbrite event, then retry. The frozen answers stay as they are. |
 | `exists outside the client folder` | The name's project already exists somewhere else. It needs a person. |
 | `the run has no value for ...` | A setting from section 12.1 is missing. |
 

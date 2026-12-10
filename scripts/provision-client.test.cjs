@@ -1134,9 +1134,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     assert.deepEqual(notices(fake.mailer).map(({ to, noticeKind }) => [to, noticeKind]), [
       ['ops@ccm.example', 'build-waiting'], ['ops2@ccm.example', 'build-waiting'],
     ]);
-    assert.deepEqual(fake.mailer.sent.filter((mail) => mail.kind === 'status').map(({ to, status }) => [to, status]), [
-      ['ana@example.org', 'build-waiting'], ['bo@example.org', 'build-waiting'],
-    ]);
+    assert.deepEqual(statusMail(fake.mailer), []);
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
     assert.equal(fake.state.runs.length, 0, 'later deploy steps did not start');
     await markStopped({ appId: 'a1', runId: ENV.GITHUB_RUN_ID, deps: fake.deps });
@@ -1164,7 +1162,7 @@ test('a propagating certificate that is not served yet waits for another check',
   assert.equal(fake.db.read('console_builds/a1').state, 'waiting');
   assert.equal(fake.db.read('applications/a1').status, 'building');
   assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), ['build-waiting', 'build-waiting']);
-  assert.deepEqual(statusMail(fake.mailer), ['build-waiting', 'build-waiting']);
+  assert.deepEqual(statusMail(fake.mailer), []);
 });
 
 test('a pending certificate still fails for host, ownership or reported provider errors', async () => {
@@ -1183,20 +1181,19 @@ test('a pending certificate still fails for host, ownership or reported provider
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1, JSON.stringify(cloud));
     assert.equal(fake.db.read('console_builds/a1').state, 'failed');
     assert.equal(fake.db.read('console_builds/a1').failedStep, 'web-address');
-    assert.ok(statusMail(fake.mailer).includes('build-failed'));
-    assert.ok(!statusMail(fake.mailer).includes('build-waiting'));
+    assert.deepEqual(statusMail(fake.mailer), []);
     assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), ['build-run-failed', 'build-run-failed']);
   }
 });
 
-test('missing or pending ownership can wait, and every unfinished manual check sends an action notice', async () => {
+test('missing or pending ownership can wait, and every unfinished manual check alerts operators', async () => {
   for (const ownershipState of ['OWNERSHIP_MISSING', 'OWNERSHIP_PENDING']) {
     const fake = setup({ cloud: { certNever: true, ownershipState } });
     for (let check = 1; check <= 2; check += 1) {
       assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
       assert.equal(fake.db.read('console_builds/a1').state, 'waiting');
       assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), Array(check * 2).fill('build-waiting'));
-      assert.deepEqual(statusMail(fake.mailer), Array(check * 2).fill('build-waiting'));
+      assert.deepEqual(statusMail(fake.mailer), []);
     }
   }
 });
@@ -1213,7 +1210,7 @@ test('expired certificates and provider refusals still fail with notices', async
     assert.equal(fake.db.read('console_builds/a1').state, 'failed');
     assert.equal(fake.db.read('console_builds/a1').failedStep, 'web-address');
     assert.ok(notices(fake.mailer).length > 0);
-    assert.ok(statusMail(fake.mailer).includes('build-failed'));
+    assert.deepEqual(statusMail(fake.mailer), []);
   }
 });
 
@@ -1704,6 +1701,28 @@ test('a dead token fails clearly, keeps the console copy, and says nothing the p
   assert.ok(!JSON.stringify(record).includes(STRIPE_TOKEN));
   assert.equal(fake.clientSecrets.store.has('TICKETING_API_TOKEN'), false);
   assert.equal(fake.consoleSecrets.store.get('connection-stripe-a1'), STRIPE_TOKEN);
+  const owners = fake.mailer.sent.filter((mail) => mail.kind === 'status');
+  assert.deepEqual(owners.map(({ to, status }) => [to, status]), [
+    ['ana@example.org', 'build-reconnect'], ['bo@example.org', 'build-reconnect'],
+  ]);
+  assert.match(owners[0].link, /\/organizations\/o1\/applications\/a1$/);
+  assert.ok(!JSON.stringify(owners).includes('github.example'));
+});
+
+test('a provider outage in the tickets step alerts operators and sends no Owner email', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = (url, init) => {
+    const address = new URL(url);
+    return address.origin === 'https://api.stripe.com' && address.pathname === '/v1/account'
+      ? Promise.resolve(answer({}, 503)) : fetch(url, init);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const record = fake.db.read('console_builds/a1');
+  assert.equal(record.failedStep, 'tickets');
+  assert.equal(record.needsReconnect, false);
+  assert.deepEqual(statusMail(fake.mailer), []);
+  assert.match(notices(fake.mailer).find((notice) => notice.noticeKind === 'build-run-failed').problem, /HTTP 503/);
 });
 
 test('a token for another account fails', async () => {
@@ -2299,6 +2318,11 @@ test('a failed first deploy is run again, because its failures are usually trans
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const titles = fake.state.runs.map((r) => r.display_title);
   assert.deepEqual(titles.slice(0, 3), Array(3).fill('Deploy nclocal (bootstrap) [build 42]'));
+  const alerts = notices(fake.mailer).filter((notice) => notice.to === 'ops@ccm.example');
+  assert.deepEqual(alerts.map(({ noticeKind, attempt }) => [noticeKind, attempt]), [
+    ['build-retrying', 2], ['build-retrying', 3], ['build-recovered', 3],
+  ]);
+  assert.ok(alerts.every(({ appId, failedStep, attempts, runUrl }) => appId === 'a1' && failedStep === 'first-deploy' && attempts === 3 && runUrl));
   assert.match(fake.db.read('console_builds/a1').steps.find((s) => s.id === 'first-deploy').detail, /try 3/);
 });
 
@@ -2313,16 +2337,14 @@ test('a deploy that keeps failing leaves a readable record and tells operators, 
   assert.equal(record.failedStep, 'first-deploy');
   assert.match(record.error, /First deploy: the deploy failed 3 times\. Last run: https:\/\/github\.example\/run\/3/);
   assert.equal(record.steps.at(-1).state, 'failed');
-  const [notice] = notices(fake.mailer);
+  const notice = notices(fake.mailer).find((item) => item.noticeKind === 'build-run-failed');
   assert.equal(notice.noticeKind, 'build-run-failed');
   assert.match(notice.problem, /the deploy failed 3 times/);
+  assert.equal(notice.attempt, 3);
+  assert.equal(notice.attempts, 3);
   assert.ok(fake.db.paths('console_audit/').map((p) => fake.db.read(p).action).includes('build-failed'));
   assert.ok(!fake.mailer.sent.some((m) => m.kind === 'status' && m.problem), 'a client sees only the status');
-  assert.deepEqual([...new Set(statusMail(fake.mailer))], ['build-failed']);
-  const owners = fake.mailer.sent.filter((m) => m.status === 'build-failed');
-  assert.deepEqual(owners.map((m) => m.to).sort(), ['ana@example.org', 'bo@example.org']);
-  assert.match(owners[0].link, /\/organizations\/o1\/applications\/a1$/);
-  assert.ok(!JSON.stringify(owners).includes('github.example'), 'the Owners get no run address');
+  assert.deepEqual(statusMail(fake.mailer), []);
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.db.read('applications/a1').status, 'ready');

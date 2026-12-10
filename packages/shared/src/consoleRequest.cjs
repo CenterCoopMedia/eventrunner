@@ -88,15 +88,15 @@ const CONSOLE_REQUEST_CLIENT_LABELS = Object.freeze({
   archived: 'Your site is switched off',
 });
 
-/** Client phrases and conservative slow-display windows, independent of private build labels. */
+/** Client phrases for the provisioner's stages. */
 const CONSOLE_BUILD_PHASES = Object.freeze([
-  { steps: ['project', 'firebase', 'deploy-identity'], label: 'Setting up your hosting', slowAfterMinutes: 90 },
-  { steps: ['web-address', 'sign-in'], label: 'Setting up your web address', detail: 'This step can take up to an hour.', slowAfterMinutes: 60 },
-  { steps: ['email', 'tickets'], label: 'Setting up email and tickets', slowAfterMinutes: 90 },
-  { steps: ['environment', 'first-deploy', 'mail-webhooks'], label: 'Installing your site', slowAfterMinutes: 90 },
-  { steps: ['seed'], label: 'Adding your event details and team', slowAfterMinutes: 90 },
-  { steps: ['full-deploy'], label: 'Publishing your site', slowAfterMinutes: 90 },
-  { steps: ['ready'], label: 'Emailing the link to your site', slowAfterMinutes: 90 },
+  { steps: ['project', 'firebase', 'deploy-identity'], label: 'Setting up your hosting' },
+  { steps: ['web-address', 'sign-in'], label: 'Setting up your web address' },
+  { steps: ['email', 'tickets'], label: 'Setting up email and tickets' },
+  { steps: ['environment', 'first-deploy', 'mail-webhooks'], label: 'Installing your site' },
+  { steps: ['seed'], label: 'Adding your event details and team' },
+  { steps: ['full-deploy'], label: 'Publishing your site' },
+  { steps: ['ready'], label: 'Emailing the link to your site' },
 ].map((phase) => Object.freeze({ ...phase, steps: Object.freeze(phase.steps) })));
 
 module.exports = {
