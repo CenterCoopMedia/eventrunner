@@ -134,6 +134,11 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     // The motif set (design brief §3.8), written to data-motif-set on
     // <html>. The motif set is an attribute, not a color.
     motifSet: theme.motifSet,
+    // The nameplate mark, the inverse band and the photo treatment: the
+    // shell and the ticket page read them before config/theme arrives.
+    nameplateMark: theme.nameplateMark,
+    sectionBand: theme.sectionBand,
+    imageTreatment: theme.imageTreatment,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

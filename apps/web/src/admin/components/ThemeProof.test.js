@@ -18,6 +18,10 @@ import {
 
 const page = (id) => PROOF_PAGES.find((entry) => entry.id === id);
 
+it('offers the ticket page, where the ticket band shows', () => {
+  expect(proofPath(page('tickets'), [])).toBe('/tickets');
+});
+
 it('keeps late styles before the proof override and releases the copies on cleanup', async () => {
   const app = document.implementation.createHTMLDocument();
   const proof = document.implementation.createHTMLDocument();

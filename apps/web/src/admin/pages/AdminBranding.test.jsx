@@ -536,9 +536,8 @@ describe('the proof', () => {
 
   it('previews the session page a shared link lands on', async () => {
     await import('../../pages/SessionDetail.jsx');
-    // PROOF_PAGES covers the four routes a visitor navigates to. Session
-    // detail is the fifth, and it is the one page most visitors reach
-    // first — the page where a theme meets one session's own type, room,
+    // PROOF_PAGES covers the routes a visitor navigates to, and session
+    // detail, the one page most visitors reach first — the page where a theme meets one session's own type, room,
     // and speakers.
     await renderBranding(PRESET_THEME);
     fireEvent.change(getByLabelText('Page'), { target: { value: 'session' } });

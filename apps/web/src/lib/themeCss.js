@@ -280,9 +280,14 @@ export function buildRuntimeThemeCss(themeDoc) {
   if (rootLines.length > 0) blocks.push(`:root {\n${rootLines.join('\n')}\n}`);
   for (const mode of THEME_MODES) {
     if (modeLines[mode].length === 0) continue;
+    // Each list ends with the inverse band's twins (scripts/lib/tokens.cjs
+    // modeSelector): a band takes the other mode's palette, client
+    // overrides included.
     const selectors = mode === 'light'
-      ? [':root', ":root[data-mode='light']", ":root[data-theme][data-mode='light']"]
-      : [":root[data-mode='dark']", ":root[data-theme][data-mode='dark']"];
+      ? [':root', ":root[data-mode='light']", ":root[data-theme][data-mode='light']",
+        ":root[data-mode='dark'] .tone-band", ":root[data-theme][data-mode='dark'] .tone-band"]
+      : [":root[data-mode='dark']", ":root[data-theme][data-mode='dark']",
+        ":root[data-mode='light'] .tone-band", ":root[data-theme][data-mode='light'] .tone-band"];
     blocks.push(`${selectors.join(',\n')} {\n${modeLines[mode].join('\n')}\n}`);
     const declarations = Object.entries(deriveMoreContrastColors(palettes[mode])).map(([name, rgb]) =>
       `  ${name === 'secondary' ? '--color-text-secondary-rgb' : RULE_PROPS[name]}: ${rgb.join(' ')};`);
@@ -308,6 +313,8 @@ const PRINT_SELECTORS = Object.freeze([
   'html:root:not([data-mode])',
   "html:root[data-mode='dark']",
   "html:root[data-theme][data-mode='dark']",
+  'html:root[data-mode] .tone-band',
+  'html:root[data-theme][data-mode] .tone-band',
 ]);
 
 /**

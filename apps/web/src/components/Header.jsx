@@ -13,6 +13,7 @@
 import { PublicLink as Link } from './PublicLink.jsx';
 import { DEFAULT_HEADER, THEME_HEADERS } from 'shared/themeAppearance';
 import Nameplate from './editorial/Nameplate.jsx';
+import Motif from './editorial/Motif.jsx';
 
 /**
  * The dates and place line, in the body face under the identity. Renders
@@ -36,6 +37,7 @@ function Dateline({ dates, place, className = '' }) {
  *   mark?: import('react').ReactNode,
  *   identity?: 'icon' | 'name' | 'logo' | 'both', // what `mark` is: an icon (the name yields to it on phones), an icon beside a name that always shows, the logo instead of the name, or the logo with it
  *   to?: string,                 // where the identity links
+ *   motifMark?: boolean,         // the motif set's nameplate mark beside the name (theme.nameplateMark)
  *   mobileControl?: import('react').ReactNode, // small-screen navigation disclosure
  *   actions?: import('react').ReactNode, // the account control and the ticket button
  *   children?: import('react').ReactNode,  // the navigation
@@ -49,6 +51,7 @@ export default function Header({
   mark = null,
   identity = 'icon',
   to = '/',
+  motifMark = false,
   children = null,
   mobileControl = null,
   actions = null,
@@ -73,10 +76,21 @@ export default function Header({
       {name}
     </span>
   );
+  // The motif mark rides with the name and never stands in for it, so it
+  // stays out when only the logo shows or the name is blank, and leaves
+  // with the name where an icon takes the name's place on phones.
+  const motifNode = motifMark && !logoOnly && name
+    ? <Motif slot="nameplate-mark" className={`site-header-motif-mark${titleClass ? ' site-header-motif-mark--with-mark' : ''}`} />
+    : null;
+  // With the mark on, it and the name travel as one unit, so a stacked
+  // logo-and-name header on a phone keeps the mark beside the name.
+  const named = motifNode
+    ? <span className="site-header-named inline-flex min-w-0 max-w-full items-center gap-xs">{motifNode}{title}</span>
+    : title;
   const wordmark = (
     <span className={`inline-flex max-w-full items-start gap-xs${logoAndName ? ' site-header-wordmark--both' : ''}`}>
       {mark}
-      {title}
+      {named}
     </span>
   );
   const identityLink = (body) => (
@@ -106,15 +120,16 @@ export default function Header({
       </p>
     );
   } else if (treatment === 'compact') {
-    // The nameplate device at running-header size.
+    // The nameplate device at running-header size. Beside an icon, the
+    // motif mark travels with the name; with no icon it takes the mark slot.
     identityNode = (
       <Nameplate
         variant="compact"
-        name={logoAndName ? wordmark : title}
+        name={logoAndName ? wordmark : mark ? named : title}
         dates={dates}
         edition={place}
         to={to}
-        mark={logoAndName ? null : mark}
+        mark={logoAndName ? null : (mark || motifNode)}
       />
     );
   } else {

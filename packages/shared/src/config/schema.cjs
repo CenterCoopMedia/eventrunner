@@ -41,6 +41,8 @@ const {
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
+  THEME_SECTION_BANDS,
+  THEME_IMAGE_TREATMENTS,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
   THEME_MODE_POLICIES,
@@ -870,6 +872,9 @@ function validateTheme(theme) {
   if (theme.hyphenateWords != null && typeof theme.hyphenateWords !== 'boolean') {
     errors.push('theme.hyphenateWords: must be true or false');
   }
+  if (theme.nameplateMark != null && typeof theme.nameplateMark !== 'boolean') {
+    errors.push('theme.nameplateMark: must be true or false');
+  }
 
   // The preset (brief §4). `data-theme` carries this id, and it is the base
   // every other theme field refines.
@@ -991,6 +996,9 @@ function validateTheme(theme) {
     // The admin's colours: the brand colour, or one house scheme by id.
     // Optional: a document that says nothing follows the brand colour.
     ['adminScheme', ADMIN_SCHEME_IDS],
+    // The inverse band and the photo treatment (shared/themeAppearance).
+    ['sectionBand', THEME_SECTION_BANDS],
+    ['imageTreatment', THEME_IMAGE_TREATMENTS],
   ];
   for (const [field, allowed] of enums) {
     if (theme[field] == null) continue;

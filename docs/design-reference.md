@@ -151,10 +151,13 @@ A set of small drawings that carry a style's vocabulary, in four slots: A sectio
 - **Botanical** — leaves, seed heads, specimen sprigs. On for Field Guide.
 - **Fauna** — the same idea in animals.
 - **Cartographic** — compass points, contour fragments, route marks. On for Atlas. Empty states use a rule and text without a separate drawing.
+- **Cat and pothos** — a seated house cat and a trailing pothos vine, drawn for a newsroom windowsill. Not on for any style; a client picks it.
 
 They take the site's own ink and never carry a colour of their own, so a set cannot fight a client's palette.
 
-**Held-up figure.** A wait past one second shows a small figure drawn in the set: The seedling waves, the bird pecks, the compass needle hunts. With no set, the ampersand rocks on its heel. At ten seconds the gesture turns the other way, and it moves until the wait ends. Busy buttons show the ampersand at 20px. The admin keeps its ring.
+**Header mark.** The set's nameplate mark shows beside the event name only when **Show a small drawing beside the event name** is on. It is off for every event until staff turn it on, and it never stands in for a logo. The section mark slot is drawn for every set but no public page renders it yet.
+
+**Held-up figure.** A wait past one second shows a small figure drawn in the set: The seedling waves, the bird pecks, the compass needle hunts, the cat's tail swishes. With no set, the ampersand rocks on its heel. At ten seconds the gesture turns the other way, and it moves until the wait ends. Busy buttons show the ampersand at 20px. The admin keeps its ring.
 
 **Engine.** `config/theme.motifSet` names the set; `data-motif-set` on the root element does the switching, because a custom property cannot rewrite the asset another custom property points at. A motif renders as a `mask-image` painted with the ink token, or as an inline SVG symbol reading `currentColor` — never as an `<img>`, never as a `url()` fill.
 
@@ -245,6 +248,14 @@ Publishing is refused when any defined foreground/background pair fails its bar,
 ### Modes
 
 `light`, `dark`, or `system`. Every style defines both palettes, so no choice here leaves the site half-dressed. The mode arrives as `data-mode` on the root element, written by the runtime; a deployment whose policy is not `light` also gets a first-paint block, so the ground is right before that attribute lands and a reader never sees a flash of the other mode.
+
+### The inverse band
+
+**Ticket page background** can set the ticket section, from sign-in through checkout, on a band in the other mode's palette: Dark ink on the light ground under a dark site, light on dark under a light one. The band is a class, `.tone-band`, and every mode block names it under the opposite mode, so each semantic token on the band resolves from the other palette, client overrides included. Contrast holds because each palette already passes on its own. The ground runs to the viewport edges through a one-colour border image with a sideways outset, so the band adds no scroll width and shifts nothing. Beside a side navigation rail on a wide screen the band stays in the page column, because the rail keeps the page palette. Print sets the band in the light edition with the rest of the page. The admin's page preview has a Tickets page, where the band inverts against the preview's own mode.
+
+### Photo style
+
+**Photo style** can show the event photo on the homepage and the schedule, and each banner's own image, as a newspaper halftone: Warm black and white, a little more contrast, and a 4px dot screen cut by a mask with hard stops, so it is a pattern rather than a shade. It is screen only, so print keeps the photo as uploaded. The choice lands as `data-image-treatment` on the root element, and the attribute is absent unless a client picks it.
 
 ## Tokens
 

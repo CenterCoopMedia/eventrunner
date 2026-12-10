@@ -1,4 +1,9 @@
 export {
+  THEME_SECTION_BANDS,
+  THEME_IMAGE_TREATMENTS,
+  resolveSectionBand,
+  resolveImageTreatment,
+  resolveNameplateMark,
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
   resolveHeaderLogo,

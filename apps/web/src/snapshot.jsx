@@ -64,6 +64,7 @@ export async function renderSnapshots() {
     attributes: {
       'data-theme': attributes.theme,
       'data-motif-set': attributes.motifSet,
+      ...(attributes.imageTreatment ? { 'data-image-treatment': attributes.imageTreatment } : {}),
       'data-texture': theme.texture,
       'data-density': theme.density,
       'data-mode': theme.mode === 'dark' ? 'dark' : 'light',

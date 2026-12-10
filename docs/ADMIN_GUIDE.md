@@ -128,8 +128,8 @@ The square icon also sets the app icon. A phone or a desktop browser shows the a
 **Advanced.** Everything else the system can do, behind a disclosure, and none of it is needed for a finished site:
 
 - *Typography* — the heading face, picked from the alternates your style offers, and any of the four font roles named outright from the 23-family library.
-- *Illustrations* — a set of small drawings that carry the style's vocabulary, or none. They take the site's own ink and never carry a colour of their own, so they cannot fight your palette.
-- *Surface and shape* — the surface texture, the corners, the spacing, and any extra control your style has of its own.
+- *Illustrations* — a set of small drawings that carry the style's vocabulary, or none. They take the site's own ink and never carry a colour of their own, so they cannot fight your palette. **Show a small drawing beside the event name** puts the set's small mark in the header next to the name. It stays off until you turn it on.
+- *Surface and shape* — the surface texture, the corners, the spacing, and any extra control your style has of its own. **Ticket page background** can set the ticket page on a band in your other colour set: Light on a dark site, dark on a light one. **Photo style** can show the event photo on the homepage and the schedule, and each banner's own image, in warm black and white through a fine dot screen, like a newspaper photo. Both start at the plain choice, so a site looks the same until you change them.
 - *Advanced colour settings* — edit the remaining colour roles, with a light tab and a dark tab holding separate values.
 
 **Most staff never open Advanced**, and that is the intended outcome: Every value in there is normally worked out from the site style and the one brand colour. Setting a colour by hand takes it out of that derivation permanently, so it stops moving when your brand colour moves. Open **Advanced colour settings** when a brand guide names an exact value that the derived one does not reach; not to explore.

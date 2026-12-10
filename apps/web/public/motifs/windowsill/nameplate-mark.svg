@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A seated house cat seen from the front, its tail curled up one
+       side. Drawn for the 24px nameplate slot: strokes render at 1.2px. -->
+  <path d="M33 40 L31 13 L44 24 C48 22.5 52 22.5 56 24 L69 13 L67 40 C67 51 59 54 50 54 C41 54 33 51 33 40 Z"/>
+  <path d="M40 52 C29 61 26 76 28 90 L72 90 C74 76 71 61 60 52"/>
+  <path d="M72 89 C86 89 90 79 87 70 C85 64 80 62 77 64"/>
+  <path d="M44 90 L44 79 M56 90 L56 79"/>
+  <circle cx="43.5" cy="38" r="2.6" fill="currentColor" stroke="none"/><circle cx="56.5" cy="38" r="2.6" fill="currentColor" stroke="none"/>
+</svg>

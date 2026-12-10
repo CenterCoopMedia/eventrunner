@@ -272,7 +272,54 @@ function resolveFooterLogo(theme) {
   return typeof theme?.footerLogo === 'boolean' ? theme.footerLogo : true;
 }
 
+/**
+ * Which part of a page sits on a band in the other mode's palette: none, or
+ * the ticket section. A dark site shows its tickets on its light
+ * palette and a light site on its dark one, so every pair inside the band is
+ * a pair the other mode already passes. Off unless a client picks it.
+ */
+const THEME_SECTION_BANDS = Object.freeze(['none', 'tickets']);
+
+/**
+ * How the hero and banner photographs render: as uploaded, or through a
+ * halftone dot screen in the theme's own ink. Off unless a client picks it.
+ */
+const THEME_IMAGE_TREATMENTS = Object.freeze(['none', 'halftone']);
+
+/**
+ * @param {object} theme
+ * @returns {'none'|'tickets'}
+ */
+function resolveSectionBand(theme) {
+  return THEME_SECTION_BANDS.includes(theme?.sectionBand) ? theme.sectionBand : 'none';
+}
+
+/**
+ * @param {object} theme
+ * @returns {'none'|'halftone'}
+ */
+function resolveImageTreatment(theme) {
+  return THEME_IMAGE_TREATMENTS.includes(theme?.imageTreatment) ? theme.imageTreatment : 'none';
+}
+
+/**
+ * Whether the header shows the motif set's nameplate mark beside the event
+ * name. Only an explicit `true` turns it on, so every event saved before the
+ * setting existed renders exactly as it did.
+ *
+ * @param {object} theme
+ * @returns {boolean}
+ */
+function resolveNameplateMark(theme) {
+  return theme?.nameplateMark === true;
+}
+
 module.exports = {
+  THEME_SECTION_BANDS,
+  THEME_IMAGE_TREATMENTS,
+  resolveSectionBand,
+  resolveImageTreatment,
+  resolveNameplateMark,
   THEME_HEADER_LOGOS,
   THEME_HERO_LOGOS,
   resolveHeaderLogo,

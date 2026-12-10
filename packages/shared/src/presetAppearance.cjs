@@ -156,6 +156,7 @@ const MOTIF_SET_IDS = Object.freeze([
   'botanical',
   'fauna',
   'cartographic',
+  'windowsill',
 ]);
 
 module.exports = { PRESET_APPEARANCE, MOTIF_SET_IDS };

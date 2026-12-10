@@ -628,6 +628,26 @@ function scopedSelector(attributes) {
 }
 
 /**
+ * A mode block's selector: the inverse band, then the scoped pair.
+ *
+ * An element with `.tone-band` (shared/themeAppearance THEME_SECTION_BANDS)
+ * takes the OTHER mode's block: on a dark page it carries the light
+ * palette, on a light page the dark one. So every pair inside a band is a
+ * pair the other mode already passes, and a band needs no colour of its
+ * own. The band selector mirrors the root one, `:root[data-theme]` included,
+ * so a preset's band outranks the base band the way its page block
+ * outranks the base page block.
+ *
+ * @param {string} attributes e.g. "[data-theme='civic'][data-mode='light']"
+ * @returns {string}
+ */
+function modeSelector(attributes) {
+  const inverse = attributes.replace(/data-mode='(light|dark)'/, (match, mode) =>
+    `data-mode='${mode === 'light' ? 'dark' : 'light'}'`);
+  return `:root${inverse} .tone-band,\n${scopedSelector(attributes)}`;
+}
+
+/**
  * One block of custom properties.
  *
  * @param {string} selector
@@ -753,6 +773,10 @@ function printPaletteBlock(policy, names, light) {
     ...(policy === 'light' ? [] : ['html:root:not([data-mode])']),
     "html:root[data-mode='dark']",
     "html:root[data-theme][data-mode='dark']",
+    // An inverse band on a light page carries the dark palette on screen;
+    // on paper it prints the light edition like everything else.
+    'html:root[data-mode] .tone-band',
+    'html:root[data-theme][data-mode] .tone-band',
   ];
   return [
     '',
@@ -825,7 +849,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        scopedSelector("[data-mode='light']"),
+        modeSelector("[data-mode='light']"),
         names,
         values.light,
         'Light palette (brief §3.3). Every color token is defined in both mode blocks.',
@@ -834,7 +858,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        scopedSelector("[data-mode='dark']"),
+        modeSelector("[data-mode='dark']"),
         names,
         values.dark,
         'Dark palette (brief §3.3). Its own palette, never light mode reversed.',
@@ -869,7 +893,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
         lines.push('');
         lines.push(
           ...colorBlock(
-            scopedSelector(`[data-theme='${id}'][data-mode='${mode}']`),
+            modeSelector(`[data-theme='${id}'][data-mode='${mode}']`),
             preset.names,
             preset.values[mode],
             `${id} — ${mode}` +
@@ -883,15 +907,15 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     const contrastValues = moreContrastValues(palettes.dark);
     const contrastLines = [
       ...moreContrastBlock(':root', palettes.light),
-      ...moreContrastBlock(scopedSelector("[data-mode='light']"), palettes.light),
-      ...moreContrastBlock(scopedSelector("[data-mode='dark']"), palettes.dark),
+      ...moreContrastBlock(modeSelector("[data-mode='light']"), palettes.light),
+      ...moreContrastBlock(modeSelector("[data-mode='dark']"), palettes.dark),
       ...firstPaintDarkBlock(policy, Object.keys(contrastValues), contrastValues,
         'More contrast before data-mode lands.', ':root:not([data-mode]):not(:has(.admin-room))'),
     ];
     for (const id of THEME_PRESET_IDS) {
       const presetPalettes = id === activePreset ? palettes : getPreset(id).palette;
       for (const mode of THEME_MODES) {
-        contrastLines.push(...moreContrastBlock(scopedSelector(`[data-theme='${id}'][data-mode='${mode}']`), presetPalettes[mode]));
+        contrastLines.push(...moreContrastBlock(modeSelector(`[data-theme='${id}'][data-mode='${mode}']`), presetPalettes[mode]));
       }
     }
     lines.push('', '@media screen and (prefers-contrast: more) {', ...contrastLines.flatMap((line) => line.split('\n').map((part) => `  ${part}`)), '}');
@@ -921,7 +945,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        scopedSelector("[data-mode='light']"),
+        modeSelector("[data-mode='light']"),
         stateTokens.names,
         stateTokens.values.light,
         'State tint shares — light. Ink mixed into the control\'s own ground.',
@@ -930,7 +954,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
     lines.push('');
     lines.push(
       ...colorBlock(
-        scopedSelector("[data-mode='dark']"),
+        modeSelector("[data-mode='dark']"),
         stateTokens.names,
         stateTokens.values.dark,
         'State tint shares — dark. The higher share: ink reads as a smaller ' +

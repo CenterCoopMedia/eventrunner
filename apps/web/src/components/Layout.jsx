@@ -60,6 +60,7 @@ import {
   THEME_HEADER_LOGOS,
   resolveFooterLogo,
   resolveHeader,
+  resolveNameplateMark,
   resolveHeaderLogo,
   resolveNavPlacement,
 } from 'shared/themeAppearance';
@@ -624,6 +625,7 @@ export default function Layout() {
             name={historicalDemo && markSrc && !markFailed ? '' : plate.name}
             dates={plate.dates}
             place={plate.edition}
+            motifMark={resolveNameplateMark(theme)}
             // An unchosen mode keeps the rule the header always had: the
             // logo or icon leads and the name yields to it on phones. A
             // chosen mode whose logo is missing or failed keeps the name.

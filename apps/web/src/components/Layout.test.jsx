@@ -302,6 +302,30 @@ describe('Layout branding mark', () => {
   });
 });
 
+// The nameplate mark is opt-in per event. An event saved before the switch
+// existed, or one that names a motif set without it, renders as it did.
+describe('Layout nameplate mark', () => {
+  const markIn = (container) => container.querySelector('header [data-motif-slot="nameplate-mark"]');
+
+  it.each([
+    ['no theme fields', {}],
+    ['a motif set alone', { motifSet: 'windowsill' }],
+    ['a stray non-boolean value', { motifSet: 'windowsill', nameplateMark: 'true' }],
+    ['the switch off', { motifSet: 'windowsill', nameplateMark: false }],
+  ])('leaves the header unchanged with %s', (_label, themeDoc) => {
+    const { container } = renderShell({}, { themeDoc });
+    expect(markIn(container)).toBeNull();
+  });
+
+  it('draws the mark beside the name when the event turns it on', () => {
+    const { container } = renderShell({}, { themeDoc: { motifSet: 'windowsill', nameplateMark: true } });
+    const mark = markIn(container);
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('header').textContent).toContain('[Fixture] Example Conference 2027');
+  });
+});
+
 describe('Layout footer logo', () => {
   it('shows the footer slot from Storage', () => {
     const { container } = renderShell({ footer: 'branding/abc123/footer.png' });
