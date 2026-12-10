@@ -6,6 +6,8 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -29,7 +31,7 @@ jobs:
       contents: read
       statuses: read
       actions: read
-    # PRs and merge groups select tiers by changed paths. Manual runs use all tiers.
+    # PRs and merge groups select tiers by changed paths. Main pushes and manual runs use all tiers.
     outputs:
       local: ${{ steps.local.outputs.verified }}
       tested: ${{ steps.tested.outputs.verified }}
@@ -82,10 +84,10 @@ jobs:
       - name: Classify the changed paths
         id: classify
         # Load the security tier rules from the base for both PRs and merge groups.
-        # Manual runs have no base commit and use the checked-out file.
+        # Main pushes and manual runs use the checked-out file.
         run: |
           script=scripts/ci/classify-changes.cjs
-          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             script="$RUNNER_TEMP/classify-changes.cjs"
             git show "$GITHUB_BASE_SHA:scripts/ci/classify-changes.cjs" > "$script"
           fi
@@ -168,8 +170,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history: manual runs scan all history, and a shallow
-          # checkout would only ever scan the tip commit.
+          # Main pushes and manual runs scan all history.
           fetch-depth: 0
       - name: Install gitleaks
         timeout-minutes: 2
@@ -184,7 +185,7 @@ jobs:
         run: |
           ./gitleaks detect --source . --log-opts="$GITHUB_BASE_SHA..$GITHUB_HEAD_SHA" --redact -v
       - name: gitleaks (full history)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: ./gitleaks detect --source . --log-opts="--all" --redact -v
 
   docs:
@@ -679,10 +680,10 @@ jobs:
           E2E_SELECTED: ${{ needs.changes.outputs.e2e }}
           E2E_RESULT: ${{ needs.e2e.result }}
         # PRs and merge groups load the aggregate verifier from their base
-        # commit (#354). Manual runs use the checked-out verifier.
+        # commit (#354). Main pushes and manual runs use the checked-out verifier.
         run: |
           script=scripts/ci/verify-gate.cjs
-          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+          if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == merge_group ]]; then
             script="$RUNNER_TEMP/verify-gate.cjs"
             git show "$GITHUB_BASE_SHA:scripts/ci/verify-gate.cjs" > "$script"
           fi

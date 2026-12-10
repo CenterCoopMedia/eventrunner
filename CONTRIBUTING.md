@@ -118,7 +118,7 @@ The full interface bar — accessibility, typography, color tokens, motion, and 
 | `node scripts/check-dco.cjs <base> <head>` | Every non-merge commit in the pull request's range carries a DCO `Signed-off-by` trailer — see [Sign your commits](#sign-your-commits-dco) |
 | `node scripts/dev/login-smoke.mjs` | Live Playwright smoke test of the emailed-code sign-in flow against the Functions/Firestore/Auth emulators (dev tool, not run by CI) |
 
-CI runs the trust checks and selected tiers on every pull request, credential-free. A manual CI run checks the full matrix. Fork PRs run on GitHub-hosted runners without credentials.
+CI runs the trust checks and selected tiers on every pull request. Pushes to main and manual runs check the full hosted matrix. Fork PRs run on GitHub-hosted runners without credentials.
 
 ### Proportional CI
 
@@ -129,9 +129,9 @@ A pull request runs that classifier from the base commit, so the pull request ca
 The `CI gate` job is the stable aggregate check for branch protection. A job
 that the classifier did not select is expected to be skipped. The gate runs
 with `always()` and rejects cancelled or failed selected tiers. A cancelled
-latest run must be rerun successfully before merging. Merges do not
-repeat the matrix that passed on the pull request. Deployment verification
-still runs. All tiers remain credential-free.
+latest run must be rerun successfully before merging. The push to main runs
+every tier and scans the full Git history for secrets. All tiers remain
+credential-free.
 
 ### Local CI on operator machines
 
@@ -164,8 +164,8 @@ checks the newest status on the exact head, with the full base SHA in its
 context. The result must come from that publisher and be less than 24 hours
 old. The verifier is read from the PR's base. Missing, stale, conflicting, or
 untrusted results use the hosted checks. Fork PRs always use hosted checks.
-An updated base or head needs a new local run. A manual workflow run always
-uses the hosted matrix. Superseded PR runs are canceled.
+An updated base or head needs a new local run. Main pushes and manual runs
+always use the hosted matrix. Superseded PR runs are canceled.
 
 GitHub still runs DCO, secret scanning, and the required `CI gate`. Branch
 protection and review requirements stay in force. The local publisher is a

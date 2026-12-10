@@ -51,10 +51,10 @@ test('requires success for selected jobs and skipped for unselected jobs', () =>
 
 test('rejects an unsupported event type', () => {
   const env = passingEnvironment();
-  env.EVENT_NAME = 'push';
+  env.EVENT_NAME = 'schedule';
   env.DCO_RESULT = 'skipped';
 
-  assert.throws(() => verifyGate(env), /EVENT_NAME must be pull_request, merge_group or workflow_dispatch/);
+  assert.throws(() => verifyGate(env), /EVENT_NAME must be pull_request, merge_group, push or workflow_dispatch/);
 });
 
 test('merge groups require hosted tiers and secret scan, with DCO checked at PR admission', () => {
@@ -80,16 +80,18 @@ test('local evidence replaces selected tiers but retains the trust checks', () =
   assert.throws(() => verifyGate(env), /SECRETS_RESULT must be success/);
 });
 
-test('missing local decision fails closed and manual runs cannot use local results', () => {
+test('missing local decision fails closed and main pushes and manual runs cannot use local results', () => {
   const env = passingEnvironment();
   delete env.LOCAL_VALIDATED;
   assert.throws(() => verifyGate(env), /LOCAL_VALIDATED/);
-  env.LOCAL_VALIDATED = 'true';
-  env.EVENT_NAME = 'workflow_dispatch';
-  env.DCO_RESULT = 'skipped';
-  assert.throws(() => verifyGate(env), /Only pull requests/);
-  env.LOCAL_VALIDATED = 'false';
-  assert.doesNotThrow(() => verifyGate(env));
+  for (const eventName of ['push', 'workflow_dispatch']) {
+    env.LOCAL_VALIDATED = 'true';
+    env.EVENT_NAME = eventName;
+    env.DCO_RESULT = 'skipped';
+    assert.throws(() => verifyGate(env), /Only pull requests/);
+    env.LOCAL_VALIDATED = 'false';
+    assert.doesNotThrow(() => verifyGate(env));
+  }
 });
 
 test('a merge group that reuses a tested tree must skip every selected tier', () => {
