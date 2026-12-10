@@ -275,6 +275,10 @@ async function call(ctx, label, url, {
     && body.errors.some((error) => /(?:dns records?|record quota).{0,40}(?:limit|quota|maximum)|(?:limit|quota|maximum).{0,40}dns records?/i.test(error?.message))) {
     throw capacityError('Cloudflare rejected the DNS record because its quota was reached. Check the current DNS record usage.');
   }
+  if (method === 'POST' && url.startsWith(GITHUB) && /\/environments\/[^/]+\/variables$/.test(url)
+    && /(?:maximum|quota|limit).{0,40}variables|variables.{0,40}(?:maximum|quota|limit)/i.test(body.message || '')) {
+    throw capacityError('GitHub rejected the deployment variable because the Environment reached its variable limit.');
+  }
   const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
   err.status = response.status;
   err.needsHelp = transientStatus(response.status) || (visibleAfterCreate && response.status === 404);
@@ -2137,6 +2141,12 @@ async function postmarkCapacity(ctx, limit) {
   return limit ? { used, limit, needed } : { used, needed, unknown: 'Enter the server limit from the current Postmark plan in Console settings.' };
 }
 
+async function postmarkDomainCapacity(ctx) {
+  const page = await postmarkAccount(ctx, 'read account domain usage', '/domains?count=500&offset=0');
+  const used = capacityCount(page.TotalCount) ?? (Array.isArray(page.Domains) && page.Domains.length < 500 ? page.Domains.length : null);
+  return { used, unknown: 'The Postmark Domains API reports usage without a plan limit.' };
+}
+
 async function dnsCapacity(ctx) {
   const { CLOUDFLARE_ZONE_ID: zone, CLOUDFLARE_API_TOKEN: token } = ctx.deps.env;
   const headers = { Authorization: `Bearer ${token}` };
@@ -2167,33 +2177,44 @@ async function googleCapacity(ctx) {
     const checked = await google(ctx, 'read project quota settings',
       `https://cloudquotas.googleapis.com/v1/${settings.gcpFolder}/locations/global/services/cloudresourcemanager.googleapis.com/quotaInfos`,
       { allow: [403, 404], quiet: true });
-    return { needed: 1, unknown: checked
+    const query = new URLSearchParams({ parent: settings.gcpFolder, showDeleted: 'true' });
+    const projects = await googleInventory(ctx, 'read the folder projects', `${CRM}/projects?${query}`, 'projects');
+    return { needed: 1, used: projects?.length ?? null, unknown: checked
       ? 'Folder limits do not show the creating account’s project allotment.'
       : 'The provisioner cannot read the folder quota or the creating account’s project allotment.' };
   });
   const billingCheck = await capacityCheck('Cloud Billing', async () => {
-    const account = await google(ctx, 'read the billing account', `${BILLING}/billingAccounts/${settings.billingAccount}`, { quiet: true });
-    return account.open === false ? { blocked: 'The selected Cloud Billing account is closed.' }
-      : { unknown: 'Cloud Billing does not return an account project ceiling.' };
+    const accountUrl = `${BILLING}/billingAccounts/${settings.billingAccount}`;
+    const account = await google(ctx, 'read the billing account', accountUrl, { quiet: true });
+    if (account.open === false) return { blocked: 'The selected Cloud Billing account is closed.' };
+    const projects = await googleInventory(ctx, 'read the billing account projects', `${accountUrl}/projects`, 'projectBillingInfo');
+    return { used: projects?.length ?? null, unknown: 'Cloud Billing does not return an account project ceiling.' };
   });
   const hosting = `${HOSTING}/projects/${ctx.projectId}/sites`;
   const apps = `${FIREBASE}/projects/${ctx.projectId}:searchApps`;
   const reads = [[hosting, 'Firebase Hosting sites', 'sites', 36], [apps, 'Firebase apps', 'apps', 30]];
   const firebaseChecks = await Promise.all(reads.map(([url, resource, key, limit]) => capacityCheck(resource, async () => {
     if (!project) return { limit, unknown: 'A new project needs one resource. Existing project usage is unavailable before creation.' };
-    let used = 0;
-    let reusable = false;
-    let next = '';
-    do {
-      const page = await google(ctx, `read ${resource}`, next ? `${url}?pageToken=${encodeURIComponent(next)}` : url, { quiet: true });
-      const items = page[key] || [];
-      used += items.length;
-      reusable ||= key === 'sites' ? items.length > 0 : items.some((app) => app.platform === 'WEB');
-      next = page.nextPageToken;
-    } while (next);
-    return { used, limit, needed: reusable ? 0 : 1 };
+    const items = await googleInventory(ctx, `read ${resource}`, url, key);
+    if (!items) return { limit, unknown: 'The provisioner cannot read this resource in the existing project.' };
+    const reusable = key === 'sites' ? items.length > 0 : items.some((app) => app.platform === 'WEB');
+    return { used: items.length, limit, needed: reusable ? 0 : 1 };
   })));
   return [projectCheck, billingCheck, ...firebaseChecks];
+}
+
+async function googleInventory(ctx, label, url, field) {
+  const target = new URL(url);
+  const items = [];
+  for (;;) {
+    const page = await google(ctx, label, target.href, { allow: [403, 404], quiet: true });
+    if (!page) return null;
+    const rows = page[field] ?? [];
+    if (!Array.isArray(rows)) return null;
+    items.push(...rows);
+    if (!page.nextPageToken) return items;
+    target.searchParams.set('pageToken', page.nextPageToken);
+  }
 }
 
 async function checkProvisionCapacity({ appId, deps }) {
@@ -2208,20 +2229,24 @@ async function checkProvisionCapacity({ appId, deps }) {
   const siteSettings = await buildSettings(db, appId, app, build?.resources);
   const ctx = { deps, app, appId, attemptId, recordRef, settings: siteSettings, projectId: siteSettings.projectId,
     domain: siteAddress(siteNameOf(app)), eventName: reviewedAnswers(app)?.event?.name || '', steps: [] };
-  const [postmark, dns, googleChecks, github] = await Promise.all([
+  const [postmark, postmarkDomains, dns, googleChecks, github] = await Promise.all([
     capacityCheck('Postmark servers', () => postmarkCapacity(ctx, settings.postmarkServerLimit)),
+    capacityCheck('Postmark sending domains', () => postmarkDomainCapacity(ctx)),
     capacityCheck('Cloudflare DNS records', () => dnsCapacity(ctx)),
     googleCapacity(ctx),
     capacityCheck('GitHub environment variables', async () => {
-      const { stored } = await readEnvironment(ctx, siteSettings.environment, { administration: 'read', environments: 'read' });
+      const { stored } = await readEnvironment(ctx, siteSettings.environment, { actions: 'read', environments: 'read' });
       return { used: stored.size, limit: 100, needed: stored.has(OWNER_VARIABLE) ? 0 : 1 };
     }),
   ]);
-  const checks = [postmark, dns, ...googleChecks, github];
+  const checks = [postmark, postmarkDomains, dns, ...googleChecks, github];
   const confirmed = await db.runTransaction(async (tx) => {
     const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
     if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
-    tx.set(recordRef, { capacityPreflight: { checkedAt: new Date(now()), checks } }, { merge: true });
+    tx.set(recordRef, {
+      ...(!record.exists ? { state: 'queued', resources: { dnsInventoryComplete: true } } : {}),
+      capacityPreflight: { checkedAt: new Date(now()), checks },
+    }, { merge: true });
     return true;
   });
   if (!confirmed) return 0;

@@ -677,13 +677,26 @@ test('reusing a Postmark server or confirming an unlimited plan needs no free se
     await fake.db.doc('console_config/settings').update({ postmarkServerLimit: limit });
     fake.state.servers.push({ ID: 1, Name: limit === 1 ? 'nclocal' : 'used' });
     assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
-    const capacity = fake.db.read('console_builds/a1').capacityPreflight.checks.find(({ resource }) => resource === 'Postmark servers');
+    const build = fake.db.read('console_builds/a1');
+    assert.equal(build.state, 'queued');
+    assert.equal(build.resources.dnsInventoryComplete, true);
+    const capacity = build.capacityPreflight.checks.find(({ resource }) => resource === 'Postmark servers');
     assert.equal(capacity.used, 1);
     if (limit === 1) assert.equal(capacity.needed, 0);
     if (limit === 'unlimited') assert.equal(capacity.unlimited, true);
     if (limit === null) assert.match(capacity.unknown, /current Postmark plan/);
     assert.equal(fake.state.project, null);
   }
+});
+
+test('a full Cloudflare zone blocks a new site when its DMARC record needs a slot', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = (url, init) => url.endsWith('/dns_records/usage')
+    ? Promise.resolve(answer({ result: { record_quota: 200, record_usage: 200 } })) : fetch(url, init);
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.state.project, null);
+  assert.match(fake.db.read('console_builds/a1').error, /Cloudflare DNS records \(200 of 200 in use\)/);
 });
 
 test('Postmark entitlement refusal after a capacity check uses the same hosting-team recovery', async () => {

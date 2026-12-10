@@ -37,6 +37,7 @@ test('the capacity check runs in the trusted guard before the job that creates s
   const guard = workflow.slice(workflow.indexOf('\n  guard:'), workflow.indexOf('\n  provision:'));
   assert.match(guard, /environment: provisioning/);
   assert.match(guard, /Refuse to run outside refs\/heads\/main[\s\S]*Authenticate the capacity check[\s\S]*--check-capacity/);
+  assert.match(guard, /prepare-functions\.cjs --copy[\s\S]*Install capacity check dependencies/);
   assert.match(guard, /name: Check capacity before provisioning\n\s+if: \$\{\{ !inputs\.sync_access && !inputs\.sync_event_mount \}\}/);
   assert.match(workflow, /provision:\n\s+name: Build the site\n\s+needs: guard\n/);
 });

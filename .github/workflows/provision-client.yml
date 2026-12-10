@@ -128,6 +128,11 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Prepare the shared package for Console Functions
+        if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
+        run: |
+          npm run prepare:functions
+          node scripts/prepare-functions.cjs --copy
       - name: Install capacity check dependencies
         if: ${{ !inputs.sync_access && !inputs.sync_event_mount }}
         run: npm ci --ignore-scripts --workspace packages/shared --workspace console/functions --include-workspace-root=false
