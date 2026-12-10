@@ -29,8 +29,8 @@
  */
 
 const { hostName } = require('./hostName.cjs');
-const { setTimeout: delay } = require('node:timers/promises');
 const { agreementPdf, formatAcceptedAt } = require('./agreementPdf.cjs');
+const { retryHttp, transportError } = require('./retryHttp.cjs');
 const { button, detailsTable, fineprint, heading, kicker, note, paragraph, wrapConsoleEmail } = require('./emailLayout.cjs');
 const { renderOperatorMail } = require('shared/operatorAlert');
 
@@ -227,11 +227,11 @@ async function agreementAttachment(copy) {
  * inside the calling function's own time limit and its result is recorded.
  * @param {{ token: string, from: string, fetch: typeof globalThis.fetch, sleep?: (ms: number) => Promise<void>, timeoutMs?: number }} deps
  */
-function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 10000 }) {
+function createPostmarkMailer({ token, from, fetch, sleep, timeoutMs = 10000 }) {
   if (typeof token !== 'string' || !token) throw new TypeError('createPostmarkMailer: token is required');
   if (typeof from !== 'string' || !from) throw new TypeError('createPostmarkMailer: from is required');
 
-  async function send(to, message, tag, what, attachments = [], attempts = 1) {
+  async function send(to, message, tag, what, { attachments = [], retryAmbiguous = false } = {}) {
     const request = {
       method: 'POST',
       headers: {
@@ -252,50 +252,32 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
         ...(attachments.length ? { Attachments: attachments } : {}),
       }),
     };
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      let response;
-      let failure;
-      try {
-        response = await fetch(POSTMARK_URL, { ...request, signal: AbortSignal.timeout(timeoutMs) });
-      } catch (err) {
-        if (!(err instanceof TypeError) && err?.name !== 'AbortError' && err?.name !== 'TimeoutError') throw err;
-        failure = err;
-      }
-      if (response?.ok) {
-        // Postmark's MessageID is the only proof it accepted the message.
-        // Callers that keep state for an email store it there (a report
-        // receipt, a reconcile alert); emails without caller state are not
-        // logged separately. A general send log was rejected (coordinator,
-        // Dec. 1, 2026): an unawaited write can be lost when the function
-        // returns, and an awaited one spends the caller's time budget.
-        const messageId = await response.json().then((answer) => answer?.MessageID, () => undefined);
-        if (typeof messageId !== 'string' || !messageId) {
-          throw new Error(`Postmark answered the ${what} email with HTTP ${response.status} and no MessageID`);
-        }
-        return { messageId };
-      }
-      if (response) {
-        let code = '';
-        try {
-          code = ` (code ${(await response.json()).ErrorCode})`;
-        } catch {
-          code = '';
-        }
-        failure = new Error(`Postmark refused the ${what} email: HTTP ${response.status}${code}`);
-        if (response.status !== 429 && !(response.status >= 500 && response.status < 600)) throw failure;
-      }
-      if (attempt + 1 === attempts) throw failure;
-      await sleep(1000 * 2 ** attempt);
+    const response = await retryHttp(() => fetch(POSTMARK_URL, { ...request, signal: AbortSignal.timeout(timeoutMs) }), {
+      sleep,
+      // A throttled request was refused. Other failures may still deliver the email.
+      retryStatus: (status) => status === 429 || (retryAmbiguous && status >= 500 && status < 600),
+      retryError: (err) => retryAmbiguous && transportError(err),
+    });
+    if (!response.ok) {
+      const provider = await response.json().catch(() => null);
+      const code = typeof provider?.ErrorCode === 'number' ? ` (code ${provider.ErrorCode})` : '';
+      throw new Error(`Postmark refused the ${what} email: HTTP ${response.status}${code}`);
     }
+    // The provider's ID is the proof it accepted the message.
+    const messageId = await response.json().then((answer) => answer?.MessageID, () => undefined);
+    if (typeof messageId !== 'string' || !messageId) {
+      throw new Error(`Postmark answered the ${what} email with HTTP ${response.status} and no MessageID`);
+    }
+    return { messageId };
   }
 
   /** True when the outbound stream's suppression list holds `address`; throws when Postmark does not answer with the list. */
   async function isSuppressed(address) {
-    const response = await fetch(`${SUPPRESSIONS_URL}?EmailAddress=${encodeURIComponent(address)}`, {
+    const response = await retryHttp(() => fetch(`${SUPPRESSIONS_URL}?EmailAddress=${encodeURIComponent(address)}`, {
       method: 'GET',
       headers: { Accept: 'application/json', 'X-Postmark-Server-Token': token },
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    }), { sleep });
     if (!response.ok) throw new Error(`Postmark answered the suppression lookup with HTTP ${response.status}`);
     const answer = await response.json().catch(() => null);
     if (!Array.isArray(answer?.Suppressions)) throw new Error('Postmark answered the suppression lookup without a list');
@@ -316,7 +298,9 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
     sendSubmissionAlert: ({ to, message }) => send(to, renderOperatorMail(message), 'operator.notify', 'submission alert'),
     sendReportReceived: (receipt) => send(receipt.to, reportReceivedMessage(receipt), 'console-report-received', 'report received'),
     sendReportOutcome: (update) => send(update.to, reportOutcomeMessage(update), 'console-report-outcome', 'report outcome'),
-    sendAgreementCopy: async (copy) => send(copy.to, agreementCopyMessage(copy), 'console-agreement', 'agreement copy', [await agreementAttachment(copy)], 3),
+    sendAgreementCopy: async (copy) => send(copy.to, agreementCopyMessage(copy), 'console-agreement', 'agreement copy', {
+      attachments: [await agreementAttachment(copy)], retryAmbiguous: true,
+    }),
   };
 }
 

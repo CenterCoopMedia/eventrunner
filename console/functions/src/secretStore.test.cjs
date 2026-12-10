@@ -18,6 +18,7 @@ function store(...answers) {
     projectId: 'p1',
     getAccessToken: async () => ({ access_token: 'google-token' }),
     fetch,
+    sleep: async () => {},
     log: { error: (...args) => logged.push(args) },
   });
   return { secrets, fetch, logged };
@@ -80,12 +81,13 @@ test('reading returns the value, or null when it is gone', async () => {
 });
 
 test('deleting is safe to repeat, and a real failure throws', async () => {
-  const { secrets, fetch } = store(json(200), json(404), json(500));
+  const { secrets, fetch } = store(json(503), json(200), json(404), json(500), json(500), json(500));
   await secrets.deleteSecret('s1');
   assert.equal(fetch.calls[0].method, 'DELETE');
   assert.equal(fetch.calls[0].url, `${BASE}/s1`);
   await secrets.deleteSecret('s1');
   await assert.rejects(secrets.deleteSecret('s1'), { message: 'secret delete: HTTP 500' });
+  assert.equal(fetch.calls.length, 6);
 });
 
 test('with no project it refuses rather than calling out', async () => {

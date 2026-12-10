@@ -19,6 +19,8 @@
  * Stripe puts the authorization code in its `error_description`.
  */
 
+const { retryHttp } = require('./retryHttp.cjs');
+
 const TIMEOUT_MS = 10_000;
 const STRIPE_CONNECT = 'https://connect.stripe.com';
 const STRIPE_API = 'https://api.stripe.com/v1';
@@ -38,7 +40,9 @@ const shortName = (value) => (typeof value === 'string' && value.trim() ? value.
 async function request(fetch, label, url, init = {}) {
   let response;
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const send = () => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // Authorization codes can be used only once. Repeat only requests that read provider state.
+    response = init.method === 'POST' ? await send() : await retryHttp(send);
   } catch {
     throw new Error(`${label}: no answer`);
   }
