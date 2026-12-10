@@ -108,20 +108,22 @@ The limit is five new pitches per account in 15 minutes. The pitch and its rate-
   "expectedStatus": "accepted",
   "expectedRevision": 2,
   "feedback": "Plan for a 45-minute session.",
-  "expectedSettingsRevision": 3
+  "expectedSettingsRevision": 3,
+  "expectedContent": "<contentHash from the preview>"
 }
 ```
 
 `kind` is `receipt` or `decision`. A decision email needs the saved status `accepted` or `rejected`. `feedback` is an optional note to the submitter of 2,000 characters or fewer. A receipt takes no note.
 
-With `preview: true`, the server writes nothing. It returns `{ preview: { to, addressVerified, templateId, subject, text, settingsRevision, mayHaveBeenSent, otherDecisionSent } }`:
+With `preview: true`, the server writes nothing. It returns `{ preview: { to, addressVerified, templateId, subject, text, settingsRevision, contentHash, mayHaveBeenSent, otherDecisionSent } }`:
 
 - `addressVerified` is false for an imported pitch. Its address came from the CSV, and nobody verified it.
 - `settingsRevision` is the revision of the email settings that the preview used.
+- `contentHash` names the exact email the preview showed: recipient, subject and body.
 - `mayHaveBeenSent` is true when an earlier attempt may have reached the provider.
 - `otherDecisionSent` is `accepted` or `rejected` when the other decision email was already sent to this person, or `null`.
 
-Without `preview`, the request must carry `expectedSettingsRevision` from the preview. The server sends the email and returns `{ state: "sent", templateId, attempt }`. A retry of an email that may have been sent must also carry `confirmUnknown: true`.
+Without `preview`, the request must carry `expectedSettingsRevision` and `expectedContent` (the preview's `contentHash`). The server sends the email and returns `{ state: "sent", templateId, attempt }`. If the email would differ from the one previewed, or `expectedContent` is missing, the server refuses with 409 `stale-confirmation` and sends nothing; preview again. A retry of an email that may have been sent must also carry `confirmUnknown: true`.
 
 The server compares `expectedStatus` and `expectedRevision` with the stored pitch, so staff send the email for the decision they see. It refuses:
 
