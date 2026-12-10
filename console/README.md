@@ -147,7 +147,7 @@ A status email that fails is logged and does not undo the change. The status pag
 | `launchApplication` | Operators | `ready` to `launched` (**Mark as launched**), when the event site opens to the public. Emails the Owners. |
 | `deleteSpamApplication` | Operators | Deletes a request that is not approved, frees its name, and writes an audit record. Needs `confirm: true`. |
 | `retryBuild` | Owners and operators | Runs a failed build again. An Owner has a daily limit. A build that has not failed gets `409 not-retryable`, and a ticket account that is gone, in test mode or being changed gets `409 connection-needed`. |
-| `createSignupLink` | Operators | Makes a signup link for an organization name. The answer holds the only copy of its URL. See "Signup links". |
+| `createSignupLink` | Operators | Makes a signup link for an organization name, sends it to `recipientEmail`, and returns the URL and whether Postmark accepted the message. See "Signup links". |
 | `listSignupLinks` | Operators | The newest 100 links, with an open link past its date shown as `expired`. Never the URL or the token hash. |
 | `revokeSignupLink` | Operators | Revokes an open link. Any other link gets `409`. Writes an audit record. |
 | `getConsoleSettings` | Operators | Reads `console_config/settings` and the current agreement. |
@@ -169,7 +169,7 @@ Mail goes through an injected mailer (`mailer.cjs`): `sendInvite`, `sendStatusCh
 
 ADR 0007 is the decision. The event fee is invoiced outside the console, and the console holds no fee, price or invoice data. A client finishes with no human after the first step: an operator creates a link once the invoice is paid, the client signs in, enters the details, and an Owner accepts the agreement. The build then starts. [The runbook](../docs/DEPLOY_RUNBOOK.md) section 11.3 has the operator's steps.
 
-**A link.** `functions/src/signupLinks.cjs` holds the code, modelled on invites. The address is `<CONSOLE_PUBLIC_URL>/start/<linkId>#token=<token>`. The token is 32 random bytes after `#`, so the browser does not send it to a server. The database keeps only its SHA-256, compared in constant time. A link works once and expires after 30 days. It is not tied to an email address, so a forwarded link works for the first person who uses it. `createSignupLink` returns the address, and nothing returns it again. `createLink(deps, { organizationName, by })` is the core, so automatic invoices can call it later.
+**A link.** `functions/src/signupLinks.cjs` holds the code, modelled on invites. The address is `<CONSOLE_PUBLIC_URL>/start/<linkId>#token=<token>`. The token is 32 random bytes after `#`, so the browser does not send it during navigation. The database keeps only its SHA-256, compared in constant time. A forwardable link works once and expires after 30 days. The Console emails the link to the recipient and gives the operator one chance to copy it. Postmark acceptance is recorded on the link with its message ID and timestamp. The link remains usable when the mail provider cannot confirm acceptance. `createLink(deps, { organizationName, by })` creates the link and can be called by automatic invoices later.
 
 **Refusals.** Before anything else, `getSignupLink` and `redeemSignupLink` check the token. A wrong token and a missing link get the same `404 link-invalid`. A link used by someone else gets `410 link-used`, a revoked one `410 link-revoked` and an old one `410 link-expired`. Each message tells the client to ask for a new link.
 

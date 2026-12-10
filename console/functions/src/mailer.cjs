@@ -5,6 +5,7 @@
  * with this interface, so tests pass a fake and make no network call:
  *
  *   mailer.sendInvite({ to, organizationName, inviterEmail, role, link, expiresInDays })
+ *   mailer.sendSignupLink({ to, organizationName, link, expiresInDays })
  *   mailer.sendStatusChange({ to, organizationName, eventName, status, link, note })
  *     to a client Owner, when the status of a request changes (ADR 0007)
  *     `status` can also be 'build-failed' or 'build-waiting', when a build stops
@@ -305,6 +306,11 @@ function createPostmarkMailer({ token, from, fetch, sleep = delay, timeoutMs = 1
   return {
     isSuppressed,
     sendInvite: (invite) => send(invite.to, inviteMessage(invite), 'console-invite', 'invite'),
+    sendSignupLink: ({ to, organizationName, link, expiresInDays }) => send(to, compose(
+      `Start your Event Runner site for ${organizationName}`,
+      [`Use this link to start setup for ${organizationName}.`, `The link works once and expires in ${expiresInDays} days.`],
+      link, 'Start setup',
+    ), 'console-signup', 'signup link'),
     sendStatusChange: (change) => send(change.to, statusChangeMessage(change), 'console-status', 'status'),
     sendOperatorNotice: (notice) => send(notice.to, operatorNoticeMessage(notice), 'console-operator', 'operator notice'),
     sendSubmissionAlert: ({ to, message }) => send(to, renderOperatorMail(message), 'operator.notify', 'submission alert'),
