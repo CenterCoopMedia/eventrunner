@@ -10,10 +10,12 @@
  * the step and the HTTP status only, never the value or a response body.
  */
 
+const { retryHttp } = require('./retryHttp.cjs');
+
 const API = 'https://secretmanager.googleapis.com/v1';
 const TIMEOUT_MS = 10_000;
 
-function createSecretStore({ projectId, getAccessToken, fetch, log = console }) {
+function createSecretStore({ projectId, getAccessToken, fetch, log = console, sleep }) {
   const secretPath = (id) => `projects/${projectId}/secrets/${id}`;
 
   async function call(label, path, { method = 'GET', body, allow = [] } = {}) {
@@ -21,12 +23,13 @@ function createSecretStore({ projectId, getAccessToken, fetch, log = console }) 
     const { access_token: accessToken } = await getAccessToken();
     let response;
     try {
-      response = await fetch(`${API}/${path}`, {
+      const send = () => fetch(`${API}/${path}`, {
         method,
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
+      response = method === 'GET' || method === 'DELETE' ? await retryHttp(send, { sleep }) : await send();
     } catch {
       throw new Error(`secret ${label}: no answer`);
     }
