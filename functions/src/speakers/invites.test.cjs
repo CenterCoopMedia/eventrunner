@@ -662,7 +662,7 @@ test('resend keys its send-once claim on the minted token, not on the minute', a
   assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(lastToken));
 });
 
-test('double and concurrent resends from one view mint and mail one invitation (#1790)', async () => {
+test('double and concurrent resends from one view mint and mail one invitation', async () => {
   const db = makeSpeakersDb(world());
   const { sent, deps: d } = deps(db);
   await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());

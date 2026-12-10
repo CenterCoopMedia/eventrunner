@@ -828,7 +828,7 @@ describe('invite actions', () => {
     expect(within(row).getByRole('alert')).toHaveTextContent('This invitation is already accepted.');
   });
 
-  it('names the resend round it shows, and says when another press already sent it (#1790)', async () => {
+  it('names the resend round it shows, and says when another press already sent it', async () => {
     speakerDocs = [{ ...RAE, status: 'invited', inviteResends: 2 }];
     routeInviteFetch({ action: okResponse({ speakerId: RAE.id, status: 'invited', alreadyResent: true }) });
     await renderAt('/admin/speakers');
