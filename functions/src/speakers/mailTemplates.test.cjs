@@ -280,7 +280,13 @@ test('preview of saved wording that fails its check says the shipped wording is 
 test('reset deletes the saved wording, logs it, and the shipped copy applies again', async () => {
   const db = makeDb();
   await call(db, { action: 'saveTemplate', templateId: 'speaker.invite', fields: NEW_INVITE_FIELDS });
-  const res = await call(db, { action: 'resetTemplate', templateId: 'speaker.invite' });
+  // The reset confirms the saved wording the editor read; without it nothing is deleted.
+  const unconfirmed = await call(db, { action: 'resetTemplate', templateId: 'speaker.invite' });
+  assert.equal(unconfirmed.statusCode, 409);
+  assert.equal(unconfirmed.body.error.code, 'stale-confirmation');
+  assert.notEqual(db.read('email_templates', 'speaker.invite'), undefined);
+  const read = (await call(db, { action: 'templates' })).body.templates.find((t) => t.id === 'speaker.invite');
+  const res = await call(db, { action: 'resetTemplate', templateId: 'speaker.invite', expectedVersion: read.confirmationVersion });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.template.saved, null);
   assert.equal(db.read('email_templates', 'speaker.invite'), undefined);

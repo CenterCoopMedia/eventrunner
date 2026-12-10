@@ -75,10 +75,17 @@ test('a code with uses cannot be deleted; an unused one can', async () => {
     'ticket_promo_codes/EARLY': { ...PROMO, code: 'EARLY', used: 1 },
     'ticket_promo_codes/SPARE': { ...PROMO, code: 'SPARE', used: 0 },
   });
-  const refused = await call(db, { action: 'deletePromoCode', code: 'early' });
+  const versions = Object.fromEntries((await call(db, { action: 'promoCodes' })).body.codes.map((row) => [row.code, row.confirmationVersion]));
+  const refused = await call(db, { action: 'deletePromoCode', code: 'early', expectedVersion: versions.EARLY });
   assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'conflict');
   assert.ok(db.read('ticket_promo_codes', 'EARLY'));
-  const removed = await call(db, { action: 'deletePromoCode', code: 'spare' });
+  // A delete with no version from the list is refused and removes nothing.
+  const unconfirmed = await call(db, { action: 'deletePromoCode', code: 'spare' });
+  assert.equal(unconfirmed.statusCode, 409);
+  assert.equal(unconfirmed.body.error.code, 'stale-confirmation');
+  assert.ok(db.read('ticket_promo_codes', 'SPARE'));
+  const removed = await call(db, { action: 'deletePromoCode', code: 'spare', expectedVersion: versions.SPARE });
   assert.equal(removed.statusCode, 200);
   assert.deepEqual(removed.body.codes.map((code) => code.code), ['EARLY']);
   assert.equal(db.read('ticket_promo_codes', 'SPARE'), undefined);

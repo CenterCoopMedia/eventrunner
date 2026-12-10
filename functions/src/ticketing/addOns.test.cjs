@@ -256,7 +256,9 @@ test('an add-on refund keeps admission, and cancelling a ticket cancels its add-
     addOns: [{ ticketId: first, addOnId: 'reception' }], reason: 'Reception refunded on request.', confirmed: true };
   assert.equal((await adminCall(env, { ...allocate, addOns: [{ ticketId: first, addOnId: 'lunch' }] })).statusCode, 404);
   assert.equal((await adminCall(env, { ...allocate, preserveAdmission: false })).statusCode, 400);
-  let res = await adminCall(env, allocate);
+  // Each change confirms the order view it was made from (the `order` read).
+  const reviewed = async () => (await adminCall(env, { action: 'order', orderId })).body.confirmationVersion;
+  let res = await adminCall(env, { ...allocate, expectedVersion: await reviewed() });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const view = Object.fromEntries(res.body.tickets.map((ticket) => [ticket.id, ticket]));
   assert.equal(view[first].status, 'valid');
@@ -266,7 +268,7 @@ test('an add-on refund keeps admission, and cancelling a ticket cancels its add-
   assert.equal(env.db.read('ticket_orders', orderId).reconciliationException, null);
   assert.equal(env.db.read('tickets', first).addOns[0].status, 'refunded', 'reconciliation keeps the organizer decision');
 
-  res = await adminCall(env, { action: 'cancelTickets', orderId, ticketIds: [second], reason: 'Cannot attend.', confirmed: true }, 'staff');
+  res = await adminCall(env, { action: 'cancelTickets', orderId, ticketIds: [second], reason: 'Cannot attend.', confirmed: true, expectedVersion: await reviewed() }, 'staff');
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.tickets.find((ticket) => ticket.id === second).addOns, [{ id: 'reception', name: 'Evening reception', status: 'cancelled' }]);
   assert.deepEqual(admissionRecord(second, env.db.read('tickets', second)).addOns, [{ id: 'reception', name: 'Evening reception', status: 'cancelled' }],

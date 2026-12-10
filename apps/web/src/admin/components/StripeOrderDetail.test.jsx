@@ -372,7 +372,7 @@ describe('releasing the seats of an order that needs review', () => {
 
   async function stuckSetup({ isOperator = true } = {}) {
     const call = vi.fn(async (_name, body) => {
-      if (body.action === 'order') return { ...DETAIL, order: STUCK };
+      if (body.action === 'order') return { ...DETAIL, order: STUCK, confirmationVersion: 'v-shown' };
       if (body.action === 'releaseHold') return { ...DETAIL, order: { ...STUCK, inventoryState: 'released' } };
       throw new Error(`Unexpected action: ${body.action}`);
     });
@@ -389,6 +389,8 @@ describe('releasing the seats of an order that needs review', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Release the held seats' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', {
       action: 'releaseHold', orderId: 'order-1', reason: 'Stripe has no session.', confirmed: true,
+      // The version of the order this view showed.
+      expectedVersion: 'v-shown',
     }));
   });
 

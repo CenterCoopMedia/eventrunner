@@ -1,6 +1,6 @@
 'use strict';
 
-const { confirmationVersion, requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * `mediaUpload` and `mediaDelete` (ADR 0001, decision 5) — the server
@@ -471,13 +471,13 @@ function createMediaDeleteHandler({ db, bucket, auth, getConfig, now = Date.now,
 
     try {
       if (guarded) {
-        requireConfirmation(expectedVersion, ref.path, stored, reviewedUsage);
+        requireConfirmationWhenSent(expectedVersion, ref.path, stored, reviewedUsage);
         const reviewed = expectedVersion === undefined ? confirmationVersion(ref.path, stored, reviewedUsage) : expectedVersion;
         await db.runTransaction(async (tx) => {
           const current = await tx.get(ref);
           if (!current.exists) throw new ConfirmationConflict();
           const { deleting: reserved, ...asset } = current.data();
-          requireConfirmation(reviewed, ref.path, asset, reviewedUsage);
+          requireConfirmationWhenSent(reviewed, ref.path, asset, reviewedUsage);
           // The row stays available for an idempotent retry if Storage fails.
           if (reserved !== true) tx.update(ref, { deleting: true });
         });

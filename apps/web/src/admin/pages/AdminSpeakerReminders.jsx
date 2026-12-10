@@ -289,7 +289,7 @@ function WordingEditor({ call, timeZone, hold = false }) {
     setBusy('reset');
     setResult(null);
     try {
-      const data = await call('speakerReminders', { action: 'resetTemplate' });
+      const data = await call('speakerReminders', { action: 'resetTemplate', expectedVersion: state.data?.confirmationVersion });
       opened(data);
       setState({ status: 'ready', data, error: null });
       setDraft(data.editor.fields);

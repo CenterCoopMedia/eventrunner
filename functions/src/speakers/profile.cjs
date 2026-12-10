@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Admin CRUD over the canonical `speakers/{speakerId}` store
@@ -778,7 +778,7 @@ async function applyApplySpeakerPendingEdits({ db, bucket, speakerId, actor, now
       }
       const stored = snap.data();
       const pending = isPlainObject(stored.pendingEdits) ? stored.pendingEdits : {};
-      requireConfirmation(expectedVersion, ref.path, stored);
+      requireConfirmationWhenSent(expectedVersion, ref.path, stored);
       if (Object.keys(pending).length === 0) {
         const err = new Error('NO_PENDING_EDITS');
         err.conflict = { status: 400, code: 'bad-request', message: 'speaker: no pending edits to apply' };
@@ -851,7 +851,7 @@ async function applyDiscardSpeakerPendingEdits({ db, speakerId, expectedVersion 
       }
       const stored = snap.data();
       const pending = isPlainObject(stored.pendingEdits) ? stored.pendingEdits : {};
-      requireConfirmation(expectedVersion, ref.path, stored);
+      requireConfirmationWhenSent(expectedVersion, ref.path, stored);
       if (Object.keys(pending).length === 0) {
         const err = new Error('NO_PENDING_EDITS');
         err.conflict = { status: 400, code: 'bad-request', message: 'speaker: no pending edits to discard' };

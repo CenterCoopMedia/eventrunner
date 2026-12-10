@@ -51,7 +51,7 @@
  */
 
 const crypto = require('node:crypto');
-const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -226,7 +226,7 @@ function createDeleteLiveUpdateHandler({ db, auth, getConfig, now = Date.now, lo
       deleted = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
-        requireConfirmation(req.body.expectedVersion, ref.path, snap.data());
+        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
         tx.delete(ref);
         return true;
       });

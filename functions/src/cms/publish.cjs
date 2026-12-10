@@ -31,7 +31,7 @@
 
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed } = require('../core/errors.cjs');
-const { confirmationVersion, matchesConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { confirmationVersion, matchesConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { PUBLISHABLE_COLLECTIONS, draftCollectionFor } = require('./blockTypes.cjs');
 const { syncSectionContent } = require('./sectionVisibility.cjs');
 const { listDirty, publishDocs, remainingPublishIds, logAdminAction, isValidDocId, isAlreadyExistsError, internals } = require('./store.cjs');
@@ -65,7 +65,7 @@ async function draftVersionsMatch(db, request, versions) {
     for (let start = 0; start < ids.length; start += internals.DOCS_PER_CHUNK) {
       const chunk = ids.slice(start, start + internals.DOCS_PER_CHUNK);
       const snaps = await db.getAll(...chunk.map((id) => drafts.doc(id)));
-      if (snaps.some((snap, index) => !snap.exists || !matchesConfirmation(expected[chunk[index]], snap.ref.path, snap.data()))) return false;
+      if (snaps.some((snap, index) => !snap.exists || !matchesConfirmationWhenSent(expected[chunk[index]], snap.ref.path, snap.data()))) return false;
     }
   }
   return true;
@@ -398,7 +398,7 @@ function createUpdatePublishStatusHandler({ db, auth, getConfig, now = Date.now,
     const outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) return 'missing';
-      if (!matchesConfirmation(req.body?.expectedVersion, ref.path, snap.data())) return 'stale';
+      if (!matchesConfirmationWhenSent(req.body?.expectedVersion, ref.path, snap.data())) return 'stale';
       tx.set(ref, {
         status,
         note: typeof note === 'string' ? note.slice(0, 500) : null,

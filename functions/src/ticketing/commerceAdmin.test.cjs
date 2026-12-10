@@ -41,6 +41,16 @@ async function call(handler, body, user = 'staff', method = 'POST') {
 }
 function admin(db, extra = {}) { return createTicketingCommerceAdminHandler({ db, provider, auth, getConfig, now: () => NOW, log: { error() {} }, ...extra }); }
 function checkIn(db) { return createTicketingCheckInHandler({ db, provider, auth, getConfig, now: () => NOW, log: { error() {} } }); }
+/** The version an admin's order view confirms, read the way the page reads it. */
+async function versionOf(db, orderId = 'order-1') {
+  const view = await call(admin(db), { action: 'order', orderId });
+  assert.equal(view.statusCode, 200, JSON.stringify(view.body));
+  return view.body.confirmationVersion;
+}
+/** The version a check-in screen confirms for a correction: the scanned ticket's. */
+async function ticketVersionOf(db, ticketId = 'ticket-1') {
+  return (await call(checkIn(db), { action: 'checkIn', ticketId })).body.ticket.confirmationVersion;
+}
 function catalog(patch = {}) {
   return {
     schemaVersion: 1, revision: 1, published: false, salesPaused: false,
@@ -179,7 +189,7 @@ test('a resend from one view is one round: a double, concurrent or second-staff 
   } });
   const view = (await call(handler, { action: 'order', orderId: 'order-1' })).body;
   assert.equal(view.order.confirmationResends, 0);
-  const resend = { action: 'resend', orderId: 'order-1', resendsSeen: view.order.confirmationResends };
+  const resend = { action: 'resend', orderId: 'order-1', resendsSeen: view.order.confirmationResends, expectedVersion: view.confirmationVersion };
   const presses = await Promise.all([call(handler, resend), call(handler, resend), call(handler, resend, 'operator')]);
   assert.deepEqual(presses.map((res) => res.statusCode), [200, 200, 200]);
   assert.deepEqual([...new Set(keys)], ['resend-1']);
@@ -222,7 +232,7 @@ test('cancellation requires confirmation, preserves money and capacity, and reco
   const db = dbFor();
   const body = { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Attendee requested cancellation.' };
   assert.equal((await call(admin(db), body)).statusCode, 400);
-  assert.equal((await call(admin(db), { ...body, confirmed: true })).statusCode, 200);
+  assert.equal((await call(admin(db), { ...body, confirmed: true, expectedVersion: await versionOf(db) })).statusCode, 200);
   assert.equal((await db.collection('tickets').doc('ticket-1').get()).data().status, 'cancelled');
   assert.equal((await db.collection('tickets').doc('ticket-2').get()).data().status, 'valid');
   const updated = (await db.collection('ticket_orders').doc('order-1').get()).data();
@@ -232,6 +242,19 @@ test('cancellation requires confirmation, preserves money and capacity, and reco
   const audit = await db.collection('admin_logs').get();
   assert.equal(audit.size, 1);
   assert.equal(audit.docs[0].data().action, 'ticketing.tickets-cancelled');
+});
+
+test('a cancellation with no reviewed order version is refused and changes nothing', async () => {
+  const db = dbFor();
+  const before = db.writes.length;
+  const body = { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Attendee requested cancellation.', confirmed: true };
+  const refused = await call(admin(db), body, 'operator');
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'stale-confirmation');
+  assert.equal(db.writes.length, before);
+  assert.equal(db.read('tickets', 'ticket-1').status, 'valid');
+  assert.deepEqual(db.read('ticket_orders', 'order-1'), order);
+  assert.equal((await db.collection('admin_logs').get()).size, 0);
 });
 
 test('a failed ticket transaction cannot leave an audit or partial cancellation', async () => {
@@ -325,7 +348,12 @@ test('check-in correction is operator-only, explicit, and audited', async () => 
   const body = { action: 'undo', ticketId: 'ticket-1', reason: 'Scanned the wrong ticket.', confirmed: true };
   assert.equal((await call(checkIn(db), body)).statusCode, 403);
   assert.equal((await call(checkIn(db), { ...body, confirmed: false }, 'operator')).statusCode, 400);
-  assert.equal((await call(checkIn(db), body, 'operator')).body.result, 'corrected');
+  // A correction confirms the ticket the check-in screen showed.
+  const unconfirmed = await call(checkIn(db), body, 'operator');
+  assert.equal(unconfirmed.statusCode, 409);
+  assert.equal(unconfirmed.body.error.code, 'stale-confirmation');
+  assert.deepEqual(db.read('tickets', 'ticket-1').checkedInAt, NOW);
+  assert.equal((await call(checkIn(db), { ...body, expectedVersion: await ticketVersionOf(db) }, 'operator')).body.result, 'corrected');
   assert.equal((await db.collection('tickets').doc('ticket-1').get()).data().checkedInAt, null);
   assert.equal((await db.collection('admin_logs').get()).docs[0].data().action, 'ticketing.check-in-corrected');
 });
@@ -351,23 +379,29 @@ test('check-in correction refuses a new scan under the confirmed ticket ID', asy
 test('staff cannot cancel a used ticket and demos cannot mutate admission', async () => {
   const body = { action: 'cancelTickets', orderId: 'order-1', ticketIds: ['ticket-1'], reason: 'Requested', confirmed: true };
   const used = dbFor({ 'tickets/ticket-1': { ...ticket, checkedInAt: NOW } });
-  assert.equal((await call(admin(used), body)).statusCode, 403);
+  const usedRefused = await call(admin(used), { ...body, expectedVersion: await versionOf(used) });
+  assert.equal(usedRefused.statusCode, 403);
+  assert.equal(usedRefused.body.error.code, 'forbidden');
   const demo = dbFor({ 'config/event': { historicalDemo: true } });
-  assert.equal((await call(admin(demo), body, 'operator')).statusCode, 403);
+  assert.equal((await call(admin(demo), { ...body, expectedVersion: await versionOf(demo) }, 'operator')).statusCode, 403);
   assert.equal((await call(checkIn(demo), { action: 'checkIn', ticketId: 'ticket-1' })).statusCode, 403);
 });
 
 test('partial refunds require a successful provider record and explicit admission allocation', async () => {
   const db = dbFor({ 'ticket_orders/order-1': { ...order, refundStatus: 'partial', refundedAmount: 1000, refunds: [{ id: 're_synthetic', amount: 1000, currency: 'usd', status: 'succeeded' }], reconciliationException: { code: 'refund-allocation-required' } } });
   const body = { action: 'allocateRefund', orderId: 'order-1', refundId: 're_synthetic', ticketIds: [], preserveAdmission: true, reason: 'Price adjustment; attendee keeps access.', confirmed: true };
-  const response = await call(admin(db), body, 'operator');
+  const response = await call(admin(db), { ...body, expectedVersion: await versionOf(db) }, 'operator');
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.tickets[0].status, 'valid');
   assert.deepEqual(response.body.order.refundAllocations.re_synthetic, []);
   assert.equal(response.body.order.reconciliationException, null);
-  assert.equal((await call(admin(db), body, 'operator')).statusCode, 409);
+  const again = await call(admin(db), { ...body, expectedVersion: await versionOf(db) }, 'operator');
+  assert.equal(again.statusCode, 409);
+  assert.equal(again.body.error.code, 'conflict');
   const pending = dbFor({ 'ticket_orders/order-1': { ...order, refunds: [{ id: 're_synthetic', amount: 1000, currency: 'usd', status: 'pending' }] } });
-  assert.equal((await call(admin(pending), { ...body, ticketIds: ['ticket-1'], preserveAdmission: false }, 'operator')).statusCode, 409);
+  const unsettled = await call(admin(pending), { ...body, ticketIds: ['ticket-1'], preserveAdmission: false, expectedVersion: await versionOf(pending) }, 'operator');
+  assert.equal(unsettled.statusCode, 409);
+  assert.equal(unsettled.body.error.code, 'conflict');
 });
 
 test('filtered pagination advances through examined rows without leaking another account', async () => {
@@ -462,11 +496,15 @@ test('a concurrent demo switch prevents every transactional organizer mutation',
       'ticket_orders/order-1': { ...order, refunds: [{ id: 're_synthetic', amount: 5000, currency: 'usd', status: 'succeeded' }] },
       'tickets/ticket-1': { ...ticket, checkedInAt: body.action === 'undo' ? NOW : null },
     });
+    // The confirmed actions carry the version their view read, so only the demo switch refuses them.
+    let expectedVersion;
+    if (['cancelTickets', 'allocateRefund'].includes(body.action)) expectedVersion = await versionOf(db);
+    if (body.action === 'undo') expectedVersion = await ticketVersionOf(db);
     db.beforeCommit = async () => db.collection('config').doc('event').set({ historicalDemo: true });
     const handler = ['checkIn', 'undo'].includes(body.action) ? checkIn(db) : admin(db, {
       provider: { ...provider, async reconcileOrder() { reconciliations += 1; } },
     });
-    const result = await call(handler, body, 'operator');
+    const result = await call(handler, expectedVersion ? { ...body, expectedVersion } : body, 'operator');
     assert.equal(result.statusCode, 403, body.action);
     assert.equal(result.body.error.code, 'read-only-demo', body.action);
     assert.equal((await db.collection('admin_logs').get()).size, 0, body.action);
@@ -608,7 +646,12 @@ test('an operator releases the hold of an unpaid exception order, once, with an 
   assert.equal((await call(admin(db), body, 'staff')).statusCode, 403, 'operator only');
   assert.equal((await call(admin(db), { ...body, confirmed: false }, 'operator')).statusCode, 400);
 
-  const done = await call(admin(db), body, 'operator');
+  const unconfirmed = await call(admin(db), body, 'operator');
+  assert.equal(unconfirmed.statusCode, 409);
+  assert.equal(unconfirmed.body.error.code, 'stale-confirmation');
+  assert.equal(db.read('ticket_inventory', 'current').held, 2);
+
+  const done = await call(admin(db), { ...body, expectedVersion: await versionOf(db, 'order-stuck') }, 'operator');
   assert.equal(done.statusCode, 200, JSON.stringify(done.body));
   assert.equal(done.body.order.inventoryState, 'released');
   assert.deepEqual(db.read('ticket_inventory', 'current').types.general, { held: 0, sold: 2 });
@@ -616,15 +659,21 @@ test('an operator releases the hold of an unpaid exception order, once, with an 
   assert.equal(db.read('ticket_promo_codes', 'EARLY').used, 3);
   assert.equal(done.body.audit[0].action, 'ticketing.hold-released');
 
-  // A second release changes nothing.
-  assert.equal((await call(admin(db), body, 'operator')).statusCode, 409);
+  // A second release, from a view of the released order, changes nothing.
+  const second = await call(admin(db), { ...body, expectedVersion: await versionOf(db, 'order-stuck') }, 'operator');
+  assert.equal(second.statusCode, 409);
+  assert.equal(second.body.error.code, 'conflict');
   assert.equal(db.read('ticket_promo_codes', 'EARLY').used, 3);
 
   // A paid order, or one that is not under review, is not released by hand.
   const paid = dbFor({ 'ticket_orders/order-stuck': { ...stuck, paymentStatus: 'succeeded' } });
-  assert.equal((await call(admin(paid), body, 'operator')).statusCode, 409);
+  const paidRes = await call(admin(paid), { ...body, expectedVersion: await versionOf(paid, 'order-stuck') }, 'operator');
+  assert.equal(paidRes.statusCode, 409);
+  assert.equal(paidRes.body.error.code, 'conflict');
   const pending = dbFor({ 'ticket_orders/order-stuck': { ...stuck, status: 'pending' } });
-  assert.equal((await call(admin(pending), body, 'operator')).statusCode, 409);
+  const pendingRes = await call(admin(pending), { ...body, expectedVersion: await versionOf(pending, 'order-stuck') }, 'operator');
+  assert.equal(pendingRes.statusCode, 409);
+  assert.equal(pendingRes.body.error.code, 'conflict');
 });
 
 // #1790: the buyer could pay the old checkout page after the release and a
@@ -658,17 +707,20 @@ test('releasing a hold closes its Stripe checkout page first; a double or concur
   });
   const body = { action: 'releaseHold', orderId: 'order-stuck', reason: 'The buyer abandoned this order.', confirmed: true };
   const handler = (db) => admin(db, { provider: stripe });
+  const reviewed = async (db) => ({ ...body, expectedVersion: await versionOf(db, 'order-stuck') });
 
   // A release that is refused anyway (the order went back to pending) leaves the buyer's page open.
   let db = dbFor({ 'ticket_orders/order-stuck': { ...stuck, status: 'pending' } });
-  assert.equal((await call(handler(db), body, 'operator')).statusCode, 409);
+  const refused = await call(handler(db), await reviewed(db), 'operator');
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.body.error.code, 'conflict');
   assert.deepEqual(calls.expire, []);
   assert.equal(sessions.get('cs_test_stuck').status, 'open');
 
   // The buyer already paid: nothing is released.
   sessions.get('cs_test_stuck').status = 'complete';
   db = seeded();
-  const paid = await call(handler(db), body, 'operator');
+  const paid = await call(handler(db), await reviewed(db), 'operator');
   assert.equal(paid.statusCode, 409);
   assert.match(paid.body.error.message, /paid through this order/);
   assert.equal(db.read('ticket_inventory', 'current').held, 2);
@@ -676,15 +728,16 @@ test('releasing a hold closes its Stripe checkout page first; a double or concur
   // Stripe does not answer: the seats stay held.
   sessions.get('cs_test_stuck').status = 'open';
   const silent = { ...stripe, async retrieveCheckoutSession() { throw new Error('timeout'); }, async expireCheckoutSession() { throw new Error('timeout'); } };
-  const unknown = await call(admin(db, { provider: silent }), body, 'operator');
+  const unknown = await call(admin(db, { provider: silent }), await reviewed(db), 'operator');
   assert.equal(unknown.statusCode, 503);
   assert.equal(db.read('ticket_inventory', 'current').held, 2);
   assert.equal(sessions.get('cs_test_stuck').status, 'open');
 
   // An open page: closed at Stripe, then the seats are released once.
   db = seeded();
-  const results = await Promise.all([call(handler(db), body, 'operator'), call(handler(db), body, 'operator')]);
-  const again = await call(handler(db), body, 'operator');
+  const view = await reviewed(db);
+  const results = await Promise.all([call(handler(db), view, 'operator'), call(handler(db), view, 'operator')]);
+  const again = await call(handler(db), await reviewed(db), 'operator');
   const codes = [...results, again].map((res) => res.statusCode).sort();
   assert.deepEqual(codes, [200, 409, 409], JSON.stringify([...results, again].map((res) => res.body)));
   assert.equal(sessions.get('cs_test_stuck').status, 'expired');

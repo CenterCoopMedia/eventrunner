@@ -240,8 +240,9 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     const reader = tx ?? db;
     snapshots = refs.length ? await reader.getAll(...refs) : [];
     const state = snapshots.map((snap) => snap.data() ?? null);
-    requireConfirmation(expectedVersion, mapping, rows, state);
-    if (!commitAt) previewVersion = confirmationVersion(mapping, rows, state);
+    // A commit confirms the preview it was shown; the preview confirms nothing.
+    if (commitAt) requireConfirmation(expectedVersion, mapping, rows, state);
+    else previewVersion = confirmationVersion(mapping, rows, state);
   }
 
   for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
@@ -315,9 +316,9 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
     try {
       const args = { db, mapping, rows, eventId, commitAt: dryRun ? undefined : () => new Date(now()) };
       const expectedVersion = req.body.expectedVersion;
-      result = !dryRun && expectedVersion !== undefined
-        ? await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }))
-        : await processImport(args);
+      result = dryRun
+        ? await processImport(args)
+        : await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }));
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`ticketingImportCsv ${dryRun ? 'preview' : 'commit'} failed`, err);

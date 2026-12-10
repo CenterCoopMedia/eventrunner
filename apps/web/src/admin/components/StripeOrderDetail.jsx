@@ -18,6 +18,8 @@ function attendeeOf(ticket) {
   return { firstName: ticket?.firstName || '', lastName: ticket?.lastName || '', email: ticket?.email || '' };
 }
 
+const CONFIRMED_ACTIONS = new Set(['cancelTickets', 'allocateRefund', 'releaseHold', 'resend']);
+
 function confirmationOutcome(result, unconfirmed, waiting = false) {
   const review = 'Retrying keeps this request. Review the email log before another send.';
   if (result?.skipped) {
@@ -128,8 +130,11 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
     setError('');
     setNotice(null);
     const resend = body.action === 'resend' ? resendRef.current : null;
+    // These actions confirm the order as this view shows it (#1790): one
+    // that changed since is refused, and the view reloads it.
+    const request = CONFIRMED_ACTIONS.has(body.action) ? { ...body, expectedVersion: data?.confirmationVersion } : body;
     try {
-      const result = await call('ticketingCommerceAdmin', body);
+      const result = await call('ticketingCommerceAdmin', request);
       if (result.order && result.tickets) setData(result);
       else setRefresh((value) => value + 1);
       if (resend) {

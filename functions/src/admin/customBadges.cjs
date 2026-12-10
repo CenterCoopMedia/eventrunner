@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Free-text custom badges on the server (issue #176, ADR 0011).
@@ -133,7 +133,7 @@ async function applyRemoveCustomBadge({
       return { ok: false, status: 404, code: 'not-found', message: 'No such account.' };
     }
     const stored = Array.isArray(snap.data()?.customBadges) ? snap.data().customBadges : [];
-    requireConfirmation(expectedVersion, ref.path, stored);
+    requireConfirmationWhenSent(expectedVersion, ref.path, stored);
     const key = foldCustomBadgeLabel(badge);
     const mismatch = reportProblem(reportSnap, uid, key);
     if (mismatch) return mismatch;

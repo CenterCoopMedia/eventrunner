@@ -47,6 +47,16 @@ function req({ body = {}, headers = { authorization: 'Bearer tok' }, method = 'P
   return { method, body, headers };
 }
 
+/** Commit the way the admin page does: dry run first, then confirm its version. */
+async function commitPreviewed(handler, body) {
+  const preview = makeRes();
+  await handler(req({ body: { ...body, dryRun: true } }), preview);
+  assert.equal(preview.statusCode, 200);
+  const res = makeRes();
+  await handler(req({ body: { ...body, dryRun: false, expectedVersion: preview.body.confirmationVersion } }), res);
+  return res;
+}
+
 test('a confirmed ticket import refuses a changed target before writing any row', async () => {
   const db = makeFakeDb();
   const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), now: () => T0.getTime(), log: QUIET });
@@ -71,6 +81,18 @@ test('a confirmed ticket import refuses a changed target before writing any row'
   assert.equal(accepted.statusCode, 200);
   assert.equal(accepted.body.created, 1);
   assert.equal(accepted.body.updated, 1);
+});
+
+test('a ticket import commit with no preview version is refused and writes no ticket', async () => {
+  const db = makeFakeDb();
+  const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), now: () => T0.getTime(), log: QUIET });
+  const res = makeRes();
+  await handler(req({ body: { mapping: MAPPING, dryRun: false, rows: [{ Email: 'a@example.com', 'Order ID': 'ord-1' }] } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error.code, 'stale-confirmation');
+  assert.deepEqual(db.ids('tickets'), []);
+  assert.deepEqual(db.ids('admin_logs'), []);
+  assert.equal(db.writes.length, 0);
 });
 
 /* ---------------------------------------------------------------- */
@@ -249,15 +271,11 @@ test('ticketingImportCsv: commit upserts through sync.cjs semantics and logs an 
   const db = makeFakeDb();
   const { auth, getConfig } = makeAuthDeps();
   const handler = createTicketingImportCsvHandler({ db, auth, getConfig, eventId: 'server-event', now: () => T0, log: QUIET });
-  const res = makeRes();
-  await handler(req({
-    body: {
-      mapping: { ...MAPPING, ticketClassId: 'Type ID' },
-      dryRun: false,
-      eventId: 'browser-event',
-      rows: [{ Email: 'A@Example.com', 'Order ID': 'ord-1', Name: 'Ada Lovelace', 'Type ID': 'workshop-only' }],
-    },
-  }), res);
+  const res = await commitPreviewed(handler, {
+    mapping: { ...MAPPING, ticketClassId: 'Type ID' },
+    eventId: 'browser-event',
+    rows: [{ Email: 'A@Example.com', 'Order ID': 'ord-1', Name: 'Ada Lovelace', 'Type ID': 'workshop-only' }],
+  });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.created, 1);
   assert.equal(res.body.updated, 0);
@@ -283,10 +301,7 @@ test('ticketingImportCsv: the default clock stores ticket dates as dates, not ep
   const db = makeFakeDb();
   const { auth, getConfig } = makeAuthDeps();
   const handler = createTicketingImportCsvHandler({ db, auth, getConfig, log: QUIET });
-  const res = makeRes();
-  await handler(req({
-    body: { mapping: MAPPING, dryRun: false, rows: [{ Email: 'a@example.com', 'Order ID': 'ord-1' }] },
-  }), res);
+  const res = await commitPreviewed(handler, { mapping: MAPPING, rows: [{ Email: 'a@example.com', 'Order ID': 'ord-1' }] });
   assert.equal(res.statusCode, 200);
 
   const ticket = db.read('tickets', 'ord-1');
@@ -300,19 +315,18 @@ test('ticketingImportCsv: commit idempotence — re-importing the same file is a
   const handler = createTicketingImportCsvHandler({ db, auth, getConfig, now: () => T0, log: QUIET });
   const body = {
     mapping: MAPPING,
-    dryRun: false,
     rows: [{ Email: 'a@example.com', 'Order ID': 'ord-1' }],
   };
 
-  await handler(req({ body }), makeRes());
+  assert.equal((await commitPreviewed(handler, body)).statusCode, 200);
   const firstCreatedAt = db.read('tickets', 'ord-1').createdAt;
 
   // Simulate the ticket having since been claimed — a re-import must not
   // unclaim it (§4.2 claim-preserving upsert, via sync.cjs).
   await db.collection('tickets').doc('ord-1').set({ claimedByUid: 'uid-1', claimedAt: T0 }, { merge: true });
 
-  const res2 = makeRes();
-  await handler(req({ body }), res2);
+  const res2 = await commitPreviewed(handler, body);
+  assert.equal(res2.statusCode, 200);
   assert.equal(res2.body.created, 0);
   assert.equal(res2.body.updated, 1);
 
@@ -344,7 +358,7 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
 
   const preview = await runImport({ mapping, rows, dryRun: true });
   assert.equal(db.read('tickets', 'claimed').lastName, 'Lovelace');
-  const committed = await runImport({ mapping, rows, dryRun: false });
+  const committed = await runImport({ mapping, rows, dryRun: false, expectedVersion: preview.confirmationVersion });
   assert.deepEqual(committed.rows, preview.rows);
   assert.equal(committed.rows[1].status, 'pending_info');
   assert.equal(db.read('tickets', 'pending').status, 'pending_info');
@@ -363,11 +377,12 @@ test('ticketingImportCsv: re-import preserves unmapped class and status in the s
   }
   assert.equal(db.read('tickets', 'new').status, 'valid');
 
-  await runImport({
+  const second = {
     mapping: { ...mapping, ticketClassId: 'Type ID', status: 'Status' },
     rows: [row('claimed', { 'Type ID': '' }), row('pending', { 'Type ID': 'day-pass', Status: 'Paid' })],
-    dryRun: false,
-  });
+  };
+  const secondPreview = await runImport({ ...second, dryRun: true });
+  await runImport({ ...second, dryRun: false, expectedVersion: secondPreview.confirmationVersion });
   assert.equal(db.read('tickets', 'claimed').ticketClassId, null);
   assert.equal(db.read('tickets', 'pending').ticketClassId, 'day-pass');
   assert.equal(db.read('tickets', 'pending').status, 'valid');
@@ -394,6 +409,14 @@ test('ticketingImportCsv: a row naming a Stripe or Eventbrite ticket leaves it u
     if (confirmed) body.expectedVersion = preview.body.confirmationVersion;
     const commit = makeRes();
     await handler(req({ body }), commit);
+    if (!confirmed) {
+      // A commit that never confirmed the preview is refused and writes nothing.
+      assert.equal(commit.statusCode, 409);
+      assert.equal(commit.body.error.code, 'stale-confirmation');
+      assert.equal(db.writes.length, 0);
+      assert.deepEqual(db.ids('tickets').sort(), ['eb-1', 'manual-1', 'stripe-1']);
+      continue;
+    }
     assert.equal(commit.statusCode, 200);
     assert.deepEqual(commit.body.rows, preview.body.rows);
     for (const [id, [index, reason]] of Object.entries(reasons)) {
@@ -437,7 +460,7 @@ test('ticketingImportCsv: each mapping projects the values a re-import stores', 
     assert.deepEqual(db.read('tickets', externalId), before);
 
     const commit = makeRes();
-    await handler(req({ body: { mapping, rows: [row], dryRun: false } }), commit);
+    await handler(req({ body: { mapping, rows: [row], dryRun: false, expectedVersion: preview.body.confirmationVersion } }), commit);
     assert.equal(commit.statusCode, 200);
     assert.equal(commit.body.updated, 1);
     assert.deepEqual(commit.body.rows, preview.body.rows);
@@ -463,15 +486,17 @@ test('ticketingImportCsv: each mapping projects the values a re-import stores', 
     const handler = createTicketingImportCsvHandler({ db, ...makeAuthDeps(), log: QUIET });
     for (const [field, column] of Object.entries(required)) {
       const { [field]: omitted, ...mapping } = required;
+      let expectedVersion;
       for (const dryRun of [true, false]) {
         const unmapped = makeRes();
         await handler(req({ body: { mapping, rows: [cells], dryRun } }), unmapped);
         assert.equal(unmapped.statusCode, 400, omitted);
 
         const empty = makeRes();
-        await handler(req({ body: { mapping: required, rows: [{ ...cells, [column]: '' }], dryRun } }), empty);
+        await handler(req({ body: { mapping: required, rows: [{ ...cells, [column]: '' }], dryRun, expectedVersion } }), empty);
         assert.equal(empty.statusCode, 200);
         assert.equal(empty.body.rows[0].verdict, 'invalid');
+        expectedVersion = empty.body.confirmationVersion;
       }
     }
     assert.deepEqual(db.read('tickets', externalId), original);

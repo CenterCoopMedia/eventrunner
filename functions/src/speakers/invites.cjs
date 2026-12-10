@@ -63,7 +63,7 @@
  */
 
 const { requireAdmin, verifyAuthToken } = require('../core/auth.cjs');
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { eventPageUrl } = require('../core/config.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction, isValidDocId, isAlreadyExistsError } = require('../cms/store.cjs');
@@ -203,7 +203,7 @@ async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = D
         throw err;
       }
       const stored = snap.data();
-      requireConfirmation(expectedVersion, speakerRef.path, stored);
+      requireConfirmationWhenSent(expectedVersion, speakerRef.path, stored);
 
       const email = typeof stored.email === 'string' ? stored.email.trim() : '';
       if (!email) {
@@ -455,7 +455,7 @@ async function applyCancelInvite({ db, speakerId, actor, now = Date.now, expecte
         throw err;
       }
       const stored = snap.data();
-      requireConfirmation(expectedVersion, speakerRef.path, stored);
+      requireConfirmationWhenSent(expectedVersion, speakerRef.path, stored);
       if (stored.status !== 'invited') {
         const err = new Error('BAD_STATUS');
         err.conflict = {
