@@ -10,7 +10,8 @@ import HostingOnly, { isNotOperator } from './HostingOnly.jsx';
 import SettingsFields from './SettingsFields.jsx';
 import BusyButton from '../../BusyButton.jsx';
 
-const FIELDS = ['gcpFolder', 'billingAccount', 'region'];
+const REQUIRED_FIELDS = ['gcpFolder', 'billingAccount', 'region'];
+const FIELDS = [...REQUIRED_FIELDS, 'postmarkServerLimit'];
 
 /** The settings every build uses, and the agreement. Hosting team only. */
 export default function ConsoleSettings() {
@@ -87,7 +88,7 @@ export default function ConsoleSettings() {
     <section aria-labelledby="settings-title">
       <PageHeading id="settings-title" tabIndex={-1}>Console settings</PageHeading>
       <p className="folio">Hosting team</p>
-      {!agreement || !FIELDS.every((field) => saved?.[field]) ? (
+      {!agreement || !REQUIRED_FIELDS.every((field) => saved?.[field]) ? (
         <aside className="note" role="note">
           <p className="note-title">Sign-ups are closed</p>
           <p>Save hosting settings and an agreement to open sign-ups.</p>

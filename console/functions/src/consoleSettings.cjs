@@ -93,7 +93,9 @@ function environmentFor(name) {
 async function readConsoleSettings(db) {
   const snap = await db.collection('console_config').doc('settings').get();
   const data = snap.exists ? snap.data() : {};
-  return { gcpFolder: text(data.gcpFolder), billingAccount: text(data.billingAccount), region: text(data.region) };
+  const limit = data.postmarkServerLimit;
+  return { gcpFolder: text(data.gcpFolder), billingAccount: text(data.billingAccount), region: text(data.region),
+    ...(limit === 'unlimited' || (Number.isSafeInteger(limit) && limit > 0) ? { postmarkServerLimit: limit } : {}) };
 }
 
 /** The build values for a web-address name. */
@@ -212,6 +214,14 @@ async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
   await requireOperator(db, user);
   const input = body.settings && typeof body.settings === 'object' ? body.settings : {};
   const settings = checkSettings(CONSOLE_FIELDS, {}, input);
+  if (Object.hasOwn(input, 'postmarkServerLimit')) {
+    const given = input.postmarkServerLimit;
+    const value = typeof given === 'number' ? String(given) : text(given).toLowerCase();
+    if (value === 'unlimited') settings.postmarkServerLimit = value;
+    else if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0) settings.postmarkServerLimit = Number(value);
+    else if (given === null || (typeof given === 'string' && given.trim() === '')) settings.postmarkServerLimit = null;
+    else throw fieldError('postmarkServerLimit', 'Enter a positive whole number or unlimited, or leave the field blank.');
+  }
   const auditRef = db.collection('console_audit').doc();
   await db.runTransaction(async (tx) => {
     tx.set(db.collection('console_config').doc('settings'), settings, { merge: true });

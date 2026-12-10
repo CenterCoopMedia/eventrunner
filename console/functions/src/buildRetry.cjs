@@ -32,6 +32,9 @@ function readableBuild(build) {
     finishedAt: toIso(build.finishedAt),
     failedStep: build.failedStep || null,
     error: build.error || null,
+    ...(build.capacityPreflight ? { capacityPreflight: {
+      checkedAt: toIso(build.capacityPreflight.checkedAt), checks: build.capacityPreflight.checks,
+    } } : {}),
     steps: (Array.isArray(build.steps) ? build.steps : []).map((step) => ({
       id: step.id,
       label: step.label,

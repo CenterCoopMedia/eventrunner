@@ -80,6 +80,12 @@ export const SETTING_FIELDS = Object.freeze({
     error: 'Enter a Google Cloud region, for example us-central1.',
     valid: (v) => /^[a-z]+-[a-z]+\d{1,2}$/.test(v.trim().toLowerCase()),
   },
+  postmarkServerLimit: {
+    label: 'Postmark server limit',
+    hint: 'Enter the limit or unlimited from the Postmark plan. Update it when the plan changes.',
+    error: 'Enter a positive whole number or unlimited, or leave the field blank.',
+    valid: (v) => !v.trim() || v.trim().toLowerCase() === 'unlimited' || (/^\d+$/.test(v.trim()) && Number.isSafeInteger(Number(v)) && Number(v) > 0),
+  },
 });
 
 /** @returns {{ field: string, message: string } | null} the first value that fails its check */
