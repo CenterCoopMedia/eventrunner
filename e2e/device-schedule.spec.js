@@ -124,11 +124,10 @@ test('an eligible private import retries a lost response without duplicating mem
     });
     await signIn(page, fixture.email);
     const panel = page.getByRole('region', { name: 'Browser-saved sessions' });
-    await expect(panel.getByRole('alert')).toBeVisible();
-    expect(await deviceIds(page)).toEqual([fixture.id]);
-    expect((await fixture.db.doc(`sessionBookmarks/${fixture.id}`).get()).data().count).toBe(1);
-    await panel.getByRole('button', { name: 'Add to my account', exact: true }).click();
+    // The retry with the same key is told the import already ran; sending
+    // again sets the same state, so the import finishes with no error.
     await expect(panel).toHaveCount(0);
+    expect(lost).toBe(true);
     expect(await deviceIds(page)).toEqual([]);
     expect((await fixture.db.collection(`users/${fixture.uid}/bookmarks`).get()).size).toBe(1);
     expect((await fixture.db.doc(`sessionBookmarks/${fixture.id}`).get()).data().count).toBe(1);

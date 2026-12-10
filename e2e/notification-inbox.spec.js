@@ -147,12 +147,13 @@ test.describe.serial('reply notification inbox', () => {
     });
     await row.getByRole('button', { name: 'Mark as read' }).focus();
     await ownerPage.keyboard.press('Enter');
-    await expect(row.getByRole('alert')).toContainText('read state was not confirmed');
+    // The client retries the request that got no answer, with the same key,
+    // so one press marks it read and no error shows (#1790).
+    await expect(row).toContainText('Read');
+    expect(refused).toBe(true);
+    await expect(row.getByRole('alert')).toHaveCount(0);
     await expect(panel(ownerPage).getByRole('button', { name: 'Try loading again' })).toHaveCount(0);
     await ownerPage.unroute('**/markSocialNotificationRead');
-    await row.getByRole('button', { name: 'Mark as read' }).focus();
-    await ownerPage.keyboard.press('Enter');
-    await expect(row).toContainText('Read');
     await expect(row.getByRole('link', { name: 'Open thread' })).toBeFocused();
     const firstRead = (await db.doc(`users/${ownerUid}/notifications/${replyId}`).get()).data().readAt.toMillis();
     expect((await callFunction('markSocialNotificationRead', { notificationId: replyId, action: 'read' }, ownerToken)).status).toBe(200);
