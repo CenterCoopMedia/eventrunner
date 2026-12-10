@@ -107,6 +107,7 @@ function fakeCloud(options = {}) {
     compareStatus: 'behind',
     deployFailures: options.deployFailures || 0,
     policyRefusals: options.policyRefusals || 0,
+    projectPermissionReadbacks: [...(options.projectPermissionReadbacks || [])],
     certNever: options.certNever || false,
     certPropagating: options.certPropagating || false,
     certState: options.certState || null,
@@ -157,6 +158,11 @@ function fakeCloud(options = {}) {
       return done();
     }
     if (url.host === 'cloudresourcemanager.googleapis.com') {
+      if (p === `/v3/projects/${PROJECT}:testIamPermissions` && method === 'POST') {
+        const permissions = state.projectPermissionReadbacks.shift() ?? options.projectPermissions ?? body.permissions;
+        if (permissions === 403) return answer({ error: { message: 'quota project permission is still propagating' } }, 403);
+        return answer({ permissions });
+      }
       if (method === 'POST') {
         state.project = { name: `projects/${NUMBER}`, projectId: body.projectId, parent: body.parent, labels: body.labels, state: 'ACTIVE' };
         return done();
@@ -461,7 +467,9 @@ function fakeCloud(options = {}) {
     let body = init.body;
     if (typeof body === 'string' && (headers['Content-Type'] || '').includes('json')) body = JSON.parse(body);
     calls.push({ url: address, method, headers, body });
-    if (/^(?:firebase|firebasehosting|firebasestorage|identitytoolkit)\.googleapis\.com$/.test(url.host) && headers['x-goog-user-project'] !== PROJECT) {
+    const needsClientQuota = /^(?:firebase|firebasehosting|firebasestorage|identitytoolkit)\.googleapis\.com$/.test(url.host)
+      || url.pathname.endsWith(':testIamPermissions');
+    if (needsClientQuota && headers['x-goog-user-project'] !== PROJECT) {
       return answer({ error: { message: 'requires a quota project' } }, 403);
     }
     if (url.host === DOMAIN) {
@@ -790,8 +798,8 @@ for (const cloud of [{ enrollmentRefused: true }, { badEnrollmentReadback: true 
 }
 
 test('the project is in the client folder, on the billing account, with every API, in small batches', async () => {
-  const fake = setup();
-  await provision({ appId: 'a1', deps: fake.deps });
+  const fake = setup({ cloud: { projectPermissionReadbacks: [403, []] } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0, fake.deps.log.errors.at(-1));
   assert.equal(fake.state.project.projectId, PROJECT);
   assert.equal(fake.state.project.parent, 'folders/123456789012');
   assert.equal(fake.state.billing, 'billingAccounts/012345-6789AB-CDEF01');
@@ -800,7 +808,19 @@ test('the project is in the client folder, on the billing account, with every AP
   for (const service of ['cloudbilling.googleapis.com', 'compute.googleapis.com', 'firebasestorage.googleapis.com']) {
     assert.ok(fake.state.services.has(service), service);
   }
+  const firebaseSetup = fake.calls
+    .filter(({ url }) => url.endsWith(':testIamPermissions') || url.endsWith(':addFirebase'))
+    .map(({ url }) => url.slice(url.lastIndexOf(':') + 1));
+  assert.deepEqual(firebaseSetup, ['testIamPermissions', 'testIamPermissions', 'testIamPermissions', 'addFirebase']);
   assert.deepEqual(fake.state.firestore, { type: 'FIRESTORE_NATIVE', locationId: 'nam5', deleteProtectionState: 'DELETE_PROTECTION_ENABLED' });
+});
+
+test('a project whose quota permission stays missing cannot start Firebase setup', async () => {
+  const fake = setup({ cloud: { projectPermissions: [] } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.state.firebase, false);
+  assert.ok(!fake.calls.some(({ url }) => url.startsWith('https://firebase.googleapis.com/')));
+  assert.ok(fake.deps.log.errors.some((line) => line.includes('client project permissions not ready: serviceusage.services.use')));
 });
 
 test('existing Firestore databases gain delete protection without changing other settings', async () => {
