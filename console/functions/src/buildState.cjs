@@ -108,10 +108,12 @@ function buildForClient(app, build, at, { testMode = false } = {}) {
   // An account connected after the failed run finished is a new one. The page then
   // stops calling it the account we could not use; reconnecting stays open until the retry.
   const reconnected = retryable && ticketsFailed && toMillis(app.connections?.[choice]?.connectedAt) > toMillis(build.finishedAt);
+  const needsHelp = failed && (app.buildStart?.needsHelp === true || !ticketsFailed);
+  const needsReconnect = retryable && (retryNeedsAccount || (ticketsFailed && !(needsHelp && reconnected)));
   return {
-    failed, needsReconnect: retryable && (ticketsFailed || retryNeedsAccount),
-    ...(failed && !ticketsFailed ? { needsHelp: true } : {}),
-    ...(reconnected ? { reconnected: true } : {}),
+    failed, needsReconnect,
+    ...(needsHelp ? { needsHelp: true } : {}),
+    ...(needsReconnect && reconnected ? { reconnected: true } : {}),
     ...(waiting ? { waiting: true } : {}),
     ...(!failed && RETRY_STATUSES.includes(app.status) ? clientProgress(app, build, at) : {}),
   };

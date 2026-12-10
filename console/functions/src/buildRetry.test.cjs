@@ -332,6 +332,9 @@ test('a client hears only that the build failed and whether the ticket account i
   assert.deepEqual(buildForClient(withStripe(new Date(NOW)), ticketsRun, NOW), { failed: true, needsReconnect: true, reconnected: true },
     'an account connected after the failure is a new one, and reconnecting (and the Eventbrite event choice) stays open until the retry');
   assert.deepEqual(buildForClient({ ...failed, buildStart: { state: 'failed', at: new Date(NOW) } }, { ...ticketsRun, state: 'queued' }, NOW), { failed: true, needsReconnect: true }, 'a retry whose dispatch failed keeps the way to reconnect');
+  const failedDispatch = { ...withStripe(new Date(NOW)), buildStart: { state: 'failed', at: new Date(NOW), needsHelp: true } };
+  assert.deepEqual(buildForClient(failedDispatch, { ...ticketsRun, state: 'queued' }, NOW),
+    { failed: true, needsReconnect: false, needsHelp: true }, 'a failed dispatch after reconnection belongs to the hosting team');
   assert.deepEqual(buildForClient(failed, { state: 'running', failedStep: 'tickets' }, NOW), { failed: false, needsReconnect: false,
     current: null, done: 0, total: 13, step: 0, phrase: 'Starting the build', startedAt: null, delayed: false });
   assert.deepEqual(buildForClient(failed, { state: 'running', steps: [{ id: 'email', detail: 'secret', state: 'done' }, { id: 'tickets', detail: null, state: 'running' }] }, NOW), {

@@ -1712,8 +1712,11 @@ test('a dead token fails clearly, keeps the console copy, and says nothing the p
 test('a provider outage in the tickets step alerts operators and sends no Owner email', async () => {
   const fake = setup();
   const fetch = fake.deps.fetch;
-  fake.deps.fetch = (url, init) => url.endsWith('/v1/account') && url.includes('api.stripe.com')
-    ? Promise.resolve(answer({}, 503)) : fetch(url, init);
+  fake.deps.fetch = (url, init) => {
+    const address = new URL(url);
+    return address.origin === 'https://api.stripe.com' && address.pathname === '/v1/account'
+      ? Promise.resolve(answer({}, 503)) : fetch(url, init);
+  };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   const record = fake.db.read('console_builds/a1');
   assert.equal(record.failedStep, 'tickets');
