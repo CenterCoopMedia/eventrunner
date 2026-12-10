@@ -706,12 +706,17 @@ async function stepDeployIdentity(ctx) {
   const storageAgent = serviceAccount(`service-${projectNumber}@gs-project-accounts.iam.gserviceaccount.com`);
   const pubsubAgent = serviceAccount(`service-${projectNumber}@gcp-sa-pubsub.iam.gserviceaccount.com`);
   const rulesAgent = serviceAccount(`service-${projectNumber}@gcp-sa-firebasestorage.iam.gserviceaccount.com`);
+  const eventarcGrant = {
+    role: 'roles/eventarc.serviceAgent',
+    member: serviceAccount(`service-${projectNumber}@gcp-sa-eventarc.iam.gserviceaccount.com`),
+  };
   // Google gives the compute account Editor when the Compute API is turned on.
   // COMPUTE_ROLES and the bindings below cover what the runtime calls, so a
   // project this run created loses that grant before its first deploy. A
   // retry leaves it; scripts/compute-editor-plan.cjs plans older projects.
   const revoke = ctx.createdProject ? [{ role: 'roles/editor', member: serviceAccount(compute) }] : [];
   if (!ctx.createdProject) notes.push('left any automatic compute Editor grant on a project an earlier run made');
+  const readJson = { options: { requestedPolicyVersion: 3 } };
   const changed = await grant(ctx, 'project roles', projectResource(ctx), [
     ...[...DEPLOY_ROLES, `projects/${projectId}/roles/${INVOKER_ROLE}`].map((name) => ({ role: name, member: deployMember })),
     ...COMPUTE_ROLES.map((role) => ({ role, member: serviceAccount(compute) })),
@@ -719,16 +724,21 @@ async function stepDeployIdentity(ctx) {
     { role: 'roles/pubsub.publisher', member: storageAgent },
     { role: 'roles/iam.serviceAccountTokenCreator', member: pubsubAgent },
     { role: 'roles/firebaserules.firestoreServiceAgent', member: rulesAgent },
+    eventarcGrant,
   ], {
-    readJson: { options: { requestedPolicyVersion: 3 } },
+    readJson,
     agents: {
       [storageAgent]: 'storage.googleapis.com',
       [pubsubAgent]: 'pubsub.googleapis.com',
       [rulesAgent]: 'firebasestorage.googleapis.com',
+      [eventarcGrant.member]: 'eventarc.googleapis.com',
     },
     revoke,
   });
-  if (changed > 0) notes.push(`changed ${changed} project role bindings`);
+  if (changed > 0) {
+    await requirePolicyGrants(ctx, 'Eventarc service agent role', projectResource(ctx), [eventarcGrant], { readJson });
+    notes.push(`changed ${changed} project role bindings`);
+  }
 
   // Both function generations use the compute runtime account.
   const actAs = [{ role: 'roles/iam.serviceAccountUser', member: deployMember }];

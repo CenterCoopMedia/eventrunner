@@ -1685,7 +1685,7 @@ The script does each of these, and sections 1 to 3 are wrong or silent on them. 
 - `cloudbilling.googleapis.com` must be on, and the deploy account cannot turn it on. `gcloud services enable` takes at most 20 at a time (`SU_MAX_BATCH_SIZE_EXCEEDED`).
 - The Hosting custom domain API is `v1beta1`. Firebase REST calls need the `x-goog-user-project` header.
 - The `gcf-artifacts` repository needs the cleanup policy `firebase-functions-cleanup` (`olderThan: 86400s`), set by an owner. The deploy account cannot set it, even with `--force`, and a run without `--force` then fails.
-- A first functions deploy can hit quota 429s and Eventarc agent failures on a few Firestore triggers. Run it again.
+- The provisioner creates the project's Eventarc service agent during deploy identity setup and verifies its `roles/eventarc.serviceAgent` grant before dispatch. The first deploy automatically retries quota errors and Eventarc permission errors during propagation. [Google Cloud Eventarc access control](https://docs.cloud.google.com/eventarc/standard/docs/access-control)
 - `init-event.cjs` reports uploaded placeholders, protected client assets and errors separately. The provisioner refuses a branding error or a missing result, while an existing client logo stays untouched and does not fail a retry. Clear a credential's `quota_project_id` from another project before seeding; it can cause Storage errors ("User project specified in the request is invalid").
 
 ### 12.4 What only a live run can prove
