@@ -243,6 +243,7 @@ test('refund deliveries follow their PaymentIntent metadata, not an arbitrary ca
 test('hosted creation offers exactly the site payment methods, uses current SDK v23 parameters and persisted idempotency key', async () => {
   const { provider, calls } = fixture();
   const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link', 'us_bank_account'],
+    payment_method_options: { us_bank_account: { verification_method: 'instant' } },
     adaptive_pricing: { enabled: false }, metadata: METADATA, payment_intent_data: { metadata: METADATA } };
   await provider.createCheckoutSession(params, { idempotencyKey: 'order-attempt-key' });
   assert.deepEqual(calls.create, [[params, { idempotencyKey: 'order-attempt-key' }]]);
@@ -251,6 +252,8 @@ test('hosted creation offers exactly the site payment methods, uses current SDK 
     { allowed_payment_method_types: ['card', 'link', 'us_bank_account', 'klarna'] }, { allowed_payment_method_types: [] },
     { allowed_payment_method_types: ['card', 'card'] },
     { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link', 'us_bank_account'] },
+    // A bank debit verified by microdeposits waits days on the buyer.
+    { payment_method_options: undefined }, { payment_method_options: { us_bank_account: { verification_method: 'automatic' } } },
     { adaptive_pricing: { enabled: true } },
     { payment_intent_data: { metadata: METADATA, transfer_data: { destination: 'acct_other' } } },
   ]) await assert.rejects(provider.createCheckoutSession({ ...params, ...change }, { idempotencyKey: 'same' }));

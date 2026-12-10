@@ -185,6 +185,8 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
     async createCheckoutSession(params, { idempotencyKey } = {}) {
       if (!idempotencyKey || params?.mode !== 'payment' || params.ui_mode !== 'hosted_page' ||
           !isMethodList(params.allowed_payment_method_types, TICKET_PAYMENT_METHOD_TYPES) || params.payment_method_types !== undefined ||
+          (params.allowed_payment_method_types.includes('us_bank_account') &&
+            params.payment_method_options?.us_bank_account?.verification_method !== 'instant') ||
           params.metadata?.eventRunnerEventId !== scope.externalEventId ||
           !safeId(params.metadata?.eventRunnerOrderId) || !safeId(params.metadata?.eventRunnerAttemptId) ||
           params.payment_intent_data?.metadata?.eventRunnerOrderId !== params.metadata.eventRunnerOrderId ||

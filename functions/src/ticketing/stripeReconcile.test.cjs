@@ -295,6 +295,17 @@ test('a settling bank debit holds its seats, issues no ticket and waits for the 
   assert.equal(db.read('ticket_inventory', 'current').held, 2);
 });
 
+test('a completed Session waiting on the buyer is not reported as a settling bank debit', async () => {
+  const { db, provider, reconcile } = fixture();
+  provider.readFinancialState = async () => achState('requires_action');
+  await reconcile();
+  const order = db.read('ticket_orders', ORDER.id);
+  assert.equal(order.status, 'pending');
+  assert.equal(order.paymentStatus, 'unpaid');
+  assert.equal(order.inventoryState, 'held');
+  assert.equal(db.ids('tickets').length, 0);
+});
+
 test('a settled bank debit issues the tickets once, whatever order its events arrive in', async () => {
   const { db, provider, reconcile } = fixture();
   provider.readFinancialState = async () => achState('processing');

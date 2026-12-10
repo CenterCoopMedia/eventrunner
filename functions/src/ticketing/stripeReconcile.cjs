@@ -151,13 +151,11 @@ function financialPatch(order, state, at) {
   if (!paid && state.paymentIntent?.status === 'processing') paymentStatus = 'pending';
   if (!paid && paymentFailed) paymentStatus = 'failed';
   // A completed but unpaid Session is a bank debit (ACH) that settles days
-  // later. Its seats stay held while it settles. If the bank refuses it, the
-  // PaymentIntent returns to requires_payment_method; that Session can take no
-  // second attempt, so the order fails and its seats are released.
-  if (!paid && session.status === 'complete') {
-    if (paymentFailed) status = 'failed';
-    else paymentStatus = 'pending';
-  }
+  // later; its PaymentIntent is processing and its seats stay held. If the
+  // bank refuses it, the PaymentIntent returns to requires_payment_method;
+  // that Session can take no second attempt, so the order fails and its seats
+  // are released.
+  if (!paid && session.status === 'complete' && paymentFailed) status = 'failed';
   if (!paid && session.status === 'expired') { status = 'expired'; paymentStatus = 'expired'; }
   if (fullRefund || order.status === 'refunded') status = 'refunded';
   // A failed refund does not silently restore a credential invalidated by

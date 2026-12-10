@@ -156,6 +156,7 @@ test('paid checkout reserves inventory before external creation and freezes exac
   assert.equal(order.discountAmount, 0);
   assert.deepEqual(order.seats.map((seat) => seat.email), [ADA.email, BOB.email]);
   assert.deepEqual(calls[0].params.allowed_payment_method_types, ['card', 'link', 'us_bank_account']);
+  assert.deepEqual(calls[0].params.payment_method_options, { us_bank_account: { verification_method: 'instant' } });
   assert.equal(calls[0].params.ui_mode, 'hosted_page');
   assert.deepEqual(calls[0].params.adaptive_pricing, { enabled: false });
   assert.deepEqual(calls[0].params.automatic_tax, { enabled: false });

@@ -377,6 +377,9 @@ function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventNa
     mode: 'payment',
     ui_mode: 'hosted_page',
     allowed_payment_method_types: [...TICKET_PAYMENT_METHOD_TYPES],
+    // Instant bank verification only. Microdeposit verification would leave a
+    // completed Session waiting days on the buyer before the debit starts.
+    payment_method_options: { us_bank_account: { verification_method: 'instant' } },
     adaptive_pricing: { enabled: false },
     automatic_tax: { enabled: false },
     allow_promotion_codes: false,
