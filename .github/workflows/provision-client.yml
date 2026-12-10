@@ -29,6 +29,10 @@ on:
         description: The request's id in the client console. The guard job refuses a build without one.
         required: false
         type: string
+      attempt_id:
+        description: Console attempt ID. Multiple dispatches for the same attempt share one build.
+        required: false
+        type: string
       test_mode:
         description: Allow a test-mode ticket connection. Only for a rehearsal.
         required: false
@@ -90,12 +94,17 @@ jobs:
         # The script checks it again before it reads anything.
         env:
           APPLICATION_ID: ${{ inputs.application_id }}
+          PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
           SYNC_ACCESS: ${{ inputs.sync_access }}
           SYNC_EVENT_MOUNT: ${{ inputs.sync_event_mount }}
           TEST_MODE: ${{ inputs.test_mode }}
         run: |
           if ! printf '%s' "$APPLICATION_ID" | grep -Eq '^[A-Za-z0-9_-]{1,200}$'; then
             echo "::error::The application id is not valid." >&2
+            exit 1
+          fi
+          if [ -n "$PROVISION_ATTEMPT_ID" ] && ! printf '%s' "$PROVISION_ATTEMPT_ID" | grep -Eq '^[A-Za-z0-9_-]{1,200}$'; then
+            echo "::error::The provision attempt id is not valid." >&2
             exit 1
           fi
           if [ "$SYNC_ACCESS" = "true" ] && [ "$TEST_MODE" = "true" ]; then
@@ -149,6 +158,7 @@ jobs:
           TEST_MODE: ${{ inputs.test_mode }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
           CONSOLE_CLIENT_ROUTE_MAP_BUCKET: ${{ vars.CONSOLE_CLIENT_ROUTE_MAP_BUCKET }}
+          PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           CONSOLE_MAIL_FROM: ${{ vars.CONSOLE_MAIL_FROM }}
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
@@ -175,6 +185,7 @@ jobs:
         if: ${{ (failure() || cancelled()) && steps.auth.outcome == 'success' && !inputs.sync_access && !inputs.sync_event_mount }}
         env:
           APPLICATION_ID: ${{ inputs.application_id }}
+          PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
           CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
           CONSOLE_PUBLIC_URL: ${{ vars.CONSOLE_PUBLIC_URL }}
           CONSOLE_MAIL_FROM: ${{ vars.CONSOLE_MAIL_FROM }}

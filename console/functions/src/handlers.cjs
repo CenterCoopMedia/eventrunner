@@ -100,7 +100,7 @@ const ENDPOINTS = Object.freeze({
   getSignupLink: { action: getSignupLink },
   redeemSignupLink: { action: redeemSignupLink },
   getAgreement: { action: getAgreement },
-  acceptAgreement: { action: acceptAgreement, mail: true, build: true },
+  acceptAgreement: { action: acceptAgreement, mail: true, build: true, timeoutSeconds: 120 },
   // Operator review (ADR 0007). An Owner can also retry a failed build.
   listApplicationsForReview: { action: listApplicationsForReview },
   getProblemReportReceipts: { action: getProblemReportReceipts, privateRead: true },
@@ -109,7 +109,7 @@ const ENDPOINTS = Object.freeze({
   declineApplication: { action: declineApplication, mail: true },
   closeApplication: { action: closeApplication, mail: true, connect: true },
   launchApplication: { action: launchApplication, mail: true },
-  retryBuild: { action: retryBuild, mail: true, build: true },
+  retryBuild: { action: retryBuild, mail: true, build: true, timeoutSeconds: 120 },
   listDeployments: { action: listDeployments, deployments: true },
   deploymentHistory: { action: deploymentHistory, deployments: true },
   stopBuild: { action: stopBuild, deployments: true, timeoutSeconds: 300 },
@@ -130,7 +130,7 @@ const ENDPOINTS = Object.freeze({
 /** Scheduled jobs: not HTTP, so no Hosting rewrite. */
 const SCHEDULED = Object.freeze({
   runApplicationRetention: { job: runRetention, schedule: RETENTION_SCHEDULE, connect: true },
-  runBuildWatch: { job: reportSilentBuilds, schedule: BUILD_WATCH_SCHEDULE, mail: true },
+  runBuildWatch: { job: reportSilentBuilds, schedule: BUILD_WATCH_SCHEDULE, mail: true, inspectRun: true },
   runSiteHealth: { job: checkSiteHealth, schedule: 'every 15 minutes', mail: true, timeoutSeconds: 540 },
   // GitHub's cron drops most frequent runs, so Cloud Scheduler starts these (workflowDispatch.cjs).
   runEmailReconcileDispatch: { job: dispatchJob('emailReconcile'), schedule: 'every 10 minutes', github: true },
@@ -352,7 +352,7 @@ function buildHandlers({ startBuild } = {}) {
   });
   for (const [name, spec] of Object.entries(SCHEDULED)) {
     const secrets = [
-      ...(spec.mail ? [postmarkToken] : []), ...(spec.connect ? connectSecrets : []), ...(spec.github ? [githubAppKey] : []),
+      ...(spec.mail ? [postmarkToken] : []), ...(spec.connect ? connectSecrets : []), ...((spec.github || spec.inspectRun) ? [githubAppKey] : []),
     ];
     handlers[name] = onSchedule({ region, schedule: spec.schedule, timeZone: 'America/New_York', secrets,
       ...(spec.timeoutSeconds ? { timeoutSeconds: spec.timeoutSeconds } : {}),
@@ -366,6 +366,9 @@ function buildHandlers({ startBuild } = {}) {
         ...(spec.mail ? { mailer: lazyMailer(), publicUrl: publicUrl() } : {}),
         ...(spec.github ? {
           dispatchWorkflow: createWorkflowDispatcher({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch }),
+        } : {}),
+        ...(spec.inspectRun ? {
+          getProvisionRun: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }).get,
         } : {}),
       });
     });

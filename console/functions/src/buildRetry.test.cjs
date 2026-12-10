@@ -74,7 +74,7 @@ test('an operator can retry a build that did not start', async () => {
   const { db, deps: d, started } = setup();
   const result = await retryBuild(d, { body: { appId: 'a1' }, user: ops });
   assert.deepEqual(result.body, { started: true });
-  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1' }]);
+  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1', attemptId: db.read('applications/a1').buildStart.attemptId }]);
   assert.equal(db.read('applications/a1').buildStart.state, 'started');
   const audit = db.paths('console_audit').map((p) => db.read(p));
   assert.deepEqual(audit.map((a) => [a.action, a.by]), [['build-retried', 'ops']]);
@@ -88,7 +88,7 @@ test('an operator can retry a run that failed while building, and a second click
   await retryBuild(d, { body: { appId: 'a1' }, user: ops });
   assert.equal(started.length, 1);
   assert.equal(db.read('console_builds/a1').state, 'queued');
-  await assert.rejects(retryBuild(d, { body: { appId: 'a1' }, user: ops }), { status: 409, code: 'not-retryable' });
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ops })).body, { started: false, stillBuilding: true });
   assert.equal(started.length, 1);
 });
 
@@ -107,7 +107,7 @@ test('waiting preserves safe progress without failure or silent-run notices', as
   assert.ok(!d.mailer.sent.some((mail) => mail.status === 'build-failed'));
 });
 
-test('an Owner resumes waiting while an Editor and duplicate retry are refused', async () => {
+test('an Owner resumes waiting while an Editor is refused and a duplicate reports progress', async () => {
   const { db, deps: d, started } = setup({
     app: { status: 'building', buildStart: { state: 'started', at: new Date(NOW - 1000) } }, record: WAITING_RECORD,
   });
@@ -116,7 +116,7 @@ test('an Owner resumes waiting while an Editor and duplicate retry are refused',
   await retryBuild(d, { body: { appId: 'a1' }, user: ana });
   assert.equal(started.length, 1);
   assert.equal(db.read('console_builds/a1').state, 'queued');
-  await assert.rejects(retryBuild(d, { body: { appId: 'a1' }, user: ana }), { status: 409, code: 'not-retryable' });
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: false, stillBuilding: true });
   assert.equal(started.length, 1);
 });
 
@@ -141,8 +141,58 @@ test('a failed dispatch answers started false, and can be retried again', async 
   await retryBuild(d, { body: { appId: 'a1' }, user: ops });
 });
 
+test('two overlapping Owner Retry requests dispatch one build', async () => {
+  const enteredDispatch = Promise.withResolvers();
+  const finishDispatch = Promise.withResolvers();
+  const dispatched = [];
+  const { db, deps: d } = setup({ record: FAILED_RECORD, startBuild: async (input) => {
+    dispatched.push(input);
+    enteredDispatch.resolve();
+    await finishDispatch.promise;
+  } });
+  const click = () => retryBuild(d, { body: { appId: 'a1' }, user: ana });
+  const first = click();
+  await enteredDispatch.promise;
+  const second = await click();
+  finishDispatch.resolve();
+  assert.deepEqual((await first).body, { started: true });
+  assert.deepEqual(second.body, { started: false, stillBuilding: true });
+  assert.equal(dispatched.length, 1);
+  assert.equal(db.read('console_rate_limits/retry-build-ana').count, 1);
+});
+
+test('exhausted automatic dispatch retries alert hosting and stop offering Owner Retry', async () => {
+  const { db, deps: d } = setup({ record: FAILED_RECORD, extra: { 'console_config/alerts': { agentEmails: ['agent@example.org'] } }, startBuild: async () => {
+    throw Object.assign(new Error('GitHub is unavailable'), { transient: true });
+  } });
+  d.mailer = fakeMailer();
+  const click = () => retryBuild(d, { body: { appId: 'a1' }, user: ana });
+  const escalation = { started: false, needsHelp: true };
+  assert.deepEqual((await click()).body, escalation);
+  assert.deepEqual((await click()).body, escalation);
+  assert.equal(buildForClient(db.read('applications/a1'), db.read('console_builds/a1'), NOW).needsHelp, true);
+  assert.equal(d.mailer.sent.filter((mail) => mail.noticeKind === 'build-failed').length, 1);
+});
+
+test('a stale-looking run keeps its claim until GitHub confirms that run ended', async () => {
+  const hour = 60 * 60 * 1000;
+  const at = new Date(NOW - 7 * hour);
+  const { db, deps: d } = setup({
+    app: { status: 'building', buildStart: { state: 'started', attemptId: 'attempt-1', at } },
+    record: { state: 'running', runUrl: 'https://github.example/actions/runs/123', startedAt: at },
+  });
+  const report = (status) => reportSilentBuilds({ ...d, getProvisionRun: async (id) => {
+    assert.equal(id, '123');
+    return { status, path: '.github/workflows/provision-client.yml', display_title: 'Provision a1', head_branch: 'main' };
+  } });
+  assert.deepEqual((await report('in_progress')).flagged, []);
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: false, stillBuilding: true });
+  assert.deepEqual((await report('completed')).flagged, ['a1']);
+  assert.equal(db.read('console_builds/a1').state, 'failed');
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: true });
+});
+
 for (const [name, setting] of [
-  ['a running build', { app: { buildStart: { state: 'started' } }, record: { ...FAILED_RECORD, state: 'running' } }],
   ['a build that was never started', { app: { buildStart: null } }],
   ['a site that is ready', { app: { status: 'ready' }, record: FAILED_RECORD }],
   ['a declined request', { app: { status: 'declined' } }],
@@ -169,7 +219,7 @@ test('an Owner can retry a failed build, and the gate is the same as the operato
   assert.equal(db.read('console_builds/a1').state, 'queued');
   assert.deepEqual(db.paths('console_audit').map((p) => db.read(p)).map((a) => [a.action, a.by]), [['build-retried', 'ana']]);
 
-  await assert.rejects(retryBuild(d, { body: { appId: 'a1' }, user: ana }), { status: 409, code: 'not-retryable' });
+  assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: false, stillBuilding: true });
   assert.equal(started.length, 1, 'a second click starts nothing');
   assert.equal(db.read('console_rate_limits/retry-build-ana').count, 1, 'a refused retry uses no slot');
 

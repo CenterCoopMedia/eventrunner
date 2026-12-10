@@ -10,7 +10,7 @@ const completedJobs = new Map();
 const live = (run) => run.status !== 'completed';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = pause }) {
+function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = pause, permissions = { actions: 'write' } }) {
   const repository = env.CONSOLE_GITHUB_REPOSITORY || '';
   let token;
   async function api(path, body) {
@@ -18,11 +18,11 @@ function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = p
       throw new ConsoleError(503, 'deployments-unavailable', 'Deployments is not connected to GitHub. Ask the hosting team to check the console settings.');
     }
     token ||= await installationToken({ appId: env.CONSOLE_GITHUB_APP_ID, installationId: env.CONSOLE_GITHUB_INSTALLATION_ID,
-      privateKey, repository, permissions: { actions: 'write' }, fetch, now });
+      privateKey, repository, permissions, fetch, now });
     const response = await githubFetch(fetch, 'deployments', `/repos/${repository}/actions/${path}`, {
       headers: { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` },
       ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}),
-    });
+    }, body === undefined ? {} : undefined);
     return response.status === 204 || response.status === 202 ? null : response.json();
   }
 

@@ -85,6 +85,21 @@ test('a refused dispatch throws with the status and no token or body', async () 
   );
 });
 
+test('an ambiguous dispatch retries with the same attempt identity and then succeeds', async () => {
+  const { fetch, calls } = fakeGithub();
+  let dispatches = 0;
+  const start = createStartBuild({ env: ENV, privateKey, sleep: async () => {}, fetch: async (url, init) => {
+    const response = await fetch(url, init);
+    if (url.endsWith('/dispatches') && ++dispatches === 1) return { ok: false, status: 502 };
+    return response;
+  } });
+  await start({ appId: 'app_1', attemptId: 'attempt-1' });
+  assert.deepEqual(calls.filter((call) => call.url.endsWith('/dispatches')).map((call) => call.body.inputs), [
+    { application_id: 'app_1', attempt_id: 'attempt-1' },
+    { application_id: 'app_1', attempt_id: 'attempt-1' },
+  ]);
+});
+
 test('a refused token throws with the status and no body', async () => {
   const { fetch } = fakeGithub({ tokenStatus: 401 });
   await assert.rejects(

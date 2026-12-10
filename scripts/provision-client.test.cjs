@@ -590,6 +590,23 @@ test('one approved request becomes a built site, and the record and the status s
   assert.equal(ready.adminLink, `https://${DOMAIN}/admin`);
 });
 
+test('a second GitHub dispatch of the same attempt cannot provision after the first fails', async () => {
+  const fake = setup();
+  const { env } = fake.deps;
+  env.PROVISION_ATTEMPT_ID = 'attempt-1';
+  await fake.db.doc('applications/a1').update({ buildStart: { state: 'pending', attemptId: env.PROVISION_ATTEMPT_ID } });
+  const originalUrl = env.CONSOLE_PUBLIC_URL;
+  delete env.CONSOLE_PUBLIC_URL;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const initialFailure = fake.db.read('console_builds/a1');
+
+  env.CONSOLE_PUBLIC_URL = originalUrl;
+  env.GITHUB_RUN_ID = '43';
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.deepEqual(fake.db.read('console_builds/a1'), initialFailure);
+  assert.equal(fake.state.project, null);
+});
+
 const enroll = (fake) => main(['--application', 'a1', '--enroll-auto-deploy'], fake.deps.env, () => fake.deps);
 const removeEnrollment = (fake, extra = []) => main(['--application', 'a1', '--remove-auto-deploy', ...extra], fake.deps.env, () => fake.deps);
 
