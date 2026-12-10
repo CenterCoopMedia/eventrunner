@@ -130,7 +130,11 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
       if (resend) {
         const outcome = confirmationOutcome(result, resend.unconfirmed);
         resend.unconfirmed = outcome.unconfirmed === true;
-        if (outcome.complete && resendRef.current === resend) resendRef.current = null;
+        // A completed round moves the next press to the next round here, so
+        // it never waits on the order read that follows.
+        if (outcome.complete && resendRef.current === resend) {
+          resendRef.current = { orderId: resend.orderId, resendsSeen: resend.resendsSeen + 1, unconfirmed: false, completed: true };
+        }
         setNotice(outcome);
       } else setNotice({ tone: 'ok', message });
       setConfirm(null);
@@ -225,8 +229,12 @@ export default function StripeOrderDetail({ call, orderId, isOperator, timezone,
         <AdminIconControl label="Refresh order" icon="refresh" className={secondaryButtonClass} aria-busy={busy} disabled={busy} onClick={() => run({ action: 'reconcile', orderId }, 'Order updated.')} />
         <button type="button" className={secondaryButtonClass} aria-busy={busy} aria-disabled={busy} onClick={() => {
           if (busyRef.current) return;
-          if (!resendRef.current || resendRef.current.orderId !== orderId) {
-            resendRef.current = { orderId, resendsSeen: order.confirmationResends ?? 0, unconfirmed: false };
+          const last = resendRef.current;
+          if (!last || last.orderId !== orderId || last.completed) {
+            // After a completed round, a later round shown by the order wins.
+            const shown = order.confirmationResends ?? 0;
+            const resendsSeen = last?.completed && last.orderId === orderId ? Math.max(last.resendsSeen, shown) : shown;
+            resendRef.current = { orderId, resendsSeen, unconfirmed: false };
           }
           run({ action: 'resend', orderId, resendsSeen: resendRef.current.resendsSeen });
         }}>Resend ticket confirmation</button>

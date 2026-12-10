@@ -236,6 +236,45 @@ describe('order confirmation resend outcomes', () => {
     expect(requestIds(resend)[2]).not.toBe(requestIds(resend)[1]);
   });
 
+  it.each([
+    ['fails', () => Promise.reject(new Error('Network error'))],
+    ['never answers', () => new Promise(() => {})],
+  ])('starts a new round after a completed send even when the order read that follows %s', async (_label, laterRead) => {
+    const resend = vi.fn().mockResolvedValue({ sent: 1, failed: 0, alreadySent: false });
+    let reads = 0;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'resend') return resend(body);
+      reads += 1;
+      return reads === 1 ? { ...DETAIL, order: { ...DETAIL.order, confirmationResends: 0 } } : laterRead();
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Resend ticket confirmation' });
+    clickResend();
+    await screen.findByText('1 confirmation message sent. Stripe’s payment receipt is separate.');
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
+    expect(requestIds(resend)).toEqual([0, 1]);
+  });
+
+  it('adopts a later round shown by the order after a completed send', async () => {
+    const resend = vi.fn().mockResolvedValue({ sent: 1, failed: 0, alreadySent: false });
+    let reads = 0;
+    const call = vi.fn(async (_name, body) => {
+      if (body.action === 'resend') return resend(body);
+      reads += 1;
+      // Another staff member sent two more rounds meanwhile.
+      return { ...DETAIL, order: { ...DETAIL.order, confirmationResends: reads === 1 ? 0 : 3 } };
+    });
+    render(<StripeOrderDetail call={call} orderId="order-1" isOperator timezone="UTC" onChanged={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Resend ticket confirmation' });
+    clickResend();
+    await screen.findByText('1 confirmation message sent. Stripe’s payment receipt is separate.');
+    await waitFor(() => expect(reads).toBe(2));
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(2));
+    expect(requestIds(resend)).toEqual([0, 3]);
+  });
+
   it('keeps an already-recorded response without prior completion under review', async () => {
     const { resend } = await setup([{ sent: 0, failed: 0, alreadySent: true }, { sent: 0, failed: 0, alreadySent: true }]);
     clickResend();
