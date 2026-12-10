@@ -67,7 +67,7 @@ test('problem report email runs on receipt creation and has no public route', ()
 test('only the functions that send email get the mail secret', () => {
   assert.deepEqual(
     Object.entries(ENDPOINTS).filter(([, spec]) => spec.mail).map(([name]) => name),
-    ['inviteMember', 'withdrawApplication', 'acceptAgreement', 'declineApplication', 'closeApplication', 'launchApplication', 'retryBuild'],
+    ['inviteMember', 'withdrawApplication', 'createSignupLink', 'acceptAgreement', 'declineApplication', 'closeApplication', 'launchApplication', 'retryBuild'],
   );
 });
 
