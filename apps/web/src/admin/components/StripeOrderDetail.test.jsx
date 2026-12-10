@@ -200,6 +200,37 @@ describe('order confirmation resend outcomes', () => {
     expect(new Set(requestIds(resend)).size).toBe(1);
   });
 
+  it('completes a round once another request finishes its pending sends, so the next press starts a new round', async () => {
+    const { resend } = await setup([
+      { sent: 0, failed: 0, pending: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 0, alreadySent: true },
+      { sent: 1, failed: 0, alreadySent: false },
+    ]);
+    clickResend();
+    await screen.findByText(/1 message is not confirmed yet/);
+    clickResend();
+    await screen.findByText('Another request finished sending these confirmations. Stripe’s payment receipt is separate.');
+    clickResend();
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(3));
+    // The retry kept the round; the press after it completed moved on.
+    expect(requestIds(resend)[1]).toBe(requestIds(resend)[0]);
+    expect(requestIds(resend)[2]).toBe(requestIds(resend)[0] + 1);
+  });
+
+  it('keeps a round unconfirmed when a send failed before another request reported nothing pending', async () => {
+    await setup([
+      { sent: 0, failed: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 1, alreadySent: false },
+      { sent: 0, failed: 0, pending: 0, alreadySent: true },
+    ]);
+    clickResend();
+    await screen.findByText(/1 message failed or could not be confirmed/);
+    clickResend();
+    await screen.findByText(/1 message is not confirmed yet/);
+    clickResend();
+    await screen.findByText(/This request is already recorded. No messages were sent again. Delivery is still unconfirmed/);
+  });
+
   it('does not assume a positive retry count confirms recipients skipped after an earlier partial failure', async () => {
     const { resend } = await setup([
       { sent: 1, failed: 1, alreadySent: false },
