@@ -42,7 +42,7 @@ const LABELS = {
   'comingSoonPage.headline': 'Headline',
   'comingSoonPage.message': 'Message',
   'comingSoonPage.image': 'Image',
-  'comingSoonPage.imageAlt': 'Image description',
+  'comingSoonPage.alt': 'Image description',
   'comingSoonPage.imageLayout': 'Layout',
   'comingSoonPage.imageFade': 'Fade',
   'comingSoonPage.imageFocusX': 'Focal point across',
@@ -97,7 +97,7 @@ export function toForm(page) {
     headline: str(page?.headline),
     message: str(page?.message),
     image: str(page?.image),
-    imageAlt: str(page?.imageAlt),
+    alt: str(page?.alt),
     imageLayout: ['background', 'left', 'right'].includes(page?.imageLayout) ? page.imageLayout : 'right',
     imageFade: percent(page?.imageFade),
     imageFocusX: percent(page?.imageFocusX),
@@ -120,7 +120,7 @@ export function toPage(form) {
     headline: orNull(form.headline),
     message: orNull(form.message),
     image,
-    imageAlt: image ? orNull(form.imageAlt) : null,
+    alt: image ? orNull(form.alt) : null,
     // The picture's settings go with the picture; with no image they clear.
     imageLayout: image ? form.imageLayout : null,
     imageFade: image && form.imageLayout === 'background' ? form.imageFade : null,
@@ -298,7 +298,9 @@ export default function AdminComingSoon() {
                 onSelectionChange={(value, libraryAlt) => setForm((current) => ({
                   ...current,
                   image: value,
-                  imageAlt: libraryAlt || current.imageAlt,
+                  // A different picture takes the library's description, even
+                  // none, so the old picture's description never describes it.
+                  alt: value === current.image ? current.alt : libraryAlt,
                 }))}
                 error={errorFor('image')}
               />
@@ -306,10 +308,10 @@ export default function AdminComingSoon() {
                 <TextField
                   label="Image description"
                   hint="What the picture shows, for visitors who cannot see it."
-                  value={form.imageAlt}
-                  onChange={(value) => set('imageAlt', value)}
-                  maxLength={COMING_SOON_TEXT_LIMITS.imageAlt}
-                  error={errorFor('imageAlt')}
+                  value={form.alt}
+                  onChange={(value) => set('alt', value)}
+                  maxLength={COMING_SOON_TEXT_LIMITS.alt}
+                  error={errorFor('alt')}
                 />
               ) : null}
               {form.image.trim() ? (

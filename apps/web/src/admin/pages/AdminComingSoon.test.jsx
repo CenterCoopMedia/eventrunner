@@ -43,7 +43,7 @@ describe('AdminComingSoon', () => {
     expect(screen.getByRole('switch', { name: 'Show the pitch button' })).toBeChecked();
     expect(saveBar()).toBeNull();
     expect(previewed.page).toEqual({
-      label: null, headline: null, message: null, image: null, imageAlt: null,
+      label: null, headline: null, message: null, image: null, alt: null,
       imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
       showRegistration: true, showPitch: true,
     });
@@ -79,7 +79,7 @@ describe('AdminComingSoon', () => {
 
   it('round-trips stored values through the form unchanged', () => {
     const stored = {
-      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', imageAlt: 'Hall',
+      label: 'Soon', headline: 'May', message: '<p>Hi</p>', image: 'cms-images/a1/x.jpg', alt: 'Hall',
       imageLayout: 'background', imageFade: 20, imageFocusX: 30, imageFocusY: 70,
       showRegistration: false, showPitch: true,
     };
@@ -87,12 +87,12 @@ describe('AdminComingSoon', () => {
     // Beside the text there is no fade; with no picture its settings clear.
     expect(toPage(toForm({ ...stored, imageLayout: 'left' })).imageFade).toBeNull();
     expect(toPage({ ...toForm(stored), image: '' })).toMatchObject({
-      image: null, imageAlt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
+      image: null, alt: null, imageLayout: null, imageFade: null, imageFocusX: null, imageFocusY: null,
     });
   });
 
   it('offers the layout, fade and focal point once there is a picture, and sends them', async () => {
-    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', imageAlt: 'Hall' } };
+    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', alt: 'Hall' } };
     page();
     const layout = screen.getByRole('combobox', { name: /Layout/ });
     expect(layout).toHaveValue('right');

@@ -41,7 +41,7 @@ describe('ComingSoon', () => {
         headline: 'See you in May',
         message: '<p>Tickets go on sale <strong>March 1</strong>.</p>',
         image: 'cms-images/asset1/hall.jpg',
-        imageAlt: 'The main hall',
+        alt: 'The main hall',
         showRegistration: false,
         showPitch: false,
       },
@@ -67,7 +67,7 @@ describe('ComingSoon', () => {
 
   it('sets the picture beside the text, first in reading order, on the chosen side', () => {
     for (const [layout, order] of [['left', false], ['right', true]]) {
-      state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', imageAlt: 'The hall', imageLayout: layout, imageFocusX: 10, imageFocusY: 90 } };
+      state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: layout, imageFocusX: 10, imageFocusY: 90 } };
       const { container, unmount } = page();
       const img = screen.getByRole('img', { name: 'The hall' });
       expect(img.parentElement.className).toContain('md:grid-cols-2');
@@ -80,7 +80,7 @@ describe('ComingSoon', () => {
   });
 
   it('draws a background picture behind the page under a surface-colored layer', () => {
-    state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', imageAlt: 'The hall', imageLayout: 'background', imageFade: 0 } };
+    state.eventConfig = { ...EVENT, comingSoonPage: { image: 'cms-images/a1/hall.jpg', alt: 'The hall', imageLayout: 'background', imageFade: 0 } };
     const { container } = page();
     const root = container.querySelector('.coming-soon');
     expect(root.className).toContain('relative isolate');

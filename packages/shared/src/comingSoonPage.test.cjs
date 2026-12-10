@@ -18,7 +18,7 @@ test('a site with no saved coming-soon page shows the built-in page', () => {
       headline: 'Example Summit',
       message: null,
       image: null,
-      imageAlt: '',
+      alt: '',
       imageLayout: 'right',
       imageFade: 50,
       imageFocusX: 50,
@@ -36,7 +36,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
-    imageAlt: 'The hall',
+    alt: 'The hall',
     imageLayout: 'background',
     imageFade: 0,
     imageFocusX: 20,
@@ -49,7 +49,7 @@ test('saved values replace the built-in text, and the buttons can be hidden', ()
     headline: 'See you in May',
     message: '<p>Tickets soon.</p>',
     image: 'cms-images/a1/hall.jpg',
-    imageAlt: 'The hall',
+    alt: 'The hall',
     imageLayout: 'background',
     imageFade: 0,
     imageFocusX: 20,
@@ -68,7 +68,7 @@ test('comingSoonPageErrors accepts nothing saved and a cleared value, and names 
     'comingSoonPage.label: must be at most 40 characters',
     'comingSoonPage.headline: must be text or null',
   ]);
-  assert.deepEqual(comingSoonPageErrors({ image: 'profile-photos/u1/me.jpg', imageAlt: 'Me' }), [
+  assert.deepEqual(comingSoonPageErrors({ image: 'profile-photos/u1/me.jpg', alt: 'Me' }), [
     'comingSoonPage.image: must be under cms-images/ or branding/; choose the image from the media library',
   ]);
 });

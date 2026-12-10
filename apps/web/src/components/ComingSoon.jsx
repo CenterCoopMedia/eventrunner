@@ -49,8 +49,12 @@ function useOverlayOpacity(ref, fade, active) {
     read();
     const scheme = view.matchMedia?.('(prefers-color-scheme: dark)');
     scheme?.addEventListener?.('change', read);
+    // Theme colors change on the root's attributes, or in a stylesheet the
+    // live theme rewrites in the head (event-theme-runtime).
     const themeChange = new view.MutationObserver(read);
-    themeChange.observe(node.ownerDocument.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    const doc = node.ownerDocument;
+    themeChange.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+    if (doc.head) themeChange.observe(doc.head, { childList: true, subtree: true, characterData: true });
     return () => {
       scheme?.removeEventListener?.('change', read);
       themeChange.disconnect();
@@ -121,7 +125,7 @@ export default function ComingSoon() {
     <div ref={rootRef} className={`coming-soon ${layout === 'background' ? 'relative isolate ' : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
       {layout === 'background' ? (
         <>
-          <img src={image} alt={page.imageAlt} className="absolute inset-0 -z-10 h-full w-full object-cover" style={focus} />
+          <img src={image} alt={page.alt} className="absolute inset-0 -z-10 h-full w-full object-cover" style={focus} />
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-surface" style={{ opacity: overlay }} />
         </>
       ) : null}
@@ -132,7 +136,7 @@ export default function ComingSoon() {
               {/* First in reading order, so it stacks above the text on a phone. */}
               <img
                 src={image}
-                alt={page.imageAlt}
+                alt={page.alt}
                 className={`aspect-video w-full rounded-brand bg-surface-alt object-cover md:aspect-[4/5]${layout === 'right' ? ' md:order-last' : ''}`}
                 style={focus}
               />

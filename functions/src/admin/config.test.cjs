@@ -1663,7 +1663,7 @@ test('a staff caller saves the coming-soon page, and its message is stored sanit
     headline: 'See you in May',
     message: '<p>Tickets go on sale <strong>soon</strong>.<script>alert(1)</script></p>',
     image: 'cms-images/asset1/hall.jpg',
-    imageAlt: 'The main hall',
+    alt: 'The main hall',
     showRegistration: false,
     showPitch: true,
   };
@@ -1677,8 +1677,8 @@ test('a staff caller saves the coming-soon page, and its message is stored sanit
 test('the coming-soon page refuses unknown fields, a URL image and an image without a description', async () => {
   for (const [page, error] of [
     [{ colour: 'red' }, 'comingSoonPage.colour: unknown field'],
-    [{ image: 'https://example.org/x.jpg', imageAlt: 'x' }, 'comingSoonPage.image: must be a storage object path'],
-    [{ image: 'cms-images/asset1/hall.jpg' }, 'comingSoonPage.imageAlt: describe the image'],
+    [{ image: 'https://example.org/x.jpg', alt: 'x' }, 'comingSoonPage.image: must be a storage object path'],
+    [{ image: 'cms-images/asset1/hall.jpg' }, 'comingSoonPage.alt: describe the image'],
     [{ showPitch: 'yes' }, 'comingSoonPage.showPitch: must be true, false or null'],
   ]) {
     const deps = tieredDeps({ 'config/event': validEvent() });

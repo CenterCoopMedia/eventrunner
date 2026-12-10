@@ -14,7 +14,7 @@ const { MEDIA_LIBRARY_PREFIXES, isMediaLibraryPath, storageObjectPath } = requir
 const { relativeLuminance } = require('./theme.cjs');
 
 const COMING_SOON_PAGE_KEYS = Object.freeze([
-  'label', 'headline', 'message', 'image', 'imageAlt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
+  'label', 'headline', 'message', 'image', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
   'showRegistration', 'showPitch',
 ]);
 // Where the image sits: behind the whole page, or beside the text.
@@ -27,7 +27,7 @@ const COMING_SOON_DEFAULT_FADE = 50;
 const COMING_SOON_DEFAULT_FOCUS = 50;
 // WCAG AA for body text, with a little room for the browser's rounding.
 const BACKGROUND_TEXT_CONTRAST = 4.6;
-const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, imageAlt: 250 });
+const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: 250 });
 const COMING_SOON_DEFAULT_LABEL = 'Coming soon';
 const COMING_SOON_DEFAULT_MESSAGE =
   'The full event site is on its way. Check back here for the schedule, speakers and travel details.';
@@ -76,8 +76,8 @@ function comingSoonPageErrors(page) {
       errors.push('comingSoonPage.image: must be a storage object path from the media library, not a URL');
     } else if (!isMediaLibraryPath(storageObjectPath(image))) {
       errors.push(`comingSoonPage.image: must be under ${MEDIA_LIBRARY_PREFIXES.join(' or ')}; choose the image from the media library`);
-    } else if (typeof page.imageAlt !== 'string' || !page.imageAlt.trim()) {
-      errors.push('comingSoonPage.imageAlt: describe the image for visitors who cannot see it');
+    } else if (typeof page.alt !== 'string' || !page.alt.trim()) {
+      errors.push('comingSoonPage.alt: describe the image for visitors who cannot see it');
     }
   }
   return errors;
@@ -162,7 +162,7 @@ function resolveComingSoonPage(page, eventName) {
     headline: text(source.headline) || eventName,
     message: hasRichText(source.message) ? source.message : null,
     image: image || null,
-    imageAlt: image ? text(source.imageAlt) : '',
+    alt: image ? text(source.alt) : '',
     imageLayout: COMING_SOON_IMAGE_LAYOUTS.includes(source.imageLayout) ? source.imageLayout : COMING_SOON_DEFAULT_IMAGE_LAYOUT,
     imageFade: percent(source.imageFade, COMING_SOON_DEFAULT_FADE),
     imageFocusX: percent(source.imageFocusX, COMING_SOON_DEFAULT_FOCUS),

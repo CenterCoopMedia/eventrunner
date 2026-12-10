@@ -256,3 +256,20 @@ test('a placement that moved after confirmation is reported and cannot strand th
   assert.deepEqual(retry.body.failed, result.body.failed);
   assert.equal(db.writes.length, writes);
 });
+
+test('the coming-soon picture is replaced with its description, and its layout settings stay', () => {
+  const doc = {
+    name: 'Example Summit',
+    comingSoonPage: { headline: 'Soon', image: source, alt: 'Old description', imageLayout: 'background', imageFade: 20 },
+  };
+  const replace = (keepDescription) => replaceImageFields({
+    collection: 'config', id: 'event', doc, expected: ['comingSoonPage.image'],
+    source: { id: 'old', path: source, alt: 'Old description' },
+    target: { id: 'new', path: target, alt: 'New description' },
+    bucket: bucketName, keepDescription,
+  });
+  const { next, changed, failed } = replace(false);
+  assert.deepEqual([changed, failed], [['comingSoonPage.image'], []]);
+  assert.deepEqual(next.comingSoonPage, { headline: 'Soon', image: target, alt: 'New description', imageLayout: 'background', imageFade: 20 });
+  assert.equal(replace(true).next.comingSoonPage.alt, 'Old description');
+});
