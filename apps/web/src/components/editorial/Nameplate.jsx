@@ -4,7 +4,7 @@
 // The page owns its h1; the repeated site identity is a paragraph.
 import { PublicLink as Link } from '../PublicLink.jsx';
 import { formatEventDateRange } from '../../lib/eventTime.js';
-import Motif from './Motif.jsx';
+import Motif, { useMotifArt } from './Motif.jsx';
 
 /**
  * Derive the nameplate's three lines from config/event.
@@ -56,6 +56,7 @@ export default function Nameplate({
   className = '',
 }) {
   const compact = variant === 'compact';
+  const dividerArt = useMotifArt('divider');
   // THE ROW MAY BREAK A WORD. A flex row is sized from its content's own
   // minimum, and the minimum of a line of text is its longest word. The
   // demo event's name holds "Harborlight", set at the 44px nameplate size
@@ -120,7 +121,7 @@ export default function Nameplate({
         </NameTag>
         {dateline}
       </div>
-      {compact ? null : <Motif slot="divider" className="mt-sm" />}
+      {compact ? null : <Motif slot="divider" className="mt-sm" src={dividerArt} />}
       {/* Coordinate marks: two corners of a survey sheet's title block
           (brief §4.6). They draw at --nameplate-corner-mark-width, which is
           zero in every preset that is not locating something on a sheet, so

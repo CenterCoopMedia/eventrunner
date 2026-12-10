@@ -19,16 +19,17 @@
 // with the label line blank and one plain sentence under it". The plate
 // draws no frame and takes no space in the other five presets, so this is
 // the same empty state they already had.
-import Motif from './editorial/Motif.jsx';
+import Motif, { useMotifArt } from './editorial/Motif.jsx';
 import Plate from './editorial/Plate.jsx';
 import Rule from './editorial/Rule.jsx';
 
 export default function EmptyState({ title, description, action = null }) {
+  const art = useMotifArt('empty-state');
   return (
     <div className="py-lg">
       <Rule />
       <Plate className="mt-lg">
-        <Motif slot="empty-state" />
+        <Motif slot="empty-state" src={art} />
         <h2 className="mt-lg font-heading text-h3 font-semibold text-text-primary">{title}</h2>
         {description ? (
           <p className="mt-xs text-body text-text-secondary">{description}</p>

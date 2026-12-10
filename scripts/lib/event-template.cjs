@@ -62,8 +62,8 @@ const EVENT_TEMPLATE_FIELDS = Object.freeze([
 ]);
 
 /**
- * `config/theme` keys a template carries. `logos` and `placeholderLogos`
- * stay behind: they name Storage objects in the source bucket, and the
+ * `config/theme` keys a template carries. `logos`, `placeholderLogos` and
+ * `motifArt` stay behind: they name Storage objects in the source bucket, and the
  * target starts on the placeholders until the operator uploads the files.
  */
 const THEME_TEMPLATE_KEYS = Object.freeze([
@@ -72,7 +72,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   // Where the logo shows (#1167). The logo files and their description
   // stay behind with `logos`.
   'headerLogo', 'footerLogo', 'heroLogo',
-  'nameplateMark', 'sectionBand', 'imageTreatment',
+  'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
 ]);
 
 /** Page document keys (functions/src/cms/pages.cjs PAGE_KEYS). */
@@ -290,6 +290,9 @@ function pickTheme(theme) {
   for (const [slot, objectPath] of Object.entries(isPlainObject(theme?.logos) ? theme.logos : {})) {
     const placeholder = Array.isArray(theme.placeholderLogos) && theme.placeholderLogos.includes(slot);
     if (!placeholder) assets.push({ ref: `config/theme.logos.${slot}`, value: storageObjectPath(objectPath) });
+  }
+  for (const [slot, objectPath] of Object.entries(isPlainObject(theme?.motifArt) ? theme.motifArt : {})) {
+    assets.push({ ref: `config/theme.motifArt.${slot}`, value: storageObjectPath(objectPath) });
   }
   const dropped = Object.keys(isPlainObject(theme) ? theme : {}).filter((k) => !THEME_TEMPLATE_KEYS.includes(k));
   return { value, dropped, assets };

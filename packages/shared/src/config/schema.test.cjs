@@ -935,6 +935,18 @@ test('validateTheme accepts a site navigation placement, and rejects a stranger'
   assert.ok(errors.some((e) => e.startsWith('theme.navPlacement:') && e.includes('"floating"')));
 });
 
+test('validateTheme accepts owner motif art for the three rendered slots only', () => {
+  const base = { colors: {} };
+  const art = { 'empty-state': 'branding/a1/cat.png', divider: 'branding/a2/vine.svg', 'nameplate-mark': 'branding/a3/mark.png' };
+  assert.equal(validateTheme({ ...base, motifArt: art }).ok, true);
+  assert.equal(validateTheme({ ...base, motifArt: {} }).ok, true);
+  const bad = validateTheme({ ...base, motifArt: { 'section-mark': 'branding/a4/x.png', divider: '' } });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.includes('theme.motifArt.section-mark: unknown motif slot'));
+  assert.ok(bad.errors.includes('theme.motifArt.divider: must be a nonempty storage path'));
+  assert.ok(validateTheme({ ...base, motifArt: ['x'] }).errors.includes('theme.motifArt: must be an object'));
+});
+
 test('validateTheme accepts the header logo choice, footer switch and logo description, issue 1167', () => {
   const base = { colors: {} };
   for (const headerLogo of ['name', 'logo', 'both']) {
@@ -966,6 +978,18 @@ test('validateTheme accepts the nameplate mark, ticket band and photo style, and
   assert.ok(errors.some((e) => e.startsWith('theme.nameplateMark:')));
   assert.ok(errors.some((e) => e.startsWith('theme.sectionBand:') && e.includes('"hero"')));
   assert.ok(errors.some((e) => e.startsWith('theme.imageTreatment:') && e.includes('"sepia"')));
+});
+
+test('validateTheme takes each look switch as true or false only', () => {
+  const base = { colors: {} };
+  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true };
+  assert.equal(validateTheme(on).ok, true);
+  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true' });
+  assert.equal(ok, false);
+  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers']) {
+    assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
+  }
 });
 
 test('validateTheme accepts a house admin scheme or the brand colour, and names a stranger', () => {

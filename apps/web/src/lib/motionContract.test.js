@@ -114,8 +114,17 @@ const pendingLoop = (decl) => {
       && selector.split(',').every((part) => HELD_FIGURE_LOOP.includes(part.trim())))
     || (stylesheetFile(decl) === 'admin/components/adminInteraction.css'
       && selector === '.admin-busy-mark'
-      && decl.value === 'admin-request-spin 900ms linear infinite');
+      && decl.value === 'admin-request-spin 900ms linear infinite')
+    || motifBreathing(decl);
 };
+// The nameplate mark's breathing (#1824): the one ambient loop, because a
+// site turns it on (theme.motifMotion) and Joe asked for it by name.
+const MOTIF_BREATHING_SELECTOR = "[data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark)";
+function motifBreathing(decl) {
+  return stylesheetFile(decl) === 'index.css'
+    && decl.parent.selector === MOTIF_BREATHING_SELECTOR
+    && decl.value === 'motif-breathe 4s ease-in-out infinite';
+}
 
 /**
  * The files allowed to draw a full round (`rounded-full`): compact chips

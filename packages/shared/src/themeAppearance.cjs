@@ -314,7 +314,39 @@ function resolveNameplateMark(theme) {
   return theme?.nameplateMark === true;
 }
 
+/**
+ * Per-site look switches in config/theme, each written to `<html>` as one
+ * token of `data-theme-options` for index.css to match with `~=`. Every one
+ * is off unless the field is literally `true`, so an event saved before a
+ * switch existed renders as it did.
+ *
+ * - hideHeroMark: hides the press registration mark on the hero art (Zine).
+ * - fullWidthHeadlines: headlines wrap to their full column, not balanced.
+ * - motifMotion: the nameplate mark breathes and flicks its tail.
+ * - setDividers: the motif set's divider opens each section in place of
+ *   the strong rule. SectionHead reads it from the theme.
+ */
+const THEME_LOOK_SWITCHES = Object.freeze({
+  hideHeroMark: 'hide-hero-mark',
+  fullWidthHeadlines: 'full-width-headlines',
+  motifMotion: 'motif-motion',
+  setDividers: 'set-dividers',
+});
+
+/**
+ * @param {object} theme
+ * @returns {string|null} the space-separated tokens, or null when none is on
+ */
+function resolveThemeOptions(theme) {
+  const on = Object.entries(THEME_LOOK_SWITCHES)
+    .filter(([field]) => theme?.[field] === true)
+    .map(([, token]) => token);
+  return on.length > 0 ? on.join(' ') : null;
+}
+
 module.exports = {
+  THEME_LOOK_SWITCHES,
+  resolveThemeOptions,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
   resolveSectionBand,

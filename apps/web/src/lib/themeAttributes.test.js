@@ -14,3 +14,16 @@ describe('resolveRootAttributes, photo style', () => {
     expect(resolveRootAttributes({ imageTreatment: 'halftone' }).imageTreatment).toBe('halftone');
   });
 });
+
+describe('resolveRootAttributes, look switches', () => {
+  it('writes no attribute when no switch is on, so existing events render unchanged', () => {
+    expect(resolveRootAttributes({}).themeOptions).toBeNull();
+    expect(resolveRootAttributes({ hideHeroMark: false, motifMotion: 'true' }).themeOptions).toBeNull();
+  });
+
+  it('names every switch that is literally on', () => {
+    expect(resolveRootAttributes({ hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true }).themeOptions)
+      .toBe('hide-hero-mark full-width-headlines motif-motion set-dividers');
+    expect(resolveRootAttributes({ fullWidthHeadlines: true }).themeOptions).toBe('full-width-headlines');
+  });
+});

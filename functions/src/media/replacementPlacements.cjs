@@ -1,6 +1,6 @@
 'use strict';
 
-const { THEME_LOGO_SLOTS, THEME_LOGO_ALT_MAX } = require('shared/theme');
+const { THEME_LOGO_SLOTS, THEME_LOGO_ALT_MAX, THEME_MOTIF_ART_SLOTS } = require('shared/theme');
 const { storageObjectPath } = require('shared/venue');
 const { imageCaptionAssetId } = require('shared/imageCaption');
 const { galleryErrors } = require('../cms/blockTypes.cjs');
@@ -41,6 +41,7 @@ function imagePlacements(collection, id, doc) {
     case 'config':
       if (id === 'theme') {
         for (const slot of THEME_LOGO_SLOTS) add(['logos', slot]);
+        for (const slot of THEME_MOTIF_ART_SLOTS) add(['motifArt', slot]);
       } else if (id === 'event') {
         add(['seo', 'defaultOgImagePath']);
         add(['venue', 'map', 'image'], 'library');

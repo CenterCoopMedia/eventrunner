@@ -12,8 +12,12 @@
    every motif on the page, nested attribute or not. This re-states the
    display for a row that names a set of its own, at a specificity that
    wins, and nowhere else. */
-.specimen-motif-row:not([data-motif-set='none']) .motif {
+.specimen-motif-row:not([data-motif-set='none']) :is(.motif, .motif-mark) {
   display: inline-block;
+}
+/* The nameplate tail shows only for a row whose set draws one. */
+.specimen-motif-row:not([data-motif-set='none']) .motif--nameplate-tail {
+  display: var(--motif-nameplate-tail-display, none);
 }
 .specimen-motif-row:not([data-motif-set='none']) .motif--divider {
   display: block;

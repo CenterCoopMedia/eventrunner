@@ -11,13 +11,13 @@
 // provider session. publicSubscriptions.js also selects all streams for
 // admin, preview, and unknown routes.
 import {
-  createContext,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import EventConfigContext from './eventConfigContextObject.js';
 import {
   eventConfig as snapshotEventConfig,
   features as snapshotFeatures,
@@ -36,7 +36,6 @@ import { brandingSrc } from '../lib/mediaSource.js';
 /** Pauses before a failed runtime theme load is tried again, in milliseconds. */
 const THEME_RETRY_DELAYS = Object.freeze([2_000, 4_000, 8_000]);
 
-const EventConfigContext = createContext(null);
 
 const RUNTIME_STYLE_ID = 'event-theme-runtime';
 const CONFIG_DOC_IDS = ['event', 'features', 'theme'];
@@ -361,13 +360,15 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // it rendered before presets existed.
   useEffect(() => {
     const root = document.documentElement;
-    const { theme, motifSet, noHyphenation, imageTreatment } = resolveRootAttributes(appliedThemeDoc);
+    const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(appliedThemeDoc);
     if (theme) root.dataset.theme = theme;
     else delete root.dataset.theme;
     root.dataset.motifSet = motifSet;
     root.toggleAttribute('data-no-hyphenation', noHyphenation);
     if (imageTreatment) root.dataset.imageTreatment = imageTreatment;
     else delete root.dataset.imageTreatment;
+    if (themeOptions) root.dataset.themeOptions = themeOptions;
+    else delete root.dataset.themeOptions;
   }, [appliedThemeDoc]);
 
   // Light or dark (design brief §3.3). config/theme.mode states the policy;

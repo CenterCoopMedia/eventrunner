@@ -1502,11 +1502,29 @@
     -webkit-mask-position: center;
     mask-position: center;
   }
-  [data-motif-set='none'] .motif {
+  [data-motif-set='none'] .motif:not(.motif--uploaded) {
     display: none;
   }
-  [data-motif-set='cartographic'] .motif--empty-state {
+  [data-motif-set='cartographic'] .motif--empty-state:not(.motif--uploaded) {
     display: none;
+  }
+  /* Owner art (config/theme.motifArt) keeps its own colors, so it is an
+     <img> sized like the slot it replaces, not a mask. The header mark's
+     size comes from .site-header-motif-mark. */
+  .motif-art {
+    pointer-events: none;
+    object-fit: contain;
+  }
+  .motif-art--divider {
+    display: block;
+    block-size: 2rem;
+    inline-size: 100%;
+  }
+  .motif-art--empty-state {
+    display: block;
+    block-size: 8rem;
+    inline-size: 100%;
+    object-position: left center;
   }
   .motif--section-mark {
     block-size: 1.25em;
@@ -1514,9 +1532,75 @@
     -webkit-mask-image: var(--motif-section-mark);
     mask-image: var(--motif-section-mark);
   }
+  /* The nameplate mark is a box holding the drawing and, for a set that
+     draws it apart, its tail (Motif.jsx). The box takes the size; both
+     layers fill it, so the tail lands where it was drawn. */
+  .motif-mark {
+    position: relative;
+    display: inline-block;
+    pointer-events: none;
+  }
+  [data-motif-set='none'] .motif-mark {
+    display: none;
+  }
+  .motif-mark > .motif {
+    position: absolute;
+    inset: 0;
+  }
   .motif--nameplate-mark {
     -webkit-mask-image: var(--motif-nameplate-mark);
     mask-image: var(--motif-nameplate-mark);
+  }
+  /* An owner's SVG upload (Motif.jsx) masks with its own file in place of
+     the set's, so it takes the same ink. */
+  .motif.motif--uploaded {
+    -webkit-mask-image: var(--motif-upload);
+    mask-image: var(--motif-upload);
+  }
+  .motif--nameplate-tail {
+    display: var(--motif-nameplate-tail-display, none);
+    -webkit-mask-image: var(--motif-nameplate-tail, none);
+    mask-image: var(--motif-nameplate-tail, none);
+    transform-origin: var(--motif-nameplate-tail-pivot, center);
+  }
+  /* Motion (theme.motifMotion, on per site): the mark breathes, about 1.5%
+     over 4s, uploaded marks included, and a set's tail flicks once on load
+     and again on hover or keyboard focus of the link around it. Transforms
+     only, so nothing around the mark moves, and none of it under
+     prefers-reduced-motion. The breathing is the one ambient loop the
+     motion contract allows, because a site turns it on (#1824). A hover or
+     focus runs a second keyframes name because a finished animation does
+     not restart when only its state changes. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark) {
+      transform-origin: 50% 100%;
+      animation: motif-breathe 4s ease-in-out infinite;
+    }
+    [data-theme-options~='motif-motion'] .motif--nameplate-tail {
+      animation: motif-tail-flick var(--motion-signature) ease-out var(--motion-signature) 1 both;
+    }
+    [data-theme-options~='motif-motion'] a:focus-visible .motif--nameplate-tail {
+      animation: motif-tail-flick-again var(--motion-signature) ease-out 1 both;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+    [data-theme-options~='motif-motion'] a:hover .motif--nameplate-tail {
+      animation: motif-tail-flick-again var(--motion-signature) ease-out 1 both;
+    }
+  }
+  @keyframes motif-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.015); }
+  }
+  @keyframes motif-tail-flick {
+    0%, 100% { transform: rotate(0deg); }
+    30% { transform: rotate(var(--motif-nameplate-tail-swing, -12deg)); }
+    60% { transform: rotate(calc(var(--motif-nameplate-tail-swing, -12deg) * -0.35)); }
+  }
+  @keyframes motif-tail-flick-again {
+    0%, 100% { transform: rotate(0deg); }
+    30% { transform: rotate(var(--motif-nameplate-tail-swing, -12deg)); }
+    60% { transform: rotate(calc(var(--motif-nameplate-tail-swing, -12deg) * -0.35)); }
   }
   /* A divider closes the block it sits in and runs its full measure, so the
      drawing is centred on the rule the way a printer would set an ornament —
@@ -2160,6 +2244,15 @@
     line-height: var(--text-caption-leading);
   }
   .event-hero__route, .event-hero__press { pointer-events: none; }
+  /* theme.fullWidthHeadlines: headlines run line by line to the full width
+     of their column instead of balancing their lines into a narrower block.
+     No width cap applies to a headline either way. */
+  [data-theme-options~='full-width-headlines'] :is(h1, h2, h3, h4, .nameplate__name, .event-hero__title) {
+    text-wrap: wrap;
+  }
+  /* theme.hideHeroMark: a site that does not want the press registration
+     mark on its hero art turns it off whatever its style shows. */
+  [data-theme-options~='hide-hero-mark'] .event-hero__press { display: none; }
   .event-hero__route {
     display: var(--hero-route-display);
     position: absolute;

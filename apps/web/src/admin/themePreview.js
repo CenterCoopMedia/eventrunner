@@ -50,6 +50,7 @@ let savedPresetTheme = null;
 let savedMotifSet = null;
 let savedNoHyphenation = false;
 let savedImageTreatment = '';
+let savedThemeOptions = '';
 const previewDocuments = new Set();
 // Every mounted framed preview, with its scoped candidate CSS. A document's
 // one preview stylesheet is rebuilt from all of them, so a second frame
@@ -64,7 +65,7 @@ function writeScopedStyles(doc) {
 }
 
 function clearPreviewAttributes(element) {
-  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode', 'noHyphenation', 'imageTreatment']) {
+  for (const attribute of ['texture', 'density', 'theme', 'motifSet', 'mode', 'noHyphenation', 'imageTreatment', 'themeOptions']) {
     delete element.dataset[attribute];
   }
 }
@@ -114,10 +115,12 @@ export function scopeThemeCss(css, scopeId) {
 export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes = null } = {}) {
   const css = buildRuntimeThemeCss(themeDoc);
   const shape = resolveShape(themeDoc);
-  const { theme, motifSet, noHyphenation, imageTreatment } = resolveRootAttributes(themeDoc);
-  const writeImageTreatment = (element) => {
+  const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(themeDoc);
+  const writeOptionalAttributes = (element) => {
     if (imageTreatment) element.dataset.imageTreatment = imageTreatment;
     else delete element.dataset.imageTreatment;
+    if (themeOptions) element.dataset.themeOptions = themeOptions;
+    else delete element.dataset.themeOptions;
   };
 
   const targets =
@@ -141,7 +144,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
       else delete element.dataset.theme;
       element.dataset.motifSet = motifSet;
       element.toggleAttribute('data-no-hyphenation', noHyphenation);
-      writeImageTreatment(element);
+      writeOptionalAttributes(element);
       // Each frame states its own mode. Nothing is written to the document,
       // so the room around them keeps the mode the operator is working in.
       element.dataset.mode =
@@ -159,6 +162,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
     savedMotifSet = document.documentElement.dataset.motifSet ?? '';
     savedNoHyphenation = document.documentElement.hasAttribute('data-no-hyphenation');
     savedImageTreatment = document.documentElement.dataset.imageTreatment ?? '';
+    savedThemeOptions = document.documentElement.dataset.themeOptions ?? '';
   }
   styleEl.textContent = css;
   if (shape.texture) document.documentElement.dataset.texture = shape.texture;
@@ -169,7 +173,7 @@ export function applyThemePreview(themeDoc, { scope = null, mode = null, scopes 
   else delete document.documentElement.dataset.theme;
   document.documentElement.dataset.motifSet = motifSet;
   document.documentElement.toggleAttribute('data-no-hyphenation', noHyphenation);
-  writeImageTreatment(document.documentElement);
+  writeOptionalAttributes(document.documentElement);
   // The mode policy previews too: picking "Always dark" has to show the dark
   // palette, not just save it.
   if (typeof themeDoc?.mode === 'string' && themeDoc.mode) {
@@ -207,6 +211,8 @@ export function clearThemePreview() {
     document.documentElement.toggleAttribute('data-no-hyphenation', savedNoHyphenation);
     if (savedImageTreatment) document.documentElement.dataset.imageTreatment = savedImageTreatment;
     else delete document.documentElement.dataset.imageTreatment;
+    if (savedThemeOptions) document.documentElement.dataset.themeOptions = savedThemeOptions;
+    else delete document.documentElement.dataset.themeOptions;
     savedTexture = null;
   }
   if (savedDensity !== null) {

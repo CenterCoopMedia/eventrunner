@@ -13,7 +13,7 @@
 import { PublicLink as Link } from './PublicLink.jsx';
 import { DEFAULT_HEADER, THEME_HEADERS } from 'shared/themeAppearance';
 import Nameplate from './editorial/Nameplate.jsx';
-import Motif from './editorial/Motif.jsx';
+import Motif, { useMotifArt } from './editorial/Motif.jsx';
 
 /**
  * The dates and place line, in the body face under the identity. Renders
@@ -56,6 +56,7 @@ export default function Header({
   mobileControl = null,
   actions = null,
 }) {
+  const markArt = useMotifArt('nameplate-mark');
   // A theme document is unvalidated runtime data (fail-soft
   // overlay), so an unrecognized value renders the base header.
   const treatment = THEME_HEADERS.includes(variant) ? variant : DEFAULT_HEADER;
@@ -80,7 +81,7 @@ export default function Header({
   // stays out when only the logo shows or the name is blank, and leaves
   // with the name where an icon takes the name's place on phones.
   const motifNode = motifMark && !logoOnly && name
-    ? <Motif slot="nameplate-mark" className={`site-header-motif-mark${titleClass ? ' site-header-motif-mark--with-mark' : ''}`} />
+    ? <Motif slot="nameplate-mark" className={`site-header-motif-mark${titleClass ? ' site-header-motif-mark--with-mark' : ''}`} src={markArt} />
     : null;
   // With the mark on, it and the name travel as one unit, so a stacked
   // logo-and-name header on a phone keeps the mark beside the name.

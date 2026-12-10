@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { THEME_PRESET_IDS } from 'shared/theme';
 import { PRESET_REMAPS } from 'shared/presetRemaps';
+import { ambientLoops } from '../../test/ambientLoops.js';
 
 /** What one style moves on its own: its token and component-font remaps. */
 const remapsOf = (id) => PRESET_REMAPS.presets[id] || {};
@@ -154,8 +155,9 @@ describe('the Zine stamp', () => {
     // No scroll trigger, no loop, no ambient movement anywhere near it. A
     // keyframe that runs once and stops is allowed elsewhere in the sheet
     // (the toast and the dialog enter that way), so the refusal here is
-    // `infinite` and any sequence inside the stamp's own block.
-    expect(indexCss).not.toMatch(/animation[^;]*infinite|animation-iteration-count: infinite/);
+    // `infinite` and any sequence inside the stamp's own block, apart from
+    // the one opt-in loop (test/ambientLoops.js).
+    expect(ambientLoops(indexCss)).toEqual([]);
     expect(block).not.toMatch(/@keyframes|animation/);
   });
 

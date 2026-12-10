@@ -143,6 +143,28 @@ const LOGO_SLOT_LABELS = {
   favicon: 'Favicon',
 };
 
+/**
+ * The owner's own art for the motif slots (`config/theme.motifArt`), in the
+ * order the page shows them. An empty slot keeps the illustration set's drawing.
+ */
+const MOTIF_ART_FIELDS = [
+  {
+    slot: 'empty-state',
+    label: 'Empty page drawing',
+    hint: 'Shows above the message on a page with nothing in it yet, such as an empty schedule. Leave it empty to use the illustration set’s drawing.',
+  },
+  {
+    slot: 'divider',
+    label: 'Divider above each section',
+    hint: 'A wide, short drawing. It takes the place of the line above each section heading, and runs under the event name in the page heading. Leave it empty to keep the line, or to use the set’s divider when that is on.',
+  },
+  {
+    slot: 'nameplate-mark',
+    label: 'Mark beside the event name',
+    hint: 'A small square drawing. It shows when “Show a small drawing beside the event name” is on. Leave it empty to use the illustration set’s mark.',
+  },
+];
+
 const LOGO_SLOT_HINTS = {
   primary: 'Your main logo. It shows at the top of every page and every email. Emails need a PNG or JPG.',
   mark: 'A square version for tight spaces. A square PNG from 512 to 4096 pixels on a side also becomes the app icon.',
@@ -231,6 +253,10 @@ function toForm(theme) {
   for (const slot of LOGO_SLOTS) {
     logos[slot] = typeof theme?.logos?.[slot] === 'string' ? theme.logos[slot] : '';
   }
+  const motifArt = {};
+  for (const { slot } of MOTIF_ART_FIELDS) {
+    motifArt[slot] = typeof theme?.motifArt?.[slot] === 'string' ? theme.motifArt[slot] : '';
+  }
   const tokens = { light: {}, dark: {} };
   for (const mode of ['light', 'dark']) {
     for (const key of THEME_COLOR_KEYS) {
@@ -248,8 +274,13 @@ function toForm(theme) {
     fonts,
     hyphenateWords: theme?.hyphenateWords !== false,
     logos,
+    motifArt,
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
     nameplateMark: theme?.nameplateMark === true,
+    motifMotion: theme?.motifMotion === true,
+    setDividers: theme?.setDividers === true,
+    hideHeroMark: theme?.hideHeroMark === true,
+    fullWidthHeadlines: theme?.fullWidthHeadlines === true,
     sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
     imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
@@ -335,6 +366,9 @@ export function toThemeDoc(form) {
     fonts: filled(form.fonts),
     hyphenateWords: form.hyphenateWords,
     logos: filled(form.logos),
+    // Written even when empty, so removing the last upload brings the
+    // illustration set's drawings back over a snapshot that had art.
+    motifArt: filled(form.motifArt),
     mode: form.mode,
   };
   if (form.preset) {
@@ -363,6 +397,10 @@ export function toThemeDoc(form) {
   // snapshot field by field, so an omitted field would keep a snapshot's
   // "on" after someone turned it off.
   doc.nameplateMark = form.nameplateMark;
+  doc.motifMotion = form.motifMotion;
+  doc.setDividers = form.setDividers;
+  doc.hideHeroMark = form.hideHeroMark;
+  doc.fullWidthHeadlines = form.fullWidthHeadlines;
   doc.sectionBand = form.sectionBand;
   doc.imageTreatment = form.imageTreatment;
   // Written every time, the brand default included. EventConfigProvider
@@ -490,7 +528,7 @@ const BRANDING_TASKS = [
   { id: 'identity', label: 'Identity', description: 'Logos and icon' },
   { id: 'page-style', label: 'Page style', description: 'Style, colors, layout and light or dark' },
   { id: 'workspace', label: 'Workspace', description: 'Colors for the admin' },
-  { id: 'advanced', label: 'Advanced', description: 'Type, shape and color overrides' },
+  { id: 'advanced', label: 'Advanced', description: 'Type, illustrations, shape and color overrides' },
 ];
 
 const STORED_PALETTE_LABEL = 'Stored palette';
@@ -510,6 +548,10 @@ const CONFLICT_LABELS = {
   adminScheme: 'Admin colors',
   motifSet: 'Illustration set',
   nameplateMark: 'Show a small drawing beside the event name',
+  motifMotion: 'Let the drawing beside the event name move',
+  setDividers: 'Open each section with the set’s divider',
+  hideHeroMark: 'Hide the printer’s mark on the homepage photo',
+  fullWidthHeadlines: 'Run headlines the full width',
   sectionBand: 'Ticket page background',
   imageTreatment: 'Photo style',
   texture: 'Surface',
@@ -1245,6 +1287,40 @@ export default function AdminBranding() {
                     onChange={(nameplateMark) => setForm((current) => ({ ...current, nameplateMark }))}
                   />
                 </div>
+                <div className="mt-sm">
+                  <CheckboxField
+                    label="Let the drawing beside the event name move"
+                    hint="The drawing breathes slowly, and a drawing with a tail flicks it once when the page opens and when someone points at the name. Visitors who ask their device for less motion see it still."
+                    checked={form.motifMotion}
+                    onChange={(motifMotion) => setForm((current) => ({ ...current, motifMotion }))}
+                  />
+                </div>
+                <div className="mt-sm">
+                  <CheckboxField
+                    label="Open each section with the set’s divider"
+                    hint="The illustration set’s divider takes the place of the line above each section heading. A divider you upload below is used instead."
+                    checked={form.setDividers}
+                    onChange={(setDividers) => setForm((current) => ({ ...current, setDividers }))}
+                  />
+                </div>
+                <p className="mt-md text-admin-sm text-admin-ink-secondary">
+                  Use your own drawings in place of the set’s. An SVG drawing takes the page’s ink color, like the set’s own, so it shows in light and dark. A PNG, JPG or WebP keeps its own colors. The browser tab icon and the square icon are under Logo and icon.
+                </p>
+                <div className="admin-branding-grid mt-sm grid gap-md">
+                  {MOTIF_ART_FIELDS.map(({ slot, label, hint }) => (
+                    <ImagePicker
+                      key={slot}
+                      folder="branding"
+                      label={label}
+                      hint={hint}
+                      value={form.motifArt[slot]}
+                      onChange={(value) =>
+                        setForm((c) => ({ ...c, motifArt: { ...c.motifArt, [slot]: value } }))
+                      }
+                      error={fieldErrors.get(`theme.motifArt.${slot}`)}
+                    />
+                  ))}
+                </div>
               </section>
 
               {/* --------------------------------- surface, shape, extras */}
@@ -1311,6 +1387,20 @@ export default function AdminBranding() {
                     error={fieldErrors.get('theme.imageTreatment')}
                   />
                   {advancedGroups.map((group) => optionField(group, preset.options[group]))}
+                </div>
+                <div className="mt-md grid gap-sm">
+                  <CheckboxField
+                    label="Hide the printer’s mark on the homepage photo"
+                    hint="Some styles print a small registration mark, a circle with a cross, in a corner of the homepage photo. This turns it off."
+                    checked={form.hideHeroMark}
+                    onChange={(hideHeroMark) => setForm((current) => ({ ...current, hideHeroMark }))}
+                  />
+                  <CheckboxField
+                    label="Run headlines the full width"
+                    hint="Headlines fill their column line by line. Off, the site evens out the line lengths of a headline that wraps."
+                    checked={form.fullWidthHeadlines}
+                    onChange={(fullWidthHeadlines) => setForm((current) => ({ ...current, fullWidthHeadlines }))}
+                  />
                 </div>
               </section>
 

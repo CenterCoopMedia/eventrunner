@@ -1,4 +1,6 @@
 export {
+  THEME_LOOK_SWITCHES,
+  resolveThemeOptions,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
   resolveSectionBand,

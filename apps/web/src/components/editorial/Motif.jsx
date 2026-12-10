@@ -29,12 +29,37 @@
 // DENSITY. Brief §2.3: at most three motifs on a page. That is held by
 // wiring, not by this component — the site renders a motif in three places
 // only (the nameplate's mark, the nameplate's closing divider, and the
-// public empty state).
+// public empty state). One exception: section dividers (below), which a
+// site chooses for that job.
+//
+// THE NAMEPLATE MARK is two masked layers in one box: the drawing and, for a
+// set that draws it apart, the tail (motifs.json $nameplate-tail-note). Two
+// layers, not one, because a mask clips its children: the tail has to be a
+// sibling to turn on its own. index.css moves them only under the site's
+// motifMotion switch and never under prefers-reduced-motion.
+//
+// OWNER ART. An owner may upload their own drawing for the three rendered
+// slots (`config/theme.motifArt`). An SVG upload is line art like the
+// sets' own, so it is a mask too and takes the theme's ink: a one-color
+// drawing cannot vanish on a dark ground. A PNG, JPEG or WebP keeps its
+// own colors, so it is the one case drawn as an <img>: a mask would paint
+// an opaque raster as a solid block. Either shows whatever the active set
+// is, because the upload is the owner's choice; an empty slot keeps the
+// set's bundled drawing.
+//
+// SECTION DIVIDERS. With an uploaded divider, or with the site's
+// setDividers switch and a set that draws one, the divider opens each
+// section in place of the strong rule (SectionHead.jsx, #1824).
 //
 // A motif is decorative. It is `aria-hidden`, it never carries meaning, and
 // `pointer-events: none` keeps it out of the way of everything that does. A
 // mark that carries meaning is an icon (see WayfindingIcon.jsx), not a
 // motif.
+
+import { resolveMotifSet } from 'shared/themeAppearance';
+import { useContext } from 'react';
+import EventConfigContext from '../../contexts/eventConfigContextObject.js';
+import { uploadedBrandingSrc } from '../../lib/mediaSource.js';
 
 /**
  * Slot → the class that draws it.
@@ -53,15 +78,98 @@ const SLOT_CLASS = Object.freeze({
   'empty-state': 'motif--empty-state',
 });
 
+/** Slot → the class that sizes owner art. Literal strings, for the same reason. */
+const ART_CLASS = Object.freeze({
+  divider: 'motif-art--divider',
+  'nameplate-mark': 'motif-art--nameplate-mark',
+  'empty-state': 'motif-art--empty-state',
+});
+
 /** The launch slots (brief §3.8). Kept in step with design/tokens/motifs.json. */
 export const MOTIF_SLOTS = Object.freeze(Object.keys(SLOT_CLASS));
 
 /**
- * @param {{ slot: string, className?: string }} props
+ * The owner's uploaded art for a slot, or null for the bundled drawing.
+ * Only an uploaded media-library path counts (`uploadedBrandingSrc`).
+ * Outside an EventConfigProvider (specimen pages, isolated renders) there
+ * is no theme, so the bundled drawing shows.
+ *
+ * @param {string} slot
+ * @returns {string|null}
  */
-export default function Motif({ slot, className = '' }) {
+export function useMotifArt(slot) {
+  return uploadedBrandingSrc(useOptionalTheme()?.motifArt?.[slot]);
+}
+
+/**
+ * The provider's theme, or null outside one (specimen pages, a standalone
+ * header). The context object comes from its own module, so this leaf
+ * never loads the provider or its build snapshot.
+ */
+export function useOptionalTheme() {
+  return useContext(EventConfigContext)?.theme ?? null;
+}
+
+/**
+ * What opens a section in place of the strong rule: the owner's uploaded
+ * divider, the set's divider under the setDividers switch, or nothing (the
+ * rule stays). The `none` set draws no divider, so it keeps the rule.
+ *
+ * @returns {{ src: string|null }|null}
+ */
+export function useSectionDivider() {
+  const theme = useOptionalTheme();
+  const src = uploadedBrandingSrc(theme?.motifArt?.divider);
+  if (src) return { src };
+  if (theme?.setDividers === true && resolveMotifSet(theme) !== 'none') return { src: null };
+  return null;
+}
+
+/** Whether an uploaded file is an SVG, from its URL's path. */
+function isSvgSrc(src) {
+  try {
+    return decodeURIComponent(new URL(src, 'https://site.invalid').pathname).toLowerCase().endsWith('.svg');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {{ slot: string, className?: string, src?: string|null }} props
+ */
+export default function Motif({ slot, className = '', src = null }) {
   const slotClass = SLOT_CLASS[slot];
   if (!slotClass) return null;
+  if (src && ART_CLASS[slot] && isSvgSrc(src)) {
+    return (
+      <span
+        aria-hidden="true"
+        data-motif-slot={slot}
+        className={['motif', slotClass, 'motif--uploaded', className].filter(Boolean).join(' ')}
+        style={{ '--motif-upload': `url(${JSON.stringify(src)})` }}
+      />
+    );
+  }
+  if (src && ART_CLASS[slot]) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        data-motif-slot={slot}
+        className={['motif-art', ART_CLASS[slot], className].filter(Boolean).join(' ')}
+      />
+    );
+  }
+  if (slot === 'nameplate-mark') {
+    // `data-motif-slot` stays on the masked drawing, as on every other slot.
+    return (
+      <span aria-hidden="true" className={['motif-mark', className].filter(Boolean).join(' ')}>
+        <span aria-hidden="true" data-motif-slot={slot} className="motif motif--nameplate-mark" />
+        <span className="motif motif--nameplate-tail" />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"

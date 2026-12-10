@@ -2036,6 +2036,7 @@
   --motif-empty-state: none;
   --motif-wait-glyph: inline-block;
   --motif-wait-drawn: none;
+  --motif-nameplate-tail-display: none;
 }
 
 :root[data-motif-set='botanical'],
@@ -2051,6 +2052,7 @@
   --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M16 15.5 C16.2 9.5 20.5 4.8 27.8 4 C28.3 10.8 23.5 15.6 16 15.5 Z'/%3E%3C/svg%3E");
   --motif-wait-pivot: 51.5% 48.4%;
   --motif-wait-swing: -18deg;
+  --motif-nameplate-tail-display: none;
 }
 
 :root[data-motif-set='fauna'],
@@ -2066,6 +2068,7 @@
   --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor' fill-rule='evenodd'%3E%3Cpath d='M24.5 7 A4 4 0 1 1 24.5 15 A4 4 0 1 1 24.5 7 Z M25.8 9.2 A1.1 1.1 0 1 0 25.8 11.4 A1.1 1.1 0 1 0 25.8 9.2 Z'/%3E%3Cpath d='M27.6 9.6 L31.6 11.5 L27.8 13 Z'/%3E%3C/svg%3E");
   --motif-wait-pivot: 70.3% 43.8%;
   --motif-wait-swing: 30deg;
+  --motif-nameplate-tail-display: none;
 }
 
 :root[data-motif-set='cartographic'],
@@ -2081,6 +2084,7 @@
   --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M15.3 5.5 L16.7 5.5 L19 16 L16.7 24.5 L15.3 24.5 L13 16 Z'/%3E%3C/svg%3E");
   --motif-wait-pivot: 50% 50%;
   --motif-wait-swing: 24deg;
+  --motif-nameplate-tail-display: none;
 }
 
 :root[data-motif-set='windowsill'],
@@ -2096,6 +2100,10 @@
   --motif-wait-part: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='currentColor'%3E%3Cpath d='M20.6 26.6 C24.6 26.8 27.6 25 28.2 21.4 C28.6 18.8 27.6 16.6 26.2 15.2 L25 16.4 C26.2 17.8 26.8 19.4 26.4 21.2 C25.8 23.8 23.6 25 20.8 24.8 Z'/%3E%3C/svg%3E");
   --motif-wait-pivot: 65.6% 80.3%;
   --motif-wait-swing: -16deg;
+  --motif-nameplate-tail-display: block;
+  --motif-nameplate-tail: url('/motifs/windowsill/nameplate-tail.svg');
+  --motif-nameplate-tail-pivot: 59.7% 89%;
+  --motif-nameplate-tail-swing: -12deg;
 }
 
 /* Self-hosted font faces (ADR 0001, decision 10): woff2 only, no font CDN at runtime.
