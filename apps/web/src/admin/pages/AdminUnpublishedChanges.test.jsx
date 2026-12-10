@@ -346,10 +346,13 @@ describe('the Unpublished changes page', () => {
   it('says the change may have gone through when no answer comes back', async () => {
     await renderAt('/admin/unpublished');
     pushDrafts();
-    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    // A lost reply is retried automatically with the same key; every try loses it.
+    for (let i = 0; i < 4; i += 1) fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     fireEvent.click(await within(main()).findByRole('button', { name: 'Show the coming-soon page again' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show the coming-soon page' }));
     expect(await within(main()).findByText(/may or may not have gone through/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(new Set(fetch.mock.calls.map((call) => call[1].headers['Idempotency-Key'])).size).toBe(1);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('The coming-soon page could not be put back. Try again.')).toBeNull();
   });
