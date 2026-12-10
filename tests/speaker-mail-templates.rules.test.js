@@ -190,7 +190,9 @@ describe('wording', () => {
     expect(rows.size).toBe(2);
     for (const row of rows.docs) expect(row.data()).toMatchObject({ bodyStored: false, html: null, text: null });
 
-    const reset = await call({ action: 'resetTemplate', templateId: 'speaker.invite' });
+    // The reset confirms the saved wording the editor read.
+    const read = (await call({ action: 'templates' })).body.templates.find((t) => t.id === 'speaker.invite');
+    const reset = await call({ action: 'resetTemplate', templateId: 'speaker.invite', expectedVersion: read.confirmationVersion });
     expect(reset.body.template.saved).toBeNull();
     expect(await adminLogs('resetEmailTemplate')).toHaveLength(1);
   });

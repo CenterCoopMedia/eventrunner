@@ -449,7 +449,9 @@ describe('wording', () => {
     await call({ action: 'send', speakerIds: ['ada'], batchId: BATCH, confirmCount: 1, wordingVersion: preview.body.wordingVersion });
     expect(outbox[0].subject).toBe('Please finish your page for Example Event');
 
-    const reset = await call({ action: 'resetTemplate' });
+    // The reset confirms the saved wording the editor read.
+    const read = await call({ action: 'template' });
+    const reset = await call({ action: 'resetTemplate', expectedVersion: read.body.confirmationVersion });
     expect(reset.body.saved).toBeNull();
     expect(await adminLogs('resetEmailTemplate')).toHaveLength(1);
   });

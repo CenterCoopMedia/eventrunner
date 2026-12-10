@@ -110,10 +110,17 @@ async function settingsRevision() {
 // A send carries the settings revision its preview showed. These helpers
 // fill in the current one unless a test passes its own.
 const rawNotice = (body, token = 'staff', now = () => T0 + 2000) => call(createSendSessionPitchNoticeHandler, token, body, now);
-const notice = async (body, token, now) => rawNotice(
-  body.preview || 'expectedSettingsRevision' in body ? body : { ...body, expectedSettingsRevision: await settingsRevision() },
-  token, now,
+const withRevision = async (body) => (
+  'expectedSettingsRevision' in body ? body : { ...body, expectedSettingsRevision: await settingsRevision() }
 );
+// A send names the content its preview showed, the way the admin page does.
+const notice = async (body, token, now) => {
+  if (body.preview) return rawNotice(body, token, now);
+  const sent = await withRevision(body);
+  if ('expectedContent' in sent) return rawNotice(sent, token, now);
+  const preview = await rawNotice({ ...sent, preview: true }, token, now);
+  return rawNotice({ ...sent, expectedContent: preview.body?.preview?.contentHash }, token, now);
+};
 const rawSaveSettings = (body, token = 'operator') => call(createSavePitchNoticeSettingsHandler, token, body);
 const saveSettings = async (body, token) => rawSaveSettings(
   'expectedRevision' in body ? body : { ...body, expectedRevision: await settingsRevision() },
