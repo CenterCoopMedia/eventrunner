@@ -48,6 +48,7 @@ const { stripeErrorDetails } = require('../functions/src/ticketing/stripeErrors.
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { historyEntry } = require('../console/functions/src/applications.cjs');
 const { readTeam } = require('../console/functions/src/organizations.cjs');
+const { ConsoleError } = require('../console/functions/src/http.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
@@ -1055,13 +1056,17 @@ async function testToken(ctx, choice, token, connection) {
   try {
     if (choice === 'stripe') {
       const account = await call(ctx, `the ${name} token`, `${STRIPE}/account`, { headers, quiet: true });
-      if (account.id !== connection.accountId) throw new Error(`the ${name} token is for another account`);
+      if (account.id !== connection.accountId) throw new ConsoleError(409, 'connection-needed', `the ${name} token is for another account`);
     } else {
       await call(ctx, `the ${name} token`, `${EVENTBRITE}/users/me/`, { headers, quiet: true });
-      await call(ctx, `the ${name} event`, `${EVENTBRITE}/events/${encodeURIComponent(connection.event.id)}/`, { headers, quiet: true });
+      const event = await call(ctx, `the ${name} event`, `${EVENTBRITE}/events/${encodeURIComponent(connection.event.id)}/`, { headers, allow: [404], quiet: true });
+      if (!event) throw new ConsoleError(409, 'connection-needed', `the selected ${name} event is unavailable`);
     }
   } catch (err) {
-    throw new Error(`${err.message}. The client must connect the ${name} account again.`);
+    if (err.status === 401 || err.status === 403) {
+      throw new ConsoleError(409, 'connection-needed', `${err.message}. The client must connect the ${name} account again.`);
+    }
+    throw err;
   }
 }
 
@@ -1175,17 +1180,20 @@ async function stepTickets(ctx) {
   }
   const name = PROVIDER_NAMES[choice];
   const connection = await readConnectionDetails(ctx, choice);
-  if (!connection) throw new Error(`the ${name} connection is gone. The client must connect the account again.`);
+  if (!connection) throw new ConsoleError(409, 'connection-needed', `the ${name} connection is gone. The client must connect the account again.`);
+  if (choice === 'eventbrite' && !connection.event?.id) {
+    throw new ConsoleError(409, 'connection-needed', 'the client must choose an Eventbrite event');
+  }
   const consoleCopy = await consoleSecrets.readSecret(connectionSecretId(appId, choice));
   const token = consoleCopy || await clientSecrets.readSecret(TOKEN_SECRET);
-  if (!token) throw new Error(`the ${name} token is gone. The client must connect the account again.`);
+  if (!token) throw new ConsoleError(409, 'connection-needed', `the ${name} token is gone. The client must connect the account again.`);
 
   const isTestToken = connection.livemode === false || /^(?:sk|rk)_test_/.test(token);
   if (isTestToken && !testMode) {
     requireProvisionWork(ctx);
     await deleteStoredConnection({ secrets: consoleSecrets }, appId, choice);
     if (!consoleCopy) await clientSecrets.deleteSecret(TOKEN_SECRET);
-    throw new Error(`the ${name} connection is in test mode, and this is a live build. The token is deleted. The client must connect a live account.`);
+    throw new ConsoleError(409, 'connection-needed', `the ${name} connection is in test mode, and this is a live build. The token is deleted. The client must connect a live account.`);
   }
 
   await testToken(ctx, choice, token, connection);
@@ -1626,6 +1634,7 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
   const workflow = `${GITHUB}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/deploy.yml`;
   const title = `Deploy ${environment}${bootstrap ? ' (bootstrap)' : ''}`;
   const runTitle = env.GITHUB_RUN_ID ? `${title} [build ${env.GITHUB_RUN_ID}]` : title;
+  const failedStep = bootstrap ? 'first-deploy' : 'full-deploy';
   let dispatches = 0;
   let previous = null;
   for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
@@ -1656,12 +1665,27 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
       await sleep(DEPLOY_WAIT_MS);
     } else if (counts && latest.conclusion === 'success'
         && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
+      if (dispatches > 1) {
+        await notifyBuildOperator(ctx, 'build-recovered', {
+          failedStep, attempt: dispatches, attempts: DEPLOY_ATTEMPTS, runUrl: latest.html_url,
+        });
+      }
       return dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}`;
     } else if (dispatches > 0 && !counts) {
       await sleep(DEPLOY_WAIT_MS);
     } else {
-      if (dispatches >= DEPLOY_ATTEMPTS) throw new Error(`the deploy failed ${dispatches} times. Last run: ${latest.html_url}`);
-      if (dispatches > 0) await sleep(DEPLOY_RETRY_WAIT_MS);
+      if (dispatches >= DEPLOY_ATTEMPTS) {
+        throw Object.assign(new Error(`the deploy failed ${dispatches} times. Last run: ${latest.html_url}`), {
+          attempt: dispatches, attempts: DEPLOY_ATTEMPTS, runUrl: latest.html_url,
+        });
+      }
+      if (dispatches > 0) {
+        await notifyBuildOperator(ctx, 'build-retrying', {
+          failedStep, problem: 'The previous deploy did not succeed.',
+          attempt: dispatches + 1, attempts: DEPLOY_ATTEMPTS, runUrl: latest?.html_url,
+        });
+        await sleep(DEPLOY_RETRY_WAIT_MS);
+      }
       previous = latest?.id ?? null;
       await call(ctx, 'start the deploy', `${workflow}/dispatches`, {
         method: 'POST',
@@ -1672,7 +1696,9 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
       await sleep(DEPLOY_WAIT_MS);
     }
   }
-  throw new Error('the deploy did not finish in time. Retry the build later.');
+  throw Object.assign(new Error('the deploy did not finish in time. Retry the build later.'), {
+    attempt: dispatches || 1, attempts: DEPLOY_ATTEMPTS,
+  });
 }
 
 function childEnv(ctx, extra = {}) {
@@ -1978,6 +2004,17 @@ function consoleDeps(ctx) {
   return { db, mailer, log, now, publicUrl: (env.CONSOLE_PUBLIC_URL || '').replace(/\/+$/, '') };
 }
 
+function provisionRunUrl(env) {
+  return env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : null;
+}
+
+function notifyBuildOperator(ctx, kind, { failedStep, problem, attempt, attempts, runUrl } = {}) {
+  return quietly(ctx, 'the build alert', () => notifyOperators(consoleDeps(ctx), {
+    orgId: ctx.app.orgId, appId: ctx.appId, eventName: ctx.eventName, site: ctx.name || siteNameOf(ctx.app),
+    kind, failedStep, problem, attempt, attempts, runUrl: runUrl || provisionRunUrl(ctx.deps.env),
+  }));
+}
+
 /** @returns {Promise<boolean>} false when the request was not at `from` */
 async function moveStatus(ctx, from, to) {
   const { db, now } = ctx.deps;
@@ -2005,8 +2042,8 @@ async function quietly(ctx, what, work) {
   }
 }
 
-/** A readable record, the queue's flag, an audit row, and notices to the operators and the Owners. */
-async function recordFailure(ctx, step, message, needsHelp = false) {
+/** Record the failure and alert the hosting team. Only a ticket account action emails the Owners. */
+async function recordFailure(ctx, step, message, { needsHelp = false, needsReconnect = false, attempt, attempts, runUrl } = {}) {
   const { db, now } = ctx.deps;
   const at = new Date(now());
   const error = step ? `${step.label}: ${message}` : message;
@@ -2014,7 +2051,7 @@ async function recordFailure(ctx, step, message, needsHelp = false) {
   const recorded = await quietly(ctx, 'the failure record', () => db.runTransaction(async (tx) => {
     const current = (await tx.get(appRef)).data()?.buildStart;
     if (ctx.attemptId && current?.attemptId !== ctx.attemptId) return 'superseded';
-    tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, error, steps: ctx.steps,
+    tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, needsReconnect, error, steps: ctx.steps,
       finishedAt: at, updatedAt: at }, { merge: true });
     tx.update(appRef, { buildStart: { state: 'failed', at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}), ...(needsHelp ? { needsHelp } : {}) } });
     return true;
@@ -2023,12 +2060,12 @@ async function recordFailure(ctx, step, message, needsHelp = false) {
   await quietly(ctx, 'the failure audit', () => db.collection('console_audit').doc().create({
     action: 'build-failed', appId: ctx.appId, by: BY, at,
   }));
-  await quietly(ctx, 'the failure notice', () => notifyOperators(consoleDeps(ctx), {
-    orgId: ctx.app.orgId, appId: ctx.appId, eventName: ctx.eventName, kind: 'build-run-failed', problem: error,
-  }));
-  await quietly(ctx, 'the Owner notice', () => notifyOwners(consoleDeps(ctx), {
-    orgId: ctx.app.orgId, appId: ctx.appId, status: 'build-failed', eventName: ctx.eventName,
-  }));
+  await notifyBuildOperator(ctx, 'build-run-failed', { failedStep: step?.id, problem: error, attempt, attempts, runUrl });
+  if (recorded === true && needsReconnect) {
+    await quietly(ctx, 'the Owner notice', () => notifyOwners(consoleDeps(ctx), {
+      orgId: ctx.app.orgId, appId: ctx.appId, status: 'build-reconnect', eventName: ctx.eventName,
+    }));
+  }
 }
 
 /**
@@ -2166,7 +2203,7 @@ async function provision({ appId, testMode = false, deps }) {
       ...(attemptId ? { attemptId } : {}),
       state: 'running',
       testMode,
-      runUrl: env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : null,
+      runUrl: provisionRunUrl(env),
       startedAt: at,
       updatedAt: at,
       finishedAt: null,
@@ -2217,9 +2254,7 @@ async function provision({ appId, testMode = false, deps }) {
     if (err instanceof CertificateWaiting) {
       const finishedAt = new Date(now());
       await recordRef.update({ state: 'waiting', failedStep: null, error: null, steps: ctx.steps, finishedAt, updatedAt: finishedAt });
-      await quietly(ctx, 'the waiting operator notice', () => notifyOperators(consoleDeps(ctx), {
-        orgId: app.orgId, appId, eventName: ctx.eventName, kind: 'build-waiting',
-      }));
+      await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id });
       await quietly(ctx, 'the waiting Owner notice', () => notifyOwners(consoleDeps(ctx), {
         orgId: app.orgId, appId, eventName: ctx.eventName, status: 'build-waiting',
       }));
@@ -2227,7 +2262,11 @@ async function provision({ appId, testMode = false, deps }) {
       return 0;
     }
     log.error(`provision-client: ${err.step?.id || 'setup'} failed:`, err.message);
-    await recordFailure(ctx, err.step, err.message, err.needsHelp === true);
+    await recordFailure(ctx, err.step, err.message, {
+      needsHelp: err.needsHelp === true,
+      needsReconnect: err.step?.id === 'tickets' && err instanceof ConsoleError && err.code === 'connection-needed',
+      attempt: err.attempt, attempts: err.attempts, runUrl: err.runUrl,
+    });
     return 1;
   }
   const finished = new Date(now());
@@ -2264,7 +2303,8 @@ async function markStopped({ appId, runId, deps }) {
     recordRef: db.collection(BUILD_COLLECTION).doc(appId),
     steps: Array.isArray(record.steps) ? record.steps : [],
     eventName: reviewedAnswers(app)?.event?.name || '',
-  }, null, 'The run stopped before it finished. Read the run log.');
+  }, record.state === 'running' ? record.steps?.at(-1) : null,
+  'The run stopped before it finished. Read the run log.', { runUrl: record.state === 'running' ? record.runUrl : null });
   return 0;
 }
 

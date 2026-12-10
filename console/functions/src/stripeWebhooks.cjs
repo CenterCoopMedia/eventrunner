@@ -1,6 +1,7 @@
 'use strict';
 
 const { createHmac } = require('node:crypto');
+const { ConsoleError } = require('./http.cjs');
 
 const STRIPE_ROUTE_COLLECTION = 'console_stripe_routes';
 const STRIPE_WEBHOOK_FUNCTION = 'stripeConnectWebhook';
@@ -33,7 +34,7 @@ async function registerStripeRoute({ db, secrets, appId, accountId, projectId, r
     const ref = routes.doc(accountId);
     const [current, previous] = await Promise.all([tx.get(ref), tx.get(routes.where('appId', '==', appId))]);
     if (current.exists && (current.data().appId !== appId || current.data().projectId !== projectId)) {
-      throw new Error('this Stripe account already routes to another site. The client must connect a different live account.');
+      throw new ConsoleError(409, 'connection-needed', 'this Stripe account already routes to another site. The client must connect a different live account.');
     }
     for (const doc of previous.docs) {
       if (doc.data().projectId !== projectId) throw new Error('the Stripe route belongs to another project');

@@ -221,6 +221,7 @@ async function listApplications({ db, now = Date.now }, { body, user }) {
     const data = doc.data();
     const answers = withDefaults(data.answers);
     const record = RETRY_STATUSES.includes(data.status) ? await readBuild((r) => r.get(), db, doc.id) : null;
+    const build = buildForClient(data, record, now());
     return {
       id: doc.id,
       status: data.status,
@@ -228,7 +229,7 @@ async function listApplications({ db, now = Date.now }, { body, user }) {
       address: answers.webAddress.name ? siteAddress(answers.webAddress.name) : null,
       createdAt: toIso(data.createdAt),
       updatedAt: toIso(data.updatedAt),
-      buildFailed: buildForClient(data, record, now()).failed,
+      buildFailed: build.failed && (!build.needsHelp || access.operator),
       sortKey: toMillis(data.createdAt),
     };
   }));

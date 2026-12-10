@@ -30,7 +30,7 @@ function Stages({ app }) {
   return (
     <ol className="stages">
       {STAGES.map((stage, i) => {
-        const stopped = i === at && app.build?.failed;
+        const stopped = i === at && app.build?.failed && (!app.build.needsHelp || app.operator);
         let state = 'Not started';
         if (i < at) state = 'Done';
         if (i === at) state = stopped ? 'Did not finish' : app.build?.waiting ? 'Waiting' : 'Now';
@@ -314,9 +314,9 @@ export default function ApplicationStatus() {
   const closed = [...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(app.status);
   const choice = app.answers.tickets.choice;
   const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
-  // An account that is gone blocks a retry whichever step failed, so it needs the same way back.
   const recoverable = buildFailed || buildWaiting;
-  const reconnectProvider = recoverable && PROVIDERS.includes(choice) && (app.build.needsReconnect || !app.connections[choice].connected) ? choice : null;
+  const hostingTeamHandling = buildNeedsHelp && !app.operator;
+  const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
   const accountPanel = (provider) => (
     <div className="section" key={provider}>
@@ -350,7 +350,7 @@ export default function ApplicationStatus() {
         <div className="application-summary">
           <header className="workspace-heading">
             <PageHeading id="status-title" tabIndex={-1}>{title}</PageHeading>
-            <p className="lead application-state">{buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
+            <p className="lead application-state">{hostingTeamHandling ? 'Setting up your site' : buildWaiting ? 'Waiting for your web address' : buildFailed ? BUILD_FAILED_LABEL : STATUS_LABELS[app.status]}</p>
           </header>
           {/* The address shows once the site answers there, so nobody opens it to a hosting error page mid-build. */}
           {live && webUrl ? (
@@ -361,8 +361,8 @@ export default function ApplicationStatus() {
           {error ? <p className="message error" role="alert">{error}</p> : null}
 
           {state?.copyFailed ? <p className="message error">We could not email your copy of the agreement. Your acceptance is saved, and you can read it below.</p> : null}
-          {buildNeedsHelp ? <p className="message" role="status">The hosting team is working on your site. Check this page for updates.</p> : null}
-          {recoverable && !buildNeedsHelp ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
+          {hostingTeamHandling ? <p className="message" role="status">We are still setting up your site. There is nothing you need to do.</p> : null}
+          {recoverable && !hostingTeamHandling ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
           <ActionNotice result={retryResult} onRefresh={() => refreshResult('retry')} refreshing={refreshing === 'retry'} />
           {underway ? <BuildUnderway app={app} restarted={restarted} /> : null}
           {app.status === 'declined' && app.note ? (

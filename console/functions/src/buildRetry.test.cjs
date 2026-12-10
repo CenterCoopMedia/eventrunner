@@ -41,7 +41,7 @@ function setup({ app = {}, record = null, startBuild, extra = {} } = {}) {
   return {
     db,
     started,
-    deps: { ...deps(db), startBuild: startBuild || (async (args) => { started.push(args); }) },
+    deps: { ...deps(db), startBuild: startBuild || (async ({ orgId, appId, attemptId }) => { started.push({ orgId, appId, attemptId }); }) },
   };
 }
 
@@ -135,7 +135,7 @@ test('waiting still requires an eligible request and usable ticket connection', 
 test('a failed dispatch answers started false, and can be retried again', async () => {
   const { db, deps: d } = setup({ record: FAILED_RECORD, startBuild: async () => { throw new Error('down'); } });
   const result = await retryBuild(d, { body: { appId: 'a1' }, user: ops });
-  assert.deepEqual(result.body, { started: false });
+  assert.deepEqual(result.body, { started: false, needsHelp: true });
   assert.equal(db.read('applications/a1').buildStart.state, 'failed');
   assert.ok(db.paths('console_audit').map((p) => db.read(p).action).includes('build-start-failed'));
   await retryBuild(d, { body: { appId: 'a1' }, user: ops });
@@ -281,7 +281,7 @@ test('a record stuck at running can be retried once no run can still be alive', 
   assert.equal(started.length, 1);
 });
 
-test('the watch job tells Owners and operators once about a run that went silent, and leaves the rest', async () => {
+test('the watch job alerts operators once about a run that went silent, and leaves the rest', async () => {
   const hour = 60 * 60 * 1000;
   const silent = { status: 'approved', buildStart: { state: 'started', at: new Date(NOW - 2 * hour) } };
   const { db, deps: d } = setup({
@@ -299,8 +299,7 @@ test('the watch job tells Owners and operators once about a run that went silent
   assert.deepEqual(first, { flagged: ['a1', 'a3'], failed: [] });
   assert.equal(db.read('applications/a1').buildStart.state, 'failed');
   assert.equal(db.read('applications/a2').buildStart.state, 'started');
-  // Two Owners on each of the two requests, and two operators on each.
-  assert.equal(d.mailer.sent.filter((m) => m.status === 'build-failed').length, 4);
+  assert.equal(d.mailer.sent.filter((m) => m.kind === 'status').length, 0);
   assert.equal(d.mailer.sent.filter((m) => m.problem?.includes('without reporting')).length, 4);
   const sent = d.mailer.sent.length;
   assert.ok(db.paths('console_audit/').some((p) => db.read(p).action === 'build-went-silent'));
@@ -319,29 +318,29 @@ test('an acceptance whose function died can be retried after an hour', () => {
 
 test('a client hears only that the build failed and whether the ticket account is why', () => {
   const failed = { status: 'building', buildStart: { state: 'started', at: new Date(NOW) } };
-  assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'tickets', error: 'x' }, NOW), { failed: true, needsReconnect: true });
-  assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'domain' }, NOW), { failed: true, needsReconnect: false });
+  assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'tickets', needsReconnect: true, error: 'x' }, NOW), { failed: true, needsReconnect: true });
+  assert.deepEqual(buildForClient(failed, { state: 'failed', failedStep: 'domain' }, NOW), { failed: true, needsReconnect: false, needsHelp: true });
   const failedAt = new Date(NOW - 60_000);
   const withStripe = (connectedAt) => ({ ...failed, frozen: { tickets: { choice: 'stripe' } }, connections: { stripe: { connected: true, livemode: true, connectedAt } } });
-  const ticketsRun = { state: 'failed', failedStep: 'tickets', finishedAt: failedAt };
+  const ticketsRun = { state: 'failed', failedStep: 'tickets', needsReconnect: true, finishedAt: failedAt };
   assert.deepEqual(buildForClient(withStripe(new Date(NOW - 120_000)), ticketsRun, NOW), { failed: true, needsReconnect: true }, 'the account the run could not use is still the one connected');
   assert.deepEqual(buildForClient(withStripe(new Date(NOW)), ticketsRun, NOW), { failed: true, needsReconnect: true, reconnected: true },
     'an account connected after the failure is a new one, and reconnecting (and the Eventbrite event choice) stays open until the retry');
-  assert.deepEqual(buildForClient({ ...failed, buildStart: { state: 'failed', at: new Date(NOW) } }, { state: 'queued', failedStep: 'tickets' }, NOW), { failed: true, needsReconnect: true }, 'a retry whose dispatch failed keeps the way to reconnect');
+  assert.deepEqual(buildForClient({ ...failed, buildStart: { state: 'failed', at: new Date(NOW) } }, { ...ticketsRun, state: 'queued' }, NOW), { failed: true, needsReconnect: true }, 'a retry whose dispatch failed keeps the way to reconnect');
   assert.deepEqual(buildForClient(failed, { state: 'running', failedStep: 'tickets' }, NOW), { failed: false, needsReconnect: false,
     current: null, done: 0, total: 13, step: 0, phrase: 'Starting the build', startedAt: null, delayed: false });
   assert.deepEqual(buildForClient(failed, { state: 'running', steps: [{ id: 'email', detail: 'secret', state: 'done' }, { id: 'tickets', detail: null, state: 'running' }] }, NOW), {
     failed: false, needsReconnect: false, current: 'tickets', done: 1, total: 13, step: 7,
     phrase: 'Setting up email and tickets', startedAt: null, delayed: false,
   });
-  assert.deepEqual(buildForClient({ status: 'approved', buildStart: { state: 'failed', at: new Date(NOW) } }, null, NOW), { failed: true, needsReconnect: false });
+  assert.deepEqual(buildForClient({ status: 'approved', buildStart: { state: 'failed', at: new Date(NOW) } }, null, NOW), { failed: true, needsReconnect: false, needsHelp: true });
   const rehearsed = {
     status: 'approved',
     buildStart: { state: 'failed', at: new Date(NOW) },
     frozen: { tickets: { choice: 'stripe' } },
     connections: { stripe: { connected: true, livemode: false } },
   };
-  assert.equal(buildForClient(rehearsed, null, NOW).needsReconnect, true, 'a retry would refuse this account, so the page offers Reconnect');
+  assert.equal(buildForClient(rehearsed, null, NOW).needsReconnect, false, 'the dispatch failure stays with the hosting team');
   assert.equal(buildForClient(rehearsed, null, NOW, { testMode: true }).needsReconnect, false);
 });
 

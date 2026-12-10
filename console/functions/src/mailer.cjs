@@ -8,10 +8,9 @@
  *   mailer.sendSignupLink({ to, organizationName, link, expiresInDays })
  *   mailer.sendStatusChange({ to, organizationName, eventName, status, link, note })
  *     to a client Owner, when the status of a request changes (ADR 0007)
- *     `status` can also be 'build-failed' or 'build-waiting', when a build stops
+ *     `status` can also be 'build-reconnect' or 'build-waiting' when setup needs an Owner
  *   mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, problem })
- *     to a CCM operator. `kind` is 'started', 'build-waiting', 'build-failed' or
- *     'build-run-failed', which carries the `problem` text
+ *     to the hosting team. Build alerts carry the record, step, attempt and run
  *   mailer.sendReportReceived({ to, category, url, description, reference })
  *     to the person who sent a problem report, when it arrives
  *   mailer.sendReportOutcome({ to, outcome, category, url, description, duplicate, note })
@@ -78,7 +77,7 @@ const STATUS_WORDS = Object.freeze({
   launched: { subject: 'Your site is open to the public', line: 'Your site is open to the public.' },
   withdrawn: { subject: 'Your request was withdrawn', line: 'An Owner withdrew your request. We will not build this site.' },
   declined: { subject: 'We cannot build this site', line: 'We cannot build this site. Read the note for the reason.' },
-  'build-failed': { subject: 'Your site did not finish building', line: 'Your site did not finish building. Open your request to see what to do next.' },
+  'build-reconnect': { subject: 'Reconnect your ticket account', line: 'Open your request and select Reconnect to update your ticket account. If you use Eventbrite, check that you selected the correct event. Then select Retry to continue setup.' },
   'build-waiting': { subject: 'Your web address needs more time', line: 'Your web address needs more time. Setup is paused. Wait, then open your request and select Check again to resume setup. An Owner or the hosting team must check again before setup can continue.' },
 });
 
@@ -123,19 +122,39 @@ function statusChangeMessage({ organizationName, eventName, status, link, note, 
   return compose(`${words.subject}: ${eventName}`, paragraphs, link, 'Open your request', shape);
 }
 
+const BUILD_NOTICE_WORDS = Object.freeze({
+  'build-waiting': ['BUILD_NEEDS_AGENT', 'Waiting for the web address',
+    'The web address needs more time. Setup is paused. Wait, then open Deployments and select Retry the build to resume setup. An Owner can also check again on the request status page.'],
+  'build-failed': ['BUILD_NEEDS_AGENT', 'The build did not start',
+    'The agreement stands and the request stays approved. Read the function logs and fix the cause, then select Retry the build in Deployments.'],
+  'build-run-failed': ['BUILD_NEEDS_AGENT', 'The build stopped',
+    'Open Deployments to read the build record and fix the cause, then select Retry the build. The steps that finished are kept.'],
+  'build-retrying': ['BUILD_RETRYING', 'Retrying setup', 'The system is trying again. Watch the run for the result.'],
+  'build-recovered': ['BUILD_RECOVERED', 'Setup resumed', 'The retry succeeded and setup can continue.'],
+});
+
 /** @returns {{ subject: string, text: string, html: string }} */
-function operatorNoticeMessage({ organizationName, eventName, link, kind = 'started', problem = '' }) {
+function operatorNoticeMessage({
+  organizationName, eventName, link, kind = 'started', problem = '',
+  site, appId, failedStep, attempt = 1, attempts = 1, runUrl,
+}) {
   const who = `${eventName} from ${organizationName}`;
+  if (Object.hasOwn(BUILD_NOTICE_WORDS, kind)) {
+    const [severity, title, next] = BUILD_NOTICE_WORDS[kind];
+    return renderOperatorMail({
+      deployment: /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(site || '') ? site : 'console',
+      kind: severity,
+      title,
+      summary: [problem.replace(/\s+/g, ' ').trim(), next].filter(Boolean).join('\n'),
+      fields: {
+        record: appId || 'Unavailable', 'failed step': failedStep || 'setup', attempt: `${attempt} of ${attempts}`,
+        'run URL': runUrl || 'Unavailable', ...(link ? { Deployments: link } : {}),
+      },
+      url: runUrl || link,
+    });
+  }
   const words = {
     started: [`Build started: ${who}`, [`${organizationName} accepted the agreement for ${eventName}. The build is starting.`]],
-    'build-waiting': [`Waiting for the web address: ${who}`, [
-      'The web address needs more time. Setup is paused. Wait, then open Deployments and select Retry the build to resume setup. An Owner can also check again on the request status page.',
-    ]],
-    'build-failed': [`Build did not start: ${who}`, ['The agreement stands and the request stays approved, but the build did not start. Read the function logs and fix the cause, then select Retry the build in Deployments.']],
-    'build-run-failed': [`Build failed: ${who}`, [
-      `The build stopped. ${problem}`,
-      'Open Deployments to read the build record and fix the cause, then select Retry the build. The steps that finished are not done twice.',
-    ]],
     'site-unavailable': [`Site needs attention: ${who}`, [problem, 'Open Deployments in the console to check the site and its recent runs.']],
   }[kind];
   return compose(words[0], words[1], link, kind === 'started' ? 'Open the request' : 'Open Deployments', { title: words[0].slice(0, words[0].length - who.length - 2), context: who, contextInText: false });

@@ -12,10 +12,10 @@ const { ConsoleError } = require('./http.cjs');
 const { randomUUID } = require('node:crypto');
 const { isOperator, readMember, toIso } = require('./access.cjs');
 const { BUILD_COLLECTION, RETRY_STATUSES, buildWentSilent, canRetryBuild, readBuild } = require('./buildState.cjs');
-const { notifyOperators, notifyOwners } = require('./applicationStatus.cjs');
+const { notifyOperators } = require('./applicationStatus.cjs');
 const { connectionProblem } = require('./connectionState.cjs');
 const { takeSlotIn } = require('./rateLimit.cjs');
-const { applicationRef, readApplication, requireAppId, reviewedAnswers, NOT_FOUND } = require('./reviewAccess.cjs');
+const { applicationRef, readApplication, requireAppId, reviewedAnswers, siteNameOf, NOT_FOUND } = require('./reviewAccess.cjs');
 const { provisionRunTitle, runStartBuild } = require('./buildDispatch.cjs');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -141,9 +141,8 @@ async function flagSilentBuild(db, appId, at, observed) {
 
 /**
  * The scheduled job for runs that cannot report: one that fails before it signs
- * in to Google Cloud writes nothing, and a lost runner stays `running`. The
- * Owners were told to expect an email, so this sends one, and flags the request
- * so it is said once. A new start clears the flag.
+ * in to Google Cloud writes nothing, and a lost runner stays `running`.
+ * Flag the request and alert the hosting team once per attempt.
  *
  * @returns {Promise<{ flagged: string[], failed: string[] }>}
  */
@@ -160,6 +159,7 @@ async function reportSilentBuilds(deps) {
         const build = await readBuild((r) => r.get(), db, doc.id);
         const attemptId = app.buildStart?.attemptId;
         const runId = runIdentity(app, build);
+        let observedRunUrl;
         const notice = { orgId: app.orgId, appId: doc.id, eventName: reviewedAnswers(app)?.event?.name || '' };
         if (attemptId && !runId && ['pending', 'started'].includes(app.buildStart.state) && (!build || build.state === 'queued')) {
           const runs = await provisionRuns.findProvisionRuns(provisionRunTitle(doc.id, attemptId), toIso(app.buildStart.at));
@@ -168,6 +168,7 @@ async function reportSilentBuilds(deps) {
             continue;
           }
           if (runs.some((run) => run.status !== 'completed')) continue;
+          observedRunUrl = runs[0].html_url;
         } else {
           if (!buildWentSilent(app, build, at)) continue;
           if (attemptId) {
@@ -175,12 +176,15 @@ async function reportSilentBuilds(deps) {
             const run = await provisionRuns.get(runId);
             if (run.status !== 'completed' || run.path !== '.github/workflows/provision-client.yml'
               || run.display_title !== provisionRunTitle(doc.id, attemptId) || run.head_branch !== 'main') continue;
+            observedRunUrl = run.html_url;
           }
         }
         if (!(await flagSilentBuild(db, doc.id, at, { attemptId, runId }))) continue;
         flagged.push(doc.id);
-        await notifyOperators({ log, ...deps }, { ...notice, kind: 'build-run-failed', problem: 'The run stopped without reporting. Read the run log.' });
-        await notifyOwners({ log, ...deps }, { ...notice, status: 'build-failed' });
+        await notifyOperators({ log, ...deps }, { ...notice, site: siteNameOf(app), kind: 'build-run-failed',
+          failedStep: build?.state === 'running' ? build.steps?.at(-1)?.id : 'dispatch',
+          runUrl: observedRunUrl || (build?.state === 'running' ? build.runUrl : null),
+          problem: 'The run stopped without reporting. Read the run log.' });
       } catch (err) {
         failed.push(doc.id);
         log.error('console could not report a silent build', doc.id, err);

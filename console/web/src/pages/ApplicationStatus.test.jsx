@@ -539,14 +539,16 @@ describe('ApplicationStatus', () => {
       expect(screen.queryByText(consent)).not.toBeInTheDocument();
     });
 
-    it('an account that is gone needs reconnecting whichever step failed', async () => {
+    it('keeps a platform failure with the hosting team even when the account is disconnected', async () => {
       serveStatus({
         ...FAILED,
-        build: { failed: true, needsReconnect: false },
-        connections: connections({ canChange: true, canDisconnect: false, stripe: notConnected }),
+        build: { failed: true, needsReconnect: false, needsHelp: true },
+        connections: connections({ canChange: false, canDisconnect: false, stripe: notConnected }),
       });
       page();
-      expect(await screen.findByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+      expect(await screen.findByText('We are still setting up your site. There is nothing you need to do.')).toHaveAttribute('role', 'status');
+      expect(screen.queryByText('Did not finish')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 

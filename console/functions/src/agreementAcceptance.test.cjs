@@ -217,7 +217,7 @@ test('a failed email does not undo the acceptance or lose the build; it is logge
   const db = ready();
   const log = quietLog();
   const started = [];
-  const result = await accept(deps(db, { mailer: fakeMailer({ fail: true }), log, startBuild: async (input) => started.push(input) }));
+  const result = await accept(deps(db, { mailer: fakeMailer({ fail: true }), log, startBuild: async ({ orgId, appId, attemptId }) => started.push({ orgId, appId, attemptId }) }));
   assert.equal(result.body.copySent, false);
   assert.equal(result.body.emailed, false);
   assert.equal(result.body.buildStarted, true);
@@ -255,7 +255,7 @@ test('a transient copy failure retries the accepted version without another acce
     },
   });
   mailer.sendAgreementCopy = transport.sendAgreementCopy;
-  const result = await accept(deps(db, { mailer, startBuild: async (input) => starts.push(input) }));
+  const result = await accept(deps(db, { mailer, startBuild: async ({ orgId, appId, attemptId }) => starts.push({ orgId, appId, attemptId }) }));
   assert.equal(result.body.copySent, true);
   assert.equal(result.body.buildStarted, true);
   assert.equal(result.body.status, 'approved');
@@ -286,8 +286,9 @@ test('a failed start still accepts: the client is told through the status, not a
   assert.equal(stored.status, 'approved');
   assert.equal(stored.buildStart.state, 'failed');
   assert.equal(records(db).length, 1);
-  assert.ok(mailer.sent.some((m) => m.kind === 'status' && m.status === 'build-failed'));
-  assert.ok(!mailer.sent.some((m) => m.kind === 'status' && m.status === 'approved'));
+  assert.equal(result.body.emailed, false);
+  assert.ok(!mailer.sent.some((m) => m.kind === 'status'));
+  assert.ok(mailer.sent.some((m) => m.noticeKind === 'build-failed' && m.failedStep === 'dispatch'));
   assert.ok(!mailer.sent.some((m) => m.noticeKind === 'started'));
 });
 
