@@ -587,6 +587,16 @@ test('a comp for the same person and type from a double submit, two tabs or two 
   const replacement = await issue('organizer-uid', 'organizer-comp-tab4');
   assert.equal(replacement.value.status, 'free');
   assert.equal(db.ids('ticket_orders').length, 2);
+
+  // An attendee correction that moves the comp to another address frees
+  // this address for a comp of its own.
+  const [held] = db.ids('tickets').filter((id) => db.read('tickets', id).status !== 'cancelled');
+  await db.collection('tickets').doc(held).set({ email: 'someone.else@example.org' }, { merge: true });
+  const afterMove = await issue('organizer-uid', 'organizer-comp-tab5');
+  assert.equal(afterMove.value.status, 'free');
+  assert.equal(db.ids('ticket_orders').length, 3);
+  const again = await issue('organizer-uid', 'organizer-comp-tab6');
+  assert.equal(again.error.code, 'comp-exists');
 });
 
 test('an unknown create result retains the reservation and replays the exact stored request', async () => {

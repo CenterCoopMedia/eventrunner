@@ -152,9 +152,32 @@ function summarize(id, data, nowMs) {
   };
 }
 
-/** The send identity for one receipt: the same email to the same people. */
-function sendIdFor(receipt) {
-  return `send-${receipt.slice(0, 40)}`;
+/**
+ * The send identity for one receipt, the same email to the same people, in
+ * one round. Every press made from one preview is the same send. A new
+ * preview after that send ended is a new intent and takes the next round,
+ * so a saved message can go to the same audience again.
+ */
+function sendIdFor(receipt, round = 0) {
+  const base = `send-${receipt.slice(0, 40)}`;
+  return round === 0 ? base : `${base}-${round}`;
+}
+
+/** True when sendId is one of receipt's rounds. */
+function isSendIdOf(sendId, receipt) {
+  const base = sendIdFor(receipt);
+  if (sendId === base) return true;
+  const rest = typeof sendId === 'string' && sendId.startsWith(`${base}-`) ? sendId.slice(base.length + 1) : '';
+  return /^[1-9][0-9]{0,5}$/.test(rest);
+}
+
+/** The first round of receipt with no ended send: the one a new preview offers. */
+async function openSendId(db, receipt) {
+  for (let round = 0; ; round += 1) {
+    const sendId = sendIdFor(receipt, round);
+    const earlier = await db.collection(SENDS).doc(sendId).get();
+    if (!earlier.exists || earlier.data()?.status === 'sending') return sendId;
+  }
 }
 
 class RetryError extends Error {
@@ -356,17 +379,11 @@ function createPreviewAnnouncementEmailHandler(deps) {
       const receipt = channel.ok
         ? receiptFor({ audience: receiptAudience(audience, retryOf), recipients, rendered, sender, channel })
         : null;
-      const sendId = receipt ? sendIdFor(receipt) : newId();
+      const sendId = receipt ? await openSendId(db, receipt) : newId();
       let blocker = null;
       if (!policy.ok) blocker = policy.message;
       else if (!channel.ok) blocker = channel.message;
       else if (recipients.length === 0) blocker = noRecipientsReason({ audience, retryOf, suppressed, unusable });
-      else {
-        const earlier = await db.collection(SENDS).doc(sendId).get();
-        if (earlier.exists && earlier.data()?.status !== 'sending') {
-          blocker = 'This email already went to this audience. To send again, change the message or the audience. The send history lists the earlier send.';
-        }
-      }
       return res.status(200).json({
         sendId,
         receipt,
@@ -475,7 +492,7 @@ async function startSend({ deps, gate, body, sendId, nowMs }) {
   const receipt = receiptFor({
     audience: receiptAudience(body.audience, retryOf), recipients: audience.recipients, rendered, sender, channel,
   });
-  if (receipt !== body.receipt || sendId !== sendIdFor(receipt)) {
+  if (receipt !== body.receipt || !isSendIdOf(sendId, receipt)) {
     return { error: [409, 'preview-stale', 'The audience or the email changed after the preview. Preview the email again.'] };
   }
   if (audience.recipients.length === 0) {

@@ -675,8 +675,15 @@ test('double and concurrent resends from one view mint and mail one invitation',
   const repeat = fakeRes();
   await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), repeat);
 
-  for (const res of [...presses, repeat]) assert.equal(res.statusCode, 200);
-  assert.equal([...presses, repeat].filter((res) => !res.body.alreadyResent).length, 1);
+  // One press mints. The others find the round taken: sent, or still being
+  // sent, which the client retries with the same key.
+  for (const res of presses) {
+    if (res.statusCode === 409) assert.equal(res.body.error.code, 'request-in-progress');
+    else assert.equal(res.statusCode, 200);
+  }
+  assert.equal(repeat.statusCode, 200);
+  assert.equal(repeat.body.alreadyResent, true);
+  assert.equal(presses.filter((res) => res.statusCode === 200 && !res.body.alreadyResent).length, 1);
   assert.equal(sent.length, 2, 'one invite and one resend');
   const live = sent[1].text.match(/token=([0-9a-f]{64})/)[1];
   assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(live));
@@ -688,6 +695,32 @@ test('double and concurrent resends from one view mint and mail one invitation',
   const next = fakeRes();
   await resend(adminReq({ speakerId: 'rae', resendsSeen: 1 }), next);
   assert.equal(next.body.alreadyResent, undefined);
+  assert.equal(sent.length, 3);
+});
+
+test('a repeat of a resend whose email failed sends again; it is not reported as sent', async () => {
+  const db = makeSpeakersDb(world());
+  let fail = false;
+  const { sent, deps: d } = deps(db, { sendResult: () => (fail ? { status: 'failed', providerStatus: 500 } : { status: 'sent', providerMessageId: 'm1' }) });
+  await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+  const resend = createResendSpeakerInviteHandler(d);
+  fail = true;
+  const failed = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), failed);
+  assert.equal(failed.statusCode, 502);
+  fail = false;
+  const repeat = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), repeat);
+  assert.equal(repeat.statusCode, 200);
+  assert.equal(repeat.body.alreadyResent, undefined);
+  assert.equal(sent.length, 3);
+  const live = sent[2].text.match(/token=([0-9a-f]{64})/)[1];
+  assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(live));
+  assert.equal(db.read('speakers', 'rae').inviteResends, 1);
+  // Delivered now, so a further repeat of the round sends nothing.
+  const again = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), again);
+  assert.equal(again.body.alreadyResent, true);
   assert.equal(sent.length, 3);
 });
 

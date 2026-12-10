@@ -96,6 +96,9 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
     invitedByEmail: inviter.email || user.email,
     createdAt: new Date(at),
     expiresAt: new Date(at + EXPIRES_IN_DAYS * DAY_MS),
+    // Stamped once the email is accepted. Until then a repeat is told the
+    // first is still sending, so it never reports an email that may fail.
+    sentAt: null,
   };
   // A concurrent invite to the same address that won the lock answers this one.
   const raced = await db.runTransaction(async (tx) => {
@@ -132,6 +135,7 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   const mine = toMillis(invite.createdAt);
   const older = (data) => toMillis(data.createdAt) <= mine;
   const batch = db.batch();
+  batch.update(inviteRef, { sentAt: new Date(now()) });
   for (const doc of open.docs) {
     if (doc.id !== inviteRef.id && doc.data().status === 'pending' && older(doc.data())) {
       batch.update(doc.ref, { status: 'replaced' });
@@ -145,8 +149,15 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   };
 }
 
-/** The answer for an address that already has an open invite. */
+/**
+ * The answer for an address that already has an open invite. One whose email
+ * is still going out answers request-in-progress, which the console client
+ * retries with the same key. An invite from before `sentAt` has none.
+ */
 function alreadyOpen(open) {
+  if (open.sentAt === null) {
+    throw new ConsoleError(409, 'request-in-progress', 'An invite to this address is being sent. Check the team list in a moment.');
+  }
   return {
     status: 200,
     body: {

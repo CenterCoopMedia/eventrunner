@@ -330,18 +330,29 @@ async function reserveCommerceOrder({
     // One complimentary ticket of a type per email, whoever issues it and
     // however often (#1790): a claim per type and email, written with the
     // tickets. A second tab, a reload or a second staff member gets a refusal
-    // while the first ticket admits; a cancelled or refunded one gives way to
-    // a replacement.
+    // while the first ticket admits; a cancelled or refunded one, or one an
+    // attendee correction moved to another address, gives way to a
+    // replacement.
     const compClaims = new Map();
     if (comp) {
       for (const seat of seats) {
-        const key = orderIdFor(scope.eventId, JSON.stringify(['comp', seat.ticketTypeId, seat.email.trim().toLowerCase()])).slice(4);
-        if (!compClaims.has(key)) compClaims.set(key, { ref: db.collection(INVENTORY).doc(`comp_claim_${key}`), ticketId: seat.externalId });
+        const email = seat.email.trim().toLowerCase();
+        const key = orderIdFor(scope.eventId, JSON.stringify(['comp', seat.ticketTypeId, email])).slice(4);
+        if (!compClaims.has(key)) {
+          compClaims.set(key, { ref: db.collection(INVENTORY).doc(`comp_claim_${key}`), ticketId: seat.externalId, email, ticketTypeId: seat.ticketTypeId });
+        }
       }
-      const claimSnaps = await tx.getAll(...[...compClaims.values()].map((claim) => claim.ref));
-      const heldIds = claimSnaps.map((snap) => (snap.exists ? snap.data().ticketId : null)).filter((ticketId) => typeof ticketId === 'string');
-      const held = heldIds.length ? await tx.getAll(...heldIds.map((ticketId) => db.collection('tickets').doc(ticketId))) : [];
-      if (held.some((snap) => snap.exists && ADMITTING.includes(snap.data().status))) {
+      const claims = [...compClaims.values()];
+      const claimSnaps = await tx.getAll(...claims.map((claim) => claim.ref));
+      const heldBy = claimSnaps.map((snap, index) => ({ claim: claims[index], ticketId: snap.exists ? snap.data().ticketId : null }))
+        .filter(({ ticketId }) => typeof ticketId === 'string');
+      const held = heldBy.length ? await tx.getAll(...heldBy.map(({ ticketId }) => db.collection('tickets').doc(ticketId))) : [];
+      const stillHolds = (snap, { claim }) => {
+        const ticket = snap.exists ? snap.data() : null;
+        return Boolean(ticket) && ADMITTING.includes(ticket.status)
+          && String(ticket.email ?? '').trim().toLowerCase() === claim.email && ticket.ticketTypeId === claim.ticketTypeId;
+      };
+      if (held.some((snap, index) => stillHolds(snap, heldBy[index]))) {
         throw new CommerceError('comp-exists', 'An attendee already has a complimentary ticket of this type. Open that order to resend it instead.', 409);
       }
     }

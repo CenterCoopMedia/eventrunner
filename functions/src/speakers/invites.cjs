@@ -250,7 +250,20 @@ async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = D
           err.conflict = { status: 409, code: 'stale-confirmation', message: 'Reload the speakers list, then resend.' };
           throw err;
         }
-        if (resendsSeen < resendRounds) return { ...stored, email, alreadyResent: true };
+        if (resendsSeen === resendRounds - 1 && typeof stored.inviteToken === 'string') {
+          // A repeat of the latest round answers with that round's delivery:
+          // sent, still sending, or failed, in which case it mints again.
+          const current = await tx.get(db.collection(SPEAKER_INVITES).doc(stored.inviteToken));
+          const delivery = current.exists ? current.data() : {};
+          if (delivery.sentAt) return { ...stored, email, alreadyResent: true };
+          if (!delivery.sendFailedAt) {
+            const err = new Error('SENDING');
+            err.conflict = { status: 409, code: 'request-in-progress', message: 'This invitation is still being sent. Check the list in a moment.' };
+            throw err;
+          }
+        } else if (resendsSeen < resendRounds) {
+          return { ...stored, email, alreadyResent: true };
+        }
       }
 
       // Per-speaker send budget, in the same commit as the token it counts.
@@ -299,7 +312,7 @@ async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = D
           status: 'invited',
           inviteToken: tokenHash,
           inviteSends: sends.map((ms) => new Date(ms)),
-          ...(mode === 'resend' ? { inviteResends: resendsSeen + 1 } : {}),
+          ...(mode === 'resend' ? { inviteResends: Math.max(resendRounds, resendsSeen + 1) } : {}),
           updatedAt: at,
           updatedBy: actor.email,
         },
@@ -855,6 +868,13 @@ async function inviteSpeaker({ db, getConfig, sendEmail, speakerId, inviteType, 
   }
 
   if (!sent.ok) {
+    // Recorded so a repeat of this resend mints again instead of reporting
+    // the round as sent.
+    try {
+      await db.collection(SPEAKER_INVITES).doc(minted.tokenHash).update({ sendFailedAt: new Date(now()), updatedAt: new Date(now()) });
+    } catch (err) {
+      log.warn('speaker_invites sendFailedAt stamp failed', err);
+    }
     // The invitation is already durable and the token is live; the admin
     // list shows it with no `sentAt`, and Resend mints a fresh one.
     return {
