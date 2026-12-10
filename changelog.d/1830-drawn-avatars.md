@@ -1,0 +1,3 @@
+### Added
+
+- Site owners can show a drawn face for people without a photo, in Branding under People without a photo: their initial (the default, as before), or a face from the blocks or doodles set. The faces show for speakers, in the attendee directory and profiles, and in the admin team list. Each person always gets the same face, drawn in the site's own colors, and a photo always shows instead when there is one. A separate switch lets the faces blink and shift; they never move for visitors who ask their device for less motion. The faces are vendored from the MIT-licensed Winkfold avatars and render on the site itself (#1830).

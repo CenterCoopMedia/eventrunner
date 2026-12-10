@@ -73,6 +73,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   // stay behind with `logos`.
   'headerLogo', 'footerLogo', 'heroLogo',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
+  'avatarStyle', 'avatarMotion',
 ]);
 
 /** Page document keys (functions/src/cms/pages.cjs PAGE_KEYS). */

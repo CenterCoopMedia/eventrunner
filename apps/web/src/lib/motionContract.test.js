@@ -115,7 +115,8 @@ const pendingLoop = (decl) => {
     || (stylesheetFile(decl) === 'admin/components/adminInteraction.css'
       && selector === '.admin-busy-mark'
       && decl.value === 'admin-request-spin 900ms linear infinite')
-    || motifBreathing(decl);
+    || motifBreathing(decl)
+    || avatarArtLoop(decl);
 };
 // The nameplate mark's breathing (#1824): the one ambient loop, because a
 // site turns it on (theme.motifMotion) and Joe asked for it by name.
@@ -124,6 +125,16 @@ function motifBreathing(decl) {
   return stylesheetFile(decl) === 'index.css'
     && decl.parent.selector === MOTIF_BREATHING_SELECTOR
     && decl.value === 'motif-breathe 4s ease-in-out infinite';
+}
+// The drawn faces (#1830): vendored Winkfold art whose own loops run only
+// when a site turns them on (theme.avatarMotion) and only inside the
+// no-preference query. The vendoring script keeps their keyframes on
+// transform and opacity, which the keyframe check above still enforces.
+const AVATAR_ART_MOTION = "[data-theme-options~='avatar-motion'] .avatar-art[data-art=";
+function avatarArtLoop(decl) {
+  return stylesheetFile(decl) === 'components/editorial/avatarArt/avatarArt.css'
+    && motionAllowed(decl)
+    && (decl.parent.selector ?? '').split(',').every((part) => part.trim().startsWith(AVATAR_ART_MOTION));
 }
 
 /**

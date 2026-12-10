@@ -54,6 +54,7 @@ import {
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
   THEME_SECTION_BANDS,
   contrastRatio,
@@ -283,6 +284,8 @@ function toForm(theme) {
     fullWidthHeadlines: theme?.fullWidthHeadlines === true,
     sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
     imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
+    avatarStyle: pick(theme?.avatarStyle, THEME_AVATAR_STYLES) || 'none',
+    avatarMotion: theme?.avatarMotion === true,
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
     // Blank means "the style decides". Seeding these to a concrete value
     // would let a save pin a style to a shape nobody chose.
@@ -403,6 +406,8 @@ export function toThemeDoc(form) {
   doc.fullWidthHeadlines = form.fullWidthHeadlines;
   doc.sectionBand = form.sectionBand;
   doc.imageTreatment = form.imageTreatment;
+  doc.avatarStyle = form.avatarStyle;
+  doc.avatarMotion = form.avatarMotion;
   // Written every time, the brand default included. EventConfigProvider
   // overlays the live document on the built snapshot shallowly, so a saved
   // document that omitted the field would inherit whatever scheme the
@@ -554,6 +559,8 @@ const CONFLICT_LABELS = {
   fullWidthHeadlines: 'Run headlines the full width',
   sectionBand: 'Ticket page background',
   imageTreatment: 'Photo style',
+  avatarStyle: 'People without a photo',
+  avatarMotion: 'Let the drawn faces move',
   texture: 'Surface',
   radius: 'Corners',
   density: 'Spacing',
@@ -1386,6 +1393,18 @@ export default function AdminBranding() {
                     hint="Shows the event photo on the homepage and the schedule, and each banner's own image, in warm black and white through a fine dot screen."
                     error={fieldErrors.get('theme.imageTreatment')}
                   />
+                  <SelectField
+                    label="People without a photo"
+                    value={form.avatarStyle}
+                    options={[
+                      { value: 'none', label: 'Their initial' },
+                      { value: 'blocks', label: 'A drawn face: blocks' },
+                      { value: 'doodles', label: 'A drawn face: doodles' },
+                    ]}
+                    onChange={(value) => setForm((c) => ({ ...c, avatarStyle: value }))}
+                    hint="What shows for a speaker, attendee or admin team member who has no photo. Each person always gets the same face, drawn in your site’s colors. A photo always shows instead when there is one."
+                    error={fieldErrors.get('theme.avatarStyle')}
+                  />
                   {advancedGroups.map((group) => optionField(group, preset.options[group]))}
                 </div>
                 <div className="mt-md grid gap-sm">
@@ -1400,6 +1419,12 @@ export default function AdminBranding() {
                     hint="Headlines fill their column line by line. Off, the site evens out the line lengths of a headline that wraps."
                     checked={form.fullWidthHeadlines}
                     onChange={(fullWidthHeadlines) => setForm((current) => ({ ...current, fullWidthHeadlines }))}
+                  />
+                  <CheckboxField
+                    label="Let the drawn faces move"
+                    hint="The drawn faces for people without a photo blink and shift now and then. Visitors who ask their device for less motion see them still."
+                    checked={form.avatarMotion}
+                    onChange={(avatarMotion) => setForm((current) => ({ ...current, avatarMotion }))}
                   />
                 </div>
               </section>

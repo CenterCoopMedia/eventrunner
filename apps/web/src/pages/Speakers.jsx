@@ -19,6 +19,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import SpecimenLabel from '../components/editorial/SpecimenLabel.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
+import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 
 // The portrait's slot width, for the display sizes (issue #333). The shelf
 // runs one, two, three and four across at its breakpoints; the reading list
@@ -30,6 +31,8 @@ import { primaryActionClass } from '../components/controlClasses.js';
 export default function Speakers() {
   const { language, text } = usePublicLanguage();
   const { features } = useEventConfig();
+  // A drawn face stands in for a missing headshot when the site picks one (#1830).
+  const drawsFaces = useAvatarStyle() !== 'none';
   const { speakers, getPage } = useContent();
   const page = getPage?.('speakers');
 
@@ -104,7 +107,7 @@ export default function Speakers() {
                   .join(', ');
                 const href = `/speakers/${typeof speaker.slug === 'string' && speaker.slug ? speaker.slug : speaker.id}`;
                 const hasHeadshot = typeof speaker.headshotPath === 'string' && speaker.headshotPath.length > 0;
-                const besidePortrait = arrangement !== 'grid' && hasHeadshot;
+                const besidePortrait = arrangement !== 'grid' && (hasHeadshot || drawsFaces);
                 return (
                   <li
                     key={speaker.id}
@@ -125,6 +128,10 @@ export default function Speakers() {
                           className=""
                           sizes={arrangement === 'grid' ? SHELF_PORTRAIT_SIZES : LIST_PORTRAIT_SIZES}
                         />
+                      </div>
+                    ) : drawsFaces ? (
+                      <div className="portrait-shelf__frame">
+                        <PersonArt name={speaker.displayName} />
                       </div>
                     ) : null}
                     <div className={besidePortrait ? 'mt-xs sm:mt-0' : 'mt-xs'}>

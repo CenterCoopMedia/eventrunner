@@ -11,6 +11,7 @@ const {
   THEME_HEADER_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
   resolveHeaderLogo,
@@ -141,6 +142,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'logos', 'motifArt', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
   'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers',
+  'avatarStyle', 'avatarMotion',
 ]);
 
 /** The longest logo description a theme may store. */
@@ -1352,6 +1354,7 @@ module.exports = {
   THEME_HEADER_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
   THEME_LOGO_ALT_MAX,

@@ -43,6 +43,7 @@ const {
   THEME_HERO_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
   THEME_LOOK_SWITCHES,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
@@ -1003,6 +1004,8 @@ function validateTheme(theme) {
     // The inverse band and the photo treatment (shared/themeAppearance).
     ['sectionBand', THEME_SECTION_BANDS],
     ['imageTreatment', THEME_IMAGE_TREATMENTS],
+    // The stand-in for a person with no photo (#1830).
+    ['avatarStyle', THEME_AVATAR_STYLES],
   ];
   for (const [field, allowed] of enums) {
     if (theme[field] == null) continue;

@@ -145,6 +145,9 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     fullWidthHeadlines: theme.fullWidthHeadlines,
     motifMotion: theme.motifMotion,
     setDividers: theme.setDividers,
+    avatarMotion: theme.avatarMotion,
+    // The person stand-in (#1830): directories render it on first paint.
+    avatarStyle: theme.avatarStyle,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

@@ -121,6 +121,7 @@ The base is what a deployment renders before its theme states anything, and it i
 - Prioritize optical alignment over geometric alignment.
 - Add a `1px` outline to images, offset by `-1px`: Black at 8% opacity in light mode, white at 8% in dark mode.
 - Portraits and avatars are square on the brand radius (`rounded-brand`), never a circle (`rounded-full`) — a circular crop is a generic-template tell.
+- Where a person has no photo, a site may pick a drawn face over the initial (`theme.avatarStyle`). The face sits in the same square frame, paints only from theme tokens, and loops only when the site turns on `theme.avatarMotion` and the reader allows motion; that loop is the motion contract's listed exception for `components/editorial/avatarArt/avatarArt.css`.
 
 ## Steppers
 
