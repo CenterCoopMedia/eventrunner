@@ -79,7 +79,7 @@ describe('ApplicationStatus', () => {
     expect(screen.getByText('Builds usually take about an hour. We will email you when your site is ready.')).toBeInTheDocument();
     expect(screen.getByText('Time since setup started: 38 minutes.')).toBeInTheDocument();
     expect(screen.getByText(/the Event Runner team gets the details right away/)).toBeInTheDocument();
-    expect(screen.getByText('Step 4 of 13. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.')).toBeInTheDocument();
     // Every build step shows in plain words, with the one underway marked and explained.
     const steps = within(screen.getByRole('list', { name: 'Build steps' })).getAllByRole('listitem');
     expect(steps).toHaveLength(7);
@@ -87,21 +87,21 @@ describe('ApplicationStatus', () => {
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
     expect(steps[2]).not.toHaveAttribute('aria-current');
     const progress = screen.getByRole('progressbar', { name: 'Build progress' });
-    expect(progress).toHaveAttribute('value', '3');
-    expect(progress).toHaveAttribute('max', '13');
-    expect(screen.getByRole('status')).toHaveTextContent('Step 4 of 13');
+    expect(progress).toHaveAttribute('value', '1');
+    expect(progress).toHaveAttribute('max', '7');
+    expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 7');
   });
 
   it('says the build is starting before its first step, and names no next step after the last', async () => {
     serveStatus({ status: 'approved', myRole: 'editor', canEdit: false, canWithdraw: false });
     const { unmount } = page();
-    expect(await screen.findByText('0 of 13 steps done. Now: Starting the build. Next: Setting up your hosting.')).toBeInTheDocument();
+    expect(await screen.findByText('0 of 7 steps done. Now: Starting the build. Next: Setting up your hosting.')).toBeInTheDocument();
     expect(screen.getByText(/We will email your team owners when your site is ready/)).toBeInTheDocument();
     unmount();
     serveStatus({ status: 'building', canEdit: false, canWithdraw: false, build: { failed: false, needsReconnect: false,
       current: 'ready', done: 12, total: 13, step: 13, phrase: 'Emailing the link to your site' } });
     page();
-    expect(await screen.findByText('Step 13 of 13. Now: Emailing the link to your site.')).toBeInTheDocument();
+    expect(await screen.findByText('Step 7 of 7. Now: Emailing the link to your site.')).toBeInTheDocument();
   });
 
   it('shows the building and ready states', async () => {
@@ -168,7 +168,7 @@ describe('ApplicationStatus', () => {
       current: 'web-address', done: 3, total: 13, step: 4, phrase: 'Setting up your web address' } });
     page();
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.getByRole('status')).toHaveTextContent('Step 4 of 13. Now: Setting up your web address. Next: Setting up email and tickets.');
+    expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 7. Now: Setting up your web address. Next: Setting up email and tickets.');
   });
 
   it('moves through every step at five-second reads, explains a restart, and stops when ready', async () => {
@@ -182,9 +182,10 @@ describe('ApplicationStatus', () => {
       for (let index = 0; index < BUILD_IDS.length; index += 1) {
         build = progressAt(index);
         if (index > 0) await advanceClock(5000);
-        expect(screen.getByRole('progressbar', { name: 'Build progress' })).toHaveAttribute('value', String(index));
         expect(screen.getAllByRole('status')).toHaveLength(1);
-        expect(screen.getByRole('status')).toHaveTextContent(`Step ${index + 1} of 13.`);
+        const stage = CONSOLE_BUILD_PHASES.findIndex((phase) => phase.steps.includes(BUILD_IDS[index]));
+        expect(screen.getByRole('status')).toHaveTextContent(`Step ${stage + 1} of 7.`);
+        expect(screen.getByRole('progressbar')).toHaveAttribute('value', String(stage));
       }
       build = { failed: false, current: null, done: 0, total: 13, step: 0, phrase: 'Starting the build',
         startedAt: '2026-11-04T16:00:00.000Z', delayed: false };
@@ -194,7 +195,7 @@ describe('ApplicationStatus', () => {
       build = progressAt(0, '2026-11-04T16:01:00.000Z');
       await advanceClock(5000);
       expect(screen.getByText(/The build started again/)).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 13.');
+      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 7.');
       status = 'ready';
       await advanceClock(5000);
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -225,7 +226,7 @@ describe('ApplicationStatus', () => {
       expect(reads).toBe(2);
       await act(async () => finishRead({ application: { ...running, build: { ...running.build, delayed: true } } }));
       expect(screen.getByText('We are still working on your site. Some builds take longer.')).toBeInTheDocument();
-      expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 4 of 13'))).toHaveLength(1);
+      expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 2 of 7'))).toHaveLength(1);
       await advanceClock(5000);
       await act(async () => finishRead({ application: { ...running, build: { failed: true, needsReconnect: false } } }));
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -239,7 +240,7 @@ describe('ApplicationStatus', () => {
       expect(reads).toBe(failedReads + 1);
       await act(async () => finishRead({ application: { ...running, build: progressAt(0, '2026-11-04T17:00:00.000Z') } }));
       expect(screen.queryByText('The build did not finish')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 13.');
+      expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 7.');
       expect(screen.getByText(/The build started again/)).toBeInTheDocument();
       await advanceClock(5000);
       expect(reads).toBe(failedReads + 2);

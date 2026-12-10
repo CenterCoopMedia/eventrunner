@@ -14,7 +14,8 @@ import BusyButton from '../BusyButton.jsx';
 
 const REFRESH_MS = 30000;
 const BUILD_REFRESH_MS = 5000;
-const BUILD_TOTAL = CONSOLE_BUILD_PHASES.flatMap((phase) => phase.steps).length;
+const BUILD_PHASE_ENDS = CONSOLE_BUILD_PHASES.map((_, index) =>
+  CONSOLE_BUILD_PHASES.slice(0, index + 1).reduce((count, phase) => count + phase.steps.length, 0));
 
 /** The plain steps (ADR 0007), and the statuses that reach each one. */
 const STAGES = [
@@ -65,11 +66,11 @@ function elapsedBuildTime(minutes) {
 function BuildUnderway({ app, restarted }) {
   const current = app.build?.current;
   const at = current ? CONSOLE_BUILD_PHASES.findIndex((phase) => phase.steps.includes(current)) : -1;
-  const now = app.build?.phrase || 'Starting the build';
+  const now = CONSOLE_BUILD_PHASES[at]?.label || 'Starting the build';
   const next = !current || at >= 0 ? CONSOLE_BUILD_PHASES[at + 1]?.label : null;
-  const total = app.build?.total ?? BUILD_TOTAL;
-  const done = app.build?.done ?? 0;
-  const step = app.build?.step ?? 0;
+  const total = CONSOLE_BUILD_PHASES.length;
+  const done = BUILD_PHASE_ENDS.filter((end) => (app.build?.done ?? 0) >= end).length;
+  const step = at + 1;
   const elapsed = app.build?.elapsedMinutes;
   let update = 'If something goes wrong, the Event Runner team gets the details right away.';
   if (app.build?.waiting) update = 'Your web address needs more time. The Event Runner team will check it again.';
@@ -88,8 +89,7 @@ function BuildUnderway({ app, restarted }) {
         <p className="build-update" aria-live="polite">{update}</p>
         <ol className="build-steps" aria-label="Build steps">
           {CONSOLE_BUILD_PHASES.map((phase, i) => {
-            const phaseEnd = CONSOLE_BUILD_PHASES.slice(0, i + 1).flatMap((item) => item.steps).length;
-            const state = done >= phaseEnd ? 'done' : i === at ? 'now' : 'later';
+            const state = i < done ? 'done' : i === at ? 'now' : 'later';
             return (
               <li key={phase.label} className={`build-step ${state}`} aria-current={state === 'now' ? 'step' : undefined}>
                 <svg className="build-step-mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
