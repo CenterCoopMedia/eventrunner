@@ -2110,7 +2110,10 @@ test('a second run after a finished build changes nothing and emails nobody', as
   const mailed = fake.mailer.sent.length;
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
-  const writes = fake.calls.filter((c) => c.method !== 'GET' && !c.url.endsWith(':getIamPolicy') && !c.url.endsWith('/access_tokens'));
+  const readOnlyPosts = [':getIamPolicy', ':testIamPermissions', '/access_tokens'];
+  const writes = fake.calls.filter(({ method, url }) => (
+    method !== 'GET' && !(method === 'POST' && readOnlyPosts.some((suffix) => url.endsWith(suffix)))
+  ));
   assert.deepEqual(writes.map((c) => `${c.method} ${c.url}`), []);
   assert.deepEqual(fake.commands, []);
   assert.equal(fake.mailer.sent.length, mailed);
