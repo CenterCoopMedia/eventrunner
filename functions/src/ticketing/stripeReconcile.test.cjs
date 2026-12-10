@@ -27,7 +27,7 @@ const METADATA = { eventRunnerOrderId: ORDER.id, eventRunnerEventId: ORDER.event
 function state() {
   return {
     session: { id: ORDER.stripeSessionId, metadata: METADATA, livemode: false, mode: 'payment', ui_mode: 'hosted_page',
-      payment_method_types: ['card'], payment_intent: 'pi_fixture', currency: 'usd', amount_total: 3000,
+      payment_method_types: ['card', 'link'], payment_intent: 'pi_fixture', currency: 'usd', amount_total: 3000,
       amount_subtotal: 3000, total_details: { amount_discount: 0, amount_tax: 0, amount_shipping: 0 },
       status: 'complete', payment_status: 'paid', expires_at: T0.getTime() / 1000 + 3600,
       customer_details: { email: 'not-the-identity@example.org' }, client_secret: 'do-not-store' },
@@ -312,7 +312,8 @@ test('Session association, currency, price, quantity and unsupported methods fai
     (data) => { data.session.payment_status = 'no_payment_required'; },
     (data) => { data.lineItems[0].price.unit_amount = 1; },
     (data) => { data.lineItems[0].quantity = 1; },
-    (data) => { data.session.payment_method_types = ['us_bank_account']; },
+    (data) => { data.session.payment_method_types = ['card', 'klarna']; },
+    (data) => { data.session.payment_method_types = []; },
   ];
   for (const mutate of mutations) {
     const { db, provider, reconcile } = fixture();

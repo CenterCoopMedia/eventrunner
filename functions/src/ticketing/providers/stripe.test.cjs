@@ -223,15 +223,17 @@ test('refund deliveries follow their PaymentIntent metadata, not an arbitrary ca
   assert.equal((await provider.verifyWebhook(delivery.rawBody, delivery.headers)).resourceId, ORDER.id);
 });
 
-test('hosted card-only creation uses current SDK v23 parameters and persisted idempotency key', async () => {
+test('hosted creation offers exactly the site payment methods, uses current SDK v23 parameters and persisted idempotency key', async () => {
   const { provider, calls } = fixture();
-  const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card'],
+  const params = { mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link'],
     adaptive_pricing: { enabled: false }, metadata: METADATA, payment_intent_data: { metadata: METADATA } };
   await provider.createCheckoutSession(params, { idempotencyKey: 'order-attempt-key' });
   assert.deepEqual(calls.create, [[params, { idempotencyKey: 'order-attempt-key' }]]);
   for (const change of [
     { ui_mode: 'embedded_page' }, { ui_mode: 'hosted' },
-    { allowed_payment_method_types: ['card', 'us_bank_account'] }, { adaptive_pricing: { enabled: true } },
+    { allowed_payment_method_types: ['card'] }, { allowed_payment_method_types: ['card', 'link', 'klarna'] },
+    { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
+    { adaptive_pricing: { enabled: true } },
     { payment_intent_data: { metadata: METADATA, transfer_data: { destination: 'acct_other' } } },
   ]) await assert.rejects(provider.createCheckoutSession({ ...params, ...change }, { idempotencyKey: 'same' }));
   assert.equal(calls.create.length, 1);
@@ -257,7 +259,7 @@ const INVOICE_ID = 'inv_0123456789abcdef0123';
 const INVOICE_METADATA = { eventRunnerInvoiceId: INVOICE_ID, eventRunnerEventId: 'conference-1', eventRunnerPayLinkId: 'pl_000000000000000000000001' };
 function invoiceParams(patch = {}) {
   return {
-    mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card'],
+    mode: 'payment', ui_mode: 'hosted_page', allowed_payment_method_types: ['card', 'link'],
     adaptive_pricing: { enabled: false }, automatic_tax: { enabled: false }, allow_promotion_codes: false,
     client_reference_id: INVOICE_ID,
     line_items: [{ price_data: { currency: 'usd', unit_amount: 450000, product_data: { name: 'Invoice INV-0007' } }, quantity: 1 }],
@@ -268,14 +270,16 @@ function invoiceParams(patch = {}) {
   };
 }
 
-test('an invoice Checkout Session is one fixed card amount for one invoice of this event, and nothing else', async () => {
+test('an invoice Checkout Session is one fixed amount for one invoice of this event, and nothing else', async () => {
   const { provider, calls } = fixture();
   await provider.createInvoiceCheckoutSession(invoiceParams(), { idempotencyKey: 'invoice-pay-link:key' });
   assert.equal(calls.create.length, 1);
   assert.deepEqual(calls.create[0][1], { idempotencyKey: 'invoice-pay-link:key' });
   for (const change of [
     { ui_mode: 'embedded_page' }, { mode: 'subscription' },
-    { allowed_payment_method_types: ['card', 'us_bank_account'] }, { adaptive_pricing: { enabled: true } },
+    { allowed_payment_method_types: ['card'] }, { allowed_payment_method_types: ['card', 'link', 'affirm'] },
+    { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
+    { adaptive_pricing: { enabled: true } },
     { automatic_tax: { enabled: true } }, { allow_promotion_codes: true },
     { line_items: [{ price_data: { currency: 'usd', unit_amount: 450000, product_data: { name: 'x' } }, quantity: 2 }] },
     { line_items: [{ price: 'price_123', quantity: 1 }] },

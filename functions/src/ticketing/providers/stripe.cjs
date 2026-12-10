@@ -16,6 +16,12 @@ const WEBHOOK_EVENTS = [
   'charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed',
   'charge.dispute.funds_withdrawn', 'charge.dispute.funds_reinstated',
 ];
+// Checkout offers these Stripe payment method types and no others, each only
+// when the client's Stripe account has it on (Checkout filters the account's
+// dynamic set with this list). Cards include Apple Pay, Google Pay and other
+// card wallets. Buy-now-pay-later methods are left out (Joe, Dec. 10, 2026).
+// Every type here confirms its payment before Checkout completes.
+const PAYMENT_METHOD_TYPES = Object.freeze(['card', 'link']);
 const ORDER_PAGE_SIZE = 25;
 const MAX_PROVIDER_PAGES = 10;
 
@@ -85,6 +91,11 @@ function scopeMatches(order, scope) {
     order.stripeAccountId === scope.stripeAccountId && order.livemode === scope.livemode;
 }
 
+function isOfferedMethodList(types) {
+  return Array.isArray(types) && types.length === PAYMENT_METHOD_TYPES.length
+    && PAYMENT_METHOD_TYPES.every((type, index) => types[index] === type);
+}
+
 function metadataMatches(metadata, order) {
   return metadata?.eventRunnerOrderId === order.id && metadata.eventRunnerEventId === order.eventId &&
     metadata.eventRunnerAttemptId === order.attemptId;
@@ -94,7 +105,7 @@ const INVOICE_ID = /^inv_[a-z0-9]{16,40}$/;
 
 /**
  * The invoice pay link policy (issue #519, ADR 0004): hosted
- * Checkout, card only, one line of quantity one at a fixed amount, no
+ * Checkout, the offered payment methods only, one line of quantity one at a fixed amount, no
  * tax, promotion, adaptive price, transfer or fee, and metadata that names
  * one invoice of this event and one pay link. No ticket order id.
  */
@@ -104,7 +115,7 @@ function isInvoiceCheckoutRequest(params, scope) {
   const line = Array.isArray(params?.line_items) && params.line_items.length === 1 ? params.line_items[0] : null;
   const price = line?.price_data;
   return params?.mode === 'payment' && params.ui_mode === 'hosted_page'
-    && params.allowed_payment_method_types?.length === 1 && params.allowed_payment_method_types[0] === 'card'
+    && isOfferedMethodList(params.allowed_payment_method_types) && params.payment_method_types === undefined
     && params.adaptive_pricing?.enabled === false && params.automatic_tax?.enabled === false
     && params.allow_promotion_codes === false
     && line?.quantity === 1 && !line.price && Number.isSafeInteger(price?.unit_amount) && price.unit_amount > 0
@@ -167,7 +178,7 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
 
     async createCheckoutSession(params, { idempotencyKey } = {}) {
       if (!idempotencyKey || params?.mode !== 'payment' || params.ui_mode !== 'hosted_page' ||
-          params.allowed_payment_method_types?.length !== 1 || params.allowed_payment_method_types[0] !== 'card' ||
+          !isOfferedMethodList(params.allowed_payment_method_types) || params.payment_method_types !== undefined ||
           params.metadata?.eventRunnerEventId !== scope.externalEventId ||
           !safeId(params.metadata?.eventRunnerOrderId) || !safeId(params.metadata?.eventRunnerAttemptId) ||
           params.payment_intent_data?.metadata?.eventRunnerOrderId !== params.metadata.eventRunnerOrderId ||
@@ -176,13 +187,13 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
           params.payment_intent_data?.transfer_data || params.payment_intent_data?.on_behalf_of ||
           params.payment_intent_data?.application_fee_amount || params.allow_promotion_codes === true ||
           params.automatic_tax?.enabled === true || params.adaptive_pricing?.enabled !== false) {
-        throw new Error('Checkout request does not match the configured hosted, card-only ticket policy.');
+        throw new Error('Checkout request does not match the configured hosted ticket payment policy.');
       }
       await assertAccount();
       return sdk().checkout.sessions.create(params, { idempotencyKey });
     },
 
-    /** A hosted card page for one issued invoice (#519); see isInvoiceCheckoutRequest. */
+    /** A hosted payment page for one issued invoice (#519); see isInvoiceCheckoutRequest. */
     async createInvoiceCheckoutSession(params, { idempotencyKey } = {}) {
       if (!idempotencyKey || !isInvoiceCheckoutRequest(params, scope)) {
         throw new Error('Checkout request does not match the invoice pay link policy.');
@@ -430,6 +441,6 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
 }
 
 module.exports = {
-  createStripeProvider, stripeScope, STRIPE_DEAUTHORIZED,
+  createStripeProvider, stripeScope, STRIPE_DEAUTHORIZED, PAYMENT_METHOD_TYPES,
   internals: { WEBHOOK_EVENTS, scopeMatches, metadataMatches, objectId, safeId, allProviderPages, isInvoiceCheckoutRequest },
 };
