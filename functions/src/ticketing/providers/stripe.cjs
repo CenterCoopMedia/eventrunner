@@ -91,9 +91,11 @@ function scopeMatches(order, scope) {
     order.stripeAccountId === scope.stripeAccountId && order.livemode === scope.livemode;
 }
 
+// A request may name any of the offered methods, so a request saved under an
+// earlier, shorter list still replays with its original idempotency key.
 function isOfferedMethodList(types) {
-  return Array.isArray(types) && types.length === PAYMENT_METHOD_TYPES.length
-    && PAYMENT_METHOD_TYPES.every((type, index) => types[index] === type);
+  return Array.isArray(types) && types.length > 0 && new Set(types).size === types.length
+    && types.every((type) => PAYMENT_METHOD_TYPES.includes(type));
 }
 
 function metadataMatches(metadata, order) {

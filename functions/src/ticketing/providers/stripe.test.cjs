@@ -231,12 +231,17 @@ test('hosted creation offers exactly the site payment methods, uses current SDK 
   assert.deepEqual(calls.create, [[params, { idempotencyKey: 'order-attempt-key' }]]);
   for (const change of [
     { ui_mode: 'embedded_page' }, { ui_mode: 'hosted' },
-    { allowed_payment_method_types: ['card'] }, { allowed_payment_method_types: ['card', 'link', 'klarna'] },
+    { allowed_payment_method_types: ['card', 'link', 'klarna'] }, { allowed_payment_method_types: [] },
+    { allowed_payment_method_types: ['card', 'card'] },
     { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
     { adaptive_pricing: { enabled: true } },
     { payment_intent_data: { metadata: METADATA, transfer_data: { destination: 'acct_other' } } },
   ]) await assert.rejects(provider.createCheckoutSession({ ...params, ...change }, { idempotencyKey: 'same' }));
   assert.equal(calls.create.length, 1);
+  // An attempt saved under the earlier card-only list replays unchanged.
+  const saved = { ...params, allowed_payment_method_types: ['card'] };
+  await provider.createCheckoutSession(saved, { idempotencyKey: 'saved-attempt-key' });
+  assert.deepEqual(calls.create[1], [saved, { idempotencyKey: 'saved-attempt-key' }]);
 });
 
 test('webhook verification requires a precreated endpoint and never discards a generated secret', async () => {
@@ -277,7 +282,7 @@ test('an invoice Checkout Session is one fixed amount for one invoice of this ev
   assert.deepEqual(calls.create[0][1], { idempotencyKey: 'invoice-pay-link:key' });
   for (const change of [
     { ui_mode: 'embedded_page' }, { mode: 'subscription' },
-    { allowed_payment_method_types: ['card'] }, { allowed_payment_method_types: ['card', 'link', 'affirm'] },
+    { allowed_payment_method_types: ['card', 'link', 'affirm'] }, { allowed_payment_method_types: [] },
     { allowed_payment_method_types: undefined }, { payment_method_types: ['card', 'link'] },
     { adaptive_pricing: { enabled: true } },
     { automatic_tax: { enabled: true } }, { allow_promotion_codes: true },
@@ -297,6 +302,9 @@ test('an invoice Checkout Session is one fixed amount for one invoice of this ev
   // The ticket policy refuses an invoice request, and the invoice policy refuses a ticket request.
   await assert.rejects(provider.createCheckoutSession(invoiceParams(), { idempotencyKey: 'same' }));
   assert.equal(calls.create.length, 1);
+  // A link request saved under the earlier card-only list replays unchanged.
+  await provider.createInvoiceCheckoutSession(invoiceParams({ allowed_payment_method_types: ['card'] }), { idempotencyKey: 'saved-link-key' });
+  assert.equal(calls.create.length, 2);
 });
 
 test('a Session event for an invoice routes to the invoice, and its PaymentIntent events are acknowledged only', async () => {
