@@ -388,7 +388,9 @@ function fakeCloud(options = {}) {
     const fromApp = headers.Authorization === 'Bearer provisioner-token';
     if (p.includes('/actions/workflows/deploy.yml')) {
       if (headers.Authorization !== `Bearer ${ENV.GITHUB_TOKEN}`) return answer({}, 403);
-      if (method === 'GET') return answer({ workflow_runs: [...state.runs].reverse() });
+      if (method === 'GET') return answer({ workflow_runs: [...state.runs].reverse().map((run) => ({
+        run_attempt: 1, updated_at: run.created_at, ...run,
+      })) });
       const failed = state.deployFailures > 0;
       if (failed) state.deployFailures -= 1;
       state.runs.push({
@@ -402,6 +404,27 @@ function fakeCloud(options = {}) {
         inputs: body.inputs,
       });
       return new Response(null, { status: 204 });
+    }
+    const deployJobs = /^\/repos\/owner\/repo\/actions\/runs\/(\d+)\/jobs$/.exec(p);
+    if (method === 'GET' && deployJobs) {
+      if (headers.Authorization !== `Bearer ${ENV.GITHUB_TOKEN}`) return answer({}, 403);
+      const run = state.runs.find((item) => item.id === Number(deployJobs[1]));
+      if (!run) return answer({}, 404);
+      const environment = run.inputs?.client || /^Deploy ([\w-]+)/.exec(run.display_title)?.[1];
+      const names = ['Deploy functions'];
+      if (!run.display_title.includes('(bootstrap)')) {
+        names.push('Deploy hosting');
+        if (run.smoke !== false) names.push('Post-deploy smoke test');
+      }
+      const jobs = names.map((name, index) => ({
+        id: run.id * 10 + index, run_id: run.id, run_attempt: run.run_attempt || 1, head_sha: run.head_sha,
+        name: `Deploy (${environment}) / ${name}`, status: run.status, conclusion: run.conclusion,
+        started_at: run.created_at,
+      }));
+      return answer({ jobs, total_count: jobs.length });
+    }
+    if (method === 'GET' && p.endsWith('/actions/runs/42')) {
+      return answer({ id: 42, head_branch: 'main', head_sha: ENV.GITHUB_SHA, path: '.github/workflows/provision-client.yml' });
     }
     if (method === 'GET' && p.endsWith('/git/ref/heads/main')) {
       return answer({ object: { sha: state.sourceRevision } });
@@ -503,6 +526,20 @@ function setup({ app = {}, cloud = {}, secrets, accounts, branding = '  branding
   });
   const clientSecrets = makeFakeSecrets();
   const clientFirestore = makeFakeDb({});
+  const clientCollection = clientFirestore.collection.bind(clientFirestore);
+  clientFirestore.collection = (name) => {
+    const collection = clientCollection(name);
+    if (name !== 'config') return collection;
+    return { ...collection, doc(id) {
+      const ref = collection.doc(id);
+      if (id !== 'providers') return ref;
+      return { ...ref, async set(data, options) {
+        // Firestore merges nested provider fields when a webhook stamps its receipt.
+        const ticketing = options?.merge && data.ticketing ? { ...(await ref.get()).data()?.ticketing, ...data.ticketing } : data.ticketing;
+        return ref.set(ticketing ? { ...data, ticketing } : data, options);
+      } };
+    } };
+  };
   const mailer = fakeMailer();
   const commands = [];
   const answersWritten = [];
@@ -929,13 +966,14 @@ test('a new project loses the automatic compute Editor grant and keeps support E
 test('a retry on a project an earlier run made leaves the compute Editor grant', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const identityStep = () => fake.db.read('console_builds/a1').steps.find((entry) => entry.id === 'deploy-identity');
+  const finished = identityStep();
   const key = `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`;
   fake.state.policies[key].push({ role: 'roles/editor', members: [`serviceAccount:${COMPUTE}`] });
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.ok(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`));
-  const step = fake.db.read('console_builds/a1').steps.find((entry) => entry.id === 'deploy-identity');
-  assert.match(step.detail, /left any automatic compute Editor grant/);
+  assert.deepEqual(identityStep(), finished);
 });
 
 test('provisioning limits Hosting versions and preserves a tighter retention limit', async () => {
@@ -1853,7 +1891,7 @@ test('it deploys in the bootstrap order, and seeds between the two deploys', asy
   assert.equal(fake.answersWritten[0].event.sender.email.endsWith(`@${DOMAIN}`), true);
 });
 
-test('a retry after a code update redeploys bootstrap and full site instead of reusing older successful runs', async () => {
+test('a retry on newer code can reuse the already live site at the original build revision', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, 2);
@@ -1863,9 +1901,163 @@ test('a retry after a code update redeploys bootstrap and full site instead of r
   fake.state.clock += 3600000;
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 2);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
+test('a retry cannot reuse deployment runs from before the original build revision', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  for (const run of fake.state.runs) run.head_sha = 'b'.repeat(40);
+  fake.deps.env.GITHUB_SHA = fake.state.sourceRevision = 'c'.repeat(40);
+  fake.state.clock += 3600000;
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, 4);
-  assert.ok(fake.state.runs.slice(2).every((run) => run.head_sha === patched));
+  assert.ok(fake.state.runs.slice(2).every((run) => run.head_sha === fake.deps.env.GITHUB_SHA));
   assert.ok(fake.calls.filter((c) => c.url.endsWith('/dispatches')).every((c) => c.body.ref === 'main'));
+});
+
+test('a legacy failed build can finish from an out-of-band live deploy with no replacement resources', async () => {
+  const answers = { ...application().frozen, tickets: { choice: 'spreadsheet' } };
+  const fake = setup({ app: { answers, frozen: answers, connections: {} }, secrets: {}, accounts: {} });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const buildRef = fake.db.doc('console_builds/a1');
+  const record = { ...(await buildRef.get()).data() };
+  const { steps } = record;
+  delete record.deploymentSource;
+  delete record.deployInputsChangedAt;
+  await buildRef.set({ ...record, state: 'failed', ownersEmailedAt: null, steps: steps.slice(0, -2) });
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  fake.deps.env.GITHUB_SHA = fake.state.sourceRevision = 'c'.repeat(40);
+  fake.deps.env.GITHUB_RUN_ID = '43';
+  fake.state.compareStatus = 'ahead';
+  fake.state.clock += 3600000;
+  Object.assign(fake.state.runs[1], {
+    display_title: 'Deploy nclocal', head_sha: 'b'.repeat(40), created_at: new Date(fake.state.clock).toISOString(),
+  });
+  fake.calls.length = 0;
+  fake.commands.length = 0;
+  fake.mailer.sent.length = 0;
+  const logs = [];
+  fake.deps.log.log = (line) => logs.push(line);
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 2);
+  const build = fake.db.read('console_builds/a1');
+  assert.deepEqual(build.deploymentSource, { runId: '42', sha: ENV.GITHUB_SHA });
+  assert.deepEqual(build.steps.slice(0, -2), steps.slice(0, -2));
+  assert.equal(build.steps.at(-2).state, 'done');
+  assert.deepEqual(logs, [
+    ...build.steps.slice(0, -1).map(({ id }) => `provision-client: skipped ${id} after live readback`),
+    'provision-client: running ready',
+  ]);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+  assert.deepEqual(statusMail(fake.mailer), ['ready', 'ready']);
+  assert.equal(fake.state.servers.length, 1);
+  assert.deepEqual(fake.commands, []);
+  const reads = [':getIamPolicy', ':testIamPermissions', '/access_tokens'];
+  assert.ok(fake.calls.every(({ method, url }) => method === 'GET' || (method === 'POST' && reads.some((suffix) => url.endsWith(suffix)))));
+});
+
+test('a retry can redeploy when the old deploy has aged out of the live history window', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  const oldRunId = fake.state.runs.at(-1).id;
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (address, init) => {
+    const response = await fetch(address, init);
+    const url = new URL(address);
+    if (init.method !== 'GET' || !url.pathname.endsWith('/workflows/deploy.yml/runs')
+        || url.searchParams.has('event')) return response;
+    const { workflow_runs: runs } = await response.json();
+    return answer({ workflow_runs: runs.filter(({ id }) => id !== oldRunId) });
+  };
+  fake.calls.length = 0;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 3);
+  assert.equal(fake.state.runs.at(-1).inputs.bootstrap, undefined);
+  assert.ok(!fake.calls.some(({ url }) => new URL(url).pathname.endsWith(`/runs/${oldRunId}/jobs`)));
+});
+
+test('a completed workflow without a site smoke check must deploy the unfinished site', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  fake.state.runs[1].smoke = false;
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 3);
+  assert.equal(fake.state.runs[2].inputs.bootstrap, undefined);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
+const mailHooks = (fake) => fake.state.webhooks.map((hook) => hook.MessageStream).sort().join(',');
+const resumeRepairs = [
+  ['project', (fake) => fake.state.services.delete('artifactregistry.googleapis.com'),
+    (fake) => fake.state.services.has('artifactregistry.googleapis.com')],
+  ['firebase', (fake) => { fake.state.firebase = false; }, (fake) => fake.state.firebase],
+  ['deploy-identity', (fake) => { fake.state.role = null; }, (fake) => fake.state.role !== null],
+  ['web-address', (fake) => { fake.state.dns = fake.state.dns.filter((record) => record.type !== 'A'); },
+    (fake) => fake.state.dns.some((record) => record.type === 'A' && record.name === DOMAIN)],
+  ['sign-in', (fake) => { fake.state.auth.authorizedDomains = ['localhost']; },
+    (fake) => fake.state.auth.authorizedDomains.some((domain) => domain === DOMAIN)],
+  ['email', (fake) => { fake.state.streams = fake.state.streams.filter((stream) => stream.ID === 'outbound'); },
+    (fake) => fake.state.streams.some((stream) => stream.ID === 'announcements')],
+  ['tickets', (fake) => fake.consoleSecrets.store.set('connection-eventbrite-a1', EVENTBRITE_TOKEN),
+    (fake) => !fake.consoleSecrets.store.has('connection-eventbrite-a1')],
+  ['environment', (fake) => { fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR = '123'; },
+    (fake) => fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR === '500' && fake.state.runs.length === 3],
+  ['first-deploy', (fake) => { fake.state.runs = []; },
+    (fake) => fake.state.runs.length === 2 && fake.state.runs[0].inputs.bootstrap === 'true'],
+  ['mail-webhooks', (fake) => { fake.state.webhooks = []; },
+    (fake) => mailHooks(fake) === 'announcements,outbound'],
+  ['seed', (fake) => fake.clientFirestore.doc('config/event').delete(),
+    (fake) => fake.clientFirestore.read('config/event').sender.domainVerified === true],
+];
+
+for (const [id, loseResult, hasResult] of resumeRepairs) {
+  test(`retry repairs a missing ${id} result after verifying the earlier steps`, async () => {
+    const answers = { ...application().frozen, tickets: { choice: 'spreadsheet' } };
+    const fake = setup({ app: { answers, frozen: answers, connections: {} }, secrets: {}, accounts: {} });
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    const previous = fake.db.read('console_builds/a1').steps;
+    const index = previous.findIndex((step) => step.id === id);
+    await fake.db.doc('applications/a1').update({ status: 'building' });
+    fake.state.clock += 60_000;
+    await loseResult(fake);
+
+    assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+    assert.equal(hasResult(fake), true);
+    const next = fake.db.read('console_builds/a1').steps;
+    assert.deepEqual(next.slice(0, index), previous.slice(0, index));
+    assert.equal(next[index].at.getTime(), fake.state.clock);
+    assert.equal(fake.state.servers.length, 1);
+    assert.equal(fake.db.read('applications/a1').status, 'ready');
+  });
+}
+
+test('retry deploys environment input changes if a previous attempt lost its readback after writing them', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  fake.state.clock += 60_000;
+  fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR = '123';
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    const result = await fetch(url, init);
+    if (init.method === 'PATCH' && path.endsWith('/variables/EVENT_OTP_SEND_CEILING_PER_HOUR')) throw new Error('lost response');
+    return result;
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'environment');
+  assert.equal(fake.state.variables.EVENT_OTP_SEND_CEILING_PER_HOUR, '500');
+
+  fake.deps.fetch = fetch;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 3);
+  assert.equal(fake.state.runs[2].inputs.bootstrap, undefined);
 });
 
 const MOUNT = 'https://client.example.test/events/summit/';
@@ -1915,6 +2107,12 @@ test('provision retries keep the root while staged and preserve the published ba
   assert.equal(fake.db.read('console_event_mounts/a1').appliedPublicBase, MOUNT);
   const ready = fake.mailer.sent.find(({ status }) => status === 'ready');
   assert.equal(ready.adminLink, `${MOUNT}admin`);
+
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  await fake.db.doc('console_builds/a1').update({ state: 'failed' });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, previousRuns + 2);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
 test('sync preserves a custom standalone address through mounted publication and rollback', async () => {
@@ -2124,6 +2322,7 @@ for (const allFail of [false, true]) {
 test('a second run after a finished build changes nothing and emails nobody', async () => {
   const fake = setup();
   await provision({ appId: 'a1', deps: fake.deps });
+  const finished = fake.db.read('console_builds/a1').steps;
   await fake.db.collection('applications').doc('a1').update({ status: 'building' });
   fake.calls.length = 0;
   fake.commands.length = 0;
@@ -2138,7 +2337,7 @@ test('a second run after a finished build changes nothing and emails nobody', as
   assert.deepEqual(fake.commands, []);
   assert.equal(fake.mailer.sent.length, mailed);
   const steps = fake.db.read('console_builds/a1').steps;
-  assert.ok(steps.slice(0, 2).every((s) => s.detail === 'already right'), JSON.stringify(steps));
+  assert.deepEqual(steps.slice(0, -1), finished.slice(0, -1));
   assert.equal(fake.db.read('applications/a1').status, 'ready');
 });
 
