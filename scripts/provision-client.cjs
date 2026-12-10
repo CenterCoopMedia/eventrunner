@@ -160,6 +160,19 @@ const COMPUTE_ROLES = Object.freeze([
   'roles/eventarc.eventReceiver',
 ]);
 
+// Google grants these roles automatically on first use. A service agent
+// created ahead of first use needs its normal role granted explicitly.
+const FIRST_DEPLOY_AGENT_ROLES = [
+  ['artifactregistry', 'gcp-sa-artifactregistry', 'roles/artifactregistry.serviceAgent'],
+  ['cloudbuild', 'gcp-sa-cloudbuild', 'roles/cloudbuild.serviceAgent'],
+  ['cloudfunctions', 'gcf-admin-robot', 'roles/cloudfunctions.standardServiceAgent'],
+  ['cloudscheduler', 'gcp-sa-cloudscheduler', 'roles/cloudscheduler.serviceAgent'],
+  ['eventarc', 'gcp-sa-eventarc', 'roles/eventarc.serviceAgent'],
+  ['firebasestorage', 'gcp-sa-firebasestorage', 'roles/firebasestorage.serviceAgent'],
+  ['pubsub', 'gcp-sa-pubsub', 'roles/pubsub.serviceAgent'],
+  ['run', 'serverless-robot-prod', 'roles/run.serviceAgent'],
+];
+
 // Who a project or an Environment was made for, so a build never takes over another's.
 const OWNER_LABEL = 'eventrunner-request';
 const OWNER_VARIABLE = 'EVENTRUNNER_REQUEST_ID';
@@ -365,10 +378,33 @@ async function readPolicy(ctx, label, resource, { readJson = {}, readQuery = '' 
   return google(ctx, `${label}: read`, `${resource}:getIamPolicy${readQuery}`, { method: 'POST', json: readJson, replay: true });
 }
 
-async function requirePolicyGrants(ctx, label, resource, wanted, options = {}) {
-  const policy = await readPolicy(ctx, label, resource, options);
-  const missing = wanted.filter((grant) => !policyHolds(policy.bindings || [], grant));
-  if (missing.length > 0) throw new Error(`${label}: readback is missing ${missing.length} required binding${missing.length === 1 ? '' : 's'}`);
+async function requirePolicyGrants(ctx, label, resource, wanted, { wait = false, ...options } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const policy = await readPolicy(ctx, label, resource, options);
+    const missing = wanted.filter((grant) => !policyHolds(policy.bindings || [], grant));
+    if (missing.length === 0) return;
+    if (!wait || attempt === IAM_ATTEMPTS) {
+      const roles = [...new Set(missing.map(({ role }) => role))].join(', ');
+      throw new Error(`${label}: readback is missing ${missing.length} required binding${missing.length === 1 ? '' : 's'} (${roles})`);
+    }
+    await ctx.deps.sleep(IAM_WAIT_MS);
+  }
+}
+
+function serviceAgentGrants(ctx) {
+  const entries = [
+    ['storage', 'gs-project-accounts', 'roles/pubsub.publisher'],
+    ['pubsub', 'gcp-sa-pubsub', 'roles/iam.serviceAccountTokenCreator'],
+    ['firebasestorage', 'gcp-sa-firebasestorage', 'roles/firebaserules.firestoreServiceAgent'],
+  ];
+  if (ctx.resources.firstDeployAgentsPending === true) entries.push(...FIRST_DEPLOY_AGENT_ROLES);
+  const agents = {};
+  const wanted = entries.map(([service, domain, role]) => {
+    const member = serviceAccount(`service-${ctx.projectNumber}@${domain}.iam.gserviceaccount.com`);
+    agents[member] = `${service}.googleapis.com`;
+    return { member, role };
+  });
+  return { agents, wanted };
 }
 
 /**
@@ -477,6 +513,8 @@ async function stepProject(ctx) {
   // A project the caller cannot see answers 403, whether or not it exists.
   let project = await google(ctx, 'read the project', projectResource(ctx), { allow: [403, 404] });
   if (!project) {
+    // Keep the new-project setup across retries, including a lost create response.
+    await rememberResources(ctx, { firstDeployAgentsPending: true });
     project = await createAndRead(async () => {
       const op = await google(ctx, 'create the project', `${CRM}/projects`, {
         method: 'POST',
@@ -625,7 +663,7 @@ async function stepFirebase(ctx) {
 
 /** ADR §6.2: the deploy account, its roles, its own pool, and the grants it cannot make itself. */
 async function stepDeployIdentity(ctx) {
-  const { projectId, projectNumber, region } = ctx;
+  const { projectId, region } = ctx;
   const notes = [];
   const compute = computeAccount(ctx);
   ctx.deployEmail = `${DEPLOY_ACCOUNT}@${projectId}.iam.gserviceaccount.com`;
@@ -658,9 +696,7 @@ async function stepDeployIdentity(ctx) {
   }
 
   const deployMember = serviceAccount(ctx.deployEmail);
-  const storageAgent = serviceAccount(`service-${projectNumber}@gs-project-accounts.iam.gserviceaccount.com`);
-  const pubsubAgent = serviceAccount(`service-${projectNumber}@gcp-sa-pubsub.iam.gserviceaccount.com`);
-  const rulesAgent = serviceAccount(`service-${projectNumber}@gcp-sa-firebasestorage.iam.gserviceaccount.com`);
+  const { agents, wanted: agentGrants } = serviceAgentGrants(ctx);
   // Google gives the compute account Editor when the Compute API is turned on.
   // COMPUTE_ROLES and the bindings below cover what the runtime calls, so a
   // project this run created loses that grant before its first deploy. A
@@ -671,16 +707,10 @@ async function stepDeployIdentity(ctx) {
     ...[...DEPLOY_ROLES, `projects/${projectId}/roles/${INVOKER_ROLE}`].map((name) => ({ role: name, member: deployMember })),
     ...COMPUTE_ROLES.map((role) => ({ role, member: serviceAccount(compute) })),
     ...supportAdminEmails(ctx).map((email) => ({ role: 'roles/editor', member: `user:${email}` })),
-    { role: 'roles/pubsub.publisher', member: storageAgent },
-    { role: 'roles/iam.serviceAccountTokenCreator', member: pubsubAgent },
-    { role: 'roles/firebaserules.firestoreServiceAgent', member: rulesAgent },
+    ...agentGrants,
   ], {
     readJson: { options: { requestedPolicyVersion: 3 } },
-    agents: {
-      [storageAgent]: 'storage.googleapis.com',
-      [pubsubAgent]: 'pubsub.googleapis.com',
-      [rulesAgent]: 'firebasestorage.googleapis.com',
-    },
+    agents,
     revoke,
   });
   if (changed > 0) notes.push(`changed ${changed} project role bindings`);
@@ -1828,6 +1858,22 @@ async function stepFullDeploy(ctx) {
   return result;
 }
 
+async function stepFirstDeploy(ctx) {
+  const agentsPending = ctx.resources.firstDeployAgentsPending === true;
+  if (agentsPending) {
+    await requirePolicyGrants(ctx, 'first deploy service agents', projectResource(ctx), serviceAgentGrants(ctx).wanted, {
+      wait: true,
+      readJson: { options: { requestedPolicyVersion: 3 } },
+    });
+  }
+  const result = await deploy(ctx, { bootstrap: true });
+  if (agentsPending) {
+    delete ctx.resources.firstDeployAgentsPending;
+    await rememberResources(ctx, {});
+  }
+  return result;
+}
+
 const STEPS = Object.freeze([
   { id: 'project', label: 'Project, billing and APIs', run: stepProject },
   { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase },
@@ -1837,7 +1883,7 @@ const STEPS = Object.freeze([
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'first-deploy', label: 'First deploy', run: (ctx) => deploy(ctx, { bootstrap: true }) },
+  { id: 'first-deploy', label: 'First deploy', run: stepFirstDeploy },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },

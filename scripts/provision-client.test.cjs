@@ -79,6 +79,7 @@ function fakeCloud(options = {}) {
     auth: null,
     policies: {},
     identities: [],
+    agentReadbackMisses: options.agentReadbackMisses || 0,
     accounts: new Set([COMPUTE, ...(options.noAppspot ? [] : [`${PROJECT}@appspot.gserviceaccount.com`])]),
     role: null,
     pool: false,
@@ -143,7 +144,12 @@ function fakeCloud(options = {}) {
       if (url.host === 'iam.googleapis.com' && body?.options) {
         return answer({ error: { message: 'options belongs in the query' } }, 400);
       }
-      return answer({ version: 3, etag: 'e', bindings: state.policies[`${url.host}${p.replace(':getIamPolicy', '')}`] || [] });
+      let bindings = state.policies[`${url.host}${p.replace(':getIamPolicy', '')}`] || [];
+      if (state.agentReadbackMisses > 0 && bindings.some(({ role }) => role === 'roles/eventarc.serviceAgent')) {
+        state.agentReadbackMisses -= 1;
+        bindings = bindings.filter(({ role }) => role !== 'roles/eventarc.serviceAgent');
+      }
+      return answer({ version: 3, etag: 'e', bindings });
     }
     if (p.endsWith(':setIamPolicy')) {
       if (state.policyRefusals > 0) {
@@ -944,6 +950,39 @@ test('each grant the rehearsal missed is made up front', async () => {
   assert.ok(holds(bindingsOf(fake, `${iam}/${COMPUTE}`), 'roles/iam.serviceAccountTokenCreator', `serviceAccount:${COMPUTE}`), 'compute signs as itself');
 });
 
+test('a first deploy waits for service-agent bindings and a retry resumes the same project', async () => {
+  const fake = setup({ cloud: { agentReadbackMisses: Infinity } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  const record = fake.db.read('console_builds/a1');
+  assert.equal(record.failedStep, 'first-deploy');
+  assert.match(record.error, /first deploy service agents: readback is missing 1 required binding \(roles\/eventarc\.serviceAgent\)/);
+  assert.equal(record.resources.firstDeployAgentsPending, true);
+  assert.equal(fake.calls.some(({ url }) => url.endsWith('/dispatches')), false);
+
+  const project = bindingsOf(fake, `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`);
+  for (const [role, domain] of [
+    ['artifactregistry', 'gcp-sa-artifactregistry'],
+    ['cloudbuild', 'gcp-sa-cloudbuild'],
+    ['cloudscheduler', 'gcp-sa-cloudscheduler'],
+    ['eventarc', 'gcp-sa-eventarc'],
+    ['firebasestorage', 'gcp-sa-firebasestorage'],
+    ['pubsub', 'gcp-sa-pubsub'],
+    ['run', 'serverless-robot-prod'],
+  ]) {
+    assert.ok(holds(project, `roles/${role}.serviceAgent`, `serviceAccount:service-${NUMBER}@${domain}.iam.gserviceaccount.com`), role);
+    assert.ok(fake.state.identities.includes(`${role}.googleapis.com`), role);
+  }
+  assert.ok(holds(project, 'roles/cloudfunctions.standardServiceAgent', `serviceAccount:service-${NUMBER}@gcf-admin-robot.iam.gserviceaccount.com`));
+  assert.ok(fake.state.identities.includes('cloudfunctions.googleapis.com'));
+
+  const sameProject = fake.state.project;
+  fake.state.agentReadbackMisses = 2;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.project, sameProject);
+  assert.equal(fake.state.agentReadbackMisses, 0);
+  assert.equal(fake.db.read('console_builds/a1').resources.firstDeployAgentsPending, undefined);
+});
+
 test('a new project loses the automatic compute Editor grant and keeps support Editor access', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
@@ -957,9 +996,11 @@ test('a retry on a project an earlier run made leaves the compute Editor grant',
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const key = `cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}`;
   fake.state.policies[key].push({ role: 'roles/editor', members: [`serviceAccount:${COMPUTE}`] });
+  fake.state.policies[key] = fake.state.policies[key].filter(({ role }) => role !== 'roles/eventarc.serviceAgent');
   await fake.db.doc('applications/a1').update({ status: 'building' });
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.ok(holds(bindingsOf(fake, key), 'roles/editor', `serviceAccount:${COMPUTE}`));
+  assert.equal(holds(bindingsOf(fake, key), 'roles/eventarc.serviceAgent', `serviceAccount:service-${NUMBER}@gcp-sa-eventarc.iam.gserviceaccount.com`), false);
   const step = fake.db.read('console_builds/a1').steps.find((entry) => entry.id === 'deploy-identity');
   assert.match(step.detail, /left any automatic compute Editor grant/);
 });
