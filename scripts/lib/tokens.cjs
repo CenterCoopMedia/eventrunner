@@ -463,6 +463,21 @@ function waitFigureValues(set) {
 }
 
 /**
+ * The nameplate mark's tail layer (motifs.json $nameplate-tail-note). A set
+ * without one hides the layer, so its mark is the one-file drawing.
+ */
+function nameplateTailValues(set) {
+  const tail = set?.nameplateTail;
+  if (!tail) return [['--motif-nameplate-tail-display', 'none']];
+  return [
+    ['--motif-nameplate-tail-display', 'block'],
+    ['--motif-nameplate-tail', `url('/motifs/${set.assetDir}/${tail.part}')`],
+    ['--motif-nameplate-tail-pivot', tail.pivot],
+    ['--motif-nameplate-tail-swing', tail.swing],
+  ];
+}
+
+/**
  * The `:root` block: every token that does not change with the mode.
  *
  * @param {object} theme
@@ -1017,6 +1032,7 @@ function buildTokenCss(theme, { tokensDir } = {}) {
       const slots = [
         ...motifSlotValues(tokens.motifs, setId),
         ...waitFigureValues(tokens.motifs.sets[setId]),
+        ...nameplateTailValues(tokens.motifs.sets[setId]),
       ];
       lines.push('');
       lines.push(`${scopedSelector(`[data-motif-set='${setId}']`)} {`);

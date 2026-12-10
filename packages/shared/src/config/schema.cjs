@@ -43,6 +43,7 @@ const {
   THEME_HERO_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_LOOK_SWITCHES,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
   THEME_MOTIF_ART_SLOTS,
@@ -873,8 +874,10 @@ function validateTheme(theme) {
   if (theme.hyphenateWords != null && typeof theme.hyphenateWords !== 'boolean') {
     errors.push('theme.hyphenateWords: must be true or false');
   }
-  if (theme.nameplateMark != null && typeof theme.nameplateMark !== 'boolean') {
-    errors.push('theme.nameplateMark: must be true or false');
+  for (const field of ['nameplateMark', ...Object.keys(THEME_LOOK_SWITCHES)]) {
+    if (theme[field] != null && typeof theme[field] !== 'boolean') {
+      errors.push(`theme.${field}: must be true or false`);
+    }
   }
 
   // The preset (brief §4). `data-theme` carries this id, and it is the base

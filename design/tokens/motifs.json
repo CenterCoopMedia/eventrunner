@@ -5,6 +5,7 @@
   "$switch-note": "A custom property cannot rewrite the asset a second custom property points at, so --motif-set alone can never remap the slot URLs. The root element carries data-motif-set instead, and the generator emits one [data-motif-set] block per set, each resolving every slot token to that set's asset. Same mechanism as data-theme and data-mode.",
   "$icon-note": "The line between a motif and an icon is meaning, not shape. A mark that names a specific line, venue, or room carries meaning: that mark is a labelled icon, it lives under apps/web/public/icons/wayfinding/, and it never renders through this layer.",
   "$wait-note": "The held-up figure (issue 1090) is the one motif that moves. A set's wait drawing is two files, a body and the part that moves, drawn as solid silhouettes on the 32px wait slot; the part turns about its pivot by its swing, and the turn reverses at ten seconds. The generator inlines both files as data URIs, because fetching a drawing during a stalled load defeats it. A set without a wait drawing falls back to the ampersand. The figure is exempt from the three-motif limit, and a page shows one at a time. Controls always use the ampersand, in currentColor.",
+  "$nameplate-tail-note": "A set may draw its nameplate mark in two files: nameplate-mark.svg without the tail and nameplateTail.part with only the tail, which turns about nameplateTail.pivot by nameplateTail.swing. Motif.jsx always draws both layers; a set without a tail leaves the second out. The tail moves only when the site turns on motifMotion, and never under prefers-reduced-motion.",
   "slots": ["section-mark", "divider", "nameplate-mark", "empty-state"],
   "default": "none",
   "sets": {
@@ -76,13 +77,18 @@
     },
     "windowsill": {
       "label": "Windowsill",
-      "style": "A house cat and a trailing pothos in one even line weight. The divider is a pothos stem with its leaves hanging below it, the nameplate mark a seated cat, the section mark one heart-shaped leaf, the empty state a cat asleep under the vine, and the wait figure a sitting cat whose tail swishes.",
+      "style": "A house cat and a trailing pothos in one even line weight. The divider is a pothos stem with its leaves hanging below it, the nameplate mark a seated cat, the section mark one heart-shaped leaf, the empty state a cat sitting beside a potted pothos, and the wait figure a sitting cat whose tail swishes.",
       "assetDir": "windowsill",
       "slots": {
         "section-mark": "section-mark.svg",
         "divider": "divider.svg",
         "nameplate-mark": "nameplate-mark.svg",
         "empty-state": "empty-state.svg"
+      },
+      "nameplateTail": {
+        "part": "nameplate-tail.svg",
+        "pivot": "59.7% 89%",
+        "swing": "-12deg"
       },
       "wait": {
         "body": "wait-body.svg",

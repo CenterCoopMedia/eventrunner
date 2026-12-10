@@ -980,6 +980,18 @@ test('validateTheme accepts the nameplate mark, ticket band and photo style, and
   assert.ok(errors.some((e) => e.startsWith('theme.imageTreatment:') && e.includes('"sepia"')));
 });
 
+test('validateTheme takes each look switch as true or false only', () => {
+  const base = { colors: {} };
+  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true };
+  assert.equal(validateTheme(on).ok, true);
+  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on' });
+  assert.equal(ok, false);
+  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion']) {
+    assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
+  }
+});
+
 test('validateTheme accepts a house admin scheme or the brand colour, and names a stranger', () => {
   /* eslint-disable no-restricted-syntax */
   const base = { colors: { primary: '#336699' } };

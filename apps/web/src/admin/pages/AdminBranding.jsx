@@ -155,8 +155,8 @@ const MOTIF_ART_FIELDS = [
   },
   {
     slot: 'divider',
-    label: 'Divider under the event name',
-    hint: 'A wide, short drawing that runs under the event name in the page heading. Leave it empty to use the illustration set’s divider.',
+    label: 'Divider above each section',
+    hint: 'A wide, short drawing. It takes the place of the line above each section heading, and runs under the event name in the page heading. Leave it empty to keep the line.',
   },
   {
     slot: 'nameplate-mark',
@@ -277,6 +277,9 @@ function toForm(theme) {
     motifArt,
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
     nameplateMark: theme?.nameplateMark === true,
+    motifMotion: theme?.motifMotion === true,
+    hideHeroMark: theme?.hideHeroMark === true,
+    fullWidthHeadlines: theme?.fullWidthHeadlines === true,
     sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
     imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
@@ -393,6 +396,9 @@ export function toThemeDoc(form) {
   // snapshot field by field, so an omitted field would keep a snapshot's
   // "on" after someone turned it off.
   doc.nameplateMark = form.nameplateMark;
+  doc.motifMotion = form.motifMotion;
+  doc.hideHeroMark = form.hideHeroMark;
+  doc.fullWidthHeadlines = form.fullWidthHeadlines;
   doc.sectionBand = form.sectionBand;
   doc.imageTreatment = form.imageTreatment;
   // Written every time, the brand default included. EventConfigProvider
@@ -540,6 +546,9 @@ const CONFLICT_LABELS = {
   adminScheme: 'Admin colors',
   motifSet: 'Illustration set',
   nameplateMark: 'Show a small drawing beside the event name',
+  motifMotion: 'Let the drawing beside the event name move',
+  hideHeroMark: 'Hide the printer’s mark on the homepage photo',
+  fullWidthHeadlines: 'Run headlines the full width',
   sectionBand: 'Ticket page background',
   imageTreatment: 'Photo style',
   texture: 'Surface',
@@ -1275,6 +1284,14 @@ export default function AdminBranding() {
                     onChange={(nameplateMark) => setForm((current) => ({ ...current, nameplateMark }))}
                   />
                 </div>
+                <div className="mt-sm">
+                  <CheckboxField
+                    label="Let the drawing beside the event name move"
+                    hint="The drawing breathes slowly, and a drawing with a tail flicks it once when the page opens and when someone points at the name. Visitors who ask their device for less motion see it still."
+                    checked={form.motifMotion}
+                    onChange={(motifMotion) => setForm((current) => ({ ...current, motifMotion }))}
+                  />
+                </div>
                 <p className="mt-md text-admin-sm text-admin-ink-secondary">
                   Use your own drawings in place of the set’s. Your files keep their own colors. The browser tab icon and the square icon are under Logo and icon.
                 </p>
@@ -1359,6 +1376,20 @@ export default function AdminBranding() {
                     error={fieldErrors.get('theme.imageTreatment')}
                   />
                   {advancedGroups.map((group) => optionField(group, preset.options[group]))}
+                </div>
+                <div className="mt-md grid gap-sm">
+                  <CheckboxField
+                    label="Hide the printer’s mark on the homepage photo"
+                    hint="Some styles print a small registration mark, a circle with a cross, in a corner of the homepage photo. This turns it off."
+                    checked={form.hideHeroMark}
+                    onChange={(hideHeroMark) => setForm((current) => ({ ...current, hideHeroMark }))}
+                  />
+                  <CheckboxField
+                    label="Run headlines the full width"
+                    hint="Headlines fill their column line by line. Off, the site evens out the line lengths of a headline that wraps."
+                    checked={form.fullWidthHeadlines}
+                    onChange={(fullWidthHeadlines) => setForm((current) => ({ ...current, fullWidthHeadlines }))}
+                  />
                 </div>
               </section>
 

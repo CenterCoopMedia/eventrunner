@@ -28,6 +28,7 @@
 // visible heading there is no boundary to draw, so the rule, the folio and
 // the action go too. The caller draws the action after the section's
 // content, never above it.
+import Motif, { useMotifArt } from './Motif.jsx';
 import Rule from './Rule.jsx';
 
 /**
@@ -58,6 +59,9 @@ export default function SectionHead({
   hidden = false,
 }) {
   const Tag = `h${level >= 2 && level <= 6 ? level : 2}`;
+  // An owner's uploaded divider (config/theme.motifArt) opens each section
+  // in place of the strong rule. With none uploaded the rule stays.
+  const dividerArt = useMotifArt('divider');
   if (hidden) {
     return (
       <Tag id={id} lang={lang} tabIndex={tabIndex} className="sr-only">
@@ -68,7 +72,9 @@ export default function SectionHead({
   const isFolioHead = variant === 'folio';
   return (
     <div className={className}>
-      {rule === 'none' ? null : <Rule weight={rule} />}
+      {rule === 'none' ? null
+        : rule === 'strong' && dividerArt ? <Motif slot="divider" src={dividerArt} />
+        : <Rule weight={rule} />}
       {/* The distance between the rule and the head is the section-rule
           contract, and it takes the density step with it, so a client who
           asks for a tighter or a more open page gets one at every section

@@ -11,6 +11,7 @@ const {
   THEME_HEADER_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
   resolveHeaderLogo,
   resolveFooterLogo,
@@ -139,7 +140,7 @@ const THEME_DOC_KEYS = Object.freeze([
   'colors', 'fonts', 'hyphenateWords', 'texture', 'radius', 'density', 'mode', 'header',
   'logos', 'motifArt', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
-  'nameplateMark', 'sectionBand', 'imageTreatment',
+  'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion',
 ]);
 
 /** The longest logo description a theme may store. */
@@ -1351,6 +1352,7 @@ module.exports = {
   THEME_HEADER_LOGOS,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_LOOK_SWITCHES,
   THEME_HERO_LOGOS,
   THEME_LOGO_ALT_MAX,
   resolveHeaderLogo,

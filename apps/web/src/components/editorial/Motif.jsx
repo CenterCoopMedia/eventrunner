@@ -29,7 +29,15 @@
 // DENSITY. Brief §2.3: at most three motifs on a page. That is held by
 // wiring, not by this component — the site renders a motif in three places
 // only (the nameplate's mark, the nameplate's closing divider, and the
-// public empty state).
+// public empty state). One exception: an owner's uploaded divider replaces
+// the rule above every section head (SectionHead.jsx), because the owner
+// chose it for that job.
+//
+// THE NAMEPLATE MARK is two masked layers in one box: the drawing and, for a
+// set that draws it apart, the tail (motifs.json $nameplate-tail-note). Two
+// layers, not one, because a mask clips its children: the tail has to be a
+// sibling to turn on its own. index.css moves them only under the site's
+// motifMotion switch and never under prefers-reduced-motion.
 //
 // OWNER ART. An owner may upload their own drawing for the three rendered
 // slots (`config/theme.motifArt`). That art keeps its own colors, so it is
@@ -43,8 +51,7 @@
 // mark that carries meaning is an icon (see WayfindingIcon.jsx), not a
 // motif.
 
-import { useContext } from 'react';
-import EventConfigContext from '../../contexts/EventConfigContext.jsx';
+import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { uploadedBrandingSrc } from '../../lib/mediaSource.js';
 
 /**
@@ -84,8 +91,23 @@ export const MOTIF_SLOTS = Object.freeze(Object.keys(SLOT_CLASS));
  * @returns {string|null}
  */
 export function useMotifArt(slot) {
-  const theme = useContext(EventConfigContext)?.theme;
-  return uploadedBrandingSrc(theme?.motifArt?.[slot]);
+  return uploadedBrandingSrc(useOptionalTheme()?.motifArt?.[slot]);
+}
+
+/**
+ * The provider's theme, or null outside one. Section heads and the header
+ * render under test doubles of the config module that stub only
+ * `useEventConfig`, and reading a missing export of such a double throws;
+ * a missing provider throws too. Either way there is no owner art to draw,
+ * so the bundled drawing shows. The context is read on every render, so
+ * hook order never changes.
+ */
+function useOptionalTheme() {
+  try {
+    return useEventConfig().theme ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -103,6 +125,18 @@ export default function Motif({ slot, className = '', src = null }) {
         data-motif-slot={slot}
         className={['motif-art', ART_CLASS[slot], className].filter(Boolean).join(' ')}
       />
+    );
+  }
+  if (slot === 'nameplate-mark') {
+    return (
+      <span
+        aria-hidden="true"
+        data-motif-slot={slot}
+        className={['motif-mark', className].filter(Boolean).join(' ')}
+      >
+        <span className="motif motif--nameplate-mark" />
+        <span className="motif motif--nameplate-tail" />
+      </span>
     );
   }
   return (

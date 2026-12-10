@@ -361,13 +361,15 @@ export function EventConfigProvider({ children, demoMode = IS_DEMO, pathname, se
   // it rendered before presets existed.
   useEffect(() => {
     const root = document.documentElement;
-    const { theme, motifSet, noHyphenation, imageTreatment } = resolveRootAttributes(appliedThemeDoc);
+    const { theme, motifSet, noHyphenation, imageTreatment, themeOptions } = resolveRootAttributes(appliedThemeDoc);
     if (theme) root.dataset.theme = theme;
     else delete root.dataset.theme;
     root.dataset.motifSet = motifSet;
     root.toggleAttribute('data-no-hyphenation', noHyphenation);
     if (imageTreatment) root.dataset.imageTreatment = imageTreatment;
     else delete root.dataset.imageTreatment;
+    if (themeOptions) root.dataset.themeOptions = themeOptions;
+    else delete root.dataset.themeOptions;
   }, [appliedThemeDoc]);
 
   // Light or dark (design brief §3.3). config/theme.mode states the policy;

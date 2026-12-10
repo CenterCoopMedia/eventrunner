@@ -74,6 +74,8 @@ const DEVICE_CLASSES = [
   '.motif--section-mark',
   '.motif--divider',
   '.motif--nameplate-mark',
+  '.motif--nameplate-tail',
+  '.motif-mark',
   '.motif--empty-state',
   '.marginalia',
   '.marginalia--pencil',

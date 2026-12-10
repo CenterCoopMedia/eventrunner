@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import SectionHead from './SectionHead.jsx';
+import EventConfigContext from '../../contexts/EventConfigContext.jsx';
 
 describe('SectionHead', () => {
   it('renders the title as a heading at the level it was given', () => {
@@ -26,6 +27,19 @@ describe('SectionHead', () => {
   it('opens the boundary with the strong section rule by default', () => {
     const { container } = render(<SectionHead title="Dates" />);
     expect(container.querySelector('.section-rule')).not.toBeNull();
+  });
+
+  it('opens with the owner’s uploaded divider in place of the strong rule, and keeps the rule without one', () => {
+    const withArt = (theme, props = {}) => render(
+      <EventConfigContext.Provider value={{ theme }}><SectionHead title="Dates" {...props} /></EventConfigContext.Provider>,
+    ).container;
+    const uploaded = withArt({ motifArt: { divider: 'branding/a1b2/vine.svg' } });
+    expect(uploaded.querySelector('.section-rule')).toBeNull();
+    expect(uploaded.querySelector('img.motif-art--divider')).toHaveAttribute('alt', '');
+
+    expect(withArt({}).querySelector('.section-rule')).not.toBeNull();
+    const hairline = withArt({ motifArt: { divider: 'branding/a1b2/vine.svg' } }, { rule: 'hairline' });
+    expect(hairline.querySelector('img')).toBeNull();
   });
 
   it('draws a hairline or no rule at all when asked', () => {

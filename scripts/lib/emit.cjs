@@ -139,6 +139,11 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     nameplateMark: theme.nameplateMark,
     sectionBand: theme.sectionBand,
     imageTreatment: theme.imageTreatment,
+    // The look switches (themeAppearance THEME_LOOK_SWITCHES) set
+    // data-theme-options on <html> before config/theme arrives.
+    hideHeroMark: theme.hideHeroMark,
+    fullWidthHeadlines: theme.fullWidthHeadlines,
+    motifMotion: theme.motifMotion,
     // The header the theme names for its public pages (design brief §2.1).
     // A document from before the field existed has none, and the shell
     // resolves that to the base header.

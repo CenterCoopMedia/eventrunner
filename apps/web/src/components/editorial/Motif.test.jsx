@@ -29,7 +29,8 @@ describe('Motif', () => {
     expect([...MOTIF_SLOTS]).toEqual(motifs.slots);
     for (const slot of MOTIF_SLOTS) {
       const { container } = render(<Motif slot={slot} />);
-      expect(container.firstChild).toHaveClass('motif', `motif--${slot}`);
+      expect(container.querySelector(`[data-motif-slot="${slot}"]`)).not.toBeNull();
+      expect(container.querySelector(`.motif.motif--${slot}`)).not.toBeNull();
     }
     const { container } = render(<Motif slot="not-a-slot" />);
     expect(container.firstChild).toBeNull();
@@ -105,5 +106,42 @@ describe('Motif', () => {
     expect(inside('empty-state')).toBe('bundled');
     expect(inside('nameplate-mark')).toBe('bundled');
     expect(render(<Probe slot="divider" />).container.textContent).toBe('bundled');
+  });
+
+  it('draws the nameplate mark and its tail as sibling layers, so the tail can turn alone', () => {
+    const { container } = render(<Motif slot="nameplate-mark" className="site-header-motif-mark" />);
+    const box = container.firstChild;
+    expect(box).toHaveClass('motif-mark', 'site-header-motif-mark');
+    expect(box).toHaveAttribute('aria-hidden', 'true');
+    expect([...box.children].map((layer) => layer.className)).toEqual([
+      'motif motif--nameplate-mark',
+      'motif motif--nameplate-tail',
+    ]);
+    // A set without a tail leaves the layer out rather than painting an
+    // unmasked box, and the `none` set removes the whole mark.
+    expect(indexCss).toMatch(/\.motif--nameplate-tail \{[^}]*display: var\(--motif-nameplate-tail-display, none\);/);
+    expect(indexCss).toMatch(/\[data-motif-set='none'\] \.motif-mark \{\s*display: none;/);
+  });
+
+  it('moves only under the site switch and never when the reader asks for less motion', () => {
+    const motion = [...indexCss.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n {2}\}\n/g)]
+      .map((match) => match[1])
+      .find((block) => block.includes('motif-motion')) ?? '';
+    expect(motion).toContain("[data-theme-options~='motif-motion'] .motif-mark");
+    expect(motion).toContain("[data-theme-options~='motif-motion'] .motif--nameplate-tail");
+    const outside = indexCss.replace(motion, '');
+    expect(outside).not.toMatch(/animation: motif-(?:breathe|tail-flick)/);
+  });
+
+  it('pins each set tail to a drawn file and a pivot', () => {
+    for (const [id, set] of Object.entries(motifs.sets)) {
+      if (!set.nameplateTail) continue;
+      expect(set.nameplateTail.pivot, `${id} tail pivot`).toMatch(/^[\d.]+% [\d.]+%$/);
+      expect(
+        fs.existsSync(path.join(REPO_ROOT, 'apps', 'web', 'public', 'motifs', set.assetDir, set.nameplateTail.part)),
+        `${id}/${set.nameplateTail.part} exists`,
+      ).toBe(true);
+    }
+    expect(motifs.sets.windowsill.nameplateTail).toBeTruthy();
   });
 });

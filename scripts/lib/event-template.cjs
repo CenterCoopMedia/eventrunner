@@ -72,7 +72,7 @@ const THEME_TEMPLATE_KEYS = Object.freeze([
   // Where the logo shows (#1167). The logo files and their description
   // stay behind with `logos`.
   'headerLogo', 'footerLogo', 'heroLogo',
-  'nameplateMark', 'sectionBand', 'imageTreatment',
+  'nameplateMark', 'sectionBand', 'imageTreatment', 'hideHeroMark', 'fullWidthHeadlines', 'motifMotion',
 ]);
 
 /** Page document keys (functions/src/cms/pages.cjs PAGE_KEYS). */

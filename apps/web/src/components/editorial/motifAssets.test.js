@@ -15,8 +15,9 @@ const LIVE_SLOTS = {
   'empty-state': { width: 320, height: 128 },
 };
 
-const SLOT_DRAWINGS = Object.values(motifs.sets).flatMap(({ assetDir, slots }) =>
-  Object.entries(slots)
+// A nameplate tail layer is drawn at the nameplate mark's size.
+const SLOT_DRAWINGS = Object.values(motifs.sets).flatMap(({ assetDir, slots, nameplateTail }) =>
+  [...Object.entries(slots), ['nameplate-mark', nameplateTail?.part]]
     .filter(([, file]) => file)
     .map(([slot, file]) => ({ set: assetDir, slot, file, ...LIVE_SLOTS[slot] })),
 );
