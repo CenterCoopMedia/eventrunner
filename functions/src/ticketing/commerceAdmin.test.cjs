@@ -634,9 +634,15 @@ test('releasing a hold closes its Stripe checkout page first; a double or concur
   const body = { action: 'releaseHold', orderId: 'order-stuck', reason: 'The buyer abandoned this order.', confirmed: true };
   const handler = (db) => admin(db, { provider: stripe });
 
+  // A release that is refused anyway (the order went back to pending) leaves the buyer's page open.
+  let db = dbFor({ 'ticket_orders/order-stuck': { ...stuck, status: 'pending' } });
+  assert.equal((await call(handler(db), body, 'operator')).statusCode, 409);
+  assert.deepEqual(calls.expire, []);
+  assert.equal(sessions.get('cs_test_stuck').status, 'open');
+
   // The buyer already paid: nothing is released.
   sessions.get('cs_test_stuck').status = 'complete';
-  let db = seeded();
+  db = seeded();
   const paid = await call(handler(db), body, 'operator');
   assert.equal(paid.statusCode, 409);
   assert.match(paid.body.error.message, /paid through this order/);

@@ -641,11 +641,25 @@ test('a press near the end of a link reuses it, so the payer never has two open 
   assert.deepEqual(env.fake.calls.expire, []);
   assert.deepEqual(env.stored().payLinks.map((link) => link.status), ['open']);
 
+  // The payer completes the old page just before it ends; its webhook arrives late.
+  env.fake.pay(oldSession);
   env.advance(2 * 60 * 1000);
   const next = await env.call({ action: 'createPayLink', invoiceId: ID });
   assert.equal(next.statusCode, 200, JSON.stringify(next.body));
   assert.deepEqual(next.body.invoice.payLinks.map((link) => [link.status, link.closedReason]), [['expired', 'ended'], ['open', null]]);
   assert.equal(env.fake.calls.create.length, 2);
+  const newSession = next.body.invoice.payLinks[1].sessionId;
+
+  // The late payment still counts, and it closes the newer page at Stripe.
+  const res = await env.deliver(env.fake.delivery('evt_old_page', 'checkout.session.completed', oldSession));
+  assert.equal(res.body.invoice, 'paid');
+  const stored = env.stored();
+  assert.equal(stored.status, 'paid');
+  assert.deepEqual(stored.payLinks.map((link) => link.status), ['paid', 'cancelled']);
+  assert.equal(stored.payLinks[1].closedReason, 'paid');
+  assert.equal(stored.payLinks[1].stripeClosed, true);
+  assert.deepEqual(env.fake.calls.expire, [newSession]);
+  assert.equal(env.alerts().length, 0);
 });
 
 // ------------------------------------------------------------- review round 1 (PR #537)
