@@ -72,6 +72,23 @@ test('the Postmark mailer resolves to the MessageID and treats an answer without
   }
 });
 
+test('the signup email keeps the single-use URL intact with tracking off', async () => {
+  const sent = [];
+  const mailer = createPostmarkMailer({ token: 'pm-token', from: 'a@b.example', fetch: async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, json: async () => ({ MessageID: 'signup-message' }) };
+  } });
+  const link = 'https://console.example/start/test#token=fixture';
+  const result = await mailer.sendSignupLink({ to: 'recipient@example.org', organizationName: 'Example Press', link, expiresInDays: 30 });
+  assert.deepEqual(result, { messageId: 'signup-message' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].To, 'recipient@example.org');
+  assert.equal(sent[0].TrackLinks, 'None');
+  assert.equal(sent[0].TrackOpens, false);
+  assert.ok(sent[0].TextBody.includes(link));
+  assert.ok(sent[0].HtmlBody.includes(`href="${link}"`));
+});
+
 test('the Postmark mailer throws on a refused send and never logs the token', async () => {
   const fetch = async () => ({ ok: false, status: 422, json: async () => ({ ErrorCode: 300, Message: 'Invalid' }) });
   const mailer = createPostmarkMailer({ token: 'pm-token', from: 'a@b.example', fetch });

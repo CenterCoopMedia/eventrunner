@@ -14,6 +14,7 @@ const { confirmationVersion, requireConfirmation } = require('./confirmation.cjs
  *   organizationName, tokenHash,  // sha256 hex of the random token, never the token
  *   status: 'open'|'used'|'revoked',
  *   createdBy, createdAt, expiresAt,
+ *   emailReceipt?: { messageId, at },
  *   usedBy?, usedEmail?, usedAt?, orgId?, appId?
  * }
  *
@@ -103,9 +104,11 @@ async function createSignupLink(deps, { body, user }) {
   let messageId;
   try {
     ({ messageId } = await mailer.sendSignupLink({ to, organizationName: link.organizationName, link: url, expiresInDays: EXPIRES_IN_DAYS }));
-  } catch {
-    // The provider error can hold message details. Keep the link available to copy.
-    log.error('Console signup email could not be confirmed', link.id);
+  } catch (error) {
+    // Preserve only the numeric provider diagnostic. The message body contains the link.
+    const provider = /^Postmark (?:refused the signup link email:|answered the signup link email with) HTTP \d{3}(?: \(code \d+\))?/.exec(error?.message || '')?.[0];
+    const reason = provider || (error?.name === 'TimeoutError' ? 'provider timeout' : 'mail configuration or transport failure');
+    log.error('Console signup email could not be confirmed', link.id, reason);
   }
   const emailAccepted = typeof messageId === 'string' && messageId.length > 0;
   if (emailAccepted) {
