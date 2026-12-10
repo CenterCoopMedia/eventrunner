@@ -226,6 +226,7 @@ export default function ApplicationStatus() {
   const status = app?.status;
   const buildFailed = app?.build?.failed === true;
   const buildWaiting = app?.build?.waiting === true;
+  const buildNeedsHelp = app?.build?.needsHelp === true;
   // Paused or failed builds can resume externally; only terminal statuses stop.
   useEffect(() => {
     if (!status || [...CONSOLE_REQUEST_GROUPS.built, ...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(status)) return undefined;
@@ -274,10 +275,13 @@ export default function ApplicationStatus() {
     setRetryResult(null);
     setRetrying(true);
     try {
-      const { started } = await callApi('retryBuild', { orgId, appId });
+      const { started, stillBuilding, needsHelp } = await callApi('retryBuild', { orgId, appId });
       const problem = await load({ quiet: true });
-      setRetryResult({ kind: started ? 'success' : 'error',
-        message: started ? 'We started the build again.' : 'The build did not start. Try again in a few minutes.',
+      let message = 'The build did not start. Try again in a few minutes.';
+      if (started) message = 'We started the build again.';
+      if (stillBuilding) message = 'Still building. You can close this page and check back later.';
+      if (needsHelp) message = 'The hosting team is working on your site.';
+      setRetryResult({ kind: started || stillBuilding || needsHelp ? 'success' : 'error', message,
         refreshError: problem ? `We could not refresh the request. ${problem}` : '' });
     } catch (err) {
       setRetryResult({ kind: 'error', message: err.message });
@@ -357,7 +361,8 @@ export default function ApplicationStatus() {
           {error ? <p className="message error" role="alert">{error}</p> : null}
 
           {state?.copyFailed ? <p className="message error">We could not email your copy of the agreement. Your acceptance is saved, and you can read it below.</p> : null}
-          {recoverable ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
+          {buildNeedsHelp ? <p className="message" role="status">The hosting team is working on your site. Check this page for updates.</p> : null}
+          {recoverable && !buildNeedsHelp ? <BuildRecovery app={app} provider={reconnectProvider} reconnect={canReconnect ? accountPanel(reconnectProvider) : null} retrying={retrying} onRetry={retry} disabled={Boolean(retryResult?.refreshError)} /> : null}
           <ActionNotice result={retryResult} onRefresh={() => refreshResult('retry')} refreshing={refreshing === 'retry'} />
           {underway ? <BuildUnderway app={app} restarted={restarted} /> : null}
           {app.status === 'declined' && app.note ? (

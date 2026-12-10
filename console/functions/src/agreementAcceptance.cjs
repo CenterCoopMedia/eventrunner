@@ -157,7 +157,7 @@ async function acceptAgreement(deps, { body, user }) {
       submittedAt: at,
       submittedBy: user.uid,
       agreementAcceptance: { id: recordRef.id, version, sha256, name, legalName, title, email: user.email, at },
-      buildStart: { state: 'pending', at },
+      buildStart: { state: 'pending', at, attemptId: recordRef.id },
       updatedAt: at,
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
@@ -166,7 +166,7 @@ async function acceptAgreement(deps, { body, user }) {
   });
 
   const after = { ...deps, now, log };
-  const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid }));
+  const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id }));
   // Right after the start, so a run that fails quickly can't email first and be contradicted.
   const emailed = await isolated(log, 'the Owners email', () => notifyOwners(after, { orgId, appId, status: buildStarted ? 'approved' : 'build-failed', eventName }));
   const copySent = await isolated(log, 'the copy', () => sendCopy(after, { user, orgId, appId, eventName, agreement, name, legalName, title, at }));

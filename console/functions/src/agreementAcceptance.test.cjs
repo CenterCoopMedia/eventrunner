@@ -50,7 +50,7 @@ test('an Owner accepts: the answers freeze, the record is written and the build 
   const stored = db.read('applications/a1');
   assert.equal(stored.status, 'approved');
   assert.deepEqual(stored.frozen, validAnswers());
-  assert.deepEqual(stored.buildStart, { state: 'started', at: new Date(NOW) });
+  assert.deepEqual(stored.buildStart, { state: 'started', at: new Date(NOW), attemptId: result.body.acceptanceId });
   assert.deepEqual(stored.submittedAt, new Date(NOW));
   assert.equal(stored.submittedBy, 'ana');
   assert.deepEqual(stored.agreementAcceptance, {
@@ -221,7 +221,7 @@ test('a failed email does not undo the acceptance or lose the build; it is logge
   assert.equal(result.body.copySent, false);
   assert.equal(result.body.emailed, false);
   assert.equal(result.body.buildStarted, true);
-  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1' }]);
+  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1', attemptId: result.body.acceptanceId }]);
   assert.equal(db.read('applications/a1').status, 'approved');
   assert.equal(records(db).length, 1);
   assert.ok(log.errors.length >= 2);
@@ -259,7 +259,7 @@ test('a transient copy failure retries the accepted version without another acce
   assert.equal(result.body.copySent, true);
   assert.equal(result.body.buildStarted, true);
   assert.equal(result.body.status, 'approved');
-  assert.deepEqual(starts, [{ orgId: 'o1', appId: 'a1' }]);
+  assert.deepEqual(starts, [{ orgId: 'o1', appId: 'a1', attemptId: result.body.acceptanceId }]);
   assert.equal(records(db).length, 1);
   assert.equal(records(db)[0].version, 1);
   assert.deepEqual(records(db)[0].at, new Date(NOW));

@@ -63,9 +63,10 @@ function buildWentSilent(app, build, at) {
  * while its run goes on, so a live run wins over the flag.
  */
 function canRetryBuild(app, build, at) {
-  if (build?.state === 'running' && !runWentSilent(build, at)) return false;
+  if (build?.state === 'running' && (app.buildStart?.attemptId || !runWentSilent(build, at))) return false;
   return RETRY_STATUSES.includes(app.status)
-    && (app.buildStart?.state === 'failed' || ['failed', 'waiting'].includes(build?.state) || buildWentSilent(app, build, at));
+    && (app.buildStart?.state === 'failed' || ['failed', 'waiting'].includes(build?.state)
+      || (!app.buildStart?.attemptId && buildWentSilent(app, build, at)));
 }
 
 /** Safe, factual progress. Queued retries cannot reuse the previous run's completed rows. */
@@ -104,6 +105,7 @@ function buildForClient(app, build, at, { testMode = false } = {}) {
   const reconnected = retryable && ticketsFailed && toMillis(app.connections?.[choice]?.connectedAt) > toMillis(build.finishedAt);
   return {
     failed, needsReconnect: retryable && (ticketsFailed || refused),
+    ...(failed && app.buildStart?.needsHelp ? { needsHelp: true } : {}),
     ...(reconnected ? { reconnected: true } : {}),
     ...(waiting ? { waiting: true } : {}),
     ...(!failed && RETRY_STATUSES.includes(app.status) ? clientProgress(app, build, at) : {}),

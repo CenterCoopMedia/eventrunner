@@ -1781,14 +1781,20 @@ async function quietly(ctx, what, work) {
 }
 
 /** A readable record, the queue's flag, an audit row, and notices to the operators and the Owners. */
-async function recordFailure(ctx, step, message) {
+async function recordFailure(ctx, step, message, needsHelp = false) {
   const { db, now } = ctx.deps;
   const at = new Date(now());
   const error = step ? `${step.label}: ${message}` : message;
-  await quietly(ctx, 'the failure record', () => ctx.recordRef.set({
-    state: 'failed', failedStep: step?.id || null, error, steps: ctx.steps, finishedAt: at, updatedAt: at,
-  }, { merge: true }));
-  await quietly(ctx, 'the failure flag', () => db.collection('applications').doc(ctx.appId).update({ buildStart: { state: 'failed', at } }));
+  const appRef = db.collection('applications').doc(ctx.appId);
+  const recorded = await quietly(ctx, 'the failure record', () => db.runTransaction(async (tx) => {
+    const current = (await tx.get(appRef)).data()?.buildStart;
+    if (ctx.attemptId && current?.attemptId !== ctx.attemptId) return 'superseded';
+    tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, error, steps: ctx.steps,
+      finishedAt: at, updatedAt: at }, { merge: true });
+    tx.update(appRef, { buildStart: { state: 'failed', at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}), ...(needsHelp ? { needsHelp } : {}) } });
+    return true;
+  }));
+  if (recorded === 'superseded') return;
   await quietly(ctx, 'the failure audit', () => db.collection('console_audit').doc().create({
     action: 'build-failed', appId: ctx.appId, by: BY, at,
   }));
@@ -1847,6 +1853,7 @@ async function runSteps(ctx) {
  */
 async function provision({ appId, testMode = false, deps }) {
   const { db, env, log, now } = deps;
+  const attemptId = env.PROVISION_ATTEMPT_ID || '';
   const ref = db.collection('applications').doc(appId);
   const snap = await ref.get();
   if (!snap.exists) {
@@ -1874,6 +1881,7 @@ async function provision({ appId, testMode = false, deps }) {
     frozen,
     deps,
     recordRef,
+    attemptId,
     testMode,
     name: siteNameOf(app),
     eventName: frozen?.event?.name || '',
@@ -1890,9 +1898,16 @@ async function provision({ appId, testMode = false, deps }) {
   // One transaction with closeApplication's check: a request closed since the read above stays closed, and one
   // closed after this sees a live run and is refused.
   const claimed = await db.runTransaction(async (tx) => {
-    if (!CONSOLE_REQUEST_GROUPS.building.includes((await tx.get(ref)).data()?.status)) return false;
+    const [appSnap, buildSnap] = await Promise.all([tx.get(ref), tx.get(recordRef)]);
+    const current = appSnap.data();
+    const build = buildSnap.data();
+    if (!CONSOLE_REQUEST_GROUPS.building.includes(current?.status)) return 'changed';
+    if (build?.state === 'running' || (attemptId && (current.buildStart?.attemptId !== attemptId || build?.attemptId === attemptId))) {
+      return 'duplicate';
+    }
     tx.set(recordRef, {
       appId,
+      ...(attemptId ? { attemptId } : {}),
       state: 'running',
       testMode,
       runUrl: env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : null,
@@ -1912,10 +1927,14 @@ async function provision({ appId, testMode = false, deps }) {
       environmentClaim: previous.exists ? previous.data().environmentClaim || null : null,
       resources: ctx.resources,
     });
-    tx.update(ref, { buildStart: { state: 'started', at } });
-    return true;
+    tx.update(ref, { buildStart: { state: 'started', at, ...(attemptId ? { attemptId } : {}) } });
+    return 'claimed';
   });
-  if (!claimed) {
+  if (claimed === 'duplicate') {
+    log.log('provision-client: this build attempt is already claimed or has been replaced.');
+    return 0;
+  }
+  if (claimed !== 'claimed') {
     log.error(`provision-client: request ${appId} changed before the build began, so nothing was built`);
     return 2;
   }
@@ -1950,7 +1969,7 @@ async function provision({ appId, testMode = false, deps }) {
       return 0;
     }
     log.error(`provision-client: ${err.step?.id || 'setup'} failed:`, err.message);
-    await recordFailure(ctx, err.step, err.message);
+    await recordFailure(ctx, err.step, err.message, err.needsHelp === true);
     return 1;
   }
   const finished = new Date(now());
@@ -1967,17 +1986,21 @@ async function provision({ appId, testMode = false, deps }) {
  */
 async function markStopped({ appId, runId, deps }) {
   const { db } = deps;
+  const attemptId = deps.env?.PROVISION_ATTEMPT_ID || '';
   const [appSnap, recordSnap] = await Promise.all([
     db.collection('applications').doc(appId).get(),
     db.collection(BUILD_COLLECTION).doc(appId).get(),
   ]);
   if (!appSnap.exists || !CONSOLE_REQUEST_GROUPS.building.includes(appSnap.data().status)) return 0;
   const record = recordSnap.exists ? recordSnap.data() : {};
+  if (attemptId && (appSnap.data().buildStart?.attemptId !== attemptId
+    || (record.state === 'running' && runId && !record.runUrl?.endsWith(`/actions/runs/${runId}`)))) return 0;
   if (['failed', 'waiting'].includes(record.state)) return 0;
   if (record.state === 'queued' && runId && record.runUrl?.endsWith(`/actions/runs/${runId}`)) return 0;
   const app = appSnap.data();
   await recordFailure({
     appId,
+    attemptId,
     app,
     deps,
     recordRef: db.collection(BUILD_COLLECTION).doc(appId),
