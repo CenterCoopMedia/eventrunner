@@ -42,7 +42,7 @@ function wroteProduction(job) {
 // newest first. A completed run's jobs all started before its last update, so a
 // job is yielded once no unread run can hold a newer one. Runs beyond the
 // window are taken to have started their jobs before the oldest listed run.
-async function* environmentJobs({ repository, environment, read }) {
+async function* environmentJobs({ repository, environment, read, candidateRunId }) {
   const { workflow, jobs: deploySteps } = deployJobs(environment);
   const runs = [];
   const seen = new Set();
@@ -63,6 +63,8 @@ async function* environmentJobs({ repository, environment, read }) {
     }
     complete = rows.length < PAGE;
   }
+  // A caller proving one deploy can rule it out without reading other jobs.
+  if (candidateRunId !== undefined && !seen.has(candidateRunId)) return;
   const floor = complete ? -Infinity : Math.min(...runs.map((run) => run.created));
   runs.sort((a, b) => b.latest - a.latest || b.id - a.id);
 
@@ -103,7 +105,7 @@ async function* environmentJobs({ repository, environment, read }) {
     while (pending.length && pending[0].at > frontier) yield pending.shift();
   }
   yield* pending;
-  if (complete) return;
+  if (complete || candidateRunId !== undefined) return;
   const window = `${runs.length} ${workflow} runs`;
   const deployments = `/repos/${repository}/deployments?environment=${encodeURIComponent(environment)}`;
   if (!matched) {
@@ -162,7 +164,7 @@ async function readLiveSiteSHA({ repository, environment, read, run }) {
   const smokeName = `Deploy (${environment}) / Post-deploy smoke test`;
   let siteChecked = false;
   let liveWrite = false;
-  for await (const job of environmentJobs({ repository, environment, read })) {
+  for await (const job of environmentJobs({ repository, environment, read, candidateRunId: run.id })) {
     if (wroteProduction(job)) {
       if (job.head_sha !== run.head_sha) return '';
       if (LIVE_DEPLOY_STEPS.has(job.deployStep)) liveWrite = true;

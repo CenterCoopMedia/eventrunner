@@ -1939,6 +1939,8 @@ test('a legacy failed build can finish from an out-of-band live deploy with no r
   fake.calls.length = 0;
   fake.commands.length = 0;
   fake.mailer.sent.length = 0;
+  const logs = [];
+  fake.deps.log.log = (line) => logs.push(line);
 
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.equal(fake.state.runs.length, 2);
@@ -1946,12 +1948,37 @@ test('a legacy failed build can finish from an out-of-band live deploy with no r
   assert.deepEqual(build.deploymentSource, { runId: '42', sha: ENV.GITHUB_SHA });
   assert.deepEqual(build.steps.slice(0, -2), steps.slice(0, -2));
   assert.equal(build.steps.at(-2).state, 'done');
+  assert.deepEqual(logs, [
+    ...build.steps.slice(0, -1).map(({ id }) => `provision-client: skipped ${id} after live readback`),
+    'provision-client: running ready',
+  ]);
   assert.equal(fake.db.read('applications/a1').status, 'ready');
   assert.deepEqual(statusMail(fake.mailer), ['ready', 'ready']);
   assert.equal(fake.state.servers.length, 1);
   assert.deepEqual(fake.commands, []);
   const reads = [':getIamPolicy', ':testIamPermissions', '/access_tokens'];
   assert.ok(fake.calls.every(({ method, url }) => method === 'GET' || (method === 'POST' && reads.some((suffix) => url.endsWith(suffix)))));
+});
+
+test('a retry can redeploy when the old deploy has aged out of the live history window', async () => {
+  const fake = setup();
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('applications/a1').update({ status: 'building' });
+  const oldRunId = fake.state.runs.at(-1).id;
+  const fetch = fake.deps.fetch;
+  fake.deps.fetch = async (address, init) => {
+    const response = await fetch(address, init);
+    const url = new URL(address);
+    if (init.method !== 'GET' || !url.pathname.endsWith('/workflows/deploy.yml/runs')
+        || url.searchParams.has('event')) return response;
+    const { workflow_runs: runs } = await response.json();
+    return answer({ workflow_runs: runs.filter(({ id }) => id !== oldRunId) });
+  };
+  fake.calls.length = 0;
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.state.runs.length, 3);
+  assert.equal(fake.state.runs.at(-1).inputs.bootstrap, undefined);
+  assert.ok(!fake.calls.some(({ url }) => new URL(url).pathname.endsWith(`/runs/${oldRunId}/jobs`)));
 });
 
 test('a completed workflow without a site smoke check must deploy the unfinished site', async () => {

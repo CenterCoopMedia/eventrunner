@@ -1952,7 +1952,7 @@ async function buildSettings(db, appId, app, saved = {}) {
 }
 
 async function runSteps(ctx, previous) {
-  const { now } = ctx.deps;
+  const { log, now } = ctx.deps;
   const completed = new Map((Array.isArray(previous?.steps) ? previous.steps : [])
     .filter((step) => step.state === 'done').map((step) => [step.id, step]));
   const save = () => ctx.recordRef.update({ steps: ctx.steps, updatedAt: new Date(now()) });
@@ -1968,6 +1968,7 @@ async function runSteps(ctx, previous) {
           row.state = 'done';
           row.at = saved?.at ?? row.at;
           row.detail = saved?.detail ?? detail;
+          log.log(`provision-client: skipped ${step.id} after live readback`);
           continue;
         } catch (error) {
           if (!(error instanceof ProvisionWorkRequired)) throw error;
@@ -1976,6 +1977,7 @@ async function runSteps(ctx, previous) {
         }
       }
       await save();
+      log.log(`provision-client: running ${step.id}`);
       row.detail = await step.run(ctx);
       row.state = 'done';
       row.at = new Date(now());
