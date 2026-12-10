@@ -1565,21 +1565,27 @@
   }
   /* Motion (theme.motifMotion, on per site): the mark breathes, about 1.5%
      over 4s, uploaded marks included, and a set's tail flicks once on load
-     and again on hover or focus of the link around it. Transforms only, so nothing around the mark moves,
-     and none of it under prefers-reduced-motion. A hover runs a second
-     keyframes name because a finished animation does not restart when only
-     its state changes. */
+     and again on hover or keyboard focus of the link around it. Transforms
+     only, so nothing around the mark moves, and none of it under
+     prefers-reduced-motion. The breathing is the one ambient loop the
+     motion contract allows, because a site turns it on (#1824). A hover or
+     focus runs a second keyframes name because a finished animation does
+     not restart when only its state changes. */
   @media (prefers-reduced-motion: no-preference) {
     [data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark) {
       transform-origin: 50% 100%;
       animation: motif-breathe 4s ease-in-out infinite;
     }
     [data-theme-options~='motif-motion'] .motif--nameplate-tail {
-      animation: motif-tail-flick 900ms ease-in-out 600ms 1 both;
+      animation: motif-tail-flick var(--motion-signature) ease-out var(--motion-signature) 1 both;
     }
-    [data-theme-options~='motif-motion'] :is(a:hover, a:focus-visible) .motif--nameplate-tail {
-      animation-name: motif-tail-flick-again;
-      animation-delay: 0ms;
+    [data-theme-options~='motif-motion'] a:focus-visible .motif--nameplate-tail {
+      animation: motif-tail-flick-again var(--motion-signature) ease-out 1 both;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+    [data-theme-options~='motif-motion'] a:hover .motif--nameplate-tail {
+      animation: motif-tail-flick-again var(--motion-signature) ease-out 1 both;
     }
   }
   @keyframes motif-breathe {

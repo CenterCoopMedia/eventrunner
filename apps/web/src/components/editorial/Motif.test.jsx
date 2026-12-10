@@ -138,13 +138,14 @@ describe('Motif', () => {
   });
 
   it('moves only under the site switch and never when the reader asks for less motion', () => {
-    const motion = [...indexCss.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n {2}\}\n/g)]
+    const blocks = [...indexCss.matchAll(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{([\s\S]*?)\n {2}\}\n/g)]
       .map((match) => match[1])
-      .find((block) => block.includes('motif-motion')) ?? '';
+      .filter((block) => block.includes('motif-motion'));
+    const motion = blocks.join('\n');
     // Uploaded marks breathe too, as an SVG mask or as an image.
     expect(motion).toContain("[data-theme-options~='motif-motion'] :is(.motif-mark, .motif--nameplate-mark.motif--uploaded, .motif-art--nameplate-mark)");
     expect(motion).toContain("[data-theme-options~='motif-motion'] .motif--nameplate-tail");
-    const outside = indexCss.replace(motion, '');
+    const outside = blocks.reduce((css, block) => css.replace(block, ''), indexCss);
     expect(outside).not.toMatch(/animation: motif-(?:breathe|tail-flick)/);
   });
 
