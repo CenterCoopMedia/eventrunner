@@ -51,6 +51,7 @@ const { readTeam } = require('../console/functions/src/organizations.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
 const { BUILD_COLLECTION } = require('../console/functions/src/buildRetry.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
+const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { ACCOUNT_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { PROVIDERS, PROVIDER_NAMES, liveConnection } = require('../console/functions/src/connectionState.cjs');
 const { senderAddress, toInitAnswers } = require('../console/functions/src/checks.cjs');
@@ -217,10 +218,11 @@ const CHILD_DROPS = Object.freeze([
 // HTTP
 // ---------------------------------------------------------------------------
 
-/** One JSON call. `allow` statuses answer null. A 429 or 503 is tried again. */
+/** `allow` statuses answer null. Writes whose result is unknown are reconciled before they can be replayed. */
 async function call(ctx, label, url, {
-  method = 'GET', headers = {}, json, form, allow = [], quiet = false,
+  method = 'GET', headers = {}, json, form, allow = [], quiet = false, visibleAfterCreate = false,
   readOnly = method === 'GET' || method === 'HEAD',
+  replay = readOnly || method === 'PUT' || method === 'PATCH',
 } = {}) {
   if (!readOnly) requireProvisionWork(ctx);
   const { fetch, sleep } = ctx.deps;
@@ -234,36 +236,35 @@ async function call(ctx, label, url, {
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
     ...(form ? { body: form.toString() } : {}),
   };
-  for (let attempt = 1; ; attempt += 1) {
-    let response;
-    try {
-      // A signal per attempt: the wait before a retry outlasts the timeout.
-      response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch {
-      throw new Error(`${label}: no answer`);
-    }
-    if ((response.status === 429 || response.status === 503) && attempt < 4) {
-      await sleep(attempt * MINUTE);
-      continue;
-    }
-    if (allow.includes(response.status)) return null;
-    const text = await response.text();
-    let body = {};
-    try {
-      body = text ? JSON.parse(text) : {};
-    } catch {
-      body = {};
-    }
-    if (response.ok) return body;
-    const said = quiet ? '' : body.error?.message || body.errors?.[0]?.message || body.Message || body.message || '';
-    const stripeDetails = url.startsWith(`${STRIPE}/`) ? stripeErrorDetails({
-      ...body.error, statusCode: response.status, requestId: response.headers?.get?.('request-id'),
-    }) : null;
-    const diagnostic = stripeDetails ? ` ${JSON.stringify(stripeDetails)}` : '';
-    const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
-    err.status = response.status;
-    throw err;
+  let response;
+  function retryStatus(status) {
+    return !allow.includes(status) && (status === 429 || (replay && transientStatus(status)) || (visibleAfterCreate && status === 404));
   }
+  try {
+    response = await retryHttp(() => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }), {
+      sleep, retryStatus, retryError: (err) => replay && transportError(err),
+    });
+  } catch (error) {
+    throw Object.assign(new Error(`${label}: no answer`), { needsHelp: transportError(error) });
+  }
+  if (allow.includes(response.status)) return null;
+  const text = await response.text();
+  let body = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = {};
+  }
+  if (response.ok) return body;
+  const said = quiet ? '' : body.error?.message || body.errors?.[0]?.message || body.Message || body.message || '';
+  const stripeDetails = url.startsWith(`${STRIPE}/`) ? stripeErrorDetails({
+    ...body.error, statusCode: response.status, requestId: response.headers?.get?.('request-id'),
+  }) : null;
+  const diagnostic = stripeDetails ? ` ${JSON.stringify(stripeDetails)}` : '';
+  const err = new Error(`${label}: HTTP ${response.status}${diagnostic}${said ? ` ${String(said).slice(0, 300)}` : ''}`);
+  err.status = response.status;
+  err.needsHelp = transientStatus(response.status) || (visibleAfterCreate && response.status === 404);
+  throw err;
 }
 
 async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(url), ...options } = {}) {
@@ -275,6 +276,16 @@ async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(u
       ...(clientQuota ? { 'x-goog-user-project': ctx.projectId } : {}),
     },
   });
+}
+
+/** An unknown create result can be settled by the next read of that resource. */
+async function createAndRead(create, read) {
+  try {
+    await create();
+  } catch (err) {
+    if (!err.needsHelp && err.status !== 409) throw err;
+  }
+  return read();
 }
 
 /** Wait for a long-running operation. @returns the operation's response */
@@ -441,11 +452,12 @@ async function dnsRecord(ctx, { type, name, content }) {
   const headers = { Authorization: `Bearer ${token}` };
   const base = `${CLOUDFLARE}/zones/${zone}/dns_records`;
   const query = new URLSearchParams({ type, name: host, per_page: '100' });
-  const listed = await call(ctx, `dns: read ${type} ${host}`, `${base}?${query}`, { headers });
-  const records = listed.result || [];
+  const read = () => call(ctx, `dns: read ${type} ${host}`, `${base}?${query}`, { headers });
+  const records = (await read()).result || [];
   const owned = ctx.resources?.dnsRecords || [];
   const matches = (record) => record.type === type && record.name === host && record.content === value;
-  const existing = records.find((record) => record.type === type && record.name === host && record.content.replace(/\.$/, '').replaceAll('"', '') === value);
+  const holdsValue = (record) => record.type === type && record.name === host && record.content.replace(/\.$/, '').replaceAll('"', '') === value;
+  const existing = records.find(holdsValue);
   if (type === 'TXT' && host === `_dmarc.${ctx.domain}`) {
     const policies = records.filter((record) => /^\s*v=DMARC1\s*(?:;|$)/i.test(record.content.replaceAll('"', '')));
     if (policies.length > 1) throw new Error(`dns: multiple DMARC policies exist for ${ctx.domain}`);
@@ -466,9 +478,13 @@ async function dnsRecord(ctx, { type, name, content }) {
   }
   // A name holds one CNAME, and other types can hold several values.
   const replace = type === 'CNAME' && records[0];
-  const result = await call(ctx, `dns: ${replace ? 'replace' : 'add'} ${type} ${host}`, replace ? `${base}/${replace.id}` : base, { method: replace ? 'PUT' : 'POST', headers, json });
-  const id = result.result?.id || replace?.id;
-  if (id) await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.map((record) => matches(record) ? { ...record, id } : record) });
+  const result = await createAndRead(
+    () => call(ctx, `dns: ${replace ? 'replace' : 'add'} ${type} ${host}`, replace ? `${base}/${replace.id}` : base, { method: replace ? 'PUT' : 'POST', headers, json }),
+    read,
+  );
+  const id = (result.result || []).find(holdsValue)?.id;
+  if (!id) throw new Error(`dns: could not confirm ${type} ${host}`);
+  await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.map((record) => matches(record) ? { ...record, id } : record) });
   return true;
 }
 
@@ -483,12 +499,13 @@ async function stepProject(ctx) {
   // A project the caller cannot see answers 403, whether or not it exists.
   let project = await google(ctx, 'read the project', projectResource(ctx), { allow: [403, 404] });
   if (!project) {
-    const op = await google(ctx, 'create the project', `${CRM}/projects`, {
-      method: 'POST',
-      json: { projectId, parent: settings.gcpFolder, displayName: projectId, labels: { [OWNER_LABEL]: ownerLabel(ctx.appId) } },
-    });
-    await finish(ctx, 'create the project', CRM, op);
-    project = await google(ctx, 'read the project', projectResource(ctx));
+    project = await createAndRead(async () => {
+      const op = await google(ctx, 'create the project', `${CRM}/projects`, {
+        method: 'POST',
+        json: { projectId, parent: settings.gcpFolder, displayName: projectId, labels: { [OWNER_LABEL]: ownerLabel(ctx.appId) } },
+      });
+      await finish(ctx, 'create the project', CRM, op);
+    }, () => google(ctx, 'confirm the project', projectResource(ctx), { visibleAfterCreate: true }));
     ctx.createdProject = true;
     notes.push('created the project');
   }
@@ -498,9 +515,14 @@ async function stepProject(ctx) {
   ctx.projectNumber = project.name.split('/')[1];
 
   const billingName = `billingAccounts/${settings.billingAccount}`;
-  const billing = await google(ctx, 'read billing', `${BILLING}/projects/${projectId}/billingInfo`);
+  const billingUrl = `${BILLING}/projects/${projectId}/billingInfo`;
+  const billing = await google(ctx, 'read billing', billingUrl);
   if (billing.billingAccountName !== billingName) {
-    await google(ctx, 'link billing', `${BILLING}/projects/${projectId}/billingInfo`, { method: 'PUT', json: { billingAccountName: billingName } });
+    const linked = await createAndRead(
+      () => google(ctx, 'link billing', billingUrl, { method: 'PUT', json: { billingAccountName: billingName } }),
+      () => google(ctx, 'confirm billing', billingUrl, { visibleAfterCreate: true }),
+    );
+    if (linked.billingAccountName !== billingName || linked.billingEnabled === false) throw new Error('the billing link could not be confirmed');
     notes.push('linked billing');
   }
 
@@ -515,7 +537,7 @@ async function stepProject(ctx) {
   const missing = SERVICES.filter((service) => !enabled.has(service));
   for (let i = 0; i < missing.length; i += SERVICE_BATCH) {
     const op = await google(ctx, 'enable the APIs', `${USAGE}/projects/${projectId}/services:batchEnable`, {
-      method: 'POST',
+      method: 'POST', replay: true,
       json: { serviceIds: missing.slice(i, i + SERVICE_BATCH) },
     });
     await finish(ctx, 'enable the APIs', USAGE, op);
@@ -529,23 +551,30 @@ async function stepFirebase(ctx) {
   const { projectId, region } = ctx;
   const notes = [];
   await waitForProjectPermissions(ctx, ['serviceusage.services.use']);
-  if (!(await google(ctx, 'read Firebase', `${FIREBASE}/projects/${projectId}`, { allow: [404] }))) {
-    const op = await google(ctx, 'add Firebase', `${FIREBASE}/projects/${projectId}:addFirebase`, { method: 'POST', json: {} });
-    await finish(ctx, 'add Firebase', FIREBASE, op);
+  const firebase = `${FIREBASE}/projects/${projectId}`;
+  if (!(await google(ctx, 'read Firebase', firebase, { allow: [404] }))) {
+    await createAndRead(async () => {
+      const op = await google(ctx, 'add Firebase', `${firebase}:addFirebase`, { method: 'POST', json: {} });
+      await finish(ctx, 'add Firebase', FIREBASE, op);
+    }, () => google(ctx, 'confirm Firebase', firebase, { visibleAfterCreate: true }));
     notes.push('added Firebase');
   }
 
   const database = `${FIRESTORE}/projects/${projectId}/databases`;
-  const current = await google(ctx, 'read Firestore', `${database}/(default)`, { allow: [404] });
+  const defaultDatabase = `${database}/(default)`;
+  let current = await google(ctx, 'read Firestore', defaultDatabase, { allow: [404] });
   if (!current) {
-    const op = await google(ctx, 'create Firestore', `${database}?databaseId=(default)`, {
-      method: 'POST',
-      // A multi-region that holds us-central1, as on the rehearsed site.
-      json: { type: 'FIRESTORE_NATIVE', locationId: region === 'us-central1' ? 'nam5' : region, deleteProtectionState: 'DELETE_PROTECTION_ENABLED' },
-    });
-    await finish(ctx, 'create Firestore', FIRESTORE, op);
+    current = await createAndRead(async () => {
+      const op = await google(ctx, 'create Firestore', `${database}?databaseId=(default)`, {
+        method: 'POST',
+        // A multi-region that holds us-central1, as on the rehearsed site.
+        json: { type: 'FIRESTORE_NATIVE', locationId: region === 'us-central1' ? 'nam5' : region, deleteProtectionState: 'DELETE_PROTECTION_ENABLED' },
+      });
+      await finish(ctx, 'create Firestore', FIRESTORE, op);
+    }, () => google(ctx, 'confirm Firestore', defaultDatabase, { visibleAfterCreate: true }));
     notes.push('created Firestore');
-  } else if (current.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED') {
+  }
+  if (current.deleteProtectionState !== 'DELETE_PROTECTION_ENABLED') {
     const op = await google(ctx, 'enable Firestore delete protection', `${database}/(default)?updateMask=deleteProtectionState`, {
       method: 'PATCH',
       json: { deleteProtectionState: 'DELETE_PROTECTION_ENABLED', ...(current.etag ? { etag: current.etag } : {}) },
@@ -557,15 +586,22 @@ async function stepFirebase(ctx) {
   const bucketUrl = `${FIREBASE_STORAGE}/projects/${projectId}/defaultBucket`;
   let bucket = await google(ctx, 'read the bucket', bucketUrl, { allow: [404] });
   if (!bucket) {
-    bucket = await google(ctx, 'create the bucket', bucketUrl, { method: 'POST', json: { location: region.toUpperCase() } });
+    bucket = await createAndRead(
+      () => google(ctx, 'create the bucket', bucketUrl, { method: 'POST', json: { location: region.toUpperCase() } }),
+      () => google(ctx, 'confirm the bucket', bucketUrl, { visibleAfterCreate: true }),
+    );
     notes.push('created the bucket');
   }
   ctx.bucket = bucket.bucket?.name?.split('/').pop() || `${projectId}.firebasestorage.app`;
 
-  const sites = await google(ctx, 'read the Hosting sites', `${HOSTING}/projects/${projectId}/sites`);
+  const sitesUrl = `${HOSTING}/projects/${projectId}/sites`;
+  const sites = await google(ctx, 'read the Hosting sites', sitesUrl);
   let site = (sites.sites || []).find((item) => item.type === 'DEFAULT_SITE') || sites.sites?.[0];
   if (!site) {
-    site = await google(ctx, 'create the Hosting site', `${HOSTING}/projects/${projectId}/sites?siteId=${projectId}`, { method: 'POST', json: {} });
+    site = await createAndRead(
+      () => google(ctx, 'create the Hosting site', `${sitesUrl}?siteId=${projectId}`, { method: 'POST', json: {} }),
+      () => google(ctx, 'confirm the Hosting site', `${sitesUrl}/${projectId}`, { visibleAfterCreate: true }),
+    );
     notes.push('created the Hosting site');
   }
   ctx.site = site.name.split('/').pop();
@@ -582,17 +618,28 @@ async function stepFirebase(ctx) {
   }
 
   const webApps = `${FIREBASE}/projects/${projectId}/webApps`;
-  let app = (await google(ctx, 'read the web apps', webApps)).apps?.[0];
-  if (!app) {
-    const op = await google(ctx, 'create the web app', webApps, { method: 'POST', json: { displayName: ctx.name } });
-    app = await finish(ctx, 'create the web app', FIREBASE, op);
+  const readWebApp = async () => (await google(ctx, 'read the web apps', webApps)).apps?.[0];
+  let webAppId = ctx.resources.webAppId || (await readWebApp())?.appId;
+  if (!webAppId) {
+    try {
+      const op = await google(ctx, 'create the web app', webApps, { method: 'POST', json: { displayName: ctx.name } });
+      webAppId = (await finish(ctx, 'create the web app', FIREBASE, op))?.appId;
+    } catch (error) {
+      if (!error.needsHelp && error.status !== 409) throw error;
+      webAppId = (await readWebApp())?.appId;
+    }
+    if (!webAppId) throw Object.assign(new Error('the Firebase web app could not be confirmed'), { needsHelp: true });
     notes.push('created the web app');
   }
-  ctx.web = await google(ctx, 'read the web app config', `${webApps}/${app.appId}/config`);
+  if (ctx.resources.webAppId !== webAppId) await rememberResources(ctx, { webAppId });
+  ctx.web = await google(ctx, 'read the web app config', `${webApps}/${webAppId}/config`, { visibleAfterCreate: true });
 
   const config = `${IDENTITY}/admin/v2/projects/${projectId}/config`;
   if (!(await google(ctx, 'read sign-in', config, { allow: [400, 404] }))) {
-    await google(ctx, 'turn on sign-in', `${IDENTITY}/v2/projects/${projectId}/identityPlatform:initializeAuth`, { method: 'POST', json: {} });
+    await createAndRead(
+      () => google(ctx, 'turn on sign-in', `${IDENTITY}/v2/projects/${projectId}/identityPlatform:initializeAuth`, { method: 'POST', json: {} }),
+      () => google(ctx, 'confirm sign-in', config, { visibleAfterCreate: true }),
+    );
     notes.push('turned on sign-in');
   }
   return summary(notes);
@@ -605,11 +652,15 @@ async function stepDeployIdentity(ctx) {
   const compute = computeAccount(ctx);
   ctx.deployEmail = `${DEPLOY_ACCOUNT}@${projectId}.iam.gserviceaccount.com`;
 
-  if (!(await google(ctx, 'read the deploy account', accountResource(ctx, ctx.deployEmail), { allow: [404] }))) {
-    await google(ctx, 'create the deploy account', `${IAM}/projects/${projectId}/serviceAccounts`, {
-      method: 'POST',
-      json: { accountId: DEPLOY_ACCOUNT, serviceAccount: { displayName: `Event Runner deploy (${ctx.settings.environment})` } },
-    });
+  const deployAccount = accountResource(ctx, ctx.deployEmail);
+  if (!(await google(ctx, 'read the deploy account', deployAccount, { allow: [404] }))) {
+    await createAndRead(
+      () => google(ctx, 'create the deploy account', `${IAM}/projects/${projectId}/serviceAccounts`, {
+        method: 'POST',
+        json: { accountId: DEPLOY_ACCOUNT, serviceAccount: { displayName: `Event Runner deploy (${ctx.settings.environment})` } },
+      }),
+      () => google(ctx, 'confirm the deploy account', deployAccount, { visibleAfterCreate: true }),
+    );
     notes.push('created the deploy account');
   }
 
@@ -618,7 +669,10 @@ async function stepDeployIdentity(ctx) {
   const rolePermissions = role?.includedPermissions || [];
   const definition = { title: 'Event Runner deploy invoker', stage: 'GA', includedPermissions: [...INVOKER_PERMISSIONS] };
   if (!role) {
-    await google(ctx, 'create the invoker role', roles, { method: 'POST', json: { roleId: INVOKER_ROLE, role: definition } });
+    await createAndRead(
+      () => google(ctx, 'create the invoker role', roles, { method: 'POST', json: { roleId: INVOKER_ROLE, role: definition } }),
+      () => google(ctx, 'confirm the invoker role', `${roles}/${INVOKER_ROLE}`, { visibleAfterCreate: true }),
+    );
     notes.push('created the invoker role');
   } else if (INVOKER_PERMISSIONS.some((permission) => !rolePermissions.includes(permission))) {
     await google(ctx, 'update the invoker role', `${roles}/${INVOKER_ROLE}?updateMask=includedPermissions`, { method: 'PATCH', json: definition });
@@ -704,12 +758,15 @@ async function identityPool(ctx, notes) {
   const { projectId, projectNumber, settings, deps: { env } } = ctx;
   const repository = env.GITHUB_REPOSITORY;
   const pools = `${IAM}/projects/${projectId}/locations/global/workloadIdentityPools`;
-  if (!(await google(ctx, 'read the identity pool', `${pools}/${POOL}`, { allow: [404] }))) {
-    const op = await google(ctx, 'create the identity pool', `${pools}?workloadIdentityPoolId=${POOL}`, {
-      method: 'POST',
-      json: { displayName: 'GitHub Actions' },
-    });
-    await finish(ctx, 'create the identity pool', IAM, op);
+  const pool = `${pools}/${POOL}`;
+  if (!(await google(ctx, 'read the identity pool', pool, { allow: [404] }))) {
+    await createAndRead(async () => {
+      const op = await google(ctx, 'create the identity pool', `${pools}?workloadIdentityPoolId=${POOL}`, {
+        method: 'POST',
+        json: { displayName: 'GitHub Actions' },
+      });
+      await finish(ctx, 'create the identity pool', IAM, op);
+    }, () => google(ctx, 'confirm the identity pool', pool, { visibleAfterCreate: true }));
     notes.push('created the identity pool');
   }
   const providers = `${pools}/${POOL}/providers`;
@@ -808,7 +865,11 @@ async function stepSignIn(ctx) {
   const want = [ctx.domain, `${ctx.site}.web.app`, `${ctx.site}.firebaseapp.com`];
   const missing = want.filter((domain) => !have.includes(domain));
   if (missing.length === 0) return summary([]);
-  await google(ctx, 'write sign-in', `${url}?updateMask=authorizedDomains`, { method: 'PATCH', json: { authorizedDomains: [...have, ...missing] } });
+  const updated = await createAndRead(
+    () => google(ctx, 'write sign-in', `${url}?updateMask=authorizedDomains`, { method: 'PATCH', json: { authorizedDomains: [...have, ...missing] } }),
+    () => google(ctx, 'confirm sign-in addresses', url),
+  );
+  if (!want.every((domain) => updated.authorizedDomains?.includes(domain))) throw new Error('sign-in addresses could not be confirmed');
   return `added ${missing.join(', ')}`;
 }
 
@@ -834,12 +895,19 @@ async function stepEmail(ctx) {
     notes.push('wrote the DMARC monitoring policy');
   }
   const query = new URLSearchParams({ count: '500', offset: '0', name: environment });
-  const servers = await postmarkAccount(ctx, 'read the mail servers', `/servers?${query}`);
-  let server = (servers.Servers || []).find((item) => item.Name === environment);
+  const readServer = async () => {
+    const servers = await postmarkAccount(ctx, 'read the mail servers', `/servers?${query}`);
+    return (servers.Servers || []).find((item) => item.Name === environment);
+  };
+  let server = await readServer();
   if (!server) {
-    server = await postmarkAccount(ctx, 'create the mail server', '/servers', {
-      method: 'POST', json: { Name: environment, TrackLinks: 'None', TrackOpens: false },
-    });
+    server = await createAndRead(
+      () => postmarkAccount(ctx, 'create the mail server', '/servers', {
+        method: 'POST', json: { Name: environment, TrackLinks: 'None', TrackOpens: false },
+      }),
+      readServer,
+    );
+    if (!server?.ID) throw Object.assign(new Error('the mail server could not be confirmed'), { needsHelp: true });
     notes.push('created the mail server');
   }
   await rememberResources(ctx, { postmarkServerId: server.ID });
@@ -854,17 +922,22 @@ async function stepEmail(ctx) {
   }
   await putClientSecret(ctx, 'EMAIL_WEBHOOK_BASIC_AUTH', basicAuth);
 
-  const streams = await postmarkServer(ctx, serverToken, 'read the mail streams', '/message-streams?MessageStreamType=All');
-  if (!(streams.MessageStreams || []).some((stream) => stream.ID === ANNOUNCEMENT_STREAM)) {
-    await postmarkServer(ctx, serverToken, 'create the announcement stream', '/message-streams', {
-      method: 'POST',
-      json: {
-        ID: ANNOUNCEMENT_STREAM,
-        Name: 'Announcements',
-        MessageStreamType: 'Broadcasts',
-        SubscriptionManagementConfiguration: { UnsubscribeHandlingType: 'Postmark' },
-      },
-    });
+  const readStreams = () => postmarkServer(ctx, serverToken, 'read the mail streams', '/message-streams?MessageStreamType=All');
+  const hasAnnouncementStream = (streams) => (streams.MessageStreams || []).some((stream) => stream.ID === ANNOUNCEMENT_STREAM);
+  if (!hasAnnouncementStream(await readStreams())) {
+    const streams = await createAndRead(
+      () => postmarkServer(ctx, serverToken, 'create the announcement stream', '/message-streams', {
+        method: 'POST',
+        json: {
+          ID: ANNOUNCEMENT_STREAM,
+          Name: 'Announcements',
+          MessageStreamType: 'Broadcasts',
+          SubscriptionManagementConfiguration: { UnsubscribeHandlingType: 'Postmark' },
+        },
+      }),
+      readStreams,
+    );
+    if (!hasAnnouncementStream(streams)) throw Object.assign(new Error('the announcement stream could not be confirmed'), { needsHelp: true });
     notes.push('created the announcement stream');
   }
   const domains = await postmarkAccount(ctx, 'read the sender domains', '/domains?count=500&offset=0');
@@ -1194,17 +1267,23 @@ async function readEnvironment(ctx, environment) {
     permissions: { administration: 'write', environments: 'write', actions: 'read' },
     fetch,
     now,
+    retry: { sleep: ctx.deps.sleep },
   });
   const headers = { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` };
   const base = `${GITHUB}/repos/${repository}/environments/${encodeURIComponent(environment)}`;
   const existing = await call(ctx, 'read the Environment', base, { headers, allow: [404] });
+  const stored = existing ? await readEnvironmentVariables(ctx, base, headers) : new Map();
+  return { headers, base, existing, stored };
+}
+
+async function readEnvironmentVariables(ctx, base, headers) {
   const stored = new Map();
-  for (let page = 1; existing; page += 1) {
+  for (let page = 1; ; page += 1) {
     const listed = await call(ctx, 'read the variables', `${base}/variables?per_page=30&page=${page}`, { headers });
     for (const variable of listed.variables || []) stored.set(variable.name, variable.value);
     if ((listed.variables || []).length < 30) break;
   }
-  return { headers, base, existing, stored };
+  return stored;
 }
 
 async function writeEnvironmentVariables(ctx, { headers, base, stored }, variables) {
@@ -1294,7 +1373,13 @@ async function stepEnvironment(ctx) {
     await noteDeployInputChange(ctx);
   }
   const written = await writeEnvironmentVariables(ctx, env, variables);
-  if (written > 0) notes.push(`wrote ${written} variables`);
+  if (written > 0) {
+    const confirmed = await readEnvironmentVariables(ctx, base, headers);
+    if (confirmed.get(OWNER_VARIABLE) !== ctx.appId || Object.entries(variables).some(([name, value]) => confirmed.get(name) !== value)) {
+      throw Object.assign(new Error('the deployment settings could not be confirmed'), { needsHelp: true });
+    }
+    notes.push(`wrote ${written} variables`);
+  }
   return summary(notes);
 }
 
