@@ -20,7 +20,7 @@ name: Provision client
 # operator and staff lists. It lives in this workflow because the provisioner's
 # Workload Identity condition names it.
 
-run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
+run-name: ${{ inputs.team_sync && 'Sync client teams' || inputs.sync_access && format('Sync access {0}', inputs.application_id) || inputs.sync_event_mount && format('Sync event mount {0}', inputs.application_id) || inputs.attempt_id && format('Provision {0} [attempt {1}]', inputs.application_id, inputs.attempt_id) || inputs.application_id && format('Provision {0}', inputs.application_id) || 'Sync client teams' }}
 
 on:
   workflow_dispatch:
@@ -148,7 +148,17 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      - name: Guard the provision attempt
+        id: attempt
+        if: ${{ inputs.attempt_id != '' }}
+        env:
+          APPLICATION_ID: ${{ inputs.application_id }}
+          PROVISION_ATTEMPT_ID: ${{ inputs.attempt_id }}
+          CONSOLE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
+        run: node scripts/provision-client.cjs --application "$APPLICATION_ID" --guard-attempt >> "$GITHUB_OUTPUT"
+
       - name: Build the site
+        if: ${{ steps.attempt.outputs.proceed != 'false' }}
         env:
           EVENT_SUPPORT_ADMIN_EMAILS: ${{ vars.EVENT_SUPPORT_ADMIN_EMAILS || 'jamditis@gmail.com,amditisjunk@gmail.com' }}
           EVENT_SUPPORT_SIGNERS: ${{ vars.EVENT_SUPPORT_SIGNERS }}

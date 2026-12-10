@@ -181,15 +181,30 @@ test('a stale-looking run keeps its claim until GitHub confirms that run ended',
     app: { status: 'building', buildStart: { state: 'started', attemptId: 'attempt-1', at } },
     record: { state: 'running', runUrl: 'https://github.example/actions/runs/123', startedAt: at },
   });
-  const report = (status) => reportSilentBuilds({ ...d, getProvisionRun: async (id) => {
+  const report = (status) => reportSilentBuilds({ ...d, provisionRuns: { get: async (id) => {
     assert.equal(id, '123');
-    return { status, path: '.github/workflows/provision-client.yml', display_title: 'Provision a1', head_branch: 'main' };
-  } });
+    return { status, path: '.github/workflows/provision-client.yml', display_title: 'Provision a1 [attempt attempt-1]', head_branch: 'main' };
+  } } });
   assert.deepEqual((await report('in_progress')).flagged, []);
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: false, stillBuilding: true });
   assert.deepEqual((await report('completed')).flagged, ['a1']);
   assert.equal(db.read('console_builds/a1').state, 'failed');
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: true });
+});
+
+test('a pending attempt with no recorded run is recovered by its exact GitHub title', async () => {
+  const attemptId = 'attempt-1';
+  const { db, deps: d, started } = setup({ app: { buildStart: { state: 'pending', at: new Date(NOW), attemptId } } });
+  const reconcile = (runs) => reportSilentBuilds({ ...d, provisionRuns: { async findProvisionRuns(title, since) {
+    assert.equal(title, 'Provision a1 [attempt attempt-1]');
+    assert.equal(since, new Date(NOW).toISOString());
+    return runs;
+  } } });
+  assert.deepEqual((await reconcile([{ status: 'queued' }])).flagged, []);
+  assert.deepEqual(started, []);
+  assert.deepEqual((await reconcile([])).flagged, []);
+  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1', attemptId }]);
+  assert.equal(db.read('applications/a1').buildStart.attemptId, attemptId);
 });
 
 for (const [name, setting] of [

@@ -1846,6 +1846,17 @@ async function runSteps(ctx) {
   }
 }
 
+function isProvisionAttemptOpen(app, build, attemptId) {
+  return CONSOLE_REQUEST_GROUPS.building.includes(app?.status) && build?.state !== 'running'
+    && (!attemptId || (app.buildStart?.attemptId === attemptId && build?.attemptId !== attemptId));
+}
+
+/** A queued duplicate can exit cleanly before it starts provisioning. */
+async function guardProvisionAttempt({ appId, attemptId, db }) {
+  const [app, build] = await Promise.all([db.collection('applications').doc(appId).get(), db.collection(BUILD_COLLECTION).doc(appId).get()]);
+  return isProvisionAttemptOpen(app.data(), build.data(), attemptId);
+}
+
 /**
  * Build one request.
  * @param {{ appId: string, testMode?: boolean, deps: object }} input
@@ -1902,9 +1913,7 @@ async function provision({ appId, testMode = false, deps }) {
     const current = appSnap.data();
     const build = buildSnap.data();
     if (!CONSOLE_REQUEST_GROUPS.building.includes(current?.status)) return 'changed';
-    if (build?.state === 'running' || (attemptId && (current.buildStart?.attemptId !== attemptId || build?.attemptId === attemptId))) {
-      return 'duplicate';
-    }
+    if (!isProvisionAttemptOpen(current, build, attemptId)) return 'duplicate';
     tx.set(recordRef, {
       appId,
       ...(attemptId ? { attemptId } : {}),
@@ -2128,6 +2137,7 @@ function parseArgs(argv) {
       i += 1;
     } else if (argv[i] === '--test-mode') args.testMode = true;
     else if (argv[i] === '--mark-stopped') args.markStopped = true;
+    else if (argv[i] === '--guard-attempt') args.guardAttempt = true;
     else if (argv[i] === '--enroll-auto-deploy') args.enrollAutoDeploy = true;
     else if (argv[i] === '--remove-auto-deploy') args.removeAutoDeploy = true;
     else if (argv[i] === '--restore-auto-deploy') args.restoreAutoDeploy = true;
@@ -2141,6 +2151,7 @@ function parseArgs(argv) {
   const modes = [args.enrollAutoDeploy, args.removeAutoDeploy, args.restoreAutoDeploy].filter(Boolean).length;
   const enrollment = modes > 0;
   return APP_ID_RE.test(args.appId) && !(enrollment && (args.testMode || args.markStopped))
+    && !(args.guardAttempt && (args.testMode || args.markStopped || enrollment || args.syncEventMount || args.syncAccess || args.removeDue || args.confirmSite !== undefined))
     && modes <= 1
     && !((args.syncAccess || args.syncEventMount)
       && (args.testMode || args.markStopped || enrollment || args.removeDue || args.confirmSite !== undefined))
@@ -2201,11 +2212,16 @@ function realDeps(env) {
 async function main(argv = process.argv.slice(2), env = process.env, makeDeps = realDeps) {
   const args = parseArgs(argv);
   if (!args) {
-    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
+    console.error('Usage: provision-client.cjs --application <id> [--test-mode | --guard-attempt | --mark-stopped | --enroll-auto-deploy | --remove-auto-deploy [--confirm-site <name> | --if-purge-due | --for-archive] | --restore-auto-deploy | --sync-access | --sync-event-mount] | --sync-teams');
     return 2;
   }
   const deps = makeDeps(env);
   if (args.syncTeams) return syncTeams({ deps });
+  if (args.guardAttempt) {
+    if (!APP_ID_RE.test(env.PROVISION_ATTEMPT_ID || '')) return 2;
+    console.log(`proceed=${await guardProvisionAttempt({ appId: args.appId, attemptId: env.PROVISION_ATTEMPT_ID, db: deps.db })}`);
+    return 0;
+  }
   if (args.markStopped) return markStopped({ appId: args.appId, runId: env.GITHUB_RUN_ID, deps });
   if (args.enrollAutoDeploy || args.removeAutoDeploy || args.restoreAutoDeploy) return enrollAutoDeploy({ appId: args.appId, remove: args.removeAutoDeploy, removeDue: args.removeDue, forArchive: args.forArchive, restore: args.restoreAutoDeploy, confirmSite: args.confirmSite, deps });
   if (args.syncAccess) return syncAccess({ appId: args.appId, deps });
@@ -2223,4 +2239,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, deployVariables, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };
+module.exports = { COMPUTE_ROLES, INVOKER_PERMISSIONS, SERVICES, STEPS, brandingProblem, deployVariables, guardProvisionAttempt, main, markStopped, parseArgs, provision, requiredRecords, syncAccess, syncEventMount, syncTeams };

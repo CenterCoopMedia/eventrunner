@@ -6,6 +6,7 @@ const { toIso, toMillis } = require('./access.cjs');
 const { requireOperator, readApplication, reviewedAnswers, siteNameOf } = require('./reviewAccess.cjs');
 const { BUILD_COLLECTION, canRetryBuild, readBuild } = require('./buildState.cjs');
 const { readableBuild } = require('./buildRetry.cjs');
+const { provisionRunTitle } = require('./buildDispatch.cjs');
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
 
 const built = (app) => CONSOLE_REQUEST_GROUPS.built.includes(app.status);
@@ -75,7 +76,7 @@ async function stopBuild({ db, deployments, now = Date.now }, { body, user }) {
     throw conflict('The build changed. Refresh the page before stopping it.');
   }
   const parent = await deployments.get(id);
-  if (parent.path !== '.github/workflows/provision-client.yml' || parent.display_title !== `Provision ${app.id}` || parent.head_branch !== 'main') {
+  if (parent.path !== '.github/workflows/provision-client.yml' || parent.display_title !== provisionRunTitle(app.id, build.attemptId) || parent.head_branch !== 'main') {
     throw conflict('The recorded run is not this request’s build.');
   }
   await deployments.stop(id);

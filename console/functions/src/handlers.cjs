@@ -368,7 +368,8 @@ function buildHandlers({ startBuild } = {}) {
           dispatchWorkflow: createWorkflowDispatcher({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch }),
         } : {}),
         ...(spec.inspectRun ? {
-          getProvisionRun: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }).get,
+          provisionRuns: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }),
+          startBuild: buildStarter(),
         } : {}),
       });
     });

@@ -94,7 +94,17 @@ function createDeploymentRuns({ env, privateKey, fetch, now = Date.now, wait = p
     for (const id of ids) await stop(id);
   }
 
-  return { repository, list, get: (id) => api(`runs/${id}`), stop, stopChildren,
+  async function findProvisionRuns(title, since) {
+    const created = encodeURIComponent(`>=${since.replace(/\.\d+Z$/, 'Z')}`);
+    const matches = [];
+    for (let page = 1; ; page += 1) {
+      const result = await api(`workflows/provision-client.yml/runs?event=workflow_dispatch&branch=main&created=${created}&per_page=100&page=${page}`);
+      for (const run of result.workflow_runs) if (run.display_title === title) matches.push(run);
+      if (result.workflow_runs.length < 100) return matches;
+    }
+  }
+
+  return { repository, list, get: (id) => api(`runs/${id}`), findProvisionRuns, stop, stopChildren,
     redeploy: (client) => api('workflows/deploy.yml/dispatches', { ref: 'main', inputs: { client } }) };
 }
 
