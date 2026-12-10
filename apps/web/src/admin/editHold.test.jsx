@@ -104,6 +104,23 @@ describe('one editor at a time', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the editor enabled between a successful claim and its listener update', async () => {
+    let finishClaim;
+    vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finishClaim = resolve; }));
+    await open();
+    push(null);
+    const title = screen.getByLabelText('Title');
+    expect(title).toBeEnabled();
+
+    await act(async () => finishClaim(true));
+    expect(title).toBeEnabled();
+
+    push({ ...ME, since: at(14, 14) });
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toBeInTheDocument();
+    push(null);
+    expect(screen.getByRole('status')).toHaveTextContent('No one is editing this now.');
+  });
+
   it('shows a reader who holds it and since when, read-only, and sends an ask', async () => {
     await open();
     push({ ...QUINN, since: at(14, 14) });
