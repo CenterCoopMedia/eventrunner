@@ -68,6 +68,9 @@ async function postWrite(user, name, body, keepalive, alreadyDone) {
     body,
     scope: user?.uid ?? '',
     onAlreadyDone: reloadPage,
+    // A write this page cannot confirm is reported as an answer that did not
+    // arrive, which every caller already treats as possibly saved.
+    unconfirmed: () => ({ error: Object.assign(new ApiError(0, 'network', 'We could not confirm the change was saved. Reload the page to check.'), { noAnswer: true }) }),
     ...(alreadyDone === 'report' ? { recover: (result) => result } : {}),
     attempt: async (key) => {
       try {

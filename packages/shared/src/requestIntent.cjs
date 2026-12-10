@@ -59,20 +59,24 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * answer lost, and the server keeps no copy. A caller whose workflow goes
  * on after the write passes `recover`, which gets the already-done answer
  * and reads the result back; its answer is the call's. Otherwise `onAlreadyDone` reloads the page so it
- * shows the result from the store, with no error, and the call never
- * settles, so no caller reads an answer that does not exist. A call for the
- * same URL and body already in flight on this page shares that call's
- * result.
+ * shows the result from the store. The call then settles as
+ * `unconfirmed(result)`, the transport's lost-answer result, so a caller
+ * whose page stays (a beforeunload guard the user answered with Stay) is
+ * left with a write it can read back, not a call that never ends. A first
+ * try still running after every check settles the same way: it may have
+ * committed. A call for the same URL and body already in flight on this
+ * page shares that call's result.
  *
  * @template T
  * @param {{ url: string, body?: object,
  *   attempt: (key: string) => Promise<{ result: T, retry: boolean }>,
  *   delays?: readonly number[], sleep?: (ms: number) => Promise<void>,
  *   signal?: AbortSignal, onAlreadyDone: () => void,
+ *   unconfirmed: (result: T) => T,
  *   recover?: (result: T) => Promise<T>, scope?: string }} options
  * @returns {Promise<T>}
  */
-async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone, recover, scope = '' }) {
+async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone, unconfirmed, recover, scope = '' }) {
   // `scope` names the signed-in account, so another account's identical
   // write never shares this one.
   const id = `${scope}\n${url}\n${JSON.stringify(body ?? {})}`;
@@ -99,8 +103,9 @@ async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep =
     if (outcome.code === ALREADY_DONE) {
       if (recover) return recover(outcome.result);
       onAlreadyDone();
-      return new Promise(() => {});
+      return unconfirmed(outcome.result);
     }
+    if (outcome.code === IN_PROGRESS) return unconfirmed(outcome.result);
     return outcome.result;
   })();
   inFlight.set(id, run);

@@ -221,3 +221,39 @@ test('a repeat of a write runs once and no answer body is stored', async () => {
   for (const record of db.stored()) assert.equal('response' in record || 'body' in record, false);
   assert.equal(runs, 1);
 });
+
+test('a request the admission gate refuses writes no claim and never runs the endpoint', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const refuse = () => async (req, res) => { res.status(401).json({ error: { code: 'unauthorized' } }); };
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ ok: true }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'sendOtpCode', admit: refuse,
+  });
+  const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  const again = await Promise.all([1, 2].map(() => call(handler, { token: 'u1', key: 'k-0123456789abcdef' })));
+  for (const res of [first, ...again]) assert.equal(res.statusCode, 401);
+  assert.deepEqual(db.stored(), []);
+  assert.equal(runs, 0);
+});
+
+test('an admitted request is claimed once, so a double and a concurrent submit run once', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const admit = (next) => (req, res) => next(req, res);
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ ok: true }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'sendOtpCode', admit,
+  });
+  const answers = await Promise.all([1, 2, 3].map(() => call(handler, { token: 'u1', key: 'k-0123456789abcdef' })));
+  answers.push(await call(handler, { token: 'u1', key: 'k-0123456789abcdef' }));
+  assert.equal(runs, 1);
+  assert.equal(answers.filter((res) => res.statusCode === 200).length, 1);
+});
+
+test('an endpoint gate is passed as admit, never wrapped inside the claimed handler', () => {
+  const inside = sourceFiles(SRC)
+    .filter((file) => /onRequest\([^\n]*\b(gated|withAppCheckGate)\(/.test(fs.readFileSync(file, 'utf8')))
+    .map((file) => path.relative(SRC, file));
+  assert.deepEqual(inside, []);
+});

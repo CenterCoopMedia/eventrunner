@@ -227,7 +227,7 @@ describe('callApi', () => {
     await expect(callApi('getTeam')).rejects.toThrow('We could not complete this action. Try again.');
   });
 
-  it('a double click whose answer was lost and that already ran reloads the page once, with no error', async () => {
+  it('a double click whose answer was lost and that already ran reloads the page once, and settles as unconfirmed if the page stays', async () => {
     auth.currentUser = { getIdToken: async () => 't' };
     reloadPage.mockClear();
     const fetch = vi.fn()
@@ -235,12 +235,32 @@ describe('callApi', () => {
       .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'already-done', message: 'This request already ran.' } }) });
     vi.stubGlobal('fetch', fetch);
     const body = { orgId: 'o1', email: 'dee@example.org' };
-    let settled = 0;
-    callApi('inviteMember', body).finally(() => { settled += 1; });
-    callApi('inviteMember', body).finally(() => { settled += 1; });
-    await vi.waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    // A beforeunload guard answered with Stay keeps the page: the calls must
+    // still end, as a lost answer the caller can read back.
+    const answers = await Promise.allSettled([callApi('inviteMember', body), callApi('inviteMember', body)]);
+    expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(settled).toBe(0);
+    for (const answer of answers) {
+      expect(answer.status).toBe('rejected');
+      expect(answer.reason).toMatchObject({ code: 'network', noAnswer: true });
+    }
+  });
+
+  it('a write still running after every check settles as unconfirmed, not as a refusal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: { code: 'request-in-progress', message: 'Still running.' } }) });
+    vi.stubGlobal('fetch', fetch);
+    let outcome;
+    callApi('inviteMember', { orgId: 'o1', email: 'slow@example.org' }).catch((error) => { outcome = error; });
+    while (outcome === undefined) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(outcome).toMatchObject({ code: 'network', noAnswer: true });
+    vi.useRealTimers();
   });
 
   it('retries a write that got no answer with the same key, and sends a double click once', async () => {

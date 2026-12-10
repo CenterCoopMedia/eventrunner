@@ -47,6 +47,7 @@ function idempotentHandler(handler, {
   getAuth = () => require('firebase-admin/auth').getAuth(),
   target = () => process.env.FUNCTION_TARGET || '',
   log = console,
+  admit = (gated) => gated,
 } = {}) {
   const once = withIdempotency({
     getDb,
@@ -55,20 +56,26 @@ function idempotentHandler(handler, {
     isRead: (req) => isSiteReadCall(target(), req.body),
     log,
   }, handler);
-  return (req, res) => {
+  // `admit` (an App Check gate) runs before the claim, so a request the
+  // endpoint refuses at the door writes nothing to Firestore.
+  return admit((req, res) => {
     // A replayed or still-running answer returns before the handler sets its
     // CORS headers, and the site calls its functions cross-origin.
     if (req?.method === 'POST' && idempotencyKeyOf(req)) {
       applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env) });
     }
     return once(req, res);
-  };
+  });
 }
 
-/** firebase-functions onRequest, with the idempotency key handling. */
-function onRequest(optsOrHandler, maybeHandler) {
-  if (typeof optsOrHandler === 'function') return firebaseOnRequest(idempotentHandler(optsOrHandler));
-  return firebaseOnRequest(optsOrHandler, idempotentHandler(maybeHandler));
+/**
+ * firebase-functions onRequest, with the idempotency key handling. Pass an
+ * endpoint's admission gate as `{ admit }`, never around the handler: a
+ * gate inside the handler runs only after the claim is written.
+ */
+function onRequest(optsOrHandler, maybeHandler, { admit } = {}) {
+  if (typeof optsOrHandler === 'function') return firebaseOnRequest(idempotentHandler(optsOrHandler, { admit }));
+  return firebaseOnRequest(optsOrHandler, idempotentHandler(maybeHandler, { admit }));
 }
 
 module.exports = { onRequest, idempotentHandler };

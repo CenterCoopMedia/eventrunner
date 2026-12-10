@@ -51,6 +51,10 @@ export function responseOutcome(status, body) {
   return REFUSED;
 }
 
+// A write whose result this page cannot confirm; the caller's lost-answer
+// recovery (#1525) reads it back.
+const lostAnswer = (answer) => ({ outcome: UNCONFIRMED, status: answer.status, body: null });
+
 /**
  * POST a JSON body with a Bearer token and classify the answer. Never throws
  * for a network failure: a request that left and got no answer is
@@ -83,11 +87,11 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   const recover = {
     resend: () => send({ [IDEMPOTENCY_HEADER]: newKey() }),
     report: (answer) => answer,
-    // The caller's own lost-answer recovery (#1525) reads the result back.
-    unconfirmed: (answer) => ({ outcome: UNCONFIRMED, status: answer.status, body: null }),
+    unconfirmed: lostAnswer,
   }[alreadyDone];
   return runIntent({
     onAlreadyDone: reloadPage,
+    unconfirmed: lostAnswer,
     recover,
     scope: token ?? '',
     ...intent,

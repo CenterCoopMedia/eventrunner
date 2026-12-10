@@ -41,17 +41,27 @@ describe('callAdminEndpoint', () => {
     expect(fetch.mock.calls[0][1].method).toBe('POST');
   });
 
-  it('a write whose answer was lost and that already ran reloads the page, with no error shown', async () => {
+  it('a write whose answer was lost and that already ran reloads the page, and settles as unconfirmed if the page stays', async () => {
     reloadPage.mockClear();
     fetch.mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(response(409, { error: { code: 'already-done', message: 'This request already ran.' } }));
-    let settled = false;
-    callAdminEndpoint('saveLiveUpdate', { text: 'Doors open, already-done case' }, getIdToken).finally(() => { settled = true; });
-    await vi.waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    const body = { text: 'Doors open, already-done case' };
+    // A beforeunload guard answered with Stay keeps the page, so the calls
+    // still end: as possibly saved, never as not saved.
+    const answers = await afterRetries(() => Promise.allSettled([
+      callAdminEndpoint('saveLiveUpdate', body, getIdToken),
+      callAdminEndpoint('saveLiveUpdate', body, getIdToken),
+    ]));
+    expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(2);
-    // The call never settles, so no caller shows an error or reads a missing answer.
-    await new Promise((resolve) => { globalThis.setImmediate(resolve); });
-    expect(settled).toBe(false);
+    for (const answer of answers) expect(answer.reason).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed' });
+  });
+
+  it('a write still running after every check is reported as possibly saved, not as refused', async () => {
+    fetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(response(409, { error: { code: 'request-in-progress', message: 'Still running.' } }));
+    const error = await afterRetries(() => callAdminEndpoint('saveLiveUpdate', { text: 'Doors open, slow case' }, getIdToken));
+    expect(error).toMatchObject({ name: 'AdminApiError', code: 'unconfirmed' });
   });
 
   it('retries a write the server could not check the sign-in for with the same key, and shows nothing until it runs', async () => {

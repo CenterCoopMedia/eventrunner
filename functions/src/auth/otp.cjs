@@ -510,14 +510,14 @@ function buildHandlers() {
   }));
 
   return {
-    sendOtpCode: onRequest({ region, secrets }, gated(async (req, res) => {
+    sendOtpCode: onRequest({ region, secrets }, async (req, res) => {
       await createSendOtpHandler(buildDeps())(req, res);
-    })),
-    verifyOtpCode: onRequest({ region }, gated(async (req, res) => {
+    }, { admit: gated }),
+    verifyOtpCode: onRequest({ region }, async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       await createVerifyOtpHandler({ db: getDb(), auth: getAuth() })(req, res);
-    })),
+    }, { admit: gated }),
     // A full sweep is up to 40 pages in each of five collections; the
     // 60-second default does not fit it.
     cleanupExpiredAuthChallenges: onSchedule({ region, schedule: 'every 24 hours', timeoutSeconds: 300 }, async () => {

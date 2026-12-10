@@ -1104,12 +1104,12 @@ function buildHandlers() {
     listSpeakerInvites: onRequest({ region }, withCors(async (req, res) => {
       await createListSpeakerInvitesHandler(buildBaseDeps())(req, res);
     })),
-    validateSpeakerInvite: onRequest({ region }, gated(async (req, res) => {
+    validateSpeakerInvite: onRequest({ region }, async (req, res) => {
       await createValidateSpeakerInviteHandler(buildBaseDeps())(req, res);
-    })),
-    acceptSpeakerInvite: onRequest({ region, secrets }, gated(async (req, res) => {
+    }, { admit: gated }),
+    acceptSpeakerInvite: onRequest({ region, secrets }, async (req, res) => {
       await createAcceptSpeakerInviteHandler(buildMailDeps())(req, res);
-    })),
+    }, { admit: gated }),
   };
 }
 
