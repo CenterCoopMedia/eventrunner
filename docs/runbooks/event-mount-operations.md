@@ -44,7 +44,7 @@ Rehearsal receipts below use these names. Site A is `rehearsal-nov4` (`/conferen
 
 1. As Console operator: `POST /api/manageEventMount` with `{"action":"enroll","appId":"<application id>","publicBase":"https://<host>/<mount>/","confirmAuthority":true,"authorityReference":"<authority receipt>"}` for the first event on a host, and without the two authority fields for later events. Read back with `{"action":"get","appId":"<application id>"}`: project, mount and fixed origin. Check the public edge with the map version the action returned: `edge empty <version>` when no event on the host is published yet, or the phase that matches the published siblings (`only-a`, `only-b`) when a sibling is already live. An enrollment changes no public route. **Proven** (runs 1 and 2).
 2. A malformed base (query, empty leading or inner segment) must fail with 400 `invalid-mount` and no change. **Proven** (run 1, change 29).
-3. Publish: `{"action":"publish","appId":"<application id>","publicBase":"https://<host>/<mount>/","publicTitle":"<public title>","confirm":true}`. Run `edge staged-<event> <version>`: the mount routes, the old address still works, and the staged event is not listed or in a sitemap. **Proven** (runs 1 and 2).
+3. Publish: `{"action":"publish","appId":"<application id>","publicBase":"https://<host>/<mount>/","publicTitle":"<public title>","confirm":true,"expectedVersion":"<confirmationVersion from get>"}`. A route changed since that `get` is refused; read it again. Run `edge staged-<event> <version>`: the mount routes, the old address still works, and the staged event is not listed or in a sitemap. **Proven** (runs 1 and 2).
 
 ## 5. Inventory public and emailed URLs
 
@@ -83,7 +83,7 @@ List every public, admin, speaker, unsubscribe, welcome, reminder, ticket and pa
 ## 8. Roll back one address
 
 1. Disable that event's old-host redirect first.
-2. `{"action":"remove","appId":"<application id>","confirm":true}`, then read the host revision as in section 6, step 4, and check the route-map receipt and the sibling with `edge only-<sibling> <revision>`.
+2. Read `{"action":"get","appId":"<application id>"}`, then `{"action":"remove","appId":"<application id>","confirm":true,"expectedVersion":"<confirmationVersion from get>"}`, then read the host revision as in section 6, step 4, and check the route-map receipt and the sibling with `edge only-<sibling> <revision>`.
 3. Run the same `sync_event_mount` command. When the event's applied address was the mount, it restores the standalone URL variables and runs a full Deploy (functions, metadata, publisher configuration, Hosting). It runs a Deploy only when it writes a URL variable or the applied address changes: after an abort before the first address sync it deploys nothing.
 4. Check: the standalone address loads and its functions work, the mount returns 404, and the sibling's route, Hosting version and data are unchanged.
 

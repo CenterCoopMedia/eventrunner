@@ -21,6 +21,25 @@ function setup(status = 'building') {
   return { db, deployments, now: () => NOW, calls };
 }
 
+/** The version the deployments page read for a1, as its Redeploy button sends it back. */
+async function listedVersion(d) {
+  const { body } = await listDeployments(d, { user: ops });
+  return body.sites.find((site) => site.id === 'a1').confirmationVersion;
+}
+
+test('a redeploy without the version the deployments page read is refused and nothing is written or dispatched', async () => {
+  const d = setup('launched');
+  const before = d.db.writes.length;
+  await assert.rejects(
+    redeploySite(d, { user: ops, body: { appId: 'a1', environment: 'nclocal', confirm: true } }),
+    { status: 409, code: 'stale-confirmation' },
+  );
+  assert.equal(d.db.writes.length, before);
+  assert.deepEqual(d.calls, []);
+  assert.equal(d.db.read('console_builds/a1').redeployRequestedAt, undefined);
+  assert.equal(d.db.paths('console_audit/').length, 0);
+});
+
 test('lists build progress and post-launch deploy results using one shared run read', async () => {
   const d = setup('launched');
   const result = await listDeployments(d, { user: ops });
@@ -77,11 +96,11 @@ test('an unrelated workflow or incomplete cancellation never reports success or 
 
 test('redeploy targets the recorded environment of a built site, suppresses duplicate dispatch and refuses stale controls', async () => {
   const d = setup('launched');
-  const body = { appId: 'a1', environment: 'nclocal', confirm: true };
+  const body = { appId: 'a1', environment: 'nclocal', confirm: true, expectedVersion: await listedVersion(d) };
   await assert.rejects(redeploySite(d, { user: ops, body: { ...body, environment: 'other' } }), { status: 409 });
   await assert.rejects(redeploySite(d, { user: ops, body: { ...body, confirm: false } }), { status: 409 });
   await redeploySite(d, { user: ops, body });
-  assert.deepEqual(d.calls, [['redeploy', 'nclocal']]);
+  assert.deepEqual(d.calls, [['list', 1], ['redeploy', 'nclocal']], 'the page read, then one dispatch');
   await assert.rejects(redeploySite(d, { user: ops, body }), { status: 409 });
   const other = setup('archived');
   await assert.rejects(redeploySite(other, { user: ops, body }), { status: 409 });

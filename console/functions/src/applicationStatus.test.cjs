@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { notifyOperators, withdrawApplication } = require('./applicationStatus.cjs');
+const { getApplication } = require('./applications.cjs');
 const { NOW, ana, applicationDoc, ben, fakeMailer, quietLog, seededDb } = require('./testData.cjs');
 
 const SECOND_OWNER = { 'organizations/o1/members/dee': { uid: 'dee', email: 'dee@example.org', role: 'owner' } };
@@ -16,7 +17,15 @@ function deps(db, mailer = fakeMailer(), log = quietLog()) {
   return { db, mailer, log, now: () => NOW, publicUrl: 'https://console.eventrunner.org' };
 }
 
-const withdraw = (d, user = ana) => withdrawApplication(d, { body: { orgId: 'o1', appId: 'a1' }, user });
+/** The version the request page read, as a client sends it back. */
+async function pageVersion(db, user = ana) {
+  const { body } = await getApplication({ db, now: () => NOW }, { body: { orgId: 'o1', appId: 'a1' }, user });
+  return body.application.confirmationVersion;
+}
+
+const withdraw = async (d, user = ana) => withdrawApplication(d, {
+  body: { orgId: 'o1', appId: 'a1', expectedVersion: await pageVersion(d.db, user) }, user,
+});
 
 test('an Owner withdraws a draft: the status changes and the name is released', async () => {
   const db = ready();
@@ -63,4 +72,16 @@ test('withdraw is refused once the build has started, for a closed request, and 
     status: 409, message: 'This site is archived. Ask the hosting team to restore it.',
   });
   assert.ok(archived.read('site_names/nclocal'), 'the name stays');
+});
+
+test('a withdraw without the version the request page read is refused and writes nothing', async () => {
+  const db = ready();
+  const mailer = fakeMailer();
+  await assert.rejects(
+    withdrawApplication(deps(db, mailer), { body: { orgId: 'o1', appId: 'a1' }, user: ana }),
+    { status: 409, code: 'stale-confirmation' },
+  );
+  assert.equal(db.read('applications/a1').status, 'draft');
+  assert.ok(db.read('site_names/nclocal'), 'the name stays');
+  assert.deepEqual(mailer.sent, []);
 });

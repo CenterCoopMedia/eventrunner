@@ -30,7 +30,7 @@ export default function TeamMembers({ members, myUid, canEdit, onChange, outcome
 
   async function remove(member, index) {
     setRemoved({ uid: member.uid, index });
-    if (await onChange('removeMember', { uid: member.uid }, `${member.email} was removed from the team.`)) setConfirming(null);
+    if (await onChange('removeMember', { uid: member.uid, expectedVersion: member.confirmationVersion }, `${member.email} was removed from the team.`)) setConfirming(null);
   }
 
   const onlyOwner = members.filter((member) => member.role === 'owner').length === 1;
@@ -48,7 +48,7 @@ export default function TeamMembers({ members, myUid, canEdit, onChange, outcome
             <label htmlFor={selectId} className="visually-hidden">Role for {member.email}</label>
             <select id={selectId} value={member.role} disabled={disabled} onChange={(e) => {
               setRemoved(null);
-              onChange('changeMemberRole', { uid: member.uid, role: e.target.value }, `${member.email} is now ${withArticle(e.target.value)}.`);
+              onChange('changeMemberRole', { uid: member.uid, role: e.target.value, expectedVersion: member.confirmationVersion }, `${member.email} is now ${withArticle(e.target.value)}.`);
             }}>
               <option value="owner">Owner</option>
               <option value="editor">Editor</option>

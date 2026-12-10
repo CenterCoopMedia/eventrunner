@@ -257,7 +257,7 @@ export default function ApplicationStatus() {
     if (withdrawResult?.kind === 'success') return false;
     setWithdrawResult(null);
     try {
-      await callApi('withdrawApplication', { orgId, appId });
+      await callApi('withdrawApplication', { orgId, appId, expectedVersion: app?.confirmationVersion });
       setApp((current) => ({ ...current, status: 'withdrawn', canWithdraw: false, canEdit: false, canAccept: false }));
       setWithdrawResult({ kind: 'success', message: 'You withdrew the request.' });
       const problem = await load({ quiet: true });

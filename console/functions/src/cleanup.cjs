@@ -64,14 +64,15 @@ async function deleteWithConnections(deps, spec) {
  *
  * @returns {Promise<object[]|null>} its connected accounts, or null when it is kept
  */
-async function deleteApplication(db, { appId, by, action, at, check, onBuilt = 'skip', expectedVersion }) {
+async function deleteApplication(db, { appId, by, action, at, check, onBuilt = 'skip', expectedVersion, reviewed = true }) {
   const ref = applicationRef(db, appId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new ConsoleError(404, 'not-found', NOT_FOUND);
     const app = { id: snap.id, ...snap.data() };
     if (!check(app)) return null;
-    requireConfirmation(expectedVersion, snap);
+    // An operator confirms the request they saw; the retention job has no view.
+    if (reviewed) requireConfirmation(expectedVersion, snap);
     const held = await heldNames(tx, db, app.id);
     const connected = await readConnectedAccounts(tx, db, app.id);
     const build = await readBuild((r) => tx.get(r), db, app.id);
@@ -146,7 +147,7 @@ async function runRetention(deps) {
         try {
           if (!isExpired(doc.data(), at)) continue;
           const done = await deleteWithConnections({ ...deps, log }, {
-            appId: doc.id, by: 'retention', action: 'retention-delete', at: new Date(at), check: (app) => isExpired(app, at),
+            appId: doc.id, by: 'retention', action: 'retention-delete', at: new Date(at), check: (app) => isExpired(app, at), reviewed: false,
           });
           if (done) {
             deleted.push(doc.id);
