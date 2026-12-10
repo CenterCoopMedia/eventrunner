@@ -8,7 +8,7 @@
  *   mailer.sendSignupLink({ to, organizationName, link, expiresInDays })
  *   mailer.sendStatusChange({ to, organizationName, eventName, status, link, note })
  *     to a client Owner, when the status of a request changes (ADR 0007)
- *     `status` can also be 'build-reconnect' or 'build-waiting' when setup needs an Owner
+ *     `status` can also be 'build-reconnect' when setup needs an Owner
  *   mailer.sendOperatorNotice({ to, organizationName, eventName, link, kind, problem })
  *     to the hosting team. Build alerts carry the record, step, attempt and run
  *   mailer.sendReportReceived({ to, category, url, description, reference })
@@ -78,7 +78,6 @@ const STATUS_WORDS = Object.freeze({
   withdrawn: { subject: 'Your request was withdrawn', line: 'An Owner withdrew your request. We will not build this site.' },
   declined: { subject: 'We cannot build this site', line: 'We cannot build this site. Read the note for the reason.' },
   'build-reconnect': { subject: 'Reconnect your ticket account', line: 'Open your request and select Reconnect to update your ticket account. If you use Eventbrite, check that you selected the correct event. Then select Retry to continue setup.' },
-  'build-waiting': { subject: 'Your web address needs more time', line: 'Your web address needs more time. Setup is paused. Wait, then open your request and select Check again to resume setup. An Owner or the hosting team must check again before setup can continue.' },
 });
 
 const breaks = (text) => escapeHtml(text).replace(/\n/g, '<br>');
@@ -124,7 +123,7 @@ function statusChangeMessage({ organizationName, eventName, status, link, note, 
 
 const BUILD_NOTICE_WORDS = Object.freeze({
   'build-waiting': ['BUILD_NEEDS_AGENT', 'Waiting for the web address',
-    'The web address needs more time. Setup is paused. Wait, then open Deployments and select Retry the build to resume setup. An Owner can also check again on the request status page.'],
+    'The web address needs more time. Setup is paused. Open Deployments and select Retry the build to check the address again.'],
   'build-failed': ['BUILD_NEEDS_AGENT', 'The build did not start',
     'The agreement stands and the request stays approved. Read the function logs and fix the cause, then select Retry the build in Deployments.'],
   'build-run-failed': ['BUILD_NEEDS_AGENT', 'The build stopped',

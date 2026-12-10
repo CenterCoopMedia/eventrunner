@@ -1,6 +1,6 @@
 import PageHeading from './PageHeading.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useMatch } from 'react-router';
 import { AuthProvider, forgetReturn, rememberReturn, signInErrorMessage, useAuth } from './auth.jsx';
 import SignIn from './pages/SignIn.jsx';
 import SignInFinish from './pages/SignInFinish.jsx';
@@ -59,6 +59,7 @@ function useFocusHeadingOnNavigate() {
 }
 
 function Layout() {
+  const buildTracker = useMatch('/organizations/:orgId/applications/:appId');
   const helpEmail = import.meta.env.VITE_CONSOLE_HELP_EMAIL;
   const helpName = import.meta.env.VITE_CONSOLE_HELP_NAME?.trim();
   const { user, signOut } = useAuth();
@@ -116,7 +117,7 @@ function Layout() {
             <Outlet />
           </SetupSaveContext.Provider>
         </RouteBoundary>
-        {helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
+        {!buildTracker && helpEmail ? <p className="muted section">{helpName ? `Need a hand? Email ${helpName} at ` : 'Need the hosting team? Email '}<a href={`mailto:${helpEmail}`}>{helpEmail}</a>.</p> : null}
       </main>
     </>
   );

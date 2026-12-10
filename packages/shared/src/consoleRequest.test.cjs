@@ -57,6 +57,5 @@ test('the lists and tables cannot be changed by a caller', () => {
   assert.ok(Object.isFrozen(CONSOLE_BUILD_PHASES));
   for (const phase of CONSOLE_BUILD_PHASES) {
     assert.ok(Object.isFrozen(phase) && Object.isFrozen(phase.steps));
-    assert.ok(phase.slowAfterMinutes > 0);
   }
 });

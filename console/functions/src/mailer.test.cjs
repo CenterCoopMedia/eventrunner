@@ -135,7 +135,7 @@ test('statusChangeMessage says the status in plain words, with the note and the 
 
 test('statusChangeMessage has words for every status after draft and refuses an unknown one', () => {
   assert.deepEqual(Object.keys(STATUS_WORDS).sort(), [
-    'approved', 'build-reconnect', 'build-waiting', 'declined', 'launched', 'ready', 'withdrawn',
+    'approved', 'build-reconnect', 'declined', 'launched', 'ready', 'withdrawn',
   ]);
   for (const status of Object.keys(STATUS_WORDS)) {
     assert.ok(statusChangeMessage({ ...change, status, note: null }).text.length > 0, status);
@@ -147,13 +147,6 @@ test('statusChangeMessage has words for every status after draft and refuses an 
   const reconnect = statusChangeMessage({ ...change, status: 'build-reconnect', note: null });
   assert.match(reconnect.subject, /^Reconnect your ticket account:/);
   assert.match(reconnect.text, /select Reconnect.*select Retry/);
-  const waiting = statusChangeMessage({ ...change, status: 'build-waiting', note: null });
-  assert.match(waiting.subject, /^Your web address needs more time:/);
-  assert.match(waiting.text, /Setup is paused/);
-  assert.match(waiting.text, /select Check again to resume setup/);
-  assert.match(waiting.text, /must check again before setup can continue/);
-  assert.match(waiting.html, /select Check again/);
-  assert.doesNotMatch(waiting.text.split('\n')[0], /failed|did not finish/);
   assert.ok(!statusChangeMessage({ ...change, link: '' }).text.includes('Open your request'));
   assert.throws(() => statusChangeMessage({ ...change, status: 'lost' }), TypeError);
 });
@@ -178,8 +171,7 @@ test('operatorNoticeMessage says what happened to a build, and nothing about a p
   const waiting = operatorNoticeMessage({ ...notice, kind: 'build-waiting' });
   assert.equal(waiting.subject, '[test-site] BUILD_NEEDS_AGENT: Waiting for the web address');
   assert.match(waiting.text, /Setup is paused/);
-  assert.match(waiting.text, /open Deployments and select Retry the build to resume setup/);
-  assert.match(waiting.text, /An Owner can also check again on the request status page/);
+  assert.match(waiting.text, /open Deployments and select Retry the build to check the address again/i);
   assert.match(waiting.html, /select Retry the build/);
   assert.doesNotMatch(waiting.text.split('\n')[0], /failed|did not finish/);
   for (const text of [notStarted.text, failed.text, waiting.text]) assert.ok(!/pay/i.test(text), text);

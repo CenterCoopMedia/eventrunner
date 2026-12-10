@@ -1635,6 +1635,7 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
   const title = `Deploy ${environment}${bootstrap ? ' (bootstrap)' : ''}`;
   const runTitle = env.GITHUB_RUN_ID ? `${title} [build ${env.GITHUB_RUN_ID}]` : title;
   const failedStep = bootstrap ? 'first-deploy' : 'full-deploy';
+  const progress = ctx.steps?.at(-1);
   let dispatches = 0;
   let previous = null;
   for (let poll = 0; poll < DEPLOY_POLLS; poll += 1) {
@@ -1665,7 +1666,7 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
       await sleep(DEPLOY_WAIT_MS);
     } else if (counts && latest.conclusion === 'success'
         && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
-      if (dispatches > 1) {
+      if (dispatches > 1 && progress) {
         await notifyBuildOperator(ctx, 'build-recovered', {
           failedStep, attempt: dispatches, attempts: DEPLOY_ATTEMPTS, runUrl: latest.html_url,
         });
@@ -1680,10 +1681,14 @@ async function deploy(ctx, { bootstrap, after, fresh = Boolean(ctx.publicConfig?
         });
       }
       if (dispatches > 0) {
-        await notifyBuildOperator(ctx, 'build-retrying', {
-          failedStep, problem: 'The previous deploy did not succeed.',
-          attempt: dispatches + 1, attempts: DEPLOY_ATTEMPTS, runUrl: latest?.html_url,
-        });
+        if (progress) {
+          progress.retrying = true;
+          await quietly(ctx, 'the retry progress', () => ctx.recordRef.update({ steps: ctx.steps, updatedAt: new Date(ctx.deps.now()) }));
+          await notifyBuildOperator(ctx, 'build-retrying', {
+            failedStep, problem: 'The previous deploy did not succeed.',
+            attempt: dispatches + 1, attempts: DEPLOY_ATTEMPTS, runUrl: latest?.html_url,
+          });
+        }
         await sleep(DEPLOY_RETRY_WAIT_MS);
       }
       previous = latest?.id ?? null;
@@ -2255,10 +2260,7 @@ async function provision({ appId, testMode = false, deps }) {
       const finishedAt = new Date(now());
       await recordRef.update({ state: 'waiting', failedStep: null, error: null, steps: ctx.steps, finishedAt, updatedAt: finishedAt });
       await notifyBuildOperator(ctx, 'build-waiting', { failedStep: err.step?.id });
-      await quietly(ctx, 'the waiting Owner notice', () => notifyOwners(consoleDeps(ctx), {
-        orgId: app.orgId, appId, eventName: ctx.eventName, status: 'build-waiting',
-      }));
-      log.log('provision-client: waiting for the web address. Check again later.');
+      log.log('provision-client: waiting for the web address. The hosting team can check again.');
       return 0;
     }
     log.error(`provision-client: ${err.step?.id || 'setup'} failed:`, err.message);
@@ -2295,15 +2297,17 @@ async function markStopped({ appId, runId, deps }) {
   if (['failed', 'waiting'].includes(record.state)) return 0;
   if (record.state === 'queued' && runId && record.runUrl?.endsWith(`/actions/runs/${runId}`)) return 0;
   const app = appSnap.data();
+  const steps = Array.isArray(record.steps) ? record.steps : [];
+  const last = record.state === 'running' ? steps.at(-1) : null;
   await recordFailure({
     appId,
     attemptId,
     app,
     deps,
     recordRef: db.collection(BUILD_COLLECTION).doc(appId),
-    steps: Array.isArray(record.steps) ? record.steps : [],
+    steps,
     eventName: reviewedAnswers(app)?.event?.name || '',
-  }, record.state === 'running' ? record.steps?.at(-1) : null,
+  }, last?.state === 'running' ? last : null,
   'The run stopped before it finished. Read the run log.', { runUrl: record.state === 'running' ? record.runUrl : null });
   return 0;
 }

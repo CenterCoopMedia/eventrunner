@@ -203,7 +203,9 @@ A decline sends `revision`, the length of `history` that `getApplicationForRevie
 
 **Spam.** **Delete as spam** deletes a request that is not yet approved and frees its name, unless a build began for it before it was closed. A request that is approved or later cannot be deleted this way, because a site can exist for it.
 
-**Waiting for a web address.** If certificate preparation, validation or propagation outlasts the initial one-hour check, the run records `waiting` and ends successfully. The request stays `building`. Each run that ends waiting sends Owners a notice linking to their request status page and **Check again**. Operators receive a notice linking to Deployments and **Retry the build**. Setup stays paused until an Owner or operator uses the relevant action; both use the same retry transaction and account checks, with the existing daily limit for Owners. Completed setup stays recorded. A waiting run does not trigger failure notices or the silent-build watch. Host or ownership conflicts, provider errors and expired certificates still fail and send the existing notices.
+**Tracking setup.** The request status page shows the current build stage, what comes next, the elapsed time and any automatic retry in progress. It shows the time from the recorded start. The one-hour message changes only the display. The page directs setup questions to the Event Runner help inbox.
+
+**Waiting for a web address.** If certificate preparation, validation or propagation outlasts the initial check, the run records `waiting` and ends successfully. The request stays `building`. The status page tells Owners the Event Runner team will check again. The hosting team receives a notice and can resume from Deployments. Completed setup stays recorded. A waiting run stays out of the silent-build watch.
 
 **Silent builds.** The scheduled function `runBuildWatch` checks for a missing start or a run that stopped without reporting. It records the failure, writes an audit record and alerts the hosting team once. Retrying clears the flag.
 

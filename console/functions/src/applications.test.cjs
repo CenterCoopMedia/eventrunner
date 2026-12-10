@@ -161,7 +161,7 @@ test('a running build exposes factual client progress without operator metadata 
     const app = (await getApplication(deps(db), { body: { orgId: 'o1', appId: 'a1' }, user })).body.application;
     assert.deepEqual(app.build, {
       failed: false, needsReconnect: false, current: 'web-address', done: 3, total: 13, step: 4,
-      phrase: 'Setting up your web address', startedAt: startedAt.toISOString(), delayed: false,
+      phrase: 'Setting up your web address', startedAt: startedAt.toISOString(), elapsedMinutes: 1, delayed: false,
     });
     const text = JSON.stringify(app);
     for (const hidden of ['operator-only failure', 'operator-only label', 'operator-only detail', 'private-run']) assert.ok(!text.includes(hidden));

@@ -356,22 +356,23 @@ test('client progress counts known completed steps once and distinguishes a dela
   assert.equal(progress.done, 1);
   assert.equal(progress.total, 13);
   assert.equal(progress.step, 4);
+  assert.equal(progress.elapsedMinutes, 120);
   assert.equal(progress.delayed, true);
   assert.equal(progress.failed, false, 'display delay does not change the retry/failure threshold');
   assert.ok(!JSON.stringify(progress).includes('operator-'));
   build.steps.at(-1).state = 'done';
-  assert.equal(buildForClient(app, build, NOW).delayed, false);
+  assert.equal(buildForClient(app, build, NOW).delayed, true, 'moving to another stage keeps the original start time');
   build.steps.push({ id: 'operator-private-step', state: 'running' });
   assert.equal(buildForClient(app, build, NOW).current, null);
 });
 
 test('a queued retry has no completed work from the old run and a new safe observation time', () => {
   const at = new Date(NOW);
-  const progress = buildForClient({ status: 'building', buildStart: { state: 'pending', at } }, {
+  const progress = buildForClient({ status: 'building', buildStart: { state: 'pending', at, retrying: true } }, {
     state: 'queued', startedAt: new Date(NOW - 60_000), steps: [{ id: 'project', state: 'done' }],
   }, NOW);
   assert.deepEqual(progress, { failed: false, needsReconnect: false, current: null, done: 0, total: 13, step: 0,
-    phrase: 'Starting the build', startedAt: at.toISOString(), delayed: false });
+    phrase: 'Starting the build', startedAt: at.toISOString(), elapsedMinutes: 0, retrying: true, delayed: false });
 });
 
 test('the review page gets the record and whether it can be retried', async () => {

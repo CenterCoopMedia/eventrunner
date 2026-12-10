@@ -174,6 +174,7 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
       orgId, appId, ...(attemptId ? { attemptId } : {}),
       onRetry: async (progress) => {
         retry = progress;
+        await afterStart(log, 'recording retry progress', () => recordStart({ state: 'pending', at: new Date(now()), retrying: true }));
         await alert('build-retrying', progress.reason);
       },
       onDispatched: (url) => { runUrl = url; },
