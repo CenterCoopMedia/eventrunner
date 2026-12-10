@@ -18,6 +18,7 @@
 
 const { createPrivateKey, createSign } = require('node:crypto');
 const { notifyOperators } = require('./applicationStatus.cjs');
+const { BUILD_COLLECTION } = require('./buildState.cjs');
 const { retryHttp, transientStatus, transportError } = require('./retryHttp.cjs');
 
 const API = 'https://api.github.com';
@@ -34,6 +35,7 @@ const GITHUB_HEADERS = Object.freeze({
 });
 
 const base64url = (value) => Buffer.from(value).toString('base64url');
+const provisionRunTitle = (appId, attemptId) => `Provision ${appId}${attemptId ? ` [attempt ${attemptId}]` : ''}`;
 
 /** The App's own short-lived token. @throws {Error} when the key cannot sign */
 function appJwt({ appId, privateKey, now = Date.now }) {
@@ -142,8 +144,10 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
     if (!attemptId) return ref.update({ buildStart }).then(() => true);
     return db.runTransaction(async (tx) => {
       const current = (await tx.get(ref)).data()?.buildStart;
-      if (current?.attemptId !== attemptId || current.state !== 'pending') return false;
-      tx.update(ref, { buildStart: { ...buildStart, attemptId } });
+      if (current?.attemptId !== attemptId || !['pending', 'started'].includes(current.state) || current.runId) return false;
+      const build = await tx.get(db.collection(BUILD_COLLECTION).doc(appId));
+      if (build.data()?.attemptId === attemptId) return false;
+      tx.update(ref, { buildStart: { ...buildStart, at: current.at, attemptId } });
       return true;
     });
   };
@@ -174,4 +178,4 @@ async function runStartBuild(deps, { orgId, appId, eventName, by = 'console', at
   return true;
 }
 
-module.exports = { GITHUB_HEADERS, githubFetch, createStartBuild, installationToken, runStartBuild };
+module.exports = { GITHUB_HEADERS, githubFetch, createStartBuild, installationToken, provisionRunTitle, runStartBuild };

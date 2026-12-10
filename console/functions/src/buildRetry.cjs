@@ -16,7 +16,7 @@ const { notifyOperators, notifyOwners } = require('./applicationStatus.cjs');
 const { connectionProblem } = require('./connectionState.cjs');
 const { takeSlotIn } = require('./rateLimit.cjs');
 const { applicationRef, readApplication, requireAppId, reviewedAnswers, NOT_FOUND } = require('./reviewAccess.cjs');
-const { runStartBuild } = require('./buildDispatch.cjs');
+const { provisionRunTitle, runStartBuild } = require('./buildDispatch.cjs');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OWNER_RETRIES_PER_DAY = 5;
@@ -127,7 +127,9 @@ async function flagSilentBuild(db, appId, at, observed) {
     const [snap, buildSnap] = await Promise.all([tx.get(ref), tx.get(buildRef)]);
     const app = snap.data();
     const build = buildSnap.data();
-    if (!app || !buildWentSilent(app, build, at)) return false;
+    if (!app || !RETRY_STATUSES.includes(app.status) || app.buildStart?.state === 'failed'
+      || ['failed', 'waiting', 'done'].includes(build?.state)) return false;
+    if (!observed.attemptId && !buildWentSilent(app, build, at)) return false;
     if (app.buildStart?.attemptId !== observed.attemptId || runIdentity(app, build) !== observed.runId) return false;
     const when = new Date(at);
     tx.update(ref, { buildStart: { ...app.buildStart, state: 'failed', at: when } });
@@ -146,7 +148,7 @@ async function flagSilentBuild(db, appId, at, observed) {
  * @returns {Promise<{ flagged: string[], failed: string[] }>}
  */
 async function reportSilentBuilds(deps) {
-  const { db, getProvisionRun, now = Date.now, log = console } = deps;
+  const { db, provisionRuns, now = Date.now, log = console } = deps;
   const at = now();
   const flagged = [];
   const failed = [];
@@ -156,18 +158,27 @@ async function reportSilentBuilds(deps) {
       try {
         const app = doc.data();
         const build = await readBuild((r) => r.get(), db, doc.id);
-        if (!buildWentSilent(app, build, at)) continue;
         const attemptId = app.buildStart?.attemptId;
         const runId = runIdentity(app, build);
-        if (attemptId) {
-          if (!runId) continue;
-          const run = await getProvisionRun(runId);
-          if (run.status !== 'completed' || run.path !== '.github/workflows/provision-client.yml'
-            || run.display_title !== `Provision ${doc.id}` || run.head_branch !== 'main') continue;
+        const notice = { orgId: app.orgId, appId: doc.id, eventName: reviewedAnswers(app)?.event?.name || '' };
+        if (attemptId && !runId && ['pending', 'started'].includes(app.buildStart.state) && (!build || build.state === 'queued')) {
+          const runs = await provisionRuns.findProvisionRuns(provisionRunTitle(doc.id, attemptId), toIso(app.buildStart.at));
+          if (runs.length === 0) {
+            await runStartBuild({ log, now, ...deps }, { ...notice, attemptId, by: 'build-watch' });
+            continue;
+          }
+          if (runs.some((run) => run.status !== 'completed')) continue;
+        } else {
+          if (!buildWentSilent(app, build, at)) continue;
+          if (attemptId) {
+            if (!runId) continue;
+            const run = await provisionRuns.get(runId);
+            if (run.status !== 'completed' || run.path !== '.github/workflows/provision-client.yml'
+              || run.display_title !== provisionRunTitle(doc.id, attemptId) || run.head_branch !== 'main') continue;
+          }
         }
         if (!(await flagSilentBuild(db, doc.id, at, { attemptId, runId }))) continue;
         flagged.push(doc.id);
-        const notice = { orgId: app.orgId, appId: doc.id, eventName: reviewedAnswers(app)?.event?.name || '' };
         await notifyOperators({ log, ...deps }, { ...notice, kind: 'build-run-failed', problem: 'The run stopped without reporting. Read the run log.' });
         await notifyOwners({ log, ...deps }, { ...notice, status: 'build-failed' });
       } catch (err) {

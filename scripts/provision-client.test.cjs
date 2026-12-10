@@ -19,7 +19,7 @@ const { validateDeployEnv } = require('../packages/shared/src/config/deploy.cjs'
 const { resolveAdminTier } = require('../functions/src/core/auth.cjs');
 const { acceptInvite, inviteMember } = require('../console/functions/src/invites.cjs');
 const { changeMemberRole, removeMember } = require('../console/functions/src/members.cjs');
-const { SERVICES, STEPS, brandingProblem, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
+const { SERVICES, STEPS, brandingProblem, guardProvisionAttempt, main, markStopped, parseArgs, provision, syncAccess, syncEventMount, syncTeams } = require('./provision-client.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
 
@@ -595,6 +595,8 @@ test('a second GitHub dispatch of the same attempt cannot provision after the fi
   const { env } = fake.deps;
   env.PROVISION_ATTEMPT_ID = 'attempt-1';
   await fake.db.doc('applications/a1').update({ buildStart: { state: 'pending', attemptId: env.PROVISION_ATTEMPT_ID } });
+  const guard = () => guardProvisionAttempt({ appId: 'a1', attemptId: env.PROVISION_ATTEMPT_ID, db: fake.db });
+  assert.equal(await guard(), true);
   const originalUrl = env.CONSOLE_PUBLIC_URL;
   delete env.CONSOLE_PUBLIC_URL;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
@@ -602,6 +604,7 @@ test('a second GitHub dispatch of the same attempt cannot provision after the fi
 
   env.CONSOLE_PUBLIC_URL = originalUrl;
   env.GITHUB_RUN_ID = '43';
+  assert.equal(await guard(), false);
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(fake.db.read('console_builds/a1'), initialFailure);
   assert.equal(fake.state.project, null);
