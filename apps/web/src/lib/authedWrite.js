@@ -85,6 +85,7 @@ export async function postAuthed(url, { token, body, fetchImpl, headers = {}, si
   return runIntent({
     onAlreadyDone: reloadPage,
     recover,
+    scope: token ?? '',
     ...intent,
     url,
     body,

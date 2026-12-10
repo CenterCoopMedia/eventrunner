@@ -63,14 +63,16 @@ async function postWrite(user, name, body, keepalive) {
   const outcome = await runIntent({
     url: `/api/${name}`,
     body,
+    scope: user?.uid ?? '',
     onAlreadyDone: reloadPage,
     attempt: async (key) => {
       try {
         return { result: { ok: await postApi(user, name, body, keepalive, undefined, false, key) }, retry: false };
       } catch (error) {
-        // Retry only when no answer arrived. request-in-progress and
-        // already-done are handled by runIntent.
-        const lost = error instanceof ApiError && error.code === 'network';
+        // Retry only when no answer arrived: no response, or a gateway
+        // status with no JSON body. request-in-progress and already-done
+        // are handled by runIntent.
+        const lost = error instanceof ApiError && (error.code === 'network' || error.noAnswer === true);
         return { result: { error }, retry: lost, code: error.code };
       }
     },
@@ -122,13 +124,17 @@ async function postApi(user, name, body, keepalive, signal, freshToken, key) {
     // ConsoleError messages are safe to show at any status.
     const message = code !== 'internal' && typeof error?.message === 'string' && error.message.trim()
       ? error.message : 'We could not complete this action. Try again.';
-    throw new ApiError(
+    const failure = new ApiError(
       response.status,
       code,
       message,
       error?.fields && typeof error.fields === 'object' ? error.fields : {},
       typeof error?.field === 'string' ? error.field : null,
     );
+    // A gateway answer with no body is not the server's: the write may
+    // still have run, so its key is kept for a retry.
+    if (payload === null && (response.status === 408 || response.status >= 500)) failure.noAnswer = true;
+    throw failure;
   }
   return payload;
 }

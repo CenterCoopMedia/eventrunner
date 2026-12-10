@@ -269,6 +269,26 @@ describe('callApi', () => {
     vi.useRealTimers();
   });
 
+  it('retries a gateway failure with no body under the same key, since the write may have run', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { uid: 'u1', getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new SyntaxError('not JSON'); } })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ inviteId: 'i1' }) });
+    vi.stubGlobal('fetch', fetch);
+    let result;
+    callApi('inviteMember', { orgId: 'o1', email: 'gw@example.org' }).then((value) => { result = value; });
+    while (result === undefined) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(result).toEqual({ inviteId: 'i1' });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    vi.useRealTimers();
+  });
+
   it('sends no key with a read', async () => {
     auth.currentUser = { getIdToken: async () => 't' };
     const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ team: [] }) }));

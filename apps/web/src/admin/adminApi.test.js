@@ -113,6 +113,17 @@ describe('callAdminEndpoint', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('never shares one account\'s pending write with another account\'s identical write', async () => {
+    let answer;
+    fetch.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce(response(200, { id: 'two' }));
+    const first = callAdminEndpoint('saveLiveUpdate', { text: 'Dinner' }, async () => 'token-a');
+    const second = callAdminEndpoint('saveLiveUpdate', { text: 'Dinner' }, async () => 'token-b');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    answer(response(200, { id: 'one' }));
+    expect(await Promise.all([first, second])).toEqual([{ id: 'one' }, { id: 'two' }]);
+  });
+
   it('stamps the write clock after a confirmed write, and not after a read or a failure', async () => {
     fetch.mockResolvedValueOnce(response(200, { ok: true }));
     await callAdminEndpoint('listAdminAccess', {}, getIdToken);

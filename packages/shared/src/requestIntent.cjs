@@ -69,11 +69,13 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  *   attempt: (key: string) => Promise<{ result: T, retry: boolean }>,
  *   delays?: readonly number[], sleep?: (ms: number) => Promise<void>,
  *   signal?: AbortSignal, onAlreadyDone: () => void,
- *   recover?: (result: T) => Promise<T> }} options
+ *   recover?: (result: T) => Promise<T>, scope?: string }} options
  * @returns {Promise<T>}
  */
-async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone, recover }) {
-  const id = `${url}\n${JSON.stringify(body ?? {})}`;
+async function runIntent({ url, body, attempt, delays = RETRY_DELAYS_MS, sleep = pause, signal, onAlreadyDone, recover, scope = '' }) {
+  // `scope` names the signed-in account, so another account's identical
+  // write never shares this one.
+  const id = `${scope}\n${url}\n${JSON.stringify(body ?? {})}`;
   const running = inFlight.get(id);
   if (running) return running;
   const run = (async () => {
