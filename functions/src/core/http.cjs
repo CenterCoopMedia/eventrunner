@@ -42,7 +42,9 @@ function applyCors(req, res, { allowedOrigins, methods = ['POST'] }) {
     // into preflighted requests. Omitting it here would make the browser
     // fail the preflight and block sign-in entirely the moment a
     // deployment configures an App Check site key.
-    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Firebase-AppCheck');
+    // Idempotency-Key: every write from the site carries one (#1790,
+    // core/onRequest.cjs), and it is not safelisted either.
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Firebase-AppCheck, Idempotency-Key');
     res.set('Access-Control-Max-Age', '3600');
     // Retry-After is not CORS-safelisted; without this the browser client
     // cannot read the 429 hint.

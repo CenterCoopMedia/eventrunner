@@ -2,20 +2,15 @@
 // with the signed-in user's ID token. console/firebase.json rewrites each
 // path to the function of the same name. VITE_CONSOLE_API_BASE points a
 // local dev server at the functions emulator instead.
+import { CONSOLE_READ_ACTIONS, IDEMPOTENCY_HEADER, runIntent } from 'shared/requestIntent';
 import { auth } from './firebase.js';
+import { reloadPage } from './pageReload.js';
 
 const BASE = (import.meta.env.VITE_CONSOLE_API_BASE || '').replace(/\/+$/, '');
 
 // Only known reads may time out: a write can still commit after the browser
 // stops waiting. Unknown actions stay untimed until their contract is known.
-const READ_ACTIONS = new Set([
-  'listOrganizations', 'getTeam', 'getApplication', 'listApplications',
-  'checkWebAddress', 'listSignupLinks', 'getSignupLink', 'getInvite', 'getAgreement',
-  'listApplicationsForReview', 'getApplicationForReview', 'getConsoleSettings',
-  'listEventbriteEvents', 'stripeDisconnectContext',
-  'listDeployments', 'deploymentHistory',
-  'getProblemReportReceipts', 'readProblemReportScreenshot',
-]);
+const READ_ACTIONS = CONSOLE_READ_ACTIONS;
 const READ_TIMEOUT_MS = 30000;
 
 export class ApiError extends Error {
@@ -34,13 +29,16 @@ export class ApiError extends Error {
 /**
  * @param {string} name the function name, for example 'getTeam'
  * @param {object} body
+ * @param {{ keepalive?: boolean, freshToken?: boolean, alreadyDone?: 'reload'|'report' }} [options]
+ *   `alreadyDone: 'report'` throws ApiError code `already-done` for a write
+ *   that already ran with its answer lost, rather than reloading the page
  * @returns {Promise<object>} the response body
  * @throws {ApiError} with a message that is safe to show
  */
-export async function callApi(name, body = {}, { keepalive = false, freshToken = false } = {}) {
+export async function callApi(name, body = {}, { keepalive = false, freshToken = false, alreadyDone } = {}) {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthorized', 'Sign in to continue.');
-  if (!READ_ACTIONS.has(name)) return postApi(user, name, body, keepalive);
+  if (!READ_ACTIONS.has(name)) return postWrite(user, name, body, keepalive, alreadyDone);
 
   const controller = new AbortController();
   let timer;
@@ -60,7 +58,37 @@ export async function callApi(name, body = {}, { keepalive = false, freshToken =
   }
 }
 
-async function postApi(user, name, body, keepalive, signal, freshToken) {
+// A write carries one key per intent and is retried with it while no answer
+// arrives. The server keeps no answers: a repeat of a try that already ran
+// is told so, and the page reloads to show the result (#1790,
+// shared/requestIntent and shared/idempotency).
+async function postWrite(user, name, body, keepalive, alreadyDone) {
+  const outcome = await runIntent({
+    url: `/api/${name}`,
+    body,
+    scope: user?.uid ?? '',
+    onAlreadyDone: reloadPage,
+    // A write this page cannot confirm is reported as an answer that did not
+    // arrive, which every caller already treats as possibly saved.
+    unconfirmed: () => ({ error: Object.assign(new ApiError(0, 'network', 'We could not confirm the change was saved. Reload the page to check.'), { noAnswer: true }) }),
+    ...(alreadyDone === 'report' ? { recover: (result) => result } : {}),
+    attempt: async (key) => {
+      try {
+        return { result: { ok: await postApi(user, name, body, keepalive, undefined, false, key) }, retry: false };
+      } catch (error) {
+        // Retry only when no answer arrived: no response, or a gateway
+        // status with no JSON body. request-in-progress and already-done
+        // are handled by runIntent.
+        const lost = error instanceof ApiError && (error.code === 'network' || error.noAnswer === true);
+        return { result: { error }, retry: lost, code: error.code };
+      }
+    },
+  });
+  if (outcome.error) throw outcome.error;
+  return outcome.ok;
+}
+
+async function postApi(user, name, body, keepalive, signal, freshToken, key) {
   let token;
   try {
     token = freshToken ? await user.getIdToken(true) : await user.getIdToken();
@@ -80,7 +108,7 @@ async function postApi(user, name, body, keepalive, signal, freshToken) {
   try {
     response = await fetch(`${BASE}/api/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(key ? { [IDEMPOTENCY_HEADER]: key } : {}) },
       body: serialized,
       ...(canKeepAlive ? { keepalive: true } : {}),
       ...(signal ? { signal } : {}),
@@ -103,13 +131,17 @@ async function postApi(user, name, body, keepalive, signal, freshToken) {
     // ConsoleError messages are safe to show at any status.
     const message = code !== 'internal' && typeof error?.message === 'string' && error.message.trim()
       ? error.message : 'We could not complete this action. Try again.';
-    throw new ApiError(
+    const failure = new ApiError(
       response.status,
       code,
       message,
       error?.fields && typeof error.fields === 'object' ? error.fields : {},
       typeof error?.field === 'string' ? error.field : null,
     );
+    // A gateway answer with no body is not the server's: the write may
+    // still have run, so its key is kept for a retry.
+    if (payload === null && (response.status === 408 || response.status >= 500)) failure.noAnswer = true;
+    throw failure;
   }
   return payload;
 }

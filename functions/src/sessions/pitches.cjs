@@ -721,7 +721,7 @@ function createReviewSessionPitchHandler({ db, auth, getConfig, now = Date.now, 
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
   const { defineSecret } = require('firebase-functions/params');

@@ -249,7 +249,7 @@ function createScanMediaUsageHandler({ db, bucket, auth, getConfig, now = Date.n
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const { withMediaDeps } = require('./deps.cjs');
   return {

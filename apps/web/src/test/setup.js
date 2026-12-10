@@ -27,6 +27,12 @@ vi.mock('@/firebase.js', () => ({
   appCheckHeaders: vi.fn(async () => ({})),
 }));
 
+// A write that gets no answer is retried with the same key after a pause
+// (shared/requestIntent). Tests keep the retries and skip the pauses.
+vi.mock('shared/requestIntent', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, runIntent: (options) => actual.runIntent({ sleep: async () => {}, ...options }) };
+});
 // jsdom does not implement navigation. AuthContext reloads the page on an
 // account change (issue 1017); its tests assert the call.
 vi.mock('@/lib/pageReload.js', () => ({ reloadPage: vi.fn() }));

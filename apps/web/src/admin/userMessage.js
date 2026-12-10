@@ -152,3 +152,6 @@ export function describeError(error, { action, what, fallback, serverText = true
 export function userMessage(error, options) {
   return describeError(error, options).message;
 }
+
+// A save that already ran, its answer lost (#1790): the form stays.
+export const ALREADY_SAVED_MESSAGE = 'This was already saved. Reload to see the latest version before publishing.';

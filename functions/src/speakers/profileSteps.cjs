@@ -143,7 +143,7 @@ function createSubmitOwnSpeakerProfileHandler({ db, auth, getConfig, sendEmail, 
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;

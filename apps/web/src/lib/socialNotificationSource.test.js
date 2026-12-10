@@ -125,7 +125,7 @@ describe('markSocialNotificationRead', () => {
 
     expect(send).toHaveBeenCalledWith('https://functions.example.test/markSocialNotificationRead', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ notificationId: 'reply-1', action: 'read' }),
     });
     expect(error).toMatchObject({

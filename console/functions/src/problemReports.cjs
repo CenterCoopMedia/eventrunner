@@ -372,6 +372,11 @@ async function sendReportArrivalMail(deps, ref) {
   if (problems.length) throw new Error(`problem report ${ref.id}: ${problems.join('; ')}`);
 }
 
+// The report endpoint answers its own preflight; the console client sends
+// these headers, Idempotency-Key on every write (#1790).
+const REPORT_ALLOWED_HEADERS = 'Content-Type, Authorization, Idempotency-Key';
+
 module.exports = {
+  REPORT_ALLOWED_HEADERS,
   cleanPageUrl, readBuiltSites, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived,
 };

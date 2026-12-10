@@ -686,6 +686,7 @@ describe('admin route gating', () => {
     await waitFor(() => expect(adminCall).toHaveBeenCalledWith(
       'cmsSaveUpdate',
       expect.objectContaining({ update: expect.objectContaining({ title: 'Staff post' }), visible: true }),
+      { alreadyDone: 'report' },
     ));
     expect(adminCall.mock.calls.filter(([name]) => name === 'cmsPublish')).toHaveLength(0);
   });

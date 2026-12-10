@@ -11,6 +11,9 @@
  * holds a stack trace, a provider payload or another person's data.
  */
 
+const { withIdempotency } = require('shared/idempotency');
+const { CONSOLE_READ_ACTIONS } = require('shared/requestIntent');
+
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
 
 /**
@@ -54,7 +57,7 @@ function applyCors(req, res, allowedOrigins) {
     res.set('Access-Control-Allow-Origin', origin);
     res.set('Vary', 'Origin');
     res.set('Access-Control-Allow-Methods', 'POST');
-    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key');
     res.set('Access-Control-Max-Age', '3600');
     res.set('Access-Control-Expose-Headers', 'Retry-After');
   }
@@ -110,11 +113,16 @@ async function requireVerifiedUser({ auth }, req) {
  * `action({ body, user })` returns `{ status?, body }` or throws a
  * ConsoleError. Any other error is logged and answered with a plain 500.
  *
- * @param {{ auth: object, log?: { error: Function } }} deps
+ * A write from console/web/src/api.js carries an Idempotency-Key: a repeat
+ * by the same user gets the first 2xx answer and the action runs once
+ * (#1790, shared/idempotency). `endpoint` names the action; a read is never
+ * replayed.
+ *
+ * @param {{ auth: object, db?: object, endpoint?: string, log?: { error: Function } }} deps
  * @param {(input: { body: object, user: { uid: string, email: string } }) =>
  *   Promise<{ status?: number, body: object }>} action
  */
-function postEndpoint({ auth, log = console }, action) {
+function postEndpoint({ auth, db, endpoint = process.env.FUNCTION_TARGET || '', log = console }, action) {
   return async (req, res) => {
     if (req.method !== 'POST') {
       res.set('Allow', 'POST');
@@ -131,25 +139,42 @@ function postEndpoint({ auth, log = console }, action) {
       sendError(res, 400, 'bad-request', 'The request is not valid.');
       return;
     }
+    const once = withIdempotency({
+      getDb: () => db,
+      scopeOf: () => `uid:${gate.uid}`,
+      endpoint: () => endpoint,
+      isRead: () => CONSOLE_READ_ACTIONS.has(endpoint),
+      log,
+    }, (request, response) => respond(response, () => action({ body, user: gate }), log));
     try {
-      const result = await action({ body, user: gate });
-      res.status(result.status || 200).json(result.body);
+      await once(req, res);
     } catch (err) {
-      if (err instanceof ConsoleError) {
-        // A refusal caused by a failure (a mail provider error) is logged,
-        // so the operator can see why; the caller sees only the message.
-        if (err.cause) log.error('console endpoint refused after a failure', err.cause);
-        if (err.retryAfterSeconds) res.set('Retry-After', String(err.retryAfterSeconds));
-        const extras = {};
-        if (err.fields && typeof err.fields === 'object') extras.fields = err.fields;
-        if (typeof err.field === 'string') extras.field = err.field;
-        sendError(res, err.status, err.code, err.message, extras);
-        return;
-      }
-      log.error('console endpoint failed', err);
-      sendError(res, 500, 'internal', 'Something went wrong. Try again.');
+      // The key claim itself failed (Firestore unreachable); the action did not run.
+      log.error('console endpoint key claim failed', err);
+      if (!res.headersSent) sendError(res, 500, 'internal', 'Something went wrong. Try again.');
     }
   };
+}
+
+async function respond(res, run, log) {
+  try {
+    const result = await run();
+    res.status(result.status || 200).json(result.body);
+  } catch (err) {
+    if (err instanceof ConsoleError) {
+      // A refusal caused by a failure (a mail provider error) is logged,
+      // so the operator can see why; the caller sees only the message.
+      if (err.cause) log.error('console endpoint refused after a failure', err.cause);
+      if (err.retryAfterSeconds) res.set('Retry-After', String(err.retryAfterSeconds));
+      const extras = {};
+      if (err.fields && typeof err.fields === 'object') extras.fields = err.fields;
+      if (typeof err.field === 'string') extras.field = err.field;
+      sendError(res, err.status, err.code, err.message, extras);
+      return;
+    }
+    log.error('console endpoint failed', err);
+    sendError(res, 500, 'internal', 'Something went wrong. Try again.');
+  }
 }
 
 module.exports = { ConsoleError, applyCors, parseAllowedOrigins, postEndpoint, requireVerifiedUser, sendError };

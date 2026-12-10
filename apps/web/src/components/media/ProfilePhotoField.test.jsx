@@ -115,7 +115,7 @@ describe('ProfilePhotoField', () => {
     expect(first).toBe('profile-photos/attendee-1/server-1/photo.webp');
     expect(uploadRequest).toHaveBeenCalledWith('https://functions.example.test/profilePhotoUpload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ contentType: 'image/png', data: 'Y3JvcA==' }),
     });
     expect(first).not.toBe('profile-photos/attendee-1/photo.png');

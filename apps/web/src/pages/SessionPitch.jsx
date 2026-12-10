@@ -163,7 +163,9 @@ export default function SessionPitch() {
     if (!email) { setError('Sign in with a verified email address before submitting.'); return; }
     setBusy(true);
     try {
-      const result = await call('submitSessionPitch', body);
+      // The submission key makes a repeat answer with the stored pitch, so a
+      // submit that already ran with its answer lost is sent again (#1790).
+      const result = await call('submitSessionPitch', body, { alreadyDone: 'resend' });
       setSaved({ id: result.id, email: user.email });
     } catch (err) {
       setError(`${err.message} Your answers are still here. Select Submit pitch again.`);

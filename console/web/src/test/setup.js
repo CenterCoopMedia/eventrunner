@@ -7,6 +7,9 @@ import { afterEach, beforeEach, vi } from 'vitest';
 // the server through api.js, which each test mocks. The Firebase entry
 // module is mocked here so no test can start the SDK by accident.
 vi.mock('../firebase.js', () => ({ app: {}, auth: {} }));
+// jsdom does not implement navigation. A write whose first try already ran
+// reloads the page (api.js); tests assert the call.
+vi.mock('../pageReload.js', () => ({ reloadPage: vi.fn() }));
 
 // jsdom has no layout engine. Existing page tests use the wide setup layout;
 // responsive tests supply a changing MediaQueryList at the browser boundary.

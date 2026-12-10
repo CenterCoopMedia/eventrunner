@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { auth } from './firebase.js';
 import { ApiError, callApi } from './api.js';
+import { reloadPage } from './pageReload.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -106,6 +107,7 @@ describe('callApi', () => {
     vi.stubGlobal('fetch', fetch);
     let outcome;
     const request = callApi(name).then((value) => { outcome = value; });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     await vi.advanceTimersByTimeAsync(60000);
     expect(outcome).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -223,5 +225,95 @@ describe('callApi', () => {
       json: async () => ({ error: { code, message } }),
     }));
     await expect(callApi('getTeam')).rejects.toThrow('We could not complete this action. Try again.');
+  });
+
+  it('a double click whose answer was lost and that already ran reloads the page once, and settles as unconfirmed if the page stays', async () => {
+    auth.currentUser = { getIdToken: async () => 't' };
+    reloadPage.mockClear();
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'already-done', message: 'This request already ran.' } }) });
+    vi.stubGlobal('fetch', fetch);
+    const body = { orgId: 'o1', email: 'dee@example.org' };
+    // A beforeunload guard answered with Stay keeps the page: the calls must
+    // still end, as a lost answer the caller can read back.
+    const answers = await Promise.allSettled([callApi('inviteMember', body), callApi('inviteMember', body)]);
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const answer of answers) {
+      expect(answer.status).toBe('rejected');
+      expect(answer.reason).toMatchObject({ code: 'network', noAnswer: true });
+    }
+  });
+
+  it('a write still running after every check settles as unconfirmed, not as a refusal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: { code: 'request-in-progress', message: 'Still running.' } }) });
+    vi.stubGlobal('fetch', fetch);
+    let outcome;
+    callApi('inviteMember', { orgId: 'o1', email: 'slow@example.org' }).catch((error) => { outcome = error; });
+    while (outcome === undefined) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(outcome).toMatchObject({ code: 'network', noAnswer: true });
+    vi.useRealTimers();
+  });
+
+  it('retries a write that got no answer with the same key, and sends a double click once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: { code: 'request-in-progress', message: 'Still running.' } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ inviteId: 'i1' }) });
+    vi.stubGlobal('fetch', fetch);
+    const body = { orgId: 'o1', email: 'cal@example.org' };
+    const first = callApi('inviteMember', body);
+    const second = callApi('inviteMember', body);
+    let settled = false;
+    Promise.allSettled([first, second]).then(() => { settled = true; });
+    while (!settled) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(await first).toEqual({ inviteId: 'i1' });
+    expect(await second).toEqual({ inviteId: 'i1' });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+    vi.useRealTimers();
+  });
+
+  it('retries a gateway failure with no body under the same key, since the write may have run', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    auth.currentUser = { uid: 'u1', getIdToken: async () => 't' };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 504, json: async () => { throw new SyntaxError('not JSON'); } })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ inviteId: 'i1' }) });
+    vi.stubGlobal('fetch', fetch);
+    let result;
+    callApi('inviteMember', { orgId: 'o1', email: 'gw@example.org' }).then((value) => { result = value; });
+    while (result === undefined) {
+      await new Promise((resolve) => { globalThis.setImmediate(resolve); });
+      vi.advanceTimersByTime(5000);
+    }
+    expect(result).toEqual({ inviteId: 'i1' });
+    const keys = fetch.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('sends no key with a read', async () => {
+    auth.currentUser = { getIdToken: async () => 't' };
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ team: [] }) }));
+    vi.stubGlobal('fetch', fetch);
+    await callApi('getTeam', {});
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Idempotency-Key');
   });
 });

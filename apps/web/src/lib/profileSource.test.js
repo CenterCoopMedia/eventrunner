@@ -166,7 +166,7 @@ describe('saveOwnProfile custom badges (ADR 0011)', () => {
   });
 
   it('reports a badge save with no answer as unconfirmed and writes nothing more', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const failure = saveOwnProfile('u1', { displayName: 'Rae', customBadges: ['Reader', 'Writer'] }, {
       user, previousCustomBadges: ['Reader'],
     });

@@ -72,6 +72,7 @@ import { NAV_PLACEMENT_LABELS } from '../../lib/themeRuntime.js';
 import '../AdminApp.jsx';
 import './AdminPageEditor.jsx';
 import { waitForListener } from '../testListeners.js';
+import { reloadPage } from '@/lib/pageReload.js';
 
 const SCHOLARSHIPS_DRAFT = {
   id: 'scholarships',
@@ -850,6 +851,25 @@ describe('page editor', () => {
     expect(bodyOf(0).create).toBeUndefined();
     expect(urlOf(1)).toMatch(/\/cmsPublish$/);
     expect(bodyOf(1)).toEqual({ collection: 'cmsPages', docIds: ['scholarships'] });
+  });
+
+  it('keeps the form and publishes nothing when a save already ran with its answer lost', async () => {
+    draftDocs = [SCHOLARSHIPS_DRAFT];
+    fetch
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(errorResponse(409, 'already-done', 'This request already ran.'));
+    await renderAt('/admin/pages/scholarships');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+    expect(await screen.findByText('This was already saved. Reload to see the latest version before publishing.')).toBeInTheDocument();
+    // The retry is the same save, under the same key; no revision is read back
+    // or adopted, and nothing is published.
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetch.mock.calls[0][1].headers['Idempotency-Key']);
+    expect(readAdminPage).not.toHaveBeenCalled();
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled();
   });
 
   it('keeps typed text after a revision conflict and loads the newer version on request', async () => {

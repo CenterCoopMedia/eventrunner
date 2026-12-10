@@ -98,5 +98,8 @@ export async function setSessionBookmarked({ user, sessionId, bookmarked, expect
     toError: (fields) => new BookmarkRequestError(fields),
     refusal: 'The bookmark could not be saved. Try again.',
     unconfirmed: 'The server did not confirm the bookmark. It may be saved. Your schedule shows what is stored.',
+    // Setting a bookmark to the same state again changes nothing, so a
+    // write that already ran with its answer lost is sent again (#1790).
+    alreadyDone: 'resend',
   });
 }

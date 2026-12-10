@@ -343,7 +343,7 @@ function createCheckTicketingHealthHandler(deps) {
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { getDb } = require('../core/firestore.cjs');
   const { getAuth } = require('firebase-admin/auth');

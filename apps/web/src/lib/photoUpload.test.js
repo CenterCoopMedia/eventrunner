@@ -26,7 +26,7 @@ describe('profile photo upload', () => {
     expect(await uploadProfilePhoto({ uid: 'owner', file })).toEqual({ path: 'profile-photos/owner/server-id/photo.webp', expiresAtMs: 20_000 });
     expect(request).toHaveBeenCalledWith('https://functions.example.test/profilePhotoUpload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-id-token', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       body: JSON.stringify({ contentType: 'image/png', data: 'cGhvdG8=' }),
     });
   });
@@ -45,7 +45,8 @@ describe('profile photo upload', () => {
       json: async () => ({ error: { code: 'photo-quota', message: 'Photo storage is full.' } }),
     });
     await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toThrow('Photo storage is full.');
-    request.mockRejectedValueOnce(new Error('network'));
+    // A lost answer is retried with the same key before it is reported.
+    request.mockRejectedValue(new Error('network'));
     await expect(uploadProfilePhoto({ uid: 'owner', file })).rejects.toMatchObject({ code: 'unconfirmed' });
   });
 });

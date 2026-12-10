@@ -29,7 +29,7 @@ async function invokeCommerceHandler(factory, req, res) {
 }
 
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { ticketingSecretNames } = require('./providers/index.cjs');
   const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');

@@ -16,6 +16,9 @@
 // part-way publish with a queueId) is the server's own account of what
 // happened, so it is a refusal whose message is kept intact.
 
+import { IDEMPOTENCY_HEADER, newKey, runIntent } from 'shared/requestIntent';
+import { reloadPage } from '@/lib/pageReload.js';
+
 export const CONFIRMED = 'confirmed';
 export const REFUSED = 'refused';
 export const UNCONFIRMED = 'unconfirmed';
@@ -48,18 +51,66 @@ export function responseOutcome(status, body) {
   return REFUSED;
 }
 
+// A write whose result this page cannot confirm; the caller's lost-answer
+// recovery (#1525) reads it back.
+const lostAnswer = (answer) => ({ outcome: UNCONFIRMED, status: answer.status, body: null });
+
 /**
  * POST a JSON body with a Bearer token and classify the answer. Never throws
  * for a network failure: a request that left and got no answer is
  * `unconfirmed`.
  *
+ * A write carries one idempotency key per intent (shared/requestIntent) and
+ * is retried with that key while no answer arrives or the server reports
+ * the first try still running. A repeat of a try that already ran is told so
+ * (the server keeps no answers, #1790). `alreadyDone` picks what happens
+ * then: `reload` (the default) reloads the page to show the result;
+ * `resend` sends once more with a new key, for an endpoint that answers a
+ * repeat with its first success; `report` returns the already-done answer
+ * so the caller reads the result back and goes on; `unconfirmed` answers as
+ * a lost answer, for a caller whose own recovery (#1525) reads it back and
+ * keeps the rest of its form. `idempotent: false` is
+ * for a call that only reads.
+ *
  * @param {string} url
  * @param {{ token: string, body?: object, fetchImpl?: typeof fetch,
- *           headers?: Record<string, string>, signal?: AbortSignal }} options
+ *           headers?: Record<string, string>, signal?: AbortSignal,
+ *           idempotent?: boolean, alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed',
+ *           intent?: object }} options `intent`
+ *           passes delays or sleep to runIntent
  * @returns {Promise<{ outcome: 'confirmed'|'refused'|'unconfirmed',
  *   status: number, body: any }>} status is 0 when no answer came back
  */
-export async function postAuthed(url, { token, body, fetchImpl, headers = {}, signal } = {}) {
+export async function postAuthed(url, { token, body, fetchImpl, headers = {}, signal, idempotent = true, alreadyDone = 'reload', intent = {} } = {}) {
+  const send = (extra) => postOnce(url, { token, body, fetchImpl, headers: { ...headers, ...extra }, signal });
+  if (!idempotent) return send({});
+  const recover = {
+    resend: () => send({ [IDEMPOTENCY_HEADER]: newKey() }),
+    report: (answer) => answer,
+    unconfirmed: lostAnswer,
+  }[alreadyDone];
+  return runIntent({
+    onAlreadyDone: reloadPage,
+    unconfirmed: lostAnswer,
+    recover,
+    scope: token ?? '',
+    ...intent,
+    url,
+    body,
+    signal,
+    attempt: async (key) => {
+      const answer = await send({ [IDEMPOTENCY_HEADER]: key });
+      // Retry only when no answer arrived. A coded failure (`internal`
+      // included) is the server's answer, and it released the key, so a
+      // retry would run the action again.
+      const noAnswer = answer.outcome === UNCONFIRMED && (answer.status === 0 || answer.status === 408 || answer.body === null);
+      // request-in-progress and already-done are handled by runIntent.
+      return { result: answer, retry: noAnswer, code: answer.body?.error?.code };
+    },
+  });
+}
+
+async function postOnce(url, { token, body, fetchImpl, headers, signal }) {
   const send = fetchImpl ?? fetch;
   let response;
   try {
@@ -121,11 +172,12 @@ export function isUnconfirmedError(error) {
  * @param {{ token: string|null, body?: object, fetchImpl?: typeof fetch,
  *           headers?: Record<string, string>,
  *           toError: (fields: { code: string, status: number, message: string, error: object }) => Error,
- *           refusal: string, unconfirmed?: string }} options
+ *           refusal: string, unconfirmed?: string,
+ *           alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed' }} options
  * @returns {Promise<any>}
  */
-export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE }) {
-  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers });
+export async function postAuthedOrThrow(url, { token, body, fetchImpl, headers, toError, refusal, unconfirmed = UNCONFIRMED_MESSAGE, alreadyDone, intent }) {
+  const { outcome, status, body: answer } = await postAuthed(url, { token, body, fetchImpl, headers, alreadyDone, intent });
   if (outcome === CONFIRMED) return answer;
   if (outcome === UNCONFIRMED) throw toError({ code: UNCONFIRMED, status, message: unconfirmed, error: {} });
   const error = answer?.error ?? {};

@@ -34,7 +34,7 @@ export class SpeakerInviteError extends Error {
   }
 }
 
-async function post(name, body, { idToken = null, unconfirmed } = {}) {
+async function post(name, body, { idToken = null, unconfirmed, alreadyDone } = {}) {
   // Static demo build: there is no functions origin behind it, and unlike
   // Firestore (taken offline wholesale in firebase.js) a bare fetch has
   // nothing switching it off. Refusing here is what makes the claim true at
@@ -66,6 +66,7 @@ async function post(name, body, { idToken = null, unconfirmed } = {}) {
     }),
     refusal: 'The invitation request could not be confirmed. Try again.',
     unconfirmed,
+    alreadyDone,
   });
   return payload ?? {};
 }
@@ -84,9 +85,12 @@ export function validateSpeakerInvite(token) {
 export function acceptSpeakerInvite({ token, idToken }) {
   // The server answers a repeat from the same account with the original
   // success, so a second press is how the speaker checks (#1525). A reload
-  // would not: validation treats a used invitation as invalid.
+  // would not: validation treats a used invitation as invalid. So an accept
+  // that already ran with its answer lost is sent again with a new key, and
+  // that same-account repeat answers with the success (#1790).
   return post('acceptSpeakerInvite', { token }, {
     idToken,
+    alreadyDone: 'resend',
     unconfirmed: 'The server did not confirm your answer. It may have gone through. Select “Accept the invitation” again to check. Repeating it from this account is safe.',
   });
 }

@@ -1,0 +1,259 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { idempotentHandler } = require('./onRequest.cjs');
+
+const SRC = path.join(__dirname, '..');
+
+function sourceFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) sourceFiles(full, out);
+    else if (entry.name.endsWith('.cjs') && !entry.name.endsWith('.test.cjs')) out.push(full);
+  }
+  return out;
+}
+
+test('every HTTP function is created through core/onRequest, so every write gets the key handling', () => {
+  const direct = sourceFiles(SRC)
+    .filter((file) => file !== path.join(__dirname, 'onRequest.cjs'))
+    .filter((file) => /require\(['"]firebase-functions\/v2\/https['"]\)/.test(fs.readFileSync(file, 'utf8')))
+    .map((file) => path.relative(SRC, file));
+  assert.deepEqual(direct, []);
+});
+
+function fakeDb() {
+  const docs = new Map();
+  const ref = (p) => ({
+    path: p,
+    update: async (data) => { docs.set(p, { ...docs.get(p), ...data }); },
+    delete: async () => { docs.delete(p); },
+  });
+  let queue = Promise.resolve();
+  return {
+    stored: () => [...docs.values()],
+    collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
+    runTransaction(fn) {
+      const run = queue.then(() => fn({
+        get: async (r) => ({ exists: docs.has(r.path), data: () => ({ ...docs.get(r.path) }) }),
+        create: (r, data) => { docs.set(r.path, data); },
+      }));
+      queue = run.catch(() => {});
+      return run;
+    },
+  };
+}
+
+function call(handler, { token, key, origin, body = { text: 'Doors open' } }) {
+  const headers = { authorization: `Bearer ${token}`, 'idempotency-key': key, ...(origin ? { origin } : {}) };
+  const req = { method: 'POST', headers, body, get: (name) => headers[name.toLowerCase()] };
+  const res = {
+    statusCode: 200,
+    sent: null,
+    headers: {},
+    status(code) { res.statusCode = code; return res; },
+    set(name, value) { res.headers[name] = value; return res; },
+    json(body) { res.sent = body; return res; },
+  };
+  return handler(req, res).then(() => res);
+}
+
+test('a site write repeated with its key runs once per signed-in user', async () => {
+  let runs = 0;
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  const handler = idempotentHandler(async (req, res) => {
+    runs += 1;
+    res.json({ id: `item-${runs}` });
+  }, { getDb: () => db, getAuth: () => auth });
+  const key = 'k-0123456789abcdef';
+  const [a, b] = await Promise.all([call(handler, { token: 'u1', key }), call(handler, { token: 'u1', key })]);
+  // One runs; the other is told the first is still running or already ran.
+  const answers = [a, b].filter((res) => res.statusCode !== 409);
+  assert.deepEqual(answers.map((res) => res.sent), [{ id: 'item-1' }]);
+  for (const res of [a, b].filter((r) => r.statusCode === 409)) {
+    assert.ok(['request-in-progress', 'already-done'].includes(res.sent.error.code));
+  }
+  assert.equal((await call(handler, { token: 'u1', key })).sent.error.code, 'already-done');
+  assert.deepEqual((await call(handler, { token: 'u2', key })).sent, { id: 'item-2' });
+  assert.equal(runs, 2);
+});
+
+test('the replay scope never stands in for an endpoint\'s own, stricter token check', async () => {
+  const { verifyAuthToken } = require('./auth.cjs');
+  const db = fakeDb();
+  const scopeAuth = { verifyIdToken: async (token) => ({ uid: token }) };
+  const strict = { calls: 0, verifyIdToken: async () => { strict.calls += 1; throw new Error('token too old'); } };
+  let decoded = 'unset';
+  const handler = idempotentHandler(async (req, res) => {
+    decoded = await verifyAuthToken({ auth: strict }, req);
+    res.status(decoded ? 200 : 401).json({});
+  }, { getDb: () => db, getAuth: () => scopeAuth });
+  const res = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(strict.calls, 1);
+  assert.equal(decoded, null);
+  assert.equal(res.statusCode, 401);
+});
+
+test('a read endpoint is never claimed, and an already-done answer carries the CORS headers', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let reads = 0;
+  const read = idempotentHandler(async (req, res) => { reads += 1; res.json({ n: reads }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'getSentEmail',
+  });
+  await call(read, { token: 'u1', key: 'k-0123456789abcdef' });
+  await call(read, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(reads, 2);
+
+  const previous = process.env.EVENT_ALLOWED_ORIGINS;
+  process.env.EVENT_ALLOWED_ORIGINS = 'https://event.example';
+  try {
+    const write = idempotentHandler(async (req, res) => { res.json({ ok: true }); }, {
+      getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+    });
+    await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
+    const replay = await call(write, { token: 'u1', key: 'k-fedcba9876543210', origin: 'https://event.example' });
+    assert.equal(replay.statusCode, 409);
+    assert.equal(replay.sent.error.code, 'already-done');
+    assert.equal(replay.headers['Access-Control-Allow-Origin'], 'https://event.example');
+  } finally {
+    if (previous === undefined) delete process.env.EVENT_ALLOWED_ORIGINS;
+    else process.env.EVENT_ALLOWED_ORIGINS = previous;
+  }
+});
+
+test('a revoked token never reaches the claims made for its user', async () => {
+  const db = fakeDb();
+  const revoked = new Set();
+  const checks = [];
+  const auth = {
+    verifyIdToken: async (token, checkRevoked) => {
+      checks.push(checkRevoked);
+      if (checkRevoked && revoked.has(token)) throw Object.assign(new Error('revoked'), { code: 'auth/id-token-revoked' });
+      return { uid: 'u1' };
+    },
+  };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 1 });
+  revoked.add('old');
+  // Unscoped, so the claim is out of reach and the handler runs its own check.
+  assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 2 });
+  assert.ok(checks.every((value) => value === true));
+});
+
+test('a call with no action is a read where the endpoint defaults to a read', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  for (const endpoint of ['invoiceAdmin', 'ticketingCommerceAdmin']) {
+    const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
+      getDb: () => db, getAuth: () => auth, target: () => endpoint,
+    });
+    const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body: {} });
+    const again = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body: {} });
+    assert.notDeepEqual(first.sent, again.sent, `${endpoint} replayed a read`);
+  }
+});
+
+test('a token that cannot be checked now is refused before the write runs, so a retry cannot run it twice', async () => {
+  const db = fakeDb();
+  let down = true;
+  const auth = {
+    verifyIdToken: async () => {
+      if (down) throw Object.assign(new Error('unavailable'), { code: 'auth/internal-error' });
+      return { uid: 'u1' };
+    },
+  };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  const refused = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(refused.statusCode, 503);
+  assert.equal(refused.sent.error.code, 'auth-unavailable');
+  assert.equal(runs, 0);
+  assert.deepEqual(db.stored(), []);
+  // The client's retry with the same key runs it once, under a claim.
+  down = false;
+  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 1 });
+  assert.equal((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent.error.code, 'already-done');
+  assert.equal(runs, 1);
+});
+
+test('a token Firebase Auth calls invalid reaches the endpoint, which refuses it', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async () => { throw Object.assign(new Error('expired'), { code: 'auth/id-token-expired' }); } };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.status(401).json({ error: { code: 'unauthenticated' } }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  const res = await call(handler, { token: 'old', key: 'k-0123456789abcdef' });
+  assert.equal(res.statusCode, 401);
+  assert.equal(runs, 1);
+  // A refusal releases the claim.
+  assert.deepEqual(db.stored(), []);
+});
+
+test('a repeat of a write runs once and no answer body is stored', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => {
+    runs += 1;
+    res.json({ invoice: { id: 'inv-2', billingEmail: 'payer@example.org' } });
+  }, { getDb: () => db, getAuth: () => auth, target: () => 'invoiceAdmin' });
+  const body = { action: 'duplicate', id: 'inv-1' };
+  const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body });
+  assert.equal(first.sent.invoice.id, 'inv-2');
+  const repeat = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body });
+  assert.equal(repeat.statusCode, 409);
+  assert.deepEqual(repeat.sent, { error: { code: 'already-done', message: 'This request already ran.' } });
+  assert.equal(JSON.stringify(repeat.sent).includes('payer@example.org'), false);
+  // No answer body is stored for any endpoint.
+  assert.equal(JSON.stringify(db.stored()).includes('payer@example.org'), false);
+  for (const record of db.stored()) assert.equal('response' in record || 'body' in record, false);
+  assert.equal(runs, 1);
+});
+
+test('a request the admission gate refuses writes no claim and never runs the endpoint', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const refuse = () => async (req, res) => { res.status(401).json({ error: { code: 'unauthorized' } }); };
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ ok: true }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'sendOtpCode', admit: refuse,
+  });
+  const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  const again = await Promise.all([1, 2].map(() => call(handler, { token: 'u1', key: 'k-0123456789abcdef' })));
+  for (const res of [first, ...again]) assert.equal(res.statusCode, 401);
+  assert.deepEqual(db.stored(), []);
+  assert.equal(runs, 0);
+});
+
+test('an admitted request is claimed once, so a double and a concurrent submit run once', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const admit = (next) => (req, res) => next(req, res);
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ ok: true }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'sendOtpCode', admit,
+  });
+  const answers = await Promise.all([1, 2, 3].map(() => call(handler, { token: 'u1', key: 'k-0123456789abcdef' })));
+  answers.push(await call(handler, { token: 'u1', key: 'k-0123456789abcdef' }));
+  assert.equal(runs, 1);
+  assert.equal(answers.filter((res) => res.statusCode === 200).length, 1);
+});
+
+test('an endpoint gate is passed as admit, never wrapped inside the claimed handler', () => {
+  const inside = sourceFiles(SRC)
+    .filter((file) => /onRequest\([^\n]*\b(gated|withAppCheckGate)\(/.test(fs.readFileSync(file, 'utf8')))
+    .map((file) => path.relative(SRC, file));
+  assert.deepEqual(inside, []);
+});

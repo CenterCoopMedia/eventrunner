@@ -645,7 +645,9 @@ describe('the update editor', () => {
           ? () => resolve(response({ id: EDITED_DRAFT.id, status: 'dirty' }))
           : () => reject(new TypeError('Failed to fetch'));
       });
-      fetch.mockReturnValueOnce(firstSave);
+      // A lost reply is retried automatically with the same key; every try loses it.
+      const attempts = outcome === 'late success' ? 1 : 4;
+      for (let i = 0; i < attempts; i += 1) fetch.mockReturnValueOnce(firstSave);
       const saveButton = () => screen.getByRole('button', { name: 'Save', exact: true });
       const unknownMessage = /could not tell if this was saved|have not heard back about this save/i;
       const savedMessage = 'Draft saved. It is not live until you publish it.';
@@ -672,7 +674,7 @@ describe('the update editor', () => {
       fetch.mockResolvedValueOnce(response({ id: PUBLISHED.id, status: 'dirty' }));
       fireEvent.click(saveButton());
       await screen.findByText(savedMessage, { selector: '[role="status"]' });
-      expect(callsTo('cmsSaveUpdate').map((call) => bodyOf(call).id)).toEqual([EDITED_DRAFT.id, PUBLISHED.id]);
+      expect(callsTo('cmsSaveUpdate').map((call) => bodyOf(call).id)).toEqual([...Array(attempts).fill(EDITED_DRAFT.id), PUBLISHED.id]);
 
       if (outcome !== 'late success') {
         fireEvent.click(screen.getByRole('link', { name: 'Open edited update' }));

@@ -186,7 +186,7 @@ function createLogClientErrorHandler({ db, notifyOperator, now = Date.now, log =
 
 /** Deployable exports: logClientError. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
 
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';

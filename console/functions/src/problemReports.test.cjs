@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { makeFakeDb, makeReq, makeRes } = require('./fakes.cjs');
-const { cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived } = require('./problemReports.cjs');
+const { REPORT_ALLOWED_HEADERS, cleanPageUrl, readReport, redact, reportOriginAllowed, reportProblemHandler, sendReportArrivalMail, sendReportReceived } = require('./problemReports.cjs');
+const { IDEMPOTENCY_HEADER } = require('shared/requestIntent');
 const { reportReceivedMessage } = require('./mailer.cjs');
 const { getProblemReportReceipts, readProblemReportScreenshot } = require('./problemReportReceipts.cjs');
 const { notifyProblemReport } = require('./applicationStatus.cjs');
@@ -328,4 +329,9 @@ test('a synthetic reporter keeps a marked receipt and never reaches the triage s
   await reportProblemHandler(other.deps)(makeReq({ token: jwt('er-rehearsal'), body: BODY }), real);
   assert.equal(other.sent.length, 1, 'a real reporter on the same site still reaches triage');
   assert.equal(other.deps.db.read(`problem_report_receipts/${real.body.id.replace(/^er_/, '')}`).synthetic, undefined);
+});
+
+test('the report preflight allows every header the console client sends, the idempotency key included', () => {
+  const allowed = REPORT_ALLOWED_HEADERS.split(',').map((name) => name.trim().toLowerCase());
+  for (const name of ['Content-Type', 'Authorization', IDEMPOTENCY_HEADER]) assert.ok(allowed.includes(name.toLowerCase()), name);
 });

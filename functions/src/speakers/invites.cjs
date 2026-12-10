@@ -1025,7 +1025,7 @@ function createAcceptSpeakerInviteHandler({ db, auth, getConfig, sendEmail, now 
 
 /** Deployable exports. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const { SEND_SECRETS_BY_PROVIDER } = require('../email/send.cjs').internals;
   const { internals: otpInternals } = require('../auth/otp.cjs');
@@ -1104,12 +1104,12 @@ function buildHandlers() {
     listSpeakerInvites: onRequest({ region }, withCors(async (req, res) => {
       await createListSpeakerInvitesHandler(buildBaseDeps())(req, res);
     })),
-    validateSpeakerInvite: onRequest({ region }, gated(async (req, res) => {
+    validateSpeakerInvite: onRequest({ region }, async (req, res) => {
       await createValidateSpeakerInviteHandler(buildBaseDeps())(req, res);
-    })),
-    acceptSpeakerInvite: onRequest({ region, secrets }, gated(async (req, res) => {
+    }, { admit: gated }),
+    acceptSpeakerInvite: onRequest({ region, secrets }, async (req, res) => {
       await createAcceptSpeakerInviteHandler(buildMailDeps())(req, res);
-    })),
+    }, { admit: gated }),
   };
 }
 

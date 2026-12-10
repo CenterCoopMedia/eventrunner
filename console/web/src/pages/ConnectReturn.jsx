@@ -34,13 +34,20 @@ export default function ConnectReturn() {
     (async () => {
       let message;
       try {
-        const body = await callApi('completeConnection', { provider, state, ...(denied ? { denied: true } : { code }) });
+        // The state and code are used up, so a reload could not finish this:
+        // a completion that already ran is reported instead (#1790).
+        const body = await callApi('completeConnection', { provider, state, ...(denied ? { denied: true } : { code }) }, { alreadyDone: 'report' });
         target = target || setupPath(body.orgId, body.appId, stepById('tickets'));
         message = body.connected
           ? { kind: 'success', text: `Your ${account} is connected.` }
           : { kind: 'info', text: `Your ${account} is not connected. Try again.` };
       } catch (err) {
-        message = { kind: 'error', text: err.message };
+        message = err.code === 'already-done' && !denied
+          // It ran and its answer was lost; the setup page reads the
+          // connection as stored.
+          ? { kind: 'info', text: `The ${account} connection finished. Its status is shown here.` }
+          : { kind: 'error', text: err.message };
+        if (err.code === 'already-done' && !target) target = '/';
       }
       if (target) navigate(target, { replace: true, state: { connectionMessage: message } });
       else setFailure(message.text);

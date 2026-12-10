@@ -126,6 +126,8 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/config',
       'shared/config/lifecycle',
       'shared/config/publicPath',
+      'shared/requestIntent',
+      'shared/siteReadCalls',
       'shared/config/socialAccounts',
       'shared/routing',
       'shared/page',

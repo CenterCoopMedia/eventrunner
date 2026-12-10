@@ -128,6 +128,9 @@ export async function markSocialNotificationRead({
     toError: ({ code, status, message }) => requestError(code, status, message),
     refusal: 'The notification could not be marked read. Try again.',
     unconfirmed: 'The server did not confirm the read state. Try “Mark as read” again.',
+    // Marking read again keeps the first readAt, so a read that already ran
+    // with its answer lost is sent again (#1790).
+    alreadyDone: 'resend',
   });
   if (payload?.notificationId !== notificationId || typeof payload.readAt !== 'string'
       || !Number.isFinite(Date.parse(payload.readAt))) {

@@ -776,7 +776,7 @@ const INGEST_SECRETS_BY_PROVIDER = {
 
 /** Deployable exports: emailDeliveryWebhook only. */
 function buildHandlers() {
-  const { onRequest } = require('firebase-functions/v2/https');
+  const { onRequest } = require('../core/onRequest.cjs');
   const { defineSecret } = require('firebase-functions/params');
   const providerName = (process.env.EVENT_EMAIL_PROVIDER || '').trim();
   const secrets = (INGEST_SECRETS_BY_PROVIDER[providerName] || []).map(defineSecret);

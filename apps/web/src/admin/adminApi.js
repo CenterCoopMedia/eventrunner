@@ -15,12 +15,13 @@
 // A request that got no answer, or an answer that does not say whether the
 // change was stored, throws AdminApiError('unconfirmed') with a sentence
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
+import { isSiteReadCall } from 'shared/siteReadCalls';
 import { noteAdminWrite } from './adminWriteClock.js';
 import { useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
-import { REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
+import { ALREADY_SAVED_MESSAGE, REFUSED_MESSAGE, UNREACHABLE_MESSAGE } from './userMessage.js';
 
 /** Leading context the server prepends before the joined field errors. */
 const MESSAGE_PREFIX_RE = /^[^:]*Invalid [a-z]+:\s*/i;
@@ -89,24 +90,10 @@ export function fieldErrorsOf(message) {
     });
 }
 
-// Calls that only read. Their lost answer is a load failure, not an
-// unconfirmed change (#1525). The actions match the servers' own read sets:
-// ticketing/commerceAdmin.cjs, admin/invoices.cjs, announcements/messages.cjs,
-// reminders/schedules.cjs, speakers/mailTemplates.cjs, speakers/reminders.cjs,
-// admin/webAddress.cjs and cms/organizationRepresentatives.cjs. webAddress
-// `check` is not one: it can store the connection state.
-const READ_ENDPOINT = /^(get|list|read|preview|scan|export|cmsGet|ticketingList|webMcpCheck)/;
-const READ_ACTIONS = new Set([
-  'catalog', 'export', 'get', 'list', 'load', 'order', 'orders', 'preview', 'previewSend',
-  'promoCodes', 'promoRedemptions', 'reviewCount', 'settings', 'status', 'template', 'templates', 'tickets',
-]);
-
-// A preview or dry run of a write endpoint (sessions/pitchNotices.cjs
-// `preview`, imports/recordImport.cjs `dryRun`) sends and stores nothing.
-function isReadCall(name, body) {
-  return READ_ENDPOINT.test(name) || READ_ACTIONS.has(body?.action)
-    || body?.preview === true || body?.dryRun === true;
-}
+// Calls that only read (shared/siteReadCalls isSiteReadCall). Their lost
+// answer is a load failure, not an unconfirmed change (#1525), and they carry
+// no idempotency key.
+const isReadCall = isSiteReadCall;
 
 /**
  * POST one admin endpoint with the caller's ID token.
@@ -114,9 +101,12 @@ function isReadCall(name, body) {
  * @param {string} name Deployed function name, e.g. 'cmsSavePage'.
  * @param {object} body JSON body.
  * @param {() => Promise<string>} getIdToken
+ * @param {{ alreadyDone?: 'reload'|'resend'|'report'|'unconfirmed' }} [options] what a
+ *   repeat of a write that already ran does (lib/authedWrite postAuthed);
+ *   with `report` it throws code `already-done`
  * @returns {Promise<object>} the parsed JSON response
  */
-export async function callAdminEndpoint(name, body, getIdToken) {
+export async function callAdminEndpoint(name, body, getIdToken, { alreadyDone } = {}) {
   let token;
   try {
     token = await getIdToken();
@@ -128,7 +118,12 @@ export async function callAdminEndpoint(name, body, getIdToken) {
     });
   }
 
-  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, { token, body });
+  const { outcome, status, body: payload } = await postAuthed(`${functionsOrigin()}/${name}`, {
+    token,
+    body,
+    idempotent: !isReadCall(name, body),
+    alreadyDone,
+  });
   if (outcome === UNCONFIRMED && status === 0 && isReadCall(name, body)) {
     // A read changes nothing, so a lost answer is only a load failure.
     throw new AdminApiError({ code: 'unreachable', status, message: UNREACHABLE_MESSAGE });
@@ -148,8 +143,11 @@ export async function callAdminEndpoint(name, body, getIdToken) {
     throw new AdminApiError({
       code: typeof error.code === 'string' ? error.code : 'unknown',
       status,
-      message:
-        typeof error.message === 'string' && error.message
+      // A save that already ran had its answer lost; the form stays, and
+      // the editor never adopts a revision it did not get (#1790).
+      message: error.code === 'already-done'
+        ? ALREADY_SAVED_MESSAGE
+        : typeof error.message === 'string' && error.message
           ? error.message
           : REFUSED_MESSAGE,
       queueId: typeof payload?.queueId === 'string' ? payload.queueId : null,
@@ -179,13 +177,13 @@ function conflictOf(error) {
 export function useAdminApi() {
   const { user } = useAuth();
   return useCallback(
-    (name, body, { freshToken = false } = {}) =>
+    (name, body, { freshToken = false, alreadyDone } = {}) =>
       callAdminEndpoint(name, body, () => {
         if (!user || typeof user.getIdToken !== 'function') {
           return Promise.reject(new Error('not signed in'));
         }
         return freshToken ? user.getIdToken(true) : user.getIdToken();
-      }),
+      }, { alreadyDone }),
     [user],
   );
 }

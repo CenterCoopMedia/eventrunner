@@ -80,7 +80,9 @@ test('pitch entries survive the steps, sign-in, keyboard validation, a lost resp
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // One committed request loses its answer. The next request must replay it.
+  // One committed request loses its answer. The client's retry with the
+  // same key is told it already ran, and sending again with a new key
+  // answers with the stored pitch, so the visitor sees the success.
   const receiptSince = mailFileSize();
   await page.route('**/submitSessionPitch', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
@@ -88,10 +90,6 @@ test('pitch entries survive the steps, sign-in, keyboard validation, a lost resp
     await route.abort('failed');
     await page.unroute('**/submitSessionPitch');
   });
-  await page.getByRole('button', { name: 'Submit pitch' }).click();
-  await expect(page.getByText(/Your answers are still here. Select Submit pitch again/)).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Submit pitch' })).toBeEnabled();
   await page.getByRole('button', { name: 'Submit pitch' }).click();
   await expect(page.getByRole('heading', { name: 'Your pitch is saved' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your pitch is saved' }).locator('..')).toBeFocused();
