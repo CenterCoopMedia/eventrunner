@@ -171,6 +171,18 @@ test('validateImportRequest: requires mapping.email and mapping.id', () => {
   assert.equal(validateImportRequest({ mapping: { email: 'E', id: 'I' }, rows: [{}] }).ok, true);
 });
 
+test('validateImportRequest: refuses at preview a file too large to commit in one transaction', () => {
+  const mapping = { email: 'E', id: 'I' };
+  const wide = (i) => ({ E: `p${i}@example.org`, I: `t${i}`, ...Object.fromEntries(Array.from({ length: 60 }, (_, c) => [`extra${c}`, 'x'.repeat(400)])) });
+  const tooLarge = validateImportRequest({ mapping, rows: Array.from({ length: 500 }, (_, i) => wide(i)) });
+  assert.equal(tooLarge.ok, false);
+  assert.match(tooLarge.message, /Split it into smaller files/);
+  // Cells past the stored cap do not count: only what the commit would write.
+  const longCells = Array.from({ length: 500 }, (_, i) => ({ E: `p${i}@example.org`, I: `t${i}`, note: 'y'.repeat(100000) }));
+  assert.equal(validateImportRequest({ mapping, rows: longCells }).ok, true);
+  assert.equal(validateImportRequest({ mapping, rows: Array.from({ length: 500 }, (_, i) => ({ E: `p${i}@example.org`, I: `t${i}` })) }).ok, true);
+});
+
 test('validateImportRequest: rejects too many rows and non-array rows', () => {
   const mapping = { email: 'E', id: 'I' };
   assert.equal(validateImportRequest({ mapping, rows: 'nope' }).ok, false);

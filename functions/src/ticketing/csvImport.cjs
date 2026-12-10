@@ -47,6 +47,16 @@ const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 const MAX_IMPORT_ROWS = 500;
 /** Guards against one absurd cell (a pasted document, not a ticket record). */
 const MAX_CELL_LENGTH = 500;
+/**
+ * A confirmed import commits every row in one transaction, and Firestore
+ * refuses a request over 10 MiB, which would import nothing. Each ticket
+ * stores its row as `raw` plus up to ten mapped fields of at most
+ * MAX_CELL_LENGTH each (about 2.5 MB over MAX_IMPORT_ROWS), so 4 MiB of row
+ * text leaves headroom under the limit. The bound is checked at preview, so
+ * a file that cannot commit is never offered for confirmation.
+ */
+const MAX_IMPORT_ROW_BYTES = 4 * 1024 * 1024;
+const TOO_LARGE_MESSAGE = 'This file is too large to import at once. Split it into smaller files and import each one.';
 /** Every mapping target the admin may point at a CSV column. */
 const REQUIRED_MAPPING_FIELDS = ['email', 'id'];
 const OPTIONAL_MAPPING_FIELDS = [
@@ -70,6 +80,11 @@ function isPlainObject(v) {
 function cell(v) {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   return typeof v === 'string' ? v.trim().slice(0, MAX_CELL_LENGTH) : '';
+}
+
+/** A row as a ticket stores it in `raw`: every cell trimmed and capped. */
+function storedRow(row) {
+  return Object.fromEntries(Object.entries(row).map(([k, v]) => [cell(k) || k, cell(v)]));
 }
 
 /**
@@ -107,6 +122,9 @@ function validateImportRequest(body) {
     return { ok: false, message: `rows: at most ${MAX_IMPORT_ROWS} rows per import — split larger files` };
   }
   if (!rows.every(isPlainObject)) return { ok: false, message: 'rows: every row must be a JSON object' };
+  if (Buffer.byteLength(JSON.stringify(rows.map(storedRow))) > MAX_IMPORT_ROW_BYTES) {
+    return { ok: false, message: TOO_LARGE_MESSAGE };
+  }
 
   return { ok: true, mapping: cleanMapping, rows, dryRun: body.dryRun !== false };
 }
@@ -192,7 +210,7 @@ function mapRow({ row, mapping }) {
       // Original row, for support forensics (§3.3 TicketRecord.raw) —
       // capped the same way every cell is, so an oversized paste cannot
       // balloon one ticket document.
-      raw: Object.fromEntries(Object.entries(row).map(([k, v]) => [cell(k) || k, cell(v)])),
+      raw: storedRow(row),
     },
   };
 }
