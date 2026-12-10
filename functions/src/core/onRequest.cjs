@@ -35,6 +35,12 @@ function scopeOf(getAuth) {
   };
 }
 
+// Site endpoints whose write answers carry private data (billing contacts,
+// attendee names and addresses). A repeat of one of their writes runs once
+// and is told it already ran; its answer is never stored for replay, since a
+// replay comes before the endpoint's own, current authorization check.
+const PRIVATE_ANSWER_ENDPOINTS = new Set(['invoiceAdmin', 'ticketingCommerceAdmin', 'ticketingCheckIn', 'ticketingImportCsv']);
+
 function idempotentHandler(handler, {
   getDb = () => require('./firestore.cjs').getDb(),
   getAuth = () => require('firebase-admin/auth').getAuth(),
@@ -46,6 +52,7 @@ function idempotentHandler(handler, {
     scopeOf: scopeOf(getAuth),
     endpoint: target,
     isRead: (req) => isSiteReadCall(target(), req.body),
+    keepsAnswer: () => !PRIVATE_ANSWER_ENDPOINTS.has(target()),
     log,
   }, handler);
   return (req, res) => {

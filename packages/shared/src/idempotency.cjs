@@ -33,6 +33,11 @@ const IN_PROGRESS = Object.freeze({
   message: 'This request is still running. Wait a moment before you check the result.',
 });
 
+const ALREADY_DONE = Object.freeze({
+  code: 'already-done',
+  message: 'This request already ran. Reload the page to see its result.',
+});
+
 function sha256(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
 }
@@ -65,6 +70,7 @@ async function claimReplay({ db, id, scope, endpoint, now = Date.now }) {
       return { state: 'claimed' };
     }
     const record = snap.data();
+    if (record.state === 'done' && record.response === null) return { state: 'done' };
     if (record.state === 'done') return { state: 'replay', status: record.status, body: JSON.parse(record.response) };
     return { state: 'running' };
   });
@@ -74,12 +80,18 @@ async function claimReplay({ db, id, scope, endpoint, now = Date.now }) {
  * Wrap an express-style handler. A POST without the header runs as before.
  * `scopeOf(req)` names whose answer this is (a uid, or `public`). A null
  * scope means it cannot be told, and the request runs with no replay.
+ * `keepsAnswer(req)` false marks an answer that holds private data: the
+ * action still runs once, but its answer is not stored, and a repeat is told
+ * it already ran (409 already-done). A stored answer is replayed before the
+ * endpoint's own authorization, so private data is never stored to replay.
  *
  * The handler's `res.json` stores a 2xx answer before it is sent, so a
  * reply the browser never received is still replayable. Any other answer,
  * or a thrown error, releases the claim.
  */
-function withIdempotency({ getDb, scopeOf, endpoint = () => '', isRead = () => false, log = console, now = Date.now }, handler) {
+function withIdempotency({
+  getDb, scopeOf, endpoint = () => '', isRead = () => false, keepsAnswer = () => true, log = console, now = Date.now,
+}, handler) {
   return async (req, res) => {
     const key = req?.method === 'POST' ? idempotencyKeyOf(req) : null;
     if (key === null || isRead(req)) return handler(req, res);
@@ -99,6 +111,11 @@ function withIdempotency({ getDb, scopeOf, endpoint = () => '', isRead = () => f
       res.status(claim.status).json(claim.body);
       return undefined;
     }
+    if (claim.state === 'done') {
+      // The action ran and its answer holds private data, so it was not kept.
+      res.status(409).json({ error: { ...ALREADY_DONE } });
+      return undefined;
+    }
     if (claim.state === 'running') {
       res.set('Retry-After', '1');
       res.status(409).json({ error: { ...IN_PROGRESS } });
@@ -113,7 +130,7 @@ function withIdempotency({ getDb, scopeOf, endpoint = () => '', isRead = () => f
       res.json = send;
       const status = res.statusCode || 200;
       const store = status >= 200 && status < 300
-        ? ref.update({ state: 'done', status, response: JSON.stringify(body ?? null) })
+        ? ref.update({ state: 'done', status, response: keepsAnswer(req) ? JSON.stringify(body ?? null) : null })
         : Promise.reject(null);
       settled = store.then(
         () => send(body),

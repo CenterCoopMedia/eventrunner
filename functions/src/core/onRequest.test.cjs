@@ -181,3 +181,21 @@ test('a token that cannot be verified gets no replay, so nothing is stored for a
   down = false;
   assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 3, private: true });
 });
+
+test('a repeat of a write whose answer holds private data runs once and gets no stored body', async () => {
+  const db = fakeDb();
+  const auth = { verifyIdToken: async (token) => ({ uid: token }) };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => {
+    runs += 1;
+    res.json({ invoice: { id: 'inv-2', billingEmail: 'payer@example.org' } });
+  }, { getDb: () => db, getAuth: () => auth, target: () => 'invoiceAdmin' });
+  const body = { action: 'duplicate', id: 'inv-1' };
+  const first = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body });
+  assert.equal(first.sent.invoice.id, 'inv-2');
+  const repeat = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body });
+  assert.equal(repeat.statusCode, 409);
+  assert.deepEqual(repeat.sent, { error: { code: 'already-done', message: 'This request already ran. Reload the page to see its result.' } });
+  assert.equal(JSON.stringify(repeat.sent).includes('payer@example.org'), false);
+  assert.equal(runs, 1);
+});
