@@ -14,7 +14,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import Motif, { MOTIF_SLOTS } from './Motif.jsx';
+import Motif, { MOTIF_SLOTS, useMotifArt } from './Motif.jsx';
+import EventConfigContext from '../../contexts/EventConfigContext.jsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..', '..');
@@ -79,5 +80,30 @@ describe('Motif', () => {
         ).toBe(true);
       }
     }
+  });
+
+  it('draws owner art as a decorative image in place of the mask, keeping its own colors', () => {
+    const { container } = render(<Motif slot="empty-state" src="https://cdn.test/cat.png" />);
+    const img = container.querySelector('img');
+    expect(img).toHaveAttribute('src', 'https://cdn.test/cat.png');
+    expect(img).toHaveAttribute('alt', '');
+    expect(img).toHaveAttribute('aria-hidden', 'true');
+    expect(img).toHaveClass('motif-art', 'motif-art--empty-state');
+    expect(img).not.toHaveClass('motif');
+    expect(indexCss).toMatch(/\.motif-art \{[^}]*pointer-events: none;/);
+  });
+
+  it('reads only an uploaded path from config/theme.motifArt, and nothing outside a provider', () => {
+    function Probe({ slot }) {
+      return <span data-testid="art">{useMotifArt(slot) ?? 'bundled'}</span>;
+    }
+    const theme = { motifArt: { divider: 'branding/a1b2/vine.svg', 'empty-state': 'branding/flat.svg' } };
+    const inside = (slot) => render(
+      <EventConfigContext.Provider value={{ theme }}><Probe slot={slot} /></EventConfigContext.Provider>,
+    ).container.textContent;
+    expect(inside('divider')).toContain('branding%2Fa1b2%2Fvine.svg');
+    expect(inside('empty-state')).toBe('bundled');
+    expect(inside('nameplate-mark')).toBe('bundled');
+    expect(render(<Probe slot="divider" />).container.textContent).toBe('bundled');
   });
 });

@@ -31,10 +31,21 @@
 // only (the nameplate's mark, the nameplate's closing divider, and the
 // public empty state).
 //
+// OWNER ART. An owner may upload their own drawing for the three rendered
+// slots (`config/theme.motifArt`). That art keeps its own colors, so it is
+// the one case drawn as an <img>: a mask would flatten a colored drawing
+// into a silhouette and paint an opaque raster as a solid block. It shows
+// whatever the active set is, because the upload is the owner's choice;
+// an empty slot keeps the set's bundled drawing.
+//
 // A motif is decorative. It is `aria-hidden`, it never carries meaning, and
 // `pointer-events: none` keeps it out of the way of everything that does. A
 // mark that carries meaning is an icon (see WayfindingIcon.jsx), not a
 // motif.
+
+import { useContext } from 'react';
+import EventConfigContext from '../../contexts/EventConfigContext.jsx';
+import { uploadedBrandingSrc } from '../../lib/mediaSource.js';
 
 /**
  * Slot → the class that draws it.
@@ -53,15 +64,47 @@ const SLOT_CLASS = Object.freeze({
   'empty-state': 'motif--empty-state',
 });
 
+/** Slot → the class that sizes owner art. Literal strings, for the same reason. */
+const ART_CLASS = Object.freeze({
+  divider: 'motif-art--divider',
+  'nameplate-mark': 'motif-art--nameplate-mark',
+  'empty-state': 'motif-art--empty-state',
+});
+
 /** The launch slots (brief §3.8). Kept in step with design/tokens/motifs.json. */
 export const MOTIF_SLOTS = Object.freeze(Object.keys(SLOT_CLASS));
 
 /**
- * @param {{ slot: string, className?: string }} props
+ * The owner's uploaded art for a slot, or null for the bundled drawing.
+ * Only an uploaded media-library path counts (`uploadedBrandingSrc`).
+ * Outside an EventConfigProvider (specimen pages, isolated renders) there
+ * is no theme, so the bundled drawing shows.
+ *
+ * @param {string} slot
+ * @returns {string|null}
  */
-export default function Motif({ slot, className = '' }) {
+export function useMotifArt(slot) {
+  const theme = useContext(EventConfigContext)?.theme;
+  return uploadedBrandingSrc(theme?.motifArt?.[slot]);
+}
+
+/**
+ * @param {{ slot: string, className?: string, src?: string|null }} props
+ */
+export default function Motif({ slot, className = '', src = null }) {
   const slotClass = SLOT_CLASS[slot];
   if (!slotClass) return null;
+  if (src && ART_CLASS[slot]) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        data-motif-slot={slot}
+        className={['motif-art', ART_CLASS[slot], className].filter(Boolean).join(' ')}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"

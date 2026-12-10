@@ -143,6 +143,28 @@ const LOGO_SLOT_LABELS = {
   favicon: 'Favicon',
 };
 
+/**
+ * The owner's own art for the motif slots (`config/theme.motifArt`), in the
+ * order the page shows them. An empty slot keeps the illustration set's drawing.
+ */
+const MOTIF_ART_FIELDS = [
+  {
+    slot: 'empty-state',
+    label: 'Empty page drawing',
+    hint: 'Shows above the message on a page with nothing in it yet, such as an empty schedule. Leave it empty to use the illustration set’s drawing.',
+  },
+  {
+    slot: 'divider',
+    label: 'Divider under the event name',
+    hint: 'A wide, short drawing that runs under the event name in the page heading. Leave it empty to use the illustration set’s divider.',
+  },
+  {
+    slot: 'nameplate-mark',
+    label: 'Mark beside the event name',
+    hint: 'A small square drawing. It shows when “Show a small drawing beside the event name” is on. Leave it empty to use the illustration set’s mark.',
+  },
+];
+
 const LOGO_SLOT_HINTS = {
   primary: 'Your main logo. It shows at the top of every page and every email. Emails need a PNG or JPG.',
   mark: 'A square version for tight spaces. A square PNG from 512 to 4096 pixels on a side also becomes the app icon.',
@@ -231,6 +253,10 @@ function toForm(theme) {
   for (const slot of LOGO_SLOTS) {
     logos[slot] = typeof theme?.logos?.[slot] === 'string' ? theme.logos[slot] : '';
   }
+  const motifArt = {};
+  for (const { slot } of MOTIF_ART_FIELDS) {
+    motifArt[slot] = typeof theme?.motifArt?.[slot] === 'string' ? theme.motifArt[slot] : '';
+  }
   const tokens = { light: {}, dark: {} };
   for (const mode of ['light', 'dark']) {
     for (const key of THEME_COLOR_KEYS) {
@@ -248,6 +274,7 @@ function toForm(theme) {
     fonts,
     hyphenateWords: theme?.hyphenateWords !== false,
     logos,
+    motifArt,
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
     nameplateMark: theme?.nameplateMark === true,
     sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
@@ -335,6 +362,9 @@ export function toThemeDoc(form) {
     fonts: filled(form.fonts),
     hyphenateWords: form.hyphenateWords,
     logos: filled(form.logos),
+    // Written even when empty, so removing the last upload brings the
+    // illustration set's drawings back over a snapshot that had art.
+    motifArt: filled(form.motifArt),
     mode: form.mode,
   };
   if (form.preset) {
@@ -490,7 +520,7 @@ const BRANDING_TASKS = [
   { id: 'identity', label: 'Identity', description: 'Logos and icon' },
   { id: 'page-style', label: 'Page style', description: 'Style, colors, layout and light or dark' },
   { id: 'workspace', label: 'Workspace', description: 'Colors for the admin' },
-  { id: 'advanced', label: 'Advanced', description: 'Type, shape and color overrides' },
+  { id: 'advanced', label: 'Advanced', description: 'Type, illustrations, shape and color overrides' },
 ];
 
 const STORED_PALETTE_LABEL = 'Stored palette';
@@ -1244,6 +1274,24 @@ export default function AdminBranding() {
                     checked={form.nameplateMark}
                     onChange={(nameplateMark) => setForm((current) => ({ ...current, nameplateMark }))}
                   />
+                </div>
+                <p className="mt-md text-admin-sm text-admin-ink-secondary">
+                  Use your own drawings in place of the set’s. Your files keep their own colors. The browser tab icon and the square icon are under Logo and icon.
+                </p>
+                <div className="admin-branding-grid mt-sm grid gap-md">
+                  {MOTIF_ART_FIELDS.map(({ slot, label, hint }) => (
+                    <ImagePicker
+                      key={slot}
+                      folder="branding"
+                      label={label}
+                      hint={hint}
+                      value={form.motifArt[slot]}
+                      onChange={(value) =>
+                        setForm((c) => ({ ...c, motifArt: { ...c.motifArt, [slot]: value } }))
+                      }
+                      error={fieldErrors.get(`theme.motifArt.${slot}`)}
+                    />
+                  ))}
                 </div>
               </section>
 

@@ -114,6 +114,13 @@ const THEME_DENSITY_STEPS = Object.freeze({
 const THEME_LOGO_SLOTS = Object.freeze(['primary', 'mark', 'footer', 'ogDefault', 'favicon']);
 
 /**
+ * The motif slots an owner may fill with their own art (`config/theme.motifArt`).
+ * Each holds an uploaded media-library path; an empty slot keeps the motif
+ * set's bundled drawing. These are the three slots the site renders.
+ */
+const THEME_MOTIF_ART_SLOTS = Object.freeze(['nameplate-mark', 'divider', 'empty-state']);
+
+/**
  * Every top-level field a `config/theme` document may carry.
  *
  * PR2 adds four (brief §4, §5.2): `preset` names the base look, `optionPicks`
@@ -130,7 +137,7 @@ const THEME_LOGO_SLOTS = Object.freeze(['primary', 'mark', 'footer', 'ogDefault'
  */
 const THEME_DOC_KEYS = Object.freeze([
   'colors', 'fonts', 'hyphenateWords', 'texture', 'radius', 'density', 'mode', 'header',
-  'logos', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
+  'logos', 'motifArt', 'placeholderLogos', 'preset', 'optionPicks', 'tokens', 'motifSet',
   'brandColor', 'navPlacement', 'adminScheme', 'headerLogo', 'footerLogo', 'logoAlt', 'heroLogo',
   'nameplateMark', 'sectionBand', 'imageTreatment',
 ]);
@@ -1339,6 +1346,7 @@ module.exports = {
   THEME_DENSITIES,
   THEME_DENSITY_STEPS,
   THEME_LOGO_SLOTS,
+  THEME_MOTIF_ART_SLOTS,
   THEME_DOC_KEYS,
   THEME_HEADER_LOGOS,
   THEME_SECTION_BANDS,

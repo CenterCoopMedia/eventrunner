@@ -1508,6 +1508,24 @@
   [data-motif-set='cartographic'] .motif--empty-state {
     display: none;
   }
+  /* Owner art (config/theme.motifArt) keeps its own colors, so it is an
+     <img> sized like the slot it replaces, not a mask. The header mark's
+     size comes from .site-header-motif-mark. */
+  .motif-art {
+    pointer-events: none;
+    object-fit: contain;
+  }
+  .motif-art--divider {
+    display: block;
+    block-size: 2rem;
+    inline-size: 100%;
+  }
+  .motif-art--empty-state {
+    display: block;
+    block-size: 8rem;
+    inline-size: 100%;
+    object-position: left center;
+  }
   .motif--section-mark {
     block-size: 1.25em;
     inline-size: 1.25em;

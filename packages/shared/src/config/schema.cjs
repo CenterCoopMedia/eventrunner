@@ -45,6 +45,7 @@ const {
   THEME_IMAGE_TREATMENTS,
   THEME_LOGO_ALT_MAX,
   THEME_LOGO_SLOTS,
+  THEME_MOTIF_ART_SLOTS,
   THEME_MODE_POLICIES,
   THEME_RADIUS_IDS,
   THEME_DENSITIES,
@@ -1020,6 +1021,20 @@ function validateTheme(theme) {
         }
         if (!isNonEmptyString(value)) {
           errors.push(`theme.logos.${slot}: must be a nonempty storage path`);
+        }
+      }
+    }
+  }
+
+  if (theme.motifArt != null) {
+    if (typeof theme.motifArt !== 'object' || Array.isArray(theme.motifArt)) {
+      errors.push('theme.motifArt: must be an object');
+    } else {
+      for (const [slot, value] of Object.entries(theme.motifArt)) {
+        if (!THEME_MOTIF_ART_SLOTS.includes(slot)) {
+          errors.push(`theme.motifArt.${slot}: unknown motif slot`);
+        } else if (!isNonEmptyString(value)) {
+          errors.push(`theme.motifArt.${slot}: must be a nonempty storage path`);
         }
       }
     }

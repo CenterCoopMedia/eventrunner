@@ -144,6 +144,9 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     // resolves that to the base header.
     header: theme.header,
     logos: theme.logos,
+    // The owner's own motif art, so the shell draws it before config/theme
+    // arrives instead of swapping the bundled drawing out.
+    motifArt: theme.motifArt,
     // Where the logo shows and how it is described (#1167). The shell and
     // the home hero draw from this snapshot before config/theme arrives.
     headerLogo: theme.headerLogo,

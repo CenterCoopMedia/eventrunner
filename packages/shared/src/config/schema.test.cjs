@@ -935,6 +935,18 @@ test('validateTheme accepts a site navigation placement, and rejects a stranger'
   assert.ok(errors.some((e) => e.startsWith('theme.navPlacement:') && e.includes('"floating"')));
 });
 
+test('validateTheme accepts owner motif art for the three rendered slots only', () => {
+  const base = { colors: {} };
+  const art = { 'empty-state': 'branding/a1/cat.png', divider: 'branding/a2/vine.svg', 'nameplate-mark': 'branding/a3/mark.png' };
+  assert.equal(validateTheme({ ...base, motifArt: art }).ok, true);
+  assert.equal(validateTheme({ ...base, motifArt: {} }).ok, true);
+  const bad = validateTheme({ ...base, motifArt: { 'section-mark': 'branding/a4/x.png', divider: '' } });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.includes('theme.motifArt.section-mark: unknown motif slot'));
+  assert.ok(bad.errors.includes('theme.motifArt.divider: must be a nonempty storage path'));
+  assert.ok(validateTheme({ ...base, motifArt: ['x'] }).errors.includes('theme.motifArt: must be an object'));
+});
+
 test('validateTheme accepts the header logo choice, footer switch and logo description, issue 1167', () => {
   const base = { colors: {} };
   for (const headerLogo of ['name', 'logo', 'both']) {
