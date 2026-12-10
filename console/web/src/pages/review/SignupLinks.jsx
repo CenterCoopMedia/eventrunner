@@ -141,10 +141,10 @@ export default function SignupLinks() {
     setBusy(true);
     try {
       const body = await callApi('createSignupLink', { organizationName: clean, recipientEmail });
+      await load();
       setCreated(body);
       setName('');
       setRecipient('');
-      await load();
     } catch (err) {
       if (err.field === 'organizationName') {
         setFieldError(err.message);
@@ -225,7 +225,7 @@ export default function SignupLinks() {
         </ActionFeedback> : null}
       </form>
 
-      {created ? <NewLink key={created.link.id} created={created} /> : null}
+      <p className="section"><Link to="/review">Go to the review queue</Link></p>
 
       <h2 id="links-list-title" tabIndex={-1} className="section">Links</h2>
       {loadError && !Object.values(results).some((result) => result?.refreshError) ? <ActionFeedback kind="error">
@@ -252,7 +252,7 @@ export default function SignupLinks() {
         </ul>
       ) : null}
 
-      <p className="section"><Link to="/review">Go to the review queue</Link></p>
+      {created ? <NewLink key={created.link.id} created={created} /> : null}
     </section>
   );
 }
