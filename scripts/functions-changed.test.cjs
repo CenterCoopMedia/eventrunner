@@ -33,7 +33,7 @@ const reader = (functions, latest = {}) => async (url) => {
 };
 
 test('code: a deploy runs with no deployed SHA, or when any deployed SHA differs on the functions surface', () => {
-  assert.match(codeChange({ deployedSHAs: [], runSHA: RUN, globs: GLOBS, run: git() }), /no earlier deploy/);
+  assert.match(codeChange({ deployedSHAs: [], runSHA: RUN, globs: GLOBS, run: git() }), /no complete deploy/);
   assert.equal(codeChange({ deployedSHAs: [RUN], runSHA: RUN, globs: GLOBS, run: git() }), '');
   assert.equal(codeChange({ deployedSHAs: [LIVE, ATTEMPT], runSHA: RUN, globs: GLOBS, run: git() }), '');
   const reason = codeChange({ deployedSHAs: [LIVE, ATTEMPT], runSHA: RUN, globs: GLOBS, run: git({ [ATTEMPT]: 'functions/a.cjs\nfunctions/b.cjs\n' }) });

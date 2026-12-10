@@ -23,7 +23,7 @@ const SHA = /^[0-9a-f]{40}$/;
 /** @returns {string} why the code changed, or '' */
 function codeChange({ deployedSHAs, runSHA, globs, run = spawnSync }) {
   if (!SHA.test(runSHA || '')) throw new Error('invalid run SHA');
-  if (deployedSHAs.length === 0) return 'no earlier deploy of this environment is on record';
+  if (deployedSHAs.length === 0) return 'no complete deploy of this environment is on record';
   for (const sha of deployedSHAs) {
     if (!SHA.test(sha)) throw new Error('invalid deployed SHA');
     if (sha === runSHA) continue;

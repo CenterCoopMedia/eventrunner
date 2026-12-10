@@ -158,6 +158,11 @@ test('a passing guard outputs the live SHA and every newer attempt for the funct
   assert.deepEqual(result.outputs, [`deployed-shas=${OLDER} ${NEWER}\n`]);
   const first = await guard({ envValues: { GITHUB_OUTPUT: '/test-output' } });
   assert.deepEqual(first.outputs, ['deployed-shas=\n']);
+  // A retry of a partial first deploy has attempts but no complete deploy, so
+  // no SHA proves its functions are whole.
+  const retry = await guard({ runs: [run(1, RUN, [{ conclusion: 'failure' }])], envValues: { GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(retry.code, 0, retry.messages);
+  assert.deepEqual(retry.outputs, ['deployed-shas=\n']);
 });
 
 test('an environment never deployed permits its first deploy', async () => {

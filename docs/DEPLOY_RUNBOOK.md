@@ -391,7 +391,7 @@ Actions tab → Deploy → Run workflow
 on **every** run regardless of the `provision` input — that input exists for operator
 intent and log clarity, not as a gate. The same job sets the Storage bucket's CORS rule to GET and HEAD from the site's own origins and `EVENT_ALLOWED_ORIGINS`, replacing any earlier rule, so pages can read image display-size manifests (#1128). The Storage rules role in §2 is required before this dispatch. `bootstrap: true` is the actual gate: it is what skips
 `content` (and, transitively, `build`/`hosting`/`smoke`) on this run. A bootstrap always deploys
-functions, and so does any run for an environment with no earlier deploy on record.
+functions, and so does any run for an environment with no complete deploy on record.
 
 The first Functions deploy contains event handlers with retry enabled. Firebase CLI requires an
 explicit acceptance for a new retry policy, even in non-interactive mode. `--force` gives that

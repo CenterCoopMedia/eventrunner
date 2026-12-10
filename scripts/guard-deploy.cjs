@@ -245,7 +245,10 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
       writeSummary(env.GITHUB_STEP_SUMMARY, `Intentional rollback enabled: ${context()}\n\nReason: ${JSON.stringify(reason)}\n`);
       log.log(`Intentional rollback enabled; reason=${JSON.stringify(reason)}; ${context()}`);
     }
-    if (env.GITHUB_OUTPUT) writeOutput(env.GITHUB_OUTPUT, `deployed-shas=${[liveSHA, ...live.attemptedSHAs].filter(Boolean).join(' ')}\n`);
+    // With no complete deploy on record (a new or partly built environment),
+    // no SHA proves the deployed functions are whole, so none is passed on.
+    const deployed = liveSHA ? [liveSHA, ...live.attemptedSHAs] : [];
+    if (env.GITHUB_OUTPUT) writeOutput(env.GITHUB_OUTPUT, `deployed-shas=${deployed.join(' ')}\n`);
     log.log(`Deploy guard passed; ${context()}`);
     return 0;
   } catch (error) {
