@@ -370,6 +370,18 @@ const computeAccount = (ctx) => `${ctx.projectNumber}-compute@developer.gservice
 const summary = (notes) => (notes.length > 0 ? notes.join('; ') : 'already right');
 const functionUrl = (ctx, name) => `https://${ctx.region}-${ctx.projectId}.cloudfunctions.net/${name}`;
 
+async function readOwnedActiveProjectNumber(ctx, label) {
+  const { appId, projectId } = ctx;
+  const project = await google(ctx, label, projectResource(ctx));
+  if (project.projectId !== projectId || project.labels?.[OWNER_LABEL] !== ownerLabel(appId)) {
+    throw new Error(`project ${projectId} was not made for this request`);
+  }
+  if (project.state !== 'ACTIVE') throw new Error(`project ${projectId} is ${project.state || 'unknown'}`);
+  const number = typeof project.name === 'string' ? project.name.match(/^projects\/(\d+)$/)?.[1] : null;
+  if (!number) throw new Error(`project ${projectId} has no valid project number`);
+  return number;
+}
+
 const policyHolds = (bindings, { role, member }) => bindings.some((binding) => (
   binding.role === role && !binding.condition && binding.members?.includes(member)
 ));
@@ -1395,7 +1407,7 @@ async function syncTicketing({ appId, deps }) {
   if (app?.stripeSetup?.state === 'applied') return 0;
   const authorizedAt = app && activeStripeSetup(app);
   const { projectId, site, environment, domain, region } = record?.resources || {};
-  if (!authorizedAt || record?.state !== 'done' || !projectId || !site || !environment || !domain || !region) {
+  if (!authorizedAt || record?.appId !== appId || record.state !== 'done' || !projectId || !site || !environment || !domain || !region) {
     throw new Error('the event must have a completed build and an authorized Stripe connection');
   }
 
@@ -1413,6 +1425,7 @@ async function syncTicketing({ appId, deps }) {
       || target.stored.get('EVENT_HOSTING_SITE') !== site || !['manual', 'stripe'].includes(target.stored.get('EVENT_TICKETING_PROVIDER'))) {
     throw new Error('the deployment environment is not the event’s spreadsheet or Stripe site');
   }
+  ctx.projectNumber = await readOwnedActiveProjectNumber(ctx, 'ticket sync: read the project');
 
   // A missing catalog is already closed. Preserve draft inventory and prevent a previously saved catalog from opening during the switch.
   const client = clientDb(projectId);
@@ -2273,14 +2286,7 @@ async function syncAccess({ appId, deps }) {
 
   const ctx = { appId, projectId, deps };
   try {
-    const project = await google(ctx, 'access sync: read the project', projectResource(ctx));
-    const number = typeof project.name === 'string' ? project.name.match(/^projects\/(\d+)$/)?.[1] : null;
-    if (project.projectId !== projectId || project.labels?.[OWNER_LABEL] !== ownerLabel(appId)) {
-      throw new Error(`project ${projectId} was not made for this request`);
-    }
-    if (project.state !== 'ACTIVE') throw new Error(`project ${projectId} is ${project.state || 'unknown'}`);
-    if (!number) throw new Error(`project ${projectId} has no valid project number`);
-    ctx.projectNumber = number;
+    ctx.projectNumber = await readOwnedActiveProjectNumber(ctx, 'access sync: read the project');
 
     const compute = computeAccount(ctx);
     const resource = accountResource(ctx, compute);

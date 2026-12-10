@@ -1867,7 +1867,17 @@ test('apply an Owner’s Stripe authorization to an existing spreadsheet site wi
   await fake.clientFirestore.doc('tickets/sheet-1').set(importedTicket);
   await fake.clientFirestore.doc('ticket_catalog/current').set({ salesPaused: false, revision: 5, ticketTypes: [] });
   const oldRuns = fake.state.runs.length;
+  const labels = fake.state.project.labels;
+  fake.state.project.labels = {};
+  await assert.rejects(sync(), /was not made for this request/);
+  assert.equal(fake.clientFirestore.read('ticket_catalog/current').salesPaused, false);
+  fake.state.project.labels = labels;
   assert.equal(await sync(), 0);
+  for (const secret of ['TICKETING_API_TOKEN', 'TICKETING_WEBHOOK_SECRET']) {
+    const policy = fake.state.policies[`secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${secret}`];
+    const accessors = policy.find(({ role }) => role === 'roles/secretmanager.secretAccessor');
+    assert.deepEqual(accessors.members, [`serviceAccount:${COMPUTE}`]);
+  }
   assert.equal(fake.state.variables.EVENT_TICKETING_PROVIDER, 'stripe');
   assert.equal(fake.state.variables.EVENT_STRIPE_ACCOUNT_ID, undefined);
   assert.equal(fake.clientFirestore.read('ticket_catalog/current').salesPaused, true);
