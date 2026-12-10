@@ -19,6 +19,16 @@ import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 
 const PACKS = Object.freeze({ blocks: 'BLOCKS_AVATARS', doodles: 'DOODLES_AVATARS' });
+// Friendly faces only (Joe, Dec. 10, 2026): smiling or neutral. A frowning,
+// grimacing, angry, crying or distressed face, or one with heavy brows, is
+// left out. A face the packs add later stays out until someone reviews it
+// and names it here.
+const FRIENDLY = Object.freeze(new Set([
+  'blocks/bright-eyed', 'blocks/tall-deadpan', 'blocks/manic-glee', 'blocks/zen-bliss', 'blocks/shy-glance',
+  'blocks/wink-swagger', 'blocks/snooze-drift', 'blocks/cheeky-bleb', 'blocks/ecstatic-pop',
+  'doodles/sparkling', 'doodles/starry-grin', 'doodles/smirking', 'doodles/blissful', 'doodles/beaming',
+  'doodles/laughing-tear', 'doodles/sunglasses', 'doodles/heart-eyes',
+]));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'apps/web/src/components/editorial/avatarArt');
 const MOTION = "[data-theme-options~='avatar-motion']";
@@ -81,7 +91,7 @@ const packs = {};
 for (const [pack, exportName] of Object.entries(PACKS)) {
   packs[pack] = [];
   for (const item of readPack(pack, exportName)) {
-    if (!compositorOnly(item.keyframes ?? '')) continue;
+    if (!FRIENDLY.has(item.id) || !compositorOnly(item.keyframes ?? '')) continue;
     const scope = `.avatar-art[data-art='${item.id}']`;
     if (item.baseRules) css.append(postcss.parse(item.baseRules.replaceAll('{R}', scope)));
     if (item.animRules) motion.append(postcss.parse(item.animRules.replaceAll('{S}', `${MOTION} ${scope}`)));
@@ -104,4 +114,7 @@ fs.writeFileSync(
 );
 const formatted = css.toString().replace(/}(?!\n)/g, '}\n');
 fs.writeFileSync(path.join(OUT, 'avatarArt.css'), `${header('/*').replace(/\n(?=.)/g, ' */\n').replace(/\n$/, ' */\n')}${formatted}`);
+const kept = new Set(Object.values(packs).flat().map((item) => item.id));
+const missing = [...FRIENDLY].filter((id) => !kept.has(id));
+if (missing.length) throw new Error(`friendly faces not vendored: ${missing.join(', ')}`);
 console.log(Object.entries(packs).map(([pack, items]) => `${pack}: ${items.length}`).join(', '));
