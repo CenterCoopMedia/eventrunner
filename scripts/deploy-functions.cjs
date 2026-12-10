@@ -432,12 +432,16 @@ function deployFailure(deployment) {
   return Number.isInteger(deployment.status) && deployment.status > 0 ? deployment.status : 1;
 }
 
-/** Print a failed CLI child's causes and say whether a scoped retry can recover it. */
-function cliFailure(message, result, { inventory, localFunctions, log }) {
+/**
+ * Print a failed CLI child's causes and say whether a scoped retry can recover it.
+ * `owed` is the work this attempt never reached: null when the whole attempt
+ * scope is still owed, or the ids of functions it never deployed.
+ */
+function cliFailure(message, result, { inventory, localFunctions, log, owed }) {
   const deployedKeys = new Set(inventory.map(label));
   const detail = describeFailure(result.debugLog, { isNew: (id, region) => !deployedKeys.has(label({ id, region })) });
   printFailure(log, message, result, detail);
-  return { code: deployFailure(result), recovery: detail.recovery, localFunctions };
+  return { code: deployFailure(result), recovery: detail.recovery, localFunctions, owed };
 }
 
 function incompleteDeployment(deployed, localFunctions, pendingRetry = []) {
@@ -478,7 +482,7 @@ async function deployRetryPolicies({
     + plan.functions.map(label).join(', '));
   const targeted = await run(firebaseDeployArgs({ projectId, only: plan.selectors.join(','), force: true }), { stdio: 'inherit' });
   if (failed(targeted)) {
-    return cliFailure('deploy-functions: targeted deploy of retry policies failed', targeted, { inventory, localFunctions, log });
+    return cliFailure('deploy-functions: targeted deploy of retry policies failed', targeted, { inventory, localFunctions, log, owed: null });
   }
 
   let targetedInventory;
@@ -489,8 +493,9 @@ async function deployRetryPolicies({
     return { code: 1 };
   }
   const pendingRetry = pendingRetryPolicies(targetedInventory, plan.functions);
+  // The attempt's main deploy has not run yet, so its whole scope is still owed.
   return pendingRetry.length > 0
-    ? incompleteDeployment(targetedInventory, localFunctions, pendingRetry)
+    ? { ...incompleteDeployment(targetedInventory, localFunctions, pendingRetry), owed: null }
     : null;
 }
 
@@ -558,13 +563,14 @@ async function deployAttempt({
         log.log(`deploy-functions: recovery group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
         const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), { stdio: 'inherit' });
         if (failed(deployment)) {
-          return cliFailure('deploy-functions: recovery group failed', deployment, { inventory, localFunctions, log });
+          const owed = batches.slice(index + 1).flatMap((later) => later.selectors.map((selector) => selector.slice('functions:'.length)));
+          return cliFailure('deploy-functions: recovery group failed', deployment, { inventory, localFunctions, log, owed });
         }
       }
     } else {
       const deployment = await run(firebaseDeployArgs({ projectId, only: 'functions' }), { stdio: 'inherit' });
       if (failed(deployment)) {
-        return cliFailure('deploy-functions: Firebase deploy failed', deployment, { inventory, localFunctions, log });
+        return cliFailure('deploy-functions: Firebase deploy failed', deployment, { inventory, localFunctions, log, owed: [] });
       }
     }
   }
@@ -576,7 +582,7 @@ async function deployAttempt({
     log.error(diagnosticFailure('deploy-functions: could not verify the deployed functions', 'post-deploy-inventory', error));
     return { code: 1 };
   }
-  return incompleteDeployment(deployed, localFunctions);
+  return { ...incompleteDeployment(deployed, localFunctions), owed: [] };
 }
 
 /**
@@ -648,7 +654,8 @@ async function deployInitialFunctions({ projectId, discoverFunctions, readConfig
     log.log(`deploy-functions: initial group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
     const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(','), force: true }), { stdio: 'inherit' });
     if (failed(deployment)) {
-      return cliFailure('deploy-functions: initial function group failed', deployment, { inventory, localFunctions, log });
+      // Later groups are creates, so the absent-function check in recovery covers them.
+      return cliFailure('deploy-functions: initial function group failed', deployment, { inventory, localFunctions, log, owed: [] });
     }
   }
   return { localFunctions };
@@ -760,9 +767,15 @@ async function main({
       log.error(diagnosticFailure('deploy-functions: could not verify inventory for recovery', 'recovery-inventory', error));
       return 1;
     }
-    const localFunctions = result.localFunctions || [];
-    targets = new Set([...retryIds, ...unfinishedIds(inventory, localFunctions, result.pendingRetry)]);
-    log.log(`deploy-functions: recovery attempt ${attempt + 1} targets ${[...targets].sort().join(', ') || 'no functions'}`);
+    // The next scope is what this attempt still owes, its failures, and every unfinished function.
+    // A full deploy that never ran stays owed as a full deploy.
+    const extra = [...retryIds, ...unfinishedIds(inventory, result.localFunctions || [], result.pendingRetry)];
+    if (result.owed === null) {
+      if (targets) targets = new Set([...targets, ...extra]);
+    } else {
+      targets = new Set([...result.owed, ...extra]);
+    }
+    log.log(`deploy-functions: recovery attempt ${attempt + 1} targets ${targets ? [...targets].sort().join(', ') || 'no functions' : 'every function'}`);
   }
 }
 

@@ -68,10 +68,15 @@ async function firebaseDebugLog(errors) {
   try {
     useFileLogger(file);
     const transport = logger.transports.find((entry) => entry.dirname === directory);
-    for (const error of errors) logger.error(error.original.message);
+    // Wait for each entry to reach the file, so a long log never stalls on stream backpressure.
+    const write = (level, message) => new Promise((resolve) => {
+      transport.once('logged', resolve);
+      logger[level](message);
+    });
+    for (const error of errors) await write('error', error.original.message);
     if (errors.length) {
-      logger.debug('Functions deploy failed.');
-      for (const error of errors) logger.debug(JSON.stringify(error, null, 2));
+      await write('debug', 'Functions deploy failed.');
+      for (const error of errors) await write('debug', JSON.stringify(error, null, 2));
     }
     await new Promise((resolve) => {
       transport.on('finish', resolve);

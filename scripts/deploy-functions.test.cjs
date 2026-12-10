@@ -671,7 +671,7 @@ test('an incomplete inventory read during quota recovery stops before another de
   assert.match(errors[0], /"code":"INVENTORY_UNREACHABLE_REGIONS"/);
 });
 
-test('a targeted retry deploy that exits 0 incomplete waits, then retries only that policy', async () => {
+test('a targeted retry deploy that exits 0 incomplete waits before any full deploy', async () => {
   const existing = deployed('existingHttp');
   const retry = deployedRetry('onUserCreated');
   const complete = [existing, retry];
@@ -690,6 +690,7 @@ test('a targeted retry deploy that exits 0 incomplete waits, then retries only t
   assert.deepEqual(calls.map((call) => call.args), [
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
     ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
+    FULL_DEPLOY,
   ]);
   assertNoBareForce(calls);
   assert.deepEqual(waits, [105_000]);
@@ -1262,4 +1263,45 @@ test('a failed deploy with no debug log stops at once and says the log had no er
     'deploy-functions: Firebase deploy failed (exit 1)',
     'deploy-functions: Firebase deploy failed: firebase-debug.log has no error lines for this run',
   ]);
+});
+
+test('a quota failure in the retry-policy deploy still owes the full deploy', async () => {
+  const log = await firebaseDebugLog([failures.quota('onUserCreated')]);
+  const existing = deployed('existingHttp');
+  const { calls, code, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [existing],
+    localFunctions: [local('existingHttp', false), local('onUserCreated', true)],
+    status: (args, call) => (call === 1 ? 2 : 0),
+    debugLog: () => log,
+    inventoryReads: [[existing], [existing], [existing, deployedRetry('onUserCreated')], [existing, deployedRetry('onUserCreated')]],
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map((call) => call.args), [
+    ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
+    ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
+    FULL_DEPLOY,
+  ]);
+  assert.deepEqual(waits, [105_000]);
+});
+
+test('a failed recovery group keeps the later groups it never ran in the next scope', async () => {
+  const localFunctions = Array.from({ length: 51 }, (_, index) => local(`handler${String(index).padStart(3, '0')}`, false));
+  const allFailed = await firebaseDebugLog(localFunctions.map((fn) => failures.quota(fn.id, 'update')));
+  const firstFailed = await firebaseDebugLog([failures.quota('handler000', 'update')]);
+  const { calls, code, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: localFunctions.map((fn) => deployed(fn.id)),
+    localFunctions,
+    status: (args, call) => (call <= 2 ? 2 : 0),
+    debugLog: (args, call) => (call === 1 ? allFailed : firstFailed),
+  });
+  assert.equal(code, 0);
+  // Group 1 of attempt 2 fails, so handler050's group never runs there.
+  assert.deepEqual(calls.map((call) => call.args), [
+    FULL_DEPLOY,
+    SCOPED_DEPLOY(...localFunctions.slice(0, 50).map((fn) => fn.id)),
+    SCOPED_DEPLOY('handler000', 'handler050'),
+  ]);
+  assert.deepEqual(waits, [105_000, 105_000]);
 });
