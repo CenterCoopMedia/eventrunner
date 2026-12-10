@@ -254,13 +254,13 @@ async function call(ctx, label, url, { method = 'GET', headers = {}, json, form,
   }
 }
 
-async function google(ctx, label, url, options = {}) {
+async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(url), ...options } = {}) {
   const { access_token: token } = await ctx.deps.getAccessToken();
   return call(ctx, label, url, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
-      ...(NEEDS_USER_PROJECT.test(url) ? { 'x-goog-user-project': ctx.projectId } : {}),
+      ...(clientQuota ? { 'x-goog-user-project': ctx.projectId } : {}),
     },
   });
 }
@@ -318,6 +318,25 @@ async function grant(ctx, label, resource, wanted, { readVia = 'POST', readJson 
 }
 
 const projectResource = (ctx) => `${CRM}/projects/${ctx.projectId}`;
+
+/** Verify permissions through the same client quota project used by the next API. */
+async function waitForProjectPermissions(ctx, permissions) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const result = await google(ctx, 'check client project permissions', `${projectResource(ctx)}:testIamPermissions`, {
+        method: 'POST', json: { permissions }, clientQuota: true,
+      });
+      const granted = new Set(result.permissions || []);
+      const missing = permissions.filter((permission) => !granted.has(permission));
+      if (missing.length === 0) return;
+      if (attempt === IAM_ATTEMPTS) throw new Error(`client project permissions not ready: ${missing.join(', ')}`);
+    } catch (err) {
+      if (err.status !== 403 || attempt === IAM_ATTEMPTS) throw err;
+    }
+    await ctx.deps.sleep(IAM_WAIT_MS);
+  }
+}
+
 const accountResource = (ctx, email) => `${IAM}/projects/${ctx.projectId}/serviceAccounts/${email}`;
 const serviceAccount = (email) => `serviceAccount:${email}`;
 const computeAccount = (ctx) => `${ctx.projectNumber}-compute@developer.gserviceaccount.com`;
@@ -484,7 +503,8 @@ async function stepProject(ctx) {
 async function stepFirebase(ctx) {
   const { projectId, region } = ctx;
   const notes = [];
-  if (!(await google(ctx, 'read Firebase', `${FIREBASE}/projects/${projectId}`, { allow: [403, 404] }))) {
+  await waitForProjectPermissions(ctx, ['serviceusage.services.use']);
+  if (!(await google(ctx, 'read Firebase', `${FIREBASE}/projects/${projectId}`, { allow: [404] }))) {
     const op = await google(ctx, 'add Firebase', `${FIREBASE}/projects/${projectId}:addFirebase`, { method: 'POST', json: {} });
     await finish(ctx, 'add Firebase', FIREBASE, op);
     notes.push('added Firebase');
