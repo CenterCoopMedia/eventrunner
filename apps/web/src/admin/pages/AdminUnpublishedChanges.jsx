@@ -74,8 +74,6 @@ const STILL_RUNNING =
   'These changes are still publishing. Wait for the publish to finish, then try again.';
 
 /** Give a recovery action without exposing server diagnostics. */
-const LAUNCH_UNCONFIRMED = 'We did not hear back, so the change may or may not have gone through. The button at the top of this page shows what visitors see now. Pressing it again is safe.';
-
 function errorText(err) {
   if (err?.queueId) return PART_WAY;
   if (err?.code === 'request-id-in-use') return 'Check Recent publishes for the status of this publish.';
@@ -289,10 +287,10 @@ export default function AdminUnpublishedChanges() {
       await call('cmsSetSiteLaunch', { comingSoon: key === 'close' });
     } catch (err) {
       if (err?.code === 'unconfirmed') {
-        // The change may be stored. The buttons here follow the live state,
-        // and a repeat sets the same state, so the dialog closes.
+        // The change may be stored, so it is not reported as failed. The
+        // shared message says how to check (lib/authedWrite.js).
         setLaunchDialog(null);
-        setNotice({ key, tone: 'error', message: LAUNCH_UNCONFIRMED });
+        setNotice({ key, tone: 'error', message: err.message });
         return;
       }
       setLaunchError(key === 'open'
