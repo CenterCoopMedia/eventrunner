@@ -407,8 +407,8 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
   @keyframes build-step-pulse { from { opacity: 0.45; transform: scale(0.7); } to { opacity: 1; transform: scale(1); } }
 }
 @media (max-width: 30rem) {
-  .build-note { gap: var(--space-md); }
-  .build-note .wait-buddy { width: 4rem; height: 4.5rem; margin-inline: 0; }
+  .build-note { grid-template-columns: minmax(0, 1fr); }
+  .build-note .wait-buddy { display: none; }
 }
 .wait-buddy { flex: none; width: 4.5rem; height: 5rem; overflow: visible; }
 .wait-buddy * { transform-box: view-box; }

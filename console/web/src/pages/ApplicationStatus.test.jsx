@@ -229,7 +229,7 @@ describe('ApplicationStatus', () => {
       await advanceClock(5000);
       await act(async () => finishRead({ application: { ...running, build: { failed: true, needsReconnect: false } } }));
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('There is nothing you need to do.');
       expect(screen.queryByText(/is told about every build/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
       const failedReads = reads;
@@ -297,8 +297,8 @@ describe('ApplicationStatus', () => {
   it('does not show activity when the build did not finish', async () => {
     serveStatus({ status: 'building', canEdit: false, canWithdraw: false, build: { failed: true, needsReconnect: false } });
     page();
-    expect(await screen.findByText('The build did not finish')).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(await screen.findByText(/There is nothing you need to do/)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it('offers to continue a draft', async () => {
@@ -508,7 +508,7 @@ describe('ApplicationStatus', () => {
     it('says the build did not finish and retries it, with no error text', async () => {
       let failed = true;
       serveApi({
-        getApplication: () => ({ application: application({ ...FAILED, build: failed ? { failed: true, needsReconnect: false } : { failed: false, needsReconnect: false } }) }),
+        getApplication: () => ({ application: application({ ...FAILED, operator: true, myRole: null, build: failed ? { failed: true, needsReconnect: false } : { failed: false, needsReconnect: false } }) }),
         retryBuild: () => { failed = false; return { started: true }; },
       });
       page();
@@ -523,7 +523,7 @@ describe('ApplicationStatus', () => {
 
     it('shows a refused retry', async () => {
       serveApi({
-        getApplication: { application: application({ ...FAILED, build: { failed: true, needsReconnect: false } }) },
+        getApplication: { application: application({ ...FAILED, operator: true, myRole: null, build: { failed: true, needsReconnect: false } }) },
         retryBuild: () => { throw new Error('You have retried this build too many times today.'); },
       });
       page();
@@ -622,7 +622,7 @@ describe('ApplicationStatus', () => {
       build: { failed: true, needsReconnect: false },
     });
     const { container } = page();
-    await screen.findByRole('note');
+    await screen.findByText(/There is nothing you need to do/);
     expect(container.textContent).not.toMatch(/firebase|project|tenant|environment|webhook|secret|stripe|checkout/i);
   });
 });

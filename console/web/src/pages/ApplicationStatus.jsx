@@ -30,7 +30,7 @@ function Stages({ app }) {
   return (
     <ol className="stages">
       {STAGES.map((stage, i) => {
-        const stopped = i === at && app.build?.failed && (!app.build.needsHelp || app.operator);
+        const stopped = i === at && app.build?.failed && (app.build.needsReconnect || app.operator);
         let state = 'Not started';
         if (i < at) state = 'Done';
         if (i === at) state = stopped ? 'Did not finish' : app.build?.waiting ? 'Waiting' : 'Now';
@@ -166,7 +166,7 @@ function Withdraw({ onWithdraw }) {
 function BuildRecovery({ app, provider, reconnect, retrying, onRetry, disabled }) {
   const waiting = app.build?.waiting === true;
   const name = provider ? PROVIDER_COPY[provider].name : null;
-  const mayRetry = app.operator || (!waiting && app.myRole === 'owner');
+  const mayRetry = app.operator || (!waiting && Boolean(provider) && app.myRole === 'owner');
   const waitsForAccount = Boolean(provider) && !app.connections[provider].connected;
   const reconnected = app.build?.reconnected === true;
   let words = waiting
@@ -234,7 +234,6 @@ export default function ApplicationStatus() {
   const status = app?.status;
   const buildFailed = app?.build?.failed === true;
   const buildWaiting = app?.build?.waiting === true;
-  const buildNeedsHelp = app?.build?.needsHelp === true;
   // Paused or failed builds can resume externally; only terminal statuses stop.
   useEffect(() => {
     if (!status || [...CONSOLE_REQUEST_GROUPS.built, ...CONSOLE_REQUEST_GROUPS.closed, 'archived'].includes(status)) return undefined;
@@ -323,8 +322,8 @@ export default function ApplicationStatus() {
   const choice = app.answers.tickets.choice;
   const accounts = PROVIDERS.filter((provider) => connectionResults[provider] || app.connections[provider].connected || app.connections[provider].unfinished || (provider === choice && !closed));
   const recoverable = buildFailed || buildWaiting;
-  const hostingTeamHandling = buildNeedsHelp && !app.operator;
   const reconnectProvider = recoverable && app.build.needsReconnect && PROVIDERS.includes(choice) ? choice : null;
+  const hostingTeamHandling = buildFailed && !reconnectProvider && !app.operator;
   const canReconnect = Boolean(reconnectProvider) && app.myRole === 'owner';
   const accountPanel = (provider) => (
     <div className="section" key={provider}>
