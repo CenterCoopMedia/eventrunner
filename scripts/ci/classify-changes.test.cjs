@@ -253,9 +253,11 @@ test('workflow, configuration, and dependency changes select the full matrix', (
     assert.deepEqual(selected(result), JOB_NAMES, path);
     assert.equal(result.e2eConsoleOnly, false, path);
   }
-  const manual = classifyEvent({ eventName: 'workflow_dispatch' });
-  assert.deepEqual(selected(manual), JOB_NAMES);
-  assert.equal(manual.e2eConsoleOnly, false);
+  for (const eventName of ['push', 'workflow_dispatch']) {
+    const result = classifyEvent({ eventName });
+    assert.deepEqual(selected(result), JOB_NAMES);
+    assert.equal(result.e2eConsoleOnly, false);
+  }
 });
 
 test('mixed changes take the union of their tiers', () => {
