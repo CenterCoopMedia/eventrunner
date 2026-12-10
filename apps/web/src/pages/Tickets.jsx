@@ -108,6 +108,9 @@ const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part
 export default function Tickets() {
   const { eventConfig, theme } = useEventConfig();
   const ticketBand = resolveSectionBand(theme) === 'tickets' ? ' tone-band' : '';
+  // The early demo and ended pages wrap their body in the band only when it
+  // is chosen, so a page without it keeps its markup.
+  const banded = (body) => (ticketBand ? <div className={`space-y-md${ticketBand}`}>{body}</div> : body);
   const now = useEventClock();
   const demo = isReadOnlyDemo(eventConfig);
   const ended = !demo && registrationEnded(eventConfig, now);
@@ -505,26 +508,30 @@ export default function Tickets() {
   if (demo) return (
     <article className="space-y-md">
       {heading}
-      <p>This is an event demo. Ticket sales and payments are unavailable.</p>
-      <Link to="/schedule" className={secondaryActionClass}>Read the schedule</Link>
+      {banded(<>
+        <p>This is an event demo. Ticket sales and payments are unavailable.</p>
+        <Link to="/schedule" className={secondaryActionClass}>Read the schedule</Link>
+      </>)}
     </article>
   );
   if (ended) return (
     <article className="space-y-md">
       <h1 className="font-heading text-h1 font-semibold text-text-primary">Tickets</h1>
-      {missingCheckout && !attempt ? null : <p>Registration has ended.</p>}
-      {!attempt && requestError ? (
-        <p ref={errorRef} tabIndex={-1} role="alert"
-          className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
-          {requestError}
+      {banded(<>
+        {missingCheckout && !attempt ? null : <p>Registration has ended.</p>}
+        {!attempt && requestError ? (
+          <p ref={errorRef} tabIndex={-1} role="alert"
+            className={missingCheckout ? `${savedCheckoutClass} text-danger` : 'text-danger'}>
+            {requestError}
+          </p>
+        ) : null}
+        {renderSavedCheckout()}
+        <p>
+          <Link to="/tickets/mine" className="underline">View your tickets</Link>
+          {' · '}
+          <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link>
         </p>
-      ) : null}
-      {renderSavedCheckout()}
-      <p>
-        <Link to="/tickets/mine" className="underline">View your tickets</Link>
-        {' · '}
-        <Link to="/ticket/claim" className="underline">Claim an existing ticket</Link>
-      </p>
+      </>)}
     </article>
   );
 
