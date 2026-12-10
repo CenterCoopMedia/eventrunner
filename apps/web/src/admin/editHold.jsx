@@ -32,6 +32,7 @@ const NO_NAME = 'Another organizer';
 export function useEditHold(key) {
   const [seen, setSeen] = useState(NO_HOLD);
   const [pending, setPending] = useState(false);
+  const [confirmedClaim, setConfirmedClaim] = useState(null);
   const [failed, setFailed] = useState(false);
   // Typed into the form before the hold was known: those words stay
   // selectable even if someone else turns out to hold the record.
@@ -46,12 +47,17 @@ export function useEditHold(key) {
     setPending(true);
     Promise.resolve().then(write).then(
       (wrote) => {
+        if (opened.current?.instance !== instance) {
+          if (wrote === true) leaveHold(key, instance).catch(() => {});
+          return;
+        }
+        if (claim && wrote === true) setConfirmedClaim(instance);
         setPending(false);
-        if (wrote === true && opened.current?.instance !== instance) leaveHold(key, instance).catch(() => {});
       },
       () => {
+        if (opened.current?.instance !== instance) return;
         setPending(false);
-        if (claim && opened.current?.instance === instance) setFailed(true);
+        if (claim) setFailed(true);
       },
     );
   }, []);
@@ -71,6 +77,7 @@ export function useEditHold(key) {
     setSeen(NO_HOLD);
     run(key, instance, () => claimHold(key, instance), { claim: true });
     const unsubscribe = subscribeHold(key, (hold) => {
+      if (hold) setConfirmedClaim((confirmed) => (confirmed === instance ? null : confirmed));
       setSeen((previous) => ({
         key, instance, hold, hadIt: (previous.instance === instance && previous.hadIt) || isMine(hold, instance),
       }));
@@ -102,10 +109,13 @@ export function useEditHold(key) {
     const open = opened.current;
     if (open) run(open.key, open.instance, () => write(open.key, open.instance), options);
   };
+  // The claim can commit before its listener update. Keep the editor enabled
+  // while the listener still shows the empty record from before the claim.
+  const awaitingClaim = !hold && (pending || (!hadIt && confirmedClaim === instance));
   let state;
   if (!key) state = 'off';
   else if (failed) state = 'failed';
-  else if (current.key === null || (pending && !hold)) state = 'checking';
+  else if (current.key === null || awaitingClaim) state = 'checking';
   else if (isMine(hold, instance)) state = 'mine';
   else if (hold) state = hadIt ? 'taken' : 'held';
   else state = 'free';
