@@ -6,6 +6,8 @@ const CAPTION_MODES = Object.freeze(['hidden', 'below', 'overlay', 'hover']);
 const CAPTION_ALIGNMENTS = Object.freeze(['left', 'center', 'right']);
 const MAX_CAPTION_LENGTH = 500;
 const MAX_CREDIT_LENGTH = 160;
+// A media library description; every place that copies one keeps this cap.
+const MAX_ALT_LENGTH = 500;
 
 function imageCaptionAssetId(path) {
   const objectPath = storageObjectPath(path);
@@ -41,6 +43,6 @@ function captionPlacementErrors(placement, prefix = '') {
 }
 
 module.exports = {
-  CAPTION_MODES, CAPTION_ALIGNMENTS, MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH,
+  CAPTION_MODES, CAPTION_ALIGNMENTS, MAX_CAPTION_LENGTH, MAX_CREDIT_LENGTH, MAX_ALT_LENGTH,
   imageCaptionAssetId, validDescriptionOverride, captionPlacementErrors,
 };

@@ -75,8 +75,9 @@ const EXTENSIONS = Object.freeze({
  */
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
-/** Alt text and title caps — enough for a real description, not a document. */
-const MAX_ALT_LENGTH = 500;
+/** Title cap; the alt text cap is shared (shared/imageCaption). */
+const { MAX_ALT_LENGTH } = require('shared/imageCaption');
+
 const MAX_TITLE_LENGTH = 200;
 
 const CACHE_CONTROL = 'public, max-age=3600';

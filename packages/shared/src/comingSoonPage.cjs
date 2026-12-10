@@ -12,6 +12,7 @@
 
 const { MEDIA_LIBRARY_PREFIXES, isMediaLibraryPath, storageObjectPath } = require('./venueFields.cjs');
 const { relativeLuminance } = require('./theme.cjs');
+const { MAX_ALT_LENGTH } = require('./imageCaption.cjs');
 
 const COMING_SOON_PAGE_KEYS = Object.freeze([
   'label', 'headline', 'message', 'image', 'alt', 'imageLayout', 'imageFade', 'imageFocusX', 'imageFocusY',
@@ -27,7 +28,7 @@ const COMING_SOON_DEFAULT_FADE = 50;
 const COMING_SOON_DEFAULT_FOCUS = 50;
 // WCAG AA for body text, with a little room for the browser's rounding.
 const BACKGROUND_TEXT_CONTRAST = 4.6;
-const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: 250 });
+const COMING_SOON_TEXT_LIMITS = Object.freeze({ label: 40, headline: 160, message: 4000, alt: MAX_ALT_LENGTH });
 const COMING_SOON_DEFAULT_LABEL = 'Coming soon';
 const COMING_SOON_DEFAULT_MESSAGE =
   'The full event site is on its way. Check back here for the schedule, speakers and travel details.';
