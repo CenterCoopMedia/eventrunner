@@ -80,10 +80,11 @@ export default function Organizations() {
               <h2 id="all-orgs-title">All organizations</h2>
             </div>
             <Link className="button" to="/review">Review requests</Link>
+            <Link className="button" to="/review/links">Signup links</Link>
           </header>
           {(data.allOrganizations || []).length > 0 ? (
             <OrganizationDirectory organizations={data.allOrganizations} all labelledBy="all-orgs-title" />
-          ) : <div className="directory-empty"><p>Create a signup link for your first organization.</p><Link className="button primary" to="/review/links">Create signup link</Link></div>}
+          ) : <div className="directory-empty"><p>Create a signup link for your first organization.</p></div>}
         </section>
       ) : null}
     </section>

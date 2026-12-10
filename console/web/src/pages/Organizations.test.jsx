@@ -24,6 +24,7 @@ describe('Organizations', () => {
     expect(screen.getByText('Editor')).toBeInTheDocument();
     expect(callApi).toHaveBeenCalledWith('listOrganizations', {});
     expect(screen.queryByRole('heading', { name: 'All organizations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Signup links' })).not.toBeInTheDocument();
   });
 
   it('tells a reader with no organization how to start, and offers no way to make one', async () => {
@@ -43,6 +44,7 @@ describe('Organizations', () => {
     expect(await screen.findByRole('heading', { name: 'All organizations' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Far Away Org' })).toHaveAttribute('href', '/organizations/o9');
     expect(screen.getByRole('link', { name: 'Review requests' })).toHaveAttribute('href', '/review');
+    expect(screen.getByRole('link', { name: 'Signup links' })).toHaveAttribute('href', '/review/links');
     expect(screen.queryByText(/Open your signup link/)).not.toBeInTheDocument();
   });
 
