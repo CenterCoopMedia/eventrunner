@@ -250,19 +250,19 @@ async function applyMintInvite({ db, speakerId, inviteType, mode, actor, now = D
           err.conflict = { status: 409, code: 'stale-confirmation', message: 'Reload the speakers list, then resend.' };
           throw err;
         }
-        if (resendsSeen === resendRounds - 1 && typeof stored.inviteToken === 'string') {
-          // A repeat of the latest round answers with that round's delivery:
-          // sent, still sending, or failed, in which case it mints again.
-          const current = await tx.get(db.collection(SPEAKER_INVITES).doc(stored.inviteToken));
-          const delivery = current.exists ? current.data() : {};
+        if (resendsSeen < resendRounds) {
+          // A press from a view behind the latest round answers with the
+          // current invitation's delivery: sent, still sending, or failed,
+          // in which case it mints again in the same round.
+          const current = typeof stored.inviteToken === 'string'
+            ? await tx.get(db.collection(SPEAKER_INVITES).doc(stored.inviteToken)) : null;
+          const delivery = current?.exists ? current.data() : {};
           if (delivery.sentAt) return { ...stored, email, alreadyResent: true };
           if (!delivery.sendFailedAt) {
             const err = new Error('SENDING');
             err.conflict = { status: 409, code: 'request-in-progress', message: 'This invitation is still being sent. Check the list in a moment.' };
             throw err;
           }
-        } else if (resendsSeen < resendRounds) {
-          return { ...stored, email, alreadyResent: true };
         }
       }
 

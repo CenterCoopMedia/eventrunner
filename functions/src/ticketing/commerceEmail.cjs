@@ -126,6 +126,9 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  // Messages another request of this round is still sending (#1790): not
+  // known to be delivered, so the answer cannot read as complete.
+  let pending = 0;
   for (const recipient of recipients) {
     const { template, override } = await loadTemplate({ db, id: recipient.templateId, now: () => now().getTime() });
     const { language } = recipient;
@@ -138,8 +141,10 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
       source: 'ticketing-confirmation', storeRendered: false,
     }, { reportPreviousFailure: true });
     if (outcome.status !== 'sent') failed += 1;
-    else if (outcome.skipped) skipped += 1;
-    else sent += 1;
+    else if (outcome.skipped) {
+      skipped += 1;
+      if (outcome.accepted === false) pending += 1;
+    } else sent += 1;
   }
   // Keep earlier failures visible when a retry finishes other recipients
   // or when an explicit resend already has a needs-attention audit entry.
@@ -161,7 +166,7 @@ async function sendOrderConfirmations({ db, getConfig, orderId, resendKey = null
       return failures;
     });
   }
-  return { sent, failed, alreadySent: sent === 0 && failed === 0 && skipped > 0 };
+  return { sent, failed, pending, alreadySent: sent === 0 && failed === 0 && skipped > 0 };
 }
 
 const CHECK_GRACE_MS = 10 * 60 * 1000;

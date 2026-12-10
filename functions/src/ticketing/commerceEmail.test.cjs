@@ -225,13 +225,36 @@ test('a retry keeps recorded failures visible without resending the same request
   assert.equal(first.failed, 2);
   assert.equal((await db.collection('admin_logs').get()).docs[0].data().action, 'ticketing.confirmation-needs-attention');
   const retry = await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail });
-  assert.deepEqual(retry, { sent: 0, failed: 2, alreadySent: false });
+  assert.deepEqual(retry, { sent: 0, failed: 2, pending: 0, alreadySent: false });
   assert.equal(sends, 2);
   await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail, resendKey: 'explicit-request' });
   assert.equal(sends, 4);
   const replay = await sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail, resendKey: 'explicit-request' });
-  assert.deepEqual(replay, { sent: 0, failed: 2, alreadySent: false });
+  assert.deepEqual(replay, { sent: 0, failed: 2, pending: 0, alreadySent: false });
   assert.equal(sends, 4);
+});
+
+test('a second request on one resend round reports messages the first is still sending as pending, not sent', async () => {
+  const db = fixture();
+  const releases = [];
+  const provider = { name: 'test', async send() {
+    await new Promise((resolve) => { releases.push(resolve); });
+    return { status: 'sent', providerMessageId: `m-${releases.length}` };
+  } };
+  const sendEmail = createEmailCore({ db, provider, getConfig }).send;
+  const run = () => sendOrderConfirmations({ db, getConfig, orderId: 'order-1', env, sendEmail, resendKey: 'resend-1' });
+  const first = run();
+  while (releases.length < 1) await new Promise((resolve) => setImmediate(resolve));
+  // The first holds the purchaser's claim and waits on the provider.
+  const second = run();
+  while (releases.length < 2) await new Promise((resolve) => setImmediate(resolve));
+  releases[1]();
+  const answer = await second;
+  assert.equal(answer.pending, 1);
+  assert.equal(answer.sent, 1);
+  releases[0]();
+  const done = await first;
+  assert.equal(done.pending, 0);
 });
 
 test('a partial run can finish later recipients and still report the first failed delivery', async () => {
@@ -255,8 +278,8 @@ test('a partial run can finish later recipients and still report the first faile
   }), /synthetic read failure/);
   assert.equal((await db.collection('admin_logs').get()).size, 0);
 
-  assert.deepEqual(await run(), { sent: 1, failed: 1, alreadySent: false });
-  assert.deepEqual(await run(), { sent: 0, failed: 1, alreadySent: false });
+  assert.deepEqual(await run(), { sent: 1, failed: 1, pending: 0, alreadySent: false });
+  assert.deepEqual(await run(), { sent: 0, failed: 1, pending: 0, alreadySent: false });
   assert.deepEqual(attempted, ['buyer@example.org', 'attendee@example.org']);
   const audit = (await db.collection('admin_logs').get()).docs[0].data();
   assert.equal(audit.action, 'ticketing.confirmation-needs-attention');
@@ -279,7 +302,8 @@ test('an explicit resend retry keeps a failure recorded in the order audit alone
   // Existing claims can have an order-level audit without recipient outcomes.
   const original = await run((message) => send(message));
   assert.equal(original.failed, 2);
-  assert.deepEqual(await run(send), { sent: 0, failed: 2, alreadySent: false });
+  // Those claims hold no outcome, so they are not known to be delivered.
+  assert.deepEqual(await run(send), { sent: 0, failed: 2, pending: 2, alreadySent: false });
   assert.equal(sends, 2);
 });
 

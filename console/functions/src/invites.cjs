@@ -110,8 +110,9 @@ async function inviteMember({ db, mailer, now = Date.now, publicUrl }, { body, u
   });
   if (raced) return alreadyOpen(raced);
 
-  const organizationName = (await orgRef.get()).data().name;
   try {
+    // Inside the cleanup: a failure here leaves no unsent invite behind.
+    const organizationName = (await orgRef.get()).data().name;
     await mailer.sendInvite({
       to: email,
       organizationName,

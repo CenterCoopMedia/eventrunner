@@ -724,6 +724,26 @@ test('a repeat of a resend whose email failed sends again; it is not reported as
   assert.equal(sent.length, 3);
 });
 
+test('a press from two rounds back resends when the current invitation was never delivered', async () => {
+  const db = makeSpeakersDb(world());
+  let fail = false;
+  const { sent, deps: d } = deps(db, { sendResult: () => (fail ? { status: 'failed', providerStatus: 500 } : { status: 'sent', providerMessageId: 'm1' }) });
+  await createSendSpeakerInviteHandler(d)(adminReq({ speakerId: 'rae' }), fakeRes());
+  const resend = createResendSpeakerInviteHandler(d);
+  fail = true;
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), fakeRes());
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 1 }), fakeRes());
+  assert.equal(db.read('speakers', 'rae').inviteResends, 2);
+  fail = false;
+  const late = fakeRes();
+  await resend(adminReq({ speakerId: 'rae', resendsSeen: 0 }), late);
+  assert.equal(late.statusCode, 200);
+  assert.equal(late.body.alreadyResent, undefined);
+  const live = sent[sent.length - 1].text.match(/token=([0-9a-f]{64})/)[1];
+  assert.equal(db.read('speakers', 'rae').inviteToken, hashInviteToken(live));
+  assert.equal(db.read('speakers', 'rae').inviteResends, 2);
+});
+
 test('a resend must name the round it saw', async () => {
   const db = makeSpeakersDb(world());
   const { sent, deps: d } = deps(db);

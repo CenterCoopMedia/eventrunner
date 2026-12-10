@@ -34,6 +34,10 @@ function confirmationOutcome(result, unconfirmed) {
     return { tone: 'caution', message: `The confirmation response did not confirm delivery. ${review}`, unconfirmed: true };
   }
   const sentMessage = `${sent} confirmation ${sent === 1 ? 'message' : 'messages'} sent.`;
+  const pending = Number.isSafeInteger(result?.pending) ? result.pending : 0;
+  if (pending > 0) {
+    return { tone: 'caution', message: `${sentMessage} ${pending} ${pending === 1 ? 'message is' : 'messages are'} not confirmed yet; another request may still be sending ${pending === 1 ? 'it' : 'them'}. ${review}`, unconfirmed: true };
+  }
   if (failed > 0) {
     return { tone: 'caution', message: `${sentMessage} ${failed} ${failed === 1 ? 'message' : 'messages'} failed or could not be confirmed. ${review}`, unconfirmed: true };
   }

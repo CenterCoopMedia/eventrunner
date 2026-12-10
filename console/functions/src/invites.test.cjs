@@ -298,6 +298,40 @@ test('a repeat while the first invite email fails ends with one invite that was 
   assert.ok(invites[0].sentAt instanceof Date);
 });
 
+test('a failed read before the invite email leaves no invite behind, and the next press sends it', async () => {
+  const db = seeded();
+  const realCollection = db.collection.bind(db);
+  let orgReads = 0;
+  // The owner check reads the organization first; the second read, for its
+  // name in the email, fails once.
+  db.collection = (name) => {
+    const col = realCollection(name);
+    if (name !== 'organizations') return col;
+    return new Proxy(col, { get(target, prop) {
+      const value = Reflect.get(target, prop);
+      if (prop !== 'doc') return typeof value === 'function' ? value.bind(target) : value;
+      return (id) => new Proxy(target.doc(id), { get(ref, key) {
+        if (key === 'get') {
+          return async () => {
+            orgReads += 1;
+            if (orgReads === 2) throw new Error('read failed');
+            return ref.get();
+          };
+        }
+        const field = Reflect.get(ref, key);
+        return typeof field === 'function' ? field.bind(ref) : field;
+      } });
+    } });
+  };
+  const mailer = fakeMailer();
+  const body = { orgId: 'o1', email: 'sam@example.org', role: 'editor' };
+  await assert.rejects(inviteMember(deps(db, mailer), { body, user: ana }), { code: 'mail-failed' });
+  assert.equal((await realCollection('invites').get()).docs.length, 0);
+  const made = await inviteMember(deps(db, mailer), { body, user: ana });
+  assert.equal(made.status, 201);
+  assert.equal(mailer.sent.length, 1);
+});
+
 test('a new link for an open invite is a deliberate replace, and only the latest link works', async () => {
   const db = seeded();
   const mailer = fakeMailer();
