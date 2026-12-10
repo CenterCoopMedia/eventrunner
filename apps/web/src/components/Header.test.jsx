@@ -155,9 +155,12 @@ describe('Header motif mark', () => {
   });
 
   it('leaves with the name on phones when an icon stands in for it', () => {
-    const iconOnPhone = markIn(renderHeader({ motifMark: true, mark: icon }).container);
+    // The size and phone classes sit on the mark's box, which holds the
+    // drawing and its tail layer (Motif.jsx).
+    const box = (container) => markIn(container).closest('.site-header-motif-mark');
+    const iconOnPhone = box(renderHeader({ motifMark: true, mark: icon }).container);
     expect(iconOnPhone.classList.contains('site-header-motif-mark--with-mark')).toBe(true);
-    const nameShown = markIn(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
+    const nameShown = box(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
     expect(nameShown.classList.contains('site-header-motif-mark--with-mark')).toBe(false);
   });
 

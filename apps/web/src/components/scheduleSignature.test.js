@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { THEME_PRESET_IDS } from 'shared/theme';
 import { PRESET_REMAPS } from 'shared/presetRemaps';
+import { ambientLoops } from '../test/ambientLoops.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexCss = fs.readFileSync(path.resolve(here, '..', 'index.css'), 'utf8');
@@ -60,8 +61,9 @@ describe('the column that comes forward', () => {
     expect(grid).toContain('aria-pressed=');
     // Never from scroll, never on a loop, never on its own. A keyframe is
     // allowed where it runs once and stops — the toast and the dialog
-    // enter that way — so the refusal is `infinite`, not the at-rule.
-    expect(declarations).not.toMatch(/animation[^;]*infinite|animation-iteration-count: infinite/);
+    // enter that way — so the refusal is `infinite`, not the at-rule,
+    // apart from the one opt-in loop (test/ambientLoops.js).
+    expect(ambientLoops(declarations)).toEqual([]);
     expect(signature, 'the signature is a transition, not a sequence').not.toMatch(/animation/);
     expect(grid).not.toMatch(
       /onScroll|'scroll'|IntersectionObserver|setInterval|setTimeout|requestAnimationFrame/,

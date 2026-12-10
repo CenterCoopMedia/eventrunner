@@ -11,13 +11,13 @@
 // provider session. publicSubscriptions.js also selects all streams for
 // admin, preview, and unknown routes.
 import {
-  createContext,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import EventConfigContext from './eventConfigContextObject.js';
 import {
   eventConfig as snapshotEventConfig,
   features as snapshotFeatures,
@@ -36,7 +36,6 @@ import { brandingSrc } from '../lib/mediaSource.js';
 /** Pauses before a failed runtime theme load is tried again, in milliseconds. */
 const THEME_RETRY_DELAYS = Object.freeze([2_000, 4_000, 8_000]);
 
-const EventConfigContext = createContext(null);
 
 const RUNTIME_STYLE_ID = 'event-theme-runtime';
 const CONFIG_DOC_IDS = ['event', 'features', 'theme'];

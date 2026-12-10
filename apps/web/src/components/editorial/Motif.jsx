@@ -57,7 +57,8 @@
 // motif.
 
 import { resolveMotifSet } from 'shared/themeAppearance';
-import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
+import { useContext } from 'react';
+import EventConfigContext from '../../contexts/eventConfigContextObject.js';
 import { uploadedBrandingSrc } from '../../lib/mediaSource.js';
 
 /**
@@ -101,19 +102,12 @@ export function useMotifArt(slot) {
 }
 
 /**
- * The provider's theme, or null outside one. Section heads and the header
- * render under test doubles of the config module that stub only
- * `useEventConfig`, and reading a missing export of such a double throws;
- * a missing provider throws too. Either way there is no owner art to draw,
- * so the bundled drawing shows. The context is read on every render, so
- * hook order never changes.
+ * The provider's theme, or null outside one (specimen pages, a standalone
+ * header). The context object comes from its own module, so this leaf
+ * never loads the provider or its build snapshot.
  */
 export function useOptionalTheme() {
-  try {
-    return useEventConfig().theme ?? null;
-  } catch {
-    return null;
-  }
+  return useContext(EventConfigContext)?.theme ?? null;
 }
 
 /**
@@ -168,13 +162,10 @@ export default function Motif({ slot, className = '', src = null }) {
     );
   }
   if (slot === 'nameplate-mark') {
+    // `data-motif-slot` stays on the masked drawing, as on every other slot.
     return (
-      <span
-        aria-hidden="true"
-        data-motif-slot={slot}
-        className={['motif-mark', className].filter(Boolean).join(' ')}
-      >
-        <span className="motif motif--nameplate-mark" />
+      <span aria-hidden="true" className={['motif-mark', className].filter(Boolean).join(' ')}>
+        <span aria-hidden="true" data-motif-slot={slot} className="motif motif--nameplate-mark" />
         <span className="motif motif--nameplate-tail" />
       </span>
     );

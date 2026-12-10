@@ -131,6 +131,8 @@ describe('Motif', () => {
       'motif motif--nameplate-mark',
       'motif motif--nameplate-tail',
     ]);
+    // The slot attribute marks the masked drawing, as for every other slot.
+    expect(container.querySelector('[data-motif-slot="nameplate-mark"]')).toBe(box.firstChild);
     // A set without a tail leaves the layer out rather than painting an
     // unmasked box, and the `none` set removes the whole mark.
     expect(indexCss).toMatch(/\.motif--nameplate-tail \{[^}]*display: var\(--motif-nameplate-tail-display, none\);/);
