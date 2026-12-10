@@ -44,8 +44,11 @@ describe('hexToRgbTriple', () => {
   });
 });
 
-const LIGHT_BLOCK = ":root,\n:root[data-mode='light'],\n:root[data-theme][data-mode='light'] {";
-const DARK_BLOCK = ":root[data-mode='dark'],\n:root[data-theme][data-mode='dark'] {";
+// Each mode block also styles the inverse band inside the other mode.
+const LIGHT_BLOCK = ":root,\n:root[data-mode='light'],\n:root[data-theme][data-mode='light'],\n"
+  + ":root[data-mode='dark'] .tone-band,\n:root[data-theme][data-mode='dark'] .tone-band {";
+const DARK_BLOCK = ":root[data-mode='dark'],\n:root[data-theme][data-mode='dark'],\n"
+  + ":root[data-mode='light'] .tone-band,\n:root[data-theme][data-mode='light'] .tone-band {";
 
 /**
  * The normal mode blocks exclude the preference remaps and print section.

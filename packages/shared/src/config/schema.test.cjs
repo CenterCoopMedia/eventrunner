@@ -957,6 +957,17 @@ test('validateTheme accepts the header logo choice, footer switch and logo descr
   assert.ok(validateTheme({ ...base, logoAlt: 'x'.repeat(151) }).errors.some((e) => e.startsWith('theme.logoAlt:')));
 });
 
+test('validateTheme accepts the nameplate mark, ticket band and photo style, and names a stranger', () => {
+  const base = { colors: {} };
+  assert.equal(validateTheme({ ...base, nameplateMark: true, sectionBand: 'tickets', imageTreatment: 'halftone' }).ok, true);
+  assert.equal(validateTheme({ ...base, nameplateMark: false, sectionBand: 'none', imageTreatment: 'none' }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, nameplateMark: 'yes', sectionBand: 'hero', imageTreatment: 'sepia' });
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => e.startsWith('theme.nameplateMark:')));
+  assert.ok(errors.some((e) => e.startsWith('theme.sectionBand:') && e.includes('"hero"')));
+  assert.ok(errors.some((e) => e.startsWith('theme.imageTreatment:') && e.includes('"sepia"')));
+});
+
 test('validateTheme accepts a house admin scheme or the brand colour, and names a stranger', () => {
   /* eslint-disable no-restricted-syntax */
   const base = { colors: { primary: '#336699' } };

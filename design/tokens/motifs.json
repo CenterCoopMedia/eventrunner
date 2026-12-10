@@ -73,6 +73,23 @@
         "pivot": "50% 50%",
         "swing": "24deg"
       }
+    },
+    "windowsill": {
+      "label": "Windowsill",
+      "style": "A house cat and a trailing pothos in one even line weight. The divider is a pothos stem with its leaves hanging below it, the nameplate mark a seated cat, the section mark one heart-shaped leaf, the empty state a cat asleep under the vine, and the wait figure a sitting cat whose tail swishes.",
+      "assetDir": "windowsill",
+      "slots": {
+        "section-mark": "section-mark.svg",
+        "divider": "divider.svg",
+        "nameplate-mark": "nameplate-mark.svg",
+        "empty-state": "empty-state.svg"
+      },
+      "wait": {
+        "body": "wait-body.svg",
+        "part": "wait-part.svg",
+        "pivot": "65.6% 80.3%",
+        "swing": "-16deg"
+      }
     }
   }
 }

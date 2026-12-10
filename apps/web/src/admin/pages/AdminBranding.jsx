@@ -53,7 +53,9 @@ import {
   BRAND_STEP_KEYS,
   THEME_HEADERS,
   THEME_HEADER_LOGOS,
+  THEME_IMAGE_TREATMENTS,
   THEME_LOGO_ALT_MAX,
+  THEME_SECTION_BANDS,
   contrastRatio,
   getPreset,
   findThemeContrastFailures,
@@ -247,6 +249,9 @@ function toForm(theme) {
     hyphenateWords: theme?.hyphenateWords !== false,
     logos,
     motifSet: pick(theme?.motifSet, MOTIF_SET_IDS),
+    nameplateMark: theme?.nameplateMark === true,
+    sectionBand: pick(theme?.sectionBand, THEME_SECTION_BANDS) || 'none',
+    imageTreatment: pick(theme?.imageTreatment, THEME_IMAGE_TREATMENTS) || 'none',
     brandColor: typeof theme?.brandColor === 'string' ? theme.brandColor : '',
     // Blank means "the style decides". Seeding these to a concrete value
     // would let a save pin a style to a shape nobody chose.
@@ -354,6 +359,12 @@ export function toThemeDoc(form) {
   doc.logoAlt = form.logoAlt.trim();
   if (form.heroLogo) doc.heroLogo = form.heroLogo;
   if (form.navPlacement) doc.navPlacement = form.navPlacement;
+  // Written every time, off included: the live document overlays the built
+  // snapshot field by field, so an omitted field would keep a snapshot's
+  // "on" after someone turned it off.
+  doc.nameplateMark = form.nameplateMark;
+  doc.sectionBand = form.sectionBand;
+  doc.imageTreatment = form.imageTreatment;
   // Written every time, the brand default included. EventConfigProvider
   // overlays the live document on the built snapshot shallowly, so a saved
   // document that omitted the field would inherit whatever scheme the
@@ -472,6 +483,7 @@ const MOTIF_SET_LABELS = {
   botanical: 'Botanical plates',
   fauna: 'Fauna engravings',
   cartographic: 'Survey linework',
+  windowsill: 'Cat and pothos',
 };
 
 const BRANDING_TASKS = [
@@ -497,6 +509,9 @@ const CONFLICT_LABELS = {
   mode: 'Light or dark',
   adminScheme: 'Admin colors',
   motifSet: 'Illustration set',
+  nameplateMark: 'Show a small drawing beside the event name',
+  sectionBand: 'Ticket checkout background',
+  imageTreatment: 'Photo style',
   texture: 'Surface',
   radius: 'Corners',
   density: 'Spacing',
@@ -1222,6 +1237,14 @@ export default function AdminBranding() {
                     error={fieldErrors.get('theme.motifSet')}
                   />
                 </div>
+                <div className="mt-md">
+                  <CheckboxField
+                    label="Show a small drawing beside the event name"
+                    hint="Puts the illustration set’s small mark in the header, next to the event name."
+                    checked={form.nameplateMark}
+                    onChange={(nameplateMark) => setForm((current) => ({ ...current, nameplateMark }))}
+                  />
+                </div>
               </section>
 
               {/* --------------------------------- surface, shape, extras */}
@@ -1264,6 +1287,28 @@ export default function AdminBranding() {
                     onChange={(value) => setForm((c) => ({ ...c, density: value }))}
                     hint="How much room a page gives its content. Tight fits more on a screen; loose is easier to scan."
                     error={fieldErrors.get('theme.density')}
+                  />
+                  <SelectField
+                    label="Ticket checkout background"
+                    value={form.sectionBand}
+                    options={[
+                      { value: 'none', label: 'Same as the page' },
+                      { value: 'tickets', label: 'A band in your other colours' },
+                    ]}
+                    onChange={(value) => setForm((c) => ({ ...c, sectionBand: value }))}
+                    hint="Sets ticket checkout on a band in your other colour set: light on a dark site, dark on a light one."
+                    error={fieldErrors.get('theme.sectionBand')}
+                  />
+                  <SelectField
+                    label="Photo style"
+                    value={form.imageTreatment}
+                    options={[
+                      { value: 'none', label: 'As uploaded' },
+                      { value: 'halftone', label: 'Halftone, like a newspaper photo' },
+                    ]}
+                    onChange={(value) => setForm((c) => ({ ...c, imageTreatment: value }))}
+                    hint="Shows homepage and banner photos in warm black and white through a fine dot screen."
+                    error={fieldErrors.get('theme.imageTreatment')}
                   />
                   {advancedGroups.map((group) => optionField(group, preset.options[group]))}
                 </div>

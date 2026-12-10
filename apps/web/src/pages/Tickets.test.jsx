@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 
 const state = vi.hoisted(() => ({ form: null, pushForm: null, consentCommits: [], auth: { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false }, event: { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false, registration: {} } }));
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: () => state.auth }));
-vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.event }) }));
+vi.mock('../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ eventConfig: state.event, theme: state.theme }) }));
 vi.mock('../components/SignInPanel.jsx', () => ({ default: () => <p>Inline verified sign-in</p> }));
 vi.mock('../components/forms/Choice.jsx', async (original) => {
   const actual = await original();
@@ -89,8 +89,20 @@ describe('attendee ticket selection', () => {
     state.consentCommits = [];
     state.auth = { user: { uid: 'purchaser-a', email: 'purchaser@example.test', emailVerified: true }, loading: false };
     state.event = { name: 'Synthetic event', timezone: 'UTC', historicalDemo: false, registration: {} };
+    state.theme = undefined;
     ticketingRequest.mockReset();
     ticketingRequest.mockImplementation(async (name) => name === 'ticketingCatalog' ? CATALOG : { orderId: 'order-synthetic', status: 'pending', paymentStatus: 'pending', checkoutUrl: null });
+  });
+  it.each([
+    ['no theme document', undefined, false],
+    ['the band unset', { preset: 'newsroom' }, false],
+    ['the band off', { sectionBand: 'none' }, false],
+    ['the ticket band on', { sectionBand: 'tickets' }, true],
+  ])('draws the purchase flow on the inverse band only when chosen: %s', async (_label, theme, banded) => {
+    state.theme = theme;
+    const { container } = mount();
+    await choose();
+    expect(Boolean(container.querySelector('.tone-band'))).toBe(banded);
   });
   it('retries only the catalog read after a minute, then offers the original saved order', async () => {
     const reference = 'ord_1234567890abcdef1234567890abcdef12345678';

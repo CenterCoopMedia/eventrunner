@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 84" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A cat asleep under a trailing pothos stem. One stroke weight; the
+       slot renders it 128px tall, so 1.8 units draw at 2.7px. -->
+  <path d="M20 76 H180"/>
+  <path d="M46 76 C40 58 52 40 76 36 C100 32 124 38 134 52 C140 62 140 72 136 76"/>
+  <path d="M134 60 C146 50 152 48 158 52 L162 42 L168 54 C172 60 170 70 160 74 C150 78 140 76 136 76"/>
+  <path d="M150 60 C152 61 154 61 156 60"/>
+  <path d="M46 76 C30 76 26 66 34 62 C44 58 60 66 76 70"/>
+  <path d="M60 18 C70 10 86 10 96 16 C110 24 124 20 132 12"/>
+  <path d="M 78.0 16.0 L 77.4 12.8" stroke-width="1.6"/><path d="M 77.4 12.8 C 79.0 14.5 82.8 13.9 82.7 10.3 C 82.5 6.8 78.6 4.5 75.1 2.1 C 73.2 5.5 70.6 8.9 71.7 12.2 C 72.7 15.6 76.5 15.0 77.4 12.8 Z" stroke-width="1.6"/>
+  <path d="M 112.0 21.0 L 112.7 18.3" stroke-width="1.6"/><path d="M 112.7 18.3 C 113.4 20.2 116.6 21.1 117.8 18.2 C 119.0 15.3 116.7 12.1 114.8 8.9 C 112.1 10.9 108.7 12.6 108.4 15.7 C 108.0 18.8 111.2 19.6 112.7 18.3 Z" stroke-width="1.6"/>
+</svg>

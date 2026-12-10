@@ -1350,6 +1350,7 @@ const MOTIF_SET_IDS = Object.freeze([
   'botanical',
   'fauna',
   'cartographic',
+  'windowsill',
 ]);
 
 module.exports = { PRESETS, ADMIN_TOKENS, MOTIF_SET_IDS };

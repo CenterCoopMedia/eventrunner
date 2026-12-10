@@ -1546,6 +1546,53 @@
     mask-image: var(--motif-empty-state);
   }
 
+  /* The nameplate mark beside the event name in the header, shown only when
+     the theme turns it on (shared/themeAppearance resolveNameplateMark). It
+     is drawn for the 24px nameplate slot and sits on the name's centre line. */
+  .site-header-motif-mark {
+    flex: none;
+    align-self: center;
+    block-size: 1.5rem;
+    inline-size: 1.5rem;
+  }
+
+  /* The inverse band (shared/themeAppearance THEME_SECTION_BANDS). Its colours
+     are the other mode's (scripts/lib/tokens.cjs modeSelector); this rule
+     lays the ground. The ground bleeds to the viewport edges as a spread
+     shadow clipped to the band's own height, so the band changes no width
+     or position inside it. */
+  .tone-band {
+    background-color: rgb(var(--color-surface-rgb));
+    color: rgb(var(--color-text-primary-rgb));
+    box-shadow: 0 0 0 100vmax rgb(var(--color-surface-rgb));
+    clip-path: inset(0 -100vmax);
+    padding-block: var(--space-lg);
+  }
+
+  /* The halftone treatment (THEME_IMAGE_TREATMENTS). The photograph turns to
+     warm monochrome and shows through a dot screen: a mask, so the dots need
+     no colour of their own and the image keeps its box, position and focal
+     point. Paper gets the plain photograph. */
+  @media screen {
+    :root[data-image-treatment='halftone'] .event-hero__art {
+      filter: grayscale(1) sepia(0.18) contrast(1.12);
+      -webkit-mask-image: radial-gradient(
+        circle,
+        rgb(var(--color-text-primary-rgb)) 0 48%,
+        rgb(var(--color-text-primary-rgb) / 0.62) 58%
+      );
+      mask-image: radial-gradient(
+        circle,
+        rgb(var(--color-text-primary-rgb)) 0 48%,
+        rgb(var(--color-text-primary-rgb) / 0.62) 58%
+      );
+      -webkit-mask-size: 4px 4px;
+      mask-size: 4px 4px;
+      -webkit-mask-repeat: repeat;
+      mask-repeat: repeat;
+    }
+  }
+
   /* Typography for the sanitized richtext subset (RichTextBlock,
      FaqItemBlock). Only the tags sanitizeHtml allows are styled here — one
      rule per tag in lib/sanitizeHtml.js's ALLOWED_TAGS, so a selector below

@@ -34,7 +34,7 @@ const PAINT_PROPERTIES = new Set([
 
 // The held-up figure's drawings (#1090): a body and a moving part per set,
 // drawn as solid silhouettes for the 32px wait slot.
-const WAIT_DRAWINGS = ['botanical', 'fauna', 'cartographic'].flatMap((set) =>
+const WAIT_DRAWINGS = ['botanical', 'fauna', 'cartographic', 'windowsill'].flatMap((set) =>
   ['wait-body.svg', 'wait-part.svg'].map((file) => ({ set, file })));
 const WAIT_SLOT = 32;
 

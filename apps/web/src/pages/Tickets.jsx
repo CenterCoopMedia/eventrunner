@@ -26,6 +26,7 @@ import { useEventClock } from '../hooks/useEventClock.js';
 import { activeQuestions, answerText, checkAnswers, readRegistrationForm } from 'shared/registrationForm';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import { resolveSectionBand } from 'shared/themeAppearance';
 import SignInPanel from '../components/SignInPanel.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
@@ -105,7 +106,8 @@ function chosenAddOns(attendee, typeId, offered) {
 const fullName = (attendee) => [attendee.firstName, attendee.lastName].map((part) => (part || '').trim()).filter(Boolean).join(' ');
 
 export default function Tickets() {
-  const { eventConfig } = useEventConfig();
+  const { eventConfig, theme } = useEventConfig();
+  const ticketBand = resolveSectionBand(theme) === 'tickets' ? ' tone-band' : '';
   const now = useEventClock();
   const demo = isReadOnlyDemo(eventConfig);
   const ended = !demo && registrationEnded(eventConfig, now);
@@ -627,7 +629,7 @@ export default function Tickets() {
     );
 
     return (
-      <div className="space-y-md">
+      <div className={`space-y-md${ticketBand}`}>
         <p>You are buying as <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>
         <div className="grid items-start gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
           <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Ticket purchase steps" />
