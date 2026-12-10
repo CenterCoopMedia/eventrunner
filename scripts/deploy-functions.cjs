@@ -20,13 +20,17 @@
  * invoker policies and HTTP retries. Ordinary deploys keep the CLI's hash
  * comparison instead of forcing unchanged functions with explicit selectors.
  *
- * After each deploy, the script reads the complete inventory again. A
- * successful CLI exit with missing function state waits out the provider's
- * write-quota window, then starts a fresh guarded deploy. Other failures stop.
- * firebase-tools 15.22.4 can exit 0 with a create still unfinished: after a
- * quota 429, the retry waits on a source token that only its own first try
- * would have supplied, the event loop empties, and Node exits 0 with no
- * summary.
+ * After each deploy, the script reads the complete inventory again. Two
+ * outcomes start a fresh guarded deploy of only the unfinished functions,
+ * until RECOVERY_DEADLINE_MS after the first one:
+ * - A successful CLI exit with missing function state. firebase-tools 15.22.4
+ *   can exit 0 with a create still unfinished: after a quota 429, the retry
+ *   waits on a source token that only its own first try would have supplied,
+ *   the event loop empties, and Node exits 0 with no summary.
+ * - A failed CLI exit whose every failed function hit the write quota, or, on
+ *   a function that did not exist yet, a permission or service agent that a
+ *   new project has not finished setting up (see firebase-deploy.cjs).
+ * Any other failure stops, with the failed functions and their causes printed.
  */
 
 const { spawnSync } = require('node:child_process');
@@ -46,17 +50,32 @@ const {
   parseFunctionSelector,
 } = require('firebase-tools/lib/deploy/functions/functionsDeployHelper.js');
 
+const {
+  firebaseDeployArgs, runFirebase, describeFailure, printFailure,
+} = require('./firebase-deploy.cjs');
+
 const PROJECT_DIR = path.resolve(__dirname, '..');
 // The v1 write quota uses a 100-second window; v2 uses a 60-second window.
+// Google sends no Retry-After that reaches this process (the CLI exits), so a
+// quota failure waits one full window.
 const QUOTA_RECOVERY_WAIT_MS = 105_000;
-const MAX_DEPLOY_ATTEMPTS = 3;
+// A new project's Eventarc and build agents need "a few minutes" (firebase-tools'
+// own advice). Waits double from 2 minutes to an 8-minute cap.
+const PROPAGATION_FIRST_WAIT_MS = 120_000;
+const PROPAGATION_MAX_WAIT_MS = 480_000;
+// Measured in the Dec. 10, 2026 deploy audit (#1807), from Actions history:
+// - Eventarc agent: nclocal run 41870410298 failed its creates at 16:56 UTC on
+//   Nov. 4; run 41872779540 created them at 17:04, 8 minutes later.
+// - Write quota: bootstraps 41946032124, 42105683812, 43091008410 and
+//   43115544091 failed on 429s and succeeded on the next deploy, 5.5 to 5.6
+//   minutes later.
+// 30 minutes is more than three times the longest recovery seen.
+const RECOVERY_DEADLINE_MS = 30 * 60_000;
 // V2 permits 60 writes/60 seconds per region; v1 permits 80/100 seconds per project.
+// All four 429 bootstraps above ran before this grouping (#846) and per-write
+// pacing (#956). No deploy since then has logged a 429, so the size stays.
 const INITIAL_BATCH_WRITES = 50;
 const INITIAL_BATCH_WAIT_MS = 105_000;
-
-function firebaseArgs(command, projectId) {
-  return ['firebase', command, '--project', projectId, '--non-interactive'];
-}
 
 function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), wait = defaultWait } = {}) {
   let finishedAt = null;
@@ -67,7 +86,7 @@ function createDeployRunner({ spawn = spawnSync, now = () => performance.now(), 
       const remaining = QUOTA_RECOVERY_WAIT_MS - (now() - finishedAt);
       if (remaining > 0) await wait(remaining);
     }
-    const result = spawn(process.execPath, [path.join(__dirname, 'firebase-functions-cli.cjs'), ...args.slice(1)], options);
+    const result = runFirebase(args, { spawn, stdio: options?.stdio });
     finishedAt = now();
     return result;
   };
@@ -357,10 +376,10 @@ function needsRetryAcceptance(existing, localFunction) {
  * eventTrigger.retry, including unchanged existing triggers. Prove each
  * selector reaches only these creates/upgrades, never collateral functions.
  */
-function planNewRetryFunctions(inventory, localFunctions, config) {
+function planNewRetryFunctions(inventory, localFunctions, config, targets = null) {
   const deployedByKey = new Map(inventory.map((fn) => [label(fn), fn]));
   const newRetry = localFunctions
-    .filter((fn) => fn.retry)
+    .filter((fn) => fn.retry && (!targets || targets.has(fn.id)))
     .flatMap((fn) => fn.regions.map((region) => ({ ...fn, region })))
     .filter((fn) => needsRetryAcceptance(deployedByKey.get(label(fn)), fn))
     .map(({ id, region }) => ({ id, region }));
@@ -413,6 +432,14 @@ function deployFailure(deployment) {
   return Number.isInteger(deployment.status) && deployment.status > 0 ? deployment.status : 1;
 }
 
+/** Print a failed CLI child's causes and say whether a scoped retry can recover it. */
+function cliFailure(message, result, { inventory, localFunctions, log }) {
+  const deployedKeys = new Set(inventory.map(label));
+  const detail = describeFailure(result.debugLog, { isNew: (id, region) => !deployedKeys.has(label({ id, region })) });
+  printFailure(log, message, result, detail);
+  return { code: deployFailure(result), recovery: detail.recovery, localFunctions };
+}
+
 function incompleteDeployment(deployed, localFunctions, pendingRetry = []) {
   const absent = absentFunctions(deployed, localFunctions);
   const absentKeys = new Set(absent);
@@ -439,6 +466,7 @@ function reportIncompleteDeployment(log, result, suffix) {
 async function deployRetryPolicies({
   projectId,
   plan,
+  inventory,
   localFunctions,
   run,
   verifyCompleteInventory,
@@ -448,13 +476,9 @@ async function deployRetryPolicies({
 
   log.log('deploy-functions: accepting new retry policies with a targeted --force deploy: '
     + plan.functions.map(label).join(', '));
-  const targeted = await run([
-    'firebase', 'deploy', '--only', plan.selectors.join(','),
-    '--project', projectId, '--non-interactive', '--force',
-  ], { stdio: 'inherit' });
+  const targeted = await run(firebaseDeployArgs({ projectId, only: plan.selectors.join(','), force: true }), { stdio: 'inherit' });
   if (failed(targeted)) {
-    log.error(reportFailure('deploy-functions: targeted deploy of retry policies failed', targeted));
-    return { code: deployFailure(targeted) };
+    return cliFailure('deploy-functions: targeted deploy of retry policies failed', targeted, { inventory, localFunctions, log });
   }
 
   let targetedInventory;
@@ -470,10 +494,15 @@ async function deployRetryPolicies({
     : null;
 }
 
+/**
+ * One guarded deploy. `targets` is null for the first attempt (a full deploy)
+ * and a set of function ids for a recovery attempt, which deploys only those.
+ */
 async function deployAttempt({
   projectId,
   bootstrap,
   inventory,
+  targets,
   run,
   verifyCompleteInventory,
   discoverFunctions,
@@ -491,7 +520,7 @@ async function deployAttempt({
     if (initial.code !== undefined) return initial;
     localFunctions = initial.localFunctions;
   } else {
-    if (bootstrap === 'true') {
+    if (bootstrap === 'true' && !targets) {
       log.log(`deploy-functions: bootstrap inventory has ${inventory.length} function(s); deploying without --force`);
     }
     try {
@@ -501,22 +530,42 @@ async function deployAttempt({
       return { code: 1 };
     }
     let plan;
+    let config;
     try {
-      plan = planNewRetryFunctions(inventory, localFunctions, readConfig());
+      config = readConfig();
+      plan = planNewRetryFunctions(inventory, localFunctions, config, targets);
     } catch (error) {
       log.error(reportFailure('deploy-functions: refusing a forced deploy of retry policies', {}, error));
       return { code: 1 };
     }
     const retryResult = await deployRetryPolicies({
-      projectId, plan, localFunctions, run, verifyCompleteInventory, log,
+      projectId, plan, inventory, localFunctions, run, verifyCompleteInventory, log,
     });
     if (retryResult) return retryResult;
 
-    const args = [...firebaseArgs('deploy', projectId), '--only', 'functions'];
-    const deployment = await run(args, { stdio: 'inherit' });
-    if (failed(deployment)) {
-      log.error(reportFailure('deploy-functions: Firebase deploy failed', deployment));
-      return { code: deployFailure(deployment) };
+    if (targets) {
+      const planned = new Set(plan.functions.map((fn) => fn.id));
+      const remaining = localFunctions.filter((fn) => targets.has(fn.id) && !planned.has(fn.id));
+      let batches;
+      try {
+        batches = planFunctionBatches(remaining, config, localFunctions);
+      } catch (error) {
+        log.error(diagnosticFailure('deploy-functions: could not plan the recovery groups', 'recovery-plan', error));
+        return { code: 1 };
+      }
+      for (let index = 0; index < batches.length; index += 1) {
+        const batch = batches[index];
+        log.log(`deploy-functions: recovery group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
+        const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(',') }), { stdio: 'inherit' });
+        if (failed(deployment)) {
+          return cliFailure('deploy-functions: recovery group failed', deployment, { inventory, localFunctions, log });
+        }
+      }
+    } else {
+      const deployment = await run(firebaseDeployArgs({ projectId, only: 'functions' }), { stdio: 'inherit' });
+      if (failed(deployment)) {
+        return cliFailure('deploy-functions: Firebase deploy failed', deployment, { inventory, localFunctions, log });
+      }
     }
   }
 
@@ -530,8 +579,12 @@ async function deployAttempt({
   return incompleteDeployment(deployed, localFunctions);
 }
 
-/** Count regional creates, and reject selectors that would expand the write budget. */
-function planInitialFunctionBatches(localFunctions, config) {
+/**
+ * Group functions into deploys of at most INITIAL_BATCH_WRITES regional
+ * writes, and reject a selector that would also reach another function in
+ * `allFunctions` and so exceed its group's write budget.
+ */
+function planFunctionBatches(localFunctions, config, allFunctions = localFunctions) {
   const batches = [];
   let batch = { selectors: [], filters: [], writes: 0 };
   for (const fn of [...localFunctions].sort((a, b) => a.id.localeCompare(b.id))) {
@@ -546,7 +599,7 @@ function planInitialFunctionBatches(localFunctions, config) {
       });
     }
     const filters = parseFunctionSelector(fn.id, config);
-    if (localFunctions.some((other) => other.id !== fn.id && filters.some((filter) => endpointMatchesFilter(other, filter)))) {
+    if (allFunctions.some((other) => other.id !== fn.id && filters.some((filter) => endpointMatchesFilter(other, filter)))) {
       throw Object.assign(new Error('an initial selector also selects another function'), {
         code: 'FUNCTIONS_INITIAL_SELECTORS', functionId: fn.id,
       });
@@ -569,17 +622,18 @@ async function deployInitialFunctions({ projectId, discoverFunctions, readConfig
   let batches;
   try {
     localFunctions = await discoverFunctions(projectId);
-    batches = planInitialFunctionBatches(localFunctions, readConfig());
+    batches = planFunctionBatches(localFunctions, readConfig());
   } catch (error) {
     log.error(diagnosticFailure('deploy-functions: could not plan the initial functions', 'pre-deploy-discovery', error));
     return { code: 1 };
   }
+  let inventory = [];
   for (let index = 0; index < batches.length; index += 1) {
     const batch = batches[index];
     if (index > 0) {
       try {
         await wait(INITIAL_BATCH_WAIT_MS);
-        const inventory = await verifyCompleteInventory(projectId);
+        inventory = await verifyCompleteInventory(projectId);
         const existing = inventory.find((fn) => batch.filters.some((filter) => endpointMatchesFilter(fn, filter)));
         if (existing) {
           throw Object.assign(new Error('an initial forced group would change a function that already exists'), {
@@ -592,16 +646,23 @@ async function deployInitialFunctions({ projectId, discoverFunctions, readConfig
       }
     }
     log.log(`deploy-functions: initial group ${index + 1}/${batches.length}, at most ${batch.writes} function writes`);
-    const deployment = await run([
-      'firebase', 'deploy', '--only', batch.selectors.join(','),
-      '--project', projectId, '--non-interactive', '--force',
-    ], { stdio: 'inherit' });
+    const deployment = await run(firebaseDeployArgs({ projectId, only: batch.selectors.join(','), force: true }), { stdio: 'inherit' });
     if (failed(deployment)) {
-      log.error(reportFailure('deploy-functions: initial function group failed', deployment));
-      return { code: deployFailure(deployment) };
+      return cliFailure('deploy-functions: initial function group failed', deployment, { inventory, localFunctions, log });
     }
   }
   return { localFunctions };
+}
+
+/** Ids of local functions that are missing in some region or still lack an active retry policy. */
+function unfinishedIds(inventory, localFunctions, pendingRetry = []) {
+  const deployedKeys = new Set(inventory.map(label));
+  const ids = localFunctions
+    .filter((fn) => (fn.regions || []).some((region) => !deployedKeys.has(label({ id: fn.id, region }))))
+    .map((fn) => fn.id);
+  const pending = new Set(pendingRetry);
+  ids.push(...localFunctions.filter((fn) => (fn.regions || []).some((region) => pending.has(label({ id: fn.id, region })))).map((fn) => fn.id));
+  return ids;
 }
 
 async function main({
@@ -611,6 +672,7 @@ async function main({
   discoverFunctions = discoverLocalFunctions,
   readConfig = () => readFunctionsConfig(PROJECT_DIR),
   wait = defaultWait,
+  now = Date.now,
   log = console,
 } = {}) {
   const projectId = env.EVENT_FIREBASE_PROJECT_ID?.trim();
@@ -634,46 +696,74 @@ async function main({
   }
 
   // #827: Fresh-client run 43091008410 exited 0 with 17 creates missing after
-  // quota exhaustion. Inventory verification and the outer workflow retry
-  // catch the failure. Delete this bounded recovery when #827 records a pinned
-  // Firebase CLI that completes quota-delayed creates without a fresh process.
-  for (let attempt = 1; attempt <= MAX_DEPLOY_ATTEMPTS; attempt += 1) {
+  // quota exhaustion. Delete that part of this recovery when #827 records a
+  // pinned Firebase CLI that completes quota-delayed creates without a fresh process.
+  let targets = null;
+  let firstFailureAt = null;
+  let propagationWaits = 0;
+  let waited = 0;
+  for (let attempt = 1; ; attempt += 1) {
     const result = await deployAttempt({
-      projectId, bootstrap, inventory, run, verifyCompleteInventory, discoverFunctions, readConfig, wait, log,
+      projectId, bootstrap, inventory, targets, run, verifyCompleteInventory, discoverFunctions, readConfig, wait, log,
     });
-    if (result.code !== undefined) return result.code;
-
-    if (result.absent.length === 0 && result.pendingRetry.length === 0) {
-      for (const endpoint of result.deployed) {
-        log.log(`deploy-functions: inventory ${JSON.stringify(inventoryMetadata(endpoint))}`);
+    let waitMs;
+    let retryIds;
+    if (result.code !== undefined) {
+      if (!result.recovery) return result.code;
+      if (result.recovery.kind === 'quota') {
+        waitMs = QUOTA_RECOVERY_WAIT_MS;
+      } else {
+        waitMs = Math.min(PROPAGATION_FIRST_WAIT_MS * 2 ** propagationWaits, PROPAGATION_MAX_WAIT_MS);
+        propagationWaits += 1;
       }
-      log.log(`deploy-functions: verified ${result.localFunctions.length} function(s) in the deployed inventory`);
-      return 0;
+      retryIds = result.recovery.ids;
+    } else {
+      if (result.absent.length === 0 && result.pendingRetry.length === 0) {
+        for (const endpoint of result.deployed) {
+          log.log(`deploy-functions: inventory ${JSON.stringify(inventoryMetadata(endpoint))}`);
+        }
+        log.log(`deploy-functions: verified ${result.localFunctions.length} function(s) in the deployed inventory`);
+        return 0;
+      }
+      if (!result.recoverable) {
+        reportIncompleteDeployment(log, result, ' Automatic recovery is unsafe without a literal region for every function.');
+        return 1;
+      }
+      waitMs = QUOTA_RECOVERY_WAIT_MS;
+      retryIds = [];
     }
-    if (!result.recoverable || attempt === MAX_DEPLOY_ATTEMPTS) {
-      const suffix = result.recoverable
-        ? ` Quota recovery was exhausted after ${MAX_DEPLOY_ATTEMPTS} guarded attempts.`
-        : ' Automatic recovery is unsafe without a literal region for every function.';
-      reportIncompleteDeployment(log, result, suffix);
+
+    firstFailureAt ??= now();
+    // Summed waits bound the loop even if the clock does not advance.
+    if (Math.max(now() - firstFailureAt, waited) + waitMs > RECOVERY_DEADLINE_MS) {
+      const message = `deploy-functions: recovery stopped after ${attempt} attempt(s); `
+        + `another wait would pass its ${RECOVERY_DEADLINE_MS / 60_000}-minute deadline.`;
+      if (result.code !== undefined) {
+        log.error(message);
+        return result.code;
+      }
+      reportIncompleteDeployment(log, result, ` ${message.replace('deploy-functions: r', 'R')}`);
       return 1;
     }
-
-    log.log(`deploy-functions: ${result.absent.length + result.pendingRetry.length} function change(s) remain after attempt ${attempt}; `
-      + `waiting ${QUOTA_RECOVERY_WAIT_MS / 1000} seconds for function write quotas before a fresh guarded attempt`);
+    const reason = result.code !== undefined ? `${result.recovery.kind} failure` : 'unfinished deploy';
+    log.log(`deploy-functions: ${reason} after attempt ${attempt}; waiting ${waitMs / 1000} seconds before a guarded deploy of the unfinished functions`);
     try {
-      await wait(QUOTA_RECOVERY_WAIT_MS);
+      await wait(waitMs);
+      waited += waitMs;
     } catch (error) {
-      log.error(diagnosticFailure('deploy-functions: could not wait for quota recovery', 'quota-recovery-wait', error));
+      log.error(diagnosticFailure('deploy-functions: could not wait for recovery', 'recovery-wait', error));
       return 1;
     }
     try {
       inventory = await verifyCompleteInventory(projectId);
     } catch (error) {
-      log.error(diagnosticFailure('deploy-functions: could not verify inventory for quota recovery', 'quota-recovery-inventory', error));
+      log.error(diagnosticFailure('deploy-functions: could not verify inventory for recovery', 'recovery-inventory', error));
       return 1;
     }
+    const localFunctions = result.localFunctions || [];
+    targets = new Set([...retryIds, ...unfinishedIds(inventory, localFunctions, result.pendingRetry)]);
+    log.log(`deploy-functions: recovery attempt ${attempt + 1} targets ${[...targets].sort().join(', ') || 'no functions'}`);
   }
-  return 1;
 }
 
 if (require.main === module) {
@@ -687,7 +777,6 @@ if (require.main === module) {
 
 module.exports = {
   main,
-  firebaseArgs,
   readCompleteInventory,
   discoverLocalFunctions,
   planNewRetryFunctions,

@@ -241,10 +241,9 @@ jobs:
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: >-
-          npx firebase deploy
+          node scripts/firebase-deploy.cjs
           --only firestore:rules,firestore:indexes,storage
           --project "$EVENT_FIREBASE_PROJECT_ID"
-          --non-interactive
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Let the site's origins read Storage media
         # Pages fetch each image's display-size manifest from the bucket
@@ -812,10 +811,9 @@ jobs:
           # The Hosting predeploy carries the live release's recent assets.
           EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
         run: >-
-          npx firebase deploy
+          node scripts/firebase-deploy.cjs
           --only hosting:site
           --project "$EVENT_FIREBASE_PROJECT_ID"
-          --non-interactive
 
   post:
     name: Refresh the SSR meta functions after hosting (template ordering)
@@ -920,10 +918,9 @@ jobs:
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: >-
-          npx firebase deploy
+          node scripts/firebase-deploy.cjs
           --only functions:updatesMeta,functions:routeMeta
           --project "$EVENT_FIREBASE_PROJECT_ID"
-          --non-interactive
 
   smoke:
     name: Post-deploy smoke test

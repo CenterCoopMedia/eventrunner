@@ -29,7 +29,10 @@ const REGION = 'us-central1';
 const EVENT_TYPE = 'google.cloud.firestore.document.v1.written';
 const eventTrigger = (retry) => ({ eventType: EVENT_TYPE, retry });
 const quiet = { log() {}, error() {} };
-const FULL_DEPLOY = ['firebase', 'deploy', '--project', PROJECT, '--non-interactive', '--only', 'functions'];
+const FULL_DEPLOY = ['deploy', '--only', 'functions', '--project', PROJECT, '--non-interactive'];
+const SCOPED_DEPLOY = (...ids) => ['deploy', '--only', ids.map((id) => `functions:${id}`).join(','), '--project', PROJECT, '--non-interactive'];
+// Recovery waits stop before their sum passes the 30-minute deadline: 17 waits of 105 seconds.
+const QUOTA_WAITS_TO_DEADLINE = Math.floor((30 * 60_000) / 105_000);
 
 const deployed = (id, region = REGION) => ({ id, region, platform: 'gcfv2', codebase: 'default' });
 const deployedRetry = (id, retry = true) => ({ ...deployed(id), eventTrigger: eventTrigger(retry) });
@@ -56,7 +59,7 @@ test('CLI children use the paced entrypoint and cannot reset the quota window be
     spawn: (executable, argv, options) => {
       assert.equal(executable, process.execPath);
       assert.equal(argv[0], path.join(__dirname, 'firebase-functions-cli.cjs'));
-      assert.deepEqual(argv.slice(1), FULL_DEPLOY.slice(1));
+      assert.deepEqual(argv.slice(1), FULL_DEPLOY);
       assert.equal(options.stdio, 'inherit');
       starts.push(clock);
       clock += 2000;
@@ -77,6 +80,7 @@ async function runDeploy({
   localFunctions = [],
   discover,
   status = () => 0,
+  debugLog = () => undefined,
   inventoryReads,
   // The inventory read after a deploy. By default every local function is
   // there, as after a deploy that did all its work.
@@ -90,6 +94,7 @@ async function runDeploy({
   const waits = [];
   const discoveredAfter = [];
   let inventoryRead = 0;
+  let clock = 0;
   const code = await main({
     env: {
       EVENT_FIREBASE_PROJECT_ID: PROJECT,
@@ -113,9 +118,11 @@ async function runDeploy({
     }),
     run(args, options) {
       calls.push({ args, options });
-      return { status: status(args) };
+      const result = { status: status(args, calls.length) };
+      return result.status === 0 ? result : { ...result, debugLog: debugLog(args, calls.length) };
     },
-    wait: async (milliseconds) => waits.push(milliseconds),
+    wait: async (milliseconds) => { waits.push(milliseconds); clock += milliseconds; },
+    now: () => clock,
   });
   return { calls, code, messages, errors, waits, discoveredAfter, inventoryRead };
 }
@@ -153,7 +160,7 @@ test('a new retry function on an existing deployment gets one targeted forced de
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [
     [
-      'firebase', 'deploy', '--only', 'functions:onTicketOrderConfirmation',
+      'deploy', '--only', 'functions:onTicketOrderConfirmation',
       '--project', PROJECT, '--non-interactive', '--force',
     ],
     FULL_DEPLOY,
@@ -170,7 +177,7 @@ test('several new retry functions share one targeted forced deploy', async () =>
   });
   assert.equal(code, 0);
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].args[3], 'functions:newRetryA,functions:newRetryB');
+  assert.equal(calls[0].args[2], 'functions:newRetryA,functions:newRetryB');
   assert.deepEqual(calls[1].args, FULL_DEPLOY);
   assertNoBareForce(calls);
 });
@@ -286,7 +293,7 @@ test('an existing retry upgrade gets a targeted force and the pinned planner has
   });
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [
-    ['firebase', 'deploy', '--only', 'functions:syncUserPublic', '--project', PROJECT, '--non-interactive', '--force'],
+    ['deploy', '--only', 'functions:syncUserPublic', '--project', PROJECT, '--non-interactive', '--force'],
     FULL_DEPLOY,
   ]);
   assertNoBareForce(calls);
@@ -444,7 +451,7 @@ test('a bootstrap over a partial deploy creates the absent retry handlers first'
   });
   assert.equal(code, 0);
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].args[3], 'functions:onUserCreated');
+  assert.equal(calls[0].args[2], 'functions:onUserCreated');
   assert.ok(calls[0].args.includes('--force'));
   assert.deepEqual(calls[1].args, FULL_DEPLOY);
   assertNoBareForce(calls);
@@ -455,7 +462,7 @@ test('bootstrap deploys use force only after a successful complete empty invento
   assert.equal(code, 0);
   assert.deepEqual(discoveredAfter, [0], 'the complete create plan is known before any writes');
   assert.deepEqual(calls.map((call) => call.args), [[
-    'firebase', 'deploy', '--only', 'functions:firstHandler', '--project', PROJECT, '--non-interactive', '--force',
+    'deploy', '--only', 'functions:firstHandler', '--project', PROJECT, '--non-interactive', '--force',
   ]]);
   assertNoBareForce(calls);
 });
@@ -577,7 +584,7 @@ test('a paced initial deploy recovers a missing create through a later unforced 
   assert.equal(calls.length, 3);
   assert.ok(calls[0].args.includes('--force'));
   assert.ok(calls[1].args.includes('--force'));
-  assert.deepEqual(calls[2].args, FULL_DEPLOY);
+  assert.deepEqual(calls[2].args, SCOPED_DEPLOY('handler000'));
   assertNoBareForce(calls);
   assert.deepEqual(waits, [105_000, 105_000]);
 });
@@ -605,7 +612,7 @@ test('a failed initial group stops before waiting or creating the next group', a
 // firebase-tools 15.22.4 can exit 0 after a quota 429 on a create, with the
 // create still unfinished and no summary printed. Run 43091008410 left 17
 // functions absent during the fresh-client proof for #827.
-test('a full deploy that repeatedly exits 0 with a function absent exhausts bounded quota recovery', async () => {
+test('a full deploy that repeatedly exits 0 with a function absent retries only that function until the deadline', async () => {
   const { calls, code, errors, waits } = await runDeploy({
     bootstrap: false,
     completeInventory: [deployed('existingHttp')],
@@ -613,11 +620,13 @@ test('a full deploy that repeatedly exits 0 with a function absent exhausts boun
     deployedInventory: [deployed('existingHttp')],
   });
   assert.equal(code, 1);
-  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY, FULL_DEPLOY, FULL_DEPLOY]);
-  assert.deepEqual(waits, [105_000, 105_000]);
+  assert.deepEqual(calls.map((call) => call.args), [
+    FULL_DEPLOY, ...Array(QUOTA_WAITS_TO_DEADLINE).fill(SCOPED_DEPLOY('downloadEventPackage')),
+  ]);
+  assert.deepEqual(waits, Array(QUOTA_WAITS_TO_DEADLINE).fill(105_000));
   assert.equal(errors.length, 1);
   assert.match(errors[0], /1 function\(s\) are not deployed: downloadEventPackage\(us-central1\)/);
-  assert.match(errors[0], /Quota recovery was exhausted after 3 guarded attempts/);
+  assert.match(errors[0], /Recovery stopped after 18 attempt\(s\); another wait would pass its 30-minute deadline/);
   assert.doesNotMatch(errors[0], /existingHttp/);
 });
 
@@ -631,9 +640,9 @@ test('a partial fresh-client bootstrap waits for quota and succeeds through a fr
   });
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [
-    ['firebase', 'deploy', '--only', 'functions:downloadEventPackage,functions:existingHttp',
+    ['deploy', '--only', 'functions:downloadEventPackage,functions:existingHttp',
       '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    SCOPED_DEPLOY('downloadEventPackage'),
   ]);
   assert.deepEqual(waits, [105_000]);
   assert.equal(inventoryRead, 4);
@@ -653,16 +662,16 @@ test('an incomplete inventory read during quota recovery stops before another de
   });
   assert.equal(code, 1);
   assert.deepEqual(calls.map((call) => call.args), [[
-    'firebase', 'deploy', '--only', 'functions:downloadEventPackage,functions:existingHttp',
+    'deploy', '--only', 'functions:downloadEventPackage,functions:existingHttp',
     '--project', PROJECT, '--non-interactive', '--force',
   ]]);
   assert.deepEqual(waits, [105_000]);
   assert.equal(inventoryRead, 3);
-  assert.match(errors[0], /"phase":"quota-recovery-inventory"/);
+  assert.match(errors[0], /"phase":"recovery-inventory"/);
   assert.match(errors[0], /"code":"INVENTORY_UNREACHABLE_REGIONS"/);
 });
 
-test('a targeted retry deploy that exits 0 incomplete waits before any full deploy', async () => {
+test('a targeted retry deploy that exits 0 incomplete waits, then retries only that policy', async () => {
   const existing = deployed('existingHttp');
   const retry = deployedRetry('onUserCreated');
   const complete = [existing, retry];
@@ -679,9 +688,8 @@ test('a targeted retry deploy that exits 0 incomplete waits before any full depl
   });
   assert.equal(code, 0);
   assert.deepEqual(calls.map((call) => call.args), [
-    ['firebase', 'deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
-    ['firebase', 'deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
+    ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
+    ['deploy', '--only', 'functions:onUserCreated', '--project', PROJECT, '--non-interactive', '--force'],
   ]);
   assertNoBareForce(calls);
   assert.deepEqual(waits, [105_000]);
@@ -708,12 +716,11 @@ test('a forced bootstrap deploy never reuses broad force after inventory becomes
   });
   assert.equal(code, 1);
   assert.deepEqual(calls.map((call) => call.args), [
-    ['firebase', 'deploy', '--only', 'functions:downloadEventPackage,functions:onUserCreated',
+    ['deploy', '--only', 'functions:downloadEventPackage,functions:onUserCreated',
       '--project', PROJECT, '--non-interactive', '--force'],
-    FULL_DEPLOY,
-    FULL_DEPLOY,
+    ...Array(QUOTA_WAITS_TO_DEADLINE).fill(SCOPED_DEPLOY('downloadEventPackage')),
   ]);
-  assert.deepEqual(waits, [105_000, 105_000]);
+  assert.deepEqual(waits, Array(QUOTA_WAITS_TO_DEADLINE).fill(105_000));
   assert.equal(calls.filter((call) => call.args.includes('--force')).length, 1);
   assertNoBareForce(calls);
   assert.match(errors[0], /not deployed: downloadEventPackage\(us-central1\)/);
@@ -1147,4 +1154,112 @@ test('the pinned Firebase planner sees only creates under the targeted selectors
   await assert.doesNotReject(
     promptForFailurePolicies({ nonInteractive: true }, want, backendOf(existing, created)),
   );
+});
+
+// Recovery from failed CLI exits. Log text comes from the pinned firebase-tools
+// logger and error classes (firebase-deploy.fixtures.cjs) with the audit's messages.
+const { MESSAGES, ENV_PROBE, failures, firebaseDebugLog } = require('./firebase-deploy.fixtures.cjs');
+
+function assertNoEnvironmentValues(...outputs) {
+  for (const text of outputs.flat()) assert.doesNotMatch(text, new RegExp(ENV_PROBE));
+}
+
+test('a new site whose Eventarc agent is not ready retries only the failed creates after a backoff', async () => {
+  // Run 48598903937: localnewsday's bootstrap created its HTTP functions and failed 9 triggers.
+  const log = await firebaseDebugLog([failures.eventarc('onSpeakerWritten'), failures.eventarc('onTicketWritten')]);
+  const localFunctions = [local('getSystemError', false), local('onSpeakerWritten', false), local('onTicketWritten', false)];
+  const { calls, code, errors, messages, waits } = await runDeploy({
+    bootstrap: true,
+    localFunctions,
+    status: (args, call) => (call === 1 ? 2 : 0),
+    debugLog: () => log,
+    inventoryReads: [[], [deployed('getSystemError')], localFunctions.map((fn) => deployed(fn.id))],
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map((call) => call.args), [
+    ['deploy', '--only', 'functions:getSystemError,functions:onSpeakerWritten,functions:onTicketWritten',
+      '--project', PROJECT, '--non-interactive', '--force'],
+    SCOPED_DEPLOY('onSpeakerWritten', 'onTicketWritten'),
+  ]);
+  assert.deepEqual(waits, [120_000]);
+  assert.ok(errors.some((line) => line.includes('create onSpeakerWritten(us-central1): Invalid resource state')));
+  assert.ok(messages.some((line) => /propagation failure after attempt 1; waiting 120 seconds/.test(line)));
+  assertNoEnvironmentValues(errors, messages);
+});
+
+test('a write-quota failure waits one quota window and retries only the failed function', async () => {
+  // Runs 41946032124, 42105683812, 43091008410 and 43115544091 hit this 429.
+  const log = await firebaseDebugLog([failures.quota('downloadEventPackage', 'update')]);
+  const localFunctions = [local('existingHttp', false), local('downloadEventPackage', false)];
+  const { calls, code, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: localFunctions.map((fn) => deployed(fn.id)),
+    localFunctions,
+    status: (args, call) => (call === 1 ? 2 : 0),
+    debugLog: () => log,
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY, SCOPED_DEPLOY('downloadEventPackage')]);
+  assert.deepEqual(waits, [105_000]);
+});
+
+test('propagation retries double to their cap and stop at the deadline with the cause printed', async () => {
+  const log = await firebaseDebugLog([failures.permission('onUserCreated')]);
+  const { calls, code, errors, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [deployed('existingHttp')],
+    localFunctions: [local('existingHttp', false), local('onUserCreated', false)],
+    deployedInventory: [deployed('existingHttp')],
+    status: () => 2,
+    debugLog: () => log,
+  });
+  assert.equal(code, 2);
+  assert.deepEqual(waits, [120_000, 240_000, 480_000, 480_000, 480_000]);
+  assert.deepEqual(calls.map((call) => call.args), [FULL_DEPLOY, ...Array(5).fill(SCOPED_DEPLOY('onUserCreated'))]);
+  assert.ok(errors.some((line) => line.includes(`create onUserCreated(us-central1): Request to`) && line.includes('HTTP Error: 403')));
+  assert.match(errors.at(-1), /recovery stopped after 6 attempt\(s\); another wait would pass its 30-minute deadline/);
+  assertNoEnvironmentValues(errors);
+});
+
+test('a permission error on a function that already exists stops at once', async () => {
+  const log = await firebaseDebugLog([failures.permission('existingHttp', 'update')]);
+  const { calls, code, errors, waits } = await runDeploy({
+    bootstrap: false,
+    completeInventory: [deployed('existingHttp')],
+    localFunctions: [local('existingHttp', false)],
+    status: () => 2,
+    debugLog: () => log,
+  });
+  assert.equal(code, 2);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waits, []);
+  assert.ok(errors.some((line) => line.includes(`update existingHttp(us-central1): `) && line.includes(MESSAGES.permission)));
+});
+
+test('one failure without a transient cause stops the run even beside a quota failure', async () => {
+  const log = await firebaseDebugLog([failures.quota('onUserCreated'), failures.build('downloadEventPackage'), failures.aborted('retired')]);
+  const { calls, code, errors, waits } = await runDeploy({
+    bootstrap: false,
+    localFunctions: [local('onUserCreated', false), local('downloadEventPackage', false)],
+    status: () => 2,
+    debugLog: () => log,
+  });
+  assert.equal(code, 2);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waits, []);
+  assert.ok(errors.some((line) => line.endsWith(`create downloadEventPackage(us-central1): ${MESSAGES.build}`)));
+  assert.ok(!errors.some((line) => line.includes('retired')));
+});
+
+test('a failed deploy with no debug log stops at once and says the log had no error lines', async () => {
+  const { calls, code, errors, waits } = await runDeploy({
+    bootstrap: false, localFunctions: [local('existingHttp', false)], status: () => 1,
+  });
+  assert.equal(code, 1);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waits, []);
+  assert.deepEqual(errors, [
+    'deploy-functions: Firebase deploy failed (exit 1)',
+    'deploy-functions: Firebase deploy failed: firebase-debug.log has no error lines for this run',
+  ]);
 });
