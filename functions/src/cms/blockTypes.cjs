@@ -3,6 +3,7 @@
 const { hasRichTextContent } = require('shared/richText');
 const { googleMapsEmbedUrl } = require('shared/urlSafety');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venue');
+const { MAX_ALT_LENGTH } = require('shared/imageCaption');
 const {
   BUTTON_SIZES, BUTTON_CORNERS, BUTTON_COLORS, BUTTON_TEXT_COLORS, buttonStyleErrors,
 } = require('shared/buttonStyle');
@@ -313,8 +314,6 @@ const STAT_CONTRACT = Object.freeze({
 /** The gallery layouts a reader can be shown. Stored as one of these ids. */
 const GALLERY_LAYOUTS = Object.freeze(['grid', 'carousel', 'slideshow']);
 const GALLERY_MAX_IMAGES = 24;
-/** Mirrors functions/src/media/upload.cjs MAX_ALT_LENGTH. */
-const GALLERY_MAX_ALT_LENGTH = 500;
 const GALLERY_IMAGE_KEYS = Object.freeze(['url', 'alt']);
 
 /**
@@ -359,8 +358,8 @@ function galleryErrors(fields) {
     if (path) seen.add(path);
     if (typeof image.alt !== 'string' || !image.alt.trim()) {
       errors.push(`${at}.alt: every picture needs alt text.`);
-    } else if (image.alt.length > GALLERY_MAX_ALT_LENGTH) {
-      errors.push(`${at}.alt: keep alt text under ${GALLERY_MAX_ALT_LENGTH} characters.`);
+    } else if (image.alt.length > MAX_ALT_LENGTH) {
+      errors.push(`${at}.alt: keep alt text under ${MAX_ALT_LENGTH} characters.`);
     }
   });
   return errors;

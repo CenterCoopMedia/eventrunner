@@ -308,7 +308,7 @@ export default function AdminComingSoon() {
                   image: value,
                   // A different picture takes the library's description, even
                   // none, so the old picture's description never describes it.
-                  alt: value === current.image ? current.alt : libraryAlt,
+                  alt: libraryAlt,
                 }))}
                 error={errorFor('image')}
               />

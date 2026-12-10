@@ -179,9 +179,10 @@ describe('venue map helpers', () => {
     expect(venueReferencesPayload(form).map).toMatchObject({ caption: 'Level one', credit: null });
   });
 
-  it('keeps typed map text when the picture changes, and clears it with the picture', () => {
+  it('gives a library picture its own alt, keeps alt for a typed path, and clears it with the picture', () => {
     expect(mapImagePatch('cms-images/b/new.png', 'New plan')).toEqual({ image: 'cms-images/b/new.png', alt: 'New plan' });
-    expect(mapImagePatch('cms-images/b/new.png', '')).toEqual({ image: 'cms-images/b/new.png' });
+    expect(mapImagePatch('cms-images/b/new.png', '')).toEqual({ image: 'cms-images/b/new.png', alt: '' });
+    expect(mapImagePatch('cms-images/b/new.png')).toEqual({ image: 'cms-images/b/new.png' });
     expect(mapImagePatch('', '')).toMatchObject({ image: '', alt: '', markers: [], caption: '', credit: '' });
   });
 

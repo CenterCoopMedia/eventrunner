@@ -12,7 +12,6 @@ import * as contentBlockTypesCjs from '../../../../functions/src/cms/blockTypes.
 import * as storeCjs from '../../../../functions/src/cms/store.cjs';
 import {
   DELETE_FIELD_SENTINEL,
-  GALLERY_MAX_ALT_LENGTH,
   GALLERY_MAX_IMAGES,
   blankContent,
   contentBlockTitle,
@@ -25,6 +24,7 @@ import {
   validateRequiredContent,
   valueFieldsOf,
 } from './contentDoc.js';
+import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 
 describe('DELETE_FIELD_SENTINEL', () => {
   it('mirrors the backend content.cjs literal exactly', () => {
@@ -420,12 +420,12 @@ describe('gallery content', () => {
     const { GALLERY_MAX_IMAGES: serverMax } = (contentBlockTypesCjs.default ?? contentBlockTypesCjs).internals;
     expect(GALLERY_MAX_IMAGES).toBe(serverMax);
     const server = contentBlockTypesCjs.default ?? contentBlockTypesCjs;
-    const longAlt = { url: 'cms-images/a1/hall.webp', alt: 'x'.repeat(GALLERY_MAX_ALT_LENGTH + 1) };
+    const longAlt = { url: 'cms-images/a1/hall.webp', alt: 'x'.repeat(MAX_ALT_LENGTH + 1) };
     expect(server.galleryErrors({ blockType: 'gallery', layout: 'grid', images: [longAlt] })).toHaveLength(1);
     expect(validateRequiredContent(toEditableContent({ ...stored, images: [longAlt] }))).toEqual([
       { field: 'images.1.alt', message: 'Picture 1: keep alt text under 500 characters.' },
     ]);
-    const atMax = { ...longAlt, alt: 'x'.repeat(GALLERY_MAX_ALT_LENGTH) };
+    const atMax = { ...longAlt, alt: 'x'.repeat(MAX_ALT_LENGTH) };
     expect(server.galleryErrors({ blockType: 'gallery', layout: 'grid', images: [atMax] })).toEqual([]);
     expect(validateRequiredContent(toEditableContent({ ...stored, images: [atMax] }))).toEqual([]);
     const twice = toEditableContent({ ...stored, images: [stored.images[0], stored.images[0]] });

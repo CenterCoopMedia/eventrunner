@@ -12,6 +12,7 @@ import { hasRichTextContent } from 'shared/richText';
 import { googleMapsEmbedUrl, safeUrlHref } from 'shared/urlSafety';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT, validLatestUpdatesCount } from 'shared/update';
 import { isSeedOwned } from 'shared/seed';
+import { MAX_ALT_LENGTH } from 'shared/imageCaption';
 import { blockWithReplacedImage } from './imageReplacement.js';
 
 /**
@@ -30,7 +31,6 @@ export const DELETE_FIELD_SENTINEL = '__cms_delete_field__';
 
 /** Mirror functions/src/cms/blockTypes.cjs gallery limits (pinned by contentDoc.test.js). */
 export const GALLERY_MAX_IMAGES = 24;
-export const GALLERY_MAX_ALT_LENGTH = 500;
 
 const BARE_DOMAIN = /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+([a-z]{2,63}|xn--[a-z\d-]{1,59})(?:[/?#]|$)/i;
 const RELATIVE_FILE_EXTENSION = /^(?:html?|pdf|ics|csv|docx?|xlsx?|pptx?|txt|png|jpe?g|webp|gif|svg)$/i;
@@ -432,8 +432,8 @@ export function validateRequiredContent(content) {
       const alt = typeof image?.alt === 'string' ? image.alt.trim() : '';
       if (!alt) {
         errors.push({ field: `images.${index + 1}.alt`, message: `Picture ${index + 1}: needs alt text.` });
-      } else if (alt.length > GALLERY_MAX_ALT_LENGTH) {
-        errors.push({ field: `images.${index + 1}.alt`, message: `Picture ${index + 1}: keep alt text under ${GALLERY_MAX_ALT_LENGTH} characters.` });
+      } else if (alt.length > MAX_ALT_LENGTH) {
+        errors.push({ field: `images.${index + 1}.alt`, message: `Picture ${index + 1}: keep alt text under ${MAX_ALT_LENGTH} characters.` });
       }
     });
   }

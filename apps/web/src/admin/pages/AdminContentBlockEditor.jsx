@@ -343,7 +343,7 @@ function BlockValueFields({ blockTypeId, values, onChange, onNormalize, errorFor
                   onChange={(next) => onChange(field.id, next)}
                   onSelectionChange={(next, libraryAlt) => {
                     onChange(field.id, next);
-                    if (libraryAlt) onChange('alt', libraryAlt);
+                    onChange('alt', libraryAlt);
                   }}
                   error={error}
                 />

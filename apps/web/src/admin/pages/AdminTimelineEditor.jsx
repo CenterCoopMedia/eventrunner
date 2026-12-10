@@ -385,7 +385,7 @@ export default function AdminTimelineEditor({ mode, entryId, timeline }) {
           onChange={(value) => set('image', value)}
           onSelectionChange={(value, libraryAlt) => {
             set('image', value);
-            if (value !== form.image) setForm((current) => ({ ...current, alt: libraryAlt }));
+            setForm((current) => ({ ...current, alt: libraryAlt }));
           }}
           error={errorFor('image')}
         />

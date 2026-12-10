@@ -34,7 +34,7 @@ describe('ImagePicker library alt text', () => {
     expect(pick('', 'Pick lines')).toHaveBeenCalledWith('cms-images/c/lines.jpg', 'Two speakers on stage, smiling');
   });
 
-  it('passes no alt text when the same image is chosen again', () => {
-    expect(pick('cms-images/a/stage.jpg', 'Pick stage')).toHaveBeenCalledWith('cms-images/a/stage.jpg', '');
+  it('changes nothing when the image already in the slot is chosen again', () => {
+    expect(pick('cms-images/a/stage.jpg', 'Pick stage')).not.toHaveBeenCalled();
   });
 });
