@@ -30,11 +30,8 @@ const { joinEventPath } = require('shared/config/publicPath');
  * that as the template. The copy is held per container and REVALIDATED
  * against hosting's ETag rather than trusted for a fixed span, so a
  * deploy is noticed within seconds and a hot container still does no
- * body transfer between deploys ({@link fetchTemplate}).
- *
- * The deploy pipeline's `post` job (deploy-client.yml) still redeploys
- * these functions AFTER hosting deploys, which makes the changeover
- * immediate rather than merely quick.
+ * body transfer between deploys ({@link fetchTemplate}). No deploy restarts
+ * these functions after hosting; the revalidation is the whole changeover.
  *
  * Gated behind `config/features.updates`, same flag-gate pattern as
  * buildSchedulePdf (functions/src/schedule/pdf.cjs) — a disabled feature

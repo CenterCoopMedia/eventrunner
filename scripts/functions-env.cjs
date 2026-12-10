@@ -11,6 +11,7 @@
 const { spawnSync } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
 const path = require('node:path');
+const { SITE_PUBLISHER_JOB_NAME } = require('../packages/shared/src/config/deploy.cjs');
 
 /** @returns {Map<string, string>} the env file's keys in file order */
 function functionsEnv(env, projectNumber) {
@@ -37,9 +38,8 @@ function functionsEnv(env, projectNumber) {
     ['EVENT_OTP_SEND_CEILING_PER_HOUR', env.EVENT_OTP_SEND_CEILING_PER_HOUR || '500'],
   ];
   // cms/publisher.cjs treats an unset EVENT_SITE_PUBLISHER_JOB as "this
-  // deployment has no publisher" (ADR 0001, decision 4). The value is
-  // SITE_PUBLISHER_JOB_NAME in packages/shared/src/config/deploy.cjs.
-  if ((env.EVENT_SITE_PUBLISHER_ENABLED || 'false') === 'true') entries.push(['EVENT_SITE_PUBLISHER_JOB', 'site-publisher']);
+  // deployment has no publisher" (ADR 0001, decision 4).
+  if ((env.EVENT_SITE_PUBLISHER_ENABLED || 'false') === 'true') entries.push(['EVENT_SITE_PUBLISHER_JOB', SITE_PUBLISHER_JOB_NAME]);
   return new Map(entries.map(([key, value]) => [key, value ?? '']));
 }
 

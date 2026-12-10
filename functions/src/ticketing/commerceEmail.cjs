@@ -189,7 +189,9 @@ async function confirmationAccepted(db, orderId) {
  * `email_checks/order_confirmations.checkedThrough`, the payment time before
  * which every order is confirmed, so an outage of any length is caught up.
  * It starts at `since`, set once by the first scan, so no order paid before
- * the check existed is counted. The watermark stays at the oldest unconfirmed
+ * the check existed is counted. A new site misses no order before its first
+ * scan: paid sales need the Owner's Stripe Connect click and a preview after
+ * the build, so no paid order exists that early. The watermark stays at the oldest unconfirmed
  * order until it is confirmed.
  * A site that does not sell through Stripe, or a read-only demo, has none.
  */

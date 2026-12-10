@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildVersion } = require('../apps/web/buildVersion.js');
+const { functionsEnv } = require('./functions-env.cjs');
 
 // Normalized to LF: every marker and pattern below matches on literal
 // `\n`, and a CRLF checkout (the Windows git default) would otherwise
@@ -25,6 +26,15 @@ function step(name) {
   const after = workflow.slice(start + marker.length);
   const next = after.search(/\n {6}- (?:name:|uses:|run:)/);
   return next === -1 ? after : after.slice(0, next);
+}
+
+// The functions job writes the env file and the changes job compares it with
+// the deployed functions, so both steps must receive the same settings.
+function envSteps() {
+  const blocks = [step('Write the functions runtime env for this project'), step('Compare code and settings with the deployed functions')];
+  const keys = (block) => [...block.matchAll(/\n {10}(EVENT_[A-Z_]+): /g)].map((match) => match[1]).filter((key) => key !== 'EVENT_DEPLOYED_SHAS');
+  assert.deepEqual(keys(blocks[1]), keys(blocks[0]));
+  return blocks;
 }
 
 function job(name) {
@@ -76,27 +86,23 @@ test('deploy validation receives the OTP abuse-control variables', () => {
   );
 });
 
-test('Stripe account and mode reach validation, both runtime env writers, and the publisher', () => {
+test('Stripe account and mode reach validation, the functions env and its comparison, and the publisher', () => {
   const names = ['EVENT_STRIPE_ACCOUNT_ID', 'EVENT_STRIPE_MODE'];
   const validation = step('Validate Tier A environment (ADR 0001, decision 2) before touching GCP');
   const publisher = step('Write the Cloud Run job environment');
-  const writers = workflow.split('- name: Write the functions runtime env for this project').slice(1)
-    .map((block) => block.split(/\n {6}- (?:name:|uses:|run:)/)[0]);
-  assert.equal(writers.length, 2, 'normal and post-deploy recovery must preserve the same scope');
+  const written = functionsEnv({ EVENT_STRIPE_ACCOUNT_ID: 'acct_1', EVENT_STRIPE_MODE: 'live' }, '1');
   for (const name of names) {
-    for (const block of [validation, publisher, ...writers]) {
+    for (const block of [validation, publisher, ...envSteps()]) {
       const context = name === 'EVENT_STRIPE_ACCOUNT_ID' ? 'secrets' : 'vars';
       assert.ok(block.includes(name + ': ${{ ' + context + '.' + name + ' }}'), `${name} must come from this client Environment`);
     }
-    for (const writer of writers) {
-      assert.ok(writer.includes(`echo "${name}=$${name}"`), `${name} must survive functions dotenv generation`);
-    }
+    assert.ok(written.get(name), `${name} must survive functions dotenv generation`);
     assert.ok(publisher.includes(`--arg ${name} "$${name}"`));
     assert.ok(publisher.includes(`${name}: $${name},`), `${name} must survive publisher JSON generation`);
   }
   assert.doesNotMatch(workflow, /vars\.EVENT_STRIPE_ACCOUNT_ID/, 'the first step metadata copy must already be masked');
   for (const secret of ['TICKETING_API_TOKEN', 'TICKETING_WEBHOOK_SECRET']) {
-    assert.ok(writers.every((writer) => !writer.includes(`echo "${secret}=`)), 'payment secrets stay in Secret Manager');
+    assert.ok(!written.has(secret), 'payment secrets stay in Secret Manager');
     assert.ok(!publisher.includes(`--arg ${secret} `));
   }
 });
@@ -127,20 +133,13 @@ test('deploy validation gates every job that consumes the validated environment'
 });
 
 test('functions deployment writes both OTP abuse-control variables with safe defaults', () => {
-  const runtimeEnv = step('Write the functions runtime env for this project');
-  assert.match(
-    runtimeEnv,
-    /EVENT_APP_CHECK_ENFORCED: \$\{\{ vars\.EVENT_APP_CHECK_ENFORCED \}\}/,
-  );
-  assert.match(runtimeEnv, /EVENT_APP_CHECK_ENFORCED=\$\{EVENT_APP_CHECK_ENFORCED:-false\}/);
-  assert.match(
-    runtimeEnv,
-    /EVENT_OTP_SEND_CEILING_PER_HOUR: \$\{\{ vars\.EVENT_OTP_SEND_CEILING_PER_HOUR \}\}/,
-  );
-  assert.match(
-    runtimeEnv,
-    /EVENT_OTP_SEND_CEILING_PER_HOUR=\$\{EVENT_OTP_SEND_CEILING_PER_HOUR:-500\}/,
-  );
+  for (const block of envSteps()) {
+    assert.match(block, /EVENT_APP_CHECK_ENFORCED: \$\{\{ vars\.EVENT_APP_CHECK_ENFORCED \}\}/);
+    assert.match(block, /EVENT_OTP_SEND_CEILING_PER_HOUR: \$\{\{ vars\.EVENT_OTP_SEND_CEILING_PER_HOUR \}\}/);
+  }
+  const written = functionsEnv({}, '1');
+  assert.equal(written.get('EVENT_APP_CHECK_ENFORCED'), 'false');
+  assert.equal(written.get('EVENT_OTP_SEND_CEILING_PER_HOUR'), '500');
 });
 
 test('functions deployment delegates the bootstrap-only force decision to the inventory guard', () => {
@@ -292,21 +291,14 @@ test('publisher deployment checks the pre-provisioned registry and job executor 
 });
 
 test('the functions runtime learns about the publisher only when the client enabled it', () => {
-  // Both env-file writers (the `functions` job and the `post` job's
-  // single-function redeploy) must agree, or a redeploy of updatesMeta
-  // would drop the key from functions/.env.<project-id>.
-  const writers = workflow.split('- name: Write the functions runtime env for this project').slice(1);
-  assert.equal(writers.length, 2);
-  for (const writer of writers) {
-    assert.match(writer, /EVENT_SITE_PUBLISHER_ENABLED: \$\{\{ vars\.EVENT_SITE_PUBLISHER_ENABLED \}\}/);
-    assert.match(writer, /if \[ "\$\{EVENT_SITE_PUBLISHER_ENABLED:-false\}" = "true" \]; then/);
-    assert.match(writer, /echo "EVENT_SITE_PUBLISHER_JOB=site-publisher"/);
-  }
+  const { SITE_PUBLISHER_JOB_NAME } = require('../packages/shared/src/config/deploy.cjs');
+  for (const block of envSteps()) assert.match(block, /EVENT_SITE_PUBLISHER_ENABLED: \$\{\{ vars\.EVENT_SITE_PUBLISHER_ENABLED \}\}/);
+  assert.equal(functionsEnv({ EVENT_SITE_PUBLISHER_ENABLED: 'true' }, '1').get('EVENT_SITE_PUBLISHER_JOB'), SITE_PUBLISHER_JOB_NAME);
+  assert.equal(functionsEnv({}, '1').has('EVENT_SITE_PUBLISHER_JOB'), false);
 });
 
 test('the job name in the workflow matches the one the shared config pins', () => {
   const { SITE_PUBLISHER_JOB_NAME } = require('../packages/shared/src/config/deploy.cjs');
-  assert.match(workflow, new RegExp(`EVENT_SITE_PUBLISHER_JOB=${SITE_PUBLISHER_JOB_NAME}`));
   assert.match(workflow, new RegExp(`gcloud run jobs update ${SITE_PUBLISHER_JOB_NAME}`));
 });
 
@@ -417,14 +409,6 @@ test('both function rewrites name their region in object form, and the deploy pa
   assert.doesNotMatch(patch, /functionId == "/, 'the patch must not name one function by id');
 });
 
-test('the post job redeploys every function that self-fetches the hosting template', () => {
-  // A hosting deploy replaces index.html and its hashed asset names; a
-  // container holding the previous copy has to be restarted, or it keeps
-  // naming files the release no longer has.
-  const redeploy = step('Redeploy the SSR meta functions only');
-  assert.match(redeploy, /--only functions:updatesMeta,functions:routeMeta/);
-});
-
 test('every function rewrite names a function the smoke list preflights', () => {
   const { endpoints } = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', '.github', 'smoke-endpoints.json'), 'utf8'),
@@ -437,11 +421,8 @@ test('every function rewrite names a function the smoke list preflights', () => 
   }
 });
 
-test('both functions env writers pass the Hosting site, so a custom web address targets the deployed site', () => {
-  const writers = workflow.split('- name: Write the functions runtime env for this project').slice(1);
-  assert.equal(writers.length, 2);
-  for (const writer of writers) {
-    assert.match(writer, /EVENT_HOSTING_SITE: \$\{\{ vars\.EVENT_HOSTING_SITE \}\}/);
-    assert.match(writer, /echo "EVENT_HOSTING_SITE=\$\{EVENT_HOSTING_SITE:-\$EVENT_FIREBASE_PROJECT_ID\}"/);
-  }
+test('the functions env passes the Hosting site, so a custom web address targets the deployed site', () => {
+  for (const block of envSteps()) assert.match(block, /EVENT_HOSTING_SITE: \$\{\{ vars\.EVENT_HOSTING_SITE \}\}/);
+  assert.equal(functionsEnv({ EVENT_FIREBASE_PROJECT_ID: 'client-prod' }, '1').get('EVENT_HOSTING_SITE'), 'client-prod');
+  assert.equal(functionsEnv({ EVENT_FIREBASE_PROJECT_ID: 'client-prod', EVENT_HOSTING_SITE: 'site' }, '1').get('EVENT_HOSTING_SITE'), 'site');
 });
