@@ -120,11 +120,12 @@ export default function Header({
       </p>
     );
   } else if (treatment === 'compact') {
-    // The nameplate device at running-header size.
+    // The nameplate device at running-header size. Beside an icon, the
+    // motif mark travels with the name; with no icon it takes the mark slot.
     identityNode = (
       <Nameplate
         variant="compact"
-        name={logoAndName ? wordmark : title}
+        name={logoAndName ? wordmark : mark ? named : title}
         dates={dates}
         edition={place}
         to={to}

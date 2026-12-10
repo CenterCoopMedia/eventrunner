@@ -106,6 +106,7 @@ export const PROOF_PAGES = Object.freeze([
   { id: 'session', path: null, label: 'Session', needsSession: true },
   { id: 'speakers', path: '/speakers', label: 'Speakers' },
   { id: 'updates', path: '/updates', label: 'Updates' },
+  { id: 'tickets', path: '/tickets', label: 'Tickets' },
 ]);
 
 /** The first session the frame could open, or null when there is none. */

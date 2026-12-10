@@ -510,7 +510,7 @@ const CONFLICT_LABELS = {
   adminScheme: 'Admin colors',
   motifSet: 'Illustration set',
   nameplateMark: 'Show a small drawing beside the event name',
-  sectionBand: 'Ticket checkout background',
+  sectionBand: 'Ticket page background',
   imageTreatment: 'Photo style',
   texture: 'Surface',
   radius: 'Corners',
@@ -1289,14 +1289,14 @@ export default function AdminBranding() {
                     error={fieldErrors.get('theme.density')}
                   />
                   <SelectField
-                    label="Ticket checkout background"
+                    label="Ticket page background"
                     value={form.sectionBand}
                     options={[
                       { value: 'none', label: 'Same as the page' },
                       { value: 'tickets', label: 'A band in your other colours' },
                     ]}
                     onChange={(value) => setForm((c) => ({ ...c, sectionBand: value }))}
-                    hint="Sets ticket checkout on a band in your other colour set: light on a dark site, dark on a light one."
+                    hint="Sets the ticket page on a band in your other colour set: light on a dark site, dark on a light one."
                     error={fieldErrors.get('theme.sectionBand')}
                   />
                   <SelectField

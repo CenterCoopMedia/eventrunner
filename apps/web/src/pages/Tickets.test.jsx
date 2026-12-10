@@ -98,11 +98,18 @@ describe('attendee ticket selection', () => {
     ['the band unset', { preset: 'newsroom' }, false],
     ['the band off', { sectionBand: 'none' }, false],
     ['the ticket band on', { sectionBand: 'tickets' }, true],
-  ])('draws the purchase flow on the inverse band only when chosen: %s', async (_label, theme, banded) => {
+  ])('draws the ticket section on the inverse band only when chosen: %s', async (_label, theme, banded) => {
     state.theme = theme;
     const { container } = mount();
     await choose();
     expect(Boolean(container.querySelector('.tone-band'))).toBe(banded);
+  });
+  it('puts the sign-in step on the band too, so a signed-out visitor sees it', async () => {
+    state.theme = { sectionBand: 'tickets' };
+    state.auth = { user: null, loading: false };
+    const { container } = mount();
+    await screen.findByRole('heading', { name: 'Sign in to buy tickets' });
+    expect(container.querySelector('.tone-band [id="ticket-signin-heading"]')).not.toBeNull();
   });
   it('retries only the catalog read after a minute, then offers the original saved order', async () => {
     const reference = 'ord_1234567890abcdef1234567890abcdef12345678';

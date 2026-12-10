@@ -160,4 +160,10 @@ describe('Header motif mark', () => {
     const nameShown = markIn(renderHeader({ motifMark: true, mark: icon, identity: 'both' }).container);
     expect(nameShown.classList.contains('site-header-motif-mark--with-mark')).toBe(false);
   });
+
+  it('keeps the icon and the mark together in a compact header', () => {
+    const { container } = renderHeader({ variant: 'compact', motifMark: true, mark: icon, identity: 'name' });
+    expect(container.querySelector('img[src="/branding/mark.svg"]')).not.toBeNull();
+    expect(container.querySelector('.site-header-named').contains(markIn(container))).toBe(true);
+  });
 });

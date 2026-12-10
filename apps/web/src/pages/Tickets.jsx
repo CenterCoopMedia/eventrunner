@@ -629,7 +629,7 @@ export default function Tickets() {
     );
 
     return (
-      <div className={`space-y-md${ticketBand}`}>
+      <div className="space-y-md">
         <p>You are buying as <span className="wrap-anywhere font-semibold">{user.email}</span>.</p>
         <div className="grid items-start gap-lg lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
           <StepList steps={steps} current={current} hrefFor={hrefFor} wide={wide} label="Ticket purchase steps" />
@@ -872,7 +872,7 @@ export default function Tickets() {
         recover
         onRetry={catalogPending ? retryCatalog : formPending ? retryForm : undefined}
       />
-      <div role="region" aria-label="Ticket information" aria-busy={Boolean(waitLabel)} className={stripeCatalog ? 'space-y-lg' : 'space-y-md'}>
+      <div role="region" aria-label="Ticket information" aria-busy={Boolean(waitLabel)} className={`${stripeCatalog ? 'space-y-lg' : 'space-y-md'}${waitLabel ? '' : ticketBand}`}>
         {loadError ? (
           <>
             <p role="alert" className="text-danger">{loadError}</p>

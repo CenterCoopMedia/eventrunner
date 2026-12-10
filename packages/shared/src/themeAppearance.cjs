@@ -274,7 +274,7 @@ function resolveFooterLogo(theme) {
 
 /**
  * Which part of a page sits on a band in the other mode's palette: none, or
- * the ticket purchase flow. A dark site shows its tickets on its light
+ * the ticket section. A dark site shows its tickets on its light
  * palette and a light site on its dark one, so every pair inside the band is
  * a pair the other mode already passes. Off unless a client picks it.
  */

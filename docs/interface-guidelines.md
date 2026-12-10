@@ -37,7 +37,7 @@ Staff meet this system through words, not through token names. One term per flow
 | Page template | `cmsPages.template`, resolved by `pageTemplates.js` |
 | Illustrations | motif set — `config/theme.motifSet`, `data-motif-set` |
 | Show a small drawing beside the event name | `config/theme.nameplateMark`, resolved by `resolveNameplateMark`; the header's `nameplate-mark` motif slot |
-| Ticket checkout background | `config/theme.sectionBand`, resolved by `resolveSectionBand`; the `.tone-band` inverse palette |
+| Ticket page background | `config/theme.sectionBand`, resolved by `resolveSectionBand`; the `.tone-band` inverse palette |
 | Photo style | `config/theme.imageTreatment`, resolved by `resolveImageTreatment`; `data-image-treatment` |
 | Page preview | the proof — `ThemeProof`, `--admin-ground-proof` |
 | Advanced colour settings | raw per-mode token override — `config/theme.tokens` |
