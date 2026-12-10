@@ -140,8 +140,8 @@ test('a revoked token never reaches the answers stored for its user', async () =
   });
   assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 1 });
   revoked.add('old');
-  // Scoped as public, so the stored answer is out of reach and the handler
-  // runs its own check.
+  // Unscoped, so the stored answer is out of reach and the handler runs its
+  // own check.
   assert.deepEqual((await call(handler, { token: 'old', key: 'k-0123456789abcdef' })).sent, { run: 2 });
   assert.ok(checks.every((value) => value === true));
 });
@@ -158,4 +158,26 @@ test('a call with no action is a read where the endpoint defaults to a read', as
     const again = await call(handler, { token: 'u1', key: 'k-0123456789abcdef', body: {} });
     assert.notDeepEqual(first.sent, again.sent, `${endpoint} replayed a read`);
   }
+});
+
+test('a token that cannot be verified gets no replay, so nothing is stored for a request without it', async () => {
+  const db = fakeDb();
+  let down = true;
+  const auth = {
+    verifyIdToken: async () => {
+      if (down) throw new Error('auth/internal-error');
+      return { uid: 'u1' };
+    },
+  };
+  let runs = 0;
+  const handler = idempotentHandler(async (req, res) => { runs += 1; res.json({ run: runs, private: true }); }, {
+    getDb: () => db, getAuth: () => auth, target: () => 'saveLiveUpdate',
+  });
+  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 1, private: true });
+  // The same key and body with no token is a public request: it runs and is
+  // not answered with the first one.
+  const anonymous = await call(handler, { token: '', key: 'k-0123456789abcdef' });
+  assert.deepEqual(anonymous.sent, { run: 2, private: true });
+  down = false;
+  assert.deepEqual((await call(handler, { token: 'u1', key: 'k-0123456789abcdef' })).sent, { run: 3, private: true });
 });

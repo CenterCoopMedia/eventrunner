@@ -72,7 +72,8 @@ async function claimReplay({ db, id, scope, endpoint, now = Date.now }) {
 
 /**
  * Wrap an express-style handler. A POST without the header runs as before.
- * `scopeOf(req)` names whose answer this is (a uid, or `public`).
+ * `scopeOf(req)` names whose answer this is (a uid, or `public`). A null
+ * scope means it cannot be told, and the request runs with no replay.
  *
  * The handler's `res.json` stores a 2xx answer before it is sent, so a
  * reply the browser never received is still replayable. Any other answer,
@@ -87,7 +88,9 @@ function withIdempotency({ getDb, scopeOf, endpoint = () => '', isRead = () => f
       return undefined;
     }
     const db = getDb();
-    const scope = String(await scopeOf(req));
+    const scoped = await scopeOf(req);
+    if (scoped === null || scoped === undefined) return handler(req, res);
+    const scope = String(scoped);
     const name = String(endpoint(req) || '');
     const id = replayId({ scope, endpoint: name, key, body: req.body });
     const claim = await claimReplay({ db, id, scope, endpoint: name, now });

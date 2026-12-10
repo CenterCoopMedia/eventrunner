@@ -13,8 +13,11 @@ const { internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
 
 /**
- * Whose answer a request's is: the uid of a token with a valid signature, or
- * `public`. This only names the replay scope. It never authorizes anything
+ * Whose answer a request's is: the uid of a valid token, `public` with no
+ * token, or null when a token was sent but could not be verified. A null
+ * scope runs the request with no replay, so an answer the endpoint's own
+ * check allows is never stored where a request without that token could
+ * reach it. This only names the replay scope. It never authorizes anything
  * and is not cached on the request, so each endpoint still runs its own,
  * possibly stricter, check (requestScreenshots.cjs freshScreenshotAuth).
  */
@@ -25,9 +28,9 @@ function scopeOf(getAuth) {
     try {
       // checkRevoked: a revoked token must not reach answers stored for it.
       const decoded = await getAuth().verifyIdToken(token, true);
-      return decoded?.uid ? `uid:${decoded.uid}` : 'public';
+      return decoded?.uid ? `uid:${decoded.uid}` : null;
     } catch {
-      return 'public';
+      return null;
     }
   };
 }
