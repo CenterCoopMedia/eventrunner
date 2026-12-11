@@ -31,11 +31,11 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/** Whether stored rich text holds any words or an image a visitor would see. */
+/** Whether stored rich text holds any words, an image or a divider a visitor would see. */
 function hasRichText(html) {
   const value = text(html);
   if (!value) return false;
-  if (/<img\b/i.test(value)) return true;
+  if (/<(?:img|hr)\b/i.test(value)) return true;
   // One pass over the markup: the text between tags, with no regex backtracking.
   let visible = '';
   let inTag = false;

@@ -79,3 +79,9 @@ test('comingSoonPageErrors names a bad layout and out-of-range settings', () => 
   ]);
   assert.deepEqual(comingSoonPageErrors({ imageLayout: 'left', imageFade: 0, imageFocusX: 100, imageFocusY: null }), []);
 });
+
+test('a message that is only a divider or a picture is kept, not replaced by the built-in text', () => {
+  for (const message of ['<hr>', '<p><br></p><hr class="divider">', '<p><img src="cms-images/a1/x.jpg" alt=""></p>']) {
+    assert.equal(resolveComingSoonPage({ message }, 'Example Summit').message, message);
+  }
+});

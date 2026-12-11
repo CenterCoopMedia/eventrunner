@@ -127,6 +127,13 @@ export function toPage(form) {
   };
 }
 
+/** How many stored fields differ between two forms. */
+function changedFields(a, b) {
+  const pageA = toPage(a);
+  const pageB = toPage(b);
+  return Object.keys(pageA).filter((key) => pageA[key] !== pageB[key]).length;
+}
+
 function fieldErrorList(page) {
   return comingSoonPageErrors(page).map((message) => {
     const separator = message.indexOf(':');
@@ -152,11 +159,12 @@ export default function AdminComingSoon() {
   const baseline = useRef({ form, stored });
 
   // The first frame may come from the build snapshot; take the live copy
-  // once it arrives, unless an edit has started.
+  // once it arrives, unless an edit has started. Compared by value: the
+  // message editor's cleanup replaces both objects without an edit.
   useEffect(() => {
     if (adoptedRef.current || sources.event !== 'live') return;
     adoptedRef.current = true;
-    if (form !== baseline.current.form) return;
+    if (changedFields(form, baseline.current.form) > 0) return;
     const adopted = toForm(stored?.comingSoonPage);
     baseline.current = { form: adopted, stored };
     setForm(adopted);
@@ -169,9 +177,8 @@ export default function AdminComingSoon() {
     if (unconfirmedSave) pendingRef.current?.focus();
   }, [unconfirmedSave]);
 
-  const before = toPage(baseline.current.form);
   const draft = useMemo(() => toPage(form), [form]);
-  const changedCount = Object.keys(draft).filter((key) => draft[key] !== before[key]).length;
+  const changedCount = changedFields(form, baseline.current.form);
   const leaveGuard = useUnsavedNavigation(changedCount > 0 || saving, { blocked: saving });
 
   const fieldErrors = useMemo(() => {
@@ -290,7 +297,12 @@ export default function AdminComingSoon() {
                 label="Image"
                 folder="cms-images"
                 value={form.image}
-                onChange={(value) => set('image', value)}
+                // A typed path is a different picture too, so its description clears.
+                onChange={(value) => setForm((current) => ({
+                  ...current,
+                  image: value,
+                  alt: value === current.image ? current.alt : '',
+                }))}
                 onSelectionChange={(value, libraryAlt) => setForm((current) => ({
                   ...current,
                   image: value,

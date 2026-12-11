@@ -12,9 +12,24 @@ vi.mock('../adminApi.js', async (importOriginal) => ({
 }));
 vi.mock('../../contexts/ToastContext.jsx', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 let eventConfig;
+let liveEventConfig;
+let sources;
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
-  useEventConfig: () => ({ eventConfig, sources: { event: 'live' } }),
+  useEventConfig: () => ({ eventConfig, liveEventConfig, sources }),
 }));
+// The real editor rewrites some stored markup on load; this one turns
+// &nbsp; into a space and reports it, as RichTextEditor does.
+vi.mock('../components/RichTextEditor.jsx', async () => {
+  const { useEffect } = await import('react');
+  return {
+    default: function RichTextEditorStub({ value, onNormalize }) {
+      useEffect(() => {
+        if (value?.includes('&nbsp;')) onNormalize(value, value.replaceAll('&nbsp;', ' '));
+      }, [value, onNormalize]);
+      return null;
+    },
+  };
+});
 vi.mock('../editHold.jsx', () => ({ EditHold: ({ children }) => children }));
 const previewed = vi.hoisted(() => ({ page: null }));
 vi.mock('../components/ComingSoonPreview.jsx', () => ({
@@ -29,6 +44,8 @@ const sent = () => callMock.mock.calls.find(([name]) => name === 'updateEventCon
 
 beforeEach(() => {
   eventConfig = { name: 'Example Summit' };
+  liveEventConfig = undefined;
+  sources = { event: 'live' };
   callMock.mockReset();
   callMock.mockResolvedValue({ ok: true });
   previewed.page = null;
@@ -106,5 +123,25 @@ describe('AdminComingSoon', () => {
     expect(sent().changes).toEqual({
       comingSoonPage: { imageLayout: 'background', imageFade: 10, imageFocusY: 80 },
     });
+  });
+
+  it('takes the live copy over the build snapshot when the editor only cleaned up the message', () => {
+    sources = { event: 'snapshot' };
+    eventConfig = { name: 'Example Summit', comingSoonPage: { headline: 'From the build', message: '<p>a&nbsp;b</p>' } };
+    const { rerender } = page();
+    expect(screen.getByLabelText(/^Headline/)).toHaveValue('From the build');
+    sources = { event: 'live' };
+    liveEventConfig = { name: 'Example Summit', comingSoonPage: { headline: 'Saved since', message: '<p>a&nbsp;b</p>' } };
+    rerender(<MemoryRouter><AdminComingSoon /></MemoryRouter>);
+    expect(screen.getByLabelText(/^Headline/)).toHaveValue('Saved since');
+    expect(saveBar()).toBeNull();
+  });
+
+  it('clears the description when a different image path is typed', () => {
+    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', alt: 'Hall' } };
+    page();
+    expect(screen.getByLabelText(/^Image description/)).toHaveValue('Hall');
+    fireEvent.change(screen.getByDisplayValue('cms-images/a1/x.jpg'), { target: { value: 'cms-images/b2/y.jpg' } });
+    expect(screen.getByLabelText(/^Image description/)).toHaveValue('');
   });
 });
