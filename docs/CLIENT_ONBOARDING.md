@@ -149,7 +149,9 @@ verification) to give the client. See "Custom web address status in the admin" i
 `docs/DEPLOY_RUNBOOK.md`. Then wait for certificate issuance before announcing the site. The
 first status check after Hosting serves the domain adds it to the authorized domains. Both
 steps can take anywhere from minutes to about a day; re-check readiness (§6) rather than assuming
-it finished.
+it finished. When the client wants the `www` address of an apex domain to reach the event site,
+and it serves no other site, add it as a Hosting redirect ("The www address" in the same runbook
+section).
 
 The script refuses `*.eventrunner.org`. If this client's domain is a `*.eventrunner.org`
 subdomain rather than their own domain, add it in Firebase Hosting and see the
