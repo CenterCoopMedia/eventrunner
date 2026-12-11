@@ -209,12 +209,14 @@ test('persistent 500s time out naming only endpoints never ready', { timeout: 50
     counts.set(pathname, (counts.get(pathname) || 0) + 1);
     return new Response(null, { status: statuses.get(pathname) ?? 200 });
   });
-  assert.equal(await runChecks(checks, { timeoutMs: 250, intervalMs: 20 }), 1);
-  // The readiness phase is bounded: it polls at most once per interval
-  // until its deadline, then stops.
-  for (const pathname of ['/getSentEmail', '/getSiteContent']) {
-    assert.ok(counts.get(pathname) <= 250 / 20 + 1, `${pathname} polled ${counts.get(pathname)} times`);
-  }
+  // A virtual clock: each wait moves it forward by exactly what was asked, so
+  // the test can show where the readiness phase ends on any runner.
+  let clock = 0;
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); clock += ms; };
+  assert.equal(await runChecks(checks, { timeoutMs: 250, intervalMs: 20, now: () => clock, wait }), 1);
+  assert.equal(clock, 250, 'the readiness phase ends at its deadline, not after it');
+  assert.ok(waits.every((ms) => ms <= 20), `waits ${JSON.stringify(waits)}`);
   assert.deepEqual(console.error.mock.calls.map(({ arguments: [line] }) => line), [
     `smoke-test: readiness timeout; endpoints never ready: ${base}/getSentEmail, ${base}/getSiteContent`,
   ]);
