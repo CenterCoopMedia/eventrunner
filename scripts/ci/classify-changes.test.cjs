@@ -362,7 +362,7 @@ test('public site evidence runs once in the demo tier with a built demo and sand
 
 test('the browser suite runner passes a shard to Playwright only when one is set', () => {
   const runner = fs.readFileSync(path.resolve(__dirname, '..', 'dev', 'run-e2e.sh'), 'utf8');
-  assert.match(runner, /"npx playwright test\$\{PLAYWRIGHT_SHARD:\+ --shard=\$PLAYWRIGHT_SHARD\}"/);
+  assert.match(runner, /"npx playwright test\$\{PLAYWRIGHT_SHARD:\+ --shard=\$PLAYWRIGHT_SHARD\}\$\{spec_args\}"/);
 });
 
 test('console code selects the console browser suite', () => {

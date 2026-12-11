@@ -20,6 +20,18 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+# One suite per checkout. Two suites in one checkout would share e2e/.tmp,
+# test-results, the generated test fixtures and the Vite cache. A second
+# suite on this machine runs from another checkout with its own
+# E2E_PORT_SLOT (scripts/dev/e2e-ports.cjs). The emulators inherit the lock,
+# so it holds until the last of them exits.
+mkdir -p "$PWD/e2e/.tmp"
+exec 9>"$PWD/e2e/.tmp/run.lock"
+if ! flock -n 9; then
+  echo "run-e2e.sh: an e2e suite is already running in this checkout. Run it from another checkout with its own E2E_PORT_SLOT." >&2
+  exit 1
+fi
+
 ARTIFACTS="$PWD/e2e/.tmp"
 if [[ "${PLAYWRIGHT_TEXT_SETTINGS:-}" == true ]]; then
   ARTIFACTS="$ARTIFACTS/text-settings"
