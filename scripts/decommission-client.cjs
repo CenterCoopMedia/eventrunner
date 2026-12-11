@@ -16,6 +16,7 @@ const { PROVIDERS, connectionChanging } = require('../console/functions/src/conn
 const { ACCOUNT_COLLECTION, STATE_COLLECTION, DELETION_COLLECTION, connectionSecretId, deleteStoredConnection } = require('../console/functions/src/connections.cjs');
 const { deleteStripeRoutes, stripeRoutes } = require('../console/functions/src/stripeWebhooks.cjs');
 const { GITHUB_HEADERS, installationToken } = require('../console/functions/src/buildDispatch.cjs');
+const { retryHttp, transientStatus, transportError } = require('../console/functions/src/retryHttp.cjs');
 const { requiredRecords } = require('./provision-client.cjs');
 const { resolveClients } = require('./lib/deploy-matrix.cjs');
 
@@ -45,32 +46,32 @@ const releasesUrl = (ctx) => `${HOSTING}/sites/${ctx.resources.site}/releases`;
 const callback = (ctx, name) => `https://${ctx.resources.region}-${ctx.resources.projectId}.cloudfunctions.net/${name}`;
 
 async function call(ctx, label, url, { method = 'GET', headers = {}, json, allow = [] } = {}) {
-  for (let attempt = 1; ; attempt += 1) {
-    let response;
-    try {
-      response = await ctx.deps.fetch(url, {
-        method, headers: { ...headers, ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-        ...(json !== undefined ? { body: JSON.stringify(json) } : {}), signal: AbortSignal.timeout(60_000),
-      });
-    } catch {
-      throw new Error(`${label}: no answer`);
-    }
-    if ([429, 503].includes(response.status) && attempt < 4) {
-      await ctx.deps.sleep(attempt * 5000);
-      continue;
-    }
-    if (allow.includes(response.status)) return null;
-    // Provider bodies can contain tokens or a webhook URL with its password.
-    // Only a numeric provider error code is safe to report.
-    if (!response.ok) {
-      let code = null;
-      try { const body = JSON.parse(await response.text()); if (Number.isInteger(body?.ErrorCode)) code = body.ErrorCode; } catch { /* no code */ }
-      throw Object.assign(new Error(`${label}: HTTP ${response.status}${code !== null ? ` (error code ${code})` : ''}`), { status: response.status, code });
-    }
-    const text = await response.text();
-    try { return text ? JSON.parse(text) : {}; }
-    catch { throw new Error(`${label}: invalid JSON answer`); }
+  // A POST that failed after it reached the provider may have run; only a rate limit repeats it.
+  const replay = method !== 'POST';
+  let response;
+  try {
+    response = await retryHttp(() => ctx.deps.fetch(url, {
+      method, headers: { ...headers, ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      ...(json !== undefined ? { body: JSON.stringify(json) } : {}), signal: AbortSignal.timeout(60_000),
+    }), {
+      attempts: 4, backoff: (attempt) => attempt * 5000, sleep: ctx.deps.sleep,
+      retryStatus: (status) => !allow.includes(status) && (status === 429 || (replay && transientStatus(status))),
+      retryError: (err) => replay && transportError(err),
+    });
+  } catch {
+    throw new Error(`${label}: no answer`);
   }
+  if (allow.includes(response.status)) return null;
+  // Provider bodies can contain tokens or a webhook URL with its password.
+  // Only a numeric provider error code is safe to report.
+  if (!response.ok) {
+    let code = null;
+    try { const body = JSON.parse(await response.text()); if (Number.isInteger(body?.ErrorCode)) code = body.ErrorCode; } catch { /* no code */ }
+    throw Object.assign(new Error(`${label}: HTTP ${response.status}${code !== null ? ` (error code ${code})` : ''}`), { status: response.status, code });
+  }
+  const text = await response.text();
+  try { return text ? JSON.parse(text) : {}; }
+  catch { throw new Error(`${label}: invalid JSON answer`); }
 }
 
 async function google(ctx, label, url, options = {}) {
@@ -128,11 +129,11 @@ async function postmarkList(ctx, path, key) {
 
 async function githubHeaders(ctx) {
   if (!ctx.githubToken) {
-    const { env, fetch, now } = ctx.deps;
+    const { env, fetch, now, sleep } = ctx.deps;
     ctx.githubToken = await installationToken({
       appId: env.PROVISIONER_APP_ID, installationId: env.PROVISIONER_INSTALLATION_ID,
       privateKey: env.PROVISIONER_APP_PRIVATE_KEY, repository: env.GITHUB_REPOSITORY,
-      permissions: { administration: 'write', environments: 'write', actions: 'read', actions_variables: 'read' }, fetch, now,
+      permissions: { administration: 'write', environments: 'write', actions: 'read', actions_variables: 'read' }, fetch, now, retry: { sleep },
     });
   }
   return { ...GITHUB_HEADERS, Authorization: `Bearer ${ctx.githubToken}` };

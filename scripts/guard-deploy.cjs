@@ -2,6 +2,7 @@
 
 const { spawnSync } = require('node:child_process');
 const { appendFileSync } = require('node:fs');
+const { retryHttp } = require('../console/functions/src/retryHttp.cjs');
 
 const SHA = /^[0-9a-f]{40}$/;
 const PAGE = 100;
@@ -181,7 +182,7 @@ async function readLiveSiteSHA({ repository, environment, read, run }) {
   return '';
 }
 
-async function main({ env = process.env, fetch = globalThis.fetch, runGit = spawnSync, writeSummary = appendFileSync, writeOutput = appendFileSync, log = console } = {}) {
+async function main({ env = process.env, fetch = globalThis.fetch, sleep, runGit = spawnSync, writeSummary = appendFileSync, writeOutput = appendFileSync, log = console } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const environment = env.EVENT_DEPLOY_ENVIRONMENT;
   const runSHA = env.GITHUB_SHA;
@@ -204,7 +205,7 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
     const read = async (endpoint) => {
       let response;
       try {
-        response = await fetch(`https://api.github.com${endpoint}`, {
+        response = await retryHttp(() => fetch(`https://api.github.com${endpoint}`, {
           headers: {
             Accept: 'application/vnd.github+json',
             Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -212,7 +213,7 @@ async function main({ env = process.env, fetch = globalThis.fetch, runGit = spaw
           },
           redirect: 'error',
           signal: AbortSignal.timeout(30_000),
-        });
+        }), { sleep });
       } catch {
         throw new Error(`GitHub API request failed for ${endpoint.split('?')[0]}`);
       }
