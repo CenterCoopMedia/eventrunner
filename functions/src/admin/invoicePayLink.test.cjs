@@ -179,7 +179,7 @@ test('the server builds the Checkout Session from the frozen invoice, never from
   const { params, options } = env.fake.calls.create[0];
   assert.equal(params.mode, 'payment');
   assert.equal(params.ui_mode, 'hosted_page');
-  assert.deepEqual(params.allowed_payment_method_types, ['card']);
+  assert.deepEqual(params.allowed_payment_method_types, ['card', 'link']);
   assert.deepEqual(params.adaptive_pricing, { enabled: false });
   assert.deepEqual(params.automatic_tax, { enabled: false });
   assert.equal(params.allow_promotion_codes, false);

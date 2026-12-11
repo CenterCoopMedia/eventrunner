@@ -5,7 +5,9 @@
 - One event deployment sells through one organizer-owned Stripe account, in one explicit test or
   live mode and one currency. The organizer owns receipts, refunds, disputes, payouts and payment
   support. Event Runner takes no platform fee and routes no funds.
-- Buyers pay on Stripe-hosted Checkout, card only. No card data enters Event Runner.
+- Buyers pay on Stripe-hosted Checkout with a fixed set of payment methods: cards, including card
+  wallets such as Apple Pay and Google Pay, and Link. Checkout offers a method from that set only
+  when the organizer's account has it on. No card or bank data enters Event Runner.
 - The server is the only pricing authority. It prices tickets, add-ons and Event Runner promo
   codes from its private catalog inside the reservation transaction. Stripe's adaptive pricing,
   automatic tax and promotion codes stay off, and no client amount or Price ID is trusted.
@@ -46,6 +48,9 @@ unrouted or retired site must not cause failures that disable delivery for every
   rejected. They add a second billing system or put Event Runner in the flow of funds. Invoice
   payments use a plain Checkout Session for this reason.
 - **Stripe promotion codes:** rejected so that only one place sets a price.
+- **Every method the organizer's account has on:** rejected. Some accounts turn on
+  buy-now-pay-later methods such as Klarna and Affirm, and the organizer does not want them for event
+  tickets, so the site names the methods it accepts.
 - **In-app refunds:** rejected; the organizer refunds in Stripe and Event Runner follows the result.
 - **Embedded Checkout:** deferred. Hosted Checkout shipped first; embedding remains follow-on work.
 - **Restocking capacity after cancellation or refund:** not done. An audited comp within remaining

@@ -8,6 +8,8 @@ Merging the implementation does not authorize a Stripe account connection, a pay
 
 One deployment serves one event, one organizer-owned Stripe account, one explicit test/live mode, and one currency. There are no Connect transfers, platform fees, subscriptions, or Stripe Invoices in this ticket flow. The same account also takes card payments for issued sponsor invoices through a pay link (section 6a and the [ADR 0004](../adr/0004-stripe-ticket-commerce.md)). The purchaser pays through Stripe-hosted Checkout; Event Runner never collects card details.
 
+Checkout offers cards, including card wallets such as Apple Pay and Google Pay, and Link. Each one appears only when the organizer has it on in the Stripe Dashboard under **Settings > Payment methods**. The site offers no other method, so buy-now-pay-later methods such as Klarna and Affirm stay off even when the account has them on. Link can still offer Klarna as a funding source, and no Checkout setting turns that off, so in both test and live mode clear **Pay later with Klarna** in the Stripe Dashboard under **Settings > Link**. Refunds for every offered method are made in the Stripe Dashboard.
+
 | Responsibility | Owner and access |
 | --- | --- |
 | Merchant account, receipts, payout destination, refunds, disputes, and payment support | The organizer's authorized Stripe account administrator and finance contact. Record named primary and backup contacts. |
