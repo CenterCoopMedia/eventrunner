@@ -46,8 +46,12 @@ export function AppRoutes() {
           { index: true, element: <Home /> },
           ...publicRoutes.map(({ path, Component, label, shape }) => {
             const Page = path === 'tickets/mine' ? MyTicketsRoute : DeferredPage;
+            // A key per route gives each its own Suspense boundary, so a link
+            // to another route shows its loading state at the click. With
+            // one shared boundary React kept the old page up until the code
+            // arrived, and the late swap moved the footer (CLS 0.30, #1835).
             return {
-              path, element: <Page component={Component} shape={shape} label={label}
+              path, element: <Page key={path} component={Component} shape={shape} label={label}
                 recover={path === '*' || /^(schedule|speakers|sponsors|updates|pitch|tickets?|registration|attendees)(\/|$)/.test(path)}
                 routeKey={(path === 'schedule/mine' || path === 'tickets/mine' || path === 'ticket/claim') && pathname} />,
             };
