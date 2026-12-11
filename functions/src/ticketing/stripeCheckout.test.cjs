@@ -5,8 +5,9 @@ const assert = require('node:assert/strict');
 const {
   createTicketingCatalogHandler, reserveCommerceOrder, recoverCheckoutAttempt, createCompOrder, readTicketingCatalog,
 } = require('./stripeCheckout.cjs');
-const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS, checkoutRequestFor } = require('./stripeCommerce.cjs');
+const { inventoryTransitionPatch, transitionOrderInventory, SAFE_RETRY_MS, checkoutRequestFor, priceSelections } = require('./stripeCommerce.cjs');
 const { claimTicketsForUser } = require('./registration.cjs');
+const { validateTicketCatalog } = require('shared/ticketCommerce');
 const { createStripeProvider } = require('./providers/stripe.cjs');
 const { drainTicketSyncQueue } = require('./sync.cjs');
 
@@ -1149,4 +1150,8 @@ test('a ticket type limited to email endings refuses other attendee emails, and 
 
   const comp = await createCompOrder({ ...deps, actorUid: 'organizer', ticketTypeId: 'student', attendees: [{ ...PERSON, email: 'press@example.com' }], requestId: 'organizer-comp-ending-0001', reason: 'Approved press access' });
   assert.equal(comp.status, 'free');
+
+  // A promo preview prices placeholder seats with no emails; the rule waits for the reservation.
+  const saved = validateTicketCatalog(db.read('ticket_catalog', 'current')).value;
+  assert.equal(priceSelections({ catalog: saved, at: START, request: { lines: [{ ticketTypeId: 'student', quantity: 1, attendees: [{}] }] } }).totalAmount, 0);
 });
