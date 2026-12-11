@@ -110,7 +110,9 @@ const KNOWN_FEATURE_KEYS = [
   'schedulePdf', 'icsExport', 'calendarSync', 'updates',
   // Provisioning enables automatic approval for new Stripe sites.
   // The entitlement check uses the saved setting and the ticket's payment facts.
-  'autoApproveTicketHolders', 'publicAttendeeProfiles',
+  // autoApproveFreeTickets also approves free and comp seats; it is off by
+  // default because anyone who claims a free seat can then read the attendee list.
+  'autoApproveTicketHolders', 'autoApproveFreeTickets', 'publicAttendeeProfiles',
   'coreWebVitals',
   'webmcpPublic',
   'webmcpAdmin',
@@ -119,6 +121,10 @@ const KNOWN_FEATURE_KEYS = [
   // need attendeeDirectory; off by default like every non-core flag.
   'socialFeed',
 ];
+
+// The approval settings belong to the organizer of one deployment: a
+// template never carries them and a provisioning refresh keeps them.
+const APPROVAL_FEATURE_KEYS = ['autoApproveTicketHolders', 'autoApproveFreeTickets'];
 
 /** @param {*} v @returns {boolean} */
 function isNonEmptyString(v) {
@@ -1211,6 +1217,7 @@ module.exports = {
   validateBadgesConfig,
   validateFeatures,
   KNOWN_FEATURE_KEYS,
+  APPROVAL_FEATURE_KEYS,
   TRACK_LETTER_RE,
   LEGAL_KEYS,
   SOCIAL_KEYS,

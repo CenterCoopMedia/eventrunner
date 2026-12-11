@@ -7,7 +7,7 @@ import QuestionHelp from '../../components/registration/QuestionHelp.jsx';
 //
 // Access needs are counted in the summary, never quoted there: staff read
 // them one by one on each attendee's record.
-import { activeQuestions, answerText, askedWording, summarizeAnswers } from 'shared/registrationForm';
+import { activeQuestions, answerText, askedWording, summarizeAnswers, STANDARD_QUESTIONS } from 'shared/registrationForm';
 import { Panel, fieldHintClass } from './formControls.jsx';
 import { ticketStatusLabel } from '../../lib/ticketingDetails.js';
 
@@ -72,14 +72,45 @@ export function RegistrationSummary({ form, records }) {
   );
 }
 
+const has = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key);
+
+/**
+ * The form's questions, then each answer the record holds for a question
+ * the form no longer asks. Its own snapshot names it; a standard question
+ * answered before snapshots existed takes its standard name, and a custom
+ * one is read by the shape of its value.
+ */
+function recordQuestions(questions, record) {
+  const asking = new Set(questions.map((question) => question.id));
+  const snapshots = Array.isArray(record.questions) ? record.questions : [];
+  // A blank answer to a removed question tells staff nothing, so it stays out.
+  const removed = Object.entries(record.answers ?? {}).filter(([id, value]) => !asking.has(id) && value !== null && value !== '' && !(Array.isArray(value) && !value.length)).map(([id, value]) => {
+    const standard = STANDARD_QUESTIONS.find((entry) => entry.id === id);
+    const snapshot = snapshots.find((entry) => entry?.id === id);
+    const shape = Array.isArray(value) ? 'many_choices' : typeof value === 'boolean' ? 'yes_no' : 'short_text';
+    return {
+      id,
+      label: snapshot?.label ?? standard?.label ?? '',
+      name: snapshot?.name ?? standard?.name ?? 'Removed question',
+      kind: snapshot?.kind ?? standard?.kind ?? shape,
+      sensitive: standard?.sensitive === true,
+      removed: true,
+    };
+  });
+  return [...questions, ...removed];
+}
+
 /** @param {{ form: object|null, records: object[] }} props one attendee's answer records, one per ticket */
 export function AttendeeAnswers({ form, records }) {
   const questions = activeQuestions(form);
-  if (!questions.length) return null;
+  if (!questions.length && !records.length) return null;
+  // With no record yet, the questions still show, each with No answer.
+  const shown = records.length ? records : [{ id: 'none', answers: {} }];
   return (
     <section aria-label="Registration answers" className="flex flex-col gap-xs">
       <div className="flex items-center gap-2xs"><h3 className="font-admin-ui text-admin-base font-semibold text-admin-ink">Registration answers</h3><HelpTooltip label="Registration answers">Read the attendee’s registration responses. Phone numbers, diet and access details are private to staff.</HelpTooltip></div>
-      {!records.length ? <p className={fieldHintClass}>No answers yet.</p> : records.map((record, index) => {
+      {!records.length ? <p className={fieldHintClass}>No answers yet.</p> : null}
+      {shown.map((record, index) => {
         const invalid = record.ticketStatus !== undefined && record.ticketStatus !== 'valid';
         return (
           <dl key={record.id} className="grid gap-x-sm gap-y-3xs sm:grid-cols-[12rem_minmax(0,1fr)]">
@@ -89,14 +120,15 @@ export function AttendeeAnswers({ form, records }) {
                 {invalid ? ` (not counted: ${ticketStatusLabel(record.ticketStatus).toLowerCase()})` : ''}
               </p>
             ) : null}
-            {questions.map((question) => {
+            {recordQuestions(questions, record).map((question) => {
               // The question as this attendee answered it, when the record has it.
-              const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry.id === question.id) : null;
-              const wording = askedWording(question, answered, Object.prototype.hasOwnProperty.call(record.answers ?? {}, question.id));
+              const answered = Array.isArray(record.questions) ? record.questions.find((entry) => entry?.id === question.id) : null;
+              const wording = askedWording(question, answered, has(record.answers, question.id));
               return (
                 <div key={question.id} className="contents">
                   <dt className="text-admin-sm font-semibold text-admin-ink">
                     <span>{answered?.name ?? question.name}{question.sensitive ? ' (private)' : ''}</span>
+                    {question.removed ? <span className="block font-normal text-admin-ink-secondary">No longer on the form</span> : null}
                     {/* The words the attendee answered, when they differ from the staff name. */}
                     {!wording.labelRecorded ? <span className="block font-normal text-admin-ink-secondary">Asked as: not recorded</span>
                       : wording.label !== (answered?.name ?? question.name) ? <span className="block font-normal text-admin-ink-secondary">Asked as “{wording.label}”</span> : null}
@@ -104,7 +136,7 @@ export function AttendeeAnswers({ form, records }) {
                     {wording.help ? <span className="block font-normal text-admin-ink-secondary">Help shown: “<QuestionHelp text={wording.help} />”</span> : null}
                     {wording.helpRecorded ? null : <span className="block font-normal text-admin-ink-secondary">Help shown: not recorded</span>}
                   </dt>
-                  <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], answered) || 'No answer'}</dd>
+                  <dd className="whitespace-pre-line text-admin-sm text-admin-ink-secondary [overflow-wrap:anywhere]">{answerText(question, record.answers?.[question.id], question.removed ? null : answered) || 'No answer'}</dd>
                 </div>
               );
             })}

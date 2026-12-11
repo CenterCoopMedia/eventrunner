@@ -30,6 +30,7 @@
  */
 
 const { isSeedOwned, SEED_ACTOR } = require('shared/seed');
+const { APPROVAL_FEATURE_KEYS } = require('shared/config');
 
 /** @typedef {'create'|'overwrite'|'skip'} SeedAction */
 
@@ -117,9 +118,11 @@ function decideConfigWrite({ docId, existing, next, force = false }) {
       && typeof existing.coreWebVitals === 'boolean' && existing.updatedBy !== SEED_ACTOR.email) {
       value.coreWebVitals = existing.coreWebVitals;
     }
-    // The organizer owns the approval setting once the site is provisioned.
-    if (Object.hasOwn(existing, 'autoApproveTicketHolders')) value.autoApproveTicketHolders = existing.autoApproveTicketHolders;
-    else delete value.autoApproveTicketHolders;
+    // The organizer owns the approval settings once the site is provisioned.
+    for (const key of APPROVAL_FEATURE_KEYS) {
+      if (Object.hasOwn(existing, key)) value[key] = existing[key];
+      else delete value[key];
+    }
   }
   return { action: 'overwrite', reason: 'refreshed under --force', value };
 }

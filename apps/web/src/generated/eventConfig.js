@@ -123,6 +123,7 @@ export const features = {
   calendarSync: false,
   updates: true,
   autoApproveTicketHolders: false,
+  autoApproveFreeTickets: false,
   publicAttendeeProfiles: false,
   webmcpPublic: false,
   webmcpAdmin: false,
