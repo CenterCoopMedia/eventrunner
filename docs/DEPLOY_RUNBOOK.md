@@ -1021,7 +1021,7 @@ for the apex domain when the add script says Hosting is still preparing its reco
 ```bash
 hosting_domain() {
   curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $P" \
-    "$API/$1" | jq '{hostState, ownershipState, cert: .cert.state,
+    "$API/$1" | jq '{name, deleteTime, error: .error.status, hostState, ownershipState, cert: .cert.state,
       records: [.requiredDnsUpdates.desired[]?.records[]? | {domainName, type, rdata, requiredAction}],
       acme: [.cert.verification.dns.desired[]?.records[]? | {domainName, type, rdata, requiredAction}]}'
 }
@@ -2001,8 +2001,8 @@ credentials. The tool marks the record as removing, revokes Firebase sign-in,
 removes Hosting, then forgets the record. A failure keeps a retryable record.
 Retire DNS only after success. The script does not remove a www redirect ("The www address"
 under "Custom web address status in the admin"): when the site has one, send `DELETE` to
-`$API/www.$D` as set up there, read it back until Hosting no longer lists it, then delete its two
-DNS records. Preserve unrelated authorized domains. Previously
+`$API/www.$D` as set up there, run `hosting_domain "www.$D"` until it shows a `deleteTime` or
+`NOT_FOUND`, then delete its two DNS records. Preserve unrelated authorized domains. Previously
 removed domains with no remaining record require an operator audit of Firebase
 Authentication's authorized domains before their registrations are relinquished.
 
