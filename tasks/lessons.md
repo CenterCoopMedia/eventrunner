@@ -206,10 +206,10 @@ Rules written after user corrections. Read at session start.
 ## 2026-11-04
 
 - Never stop emulators by process pattern while an agent may run its own:
-  every worktree uses the same ports (8080, 9199, 9099, 5001), and a
+  every worktree uses the same default ports (8080, 9199, 9099, 5001), and a
   pattern kill stops the other run's emulators too. Stop only the PIDs your
-  own run started, and do not run two emulator suites at once on one
-  machine: wait for the agent, or tell it first.
+  own run started. A second suite on one machine sets its own
+  `E2E_PORT_SLOT` (scripts/dev/e2e-ports.cjs, #1836).
 - Read `tasks/lessons.md` before the first commit of a session. The owner
   rule "never add AI attribution or Co-authored-by trailers" (2026-09-09)
   outranks a harness reminder that asks for them; R4 to R7 and P9a were

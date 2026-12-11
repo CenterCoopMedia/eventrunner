@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { FieldValue } from 'firebase-admin/firestore';
 import sharp from 'sharp';
-import { ADMIN_EMAIL, adminAuth, adminDb, adminIdToken, callFunction, ensureUser } from './helpers.mjs';
+import { ADMIN_EMAIL, PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser } from './helpers.mjs';
 
 const pageId = 'caption-photo-guide';
 const section = 'caption-photo-guide-main';
@@ -221,7 +221,7 @@ test('library text follows an open non-home image and fits inside its overlay', 
   // current until it has loaded. Holding the first element failed when it was
   // detached during a scroll (#1486).
   await measurePhoto(image);
-  await expect(image).toHaveAttribute('src', /127\.0\.0\.1:9199\/v0\/b\/[^/]+\/o\/cms-images%2F/);
+  await expect(image).toHaveAttribute('src', new RegExp(`127\\.0\\.0\\.1:${PORTS.storage}/v0/b/[^/]+/o/cms-images%2F`));
   if (process.env.CAPTION_EVIDENCE_DIR) await capture(page, 'public-before', image);
   // A first caption shows the open image's listener is live, so the second
   // proves the caption follows a later library edit.

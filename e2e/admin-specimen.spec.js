@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
+import { PORTS } from './helpers.mjs';
 
 const ROOT = process.cwd();
 const COMPONENTS = path.join(ROOT, 'apps/web/src/admin/components');
@@ -128,7 +129,7 @@ async function openSpecimen(page, url) {
       const request = route.request();
       const target = new URL(request.url());
       if (!allowed.has(target.origin) || request.method() !== 'GET' || target.pathname.startsWith('/api/')
-        || /\/(?:google\.firestore|identitytoolkit|v1\/projects)|:5001\//.test(target.href)) {
+        || /\/(?:google\.firestore|identitytoolkit|v1\/projects)/.test(target.href) || target.port === String(PORTS.functions)) {
         unexpected.push(`${request.method()} ${target.origin}${target.pathname}`);
         return route.abort();
       }

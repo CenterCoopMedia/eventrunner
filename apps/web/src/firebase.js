@@ -12,7 +12,7 @@ import {
 import { IS_DEMO } from './lib/demoMode.js';
 import { restartFirestoreNetwork } from './lib/firestoreNetwork.js';
 import { mountedProjectId } from './lib/eventBrowserState.js';
-import { useEmulators, appCheckSiteKey } from './lib/firebaseSettings.js';
+import { emulatorPorts, useEmulators, appCheckSiteKey } from './lib/firebaseSettings.js';
 
 export { GoogleAuthProvider, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signOut } from 'firebase/auth';
 export { collection, doc, getDoc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
@@ -60,8 +60,8 @@ export function reconnectFirestore() {
 }
 
 if (useEmulators) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, `http://127.0.0.1:${emulatorPorts.auth}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', emulatorPorts.firestore);
 }
 
 // --- App Check (issue #45) ---------------------------------------------------

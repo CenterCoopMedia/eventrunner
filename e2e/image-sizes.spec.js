@@ -8,13 +8,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { PROJECT_ID, adminDb, adminIdToken, callFunction } from './helpers.mjs';
+import { PORTS, PROJECT_ID, adminDb, adminIdToken, callFunction } from './helpers.mjs';
 
 // A real 1254 x 1254 portrait, about 135 KB: the kind of file a speaker
 // sends. The suite runs from the repository root (scripts/dev/run-e2e.sh).
 const FIXTURE = path.resolve('apps', 'web', 'public', 'demo', 'speakers', 'elena-santos.webp');
 const BUCKET = `${PROJECT_ID}.appspot.com`;
-const STORAGE_ORIGIN = 'http://127.0.0.1:9199';
+const STORAGE_ORIGIN = `http://127.0.0.1:${PORTS.storage}`;
 
 function objectUrl(objectPath) {
   return `${STORAGE_ORIGIN}/v0/b/${encodeURIComponent(BUCKET)}/o/${encodeURIComponent(objectPath)}?alt=media`;

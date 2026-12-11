@@ -41,15 +41,21 @@ export EVENT_SLUG="e2e-suite"
 export EVENT_EMAIL_PROVIDER=console
 export EVENT_TICKETING_PROVIDER=manual
 export EVENT_OPERATOR_NOTIFIER=none
-export E2E_APP_URL="${E2E_APP_URL:-http://127.0.0.1:5173}"
+# Ports come from scripts/dev/e2e-ports.cjs; set E2E_PORT_SLOT to run a
+# second suite on the same machine.
+ports_env="$(node scripts/dev/e2e-ports.cjs env)"
+eval "$ports_env"
 export EVENT_PUBLIC_URL="$E2E_APP_URL"
 export EVENT_ALLOWED_ORIGINS="$E2E_APP_URL"
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
 export FUNCTIONS_EMULATOR=true
-npm run firebase -- emulators:exec \
+# Arguments go on to `playwright test`, for example one spec file.
+spec_args=""
+if [ "$#" -gt 0 ]; then spec_args=" $(printf '%q ' "$@")"; fi
+npm run firebase -- --config "$E2E_FIREBASE_CONFIG" emulators:exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
-  "npx playwright test${PLAYWRIGHT_SHARD:+ --shard=$PLAYWRIGHT_SHARD}" 2>&1 | tee "$LOG"
+  "npx playwright test${PLAYWRIGHT_SHARD:+ --shard=$PLAYWRIGHT_SHARD}${spec_args}" 2>&1 | tee "$LOG"
 status="${PIPESTATUS[0]}"
 
 # Belt and suspenders on top of e2e/helpers.mjs's own runtime check: if the
