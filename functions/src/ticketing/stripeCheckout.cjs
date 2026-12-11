@@ -5,7 +5,7 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 /** Server-authoritative catalog, reservations, Checkout, and purchaser recovery. */
 const {
   CURRENCY_EXPONENTS, validateTicketCatalog, validateCheckoutRequest, isCommerceRequestId, isCommerceOrderId, isSalesWindowOpen,
-  isSettlingPayment,
+  isSettlingPayment, emailMatchesEndings, emailEndingsText,
 } = require('shared/ticketCommerce');
 const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
 const { getEventPhase } = require('shared/config');
@@ -162,7 +162,7 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
       remaining, available: salesEnabled && (type.unitAmount === 0 || paidConfigured) &&
         isSalesWindowOpen(type, at) && remaining >= type.minPerOrder,
       minPerOrder: type.minPerOrder, maxPerOrder: type.maxPerOrder,
-      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt,
+      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt, emailEndings: type.emailEndings ?? [],
     };
   });
   const offered = new Set(ticketTypes.map((type) => type.id));
@@ -292,6 +292,14 @@ async function reserveCommerceOrder({
     const rate = comp ? null : purchaserWindow(purchaserSnap?.data(), at);
     const promo = promoSnap?.exists ? promoSnap.data() : null;
     const priced = priceSelections({ catalog, request, at, comp, promo });
+    // Staff comp orders choose their own recipients. Every other seat of a
+    // type limited to email endings needs an attendee email at one of them.
+    for (const line of comp ? [] : request.lines) {
+      const type = catalog.ticketTypes.find((entry) => entry.id === line.ticketTypeId);
+      if (line.attendees.some((person) => !emailMatchesEndings(person.email, type?.emailEndings))) {
+        throw new CommerceError('email-ending-required', `${type.name} tickets are only for email addresses ending in ${emailEndingsText(type.emailEndings)}.`, 400);
+      }
+    }
     const paid = priced.totalAmount > 0;
     if (paid) requirePaymentCredentials(provider, connectionSnap.data()?.ended === true);
     const publicBase = paid ? configuredPublicBase(config, env) : null;

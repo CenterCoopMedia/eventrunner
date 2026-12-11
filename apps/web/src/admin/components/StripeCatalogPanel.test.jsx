@@ -126,6 +126,30 @@ describe('catalog add-ons', () => {
   });
 });
 
+describe('catalog email endings', () => {
+  it('saves a ticket type’s email endings without dots and shows them with dots again', async () => {
+    const call = vi.fn(async (_name, body) => ({ catalog: { ...body.catalog, revision: 2 }, mode: 'test' }));
+    render(<CatalogSurface call={call} />);
+    const field = screen.getByLabelText('Only these email endings');
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: '.EDU, school.org, ' } });
+    expect(field).toHaveValue('.EDU, school.org, ');
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' })));
+    expect(call.mock.calls.at(-1)[1].catalog.ticketTypes[0].emailEndings).toEqual(['edu', 'school.org']);
+    await waitFor(() => expect(screen.getByLabelText('Only these email endings')).toHaveValue('.edu, .school.org'));
+  });
+
+  it('holds the save when an ending is not a domain ending', async () => {
+    const call = vi.fn();
+    render(<CatalogSurface call={call} />);
+    fireEvent.change(screen.getByLabelText('Only these email endings'), { target: { value: 'not a domain' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save ticket settings' }));
+    expect(await screen.findAllByText(/List up to 10 domain endings/)).not.toHaveLength(0);
+    expect(call).not.toHaveBeenCalledWith('ticketingCommerceAdmin', expect.objectContaining({ action: 'saveCatalog' }));
+  });
+});
+
 describe('catalog validation messages', () => {
   it('names the unticked commercial terms next to the checkbox and does not send the save', async () => {
     const call = vi.fn();

@@ -65,6 +65,45 @@ function isoTime(value) {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
 
+const MAX_EMAIL_ENDINGS = 10;
+const DOMAIN_ENDING_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+/**
+ * A ticket type's email endings as stored: lowercase domain labels with no
+ * leading dot or @, so ".EDU" and "edu" are the same ending. Empty means
+ * any email. Returns null for a value that is not a list of domain endings.
+ */
+function normalizeEmailEndings(input) {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) return null;
+  const endings = [];
+  for (const entry of input) {
+    if (typeof entry !== 'string') return null;
+    const ending = entry.trim().toLowerCase().replace(/^[@.]+/, '');
+    if (!ending) continue;
+    if (!DOMAIN_ENDING_RE.test(ending)) return null;
+    if (!endings.includes(ending)) endings.push(ending);
+  }
+  return endings.length > MAX_EMAIL_ENDINGS ? null : endings;
+}
+
+/**
+ * Whether an email's domain ends in one of the endings, on whole labels:
+ * "edu" admits "x.edu" and "dept.school.edu" but not "edu.fake.com" or
+ * "fakeedu". No endings admits every email.
+ */
+function emailMatchesEndings(email, endings) {
+  if (!Array.isArray(endings) || endings.length === 0) return true;
+  const domain = typeof email === 'string' ? email.trim().toLowerCase().split('@').pop() : '';
+  return endings.some((ending) => domain === ending || domain.endsWith(`.${ending}`));
+}
+
+/** ".edu", ".edu or .org", or ".a, .b or .c", for the buyer and the organizer. */
+function emailEndingsText(endings) {
+  const shown = endings.map((ending) => `.${ending}`);
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;
+}
+
 function validateTicketCatalog(input) {
   const issues = [];
   const problem = (path, message) => issues.push({ path, message });
@@ -133,6 +172,7 @@ function validateTicketCatalog(input) {
         maxPerOrder: source.maxPerOrder ?? value.maxPerOrder,
         salesStartAt: isoTime(source.salesStartAt),
         salesEndAt: isoTime(source.salesEndAt),
+        emailEndings: normalizeEmailEndings(source.emailEndings),
       };
       if (!isTicketTypeId(type.id) || seen.has(type.id)) problem(`${path}id`, 'Use a unique lowercase ID with letters, numbers, hyphens, or underscores.');
       seen.add(type.id);
@@ -144,6 +184,7 @@ function validateTicketCatalog(input) {
       if (!['public', 'hidden'].includes(type.visibility)) problem(`${path}visibility`, 'Choose public or hidden.');
       if (!integer(type.minPerOrder, 1, MAX_ORDER_SEATS)) problem(`${path}minPerOrder`, 'Use a positive minimum quantity.');
       if (!integer(type.maxPerOrder, type.minPerOrder, value.maxPerOrder)) problem(`${path}maxPerOrder`, 'The maximum must fit the minimum and the event’s per-order limit.');
+      if (type.emailEndings === null) problem(`${path}emailEndings`, `List up to ${MAX_EMAIL_ENDINGS} domain endings, such as .edu, separated by commas.`);
       windowCheck(type, path);
       value.ticketTypes.push(type);
     }
@@ -383,4 +424,5 @@ module.exports = {
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
   normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
+  MAX_EMAIL_ENDINGS, normalizeEmailEndings, emailMatchesEndings, emailEndingsText,
 };
