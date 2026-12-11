@@ -297,11 +297,12 @@ export default function AdminComingSoon() {
                 label="Image"
                 folder="cms-images"
                 value={form.image}
-                // A typed path is a different picture too, so its description clears.
+                // A typed path is a different picture too, so its description
+                // clears. Spaces around a path do not make it a different picture.
                 onChange={(value) => setForm((current) => ({
                   ...current,
                   image: value,
-                  alt: value === current.image ? current.alt : '',
+                  alt: value.trim() === current.image.trim() ? current.alt : '',
                 }))}
                 onSelectionChange={(value, libraryAlt) => setForm((current) => ({
                   ...current,
