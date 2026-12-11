@@ -506,7 +506,7 @@ function buildHandlers() {
   // module load, and an unconfigured deployment never loads it at all.
   const gated = (handler) => withCors(withAppCheckGate(handler, {
     enforced,
-    getAppCheck: () => require('firebase-admin/app-check').getAppCheck(),
+    getAppCheck: () => require('../core/firestore.cjs').getAppCheck(),
   }));
 
   return {

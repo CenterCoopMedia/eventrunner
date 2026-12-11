@@ -9,7 +9,7 @@ const registry = require('./providers/index.cjs');
 
 // Exercise the deployed wrapper with real provider selection and endpoint
 // factories. Only Firebase runtime entry points are replaced here.
-function fixture(env, { failDatabase = false } = {}) {
+function fixture(env, { failDatabase = false, appCheck = null } = {}) {
   const db = makeFakeDb({ 'config/event': { historicalDemo: false } });
   const providerCalls = [];
   const errors = [];
@@ -18,7 +18,7 @@ function fixture(env, { failDatabase = false } = {}) {
     '../core/firestore.cjs': { getDb() {
       if (failDatabase) throw new Error('private configuration failure');
       return db;
-    } },
+    }, getAppCheck: () => appCheck },
     '../core/config.cjs': { getEventConfig: async () => ({}) },
     'firebase-admin/auth': { getAuth: () => ({ verifyIdToken: async () => null }) },
     'firebase-functions/v2/https': { onRequest: (_options, handler) => handler },
@@ -95,4 +95,33 @@ test('the shared invocation guard redacts an uncaught failure after dependency s
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.error.code, 'ticketing-unavailable');
   assert.doesNotMatch(JSON.stringify({ body: res.body, errors }), /private database failure/);
+});
+
+test('with App Check enforced, public checkout needs an attestation and the catalog does not', async () => {
+  const env = { EVENT_TICKETING_PROVIDER: 'none', EVENT_APP_CHECK_ENFORCED: 'true', EVENT_PUBLIC_URL: 'https://event.example.org/' };
+  const appCheck = { verifyToken: async (token) => { if (token !== 'valid-attestation') throw new Error('bad token'); return {}; } };
+  const refused = (res) => res.statusCode === 401 && res.body.error.message === 'This request could not be verified. Reload the page and try again.';
+
+  for (const headers of [{}, { 'x-firebase-appcheck': 'forged' }]) {
+    const { handlers, res, providerCalls } = fixture(env, { appCheck });
+    await handlers.ticketingCheckout({ method: 'POST', headers, body: {} }, res);
+    assert.equal(refused(res), true);
+    assert.deepEqual(providerCalls, []);
+  }
+
+  const attested = fixture(env, { appCheck });
+  await attested.handlers.ticketingCheckout({ method: 'POST', headers: { 'x-firebase-appcheck': 'valid-attestation' }, body: {} }, attested.res);
+  assert.equal(refused(attested.res), false);
+
+  const preflight = fixture(env, { appCheck });
+  await preflight.handlers.ticketingCheckout({ method: 'OPTIONS', headers: { origin: 'https://event.example.org' } }, preflight.res);
+  assert.equal(preflight.res.statusCode, 204);
+
+  const catalog = fixture(env, { appCheck });
+  await catalog.handlers.ticketingCatalog({ method: 'GET', headers: {} }, catalog.res);
+  assert.equal(catalog.res.statusCode, 200);
+
+  const off = fixture({ ...env, EVENT_APP_CHECK_ENFORCED: 'false' }, { appCheck });
+  await off.handlers.ticketingCheckout({ method: 'POST', headers: {}, body: {} }, off.res);
+  assert.equal(refused(off.res), false);
 });
