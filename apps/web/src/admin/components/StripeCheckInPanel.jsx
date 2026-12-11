@@ -28,7 +28,7 @@ export default function StripeCheckInPanel({ call, isOperator, timezone, onChang
     setBusy(true);
     setError('');
     try {
-      const response = await call('ticketingCheckIn', { ticketId: action === 'undo' ? correction.externalId || correction.id : ticketId.trim(), action, ...(action === 'undo' ? { reason: reason.trim(), confirmed: true } : {}) });
+      const response = await call('ticketingCheckIn', { ticketId: action === 'undo' ? correction.externalId || correction.id : ticketId.trim(), action, ...(action === 'undo' ? { reason: reason.trim(), confirmed: true, expectedVersion: correction.confirmationVersion } : {}) });
       setResult(response);
       setCorrection(null);
       setReason('');

@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Change request notices (issue #330): the acknowledgement a requester gets
@@ -361,7 +361,7 @@ function createRetryChangeRequestNoticeHandler({ db, auth, getConfig, sendEmail,
         const settings = readNoticeSettings(settingsSnap.exists ? settingsSnap.data() : null);
         const verdict = evaluateRetry(stored, settings, request, now());
         if (verdict.status) return { refusal: verdict };
-        requireConfirmation(request.expectedVersion, ref.path, stored);
+        requireConfirmationWhenSent(request.expectedVersion, ref.path, stored);
         const at = new Date(now());
         const record = queuedRecord({ id: request.id, slot: request.slot, previous: verdict.previous, mode: 'retry', by: gate.email, at });
         tx.update(ref, { notices: { ...stored.notices, [request.slot]: record } });

@@ -55,7 +55,7 @@
  */
 
 const { requireAdmin, listedAdminTier } = require('../core/auth.cjs');
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 const {
   sendError, badRequest, notFound, methodNotAllowed, internal,
 } = require('../core/errors.cjs');
@@ -424,7 +424,7 @@ async function removeFromDirectory({ db, uid, signInEmail, actor, now, expectedV
     // Every read first, as Firestore requires.
     const userSnap = await tx.get(userRef);
     if (!userSnap.exists) return { outcome: 'absent' };
-    requireConfirmation(expectedVersion, userRef.path, userSnap.data());
+    requireConfirmationWhenSent(expectedVersion, userRef.path, userSnap.data());
     const bootstrapSnap = await tx.get(bootstrapRef);
     const claims = [];
     for (const store of DIRECTORY_STORES) {

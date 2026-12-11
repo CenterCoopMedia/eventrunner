@@ -273,7 +273,9 @@ export default function AnnouncementSavedMessages({
     setBusy(`remove:${id}`);
     setError(null);
     try {
-      await call('announcementMessages', { action: 'remove', id });
+      // The version the list showed: a message changed since is not removed.
+      const shown = list?.messages?.find((m) => m.id === id);
+      await call('announcementMessages', { action: 'remove', id, expectedVersion: shown?.confirmationVersion });
       setList((current) => ({ ...current, messages: current.messages.filter((m) => m.id !== id) }));
       onRemoved(id);
       setQuestion(null);

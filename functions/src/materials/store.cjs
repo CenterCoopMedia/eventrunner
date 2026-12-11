@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 const { randomUUID } = require('node:crypto');
 
@@ -566,7 +566,7 @@ async function deleteSessionMaterial({ db, materialId, actor, now = Date.now, ex
     const isOwner = !actor.isAdmin && actor.speakerId != null && actor.speakerId === current.submittedBySpeakerId;
     if (!actor.isAdmin && !isOwner) throw new NotAuthorizedError();
 
-    requireConfirmation(expectedVersion, materialRef.path, current);
+    requireConfirmationWhenSent(expectedVersion, materialRef.path, current);
     const sessionRef = db.collection(SESSIONS).doc(current.sessionId);
     const sessionSnap = await tx.get(sessionRef);
     tx.delete(materialRef);

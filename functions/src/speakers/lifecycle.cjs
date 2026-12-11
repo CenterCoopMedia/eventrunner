@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Speaker delete / unlink and the users.speakerId ↔ speakers.uid pair
@@ -128,7 +128,7 @@ async function applyDeleteSpeaker({ db, speakerId, soft = false, actor, now = Da
         throw err;
       }
       const speaker = speakerSnap.data();
-      requireConfirmation(expectedVersion, speakerRef.path, speaker);
+      requireConfirmationWhenSent(expectedVersion, speakerRef.path, speaker);
 
       if (soft) {
         // The soft delete deliberately does NOT touch sessions: the whole

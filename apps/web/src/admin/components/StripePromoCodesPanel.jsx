@@ -166,7 +166,7 @@ export default function StripePromoCodesPanel({ call, catalog, timezone, onOpenO
                       trigger={`Delete ${code.code}`} triggerIcon="delete"
                       title={`Delete ${code.code}?`} confirmLabel="Delete code" busy={busy} busyLabel="Deleting…"
                       consequence="Attendees can no longer use this code." permanence="This cannot be undone."
-                      onConfirm={() => run({ action: 'deletePromoCode', code: code.code })}
+                      onConfirm={() => run({ action: 'deletePromoCode', code: code.code, expectedVersion: code.confirmationVersion })}
                     />
                   ) : null}
                 </div>

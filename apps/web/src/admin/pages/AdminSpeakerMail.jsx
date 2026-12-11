@@ -243,7 +243,7 @@ function MessageEditor({ entry, call, timeZone, onChange }) {
   }
 
   function reset() {
-    run('reset', { action: 'resetTemplate' }, (data) => {
+    run('reset', { action: 'resetTemplate', expectedVersion: entry.confirmationVersion }, (data) => {
       adoptTemplate(data.template);
       setDraft(data.template.editor.fields);
       setPreview(null);

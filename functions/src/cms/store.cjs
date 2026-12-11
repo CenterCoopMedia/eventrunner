@@ -23,7 +23,7 @@
  */
 
 const { draftCollectionFor } = require('./blockTypes.cjs');
-const { requireConfirmation } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent } = require('../core/confirmation.cjs');
 const { collectionVariantErrors } = require('shared/contentLanguages');
 const { sanitizeRichTextVariants } = require('./richText.cjs');
 const {
@@ -269,7 +269,7 @@ async function deleteBoth({ db, tx = null, collection, docId, now = Date.now, ex
   const revision = liveSnap.exists ? liveSnap.data()?.revision : null;
   const publishedRevision = Number.isSafeInteger(revision) && revision > 0 ? revision : null;
   const draftSnap = await tx.get(draftRef);
-  requireConfirmation(expectedVersion, liveRef.path, liveSnap.data() ?? null, draftSnap.data() ?? null);
+  requireConfirmationWhenSent(expectedVersion, liveRef.path, liveSnap.data() ?? null, draftSnap.data() ?? null);
   const wasDirty = draftSnap.exists && draftSnap.data()?.status === 'dirty';
   await writePendingDelta({ db, tx, collection, delta: wasDirty ? -1 : 0, now });
   tx.delete(liveRef);
@@ -441,7 +441,7 @@ async function publishDocs({ db, collection, docIds, actor, now = Date.now, queu
       const draftSnaps = await db.getAll(...draftRefs);
       const liveSnaps = await db.getAll(...liveRefs);
       if (expectedVersions) {
-        draftSnaps.forEach((snap, j) => requireConfirmation(expectedVersions[chunkIds[j]], draftRefs[j].path, snap.data()));
+        draftSnaps.forEach((snap, j) => requireConfirmationWhenSent(expectedVersions[chunkIds[j]], draftRefs[j].path, snap.data()));
       }
 
       const batch = db.batch();

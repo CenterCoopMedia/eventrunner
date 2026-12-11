@@ -471,7 +471,8 @@ function ImportPanel({ call, onImported }) {
     setBusy(true);
     setNotice(null);
     try {
-      const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: false });
+      // The commit names the preview it confirms; a ticket changed since is refused.
+      const result = await call('ticketingImportCsv', { mapping, rows: parsed.rows, dryRun: false, expectedVersion: preview?.confirmationVersion });
       setNotice({
         kind: 'ok',
         message: `Imported: ${result.created} new, ${result.updated} updated. ${result.summary.invalid} rows skipped as invalid, ${result.summary.duplicate} as duplicates, ${result.summary.conflict ?? 0} left unchanged.`,

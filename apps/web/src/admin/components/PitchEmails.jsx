@@ -200,6 +200,7 @@ function SendEmail({ pitch, kind, slot, disabled, call, onSent, onUnsaved, onBus
       await call('sendSessionPitchNotice', {
         ...request,
         expectedSettingsRevision: preview.settingsRevision,
+        expectedContent: preview.contentHash,
         ...(preview.mayHaveBeenSent ? { confirmUnknown: true } : {}),
       });
       // The sent record removes this form, so the parent states the result.

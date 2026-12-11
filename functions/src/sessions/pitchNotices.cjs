@@ -338,7 +338,7 @@ function createSendSessionPitchNoticeHandler({ db, auth, getConfig, sendEmail, n
 
     let claimed;
     try {
-      const config = request.expectedContent !== undefined ? await getConfig() : null;
+      const config = await getConfig();
       claimed = await db.runTransaction(async (tx) => {
         const [snap, settingsSnap, policy] = await Promise.all([
           tx.get(ref), tx.get(settingsRef(db)), checkDemoWrites({ db, transaction: tx }),
@@ -351,12 +351,11 @@ function createSendSessionPitchNoticeHandler({ db, auth, getConfig, sendEmail, n
         if (settingsRevision !== request.expectedSettingsRevision) {
           return { refusal: { status: 409, code: 'settings-changed', message: 'An operator changed the email wording. Preview the email again.' } };
         }
-        let prepared;
-        if (request.expectedContent !== undefined) {
-          prepared = renderNotice({ config, settings, templateId: target.templateId, pitch: stored, feedback: request.feedback });
-          if (!matchesConfirmation(request.expectedContent, ref.path, stored.email, prepared.subject, prepared.text, prepared.html)) {
-            throw new ConfirmationConflict();
-          }
+        // The send names the content its preview showed (#1790); a missing
+        // name is no confirmation.
+        const prepared = renderNotice({ config, settings, templateId: target.templateId, pitch: stored, feedback: request.feedback });
+        if (!matchesConfirmation(request.expectedContent, ref.path, stored.email, prepared.subject, prepared.text, prepared.html)) {
+          throw new ConfirmationConflict();
         }
         const at = new Date(now());
         const record = queuedRecord({

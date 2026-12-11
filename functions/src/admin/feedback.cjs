@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Feedback inbox (issue #28): a public bug/feedback
@@ -369,7 +369,7 @@ function createUpdateFeedbackStatusHandler({ db, auth, getConfig, now = Date.now
       found = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
-        requireConfirmation(req.body.expectedVersion, ref.path, snap.data());
+        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
         tx.update(ref, { status, reviewedAt: at, reviewedBy: gate.email });
         return true;
       });

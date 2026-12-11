@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 
 /**
  * Content-block endpoints under the two-revision publish model
@@ -771,7 +771,7 @@ function createCmsMoveContentHandler({ db, auth, getConfig, env, fetchImpl, noti
         const pendingDraft = draft?.status === 'dirty';
         const source = asDraft && pendingDraft ? draft : live ?? draft;
         if (!source) throw new RequestError(404, 'not-found', 'This block is no longer available to move.');
-        requireConfirmation(req.body.expectedVersion, sourceLiveRef.path, live ?? null, draft ?? null);
+        requireConfirmationWhenSent(req.body.expectedVersion, sourceLiveRef.path, live ?? null, draft ?? null);
         if (typeof source.field !== 'string' || !SECTION_FIELD_RE.test(source.field)) {
           throw new RequestError(400, 'bad-request', 'This block has an invalid saved address.');
         }

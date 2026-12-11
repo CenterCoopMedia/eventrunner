@@ -5,7 +5,7 @@
  * mutations use authenticated Functions endpoints and write admin_logs.
  */
 const crypto = require('node:crypto');
-const { requireConfirmation, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, mergeOpenedFields, ConfirmationConflict, EditConflict } = require('../core/confirmation.cjs');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { logAdminAction } = require('../cms/store.cjs');
@@ -240,7 +240,7 @@ function createDeleteAnnouncementHandler({ db, auth, getConfig, now = Date.now, 
       outcome = await db.runTransaction(async (tx) => {
         const existing = await tx.get(ref);
         if (!existing.exists) return 'missing';
-        requireConfirmation(req.body.expectedVersion, ref.path, existing.data());
+        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, existing.data());
         await tx.get(publicDoc(db));
         const snap = await tx.get(activeAnnouncementQuery(db, at));
         const announcements = projectAnnouncements(

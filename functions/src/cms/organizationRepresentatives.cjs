@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Organization representatives (issue #334): a sponsor or partner edits
@@ -403,7 +403,7 @@ async function applyApprove({ db, organizationId, overwrite, actor, now, expecte
         ? contentFieldsOf(draftSnap.data())
         : liveSnap.exists ? contentFieldsOf(liveSnap.data()) : null;
       if (!current) throw new Refusal(404, 'not-found', `No organization with id "${organizationId}".`);
-      requireConfirmation(expectedVersion, requestRef.path, request, current);
+      requireConfirmationWhenSent(expectedVersion, requestRef.path, request, current);
 
       // Only the representative's own fields: a queue written by anything
       // else cannot widen what apply writes.
@@ -467,7 +467,7 @@ async function applyDiscard({ db, organizationId, actor, now, expectedVersion })
     if (!snap.exists) {
       return { ok: false, status: 404, code: 'not-found', message: 'This organization has no edit waiting for review.' };
     }
-    requireConfirmation(expectedVersion, requestRef.path, snap.data());
+    requireConfirmationWhenSent(expectedVersion, requestRef.path, snap.data());
     tx.delete(requestRef);
     tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({
       action: 'discardOrganizationEdit',

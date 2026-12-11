@@ -132,8 +132,13 @@ async function readOrderTickets(db, order, get) {
     .map((snap) => ({ ...snap.data(), id: snap.id }));
 }
 
-async function confirmOrder({ db, tx, order, body }) {
-  if (body.expectedVersion === undefined) return undefined;
+/**
+ * Check the order against the view the operator confirmed. Required for
+ * every action but the attendee correction, whose field-level `expected`
+ * merge is its own guard.
+ */
+async function confirmOrder({ db, tx, order, body, required = true }) {
+  if (!required && body.expectedVersion === undefined) return undefined;
   const tickets = await readOrderTickets(db, order, (ref) => tx.get(ref));
   requireConfirmation(body.expectedVersion, reviewedOrder(order), tickets);
   return { order, tickets };
@@ -351,7 +356,7 @@ async function correctAttendee({ db, provider, actor, body, now }) {
     const orderRef = db.collection(ORDERS).doc(orderId);
     const order = requireOrder(await tx.get(orderRef), provider);
     if (!order.ticketIds?.includes(ticketId)) fail(404, 'not-found', 'Ticket not found.');
-    await confirmOrder({ db, tx, order, body });
+    await confirmOrder({ db, tx, order, body, required: false });
     // `expected` holds the email and names the form opened. Omitted: last save wins.
     const changes = mergeOpenedFields({ sent: { email, firstName, lastName }, expected, stored: ticket });
     if (changes.email !== ticket.email && (ticket.claimedByUid || ticket.checkedInAt)) {

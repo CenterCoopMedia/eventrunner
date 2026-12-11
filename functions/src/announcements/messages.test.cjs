@@ -162,7 +162,13 @@ test('remove deletes one message; a copy loaded before stays as it was', async (
   const db = seeded();
   const id = (await call(db, { action: 'save', name: 'Note', draft: DRAFT })).body.message.id;
   const copy = (await call(db, { action: 'load', id })).body.message.draft;
-  const removed = await call(db, { action: 'remove', id });
+  // The remove confirms the row the list showed; a press without it is refused.
+  const unconfirmed = await call(db, { action: 'remove', id });
+  assert.equal(unconfirmed.status, 409);
+  assert.equal(unconfirmed.body.error.code, 'stale-confirmation');
+  assert.equal(db.ids('announcement_messages').length, 1);
+  const expectedVersion = (await call(db, { action: 'list' })).body.messages.find((m) => m.id === id).confirmationVersion;
+  const removed = await call(db, { action: 'remove', id, expectedVersion });
   assert.equal(removed.status, 200);
   assert.deepEqual(removed.body, { removed: id });
   assert.equal(db.ids('announcement_messages').length, 0);
@@ -176,8 +182,8 @@ test('each change writes an admin_logs row with the actor and the id, never the 
   await call(db, { action: 'save', id, name: 'Private label', draft: DRAFT });
   await call(db, { action: 'rename', id, name: 'Other label' });
   await call(db, { action: 'load', id });
-  await call(db, { action: 'list' });
-  await call(db, { action: 'remove', id });
+  const row = (await call(db, { action: 'list' })).body.messages.find((m) => m.id === id);
+  assert.equal((await call(db, { action: 'remove', id, expectedVersion: row.confirmationVersion })).status, 200);
   const logs = adminLogs(db);
   assert.deepEqual(logs.map((row) => row.action).sort(), [
     'createAnnouncementMessage', 'removeAnnouncementMessage', 'renameAnnouncementMessage', 'updateAnnouncementMessage',
@@ -236,7 +242,8 @@ test('saving, loading, renaming and removing touch only the saved-message store 
   const id = (await call(db, { action: 'save', name: 'Note', draft: DRAFT })).body.message.id;
   await call(db, { action: 'load', id });
   await call(db, { action: 'rename', id, name: 'Renamed' });
-  await call(db, { action: 'remove', id });
+  const { confirmationVersion: expectedVersion } = (await call(db, { action: 'list' })).body.messages[0];
+  assert.equal((await call(db, { action: 'remove', id, expectedVersion })).status, 200);
   const touched = new Set(db.writes.map((w) => w.path.split('/')[0]));
   // Not the site banners, the speaker wording overrides, the send records,
   // the send-once claims, or the email log.

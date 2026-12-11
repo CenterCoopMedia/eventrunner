@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { requireConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 
 /**
  * Change requests (issue #188): one store, two entry points. A signed-in
@@ -756,7 +756,7 @@ function createDeleteChangeRequestHandler({ db, auth, getConfig, now = Date.now,
       found = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
-        requireConfirmation(req.body.expectedVersion, ref.path, snap.data());
+        requireConfirmationWhenSent(req.body.expectedVersion, ref.path, snap.data());
         tx.delete(ref);
         (snap.data()?.screenshotDigests ?? []).forEach((_, index) => tx.delete(screenshotRef(db, COLLECTION, id, index)));
         tx.set(db.collection(ADMIN_LOGS).doc(), auditRow({

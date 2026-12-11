@@ -1,7 +1,7 @@
 'use strict';
 
 const { badRequest, internal, sendError } = require('../core/errors.cjs');
-const { matchesConfirmation, ConfirmationConflict } = require('../core/confirmation.cjs');
+const { matchesConfirmationWhenSent, ConfirmationConflict } = require('../core/confirmation.cjs');
 const { internals, isValidDocId, logAdminAction } = require('./store.cjs');
 
 async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, res, expectedVersion }) {
@@ -24,7 +24,7 @@ async function publishMenuOrder({ db, ids, queueRef, actor, now, log, publish, r
       const storedIds = new Set(snapshots.map((doc) => doc.id));
       if (storedIds.size !== ids.length || ids.some((id) => !storedIds.has(id))) return 'menu-list-changed';
       const orderOf = ({ docs }) => Object.fromEntries(docs.map((doc) => [doc.id, doc.data().order ?? null]));
-      if (!matchesConfirmation(expectedVersion, orderOf(live), orderOf(drafts))) return 'stale';
+      if (!matchesConfirmationWhenSent(expectedVersion, orderOf(live), orderOf(drafts))) return 'stale';
 
       const changed = snapshots.filter((doc) => doc.data().order !== positions.get(doc.id));
       const published = live.docs.filter((doc) => doc.data().order !== positions.get(doc.id)).map((doc) => doc.id);

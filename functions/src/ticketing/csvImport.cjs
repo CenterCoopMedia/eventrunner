@@ -47,6 +47,19 @@ const { EMAIL_ADDRESS_RE: EMAIL_RE, normalizeEmail } = require('shared/email');
 const MAX_IMPORT_ROWS = 500;
 /** Guards against one absurd cell (a pasted document, not a ticket record). */
 const MAX_CELL_LENGTH = 500;
+/**
+ * A confirmed import commits every row in one transaction, and Firestore
+ * refuses a transaction over 10 MiB, index entries included, which would
+ * import nothing. Every field of a ticket, each `raw` subfield too, gets an
+ * ascending and a descending index entry, so a ticket costs about three
+ * times its document. The estimate is refused at preview above 8 MiB, so a
+ * file that cannot commit is never offered for confirmation.
+ */
+const MAX_COMMIT_BYTES = 8 * 1024 * 1024;
+// The document name, provider fields and timestamps writeTicket adds.
+const TICKET_OVERHEAD_BYTES = 1024;
+const commitBytes = (ticket) => 3 * (Buffer.byteLength(JSON.stringify(ticket)) + TICKET_OVERHEAD_BYTES);
+const TOO_LARGE_MESSAGE = 'This file is too large to import at once. Split it into smaller files and import each one.';
 /** Every mapping target the admin may point at a CSV column. */
 const REQUIRED_MAPPING_FIELDS = ['email', 'id'];
 const OPTIONAL_MAPPING_FIELDS = [
@@ -107,6 +120,11 @@ function validateImportRequest(body) {
     return { ok: false, message: `rows: at most ${MAX_IMPORT_ROWS} rows per import — split larger files` };
   }
   if (!rows.every(isPlainObject)) return { ok: false, message: 'rows: every row must be a JSON object' };
+  const estimate = rows.reduce((sum, row) => {
+    const mapped = mapRow({ row, mapping: cleanMapping });
+    return mapped.ok ? sum + commitBytes(mapped.ticket) : sum;
+  }, 0);
+  if (estimate > MAX_COMMIT_BYTES) return { ok: false, message: TOO_LARGE_MESSAGE };
 
   return { ok: true, mapping: cleanMapping, rows, dryRun: body.dryRun !== false };
 }
@@ -240,8 +258,9 @@ async function processImport({ db, mapping, rows, eventId = null, commitAt, tx, 
     const reader = tx ?? db;
     snapshots = refs.length ? await reader.getAll(...refs) : [];
     const state = snapshots.map((snap) => snap.data() ?? null);
-    requireConfirmation(expectedVersion, mapping, rows, state);
-    if (!commitAt) previewVersion = confirmationVersion(mapping, rows, state);
+    // A commit confirms the preview it was shown; the preview confirms nothing.
+    if (commitAt) requireConfirmation(expectedVersion, mapping, rows, state);
+    else previewVersion = confirmationVersion(mapping, rows, state);
   }
 
   for (const [candidateIndex, { index, ticket, unmappedCsvFields }] of candidates.entries()) {
@@ -315,9 +334,9 @@ function createTicketingImportCsvHandler({ db, auth, getConfig, eventId = null, 
     try {
       const args = { db, mapping, rows, eventId, commitAt: dryRun ? undefined : () => new Date(now()) };
       const expectedVersion = req.body.expectedVersion;
-      result = !dryRun && expectedVersion !== undefined
-        ? await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }))
-        : await processImport(args);
+      result = dryRun
+        ? await processImport(args)
+        : await db.runTransaction((tx) => processImport({ ...args, tx, expectedVersion }));
     } catch (err) {
       if (err instanceof ConfirmationConflict) return sendError(res, err.status, err.code, err.message);
       log.error(`ticketingImportCsv ${dryRun ? 'preview' : 'commit'} failed`, err);

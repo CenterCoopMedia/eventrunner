@@ -194,10 +194,11 @@ async function saveAction({ db, now, log, actor, body, newId }) {
       const opened = expected && messageFields(readName(expected.name, []), validateDraft(expected.draft).value);
       const written = { ...mergeOpenedFields({ sent, expected: opened, stored: snap.data() }), updatedAt: at };
       tx.update(ref, written);
-      return written;
+      return { written, version: confirmationVersion(ref.path, { ...snap.data(), ...written }) };
     });
     await audit({ db, action: 'updateAnnouncementMessage', id, actor, now, log });
-    return { message: summaryOf(id, fields) };
+    // The new version, so the list row it updates can still remove it.
+    return { message: { ...summaryOf(id, fields.written), confirmationVersion: fields.version } };
   }
   const fields = { ...sent, updatedAt: at };
   const count = (await db.collection(MESSAGES).count().get()).data().count;
@@ -205,9 +206,10 @@ async function saveAction({ db, now, log, actor, body, newId }) {
     throw new MessageError(409, 'too-many-messages', `The store holds ${MAX_MESSAGES} saved messages. Remove one before you save a new one.`);
   }
   const created = newId();
-  await db.collection(MESSAGES).doc(created).create({ ...fields, createdAt: at });
+  const createdRef = db.collection(MESSAGES).doc(created);
+  await createdRef.create({ ...fields, createdAt: at });
   await audit({ db, action: 'createAnnouncementMessage', id: created, actor, now, log });
-  return { message: summaryOf(created, fields) };
+  return { message: { ...summaryOf(created, fields), confirmationVersion: confirmationVersion(createdRef.path, { ...fields, createdAt: at }) } };
 }
 
 async function renameAction({ db, now, log, actor, body }) {
@@ -222,7 +224,8 @@ async function renameAction({ db, now, log, actor, body }) {
   const updatedAt = new Date(now());
   await ref.update({ name, updatedAt });
   await audit({ db, action: 'renameAnnouncementMessage', id, actor, now, log });
-  return { message: summaryOf(id, { ...snap.data(), name, updatedAt }) };
+  const renamed = { ...snap.data(), name, updatedAt };
+  return { message: { ...summaryOf(id, renamed), confirmationVersion: confirmationVersion(ref.path, renamed) } };
 }
 
 async function removeAction({ db, now, log, actor, body }) {
