@@ -5,6 +5,7 @@
 // adds: the injected theme base, and that it loads without the scripts tree.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const { buildConfigDocs, mergeTheme, buildFeatures } = require('./answers.cjs');
 
 const tierA = { emailProvider: 'console', ticketingProvider: 'none', publicUrl: 'https://example.org' };
@@ -31,17 +32,16 @@ test('buildConfigDocs reports a missing operator without throwing', () => {
 // pass it strings from strangers.
 const { parseEmailList, internals } = require('./answers.cjs');
 
-test('email lists are checked without backtracking on hostile input', () => {
-  const hostile = `!@!.${'!.'.repeat(25_000)}@`;
-  const started = Date.now();
-  assert.ok(parseEmailList(hostile) instanceof Error);
-  const result = buildConfigDocs({
-    answers: { adminEmails: [hostile] },
-    tierA,
-    baseTheme: { colors: {}, fonts: {}, logos: {}, placeholderLogos: [] },
-  });
-  assert.ok(result.errors.some((e) => e.startsWith('adminEmails:') && e.includes('is not an email address')));
-  assert.ok(Date.now() - started < 500, 'both checks finish quickly');
+test('email lists are checked without backtracking on hostile input', async () => {
+  await assertLinearTime('hostile email list', (n) => `!@!.${'!.'.repeat(n)}@`, (hostile) => {
+    assert.ok(parseEmailList(hostile) instanceof Error);
+    const result = buildConfigDocs({
+      answers: { adminEmails: [hostile] },
+      tierA,
+      baseTheme: { colors: {}, fonts: {}, logos: {}, placeholderLogos: [] },
+    });
+    assert.ok(result.errors.some((e) => e.startsWith('adminEmails:') && e.includes('is not an email address')));
+  }, 2500);
   // The same addresses are still accepted.
   assert.deepEqual(parseEmailList('A@Example.org, b@sub.example.org'), ['a@example.org', 'b@sub.example.org']);
 });

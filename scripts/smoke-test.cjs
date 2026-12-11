@@ -68,33 +68,37 @@ async function probe(url, { method = 'GET', expectedStatus, timeoutMs = REQUEST_
   }
 }
 
+// `now` and `wait` default to the real clock; a test passes a virtual one to
+// prove where the wait ends without a wall-clock limit.
 async function waitForReadiness(urls, {
   timeoutMs = READINESS_TIMEOUT_MS,
   intervalMs = READINESS_INTERVAL_MS,
+  now = () => performance.now(),
+  wait = sleep,
 } = {}) {
   const pending = new Map(urls.map((url) => [url, {
     url, status: null, error: 'readiness deadline reached before first response',
   }]));
-  const deadline = performance.now() + timeoutMs;
-  while (pending.size > 0 && performance.now() < deadline) {
+  const deadline = now() + timeoutMs;
+  while (pending.size > 0 && now() < deadline) {
     // A shared deadline bounds the whole endpoint list, including slow requests.
     const results = await Promise.all([...pending.keys()].map((url) => probe(url, {
       method: 'OPTIONS',
-      timeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - performance.now())),
+      timeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - now())),
     })));
     for (const result of results) {
       if (result.status !== null && result.status < 500) pending.delete(result.url);
       else pending.set(result.url, result);
     }
     if (pending.size > 0) {
-      const remaining = deadline - performance.now();
+      const remaining = deadline - now();
       if (remaining <= intervalMs) {
         // A shortened final sleep ends the wait. Timer rounding must not start
         // another preflight with only a fraction of a millisecond remaining.
-        if (remaining > 0) await sleep(Math.ceil(remaining));
+        if (remaining > 0) await wait(Math.ceil(remaining));
         break;
       }
-      await sleep(intervalMs);
+      await wait(intervalMs);
     }
   }
   return [...pending.values()];

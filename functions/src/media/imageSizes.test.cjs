@@ -210,9 +210,17 @@ test('renderImageSizes refuses a pixel bomb from its header, before decoding', a
   const bomb = bombPng(50_000, 50_000);
   assert.ok(bomb.length < 200, 'the bomb is a few bytes on disk');
   assert.ok(50_000 * 50_000 > MAX_INPUT_PIXELS);
-  const started = Date.now();
-  await assert.rejects(renderImageSizes(bomb), { reason: 'too-many-pixels' });
-  assert.ok(Date.now() - started < 2000, 'refused without decoding');
+  // Record every sharp call: the header read is the only one allowed.
+  const calls = [];
+  const recordingSharp = (...args) => new Proxy(sharp(...args), {
+    get(target, name) {
+      const value = target[name];
+      if (typeof value !== 'function') return value;
+      return (...callArgs) => { calls.push(String(name)); return value.apply(target, callArgs); };
+    },
+  });
+  await assert.rejects(renderImageSizes(bomb, { sharp: recordingSharp }), { reason: 'too-many-pixels' });
+  assert.deepEqual(calls, ['metadata'], 'refused without decoding');
 });
 
 test('renderImageSizes refuses a file over the byte cap', async () => {

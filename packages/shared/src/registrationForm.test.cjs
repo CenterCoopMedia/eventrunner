@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const {
   validateRegistrationForm, readRegistrationForm, activeQuestions, checkAnswers, emptyForm, answeredQuestions, keepAnsweredQuestions, askedWording, helpTextParts, questionOrder, rewordedConsent,
   MAX_CUSTOM_QUESTIONS, STANDARD_IDS,
@@ -241,7 +242,7 @@ test('answerFromText reads a CSV cell back into the answer answerText writes', (
   assert.deepEqual(checkAnswers({ q_shirt: 'XXL', organization: 'Gazette' }, FORM).ok, false);
 });
 
-test('answerFromText keeps a choice that contains a semicolon, and reads Other without a slow pattern', () => {
+test('answerFromText keeps a choice that contains a semicolon, and reads Other without a slow pattern', async () => {
   const { answerFromText, answerText } = require('./registrationForm.cjs');
   const question = { id: 'q_pick', kind: 'many_choices', choices: ['A; B', 'A', 'B'] };
   assert.deepEqual(answerFromText(question, answerText(question, ['A; B'])), ['A; B']);
@@ -249,10 +250,8 @@ test('answerFromText keeps a choice that contains a semicolon, and reads Other w
   assert.deepEqual(answerFromText(question, 'a;b'), ['A; B']);
   const dietary = { id: 'dietary', kind: 'dietary', choices: [] };
   assert.deepEqual(answerFromText(dietary, 'Vegan; Other: no nuts; no shellfish'), { choices: ['Vegan', 'Other'], other: 'no nuts; no shellfish' });
-  // A long run of tabs after "other" returns at once (CodeQL: polynomial regex).
-  const started = Date.now();
-  answerFromText(dietary, `other${'\t'.repeat(50000)}x`);
-  assert.ok(Date.now() - started < 200);
+  // A long run of tabs after "other" stays linear (CodeQL: polynomial regex).
+  await assertLinearTime('tabs after other', (n) => `other${'\t'.repeat(n)}x`, (text) => answerFromText(dietary, text), 5000);
 });
 
 test('choice import parsing bounds work by configured choices even for a delimiter-filled cell', () => {

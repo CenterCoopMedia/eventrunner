@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../../scripts/lib/linear-time.cjs');
 const {
   validateEventConfig,
   validateTheme,
@@ -606,22 +607,20 @@ test('validateEventConfig requires a usable sender (the OTP From address)', () =
   assert.deepEqual(minimal, { ok: true, errors: [] });
 });
 
-test('validateEventConfig refuses a long hostile address in linear time', () => {
+test('validateEventConfig refuses a long hostile address in linear time', async () => {
   // A dot-heavy domain that fails at its last character. The previous
   // address pattern backtracked over every dot and took over a minute at
-  // this size, so the 500 ms ceiling leaves room for a slow CI worker.
-  const hostile = `!@!.${'!.'.repeat(100000)} `;
-  const started = performance.now();
-  const result = validateEventConfig({
-    ...VALID_EVENT,
-    sender: { email: hostile, replyTo: hostile },
-    legal: { supportEmail: hostile, conductEmail: hostile },
-  });
-  const elapsed = performance.now() - started;
-  assert.ok(elapsed < 500, `validation took ${elapsed.toFixed(1)} ms`);
-  for (const prefix of ['sender.email:', 'sender.replyTo:', 'legal.supportEmail:', 'legal.conductEmail:']) {
-    assert.ok(result.errors.some((e) => e.startsWith(prefix)), prefix);
-  }
+  // the larger size.
+  await assertLinearTime('hostile sender address', (n) => `!@!.${'!.'.repeat(n)} `, (hostile) => {
+    const result = validateEventConfig({
+      ...VALID_EVENT,
+      sender: { email: hostile, replyTo: hostile },
+      legal: { supportEmail: hostile, conductEmail: hostile },
+    });
+    for (const prefix of ['sender.email:', 'sender.replyTo:', 'legal.supportEmail:', 'legal.conductEmail:']) {
+      assert.ok(result.errors.some((e) => e.startsWith(prefix)), prefix);
+    }
+  }, 10000);
 });
 
 // THE LEGAL BLOCK. The shapes a deployment arrives in: the

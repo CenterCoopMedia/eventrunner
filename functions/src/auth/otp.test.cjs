@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 
 const { createSendOtpHandler, createVerifyOtpHandler, generateOtpCode, internals } = require('./otp.cjs');
 const { createChallenge, verifyChallenge, internals: challengeInternals } = require('./challenges.cjs');
@@ -148,21 +149,19 @@ test('sendOtpCode rejects invalid email and non-POST', async () => {
 
 test('the OTP endpoints refuse a long hostile email in linear time', async () => {
   // Anyone can post this value. The previous address pattern backtracked
-  // over every dot in the domain and held the instance for over 30 s at this
-  // size, so the 500 ms ceiling leaves room for a slow CI worker.
-  const email = `a@b${'.a'.repeat(100000)}@`;
+  // over every dot in the domain and held the instance for over 30 s at the
+  // larger size.
   const { handler: send } = sendDeps({});
   const verify = createVerifyOtpHandler({ db: fakeDb(), auth: fakeAuth() });
   for (const [handler, body] of [
-    [send, { email }],
-    [verify, { email, code: '123456', challengeId: 'challenge' }],
+    [send, (email) => ({ email })],
+    [verify, (email) => ({ email, code: '123456', challengeId: 'challenge' })],
   ]) {
-    const res = fakeRes();
-    const started = performance.now();
-    await handler({ method: 'POST', body }, res);
-    const elapsed = performance.now() - started;
-    assert.equal(res.statusCode, 400);
-    assert.ok(elapsed < 500, `the request took ${elapsed.toFixed(1)} ms`);
+    await assertLinearTime('hostile OTP email', (n) => `a@b${'.a'.repeat(n)}@`, async (email) => {
+      const res = fakeRes();
+      await handler({ method: 'POST', body: body(email) }, res);
+      assert.equal(res.statusCode, 400);
+    }, 10000);
   }
 });
 

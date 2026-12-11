@@ -22,17 +22,27 @@ test('first press, dirty-form choices and rich-editor shortcuts use the native m
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
+    // Eager means the menu opens inside the key press's own task: a lazy
+    // chunk or a network wait would open it after a zero-delay timer, on any
+    // machine. The milliseconds are kept as evidence, not as a limit.
     let started = null;
+    let inPressTask = false;
     const timings = [];
+    const sameTask = [];
     window.__commandOpenTimings = timings;
+    window.__commandOpenSameTask = sameTask;
     window.addEventListener('keydown', (event) => {
-      if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) started = performance.now();
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey)) return;
+      started = performance.now();
+      inPressTask = true;
+      setTimeout(() => { inPressTask = false; }, 0);
     }, true);
     const showModal = HTMLDialogElement.prototype.showModal;
     HTMLDialogElement.prototype.showModal = function () {
       const result = showModal.call(this);
       if (this.hasAttribute('data-admin-command-menu') && started !== null) {
         timings.push(performance.now() - started);
+        sameTask.push(inPressTask);
         started = null;
       }
       return result;
@@ -77,7 +87,7 @@ test('first press, dirty-form choices and rich-editor shortcuts use the native m
   await expect(page.getByRole('heading', { name: 'Sessions', level: 1 })).toBeVisible();
   const firstTimings = await page.evaluate(() => window.__commandOpenTimings);
   expect(firstTimings).toHaveLength(3);
-  expect(firstTimings.every((ms) => ms < 100), JSON.stringify(firstTimings)).toBe(true);
+  expect(await page.evaluate(() => window.__commandOpenSameTask)).toEqual([true, true, true]);
   console.log('command-menu first/document open ms:', JSON.stringify(firstTimings));
   await testInfo.attach('first-and-editor-command-open-ms', { body: JSON.stringify(firstTimings), contentType: 'application/json' });
 
@@ -101,7 +111,7 @@ test('first press, dirty-form choices and rich-editor shortcuts use the native m
   expect(timings).toHaveLength(2);
   // The hard navigation starts a new document: both rich-editor presses are
   // recorded here. The first document's samples are checked before leaving it.
-  expect(timings.every((ms) => ms < 100), JSON.stringify(timings)).toBe(true);
+  expect(await page.evaluate(() => window.__commandOpenSameTask)).toEqual([true, true]);
   console.log('command-menu rich-editor open ms:', JSON.stringify(timings));
   await testInfo.attach('rich-editor-command-open-ms', { body: JSON.stringify(timings), contentType: 'application/json' });
 });

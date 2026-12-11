@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
-const { performance } = require('node:perf_hooks');
 const { main, probe, runChecks } = require('./smoke-test.cjs');
 const { endpoints } = require('../.github/smoke-endpoints.json');
 const { createDeliveryWebhookHandler } = require('../functions/src/email/send.cjs');
@@ -210,9 +209,14 @@ test('persistent 500s time out naming only endpoints never ready', { timeout: 50
     counts.set(pathname, (counts.get(pathname) || 0) + 1);
     return new Response(null, { status: statuses.get(pathname) ?? 200 });
   });
-  const started = performance.now();
-  assert.equal(await runChecks(checks, { timeoutMs: 250, intervalMs: 20 }), 1);
-  assert.ok(performance.now() - started < 2000, 'the readiness phase is bounded');
+  // A virtual clock: each wait moves it forward by exactly what was asked, so
+  // the test can show where the readiness phase ends on any runner.
+  let clock = 0;
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); clock += ms; };
+  assert.equal(await runChecks(checks, { timeoutMs: 250, intervalMs: 20, now: () => clock, wait }), 1);
+  assert.equal(clock, 250, 'the readiness phase ends at its deadline, not after it');
+  assert.ok(waits.every((ms) => ms <= 20), `waits ${JSON.stringify(waits)}`);
   assert.deepEqual(console.error.mock.calls.map(({ arguments: [line] }) => line), [
     `smoke-test: readiness timeout; endpoints never ready: ${base}/getSentEmail, ${base}/getSiteContent`,
   ]);
