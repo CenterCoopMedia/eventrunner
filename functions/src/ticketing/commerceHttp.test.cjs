@@ -18,12 +18,11 @@ function fixture(env, { failDatabase = false, appCheck = null } = {}) {
     '../core/firestore.cjs': { getDb() {
       if (failDatabase) throw new Error('private configuration failure');
       return db;
-    } },
+    }, getAppCheck: () => appCheck },
     '../core/config.cjs': { getEventConfig: async () => ({}) },
     'firebase-admin/auth': { getAuth: () => ({ verifyIdToken: async () => null }) },
     'firebase-functions/v2/https': { onRequest: (_options, handler) => handler },
     'firebase-functions/params': { defineSecret: (name) => name },
-    'firebase-admin/app-check': { getAppCheck: () => appCheck },
     './providers/index.cjs': { ...registry, getTicketingProvider(options) {
       providerCalls.push(options.env.EVENT_TICKETING_PROVIDER);
       return registry.getTicketingProvider(options);

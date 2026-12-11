@@ -47,7 +47,7 @@ function buildHandlers() {
   // the sign-in code request. CORS answers the preflight outside the gate.
   const attested = (methods) => ({
     admit: (handler) => cors(methods, withAppCheckGate(handler, {
-      enforced, getAppCheck: () => require('firebase-admin/app-check').getAppCheck(),
+      enforced, getAppCheck: () => require('../core/firestore.cjs').getAppCheck(),
     })),
   });
   const wrap = (factory, methods, options) => onRequest({ region, secrets }, cors(methods, async (req, res) => {

@@ -231,10 +231,15 @@ export function waitForInviteToken(since, email, timeoutMs) {
   }, timeoutMs);
 }
 
-/** Empty the emulator's sign-in rate-limit buckets (auth_rate_limits). */
+/**
+ * Empty the emulator's sign-in rate-limit buckets: per address
+ * (auth_rate_limits) and per client IP (auth_ip_rate_limits). Every browser
+ * request reaches the emulator from the same loopback IP.
+ */
 export async function clearSignInRateLimits() {
-  const snap = await adminDb().collection('auth_rate_limits').get();
-  await Promise.all(snap.docs.map((doc) => doc.ref.delete()));
+  const snaps = await Promise.all(['auth_rate_limits', 'auth_ip_rate_limits']
+    .map((name) => adminDb().collection(name).get()));
+  await Promise.all(snaps.flatMap((snap) => snap.docs.map((doc) => doc.ref.delete())));
 }
 
 /**

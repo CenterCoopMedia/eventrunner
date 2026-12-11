@@ -11,10 +11,8 @@
 
 let cachedDb = null;
 
-function getDb() {
-  if (cachedDb) return cachedDb;
+function ensureDefaultApp() {
   const { initializeApp, getApps } = require('firebase-admin/app');
-  const { getFirestore } = require('firebase-admin/firestore');
   // The DEFAULT app specifically, not "any app": getFirestore() with no
   // argument resolves `[DEFAULT]` and throws if only named apps exist. A
   // bare length check reads a named app somebody else registered as
@@ -25,8 +23,22 @@ function getDb() {
   // ("The default Firebase app does not exist"), so the projection it
   // maintains never appears.
   if (!getApps().some((app) => app?.name === '[DEFAULT]')) initializeApp();
-  cachedDb = getFirestore();
+}
+
+function getDb() {
+  if (cachedDb) return cachedDb;
+  ensureDefaultApp();
+  cachedDb = require('firebase-admin/firestore').getFirestore();
   return cachedDb;
 }
 
-module.exports = { getDb };
+/**
+ * The App Check service of the default app. An App Check gate runs before
+ * any handler calls getDb(), so it initializes the app itself.
+ */
+function getAppCheck() {
+  ensureDefaultApp();
+  return require('firebase-admin/app-check').getAppCheck();
+}
+
+module.exports = { getDb, getAppCheck };
