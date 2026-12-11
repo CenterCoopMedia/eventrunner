@@ -3,6 +3,8 @@ export {
   resolveThemeOptions,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
+  resolveAvatarStyle,
   resolveSectionBand,
   resolveImageTreatment,
   resolveNameplateMark,

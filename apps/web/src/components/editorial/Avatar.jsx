@@ -13,9 +13,38 @@
 // a picture carries an empty alt. A caller that draws the picture without
 // the name passes its own alt.
 //
+// THE DRAWN FACE (#1830). A site can trade the initial for a drawn face
+// (theme.avatarStyle). The face is the fallback only: a picture always wins.
+// The art loads on demand and the initial shows while it does.
+//
 // This component draws. It does not resolve: which URL a stored path turns
 // into, and what happens when the object is gone, are the caller's problem
 // (components/media/ProfilePhoto.jsx owns that for attendee photos).
+
+import { lazy, Suspense } from 'react';
+import { resolveAvatarStyle } from 'shared/themeAppearance';
+import { useOptionalTheme } from './Motif.jsx';
+
+const AvatarArt = lazy(() => import('./AvatarArt.jsx'));
+
+/** The site's stand-in for a missing photo: 'none' (the initial) or a pack. */
+export function useAvatarStyle() {
+  return resolveAvatarStyle(useOptionalTheme());
+}
+
+/**
+ * The drawn face alone, for a frame the caller owns (the speaker shelf).
+ * Nothing when the site keeps the initial.
+ */
+export function PersonArt({ name }) {
+  const style = useAvatarStyle();
+  if (style === 'none') return null;
+  return (
+    <Suspense fallback={null}>
+      <AvatarArt pack={style} name={name} />
+    </Suspense>
+  );
+}
 
 /** The first letter of a display name, for the stand-in. */
 export function initialOf(displayName) {
@@ -41,6 +70,16 @@ const SIZE_CLASS = Object.freeze({
  */
 export default function Avatar({ src, name, size = 'md', alt = '', onError, className = '' }) {
   const shared = ['avatar', SIZE_CLASS[size] ?? SIZE_CLASS.md, className].filter(Boolean).join(' ');
+  const style = useAvatarStyle();
+  if (!src && style !== 'none') {
+    return (
+      <span aria-hidden="true" className={shared}>
+        <Suspense fallback={initialOf(name)}>
+          <AvatarArt pack={style} name={name} />
+        </Suspense>
+      </span>
+    );
+  }
   if (!src) {
     return (
       <span aria-hidden="true" className={shared}>

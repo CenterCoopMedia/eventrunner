@@ -3,6 +3,7 @@ import { StatusBadge } from './adminChrome.jsx';
 import { RemoveItemButton } from './listItemControls.jsx';
 import AdminTableScroll from './AdminTableScroll.jsx';
 import './adminAccessList.css';
+import Avatar, { useAvatarStyle } from '../../components/editorial/Avatar.jsx';
 
 /** The tier word and its badge tone. The word is always rendered; the tone agrees with it. */
 export const TIER_WORDS = Object.freeze({
@@ -73,6 +74,8 @@ function GalleyHead({ children, align = 'start' }) {
  * a word; the role change names the role it gives.
  */
 export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, listRef }) {
+  // The site's drawn faces (#1830), seeded by the address; none by default.
+  const drawsFaces = useAvatarStyle() !== 'none';
   return (
   <Panel flush>
     <AdminTableScroll role="region" aria-label="Admin accounts and their roles" tabIndex={0} className="overflow-auto rounded-admin-panel">
@@ -97,6 +100,7 @@ export default function AdminAccessList({ accounts, callerEmail, busy, onOpen, l
             >
               <td className="px-md py-sm align-top">
                 <div className="flex flex-wrap items-center gap-x-xs gap-y-3xs">
+                  {drawsFaces ? <Avatar name={account.email} size="sm" /> : null}
                   <span className="font-admin-data text-admin-base text-admin-ink wrap-anywhere">
                     {account.email}
                   </span>

@@ -31,6 +31,7 @@ import { useEventConfig } from '../contexts/EventConfigContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import AssetImage from '../components/media/AssetImage.jsx';
 import Rule from '../components/editorial/Rule.jsx';
+import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 import SectionHead from '../components/editorial/SectionHead.jsx';
 import { formatSessionTimeRange } from '../lib/eventTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
@@ -60,6 +61,7 @@ export default function SpeakerDetail() {
   const { slug } = useParams();
   const { eventConfig, features } = useEventConfig();
   const { speakers, scheduleData } = useContent();
+  const drawsFaces = useAvatarStyle() !== 'none';
 
   // Resolved ahead of every early return so useDocumentTitle (a hook) is
   // called unconditionally — React's rules of hooks forbid calling it only
@@ -142,6 +144,10 @@ export default function SpeakerDetail() {
               sizes="3.5rem"
               className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt object-cover"
             />
+          ) : drawsFaces ? (
+            <span aria-hidden="true" className="h-14 w-14 shrink-0 self-center overflow-hidden rounded-brand bg-surface-alt">
+              <PersonArt name={text(speaker.displayName)} />
+            </span>
           ) : null}
           <h1 className="font-heading text-h1 font-semibold text-text-primary">
             {text(speaker.displayName)}

@@ -287,6 +287,21 @@ const THEME_SECTION_BANDS = Object.freeze(['none', 'tickets']);
 const THEME_IMAGE_TREATMENTS = Object.freeze(['none', 'halftone']);
 
 /**
+ * What stands in for a person with no photo (#1830): their initial ('none',
+ * as before), or a drawn face from one of the vendored Winkfold packs
+ * (components/editorial/avatarArt). A photo always wins.
+ */
+const THEME_AVATAR_STYLES = Object.freeze(['none', 'blocks', 'doodles']);
+
+/**
+ * @param {object} theme
+ * @returns {'none'|'blocks'|'doodles'}
+ */
+function resolveAvatarStyle(theme) {
+  return THEME_AVATAR_STYLES.includes(theme?.avatarStyle) ? theme.avatarStyle : 'none';
+}
+
+/**
  * @param {object} theme
  * @returns {'none'|'tickets'}
  */
@@ -325,12 +340,14 @@ function resolveNameplateMark(theme) {
  * - motifMotion: the nameplate mark breathes and flicks its tail.
  * - setDividers: the motif set's divider opens each section in place of
  *   the strong rule. SectionHead reads it from the theme.
+ * - avatarMotion: the drawn avatars (avatarStyle) move.
  */
 const THEME_LOOK_SWITCHES = Object.freeze({
   hideHeroMark: 'hide-hero-mark',
   fullWidthHeadlines: 'full-width-headlines',
   motifMotion: 'motif-motion',
   setDividers: 'set-dividers',
+  avatarMotion: 'avatar-motion',
 });
 
 /**
@@ -349,6 +366,8 @@ module.exports = {
   resolveThemeOptions,
   THEME_SECTION_BANDS,
   THEME_IMAGE_TREATMENTS,
+  THEME_AVATAR_STYLES,
+  resolveAvatarStyle,
   resolveSectionBand,
   resolveImageTreatment,
   resolveNameplateMark,

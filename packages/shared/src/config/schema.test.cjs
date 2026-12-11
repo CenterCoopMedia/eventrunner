@@ -982,14 +982,28 @@ test('validateTheme accepts the nameplate mark, ticket band and photo style, and
 
 test('validateTheme takes each look switch as true or false only', () => {
   const base = { colors: {} };
-  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true };
+  const on = { ...base, hideHeroMark: true, fullWidthHeadlines: true, motifMotion: true, setDividers: true, avatarMotion: true };
   assert.equal(validateTheme(on).ok, true);
-  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false }).ok, true);
-  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true' });
+  assert.equal(validateTheme({ ...base, hideHeroMark: false, fullWidthHeadlines: false, motifMotion: false, setDividers: false, avatarMotion: false }).ok, true);
+  const { ok, errors } = validateTheme({ ...base, hideHeroMark: 'yes', fullWidthHeadlines: 1, motifMotion: 'on', setDividers: 'true', avatarMotion: 'yes' });
   assert.equal(ok, false);
-  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers']) {
+  for (const field of ['hideHeroMark', 'fullWidthHeadlines', 'motifMotion', 'setDividers', 'avatarMotion']) {
     assert.ok(errors.some((e) => e.startsWith(`theme.${field}:`)), field);
   }
+});
+
+test('the person stand-in is the initial unless a site picks a known drawn style', () => {
+  const { resolveAvatarStyle } = require('../themeAppearance.cjs');
+  assert.equal(resolveAvatarStyle({}), 'none');
+  assert.equal(resolveAvatarStyle(undefined), 'none');
+  assert.equal(resolveAvatarStyle({ avatarStyle: 'bloom' }), 'none');
+  for (const style of ['none', 'blocks', 'doodles']) {
+    assert.equal(resolveAvatarStyle({ avatarStyle: style }), style);
+    assert.equal(validateTheme({ colors: {}, avatarStyle: style }).ok, true);
+  }
+  const { ok, errors } = validateTheme({ colors: {}, avatarStyle: 'bloom' });
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => e.startsWith('theme.avatarStyle:') && e.includes('"bloom"')));
 });
 
 test('validateTheme accepts a house admin scheme or the brand colour, and names a stranger', () => {

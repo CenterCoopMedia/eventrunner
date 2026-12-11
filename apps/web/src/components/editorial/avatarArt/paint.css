@@ -1,0 +1,45 @@
+/* THE DRAWN FACE (#1830): how a vendored Winkfold face takes the theme's
+   colours. Hand-written; its motion is in the generated avatarArt.css beside
+   it. Loaded with the art (AvatarArt.jsx), outside Tailwind's layers, because
+   the pack and tone classes are composed at run time and a layered rule
+   would be purged. */
+.avatar-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+/* Every colour slot the vendored art names, for fill and for stroke. The
+   blocks keep their faces in a fixed dark and light; the ground and ink
+   come from the tone below. */
+.avatar-art {
+  --avatar-art-dark: rgb(var(--color-text-primary-rgb));
+  --avatar-art-light: rgb(var(--color-surface-rgb));
+}
+.avatar-art [data-avatar-paint='ground'] { fill: var(--avatar-art-ground); }
+.avatar-art [data-avatar-stroke='ground'] { stroke: var(--avatar-art-ground); }
+.avatar-art [data-avatar-paint='ink'] { fill: var(--avatar-art-ink); }
+.avatar-art [data-avatar-stroke='ink'] { stroke: var(--avatar-art-ink); }
+.avatar-art [data-avatar-paint='dark'] { fill: var(--avatar-art-dark); }
+.avatar-art [data-avatar-stroke='dark'] { stroke: var(--avatar-art-dark); }
+.avatar-art [data-avatar-paint='light'] { fill: var(--avatar-art-light); }
+.avatar-art [data-avatar-stroke='light'] { stroke: var(--avatar-art-light); }
+/* Blocks fill the frame with the ground; the face keeps its own black and
+   white. Doodles draw in ink on a ground blob, so each ground carries the
+   ink the theme already pairs with it. */
+.avatar-art--blocks.avatar-art--tone-0 {
+  --avatar-art-ground: rgb(var(--color-accent-rgb));
+}
+.avatar-art--blocks.avatar-art--tone-1 {
+  --avatar-art-ground: rgb(var(--color-accent-secondary-rgb));
+}
+.avatar-art--blocks.avatar-art--tone-2 {
+  --avatar-art-ground: rgb(var(--color-accent-strong-rgb));
+}
+.avatar-art--doodles.avatar-art--tone-0 {
+  --avatar-art-ground: rgb(var(--color-accent-soft-rgb));
+  --avatar-art-ink: rgb(var(--color-text-primary-rgb));
+}
+.avatar-art--doodles.avatar-art--tone-1 {
+  --avatar-art-ground: rgb(var(--color-button-secondary-rgb));
+  --avatar-art-ink: rgb(var(--color-on-button-secondary-rgb));
+}

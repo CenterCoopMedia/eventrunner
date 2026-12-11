@@ -17,6 +17,7 @@ import SponsorWall from '../../../components/SponsorWall.jsx';
 import { groupByLetter } from '../../Attendees.jsx';
 import AssetImage from '../../../components/media/AssetImage.jsx';
 import Avatar from '../../../components/editorial/Avatar.jsx';
+import AvatarArt from '../../../components/editorial/AvatarArt.jsx';
 import { profilePhotoUrl } from '../../../components/media/ProfilePhoto.jsx';
 import Figure from '../Figure.jsx';
 import SpecimenSection from '../SpecimenSection.jsx';
@@ -120,6 +121,25 @@ export default function DirectoriesSection({ folio }) {
             <li key={size} className="flex items-end gap-sm">
               <Avatar size={size} src={profilePhotoUrl(SHELF[0]?.headshotPath)} name={SHELF[0]?.displayName ?? 'Speaker'} />
               <Avatar size={size} src={null} name={SHELF[1]?.displayName ?? 'Speaker'} />
+            </li>
+          ))}
+        </ul>
+      </Figure>
+
+      <Figure
+        name="Drawn face"
+        file="components/editorial/AvatarArt.jsx"
+        contract={null}
+        note="What a site can show in place of the initial (Branding, People without a photo): a face from the vendored Winkfold blocks or doodles pack, picked by name and painted in the theme's accents. A photo always wins. It moves only when the site turns on motion and the reader has not asked for less."
+      >
+        <ul className="flex flex-wrap items-end gap-lg">
+          {['blocks', 'doodles'].map((pack) => (
+            <li key={pack} className="flex items-end gap-sm">
+              {SHELF.map((speaker) => (
+                <span key={speaker.id} aria-hidden="true" className="avatar avatar--md">
+                  <AvatarArt pack={pack} name={speaker.displayName} />
+                </span>
+              ))}
             </li>
           ))}
         </ul>
