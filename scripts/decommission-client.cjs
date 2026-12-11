@@ -54,7 +54,7 @@ async function call(ctx, label, url, { method = 'GET', headers = {}, json, allow
       method, headers: { ...headers, ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       ...(json !== undefined ? { body: JSON.stringify(json) } : {}), signal: AbortSignal.timeout(60_000),
     }), {
-      sleep: ctx.deps.sleep,
+      attempts: 4, backoff: (attempt) => attempt * 5000, sleep: ctx.deps.sleep,
       retryStatus: (status) => !allow.includes(status) && (status === 429 || (replay && transientStatus(status))),
       retryError: (err) => replay && transportError(err),
     });

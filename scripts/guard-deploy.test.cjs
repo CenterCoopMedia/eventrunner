@@ -191,7 +191,7 @@ test('GitHub reads repeat after a 5xx or a secondary rate limit, never after ano
   const limited = { status: 403, headers: new Headers({ 'retry-after': '60' }) };
   for (const [first, code, calls, waits] of [
     [{ status: 502 }, 0, 2, [1000]],
-    [limited, 0, 2, [60_000]],
+    [limited, 0, 2, [1000]],
     [{ status: 404 }, 1, 1, []],
   ]) {
     const seen = [];

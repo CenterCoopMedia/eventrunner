@@ -443,11 +443,14 @@ test('a 5xx repeats a GitHub delete but not a POST that may have run', async () 
     const key = `${init.method || 'GET'} ${new URL(url).host}${new URL(url).pathname}`;
     return failOnce.delete(key) ? Promise.resolve(answer({}, 502)) : fetch(url, init);
   };
+  const slept = [];
+  s.deps.sleep = async (ms) => { slept.push(ms); };
   assert.equal(await s.run('purge'), 1);
   assert.match(s.logs.join('\n'), /HTTP 502/);
   assert.equal(s.calls.filter((c) => c.method === 'POST' && c.host === 'firebasehosting.googleapis.com').length, 0);
   assert.equal(await s.run('purge'), 0, s.logs.join('\n'));
   assert.equal(failOnce.size, 0);
+  assert.deepEqual(slept, [5000]);
   assert.equal(s.state.environment, false);
 });
 
