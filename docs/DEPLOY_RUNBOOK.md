@@ -995,7 +995,8 @@ is a deploy-time value:
 
 The console's provisioner (ADR 0007, P8) will run this deploy for the client.
 
-Until that deploy, sign-in on the new domain fails with "We could not reach the sign-in service".
+Until that deploy, email-code sign-in on the new domain fails with "We could not reach the sign-in
+service". Google sign-in can work earlier, so it does not prove the email-code path.
 The functions send CORS headers only for the deploy-time public address, the Hosting addresses and
 `EVENT_ALLOWED_ORIGINS`. The public pages work before the deploy.
 
@@ -1005,11 +1006,16 @@ The functions send CORS headers only for the deploy-time public address, the Hos
 `summit.example.org` and the client wants `www.summit.example.org` to reach the event site, add
 the www address in Hosting as a redirect to the apex. Ask first: when the www address already
 serves another site, leave it alone. The record and the status check do not track the redirect.
-Use an operator gcloud login on the client project:
+Use an operator gcloud login on the client project. Set these first; the reads below use them:
 
 ```bash
 P=<GCP_PROJECT_ID>; SITE=${EVENT_HOSTING_SITE:-$P}; D=summit.example.org
 API="https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains"
+```
+
+Only for the www redirect, create it:
+
+```bash
 curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   -H "x-goog-user-project: $P" -H 'Content-Type: application/json' \
   --data "{\"redirectTarget\":\"$D\"}" "$API?customDomainId=www.$D"
