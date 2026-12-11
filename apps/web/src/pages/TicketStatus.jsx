@@ -57,6 +57,8 @@ export default function TicketStatus() {
   const terminal = order && TERMINAL.has(order.status);
   const needsReview = order?.status === 'exception';
   const refunded = order?.status === 'refunded';
+  const paymentFailed = order?.status === 'failed';
+  const settling = order?.paymentSettling === true;
   const showTickets = order && ['paid', 'free', 'refunded', 'cancelled', 'exception'].includes(order.status);
 
   useEffect(() => {
@@ -136,8 +138,8 @@ export default function TicketStatus() {
       <section aria-label="Order status content" aria-busy={!stalled && (busy || (!order && !error))} className="space-y-lg">
       {order && !stalled ? <>
         <section className="space-y-sm" aria-labelledby="payment-status-heading">
-          <SectionHead title={complete ? 'Your order is confirmed' : needsReview ? 'Your order needs organizer review' : refunded ? 'Your order has been refunded' : terminal ? 'This order is closed' : 'We are confirming your order'} id="payment-status-heading" />
-          <p role="status">{complete ? 'Your admission records have been issued. Each attendee can claim their own ticket with their verified email.' : needsReview ? 'The organizers are reviewing a payment or admission exception. Contact them before attempting another payment.' : refunded || terminal ? 'Check each ticket below for its current admission status. A cancelled ticket does not by itself mean money was refunded.' : 'Payment is not yet confirmed. You do not have new admission from this order until confirmation finishes.'}</p>
+          <SectionHead title={complete ? 'Your order is confirmed' : needsReview ? 'Your order needs organizer review' : refunded ? 'Your order has been refunded' : paymentFailed ? 'Your bank payment did not go through' : terminal ? 'This order is closed' : settling ? 'Your bank payment is processing' : 'We are confirming your order'} id="payment-status-heading" />
+          <p role="status">{complete ? 'Your admission records have been issued. Each attendee can claim their own ticket with their verified email.' : needsReview ? 'The organizers are reviewing a payment or admission exception. Contact them before attempting another payment.' : paymentFailed ? 'Your bank did not complete the payment, so no tickets were issued and the seats held for this order were released. Place a new order to pay again.' : settling ? 'A bank payment can take up to four business days to clear. Your seats are held, and we email you when your tickets are issued.' : refunded || terminal ? 'Check each ticket below for its current admission status. A cancelled ticket does not by itself mean money was refunded.' : 'Payment is not yet confirmed. You do not have new admission from this order until confirmation finishes.'}</p>
           <dl className="grid min-w-0 gap-sm sm:grid-cols-2">
             <div><dt className="font-semibold">Order reference</dt><dd className="wrap-anywhere font-data">{order.orderId}</dd></div>
             <div><dt className="font-semibold">Payment</dt><dd>{order.status === 'free' ? 'No payment required' : paymentStatusLabel(order.paymentStatus)}</dd></div>
@@ -148,7 +150,7 @@ export default function TicketStatus() {
           {!complete && !terminal && !needsReview && !refunded ? <div className="space-y-sm no-print">
             {order.paymentStatus === 'failed' && checkoutUrl ? <p>Your latest payment attempt failed. The existing checkout can still accept a new payment attempt. Use the same checkout to try again.</p> : null}
             {failedClosedCheckout ? <p>Your latest payment attempt failed. Contact the organizers before trying to pay again.</p> : null}
-            <p>Closing Stripe or returning here does not cancel its payment session. If you have already paid, allow confirmation to finish. Do not submit another payment to speed it up.</p>
+            {settling ? null : <p>Closing Stripe or returning here does not cancel its payment session. If you have already paid, allow confirmation to finish. Do not submit another payment to speed it up.</p>}
             {hasCheckoutAction && order.expiresAt ? <p>Checkout expires {formatTicketTime(order.expiresAt, eventConfig.timezone)}.</p> : null}
             <div className="flex flex-wrap gap-sm">
               {checkoutUrl ? <a href={checkoutUrl} rel="noreferrer" className={primaryActionClass}>Continue your existing Stripe checkout</a> : canRecoverCheckout ? <button type="button" className={primaryActionClass} aria-busy={resuming} aria-disabled={resuming} onClick={resume}>{resuming ? 'Recovering checkout…' : 'Recover existing checkout'}</button> : null}

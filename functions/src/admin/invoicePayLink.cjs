@@ -63,7 +63,7 @@ const {
   isInvoiceId, invoiceDateIn, sanitizeInvoiceText, validateReviewNote, formatPayLinkEnd,
 } = require('shared/invoice');
 const { CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, MAX_AMOUNT } = require('shared/ticketCommerce');
-const { PAYMENT_METHOD_TYPES } = require('../ticketing/providers/stripe.cjs');
+const { INVOICE_PAYMENT_METHOD_TYPES } = require('../ticketing/providers/stripe.cjs');
 
 const INVOICES = 'invoices';
 const AUDIT = 'admin_logs';
@@ -177,7 +177,7 @@ function invoiceCheckoutRequest({ id, stored, linkId, publicBase, eventId, at })
   return {
     mode: 'payment',
     ui_mode: 'hosted_page',
-    allowed_payment_method_types: [...PAYMENT_METHOD_TYPES],
+    allowed_payment_method_types: [...INVOICE_PAYMENT_METHOD_TYPES],
     adaptive_pricing: { enabled: false },
     automatic_tax: { enabled: false },
     allow_promotion_codes: false,

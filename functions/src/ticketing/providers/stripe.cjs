@@ -18,10 +18,14 @@ const WEBHOOK_EVENTS = [
 ];
 // Checkout offers these Stripe payment method types and no others, each only
 // when the client's Stripe account has it on (Checkout filters the account's
-// dynamic set with this list). Cards include Apple Pay, Google Pay and other
+// dynamic set with the list). Cards include Apple Pay, Google Pay and other
 // card wallets. Buy-now-pay-later methods are left out (Joe, Dec. 10, 2026).
-// Every type here confirms its payment before Checkout completes.
-const PAYMENT_METHOD_TYPES = Object.freeze(['card', 'link']);
+// Card and Link confirm before Checkout completes. ACH Direct Debit
+// (us_bank_account) settles days later: Checkout completes unpaid and the
+// payment succeeds or fails afterwards (stripeReconcile.cjs). Invoice pay
+// links take only the methods that confirm at once.
+const INVOICE_PAYMENT_METHOD_TYPES = Object.freeze(['card', 'link']);
+const TICKET_PAYMENT_METHOD_TYPES = Object.freeze([...INVOICE_PAYMENT_METHOD_TYPES, 'us_bank_account']);
 const ORDER_PAGE_SIZE = 25;
 const MAX_PROVIDER_PAGES = 10;
 
@@ -93,9 +97,9 @@ function scopeMatches(order, scope) {
 
 // A request may name any of the offered methods, so a request saved under an
 // earlier, shorter list still replays with its original idempotency key.
-function isOfferedMethodList(types) {
+function isMethodList(types, offered) {
   return Array.isArray(types) && types.length > 0 && new Set(types).size === types.length
-    && types.every((type) => PAYMENT_METHOD_TYPES.includes(type));
+    && types.every((type) => offered.includes(type));
 }
 
 function metadataMatches(metadata, order) {
@@ -117,7 +121,7 @@ function isInvoiceCheckoutRequest(params, scope) {
   const line = Array.isArray(params?.line_items) && params.line_items.length === 1 ? params.line_items[0] : null;
   const price = line?.price_data;
   return params?.mode === 'payment' && params.ui_mode === 'hosted_page'
-    && isOfferedMethodList(params.allowed_payment_method_types) && params.payment_method_types === undefined
+    && isMethodList(params.allowed_payment_method_types, INVOICE_PAYMENT_METHOD_TYPES) && params.payment_method_types === undefined
     && params.adaptive_pricing?.enabled === false && params.automatic_tax?.enabled === false
     && params.allow_promotion_codes === false
     && line?.quantity === 1 && !line.price && Number.isSafeInteger(price?.unit_amount) && price.unit_amount > 0
@@ -180,7 +184,9 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
 
     async createCheckoutSession(params, { idempotencyKey } = {}) {
       if (!idempotencyKey || params?.mode !== 'payment' || params.ui_mode !== 'hosted_page' ||
-          !isOfferedMethodList(params.allowed_payment_method_types) || params.payment_method_types !== undefined ||
+          !isMethodList(params.allowed_payment_method_types, TICKET_PAYMENT_METHOD_TYPES) || params.payment_method_types !== undefined ||
+          (params.allowed_payment_method_types.includes('us_bank_account') &&
+            params.payment_method_options?.us_bank_account?.verification_method !== 'instant') ||
           params.metadata?.eventRunnerEventId !== scope.externalEventId ||
           !safeId(params.metadata?.eventRunnerOrderId) || !safeId(params.metadata?.eventRunnerAttemptId) ||
           params.payment_intent_data?.metadata?.eventRunnerOrderId !== params.metadata.eventRunnerOrderId ||
@@ -443,6 +449,6 @@ function createStripeProvider({ env = process.env, db, stripeClient, now = () =>
 }
 
 module.exports = {
-  createStripeProvider, stripeScope, STRIPE_DEAUTHORIZED, PAYMENT_METHOD_TYPES,
+  createStripeProvider, stripeScope, STRIPE_DEAUTHORIZED, TICKET_PAYMENT_METHOD_TYPES, INVOICE_PAYMENT_METHOD_TYPES,
   internals: { WEBHOOK_EVENTS, scopeMatches, metadataMatches, objectId, safeId, allProviderPages, isInvoiceCheckoutRequest },
 };

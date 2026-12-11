@@ -6,7 +6,7 @@ const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen } = re
 const { applyPromoCode } = require('shared/promoCodes');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
-const { PAYMENT_METHOD_TYPES } = require('./providers/stripe.cjs');
+const { TICKET_PAYMENT_METHOD_TYPES } = require('./providers/stripe.cjs');
 
 const CATALOG = 'ticket_catalog';
 // Written when Stripe refuses the site's key. Functions only, like the catalog.
@@ -376,7 +376,10 @@ function checkoutRequestFor(order, publicBase, { stripeDescription = '', eventNa
   return {
     mode: 'payment',
     ui_mode: 'hosted_page',
-    allowed_payment_method_types: [...PAYMENT_METHOD_TYPES],
+    allowed_payment_method_types: [...TICKET_PAYMENT_METHOD_TYPES],
+    // Instant bank verification only. Microdeposit verification would leave a
+    // completed Session waiting days on the buyer before the debit starts.
+    payment_method_options: { us_bank_account: { verification_method: 'instant' } },
     adaptive_pricing: { enabled: false },
     automatic_tax: { enabled: false },
     allow_promotion_codes: false,

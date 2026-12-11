@@ -21,6 +21,7 @@ test('attendee mail uses saved registration language then the configured event d
 test('Spanish attendee variants preserve required tokens in each body and English overrides fall back by unit', () => {
   for (const template of [announcement, ...[
     'attendee.approved', 'ticket.order_confirmation', 'ticket.attendee_confirmation',
+    'ticket.payment_processing', 'ticket.payment_failed',
     'changeRequest.received', 'changeRequest.done', 'changeRequest.declined',
   ].map(getDefaultTemplate)]) {
     const variant = spanishTemplateVariant(template.id);

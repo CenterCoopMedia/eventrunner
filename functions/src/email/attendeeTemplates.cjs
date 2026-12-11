@@ -66,6 +66,34 @@ const SPANISH = {
       'Cada asistente debe iniciar sesión con el correo asociado a su entrada para reclamarla. Si hubo un pago, Stripe envía el recibo por separado.',
     ],
   }),
+  'ticket.payment_processing': spanish({
+    subject: 'Tu pago bancario para {{event_name}} está en proceso',
+    html: [
+      '<p>Recibimos tu pedido para {{event_name}}. Tu pago bancario está en proceso y puede tardar hasta cuatro días hábiles.</p>',
+      '<p>Pedido: {{order_reference}}<br>Entradas: {{ticket_count}}<br>Total: {{total_amount}}</p>',
+      '<p>Reservamos tus lugares mientras se confirma el pago. Te escribiremos de nuevo cuando emitamos tus entradas. Si el banco rechaza el pago, te avisaremos para que pagues de otra forma.</p>',
+      '<p><a href="{{cta_url}}">Consulta tu pedido</a></p>',
+    ],
+    text: [
+      'Recibimos tu pedido para {{event_name}}. Tu pago bancario está en proceso y puede tardar hasta cuatro días hábiles.', '',
+      'Pedido: {{order_reference}}', 'Entradas: {{ticket_count}}', 'Total: {{total_amount}}', '',
+      'Reservamos tus lugares mientras se confirma el pago. Te escribiremos de nuevo cuando emitamos tus entradas. Si el banco rechaza el pago, te avisaremos para que pagues de otra forma.', '',
+      'Consulta tu pedido: {{cta_url}}',
+    ],
+  }),
+  'ticket.payment_failed': spanish({
+    subject: 'Tu pago bancario para {{event_name}} no se completó',
+    html: [
+      '<p>Tu banco no completó el pago de {{total_amount}} del pedido {{order_reference}} para {{event_name}}. No se emitieron entradas y se liberaron los lugares reservados para este pedido.</p>',
+      '<p>Para asistir, haz un pedido nuevo y paga con tarjeta, Link o cuenta bancaria.</p>',
+      '<p><a href="{{cta_url}}">Elige tus entradas</a></p>',
+    ],
+    text: [
+      'Tu banco no completó el pago de {{total_amount}} del pedido {{order_reference}} para {{event_name}}. No se emitieron entradas y se liberaron los lugares reservados para este pedido.', '',
+      'Para asistir, haz un pedido nuevo y paga con tarjeta, Link o cuenta bancaria.', '',
+      'Elige tus entradas: {{cta_url}}',
+    ],
+  }),
   'ticket.attendee_confirmation': spanish({
     subject: 'Tienes una entrada para {{event_name}}',
     html: [

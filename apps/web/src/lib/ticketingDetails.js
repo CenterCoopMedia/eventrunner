@@ -85,7 +85,7 @@ const TICKET_LABELS = Object.freeze({
   valid: 'Valid', cancelled: 'Cancelled', refunded: 'Refunded', pending_info: 'Awaiting attendee details',
 });
 const ORDER_LABELS = Object.freeze({
-  pending: 'Confirming payment', paid: 'Paid', free: 'Free order', expired: 'Expired',
+  pending: 'Confirming payment', paid: 'Paid', free: 'Free order', expired: 'Expired', failed: 'Payment failed',
   refunded: 'Refunded', exception: 'Needs organizer attention',
 });
 const PAYMENT_LABELS = Object.freeze({

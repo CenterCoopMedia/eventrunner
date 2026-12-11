@@ -7,7 +7,7 @@
  */
 const { randomUUID } = require('node:crypto');
 const { checkDemoWrites, throwIfDemoPolicyUnavailable } = require('../core/demoWrites.cjs');
-const { PAYMENT_METHOD_TYPES, internals: { scopeMatches, metadataMatches, objectId, safeId } } = require('./providers/stripe.cjs');
+const { TICKET_PAYMENT_METHOD_TYPES, internals: { scopeMatches, metadataMatches, objectId, safeId } } = require('./providers/stripe.cjs');
 const { promoRef, releasedPromoUse } = require('./promoCodes.cjs');
 const { ORDERS, INVENTORY, CURRENT, inventoryTransitionPatch, ticketAddOns, millis } = require('./stripeCommerce.cjs');
 const { internals: { TICKETS } } = require('./index.cjs');
@@ -51,7 +51,7 @@ function validateFinancialState(order, state, provider) {
     (session.total_details?.amount_tax || 0) === (order.taxAmount || 0) &&
     (session.total_details?.amount_shipping || 0) === 0);
   requireMatch(Array.isArray(session.payment_method_types) && session.payment_method_types.length > 0 &&
-    session.payment_method_types.every((type) => PAYMENT_METHOD_TYPES.includes(type)), 'unsupported-payment-method',
+    session.payment_method_types.every((type) => TICKET_PAYMENT_METHOD_TYPES.includes(type)), 'unsupported-payment-method',
   'This order used a payment method the site does not offer.');
   const addOnLines = order.addOnLines || [];
   requireMatch(Array.isArray(order.lines) && order.lines.length > 0 && Array.isArray(addOnLines) &&
@@ -147,8 +147,15 @@ function financialPatch(order, state, at) {
   const paid = session.payment_status === 'paid' || (order.totalAmount === 0 && session.payment_status === 'no_payment_required');
   let status = paid ? (order.totalAmount === 0 ? 'free' : 'paid') : 'pending';
   let paymentStatus = paid ? 'succeeded' : 'unpaid';
+  const paymentFailed = ['canceled', 'requires_payment_method'].includes(state.paymentIntent?.status);
   if (!paid && state.paymentIntent?.status === 'processing') paymentStatus = 'pending';
-  if (!paid && ['canceled', 'requires_payment_method'].includes(state.paymentIntent?.status)) paymentStatus = 'failed';
+  if (!paid && paymentFailed) paymentStatus = 'failed';
+  // A completed but unpaid Session is a bank debit (ACH) that settles days
+  // later; its PaymentIntent is processing and its seats stay held. If the
+  // bank refuses it, the PaymentIntent returns to requires_payment_method;
+  // that Session can take no second attempt, so the order fails and its seats
+  // are released.
+  if (!paid && session.status === 'complete' && paymentFailed) status = 'failed';
   if (!paid && session.status === 'expired') { status = 'expired'; paymentStatus = 'expired'; }
   if (fullRefund || order.status === 'refunded') status = 'refunded';
   // A failed refund does not silently restore a credential invalidated by
@@ -157,7 +164,7 @@ function financialPatch(order, state, at) {
     stripeSessionId: session.id, stripePaymentIntentId: objectId(session.payment_intent),
     stripeChargeId: objectId(state.paymentIntent?.latest_charge),
     ...(session.status !== 'open' ? { checkoutUrl: null } : {}),
-    status, paymentStatus, refunds, disputes, refundedAmount, refundStatus, reconciliationException,
+    checkoutStatus: session.status, status, paymentStatus, refunds, disputes, refundedAmount, refundStatus, reconciliationException,
     ...(paid && !order.paidAt ? { paidAt: at } : {}),
     reconciledAt: at, updatedAt: at,
   };
@@ -256,7 +263,7 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
       const inventorySnap = await tx.get(inventoryRef);
       // Read before any write: an expired hold gives its promo code uses back.
       // Only that case reads the code, so a busy code does not slow other passes.
-      const releasing = current.inventoryState === 'held' && state.session.status === 'expired';
+      const releasing = current.inventoryState === 'held' && (state.session.status === 'expired' || patch.status === 'failed');
       const promoSnap = releasing && current.promo?.code ? await tx.get(promoRef(db, current.promo.code)) : null;
       const ticketRefs = current.seats.map((seat) => db.collection(TICKETS).doc(seat.externalId));
       const ticketSnapshots = ticketRefs.length ? await tx.getAll(...ticketRefs) : [];
@@ -264,8 +271,7 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
       let inventoryPatch = {};
       const paid = patch.paymentStatus === 'succeeded';
       let promoUse = null;
-      if ((paid && current.inventoryState === 'held') ||
-          (state.session.status === 'expired' && current.inventoryState === 'held')) {
+      if ((paid && current.inventoryState === 'held') || releasing) {
         const transition = inventoryTransitionPatch({ order: current, inventory, to: paid ? 'sold' : 'released' });
         inventory = transition.inventory;
         inventoryPatch = transition.orderPatch;
@@ -306,7 +312,9 @@ async function reconcileStripeOrder({ db, provider, orderId, now = () => new Dat
       tx.set(ref, { ...patch, ...inventoryPatch, reconciliationLease: null }, { merge: true });
       return { complete: true, tickets, status: patch.status,
         ...(patch.reconciliationException ? { exception: patch.reconciliationException } : {}),
-        paymentPending: !paid && state.session.status !== 'expired',
+        // Only an open Session is polled. A settling bank debit takes days;
+        // its async_payment_succeeded or _failed webhook wakes the order.
+        paymentPending: !paid && state.session.status === 'open',
         nextReconciliationAt: !paid && state.session.status === 'open'
           ? new Date(Math.max(at.getTime() + 60_000, state.session.expires_at * 1000))
           : new Date(at.getTime() + 15 * 60_000),

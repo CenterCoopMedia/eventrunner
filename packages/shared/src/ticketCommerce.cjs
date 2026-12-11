@@ -351,10 +351,17 @@ const TICKET_STATUSES = Object.freeze(['valid', 'refunded', 'cancelled', 'pendin
 /** Ticket statuses no provider write may leave. */
 const TICKET_TERMINAL_STATUSES = Object.freeze(['cancelled', 'refunded']);
 /** `ticket_orders.status`. */
-const ORDER_STATUSES = Object.freeze(['exception', 'pending', 'paid', 'free', 'expired', 'refunded']);
+const ORDER_STATUSES = Object.freeze(['exception', 'pending', 'paid', 'free', 'expired', 'failed', 'refunded']);
 /** Order statuses the purchaser sees as done. */
 const ORDER_COMPLETE_STATUSES = Object.freeze(['paid', 'free']);
 /** `ticket_orders.paymentStatus`. */
+/**
+ * A completed Checkout whose bank payment (ACH Direct Debit) has not settled.
+ * Its seats stay held and no ticket is issued until it settles.
+ */
+function isSettlingPayment(order) {
+  return order?.status === 'pending' && order.paymentStatus === 'pending' && order.checkoutStatus === 'complete';
+}
 const PAYMENT_STATUSES = Object.freeze(['unpaid', 'pending', 'succeeded', 'failed', 'expired']);
 /** `ticket_orders.inventoryState`. */
 const INVENTORY_STATES = Object.freeze(['held', 'sold', 'released']);
@@ -371,7 +378,7 @@ function isOrderFulfilled(order) {
 
 module.exports = {
   TICKET_STATUSES, TICKET_TERMINAL_STATUSES, ORDER_STATUSES, ORDER_COMPLETE_STATUSES,
-  PAYMENT_STATUSES, INVENTORY_STATES, REFUND_STATUSES, isOrderFulfilled,
+  PAYMENT_STATUSES, INVENTORY_STATES, REFUND_STATUSES, isOrderFulfilled, isSettlingPayment,
   MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES, MAX_STRIPE_TEXT,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
