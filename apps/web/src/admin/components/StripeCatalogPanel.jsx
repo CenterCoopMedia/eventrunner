@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '../../components/forms/Choice.jsx';
 import { currencyDigits, formatTicketMoney } from '../../lib/ticketingDetails.js';
 import EventDateTimeField from './EventDateTimeField.jsx';
-import { validateTicketCatalog } from 'shared/ticketCommerce';
+import { validateTicketCatalog, normalizeEmailEndings } from 'shared/ticketCommerce';
 import { FieldError, Notice, Panel, primaryButtonClass, secondaryButtonClass, TextAreaField, TextField, SelectField } from './formControls.jsx';
 
 function emptyCatalog() {
@@ -33,7 +33,7 @@ const FIELD_NAMES = {
   ticketTypes: {
     id: 'Ticket name', name: 'Ticket name', description: 'Ticket description', unitAmount: 'Price', capacity: 'Ticket-type capacity',
     active: 'Ticket type is active', visibility: 'Availability', minPerOrder: 'Minimum per order', maxPerOrder: 'Maximum per order',
-    salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end',
+    salesStartAt: 'Ticket sales start', salesEndAt: 'Ticket sales end', emailEndings: 'Only these email endings',
   },
   addOns: {
     id: 'Add-on name', name: 'Add-on name', description: 'Add-on description', unitAmount: 'Add-on price', capacity: 'Add-on capacity',
@@ -76,6 +76,8 @@ function priceInputsFor(catalog) {
 function editorState(catalog) {
   const draft = structuredClone(catalog || emptyCatalog());
   draft.addOns ||= [];
+  // Endings are stored without their dot and edited as the buyer reads them.
+  draft.ticketTypes = draft.ticketTypes.map((type) => ({ ...type, emailEndings: (type.emailEndings || []).map((ending) => `.${ending}`) }));
   return { draft, priceInputs: priceInputsFor(draft) };
 }
 
@@ -174,7 +176,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
     const scale = 10 ** currencyDigits(draft.currency);
     const catalog = {
       ...draft, currency: draft.currency.toLowerCase(),
-      ticketTypes: draft.ticketTypes.map((type) => ({ ...type, unitAmount: Math.round(Number(priceInputs[type.id]) * scale) })),
+      ticketTypes: draft.ticketTypes.map((type) => ({ ...type, unitAmount: Math.round(Number(priceInputs[type.id]) * scale), emailEndings: normalizeEmailEndings(type.emailEndings) ?? type.emailEndings })),
       addOns: draft.addOns.map((addOn) => ({ ...addOn, capacity: addOn.capacity === '' ? null : addOn.capacity, unitAmount: Math.round(Number(priceInputs[addOnKey(addOn.id)]) * scale) })),
     };
     const amounts = Object.fromEntries([
@@ -259,6 +261,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
               <EventDateTimeField key={`salesEndAt-${loads}`} label="Ticket sales end" value={type.salesEndAt} timeZone={timezone} clearable showError={showTimeErrors} summaryPrefix="Sales end" emptySummary="Uses the event’s end restriction." onProblemChange={timeProblem(`${type.id}.salesEndAt`)} onChange={(value) => updateType(index, 'salesEndAt', value)} />
               <FieldError message={issue(`ticketTypes.${index}.salesEndAt`)} />
             </div>
+            <TextField label="Only these email endings" error={issue(`ticketTypes.${index}.emailEndings`)} value={(type.emailEndings || []).join(', ')} maxLength={600} hint="Leave empty to allow any email. Each attendee's email must end in one of these, such as .edu. Separate endings with commas. Comp tickets you issue are not checked." onChange={(value) => updateType(index, 'emailEndings', value.split(/,\s*/))} />
             <TextAreaField label="Ticket description" error={issue(`ticketTypes.${index}.description`)} value={type.description} maxLength={1000} onChange={(value) => updateType(index, 'description', value)} />
             <Switch label="Ticket type is active" checked={type.active} onChange={(value) => updateType(index, 'active', value)} />
             <FieldError message={issue(`ticketTypes.${index}`) || issue(`ticketTypes.${index}.active`)} />
@@ -271,7 +274,7 @@ export default function StripeCatalogPanel({ call, data, isOperator, timezone, o
           <button type="button" className={secondaryButtonClass} aria-disabled={draft.ticketTypes.length >= 20} onClick={() => {
             if (draft.ticketTypes.length >= 20) return;
             const id = `type-${crypto.randomUUID()}`;
-            changed('ticketTypes', [...draft.ticketTypes, { id, name: '', description: '', unitAmount: 0, capacity: draft.capacity, active: false, visibility: 'hidden', minPerOrder: 1, maxPerOrder: draft.maxPerOrder, salesStartAt: null, salesEndAt: null }]);
+            changed('ticketTypes', [...draft.ticketTypes, { id, name: '', description: '', unitAmount: 0, capacity: draft.capacity, active: false, visibility: 'hidden', minPerOrder: 1, maxPerOrder: draft.maxPerOrder, salesStartAt: null, salesEndAt: null, emailEndings: [] }]);
             setPriceInputs((previous) => ({ ...previous, [id]: '0' }));
           }}>{draft.ticketTypes.length >= 20 ? '20 ticket types maximum' : 'Add ticket type'}</button>
         </div>

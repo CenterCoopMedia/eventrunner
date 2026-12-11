@@ -118,6 +118,21 @@ describe('attendee ticket selection', () => {
     expect(plain.container.querySelector('.tone-band')).toBeNull();
     expect(screen.getByText(text).parentElement.tagName).toBe('ARTICLE');
   });
+  it('shows a ticket type’s email endings and holds an attendee email outside them', async () => {
+    const limited = { ...CATALOG, ticketTypes: [{ ...CATALOG.ticketTypes[0], emailEndings: ['edu', 'school.org'] }] };
+    ticketingRequest.mockImplementation(async (name) => name === 'ticketingCatalog' ? limited : { orderId: 'order-synthetic', status: 'free', paymentStatus: 'succeeded', checkoutUrl: null });
+    mount();
+    expect(await screen.findByText('Only for attendee email addresses ending in .edu or .school.org.')).toBeInTheDocument();
+    await choose(1);
+    next('Attendees');
+    nameAttendees(1);
+    next('Review');
+    expect(screen.getByText('General admission tickets are only for email addresses ending in .edu or .school.org.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Attendee email'), { target: { value: 'attendee@dept.school.org' } });
+    next('Review');
+    expect(screen.queryByText(/tickets are only for email addresses/)).toBeNull();
+  });
+
   it('puts the sign-in step on the band too, so a signed-out visitor sees it', async () => {
     state.theme = { sectionBand: 'tickets' };
     state.auth = { user: null, loading: false };

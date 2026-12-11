@@ -7,4 +7,5 @@ export const {
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
   normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
+  MAX_EMAIL_ENDINGS, normalizeEmailEndings, emailMatchesEndings, emailEndingsText,
 } = commerce;

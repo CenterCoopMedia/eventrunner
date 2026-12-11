@@ -1126,3 +1126,27 @@ test('the organizer Stripe description replaces the event name and stays within 
   assert.equal(params.metadata.eventRunnerOrderId, 'ord_1');
   assert.deepEqual(params.payment_intent_data.metadata, params.metadata);
 });
+
+test('a ticket type limited to email endings refuses other attendee emails, and staff comps skip it', async () => {
+  const STUDENT = { id: 'student', name: 'Student', unitAmount: 0, capacity: 50, emailEndings: ['edu'] };
+  const { deps, db } = setup({ catalogPatch: { ticketTypes: [{ id: 'general', name: 'Full event pass', unitAmount: 2500, capacity: 100 }, STUDENT] } });
+  const student = (requestId, email) => request({ requestId, lines: [{ ticketTypeId: 'student', quantity: 1, attendees: [{ ...PERSON, email }] }] });
+
+  const shown = (await readTicketingCatalog(deps)).ticketTypes.find((type) => type.id === 'student');
+  assert.deepEqual(shown.emailEndings, ['edu']);
+
+  for (const [requestId, email] of [['ending-refused-0001', 'ada@example.com'], ['ending-refused-0002', 'ada@edu.fake.com'], ['ending-refused-0003', 'ada@school.notedu']]) {
+    const refused = await checkout(deps, student(requestId, email));
+    assert.equal(refused.statusCode, 400);
+    assert.equal(refused.body.error.code, 'email-ending-required');
+    assert.equal(refused.body.error.message, 'Student tickets are only for email addresses ending in .edu.');
+  }
+  assert.equal(db.ids('ticket_orders').length, 0);
+
+  const accepted = await checkout(deps, student('ending-accepted-0001', 'Ada@Dept.School.EDU'));
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.body.status, 'free');
+
+  const comp = await createCompOrder({ ...deps, actorUid: 'organizer', ticketTypeId: 'student', attendees: [{ ...PERSON, email: 'press@example.com' }], requestId: 'organizer-comp-ending-0001', reason: 'Approved press access' });
+  assert.equal(comp.status, 'free');
+});

@@ -162,7 +162,7 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
       remaining, available: salesEnabled && (type.unitAmount === 0 || paidConfigured) &&
         isSalesWindowOpen(type, at) && remaining >= type.minPerOrder,
       minPerOrder: type.minPerOrder, maxPerOrder: type.maxPerOrder,
-      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt,
+      salesStartAt: type.salesStartAt, salesEndAt: type.salesEndAt, emailEndings: type.emailEndings ?? [],
     };
   });
   const offered = new Set(ticketTypes.map((type) => type.id));

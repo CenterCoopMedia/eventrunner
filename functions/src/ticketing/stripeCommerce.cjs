@@ -2,7 +2,7 @@
 
 /** Durable commerce records. None is a work queue; ticket_sync_queue remains the only queue. */
 const crypto = require('node:crypto');
-const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen } = require('shared/ticketCommerce');
+const { MAX_AMOUNT, MAX_STRIPE_TEXT, CURRENCY_MINIMUMS, isSalesWindowOpen, emailMatchesEndings, emailEndingsText } = require('shared/ticketCommerce');
 const { applyPromoCode } = require('shared/promoCodes');
 const { parseEventPublicBase } = require('shared/config/publicBase');
 const { joinEventPath } = require('shared/config/publicPath');
@@ -193,6 +193,11 @@ function priceSelections({ catalog, request, at, comp = false, promo = null }) {
     }
     if (!comp && (selection.quantity < type.minPerOrder || selection.quantity > type.maxPerOrder)) {
       throw new CommerceError('quantity-out-of-range', `Choose between ${type.minPerOrder} and ${type.maxPerOrder} ${type.name} tickets.`, 400);
+    }
+    // Staff comp orders choose their own recipients; every other seat of a
+    // limited type needs an attendee email at one of its endings.
+    if (!comp && (selection.attendees || []).some((person) => !emailMatchesEndings(person?.email, type.emailEndings))) {
+      throw new CommerceError('email-ending-required', `${type.name} tickets are only for email addresses ending in ${emailEndingsText(type.emailEndings)}.`, 400);
     }
     const unitAmount = comp ? 0 : type.unitAmount;
     return {

@@ -48,6 +48,7 @@ import {
   rememberCheckoutAttempt, safeCheckoutUrl,
 } from '../lib/ticketingDetails.js';
 import { EMAIL_ADDRESS_RE as EMAIL_RE } from 'shared/email';
+import { emailEndingsText, emailMatchesEndings } from 'shared/ticketCommerce';
 
 const EMPTY_CART = 'Choose at least one ticket.';
 const FORM_CHANGED_NOTE = 'The registration questions changed while you were buying. Check the questions below, then continue. Answers to questions that are still asked are kept.';
@@ -353,10 +354,11 @@ export default function Tickets() {
         }
       }
     } else if (slug === 'attendees') {
-      for (const { key, attendee } of seats) {
+      for (const { key, type, attendee } of seats) {
         if (!attendee.firstName?.trim()) found[`${key}.firstName`] = 'Enter the attendee’s first name.';
         if (!attendee.lastName?.trim()) found[`${key}.lastName`] = 'Enter the attendee’s last name.';
         if (!EMAIL_RE.test(attendee.email?.trim() || '')) found[`${key}.email`] = 'Enter the attendee’s email address.';
+        else if (!emailMatchesEndings(attendee.email, type.emailEndings)) found[`${key}.email`] = `${type.name} tickets are only for email addresses ending in ${emailEndingsText(type.emailEndings)}.`;
       }
       const taken = {};
       for (const { key, type, attendee } of seats) {
@@ -659,6 +661,7 @@ export default function Tickets() {
                           <div className="min-w-0 space-y-xs">
                             <p className="font-data tabular-nums">{formatTicketMoney(type.unitAmount, catalog.currency)} per ticket</p>
                             {type.description ? <p className="wrap-anywhere text-text-secondary">{type.description}</p> : null}
+                            {type.emailEndings?.length ? <p>Only for attendee email addresses ending in {emailEndingsText(type.emailEndings)}.</p> : null}
                             {!type.available ? <p>Unavailable</p> : Number.isInteger(type.remaining) ? <p>{type.remaining} seats available</p> : null}
                             {salesStartAt ? <p className="text-caption">Sales open {formatTicketTime(salesStartAt, eventConfig.timezone)}.</p> : null}
                             {salesEndAt ? <p className="text-caption">Sales close {formatTicketTime(salesEndAt, eventConfig.timezone)}.</p> : null}

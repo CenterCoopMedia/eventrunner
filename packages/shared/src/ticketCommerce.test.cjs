@@ -213,3 +213,24 @@ test('the Stripe description is optional text within the Stripe value limit (iss
   assert.equal(validateTicketCatalog(catalog({ stripeDescription: ' Summit ' })).value.stripeDescription, 'Summit');
   assert.deepEqual(validateTicketCatalog(catalog({ stripeDescription: 'x'.repeat(501) })).issues.map((issue) => issue.path), ['stripeDescription']);
 });
+
+test('email endings are stored as lowercase domain labels and match on whole labels', () => {
+  const { normalizeEmailEndings, emailMatchesEndings, emailEndingsText } = require('./ticketCommerce.cjs');
+  const checked = validateTicketCatalog(catalog({ ticketTypes: [{ id: 'student', name: 'Student', unitAmount: 0, capacity: 10, emailEndings: ['.EDU', ' @school.org ', '', 'edu'] }] }));
+  assert.equal(checked.ok, true);
+  assert.deepEqual(checked.value.ticketTypes[0].emailEndings, ['edu', 'school.org']);
+  assert.deepEqual(validateTicketCatalog(catalog()).value.ticketTypes[0].emailEndings, []);
+  for (const bad of ['edu', ['not a domain'], ['edu..org'], [1], Array.from({ length: 11 }, (_, i) => `d${i}.edu`)]) {
+    const refused = validateTicketCatalog(catalog({ ticketTypes: [{ id: 'student', name: 'Student', unitAmount: 0, capacity: 10, emailEndings: bad }] }));
+    assert.equal(refused.ok, false);
+    assert.equal(refused.issues[0].path, 'ticketTypes.0.emailEndings');
+  }
+  assert.equal(normalizeEmailEndings(undefined).length, 0);
+  assert.equal(emailMatchesEndings('ada@x.edu', ['edu']), true);
+  assert.equal(emailMatchesEndings('ada@DEPT.School.edu', ['school.edu']), true);
+  assert.equal(emailMatchesEndings('ada@edu.fake.com', ['edu']), false);
+  assert.equal(emailMatchesEndings('ada@fakeschool.edu', ['school.edu']), false);
+  assert.equal(emailMatchesEndings('ada@example.com', []), true);
+  assert.equal(emailEndingsText(['edu']), '.edu');
+  assert.equal(emailEndingsText(['edu', 'org', 'ac.uk']), '.edu, .org or .ac.uk');
+});
