@@ -59,7 +59,7 @@ describe('Avatar', () => {
 // The face a fixed name gets, written down rather than recomputed.
 const PINNED = {
   blocks: { id: 'blocks/shy-glance', tone: 0 },
-  doodles: { id: 'doodles/laughing-tear', tone: 1 },
+  doodles: { id: 'doodles/smirking', tone: 1 },
 };
 
 describe('Avatar with a drawn-face style', () => {
@@ -94,7 +94,7 @@ describe('Avatar with a drawn-face style', () => {
     expect(pickArt('blocks', ' Rae Okonkwo ')).toEqual(pickArt('blocks', 'Rae Okonkwo'));
     // Pinned against Winkfold's own FNV-1a pick: a change here re-faces every person.
     expect(pickArt('blocks', 'Alicia Bell')).toMatchObject({ item: { id: 'blocks/tall-deadpan' }, tone: 1 });
-    expect(pickArt('doodles', 'Alicia Bell')).toMatchObject({ item: { id: 'doodles/heart-eyes' }, tone: 1 });
+    expect(pickArt('doodles', 'Alicia Bell')).toMatchObject({ item: { id: 'doodles/blissful' }, tone: 1 });
     const faces = new Set(['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal'].map((name) => pickArt('doodles', name).item.id));
     expect(faces.size).toBeGreaterThan(1);
   });

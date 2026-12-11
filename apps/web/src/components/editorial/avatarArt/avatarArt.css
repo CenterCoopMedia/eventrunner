@@ -14,7 +14,6 @@
 .avatar-art[data-art='doodles/smirking'] [data-part]{transform-box:fill-box}
 .avatar-art[data-art='doodles/blissful'] [data-part]{transform-box:fill-box}
 .avatar-art[data-art='doodles/beaming'] [data-part]{transform-box:fill-box}
-.avatar-art[data-art='doodles/laughing-tear'] [data-part]{transform-box:fill-box}
 .avatar-art[data-art='doodles/sunglasses'] [data-part]{transform-box:fill-box}
 .avatar-art[data-art='doodles/heart-eyes'] [data-part]{transform-box:fill-box}
 @media (prefers-reduced-motion: no-preference){[data-theme-options~='avatar-motion'] .avatar-art[data-art='blocks/bright-eyed'] .e02-face{transform-origin:50% 80%;animation:e02-hop 3.2s cubic-bezier(0.22,1,0.36,1) infinite}
@@ -334,38 +333,6 @@
 18.8811%{transform:translate(0px,-0.48px) rotate(0deg) scale(1.155,1.52);opacity:1}
 26.0490%{transform:translate(0px,-0.38px) rotate(0deg) scale(1.12,1.32);opacity:1}
 34.2657%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-}
-[data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/laughing-tear'] [data-part="head"]{transform-origin:center;animation:avatar-laughing-tear-head 6.3s cubic-bezier(.4,0,.23,1) 0.27s infinite}
-[data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/laughing-tear'] [data-part="eyes"]{transform-origin:center;animation:avatar-laughing-tear-eyes 6.3s cubic-bezier(.4,0,.23,1) 0.27s infinite}
-[data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/laughing-tear'] [data-part="mouth"]{transform-origin:center;animation:avatar-laughing-tear-mouth 6.3s cubic-bezier(.4,0,.23,1) 0.27s infinite}
-[data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/laughing-tear'] [data-part="tear"]{transform-origin:center;animation:avatar-laughing-tear-tear 6.3s cubic-bezier(.4,0,.23,1) 0.27s infinite}
-@keyframes avatar-laughing-tear-head{0%,100%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-10.1587%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-13.4921%{transform:translate(0px,-1.3px) rotate(-3deg) scale(0.98,1.025);opacity:1}
-16.8254%{transform:translate(0px,0.85px) rotate(2deg) scale(1.03,0.966);opacity:1}
-19.5238%{transform:translate(0px,-1.3px) rotate(-2deg) scale(1,1.021);opacity:1}
-25.3968%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-}
-@keyframes avatar-laughing-tear-eyes{0%,100%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-10.0000%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-13.6508%{transform:translate(0px,0.5px) rotate(0deg) scale(1,0.61);opacity:1}
-16.6667%{transform:translate(0px,0px) rotate(0deg) scale(1,0.83);opacity:1}
-19.6825%{transform:translate(0px,0px) rotate(0deg) scale(1,0.57);opacity:1}
-24.4444%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-}
-@keyframes avatar-laughing-tear-mouth{0%,100%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-10.3175%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-14.1270%{transform:translate(0px,0.25px) rotate(0deg) scale(1.16,1.5);opacity:1}
-16.8254%{transform:translate(0px,-0.35px) rotate(0deg) scale(1,0.86);opacity:1}
-19.6825%{transform:translate(0px,0px) rotate(0deg) scale(1.1,1.32);opacity:1}
-24.9206%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-}
-@keyframes avatar-laughing-tear-tear{0%,100%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-13.3333%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
-17.6190%{transform:translate(-0.38px,1.55px) rotate(-4deg) scale(1,1.12);opacity:1}
-23.4921%{transform:translate(-2.0px,10px) rotate(-10deg) scale(0.88,0.86);opacity:0}
-23.8095%{transform:translate(0px,-1.2px) rotate(0deg) scale(0.8,0.8);opacity:0}
-31.7460%{transform:translate(0px,0px) rotate(0deg) scale(1,1);opacity:1}
 }
 [data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/sunglasses'] [data-part="head"]{transform-origin:center;animation:avatar-sunglasses-head 6.75s cubic-bezier(.4,0,.23,1) 0.11s infinite}
 [data-theme-options~='avatar-motion'] .avatar-art[data-art='doodles/sunglasses'] [data-part="glasses"]{transform-origin:center;animation:avatar-sunglasses-glasses 6.75s cubic-bezier(.4,0,.23,1) 0.11s infinite}

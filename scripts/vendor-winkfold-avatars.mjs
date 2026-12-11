@@ -27,7 +27,7 @@ const FRIENDLY = Object.freeze(new Set([
   'blocks/bright-eyed', 'blocks/tall-deadpan', 'blocks/manic-glee', 'blocks/zen-bliss', 'blocks/shy-glance',
   'blocks/wink-swagger', 'blocks/snooze-drift', 'blocks/cheeky-bleb', 'blocks/ecstatic-pop',
   'doodles/sparkling', 'doodles/starry-grin', 'doodles/smirking', 'doodles/blissful', 'doodles/beaming',
-  'doodles/laughing-tear', 'doodles/sunglasses', 'doodles/heart-eyes',
+  'doodles/sunglasses', 'doodles/heart-eyes',
 ]));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'apps/web/src/components/editorial/avatarArt');
