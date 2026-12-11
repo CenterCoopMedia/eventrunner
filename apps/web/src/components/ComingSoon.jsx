@@ -12,34 +12,28 @@ import { usePitchCallOpen } from '../lib/usePitchCallOpen.js';
 import { useRegistrationLink } from '../lib/useRegistrationLink.js';
 import { assetUrl, brandingSrc } from '../lib/mediaSource.js';
 import { COMING_SOON_DEFAULT_MESSAGE, resolveComingSoonPage } from 'shared/comingSoonPage';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy } from 'react';
 import PublicRichText from './PublicRichText.jsx';
 import { formatEventDateRange } from '../lib/eventTime.js';
 import { RegistrationLink } from './RegistrationAction.jsx';
 import { TICKET_ROW_ALIGN_CLASSES, secondaryActionClass } from './controlClasses.js';
 
-/**
- * The surface layer's opacity over a background image. It starts opaque,
- * which always reads at AA, and drops to the fade setting once
- * lib/comingSoonOverlay.js has read the page's own colors.
- */
-function useOverlayOpacity(ref, fade, active) {
-  const [minimum, setMinimum] = useState(1);
-  useEffect(() => {
-    const node = ref.current;
-    if (!active || !node) return undefined;
-    let stop = null;
-    let cancelled = false;
-    import('../lib/comingSoonOverlay.js').then(({ watchMinimumOverlay }) => {
-      if (!cancelled) stop = watchMinimumOverlay(node, setMinimum);
-    });
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
-  }, [ref, active]);
-  return minimum + (1 - minimum) * (fade / 100);
+const SHELL = 'coming-soon flex min-h-screen min-h-svh flex-col bg-surface text-text-primary';
+
+function PlainLayout({ details, footer }) {
+  return (
+    <div className={SHELL}>
+      <main id="main-content" className="flex flex-1 items-center px-md py-2xl">
+        <div className="mx-auto w-full max-w-stage">{details}</div>
+      </main>
+      {footer}
+    </div>
+  );
 }
+
+// A page with an image loads its layout on demand. If that file fails to
+// load, the page still shows, without the image.
+const ImageLayout = lazy(() => import('./ComingSoonImageLayout.jsx').catch(() => ({ default: PlainLayout })));
 
 function text(value) {
   return typeof value === 'string' && value.trim() && !value.includes('[Replace]') ? value.trim() : '';
@@ -54,10 +48,6 @@ export default function ComingSoon() {
   const pitchOpen = usePitchCallOpen() && page.showPitch;
   useDocumentTitle(page.label);
   const image = page.image ? assetUrl(page.image) : null;
-  const layout = image ? page.imageLayout : null;
-  const focus = { objectPosition: `${page.imageFocusX}% ${page.imageFocusY}%` };
-  const rootRef = useRef(null);
-  const overlay = useOverlayOpacity(rootRef, page.imageFade, layout === 'background');
 
   const days = Array.isArray(eventConfig?.days) ? eventConfig.days : [];
   const dates = days.length ? formatEventDateRange(days, eventConfig?.timezone) : null;
@@ -97,38 +87,20 @@ export default function ComingSoon() {
       ) : null}
     </>
   );
-  const inline = layout === 'left' || layout === 'right';
+  const footer = (
+    <footer className="border-t-hairline border-t-rule-hairline px-md py-md">
+      <div className="mx-auto flex w-full max-w-stage flex-wrap items-center justify-between gap-sm font-data text-caption text-text-secondary">
+        <span>{organizer ? `Presented by ${organizer}` : name}</span>
+        <Link to="/admin" className="underline underline-offset-2">Organizer sign-in</Link>
+      </div>
+    </footer>
+  );
 
+  if (!image) return <PlainLayout details={details} footer={footer} />;
+  // Nothing is laid out until the layout arrives, so nothing moves when it does.
   return (
-    <div ref={rootRef} className={`coming-soon ${layout === 'background' ? 'relative isolate ' : ''}flex min-h-screen min-h-svh flex-col bg-surface text-text-primary`}>
-      {layout === 'background' ? (
-        <>
-          <img src={image} alt={page.alt} className="absolute inset-0 -z-10 h-full w-full object-cover" style={focus} />
-          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-surface" style={{ opacity: overlay }} />
-        </>
-      ) : null}
-      <main id="main-content" className="flex flex-1 items-center px-md py-2xl">
-        <div className="mx-auto w-full max-w-stage">
-          {inline ? (
-            <div className="grid items-center gap-xl md:grid-cols-2">
-              {/* First in reading order, so it stacks above the text on a phone. */}
-              <img
-                src={image}
-                alt={page.alt}
-                className={`aspect-video w-full rounded-brand bg-surface-alt object-cover md:aspect-[4/5]${layout === 'right' ? ' md:order-last' : ''}`}
-                style={focus}
-              />
-              <div className="min-w-0">{details}</div>
-            </div>
-          ) : details}
-        </div>
-      </main>
-      <footer className="border-t-hairline border-t-rule-hairline px-md py-md">
-        <div className="mx-auto flex w-full max-w-stage flex-wrap items-center justify-between gap-sm font-data text-caption text-text-secondary">
-          <span>{organizer ? `Presented by ${organizer}` : name}</span>
-          <Link to="/admin" className="underline underline-offset-2">Organizer sign-in</Link>
-        </div>
-      </footer>
-    </div>
+    <Suspense fallback={<div className={SHELL} />}>
+      <ImageLayout page={page} image={image} details={details} footer={footer} />
+    </Suspense>
   );
 }
