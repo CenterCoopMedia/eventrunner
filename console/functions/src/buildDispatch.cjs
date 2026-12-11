@@ -20,7 +20,7 @@ const { createPrivateKey, createSign } = require('node:crypto');
 const { notifyOperators } = require('./applicationStatus.cjs');
 const { BUILD_COLLECTION } = require('./buildState.cjs');
 const { siteNameOf } = require('./reviewAccess.cjs');
-const { retryHttp, transientStatus, transportError } = require('./retryHttp.cjs');
+const { rateLimitWait, retryHttp, transientStatus, transportError } = require('./retryHttp.cjs');
 
 const API = 'https://api.github.com';
 const WORKFLOW = 'provision-client.yml';
@@ -63,7 +63,7 @@ async function githubFetch(fetch, label, path, options, retry) {
     throw Object.assign(new Error(`github ${label}: no answer`), { transient: transportError(error) });
   }
   if (!response.ok) {
-    throw Object.assign(new Error(`github ${label}: HTTP ${response.status}`), { transient: transientStatus(response.status) });
+    throw Object.assign(new Error(`github ${label}: HTTP ${response.status}`), { transient: transientStatus(response.status) || rateLimitWait(response) !== null });
   }
   return response;
 }

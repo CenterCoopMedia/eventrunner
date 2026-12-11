@@ -187,11 +187,11 @@ test('GitHub API failures fail closed, name the HTTP status and redact response 
   }
 });
 
-test('GitHub reads repeat after a 5xx or a secondary rate limit, never after another 4xx', async () => {
-  const limited = { status: 403, headers: new Headers({ 'retry-after': '60' }) };
+test('GitHub reads repeat after a 5xx or a rate limit, never after a plain 403 or another 4xx', async () => {
   for (const [first, code, calls, waits] of [
     [{ status: 502 }, 0, 2, [1000]],
-    [limited, 0, 2, [1000]],
+    [{ status: 403, headers: new Headers({ 'retry-after': '2' }) }, 0, 2, [2000]],
+    [{ status: 403 }, 1, 1, []],
     [{ status: 404 }, 1, 1, []],
   ]) {
     const seen = [];
