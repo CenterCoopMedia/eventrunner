@@ -66,6 +66,7 @@ const { requireAdmin } = require('../core/auth.cjs');
 const { getTierA } = require('../core/config.cjs');
 const { logAdminAction, writeConfigVersion } = require('../cms/store.cjs');
 const { requireAvailableMediaReferences } = require('../media/referenceWrites.cjs');
+const { sanitizeRichTextHtml } = require('../cms/richText.cjs');
 const { sendError, badRequest, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { mergeOpenedFields, EditConflict, editConflictResult } = require('../core/confirmation.cjs');
 const {
@@ -131,6 +132,8 @@ const EVENT_EDITABLE_KEYS = Object.freeze([
   'announcedAt',
   'archivedAt',
   'seo',
+  // The coming-soon page's copy (shared/comingSoonPage).
+  'comingSoonPage',
 ]);
 
 /**
@@ -686,6 +689,10 @@ async function applyConfigWrite({ db, docId, payload, expected, actor, now = Dat
         // the validator accepts a partial shape, so validating (or writing)
         // the payload alone would let a partial save erase venue/legal/etc.
         written = deepMerge(stored, merged);
+        if (typeof written.comingSoonPage?.message === 'string') {
+          // Stored rich text, like a content block's, is the sanitized HTML.
+          written.comingSoonPage = { ...written.comingSoonPage, message: sanitizeRichTextHtml(written.comingSoonPage.message) };
+        }
         const sentMap = merged.venue?.map ?? {};
         const reset = VENUE_MAP_RESETTABLE_KEYS.filter((key) => sentMap[key] === null);
         if (reset.length) {

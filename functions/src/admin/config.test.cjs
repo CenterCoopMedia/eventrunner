@@ -1652,3 +1652,48 @@ test('a preset theme save after another editor changed the preset is no colors c
   assert.equal(written.texture, 'paper');
   assert.deepEqual(written.colors, resolveLegacyColors({ preset: 'atlas' }));
 });
+
+// ------------------------------------------- the coming-soon page (#1825)
+
+test('a staff caller saves the coming-soon page, and its message is stored sanitized', async () => {
+  const deps = tieredDeps({ 'config/event': validEvent() });
+  const res = makeRes();
+  const page = {
+    label: 'Opening soon',
+    headline: 'See you in May',
+    message: '<p>Tickets go on sale <strong>soon</strong>.<script>alert(1)</script></p>',
+    image: 'cms-images/asset1/hall.jpg',
+    alt: 'The main hall',
+    showRegistration: false,
+    showPitch: true,
+  };
+  await createUpdateEventConfigHandler(deps)(makeReq({ event: { comingSoonPage: page } }, { token: 'staff-token' }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const written = deps.db.docs.get('config/event');
+  assert.deepEqual(written.comingSoonPage, { ...page, message: '<p>Tickets go on sale <strong>soon</strong>.</p>' });
+  assert.equal(written.name, '2027 Example Summit', 'the rest of the event survives the merge');
+});
+
+test('the coming-soon page refuses unknown fields, a URL image and an image without a description', async () => {
+  for (const [page, error] of [
+    [{ colour: 'red' }, 'comingSoonPage.colour: unknown field'],
+    [{ image: 'https://example.org/x.jpg', alt: 'x' }, 'comingSoonPage.image: must be a storage object path'],
+    [{ image: 'cms-images/asset1/hall.jpg' }, 'comingSoonPage.alt: describe the image'],
+    [{ showPitch: 'yes' }, 'comingSoonPage.showPitch: must be true, false or null'],
+  ]) {
+    const deps = tieredDeps({ 'config/event': validEvent() });
+    const res = makeRes();
+    await createUpdateEventConfigHandler(deps)(makeReq({ event: { comingSoonPage: page } }, { token: 'staff-token' }), res);
+    assert.equal(res.statusCode, 400, JSON.stringify(page));
+    assert.ok(res.body.error.message.includes(error), res.body.error.message);
+    assert.equal(deps.db.docs.get('config/event').comingSoonPage, undefined);
+  }
+});
+
+test('a caller who is not an admin cannot save the coming-soon page', async () => {
+  const deps = tieredDeps({ 'config/event': validEvent() });
+  const res = makeRes();
+  await createUpdateEventConfigHandler(deps)(makeReq({ event: { comingSoonPage: { label: 'Hacked' } } }, { token: null }), res);
+  assert.equal(res.statusCode, 401);
+  assert.equal(deps.db.docs.get('config/event').comingSoonPage, undefined);
+});

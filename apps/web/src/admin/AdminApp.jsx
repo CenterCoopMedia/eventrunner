@@ -55,6 +55,7 @@ const AdminSessionsList = lazy(() => import('./pages/AdminSessionsList.jsx'), 'A
 // one link, exactly like the session editor above, so it is loaded when
 // somebody asks for it.
 const AdminEventSettings = lazy(() => import('./pages/AdminEventSettings.jsx'), 'AdminEventSettings');
+const AdminComingSoon = lazy(() => import('./pages/AdminComingSoon.jsx'), 'AdminComingSoon');
 const AdminFeatureSettings = lazy(() => import('./pages/AdminFeatureSettings.jsx'), 'AdminFeatureSettings');
 // Lazy, as the other large pages: with its sync and account actions the page
 // put the admin entry chunk over the lazy-chunk budget.
@@ -348,6 +349,8 @@ export default function AdminApp({ routeAttempt }) {
               </DeferredAdminPage>
             }
           />
+          {/* Under Event settings, so staff reach it (AdminLayout sectionTier). */}
+          <Route path="settings/coming-soon" element={<DeferredAdminPage label="the coming-soon page"><AdminComingSoon /></DeferredAdminPage>} />
           <Route path="features" element={<DeferredAdminPage label="features"><AdminFeatureSettings /></DeferredAdminPage>} />
           <Route path="badges" element={<DeferredAdminPage label="badges"><AdminBadgeSettings /></DeferredAdminPage>} />
           <Route path="registration-form" element={<DeferredAdminPage label="registration form"><AdminRegistrationForm /></DeferredAdminPage>} />

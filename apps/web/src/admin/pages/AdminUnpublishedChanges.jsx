@@ -374,6 +374,12 @@ export default function AdminUnpublishedChanges() {
                 Show the coming-soon page again
               </button>
             ) : null}
+            {/* The editor needs no draft counts, so a failed count does not hide it. */}
+            {ready || error ? (
+              <Link to="/admin/settings/coming-soon" className={secondaryButtonClass}>
+                Edit the coming-soon page
+              </Link>
+            ) : null}
             {!localResult ? <div ref={resultRef} tabIndex={-1} className="basis-full empty:hidden">
               <ActionFeedback message={notice?.message} tone={notice?.tone} />
             </div> : null}

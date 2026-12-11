@@ -45,6 +45,7 @@ function imagePlacements(collection, id, doc) {
       } else if (id === 'event') {
         add(['seo', 'defaultOgImagePath']);
         add(['venue', 'map', 'image'], 'library');
+        add(['comingSoonPage', 'image'], 'alt');
       }
       break;
   }

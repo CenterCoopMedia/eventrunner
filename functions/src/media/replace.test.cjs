@@ -6,6 +6,8 @@ const { createCmsPublishHandler } = require('../cms/publish.cjs');
 const { makeFakeDb } = require('../cms/firestoreFake.cjs');
 const { scanReplacementUsage } = require('./usage.cjs');
 const { replaceImageFields } = require('./replacementPlacements.cjs');
+const { MAX_ALT_LENGTH } = require('shared/imageCaption');
+const { validateEventConfig } = require('shared/config');
 
 const source = 'cms-images/old/old.png';
 const target = 'cms-images/new/new.png';
@@ -255,4 +257,36 @@ test('a placement that moved after confirmation is reported and cannot strand th
   assert.equal(retry.body.status, 'done');
   assert.deepEqual(retry.body.failed, result.body.failed);
   assert.equal(db.writes.length, writes);
+});
+
+test('the coming-soon picture is replaced with its description, and its layout settings stay', () => {
+  const doc = {
+    name: 'Example Summit',
+    comingSoonPage: { headline: 'Soon', image: source, alt: 'Old description', imageLayout: 'background', imageFade: 20 },
+  };
+  const replace = (keepDescription) => replaceImageFields({
+    collection: 'config', id: 'event', doc, expected: ['comingSoonPage.image'],
+    source: { id: 'old', path: source, alt: 'Old description' },
+    target: { id: 'new', path: target, alt: 'New description' },
+    bucket: bucketName, keepDescription,
+  });
+  const { next, changed, failed } = replace(false);
+  assert.deepEqual([changed, failed], [['comingSoonPage.image'], []]);
+  assert.deepEqual(next.comingSoonPage, { headline: 'Soon', image: target, alt: 'New description', imageLayout: 'background', imageFade: 20 });
+  assert.equal(replace(true).next.comingSoonPage.alt, 'Old description');
+});
+
+test('a coming-soon replacement with the longest library description saves and validates', () => {
+  const alt = 'a'.repeat(MAX_ALT_LENGTH);
+  const event = { name: 'Example Summit', shortName: 'EX', timezone: 'America/New_York', days: [], sender: { email: 'x@example.org' },
+    comingSoonPage: { image: source, alt: 'Old description' } };
+  const { next, failed } = replaceImageFields({
+    collection: 'config', id: 'event', doc: event, expected: ['comingSoonPage.image'],
+    source: { id: 'old', path: source, alt: 'Old description' },
+    target: { id: 'new', path: target, alt },
+    bucket: bucketName, keepDescription: false,
+  });
+  assert.deepEqual(failed, []);
+  assert.equal(next.comingSoonPage.alt, alt);
+  assert.deepEqual(validateEventConfig(next).errors, []);
 });
