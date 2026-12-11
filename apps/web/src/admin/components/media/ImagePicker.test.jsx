@@ -37,4 +37,8 @@ describe('ImagePicker library alt text', () => {
   it('changes nothing when the image already in the slot is chosen again', () => {
     expect(pick('cms-images/a/stage.jpg', 'Pick stage')).not.toHaveBeenCalled();
   });
+
+  it('treats a typed path with spaces around it as the same image', () => {
+    expect(pick(' cms-images/a/stage.jpg ', 'Pick stage')).not.toHaveBeenCalled();
+  });
 });

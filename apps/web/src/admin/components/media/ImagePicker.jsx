@@ -218,7 +218,8 @@ export default function ImagePicker({
             folder={folder}
             selectedPath={value || null}
             onSelect={(asset) => {
-              if (!asset || asset.path !== value) select(asset ? asset.path : '', libraryAltText(asset));
+              // Spaces around a typed path do not make it a different picture.
+              if (!asset || asset.path !== (value ?? '').trim()) select(asset ? asset.path : '', libraryAltText(asset));
               if (asset) setBrowsing(false);
             }}
           />
