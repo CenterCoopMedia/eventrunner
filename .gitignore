@@ -19,6 +19,8 @@ _upstream/
 playwright-report/
 test-results/
 e2e/.tmp/
+# firebase.json copies with shifted ports (scripts/dev/e2e-ports.cjs)
+/.firebase-e2e-slot-*.json
 
 # Harness-managed agent worktrees and local session state
 .claude/*

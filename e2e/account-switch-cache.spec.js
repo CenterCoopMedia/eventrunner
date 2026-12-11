@@ -12,7 +12,7 @@
 /* global window */
 import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
-import { adminAuth, adminDb, adminIdToken, callFunction, ensureUser, signIn } from './helpers.mjs';
+import { PORTS, adminAuth, adminDb, adminIdToken, callFunction, ensureUser, signIn } from './helpers.mjs';
 
 const ATTENDEE_EMAIL = 'e2e-account-switch-attendee@example.test';
 const PENDING_EMAIL = 'e2e-account-switch-pending@example.test';
@@ -85,7 +85,7 @@ test.describe.serial('account change in one tab', () => {
         await page.goto('/dashboard');
         await expect(page.getByRole('region', { name: 'Live updates' }).getByText(message)).toBeVisible();
 
-        if (!firestoreReachable) await page.route(/\/\/(127\.0\.0\.1|localhost):8080\//, (route) => route.abort());
+        if (!firestoreReachable) await page.route(new RegExp(`//(127\\.0\\.0\\.1|localhost):${PORTS.firestore}/`), (route) => route.abort());
         await page.evaluate((key) => { window[key] = 'account A'; }, MARKER);
         await switchInPage(page, pendingUid);
 

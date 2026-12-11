@@ -2,7 +2,7 @@
 // Storage SDK lazy for owner deletes; reads still use token-free URLs.
 import { connectStorageEmulator, deleteObject, getStorage, ref } from 'firebase/storage';
 import { app, auth } from '../firebase.js';
-import { useEmulators } from './firebaseSettings.js';
+import { emulatorPorts, useEmulators } from './firebaseSettings.js';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, checkFile, fileToBase64 } from './mediaSource.js';
 
 import { callAdminEndpoint } from '../admin/adminApi.js';
@@ -13,7 +13,7 @@ let client = null;
 function storageClient() {
   if (!client) {
     client = getStorage(app);
-    if (useEmulators) connectStorageEmulator(client, '127.0.0.1', 9199);
+    if (useEmulators) connectStorageEmulator(client, '127.0.0.1', emulatorPorts.storage);
   }
   return client;
 }

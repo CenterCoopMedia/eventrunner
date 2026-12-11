@@ -28,8 +28,8 @@
 #      `firebase emulators:exec`, with the same env vars
 #      scripts/dev/run-e2e.sh exports (console email provider, demo project
 #      id, the E2E_MAIL_FILE the OTP sign-in reads its code from) — under
-#      the shared /tmp/eventrunner-heavy.lock, because the emulators and the
-#      dev server bind fixed ports other builders' runs may also need.
+#      the shared /tmp/eventrunner-heavy.lock. Ports come from
+#      scripts/dev/e2e-ports.cjs (E2E_PORT_SLOT), as in run-e2e.sh.
 #      (run-e2e.sh itself is not reused directly: it always runs the WHOLE
 #      e2e/ suite and does not forward a test-file argument.)
 #   3. Deletes e2e/zz-capture.spec.mjs from the worktree afterwards, whether
@@ -61,6 +61,12 @@ if [ ! -f "$PLAN_JSON" ]; then
   exit 1
 fi
 
+# One e2e run per checkout: a capture and a suite would share e2e/.tmp
+# and e2e/. Taken before the spec copy, so a refused capture never deletes
+# a running capture's spec.
+source "$SCRIPT_DIR/../../scripts/dev/e2e-lock.sh"
+e2e_lock_checkout "$WORKTREE" capture.sh
+
 TEMP_SPEC="$WORKTREE/e2e/zz-capture.spec.mjs"
 cleanup() {
   rm -f "$TEMP_SPEC"
@@ -70,7 +76,6 @@ trap cleanup EXIT
 cp "$SCRIPT_DIR/capture.spec.mjs" "$TEMP_SPEC"
 
 cd "$WORKTREE"
-mkdir -p e2e/.tmp
 LOG="$PWD/e2e/.tmp/capture-emulator.log"
 MAIL="$PWD/e2e/.tmp/capture-mail.jsonl"
 rm -f "$LOG"
@@ -86,7 +91,8 @@ export EVENT_SLUG="e2e-suite"
 export EVENT_EMAIL_PROVIDER=console
 export EVENT_TICKETING_PROVIDER=manual
 export EVENT_OPERATOR_NOTIFIER=none
-export E2E_APP_URL="${E2E_APP_URL:-http://127.0.0.1:5173}"
+ports_env="$(node scripts/dev/e2e-ports.cjs env)"
+eval "$ports_env"
 export EVENT_PUBLIC_URL="$E2E_APP_URL"
 export EVENT_ALLOWED_ORIGINS="$E2E_APP_URL"
 export EVENT_STORAGE_BUCKET="${EVENT_FIREBASE_PROJECT_ID}.appspot.com"
@@ -99,7 +105,7 @@ export CAPTURE_OUT_DIR="$OUT_DIR"
 echo "capture.sh: worktree=$WORKTREE plan=$PLAN_JSON out=$OUT_DIR"
 
 set +e
-flock /tmp/eventrunner-heavy.lock node --use-env-proxy "$SCRIPT_DIR/../../scripts/dev/firebase.cjs" emulators:exec \
+flock /tmp/eventrunner-heavy.lock node --use-env-proxy "$SCRIPT_DIR/../../scripts/dev/firebase.cjs" --config "$E2E_FIREBASE_CONFIG" emulators:exec \
   --only firestore,storage,auth,functions \
   --project "$EVENT_FIREBASE_PROJECT_ID" \
   "npx playwright test e2e/zz-capture.spec.mjs" 2>&1 | tee "$LOG"
