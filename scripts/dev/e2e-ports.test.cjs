@@ -8,12 +8,19 @@ const test = require('node:test');
 
 const { DEFAULT_PORTS } = require('firebase-tools/lib/emulator/constants');
 const {
-  SLOT_STEP, TOOL_DEFAULTS, e2eAppUrl, e2ePorts, firebaseConfigPath, portOffset, portSlot, shellEnv, slotTmpdir,
+  SLOT_STEP, TOOL_DEFAULTS, e2eAppUrl, e2ePorts, firebaseConfigPath, portOffset, portSlot, shellEnv, slotConfigFile, slotTmpdir,
 } = require('./e2e-ports.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
 const EMULATORS = ['auth', 'firestore', 'storage', 'functions'];
+
+// A temporary directory this test owns, removed after it.
+function ownDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ports-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 test('slot 0 runs on firebase.json and port 5173', () => {
   const ports = e2ePorts({});
@@ -54,10 +61,10 @@ test('a slot moves every port and writes a firebase.json copy that fixes them al
   for (const [name, port] of Object.entries(e2ePorts({}))) assert.equal(ports[name], port + 3 * SLOT_STEP, name);
   assert.equal(e2eAppUrl(env), `http://127.0.0.1:${5173 + 3 * SLOT_STEP}`);
 
-  const file = firebaseConfigPath(env);
-  t.after(() => fs.rmSync(file, { force: true }));
   // At the repository root, so the relative paths in firebase.json resolve.
-  assert.equal(path.dirname(file), ROOT);
+  assert.equal(path.dirname(slotConfigFile(3)), ROOT);
+  const file = firebaseConfigPath(env, ownDir(t));
+  assert.equal(file, slotConfigFile(3, path.dirname(file)));
   const { emulators, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const name of [...EMULATORS, 'hub', 'logging', 'eventarc', 'tasks']) {
     assert.equal(emulators[name].port, ports[name], name);
@@ -66,17 +73,20 @@ test('a slot moves every port and writes a firebase.json copy that fixes them al
   assert.deepEqual({ ...rest, emulators: base.emulators }, base);
 });
 
-test('each slot outside 0 gets its own temporary directory', () => {
+test('each slot outside 0 gets its own temporary directory', (t) => {
+  // os.tmpdir() reads TMPDIR, so the slot directories land in one this test
+  // owns, never in those of a suite running on the machine.
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = ownDir(t);
+  t.after(() => { if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved; });
   assert.equal(slotTmpdir({}), null);
-  assert.doesNotMatch(shellEnv({}), /TMPDIR/);
+  assert.doesNotMatch(shellEnv({}, ownDir(t)), /TMPDIR/);
   const dir = slotTmpdir({ E2E_PORT_SLOT: '4' });
-  assert.equal(dir, path.join(os.tmpdir(), 'eventrunner-e2e-slot-4'));
+  assert.equal(dir, path.join(process.env.TMPDIR, 'eventrunner-e2e-slot-4'));
   assert.ok(fs.statSync(dir).isDirectory());
   assert.notEqual(slotTmpdir({ E2E_PORT_SLOT: '5' }), dir);
-  const lines = shellEnv({ E2E_PORT_SLOT: '4' });
+  const lines = shellEnv({ E2E_PORT_SLOT: '4' }, ownDir(t));
   assert.match(lines, new RegExp(`^export TMPDIR='${dir.replaceAll('/', '\\/')}'$`, 'm'));
-  fs.rmSync(path.join(ROOT, '.firebase-e2e-slot-4.json'), { force: true });
-  for (const slot of [4, 5]) fs.rmSync(path.join(os.tmpdir(), `eventrunner-e2e-slot-${slot}`), { recursive: true, force: true });
 });
 
 test('E2E_APP_URL wins over the slot dev server address', () => {

@@ -93,9 +93,15 @@ function e2eAppUrl(env = process.env) {
   return env.E2E_APP_URL || `http://127.0.0.1:${e2ePorts(env).app}`;
 }
 
+// The generated copy for a slot sits at the repository root, so the
+// relative paths in it still resolve. Tests pass a directory they own.
+function slotConfigFile(slot, dir = ROOT) {
+  return path.join(dir, `.firebase-e2e-slot-${slot}.json`);
+}
+
 // The firebase.json path for `firebase --config`. Slot 0 is firebase.json
 // itself, so the default run reads exactly what CI reads.
-function firebaseConfigPath(env = process.env) {
+function firebaseConfigPath(env = process.env, dir = ROOT) {
   const slot = portSlot(env);
   if (slot === 0) return BASE_CONFIG;
   const config = readBaseConfig();
@@ -104,7 +110,7 @@ function firebaseConfigPath(env = process.env) {
   for (const name of EMULATORS) emulators[name] = { ...emulators[name], port: ports[name] };
   emulators.firestore.websocketPort = ports.firestoreWebsocket;
   for (const name of ['hub', 'logging', 'eventarc', 'tasks']) emulators[name] = { port: ports[name] };
-  const file = path.join(ROOT, `.firebase-e2e-slot-${slot}.json`);
+  const file = slotConfigFile(slot, dir);
   fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
   return file;
 }
@@ -122,16 +128,16 @@ function slotTmpdir(env = process.env) {
   return dir;
 }
 
-function shellEnv(env = process.env) {
+function shellEnv(env = process.env, dir = ROOT) {
   const tmpdir = slotTmpdir(env);
   return [
-    `export E2E_FIREBASE_CONFIG=${shellQuote(firebaseConfigPath(env))}`,
+    `export E2E_FIREBASE_CONFIG=${shellQuote(firebaseConfigPath(env, dir))}`,
     `export E2E_APP_URL=${shellQuote(e2eAppUrl(env))}`,
     ...(tmpdir ? [`export TMPDIR=${shellQuote(tmpdir)}`] : []),
   ].join('\n');
 }
 
-module.exports = { SLOT_STEP, TOOL_DEFAULTS, e2eAppUrl, e2ePorts, firebaseConfigPath, portOffset, portSlot, shellEnv, slotTmpdir };
+module.exports = { SLOT_STEP, TOOL_DEFAULTS, e2eAppUrl, e2ePorts, firebaseConfigPath, portOffset, portSlot, shellEnv, slotConfigFile, slotTmpdir };
 
 if (require.main === module) {
   if (process.argv[2] !== 'env') {

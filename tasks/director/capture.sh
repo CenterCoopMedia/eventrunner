@@ -61,6 +61,12 @@ if [ ! -f "$PLAN_JSON" ]; then
   exit 1
 fi
 
+# One e2e run per checkout: a capture and a suite would share e2e/.tmp
+# and e2e/. Taken before the spec copy, so a refused capture never deletes
+# a running capture's spec.
+source "$SCRIPT_DIR/../../scripts/dev/e2e-lock.sh"
+e2e_lock_checkout "$WORKTREE" capture.sh
+
 TEMP_SPEC="$WORKTREE/e2e/zz-capture.spec.mjs"
 cleanup() {
   rm -f "$TEMP_SPEC"
@@ -70,7 +76,6 @@ trap cleanup EXIT
 cp "$SCRIPT_DIR/capture.spec.mjs" "$TEMP_SPEC"
 
 cd "$WORKTREE"
-mkdir -p e2e/.tmp
 LOG="$PWD/e2e/.tmp/capture-emulator.log"
 MAIL="$PWD/e2e/.tmp/capture-mail.jsonl"
 rm -f "$LOG"

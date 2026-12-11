@@ -20,27 +20,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# One suite per checkout. Two suites in one checkout would share e2e/.tmp,
-# test-results, the generated test fixtures and the Vite cache. A second
-# suite on this machine runs from another checkout with its own
-# E2E_PORT_SLOT (scripts/dev/e2e-ports.cjs). mkdir is the lock because it
-# is atomic everywhere; macOS has no flock. The lock is stale only when its
-# pid file names a process that has ended. A lock without a pid file is
-# held: its owner may be between mkdir and writing the pid.
-LOCK="$PWD/e2e/.tmp/run.lock"
-mkdir -p "$PWD/e2e/.tmp"
-if ! mkdir "$LOCK" 2>/dev/null; then
-  owner="$(cat "$LOCK/pid" 2>/dev/null || true)"
-  if [ -z "$owner" ] || kill -0 "$owner" 2>/dev/null; then
-    echo "run-e2e.sh: an e2e suite${owner:+ (pid $owner)} is already running in this checkout. Run it from another checkout with its own E2E_PORT_SLOT. If no suite is running, remove $LOCK." >&2
-    exit 1
-  fi
-  rm -r -- "$LOCK"
-  mkdir "$LOCK"
-fi
-echo "$$" > "$LOCK/pid"
-# Remove the lock only while it is still this run's.
-trap '[ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ] && rm -r -- "$LOCK"' EXIT
+# One e2e run per checkout (scripts/dev/e2e-lock.sh).
+source scripts/dev/e2e-lock.sh
+e2e_lock_checkout "$PWD" run-e2e.sh
 
 ARTIFACTS="$PWD/e2e/.tmp"
 if [[ "${PLAYWRIGHT_TEXT_SETTINGS:-}" == true ]]; then
