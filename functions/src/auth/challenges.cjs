@@ -12,6 +12,9 @@
  *     of the normalized address so raw addresses never index a collection.
  *   auth_send_ceiling/global  deployment-wide OTP send ceiling — the
  *     circuit breaker behind the per-address bucket (issue #45).
+ *   auth_ip_rate_limits/{ipHash}  30 requests / 15 minutes per client IP
+ *     hash, so one caller cycling through addresses cannot spend the whole
+ *     ceiling. Generous because a campus or office shares one address.
  *
  * Every function takes an injected db and clock — no firebase-admin import.
  */
@@ -20,6 +23,7 @@ const crypto = require('node:crypto');
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const IP_RATE_LIMIT_MAX = 30;
 const CHALLENGE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const SEND_CEILING_MAX = 500;
@@ -113,14 +117,26 @@ function isVerifiable(data, nowMs) {
  * @returns {Promise<{ limited: boolean, retryAfterMs?: number }>}
  */
 async function takeRateLimitSlot({ db, email, now = Date.now }) {
-  const ref = db.collection('auth_rate_limits').doc(rateBucketHash(email));
+  return takeWindowSlot({ db, ref: db.collection('auth_rate_limits').doc(rateBucketHash(email)), max: RATE_LIMIT_MAX, now });
+}
+
+/** One slot in the sign-in code bucket for a client IP hash. */
+async function takeIpRateLimitSlot({ db, ipHash, now = Date.now }) {
+  return takeWindowSlot({ db, ref: db.collection('auth_ip_rate_limits').doc(ipHash), max: IP_RATE_LIMIT_MAX, now });
+}
+
+/**
+ * Check and record one slot in a sliding-window bucket, atomically: the
+ * live timestamps sit on one document and are filtered on read.
+ */
+async function takeWindowSlot({ db, ref, max, now }) {
   const nowMs = now();
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const stored = snap.exists ? snap.data()?.requests : null;
     const requests = (Array.isArray(stored) ? stored : [])
       .filter((t) => typeof t === 'number' && nowMs - t < RATE_LIMIT_WINDOW_MS);
-    if (requests.length >= RATE_LIMIT_MAX) {
+    if (requests.length >= max) {
       const oldest = Math.min(...requests);
       return { limited: true, retryAfterMs: Math.max(0, oldest + RATE_LIMIT_WINDOW_MS - nowMs) };
     }
@@ -426,6 +442,10 @@ async function sweepExpired({ db, now = Date.now, batchLimit = 250, maxBatches =
     db.collection('auth_rate_limits')
       .where('updatedAt', '<', new Date(now() - RATE_LIMIT_WINDOW_MS))
       .limit(batchLimit),
+  ) + await drain(
+    db.collection('auth_ip_rate_limits')
+      .where('updatedAt', '<', new Date(now() - RATE_LIMIT_WINDOW_MS))
+      .limit(batchLimit),
   );
   // A drained ceiling document holds only dead timestamps; dropping it also
   // drops any stale trippedAt, so a later trip alerts as a first trip.
@@ -451,6 +471,7 @@ async function sweepExpired({ db, now = Date.now, batchLimit = 250, maxBatches =
 
 module.exports = {
   takeRateLimitSlot,
+  takeIpRateLimitSlot,
   takeGlobalSendSlot,
   releaseGlobalSendSlot,
   createChallenge,
@@ -464,6 +485,7 @@ module.exports = {
   hashCode,
   internals: {
     RATE_LIMIT_MAX,
+    IP_RATE_LIMIT_MAX,
     RATE_LIMIT_WINDOW_MS,
     CHALLENGE_TTL_MS,
     MAX_ATTEMPTS,

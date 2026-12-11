@@ -963,6 +963,7 @@ service cloud.firestore {
     match /profile_photo_uploads/{userId} { allow read, write: if false; }
 
     match /auth_rate_limits/{docId} { allow read, write: if false; }
+    match /auth_ip_rate_limits/{docId} { allow read, write: if false; }
     match /auth_send_ceiling/{docId} { allow read, write: if false; }
     match /sent_emails/{docId} { allow read, write: if false; }
     match /email_claims/{docId} { allow read, write: if false; }

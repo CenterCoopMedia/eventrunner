@@ -239,7 +239,7 @@ the normal main push can start client deployments. Do not print the value or put
 | `EVENT_TICKETING_EVENT_ID` | Eventbrite event ID or stable internal event ID for Stripe; required for either provider |
 | `EVENT_STRIPE_MODE` | explicit `test` or `live` when using Stripe; begin onboarding in `test` |
 | `EVENT_OPERATOR_NOTIFIER` | `webhook` \| `email` \| `none` |
-| `EVENT_APP_CHECK_ENFORCED` | `false` by default. Set and verify the App Check site key before enabling enforcement for email-code sign-in. |
+| `EVENT_APP_CHECK_ENFORCED` | `false` by default. Set and verify the App Check site key before enabling enforcement for email-code sign-in and ticket checkout. |
 | `EVENT_OTP_SEND_CEILING_PER_HOUR` | positive integer; defaults to `500` |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | from Firebase Console → Project settings → your web app's SDK config |
 | `VITE_FIREBASE_MEASUREMENT_ID` | optional; Firebase omits it when Google Analytics is disabled, and Eventrunner does not use it |
@@ -265,7 +265,15 @@ App Check activation requires two successful deploys. Set
 On the deployed site, verify that the App Check token exchange succeeds when
 requesting a sign-in code with a test account. Then set `EVENT_APP_CHECK_ENFORCED=true`
 and deploy again. Functions deploys before the web bundle, so enabling enforcement
-in the first deploy would block email-code sign-in until the browser gets the new bundle.
+in the first deploy would block email-code sign-in and ticket checkout until the
+browser gets the new bundle.
+
+Enforcement covers the sign-in code request, its verification and public ticket
+checkout (`ticketingCheckout`, paid and free). Staff comp orders and the ticket
+catalog are not gated. A refused request gets one 401 answer: "This request
+could not be verified. Reload the page and try again." The sign-in code request
+is also limited to 30 per 15 minutes per client IP, whether or not App Check is
+on.
 
 Full list, with descriptions: `.env.example`.
 

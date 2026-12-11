@@ -37,13 +37,25 @@ function buildHandlers() {
   const promoPreview = require('./promoPreview.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
   const secrets = ticketingSecretNames(process.env).map(defineSecret);
-  const wrap = (factory, methods) => onRequest({ region, secrets }, async (req, res) => {
+  const { internals: { appCheckEnforced, withAppCheckGate } } = require('../auth/otp.cjs');
+  const enforced = appCheckEnforced(process.env);
+  const cors = (methods, handler) => async (req, res) => {
     if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods })) return;
-    await invokeCommerceHandler(factory, req, res);
+    await handler(req, res);
+  };
+  // Public checkout issues free seats, so it takes the same App Check gate as
+  // the sign-in code request. CORS answers the preflight outside the gate.
+  const attested = (methods) => ({
+    admit: (handler) => cors(methods, withAppCheckGate(handler, {
+      enforced, getAppCheck: () => require('firebase-admin/app-check').getAppCheck(),
+    })),
   });
+  const wrap = (factory, methods, options) => onRequest({ region, secrets }, cors(methods, async (req, res) => {
+    await invokeCommerceHandler(factory, req, res);
+  }), options);
   return {
     ticketingCatalog: wrap(checkout.createTicketingCatalogHandler, ['GET']),
-    ticketingCheckout: wrap(checkout.createTicketingCheckoutHandler, ['POST']),
+    ticketingCheckout: wrap(checkout.createTicketingCheckoutHandler, ['POST'], attested(['POST'])),
     ticketingOrderStatus: wrap(checkout.createTicketingOrderStatusHandler, ['GET', 'POST']),
     ticketingPromoPreview: wrap(promoPreview.createTicketingPromoPreviewHandler, ['POST']),
   };
