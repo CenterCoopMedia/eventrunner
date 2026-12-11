@@ -76,7 +76,7 @@ async function githubFetch(fetch, label, path, options, retry) {
  *           permissions: Record<string, string>, fetch: typeof globalThis.fetch, now?: () => number }} input
  * @returns {Promise<string>}
  */
-async function installationToken({ appId, installationId, privateKey, repository, permissions, fetch, now, retry }) {
+async function installationToken({ appId, installationId, privateKey, repository, permissions, fetch, now, retry = {} }) {
   const response = await githubFetch(fetch, 'installation token', `/app/installations/${encodeURIComponent(installationId)}/access_tokens`, {
     method: 'POST',
     headers: { ...GITHUB_HEADERS, Authorization: `Bearer ${appJwt({ appId, privateKey, now })}` },

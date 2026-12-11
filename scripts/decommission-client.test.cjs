@@ -435,6 +435,22 @@ test('immediate purge disables a live site and removes only its Eventbrite webho
   assert.ok(!s.logs.join('\n').includes('never-log-this'));
 });
 
+test('a 5xx repeats a GitHub delete but not a POST that may have run', async () => {
+  const s = archived({ state: { release: { type: 'DEPLOY', version: { name: VERSION } } } });
+  const fetch = s.deps.fetch;
+  const failOnce = new Set(['DELETE api.github.com/repos/owner/repo/environments/show', `POST firebasehosting.googleapis.com/v1beta1/sites/${SITE}/releases`]);
+  s.deps.fetch = (url, init = {}) => {
+    const key = `${init.method || 'GET'} ${new URL(url).host}${new URL(url).pathname}`;
+    return failOnce.delete(key) ? Promise.resolve(answer({}, 502)) : fetch(url, init);
+  };
+  assert.equal(await s.run('purge'), 1);
+  assert.match(s.logs.join('\n'), /HTTP 502/);
+  assert.equal(s.calls.filter((c) => c.method === 'POST' && c.host === 'firebasehosting.googleapis.com').length, 0);
+  assert.equal(await s.run('purge'), 0, s.logs.join('\n'));
+  assert.equal(failOnce.size, 0);
+  assert.equal(s.state.environment, false);
+});
+
 test('a partial purge resumes from verified checkpoints after a database failure', async () => {
   const s = archived();
   const key = `DELETE firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)`;

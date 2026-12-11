@@ -1,6 +1,7 @@
 'use strict';
 
 const { CONSOLE_REQUEST_GROUPS } = require('shared/consoleRequest');
+const { retryHttp } = require('../console/functions/src/retryHttp.cjs');
 
 /** Console build records own target identity; no GitHub administration API is needed. */
 async function liveClients({ db, legacyClients = [] }) {
@@ -46,12 +47,13 @@ async function rollout({ db, env = process.env, fetchImpl = fetch, wait = (ms) =
   const repo = 'CenterCoopMedia/eventrunner';
   if (env.GITHUB_REPOSITORY !== repo || env.GITHUB_REF !== 'refs/heads/main' || !env.GITHUB_TOKEN) throw new Error('Security rollout requires this repository on main');
   const api = async (path, body) => {
-    const result = await fetchImpl(`https://api.github.com/repos/${repo}/${path}`, {
+    // A repeated dispatch can start a second deployment, so a dispatch repeats only after a rate limit.
+    const result = await retryHttp(() => fetchImpl(`https://api.github.com/repos/${repo}/${path}`, {
       method: body ? 'POST' : 'GET',
       headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(30_000),
-    });
+    }), body ? { sleep: wait, retryStatus: (status) => status === 429, retryError: () => false } : { sleep: wait });
     if (!result.ok) throw new Error(`GitHub rollout request failed (${result.status}) at ${path.split('?')[0]}`);
     return result.status === 204 ? null : result.json();
   };

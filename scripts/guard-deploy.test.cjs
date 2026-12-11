@@ -44,6 +44,7 @@ async function guard({ runs = [], records, ancestry = [], fetchError, status = 2
   const target = environment || env.EVENT_DEPLOY_ENVIRONMENT;
   const code = await main({
     env: { ...env, ...(environment && { EVENT_DEPLOY_ENVIRONMENT: environment }), ...envValues },
+    sleep: async () => {},
     fetch: async (url, options) => {
       calls.push(url);
       assert.equal(options.headers.Authorization, 'Bearer test-token');
@@ -183,6 +184,30 @@ test('GitHub API failures fail closed, name the HTTP status and redact response 
     assert.equal(result.code, 1);
     assert.match(result.messages, message);
     assert.deepEqual(result.git, []);
+  }
+});
+
+test('GitHub reads repeat after a 5xx or a secondary rate limit, never after another 4xx', async () => {
+  const limited = { status: 403, headers: new Headers({ 'retry-after': '60' }) };
+  for (const [first, code, calls, waits] of [
+    [{ status: 502 }, 0, 2, [1000]],
+    [limited, 0, 2, [60_000]],
+    [{ status: 404 }, 1, 1, []],
+  ]) {
+    const seen = [];
+    const slept = [];
+    const result = await main({
+      env,
+      sleep: async (ms) => { slept.push(ms); },
+      fetch: async (url) => {
+        seen.push(url);
+        return seen.length === 1 ? { ok: false, ...first } : { ok: true, status: 200, json: async () => ({ workflow_runs: [] }) };
+      },
+      log: { log() {}, error() {} },
+    });
+    assert.equal(result, code);
+    assert.equal(seen.length, calls);
+    assert.deepEqual(slept, waits);
   }
 });
 
