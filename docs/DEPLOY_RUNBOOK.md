@@ -995,6 +995,44 @@ is a deploy-time value:
 
 The console's provisioner (ADR 0007, P8) will run this deploy for the client.
 
+Until that deploy, sign-in on the new domain fails with "We could not reach the sign-in service".
+The functions send CORS headers only for the deploy-time public address, the Hosting addresses and
+`EVENT_ALLOWED_ORIGINS`. The public pages work before the deploy.
+
+#### The www address
+
+`add-web-address.cjs` stores one domain. When the client's domain is an apex domain such as
+`summit.example.org`, also add `www.summit.example.org` in Hosting as a redirect to the apex. The
+record and the status check do not track it. Use an operator gcloud login on the client project:
+
+```bash
+P=<GCP_PROJECT_ID>; SITE=${EVENT_HOSTING_SITE:-$P}; D=summit.example.org
+curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "x-goog-user-project: $P" -H 'Content-Type: application/json' \
+  --data "{\"redirectTarget\":\"$D\"}" \
+  "https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains?customDomainId=www.$D"
+```
+
+Then read the records to create:
+
+```bash
+curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $P" \
+  "https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains/www.$D" \
+  | jq '{hostState, ownershipState, cert: .cert.state,
+         records: [.requiredDnsUpdates.desired[]?.records[]?],
+         acme: [.cert.verification.dns.desired[]?.records[]?]}'
+```
+
+Hosting asks for a `CNAME www → <site>.web.app` and an `_acme-challenge.www` TXT record. On
+Cloudflare, set the CNAME to **DNS only** (grey cloud). The same read shows the state. The redirect
+works when it shows `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and `CERT_ACTIVE`. To remove it, send
+`DELETE` to the same `customDomains/www.$D` address and delete the two records.
+
+The apex domain works the same way: when the script says Hosting is still preparing the records,
+this read shows them, including the `_acme-challenge` TXT record. A new record can take about 30
+minutes to show as found, because resolvers keep the earlier empty answer for the zone's
+negative-cache time.
+
 ## 9. Site publisher (optional, per client)
 
 **What it does.** The frontend reads CMS content from Firestore at runtime, so a publish is already
