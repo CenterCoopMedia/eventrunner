@@ -21,9 +21,11 @@
 // onSelectionChange(path, libraryAlt) with the alt text saved on that asset
 // ('' when it has none), on one line: alt fields are single-line inputs and
 // some forms refuse line breaks. A cleared slot passes ''. Choosing the
-// picture already in the slot calls nothing, so every call means a different
-// picture or none, and a form with an alt field sets alt to libraryAlt even
-// when it is '': the old sentence described the old picture.
+// picture already in the slot (spaces around a typed path aside) is not a
+// selection: it calls onChange with the library's exact path, which keeps the
+// alt. So every onSelectionChange means a different picture or none, and a
+// form with an alt field sets alt to libraryAlt even when it is '': the old
+// sentence described the old picture.
 import { useId, useRef, useState } from 'react';
 import {
   FieldError,
@@ -218,8 +220,11 @@ export default function ImagePicker({
             folder={folder}
             selectedPath={value || null}
             onSelect={(asset) => {
-              // Spaces around a typed path do not make it a different picture.
-              if (!asset || asset.path !== (value ?? '').trim()) select(asset ? asset.path : '', libraryAltText(asset));
+              if (asset && asset.path === (value ?? '').trim()) {
+                if (asset.path !== value) onChange(asset.path);
+              } else {
+                select(asset ? asset.path : '', libraryAltText(asset));
+              }
               if (asset) setBrowsing(false);
             }}
           />

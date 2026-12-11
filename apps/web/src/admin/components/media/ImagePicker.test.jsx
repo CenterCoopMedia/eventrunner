@@ -13,9 +13,9 @@ vi.mock('./MediaLibrary.jsx', () => ({
 }));
 vi.mock('../../../lib/mediaSource.js', () => ({ assetUrl: (path) => `https://storage.test/${path}`, brandingSrc: (path) => path }));
 
-function pick(value, name) {
+function pick(value, name, onChange = () => {}) {
   const onSelectionChange = vi.fn();
-  render(<ImagePicker label="Image" value={value} onChange={() => {}} onSelectionChange={onSelectionChange} />);
+  render(<ImagePicker label="Image" value={value} onChange={onChange} onSelectionChange={onSelectionChange} />);
   fireEvent.click(screen.getByRole('button', { name: 'Choose or upload…' }));
   fireEvent.click(screen.getByRole('button', { name }));
   return onSelectionChange;
@@ -38,7 +38,9 @@ describe('ImagePicker library alt text', () => {
     expect(pick('cms-images/a/stage.jpg', 'Pick stage')).not.toHaveBeenCalled();
   });
 
-  it('treats a typed path with spaces around it as the same image', () => {
-    expect(pick(' cms-images/a/stage.jpg ', 'Pick stage')).not.toHaveBeenCalled();
+  it('treats a typed path with spaces around it as the same image, and sets its exact path', () => {
+    const onChange = vi.fn();
+    expect(pick(' cms-images/a/stage.jpg ', 'Pick stage', onChange)).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledWith('cms-images/a/stage.jpg');
   });
 });
