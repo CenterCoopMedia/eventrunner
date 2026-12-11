@@ -144,4 +144,15 @@ describe('AdminComingSoon', () => {
     fireEvent.change(screen.getByDisplayValue('cms-images/a1/x.jpg'), { target: { value: 'cms-images/b2/y.jpg' } });
     expect(screen.getByLabelText(/^Image description/)).toHaveValue('');
   });
+
+  it('keeps the description when only spaces around the same path change', () => {
+    eventConfig = { name: 'Example Summit', comingSoonPage: { image: 'cms-images/a1/x.jpg', alt: 'Hall' } };
+    page();
+    const path = screen.getByDisplayValue('cms-images/a1/x.jpg');
+    fireEvent.change(path, { target: { value: ' cms-images/a1/x.jpg ' } });
+    expect(screen.getByLabelText(/^Image description/)).toHaveValue('Hall');
+    fireEvent.change(path, { target: { value: 'cms-images/a1/x.jpg' } });
+    expect(screen.getByLabelText(/^Image description/)).toHaveValue('Hall');
+    expect(saveBar()).toBeNull();
+  });
 });

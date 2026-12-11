@@ -16,6 +16,14 @@ vi.mock('../../lib/contentSource.js', () => ({
   subscribeSpeakersPublic: () => () => {},
 }));
 vi.mock('../../lib/profileSource.js', () => ({ subscribeOwnProfile: () => () => {} }));
+vi.mock('../components/media/MediaLibrary.jsx', () => ({
+  default: ({ onSelect }) => (
+    <div>
+      <button type="button" onClick={() => onSelect({ path: 'cms-images/a/stage.jpg', alt: 'A speaker on stage' })}>Pick stage</button>
+      <button type="button" onClick={() => onSelect({ path: 'cms-images/b/plain.jpg' })}>Pick plain</button>
+    </div>
+  ),
+}));
 
 // The admin CMS reads both revisions; each test seeds what the listeners
 // report. `seeded: true` is deliberately present on the draft: a stored doc
@@ -1534,6 +1542,23 @@ describe('page editor', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Save draft' }).find((button) => button.type === 'submit'));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0).page.sections[0].allowedBlocks).toEqual(['text', 'cta', 'image']);
+  });
+
+  it('gives a different hero picture its own alt text, even none', async () => {
+    draftDocs = [{ ...SCHOLARSHIPS_DRAFT, id: 'home', path: '/', systemPage: true, sections: [{ ...SCHOLARSHIPS_DRAFT.sections[0], id: 'hero', label: 'Hero', allowedBlocks: ['text', 'cta', 'image'], defaultBlocks: [] }] }];
+    await renderAt('/admin/pages/home');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hero 0 blocks' }));
+    const alt = screen.getByLabelText('Alt text');
+    const choose = (name) => {
+      fireEvent.click(screen.getByRole('button', { name: /choose or upload/i }));
+      fireEvent.click(screen.getByRole('button', { name }));
+    };
+
+    choose('Pick stage');
+    expect(alt).toHaveValue('A speaker on stage');
+    choose('Pick plain');
+    expect(screen.getByRole('textbox', { name: 'Hero image' })).toHaveValue('cms-images/b/plain.jpg');
+    expect(alt).toHaveValue('');
   });
 
   it('hides internal ids and the icon name while preserving them on save', async () => {

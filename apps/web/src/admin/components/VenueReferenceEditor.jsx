@@ -18,13 +18,14 @@ const EMPTY_REFERENCES = Object.freeze([]);
 const EMPTY_MAP = Object.freeze({ image: '', alt: '', markers: EMPTY_REFERENCES });
 
 /**
- * The map fields after the picture changes. Library alt text fills alt;
- * clearing the picture clears everything that belonged to it. A different
+ * The map fields after the picture changes. A picture chosen from the library
+ * takes its library alt text, even none; a typed path (no libraryAlt) keeps
+ * the alt; clearing the picture clears everything that belonged to it. A different
  * picture's caption and credit are settled at save (imageReplacement.js).
  */
 export function mapImagePatch(image, libraryAlt) {
   if (!image) return { image: '', alt: '', markers: [], caption: '', credit: '', captionMode: '', captionAlign: '' };
-  return libraryAlt ? { image, alt: libraryAlt } : { image };
+  return libraryAlt === undefined ? { image } : { image, alt: libraryAlt };
 }
 
 /**
@@ -688,7 +689,7 @@ export default function VenueReferenceEditor({ venue, onChange, errorFor, placeU
             // sentence, with the old dots over rooms it does not show. The
             // fields stop rendering either way; this is what makes them
             // stop existing.
-            onChange={(value) => changeMap(mapImagePatch(value, ''))}
+            onChange={(value) => changeMap(mapImagePatch(value))}
             onSelectionChange={(value, libraryAlt) => changeMap(mapImagePatch(value, libraryAlt))}
             
             error={errorFor('venue.map.image')}

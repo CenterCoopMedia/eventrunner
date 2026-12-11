@@ -34,6 +34,14 @@ vi.mock('../../lib/profileSource.js', () => ({ subscribeOwnProfile: () => () => 
 // BlockTypePicker.test.jsx exercises the public examples. Keep the real
 // picker radios and editor fields here without rendering those sample blocks.
 vi.mock('../../components/blocks/SectionBlocks.jsx', () => ({ default: () => null }));
+vi.mock('../components/media/MediaLibrary.jsx', () => ({
+  default: ({ onSelect }) => (
+    <div>
+      <button type="button" onClick={() => onSelect({ path: 'cms-images/a/stage.jpg', alt: 'A speaker on stage' })}>Pick stage</button>
+      <button type="button" onClick={() => onSelect({ path: 'cms-images/b/plain.jpg' })}>Pick plain</button>
+    </div>
+  ),
+}));
 
 // cmsPages/cmsContent each have a live + drafts sibling; both listeners must
 // report (useAdminPages.js, useAdminContent.js) before the editor treats the
@@ -215,6 +223,24 @@ describe('AdminContentBlockEditor value fields', () => {
     expect(call).toBeTruthy();
     const body = JSON.parse(call[1].body);
     expect(body.fields.url).toBe('cms-images/banner.jpg');
+  });
+
+  it('gives a different library picture its own alt text, even none', async () => {
+    await renderAt('/admin/pages/home/sections/hero/blocks/_new');
+    const picker = within(await screen.findByRole('group', { name: 'Block type' }));
+    fireEvent.click(picker.getByRole('radio', { name: 'Image' }));
+    const content = within(screen.getByRole('heading', { name: 'Content', level: 2 }).closest('section'));
+    const alt = content.getByLabelText('Alt text');
+    const choose = (name) => {
+      fireEvent.click(content.getByRole('button', { name: /choose or upload/i }));
+      fireEvent.click(screen.getByRole('button', { name }));
+    };
+
+    choose('Pick stage');
+    expect(alt).toHaveValue('A speaker on stage');
+    choose('Pick plain');
+    expect(content.getByRole('textbox', { name: 'Image' })).toHaveValue('cms-images/b/plain.jpg');
+    expect(alt).toHaveValue('');
   });
 
   it('saves image size and alignment for an image in the page body', async () => {
