@@ -1002,36 +1002,38 @@ The functions send CORS headers only for the deploy-time public address, the Hos
 #### The www address
 
 `add-web-address.cjs` stores one domain. When the client's domain is an apex domain such as
-`summit.example.org`, also add `www.summit.example.org` in Hosting as a redirect to the apex. The
-record and the status check do not track it. Use an operator gcloud login on the client project:
+`summit.example.org` and the client wants `www.summit.example.org` to reach the event site, add
+the www address in Hosting as a redirect to the apex. Ask first: when the www address already
+serves another site, leave it alone. The record and the status check do not track the redirect.
+Use an operator gcloud login on the client project:
 
 ```bash
 P=<GCP_PROJECT_ID>; SITE=${EVENT_HOSTING_SITE:-$P}; D=summit.example.org
+API="https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains"
 curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   -H "x-goog-user-project: $P" -H 'Content-Type: application/json' \
-  --data "{\"redirectTarget\":\"$D\"}" \
-  "https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains?customDomainId=www.$D"
+  --data "{\"redirectTarget\":\"$D\"}" "$API?customDomainId=www.$D"
 ```
 
-Then read the records to create:
+Read a domain's state and DNS records with this function. Pass `www.$D` for the redirect, or `$D`
+for the apex domain when the add script says Hosting is still preparing its records:
 
 ```bash
-curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $P" \
-  "https://firebasehosting.googleapis.com/v1beta1/projects/$P/sites/$SITE/customDomains/www.$D" \
-  | jq '{hostState, ownershipState, cert: .cert.state,
-         records: [.requiredDnsUpdates.desired[]?.records[]?],
-         acme: [.cert.verification.dns.desired[]?.records[]?]}'
+hosting_domain() {
+  curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $P" \
+    "$API/$1" | jq '{hostState, ownershipState, cert: .cert.state,
+      records: [.requiredDnsUpdates.desired[]?.records[]? | {domainName, type, rdata, requiredAction}],
+      acme: [.cert.verification.dns.desired[]?.records[]? | {domainName, type, rdata, requiredAction}]}'
+}
+hosting_domain "www.$D"
 ```
 
-Hosting asks for a `CNAME www → <site>.web.app` and an `_acme-challenge.www` TXT record. On
-Cloudflare, set the CNAME to **DNS only** (grey cloud). The same read shows the state. The redirect
-works when it shows `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and `CERT_ACTIVE`. To remove it, send
-`DELETE` to the same `customDomains/www.$D` address and delete the two records.
-
-The apex domain works the same way: when the script says Hosting is still preparing the records,
-this read shows them, including the `_acme-challenge` TXT record. A new record can take about 30
-minutes to show as found, because resolvers keep the earlier empty answer for the zone's
-negative-cache time.
+Create each record marked `ADD` and delete each record marked `REMOVE`; a record marked `NONE` is
+already right. For www, Hosting asks for a `CNAME www → <site>.web.app` and an
+`_acme-challenge.www` TXT record. On Cloudflare, set the CNAME to **DNS only** (grey cloud). The
+redirect works when the same read shows `HOST_ACTIVE`, `OWNERSHIP_ACTIVE` and `CERT_ACTIVE`. A new
+record can take about 30 minutes to show as found, because resolvers keep the earlier empty answer
+for the zone's negative-cache time.
 
 ## 9. Site publisher (optional, per client)
 
@@ -1997,7 +1999,10 @@ set `EVENT_FIREBASE_PROJECT_ID` (and `EVENT_HOSTING_SITE` if different), then ru
 `node scripts/remove-web-address.cjs exact.example.org` with that project's operator
 credentials. The tool marks the record as removing, revokes Firebase sign-in,
 removes Hosting, then forgets the record. A failure keeps a retryable record.
-Retire DNS only after success. Preserve unrelated authorized domains. Previously
+Retire DNS only after success. The script does not remove a www redirect ("The www address"
+under "Custom web address status in the admin"): when the site has one, send `DELETE` to
+`$API/www.$D` as set up there, read it back until Hosting no longer lists it, then delete its two
+DNS records. Preserve unrelated authorized domains. Previously
 removed domains with no remaining record require an operator audit of Firebase
 Authentication's authorized domains before their registrations are relinquished.
 
