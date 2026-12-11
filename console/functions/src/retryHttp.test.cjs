@@ -28,12 +28,11 @@ test('a 429 with Retry-After past the caller budget is not repeated', async () =
 });
 
 test('an exhausted primary limit repeats no earlier than x-ratelimit-reset', async () => {
-  const headers = () => limit(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 2) });
-  // Reset is 1-2 s away; the default budget is 3 s and the first backoff 1 s.
-  const result = await run(headers());
-  assert.equal(result.status, 200);
-  assert.ok(result.waits[0] > 1000 && result.waits[0] <= 2000, String(result.waits[0]));
-  assert.deepEqual(await run(headers(), { backoff: () => 100 }), { status: 403, calls: 1, waits: [] });
+  const now = () => 1_700_000_000_000;
+  const headers = () => limit(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1700000002' });
+  // Reset is 2 s away; the default budget is 3 s and the first backoff 1 s.
+  assert.deepEqual(await run(headers(), { now }), { status: 200, calls: 2, waits: [2000] });
+  assert.deepEqual(await run(headers(), { now, backoff: () => 100 }), { status: 403, calls: 1, waits: [] });
 });
 
 test('a plain 403 is a permission error and is not repeated', async () => {

@@ -9,19 +9,20 @@ const transportError = (err) => err instanceof TypeError || ['AbortError', 'Time
  * GitHub answers a rate limit with 403 or 429 and Retry-After (seconds or a date), or with
  * x-ratelimit-remaining 0 and x-ratelimit-reset (epoch seconds). A plain 403 is a permission error.
  */
-function rateLimitWait(response) {
+function rateLimitWait(response, now = Date.now) {
   if (![403, 429].includes(response.status)) return null;
   const header = (name) => response.headers?.get?.(name);
-  const after = header('retry-after');
-  const at = after ? (/^\d+$/.test(after.trim()) ? Date.now() + Number(after) * 1000 : Date.parse(after))
+  const after = header('retry-after')?.trim();
+  if (after && /^\d+$/.test(after)) return Number(after) * 1000;
+  const at = after ? Date.parse(after)
     : header('x-ratelimit-remaining') === '0' ? Number(header('x-ratelimit-reset')) * 1000 : NaN;
-  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
+  return Number.isFinite(at) ? Math.max(0, at - now()) : null;
 }
 
 /** Repeat a safe HTTP request after a provider outage or transport failure. */
 async function retryHttp(request, {
   attempts = 3, sleep = delay, backoff = (attempt) => 1000 * attempt,
-  retryStatus = transientStatus, retryError = transportError, onRetry,
+  retryStatus = transientStatus, retryError = transportError, onRetry, now = Date.now,
 } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     let reason;
@@ -29,7 +30,7 @@ async function retryHttp(request, {
     try {
       const response = await request();
       if (attempt === attempts) return response;
-      const limit = rateLimitWait(response);
+      const limit = rateLimitWait(response, now);
       if (limit === null) {
         if (!retryStatus(response.status)) return response;
       } else {
