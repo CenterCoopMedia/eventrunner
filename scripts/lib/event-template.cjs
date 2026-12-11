@@ -116,7 +116,6 @@ const EXCLUDED_REASONS = Object.freeze({
   speaker_invites: 'credentials',
   auth_challenges: 'credentials',
   auth_rate_limits: 'rate limits',
-  auth_ip_rate_limits: 'rate limits',
   auth_send_ceiling: 'rate limits',
   feedback_rate_limits: 'rate limits',
   change_request_rate_limits: 'rate limits',

@@ -255,7 +255,7 @@ const EXCLUDED = Object.freeze([
   { source: 'config/providers', reason: 'Provider wiring for this deployment. Secrets live in Secret Manager and never in Firestore.' },
   { source: '*_drafts, cmsVersionHistory, cmsPublishQueue, cmsMeta', reason: 'Editing state. Every file holds live records only: a draft that was never published is not in the package. A hidden live record is, with visible: false (Hidden: yes in a CSV file).' },
   { source: 'admin_logs', reason: 'The audit log stays with the deployment. Request it separately.' },
-  { source: 'auth_challenges, auth_rate_limits, auth_ip_rate_limits, auth_send_ceiling', reason: 'Sign-in codes and limits. Credentials.' },
+  { source: 'auth_challenges, auth_rate_limits, auth_send_ceiling', reason: 'Sign-in codes and limits. Credentials.' },
   { source: '*_rate_limits', reason: 'Rate-limit windows. Operational only.' },
   { source: 'sent_emails, email_claims, email_templates', reason: 'The outbound mail log and its bodies.' },
   { source: 'speaker_invites, speaker_slugs', reason: 'Invite token hashes and slug reservations.' },

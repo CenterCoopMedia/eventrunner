@@ -20,7 +20,6 @@ const { isAlreadyExists } = require('../email/send.cjs').internals;
 
 const {
   takeRateLimitSlot,
-  takeIpRateLimitSlot,
   takeGlobalSendSlot,
   releaseGlobalSendSlot,
   createChallenge,
@@ -31,7 +30,6 @@ const {
   normalizeEmail,
   internals: challengeInternals,
 } = require('./challenges.cjs');
-const { internals: { extractClientIp, hashIp } } = require('../telemetry/clientErrors.cjs');
 const { render } = require('../email/render.cjs');
 const { getDefaultTemplate, loadTemplate } = require('../email/templates.cjs');
 
@@ -236,13 +234,6 @@ function createSendOtpHandler({
     const slot = await takeRateLimitSlot({ db, email, now });
     if (slot.limited) {
       rateLimited(slot.retryAfterMs);
-      return;
-    }
-    // One caller cycling through addresses never trips a per-address
-    // bucket; its own IP bucket stops it before it spends the ceiling.
-    const ipSlot = await takeIpRateLimitSlot({ db, ipHash: hashIp(extractClientIp(req)), now });
-    if (ipSlot.limited) {
-      rateLimited(ipSlot.retryAfterMs);
       return;
     }
 

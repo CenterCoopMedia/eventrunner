@@ -271,9 +271,7 @@ browser gets the new bundle.
 Enforcement covers the sign-in code request, its verification and public ticket
 checkout (`ticketingCheckout`, paid and free). Staff comp orders and the ticket
 catalog are not gated. A refused request gets one 401 answer: "This request
-could not be verified. Reload the page and try again." The sign-in code request
-is also limited to 30 per 15 minutes per client IP, whether or not App Check is
-on.
+could not be verified. Reload the page and try again."
 
 Full list, with descriptions: `.env.example`.
 

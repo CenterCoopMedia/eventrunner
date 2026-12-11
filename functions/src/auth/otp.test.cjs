@@ -216,26 +216,6 @@ test('a broken auth.otp override falls back to the default and notifies the oper
 
 // --- issue #45: infra-level throttles ----------------------------------------
 
-test('one client IP cycling through addresses is limited at its own bucket', async () => {
-  const { sent, handler } = sendDeps({});
-  const from = (ip, i) => ({ method: 'POST', headers: { 'x-forwarded-for': `203.0.113.250, ${ip}` }, body: { email: `cycle-${ip}-${i}@example.org` } });
-  for (let i = 0; i < challengeInternals.IP_RATE_LIMIT_MAX; i += 1) {
-    const res = fakeRes();
-    await handler(from('198.51.100.7', i), res);
-    assert.equal(res.statusCode, 200);
-  }
-  const limited = fakeRes();
-  await handler(from('198.51.100.7', 'next'), limited);
-  assert.equal(limited.statusCode, 429);
-  assert.equal(limited.body.error.code, 'rate-limited');
-  assert.ok(limited.body.error.retryAfterSeconds > 0);
-  // The first forwarded entry is the caller's to forge; only the last counts.
-  const other = fakeRes();
-  await handler(from('198.51.100.8', 0), other);
-  assert.equal(other.statusCode, 200);
-  assert.equal(sent.length, challengeInternals.IP_RATE_LIMIT_MAX + 1);
-});
-
 test('the send ceiling trips on distinct addresses the per-email bucket never sees', async () => {
   let clock = 1_000_000;
   const { db, sent, notices, handler } = sendDeps({

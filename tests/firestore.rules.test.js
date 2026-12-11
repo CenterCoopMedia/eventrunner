@@ -664,7 +664,6 @@ describe("server-only collections stay deny-all", () => {
   for (const c of [
     "auth_challenges",
     "auth_rate_limits",
-    "auth_ip_rate_limits",
     "auth_send_ceiling",
     "sent_emails",
     "email_claims",
