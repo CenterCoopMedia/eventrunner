@@ -23,14 +23,22 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # One suite per checkout. Two suites in one checkout would share e2e/.tmp,
 # test-results, the generated test fixtures and the Vite cache. A second
 # suite on this machine runs from another checkout with its own
-# E2E_PORT_SLOT (scripts/dev/e2e-ports.cjs). The emulators inherit the lock,
-# so it holds until the last of them exits.
+# E2E_PORT_SLOT (scripts/dev/e2e-ports.cjs). mkdir is the lock because it
+# is atomic everywhere; macOS has no flock. A lock whose process has died is
+# stale and is taken over.
+LOCK="$PWD/e2e/.tmp/run.lock"
 mkdir -p "$PWD/e2e/.tmp"
-exec 9>"$PWD/e2e/.tmp/run.lock"
-if ! flock -n 9; then
-  echo "run-e2e.sh: an e2e suite is already running in this checkout. Run it from another checkout with its own E2E_PORT_SLOT." >&2
-  exit 1
+if ! mkdir "$LOCK" 2>/dev/null; then
+  owner="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+    echo "run-e2e.sh: an e2e suite (pid $owner) is already running in this checkout. Run it from another checkout with its own E2E_PORT_SLOT." >&2
+    exit 1
+  fi
+  rm -r -- "$LOCK"
+  mkdir "$LOCK"
 fi
+echo "$$" > "$LOCK/pid"
+trap 'rm -r -- "$LOCK"' EXIT
 
 ARTIFACTS="$PWD/e2e/.tmp"
 if [[ "${PLAYWRIGHT_TEXT_SETTINGS:-}" == true ]]; then
