@@ -81,7 +81,8 @@ function affectedUids(before, after) {
 /**
  * Whether the account holds a valid ticket that may approve it without staff.
  * A free or complimentary Stripe seat does not: anyone could claim one and read
- * the attendee list. One order can mix paid and free seats, so this reads the
+ * the attendee list. An organizer can accept that with
+ * `autoApproveFreeTickets`, which skips this check. One order can mix paid and free seats, so this reads the
  * price of the claimed seat, not the order total. Other providers record no
  * price here, so their valid tickets count, and the admin setting warns about
  * free tickets. A Stripe seat that cannot be read does not count.
@@ -161,8 +162,10 @@ async function recomputeEntitlement({ db, uid, env = process.env, now = () => ne
     if (!userSnap.exists) {
       return { uid, action: 'missing', registrationStatus: null, approvalSource: null };
     }
-    const features = await tx.get(db.collection('config').doc('features'));
-    const autoApprove = features.data()?.autoApproveTicketHolders === true;
+    const features = (await tx.get(db.collection('config').doc('features'))).data();
+    const autoApprove = features?.autoApproveTicketHolders === true;
+    // The organizer accepted that anyone who claims a free seat can read the attendee list.
+    const approveFree = autoApprove && features?.autoApproveFreeTickets === true;
     const tickets = (await tx.get(claimed)).docs.map((ticket) => ticket.data() || {});
     const validTickets = tickets.filter((ticket) => ticket.status === VALID);
     const resourcePolicy = await readTicketResourcePolicy({ db, tx, env });
@@ -174,15 +177,16 @@ async function recomputeEntitlement({ db, uid, env = process.env, now = () => ne
 
     const hasValidTicket = validTickets.length > 0;
     const entitled = computeEntitlement({ hasValidTicket, approvalSource });
-    const paidFor = autoApprove && hasValidTicket && await holdsPaidTicket({ db, tx, tickets: validTickets });
+    const ticketApproves = autoApprove && hasValidTicket && (approveFree || await holdsPaidTicket({ db, tx, tickets: validTickets }));
 
     let next = current;
     let nextSource = approvalSource;
 
     // A ticket remains valid when automatic approval is disabled, or when only
-    // a free ticket is left, but it no longer supplies staff approval. Explicit
+    // a free ticket is left and free tickets need review, but it no longer
+    // supplies staff approval. Explicit
     // admin grants remain intact.
-    if ((!autoApprove || (hasValidTicket && !paidFor)) && approvalSource === 'ticket' &&
+    if ((!autoApprove || (hasValidTicket && !ticketApproves)) && approvalSource === 'ticket' &&
         isValidTransition(current, 'ticketed', 'auto_approval_disabled')) {
       next = 'ticketed';
       nextSource = null;
@@ -196,7 +200,7 @@ async function recomputeEntitlement({ db, uid, env = process.env, now = () => ne
       if (hasValidTicket && isValidTransition(current, 'ticketed', 'ticket_claimed')) {
         next = 'ticketed';
       }
-      if (paidFor && isValidTransition(next, 'approved', 'auto_approve')) {
+      if (ticketApproves && isValidTransition(next, 'approved', 'auto_approve')) {
         next = 'approved';
         nextSource = 'ticket';
       }
@@ -304,7 +308,8 @@ function createOnTicketWritten({ db, auth, env = process.env, now = () => new Da
 /**
  * The accounts an approval-policy change can move: ticket-derived approvals
  * (back to `ticketed` when the policy turns off) and `ticketed` accounts
- * (to `approved` when it turns on with a paid ticket held, #1779).
+ * (to `approved` when it turns on with a paid ticket held, #1779, or with
+ * any valid ticket once free tickets are approved too).
  */
 const POLICY_SWEEP = [['approvalSource', 'ticket'], ['registrationStatus', 'ticketed']];
 

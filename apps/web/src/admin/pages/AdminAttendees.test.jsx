@@ -438,6 +438,49 @@ describe('AdminAttendees record and delete', () => {
     expect(answers.getAllByText('Asked as: not recorded')).toHaveLength(2);
   });
 
+  it('lists every question with No answer when the person has not answered', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await pushRegistration({ revision: 1, standard: { accessNeeds: { enabled: true } }, custom: [{ id: 'q_role', kind: 'short_text', label: 'Your newsroom role', help: '', required: false, choices: [] }] }, []);
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const answers = within(screen.getByRole('region', { name: 'Registration answers' }));
+    expect(answers.getByText('No answers yet.')).toBeInTheDocument();
+    expect(answers.getByText('Access needs (private)')).toBeInTheDocument();
+    expect(answers.getByText('Your newsroom role')).toBeInTheDocument();
+    expect(answers.getAllByText('No answer')).toHaveLength(2);
+  });
+
+  it('keeps answers to questions the form no longer asks', async () => {
+    render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
+    await pushRows([row()]);
+    await pushRegistration(
+      { revision: 3, standard: { accessNeeds: { enabled: true } }, custom: [] },
+      [{
+        id: 't-ada',
+        uid: row().id,
+        answers: { accessNeeds: 'Step-free stage.', q_beat: ['Courts', 'Schools'], dietary: { choices: ['Vegan'], other: null }, q_old: 'Kept as typed', q_blank: null },
+        questions: [
+          { id: 'accessNeeds', name: 'Access needs', label: 'Access needs', help: '', kind: 'long_text', choices: [] },
+          { id: 'q_beat', name: 'Beats you cover', label: 'Which beats do you cover?', help: '', kind: 'many_choices', choices: ['Courts', 'Schools'] },
+        ],
+      }],
+    );
+    fireEvent.click(table().getByRole('button', { name: /^Ada Lovelace/ }));
+    const answers = within(screen.getByRole('region', { name: 'Registration answers' }));
+    expect(answers.getByText('Step-free stage.')).toBeInTheDocument();
+    expect(answers.getByText('Beats you cover')).toBeInTheDocument();
+    expect(answers.getByText('Asked as “Which beats do you cover?”')).toBeInTheDocument();
+    expect(answers.getByText('Courts; Schools')).toBeInTheDocument();
+    // A turned-off standard question keeps its private label and reads its value.
+    expect(answers.getByText('Dietary needs (private)')).toBeInTheDocument();
+    expect(answers.getByText('Vegan')).toBeInTheDocument();
+    // No snapshot names it, so the words it was asked in are not recorded.
+    expect(answers.getByText('Removed question')).toBeInTheDocument();
+    expect(answers.getByText('Kept as typed')).toBeInTheDocument();
+    expect(answers.getAllByText('No longer on the form')).toHaveLength(3);
+    expect(answers.queryByText('No answer')).toBeNull();
+  });
+
   it('labels the ticket name and unclaimed answers in the matching account record', async () => {
     render(<MemoryRouter><AdminAttendees /></MemoryRouter>);
     await pushRows([row({ displayName: ' ' })]);

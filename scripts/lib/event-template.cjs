@@ -23,7 +23,7 @@
  * not quietly trimmed.
  */
 
-const { KNOWN_FEATURE_KEYS } = require('shared/config');
+const { APPROVAL_FEATURE_KEYS, KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
 const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
 const { BLOCK_TYPES } = require('../../functions/src/cms/blockTypes.cjs');
@@ -302,7 +302,7 @@ function pickTheme(theme) {
 function pickFeatures(features, { transferring = true } = {}) {
   // Monitoring and attendee approval belong to the target deployment.
   const portable = KNOWN_FEATURE_KEYS.filter((key) => key !== 'coreWebVitals' &&
-    (!transferring || key !== 'autoApproveTicketHolders'));
+    (!transferring || !APPROVAL_FEATURE_KEYS.includes(key)));
   const value = {};
   for (const key of portable) {
     if (typeof features?.[key] === 'boolean') value[key] = features[key];

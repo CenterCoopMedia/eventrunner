@@ -96,6 +96,29 @@ test('a free or complimentary Stripe seat does not approve without staff', async
   assert.equal(stored.approvalSource, null);
 });
 
+test('autoApproveFreeTickets approves a free seat, and only with automatic approval on', async () => {
+  const free = `ord_${'f'.repeat(40)}`;
+  const seeded = () => makeFakeDb({
+    'users/uid-ada': user(),
+    'tickets/tkt-free': ticket({ externalId: 'tkt-free', orderId: free }),
+    [`ticket_orders/${free}`]: { totalAmount: 0, lines: [{ unitAmount: 0 }], seats: [{ externalId: 'tkt-free', lineIndex: 0 }] },
+  });
+
+  const approved = seeded();
+  await recompute(approved, config({ autoApproveTicketHolders: true, autoApproveFreeTickets: true }));
+  assert.equal(approved.read('users', 'uid-ada').registrationStatus, 'approved');
+  assert.equal(approved.read('users', 'uid-ada').approvalSource, 'ticket');
+
+  const ignored = seeded();
+  await recompute(ignored, config({ autoApproveFreeTickets: true }));
+  assert.equal(ignored.read('users', 'uid-ada').registrationStatus, 'ticketed');
+
+  // Turning free approval off returns the account to review; the ticket stays.
+  await recompute(approved, autoApproveOn);
+  assert.equal(approved.read('users', 'uid-ada').registrationStatus, 'ticketed');
+  assert.equal(approved.read('users', 'uid-ada').approvalSource, null);
+});
+
 test('with the flag off a ticketed account stays ticketed, never approved', async () => {
   const db = makeFakeDb({
     'users/uid-ada': user({ registrationStatus: 'ticketed' }),

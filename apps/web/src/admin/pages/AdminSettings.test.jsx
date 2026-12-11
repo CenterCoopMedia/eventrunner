@@ -1171,7 +1171,7 @@ describe('feature flags', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     }
     expect(screen.getByRole('switch', { name: 'Field performance monitoring' })).toBeChecked();
-    expect(screen.getByText('2 of 21 features on. Changes take effect after you save.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 22 features on. Changes take effect after you save.')).toBeInTheDocument();
 
     const schedule = screen.getByRole('switch', { name: 'Public schedule' });
     fireEvent.click(screen.getByText('Show the public schedule.'));
