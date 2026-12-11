@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 
 const { render, validateTemplateBody, buildGlobalTokens, internals } = require('./render.cjs');
 
@@ -87,14 +88,11 @@ test('an _html token leaves no tag in the text body, however it is nested', () =
   assert.equal(footer, 'Aipt>x>B<>C<p');
 });
 
-test('stripHtmlToText is linear on unclosed and nested brackets', () => {
+test('stripHtmlToText is linear on unclosed and nested brackets', async () => {
   // The earlier tag pattern took seconds on unclosed brackets at a quarter of
-  // this size, so the 500 ms ceiling leaves room for a slow CI worker.
-  for (const html of ['<'.repeat(200000), '<a'.repeat(100000), '<>'.repeat(100000), '&amp;'.repeat(40000)]) {
-    const started = performance.now();
-    internals.stripHtmlToText(html);
-    const elapsed = performance.now() - started;
-    assert.ok(elapsed < 500,`${html.slice(0, 4)}... took ${elapsed.toFixed(1)} ms`);
+  // the larger size.
+  for (const [unit, size] of [['<', 20000], ['<a', 10000], ['<>', 10000], ['&amp;', 4000]]) {
+    await assertLinearTime(unit, (n) => unit.repeat(n), internals.stripHtmlToText, size);
   }
 });
 

@@ -1381,17 +1381,26 @@ test('fetchTemplate: a stalled hosting connection aborts and serves the held cop
     });
   };
 
-  const startedAt = Date.now();
-  const served = await fetchTemplate({
-    publicBase: 'https://example.org/',
-    fetchImpl: stalled,
-    now: () => 60 * 1000,
-    timeoutMs: 25,
-  });
+  // Record the deadline the reader asks for, so the test can show it is the
+  // one it was given and not the function's own default.
+  const deadlines = [];
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => { deadlines.push(ms); return timeout.call(AbortSignal, ms); };
+  let served;
+  try {
+    served = await fetchTemplate({
+      publicBase: 'https://example.org/',
+      fetchImpl: stalled,
+      now: () => 60 * 1000,
+      timeoutMs: 25,
+    });
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
   assert.equal(served, 'HELD');
   assert.ok(sawSignal, 'the fetch is given a signal to abort on');
-  // The reader waited on the deadline, not on the function's own timeout.
-  assert.ok(Date.now() - startedAt < 2000);
+  assert.equal(sawSignal.reason?.name, 'TimeoutError', 'the deadline ended the wait');
+  assert.deepEqual(deadlines, [25]);
 });
 
 test('fetchTemplate: a stall with nothing ever fetched throws rather than hanging', async () => {

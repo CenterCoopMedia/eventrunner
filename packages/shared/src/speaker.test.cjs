@@ -3,6 +3,7 @@
 const test = require('node:test');
 const { describe, it } = test;
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 
 const {
   ADMIN_SETTABLE_STATUSES,
@@ -108,16 +109,14 @@ test('unknown fields are rejected by name', () => {
   assert.deepEqual(verdict.errors, ['sessionInfo: unknown speaker field']);
 });
 
-test('a long hostile email is refused in linear time', () => {
+test('a long hostile email is refused in linear time', async () => {
   // The previous address pattern backtracked over every dot in the domain
-  // and took over 30 s on this value, so the 500 ms ceiling leaves room for a
-  // slow CI worker.
-  const started = performance.now();
-  const verdict = validateSpeaker({ email: `!@!.${'!.'.repeat(100000)}@` }, { partial: true });
-  const elapsed = performance.now() - started;
-  assert.ok(elapsed < 500,`validation took ${elapsed.toFixed(1)} ms`);
-  assert.equal(verdict.ok, false);
-  assert.match(verdict.errors[0], /^email: /);
+  // and took over 30 s at the larger size.
+  await assertLinearTime('hostile speaker email', (n) => `!@!.${'!.'.repeat(n)}@`, (email) => {
+    const verdict = validateSpeaker({ email }, { partial: true });
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.errors[0], /^email: /);
+  }, 10000);
 });
 
 test('invited and accepted are not admin-settable statuses', () => {

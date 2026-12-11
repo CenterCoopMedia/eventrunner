@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('../../../scripts/lib/linear-time.cjs');
 const { EMAIL_ADDRESS_RE, isEmailAddress } = require('./email.cjs');
 
 // The spelling every validator used before this module. It accepts the right
@@ -34,21 +35,17 @@ test('the linear spelling accepts exactly what the previous spelling accepted', 
   assert.ok(checked > 20000);
 });
 
-test('a long hostile value is refused in linear time', () => {
+test('a long hostile value is refused in linear time', async () => {
   // The previous spelling took seconds on this input: every dot in the
   // domain was tried against every later position before the final space
-  // made the match fail. At this size it would take over 30 s, so a 500 ms
-  // ceiling leaves room for a slow CI worker and still catches the old cost.
-  for (const value of [
-    `!@!.${'!.'.repeat(100000)} `,
-    `a@${'.'.repeat(200000)} `,
-    `${'a'.repeat(200000)}@`,
-    `a@b${'.a'.repeat(100000)}@`,
+  // made the match fail, which grows far faster than the input.
+  for (const [make, size] of [
+    [(n) => `!@!.${'!.'.repeat(n)} `, 10000],
+    [(n) => `a@${'.'.repeat(n)} `, 20000],
+    [(n) => `${'a'.repeat(n)}@`, 20000],
+    [(n) => `a@b${'.a'.repeat(n)}@`, 10000],
   ]) {
-    const started = performance.now();
-    assert.equal(isEmailAddress(value), false);
-    const elapsed = performance.now() - started;
-    assert.ok(elapsed < 500,`${value.length} characters took ${elapsed.toFixed(1)} ms`);
+    await assertLinearTime(make(1), make, (value) => assert.equal(isEmailAddress(value), false), size);
   }
 });
 
@@ -74,13 +71,13 @@ test('mailing addresses require visible text and refuse the setup placeholder', 
   }
 });
 
-test('mailing-address scanning stays linear with many unmatched opening brackets', () => {
+test('mailing-address scanning stays linear with many unmatched opening brackets', async () => {
   const { hasMailingAddress } = require('./email.cjs');
-  const openings = '<'.repeat(200000);
-  const started = performance.now();
-  assert.equal(hasMailingAddress(openings), true);
-  assert.equal(hasMailingAddress(`<p>${openings}</p>`), false);
-  assert.ok(performance.now() - started < 500, 'opening brackets must not cause repeated suffix scans');
+  // Opening brackets must not cause repeated suffix scans.
+  await assertLinearTime('unmatched openings', (n) => '<'.repeat(n), (openings) => {
+    assert.equal(hasMailingAddress(openings), true);
+    assert.equal(hasMailingAddress(`<p>${openings}</p>`), false);
+  }, 20000);
 });
 
 test('normalizeEmail gives the one comparable form of an address', () => {

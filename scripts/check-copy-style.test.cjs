@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { assertLinearTime } = require('./lib/linear-time.cjs');
 const {
   collectFiles,
   extractVisibleFragments,
@@ -239,18 +240,15 @@ test('html script and style bodies are not prose, whatever their end tag spells'
   }
 });
 
-test('unclosed comments, code blocks, and end tags are masked in linear time', () => {
+test('unclosed comments, code blocks, and end tags are masked in linear time', async () => {
   // A lazy pattern retried the rest of the file from every unclosed opening,
-  // which took seconds here. 500 ms leaves room for a slow CI worker.
-  for (const [source, file] of [
-    [`<script>${'</script '.repeat(200000)}`, 'docs/example.html'],
-    [`<style>${'<style '.repeat(200000)}`, 'docs/example.html'],
-    ['<!--'.repeat(200000), 'docs/example.md'],
+  // which took seconds at the larger size.
+  for (const [make, file] of [
+    [(n) => `<script>${'</script '.repeat(n)}`, 'docs/example.html'],
+    [(n) => `<style>${'<style '.repeat(n)}`, 'docs/example.html'],
+    [(n) => '<!--'.repeat(n), 'docs/example.md'],
   ]) {
-    const started = performance.now();
-    findFindings(source, file);
-    const elapsed = performance.now() - started;
-    assert.ok(elapsed < 500, `${source.slice(0, 9)}... took ${elapsed.toFixed(1)} ms`);
+    await assertLinearTime(make(1), make, (source) => findFindings(source, file), 20000);
   }
 });
 
