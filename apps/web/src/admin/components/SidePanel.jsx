@@ -4,7 +4,7 @@ import AdminIconControl from './AdminIconControl.jsx';
 import { ghostButtonClass } from './formControls.jsx';
 import useModalDialog, { wrapModalTab } from './useModalDialog.js';
 import './sidePanel.css';
-import { EditHoldFields, EditHoldStatus, useEditHold } from '../editHold.jsx';
+import { EditHoldBar, EditHoldFields, EditHoldStatus, useEditHold } from '../editHold.jsx';
 
 /**
  * A record opened beside its list: a modal dialog docked to the right, and
@@ -70,8 +70,11 @@ export default function SidePanel({ title, status, menu, footer, onClose, busy =
             <EditHoldStatus hold={hold} />
             <EditHoldFields hold={hold}>{children}</EditHoldFields>
           </div>
-          {/* Only the holder's footer acts; Close in the head still closes. */}
-          {footer ? <footer className="admin-side-panel__foot"><fieldset disabled={!hold.canSave} className="contents">{footer}</fieldset></footer> : null}
+          {/* While this tab cannot save, the hold bar takes the footer's
+              place; Close in the head still closes. A holder who is asked
+              for the record sees the bar above their footer. */}
+          {hold.barred ? <footer className="admin-side-panel__foot admin-side-panel__foot--hold"><EditHoldBar hold={hold} placement="panel" /></footer> : null}
+          {footer && hold.canSave ? <footer className="admin-side-panel__foot">{footer}</footer> : null}
         </div>
       </dialog>
     </div>,

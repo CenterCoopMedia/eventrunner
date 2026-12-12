@@ -1,20 +1,21 @@
-// One editor at a time (#1708) on the real surface, with two signed-in
-// browsers. The seeded operator (no display name, so "Another organizer")
-// opens a seeded update and holds it. A staff member with a made-up display
-// name opens the same update and reads it, its fields disabled, and the hold
-// line does not move the page (layout shift 0 on a slow network with no
-// cache, at desktop and phone width). The staff member asks; the operator
-// gives it, keeping the words they typed on screen unsaved. The operator
-// asks back, the staff member keeps editing, and the operator takes it over
-// now. Closing the editor ends the hold.
+// One editor at a time (#1708, #1902) on the real surface, with two
+// signed-in browsers. The seeded operator has no display name, so the hold
+// bar names them by their account. They open a seeded update and hold it. A
+// staff member with a made-up display name opens the same update and reads
+// it: the bar says who has it, its fields are disabled, a press on one moves
+// focus to the bar, and the page does not move (layout shift 0 on a slow
+// network with no cache). The staff member asks; the operator gives it,
+// keeping the words they typed on screen unsaved, then takes it back after
+// the confirmation. A hold left by a browser that closed without letting go
+// is taken over in one step at phone width. Closing the editor ends the hold.
 //
 // config/bootstrap is restored when the file is done.
 import { test, expect } from '@playwright/test';
+import { Timestamp } from 'firebase-admin/firestore';
 import { ADMIN_EMAIL, adminAuth, adminDb, ensureUser, signIn } from './helpers.mjs';
 
 const STAFF_EMAIL = 'e2e-hold-staff@example.test';
 const STAFF_NAME = 'Quinn Ash';
-const NO_NAME = 'Another organizer';
 const EDITING = 'You are editing this. Anyone else who opens it can only read it.';
 
 // Layout shift since the page started: without recent input (load) and with it.
@@ -42,8 +43,26 @@ const shift = (page) => page.evaluate(() => globalThis.__shift);
 // The target is 0.00 at the two places a layout-shift score is read to.
 const shown = (value) => Number(value.toFixed(2));
 const line = (page, text) => page.locator('.admin-edit-hold').filter({ hasText: text });
+const bar = (page) => page.locator('.admin-hold-bar');
 // The app shell loads for most of a minute on Slow 4G with the cache off.
 const SLOW_LOAD = { timeout: 90_000 };
+
+// The bar's words and buttons are whole and on screen.
+async function expectUnclipped(page) {
+  const box = await bar(page).evaluate((element) => {
+    const text = element.querySelector('.admin-hold-bar__text');
+    const rect = element.getBoundingClientRect();
+    return {
+      textFits: text.scrollHeight <= text.clientHeight + 1 && text.scrollWidth <= text.clientWidth + 1,
+      inView: rect.top >= 0 && rect.left >= 0 && rect.bottom <= globalThis.innerHeight + 1 && rect.right <= globalThis.innerWidth + 1,
+      buttonsInside: [...element.querySelectorAll('button')].every((button) => {
+        const b = button.getBoundingClientRect();
+        return b.left >= rect.left - 1 && b.right <= rect.right + 1 && b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
+      }),
+    };
+  });
+  expect(box).toEqual({ textFits: true, inView: true, buttonsInside: true });
+}
 
 test.describe.serial('one editor at a time', () => {
   let seededBootstrap;
@@ -51,6 +70,8 @@ test.describe.serial('one editor at a time', () => {
   let holdRef;
   let operator;
   let staff;
+  let operatorUid;
+  let staffUid;
 
   test.beforeAll(async ({ browser }) => {
     const config = adminDb().collection('config');
@@ -60,7 +81,9 @@ test.describe.serial('one editor at a time', () => {
       staffEmails: [...(seededBootstrap.staffEmails ?? []), STAFF_EMAIL],
     });
     // An account only this file uses, so the name changes no other spec.
-    await adminAuth().updateUser(await ensureUser(STAFF_EMAIL), { displayName: STAFF_NAME });
+    staffUid = await ensureUser(STAFF_EMAIL);
+    await adminAuth().updateUser(staffUid, { displayName: STAFF_NAME });
+    operatorUid = await ensureUser(ADMIN_EMAIL);
     const updates = await adminDb().collection('cmsUpdates').limit(1).get();
     const updateId = updates.docs[0].id;
     updatePath = `/admin/updates/${encodeURIComponent(updateId)}`;
@@ -81,7 +104,7 @@ test.describe.serial('one editor at a time', () => {
     await staff?.close();
   });
 
-  test('a reader asks, the holder gives it or keeps it, and a reader who asked can take it over now', async () => {
+  test('a reader sees who has it, a press says why, and the record moves by ask, give and take over', async () => {
     test.setTimeout(240_000);
     const first = operator.pages()[0];
     await first.goto(updatePath);
@@ -90,63 +113,85 @@ test.describe.serial('one editor at a time', () => {
     await firstTitle.fill('Words the operator has not saved');
 
     const second = staff.pages()[0];
-    await second.setViewportSize({ width: 1280, height: 800 });
+    await second.setViewportSize({ width: 1440, height: 900 });
     await second.addInitScript(watchShift);
     await slowNetwork(staff, second);
     await second.goto(updatePath);
-    await expect(second.getByRole('status').filter({ hasText: `${NO_NAME} has been editing this since` })).toBeVisible(SLOW_LOAD);
+    // No display name: the account's address, as the admin's people records show it.
+    await expect(second.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible(SLOW_LOAD);
+    await expect(bar(second).getByRole('status')).toContainText('You can read it but not change it. They have had it open since');
+    await expect(line(second, `Read only. ${ADMIN_EMAIL} is editing this.`)).toBeVisible();
     const secondTitle = second.getByRole('textbox', { name: 'Title' });
     await expect(secondTitle).toBeDisabled();
-    await expect(second.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expectUnclipped(second);
     const loaded = await shift(second);
     console.log(`edit hold desktop load CLS ${loaded.load.toFixed(4)}`);
     expect(shown(loaded.load)).toBe(0);
 
+    // A press on a disabled field brings focus to the reason.
+    const box = await secondTitle.boundingBox();
+    await second.mouse.click(box.x + 20, box.y + box.height / 2);
+    await expect(bar(second).getByRole('status')).toBeFocused();
+    await expect(bar(second)).toHaveAttribute('data-nudge', '1');
+
     // Ask, and the holder gives it.
     await second.getByRole('button', { name: 'Ask to edit' }).click();
-    await expect(line(second, `Waiting for ${NO_NAME} to answer.`)).toBeVisible();
-    await expect(second.getByRole('button', { name: 'Take over now' })).toBeVisible();
+    await expect(bar(second).getByRole('status')).toContainText(`You asked to edit. Waiting for ${ADMIN_EMAIL} to answer.`);
     await expect(first.getByRole('alert').filter({ hasText: `${STAFF_NAME} wants to edit this.` })).toBeVisible();
     await first.getByRole('button', { name: `Give it to ${STAFF_NAME}` }).click();
     await expect(line(second, EDITING)).toBeVisible();
     await expect(secondTitle).toBeEnabled();
-    await expect(first.getByRole('alert')).toContainText(`You gave this to ${STAFF_NAME}. Your changes are not saved; copy any you need.`);
+    await expect(first.getByRole('alert')).toContainText(`You gave this to ${STAFF_NAME}. Your changes here are not saved. Copy anything you need.`);
     await expect(firstTitle).toHaveValue('Words the operator has not saved');
-    await expect(first.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expect(first.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
     expect((await holdRef.get()).data()).toMatchObject({ name: STAFF_NAME, handedOver: true });
 
-    // Ask back; the new holder keeps it; take it over now.
-    await first.getByRole('button', { name: 'Ask to edit' }).click();
-    await expect(second.getByRole('alert').filter({ hasText: `${NO_NAME} wants to edit this.` })).toBeVisible();
-    await second.getByRole('button', { name: 'Keep editing' }).click();
-    await expect(line(first, `${STAFF_NAME} is still editing this.`)).toBeVisible();
-    await first.getByRole('button', { name: 'Take over now' }).click();
+    // Take it back in one step, after the confirmation.
+    await first.getByRole('button', { name: 'Take over', exact: true }).click();
+    await expect(bar(first).getByRole('status')).toHaveText(
+      `Take over from ${STAFF_NAME}? ${STAFF_NAME}’s editor stops saving at once. Anything they typed and did not save stays on their screen for them to copy.`,
+    );
+    await first.getByRole('button', { name: 'Take over', exact: true }).click();
     await expect(line(first, EDITING)).toBeVisible();
-    await expect(second.getByRole('alert')).toContainText(`${NO_NAME} took over editing at`);
+    await expect(second.getByRole('alert')).toContainText(`${ADMIN_EMAIL} took over editing at`);
     const taken = (await holdRef.get()).data();
-    expect(taken).toMatchObject({ takenFromName: STAFF_NAME });
+    expect(taken).toMatchObject({ uid: operatorUid, takenFromName: STAFF_NAME });
     expect(taken).not.toHaveProperty('name');
+    await expectUnclipped(second);
 
     const after = await shift(second);
     console.log(`edit hold desktop CLS after the clicks: load ${after.load.toFixed(4)}, input ${after.input.toFixed(4)}`);
     expect(shown(after.load + after.input)).toBe(0);
 
+    await second.getByRole('button', { name: 'Close', exact: true }).first().click();
     await first.getByRole('button', { name: 'Close' }).click();
     await first.getByRole('button', { name: 'Discard changes' }).click();
     await expect.poll(async () => (await holdRef.get()).exists).toBe(false);
   });
 
-  test('the hold line keeps its place at phone width on a slow network', async () => {
+  test('a hold left by a browser that closed is taken over in one step at phone width, and nothing moves', async () => {
     test.setTimeout(180_000);
+    // The operator's browser closed on Dec. 10 without letting go.
+    await holdRef.set({ uid: operatorUid, tab: 'closed-tab', instance: 'closed-editor', since: Timestamp.fromDate(new Date('2026-12-10T21:49:00-05:00')) });
     const phone = await staff.newPage();
     await phone.setViewportSize({ width: 390, height: 844 });
     await phone.addInitScript(watchShift);
     await slowNetwork(staff, phone);
     await phone.goto(updatePath);
-    await expect(line(phone, EDITING)).toBeVisible(SLOW_LOAD);
+    await expect(phone.getByRole('region', { name: `${ADMIN_EMAIL} is editing this.` })).toBeVisible(SLOW_LOAD);
+    await expect(bar(phone).getByRole('status')).toContainText('They have had it open since Dec 10, 9:49 PM.');
+    await expectUnclipped(phone);
     const loaded = await shift(phone);
     console.log(`edit hold phone load CLS ${loaded.load.toFixed(4)}`);
     expect(shown(loaded.load)).toBe(0);
+
+    await phone.getByRole('button', { name: 'Take over', exact: true }).click();
+    await expectUnclipped(phone);
+    await phone.getByRole('button', { name: 'Take over', exact: true }).click();
+    await expect(line(phone, EDITING)).toBeVisible();
+    await expect(line(phone, EDITING).locator('p')).toBeFocused();
+    expect((await holdRef.get()).data()).toMatchObject({ uid: staffUid, takenFromUid: operatorUid });
+
     await phone.getByRole('button', { name: 'Close' }).click();
     await expect.poll(async () => (await holdRef.get()).exists).toBe(false);
   });

@@ -5,7 +5,7 @@ import { releaseAllEditHolds } from '../lib/editHoldRegistry.js';
 import EditorDisclosure from './components/EditorDisclosure.jsx';
 import { EditHold } from './editHold.jsx';
 import { useEditHoldCanSave, useEditHoldLocked } from './editHoldContext.js';
-import { askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, subscribeHold } from './editHoldSource.js';
+import { accountName, askHold, claimHold, giveHold, keepHold, leaveHold, newInstance, subscribeHold } from './editHoldSource.js';
 
 // Made-up people: this tab's (Rowan) and another organizer (Quinn).
 const ME = { uid: 'rowan', name: 'Rowan Field', tab: 'tab-1', instance: 'editor-1' };
@@ -22,6 +22,7 @@ vi.mock('./editHoldSource.js', () => ({
   giveHold: vi.fn(),
   leaveHold: vi.fn(),
   subscribeHold: vi.fn(),
+  accountName: vi.fn(),
 }));
 
 const at = (hours, minutes) => {
@@ -36,6 +37,7 @@ beforeEach(() => {
     vi.mocked(write).mockReset().mockResolvedValue(undefined);
   }
   vi.mocked(newInstance).mockReset().mockReturnValue('editor-1');
+  vi.mocked(accountName).mockReset().mockResolvedValue(null);
   vi.mocked(subscribeHold).mockReset().mockImplementation((key, onNext) => {
     push = (hold) => act(() => onNext(hold));
     return () => {};
@@ -124,23 +126,80 @@ describe('one editor at a time', () => {
   it('shows a reader who holds it and since when, read-only, and sends an ask', async () => {
     await open();
     push({ ...QUINN, since: at(14, 14) });
-    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash has been editing this since 2:14 PM. You can read it.');
+    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is editing this. You can read it but not change it. They have had it open since 2:14 PM.');
+    expect(screen.getByText('Read only. Quinn Ash is editing this.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Quinn Ash is editing this.' })).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Take over now' })).toBeNull();
 
     await press('Ask to edit');
     expect(askHold).toHaveBeenCalledWith('cmsUpdates/u1', 'editor-1');
     push({ ...QUINN, since: at(14, 14), ask: { ...ME, at: at(14, 20) } });
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for Quinn Ash to answer.');
+    expect(screen.getByRole('status')).toHaveTextContent('You asked to edit. Waiting for Quinn Ash to answer.');
     expect(screen.queryByRole('button', { name: 'Ask to edit' })).toBeNull();
 
     push({ ...QUINN, since: at(14, 14), ask: { ...ME, at: at(14, 20) }, answer: 'keep' });
-    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is still editing this.');
-    await press('Take over now');
+    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is still editing.');
+    await press('Take over');
+    await press('Take over');
     expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { takeOver: true });
 
     push({ ...ME, since: at(14, 30), takenFromUid: QUINN.uid, takenFromName: QUINN.name });
+    expect(screen.getByLabelText('Title')).toBeEnabled();
+  });
+
+  it('answers a press on a locked control by moving focus to the reason once, and moves the bar each time', async () => {
+    const onSubmit = vi.fn();
+    await open({ onSubmit });
+    push({ ...QUINN, since: at(14, 14) });
+    const bar = screen.getByRole('region', { name: 'Quinn Ash is editing this.' });
+    expect(bar).not.toHaveAttribute('data-nudge');
+    fireEvent.pointerUp(screen.getByLabelText('Title'));
+    const message = screen.getByRole('status');
+    expect(message).toHaveFocus();
+    expect(bar).toHaveAttribute('data-nudge', '1');
+    // The screen reader has heard the reason; a second press only moves the bar.
+    message.blur();
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Save' }));
+    expect(message).not.toHaveFocus();
+    expect(bar).toHaveAttribute('data-nudge', '0');
+    expect(onSubmit).not.toHaveBeenCalled();
+    // A new reason is said again.
+    push({ ...QUINN, since: at(14, 14), ask: { ...ME, at: at(14, 20) } });
+    fireEvent.pointerUp(screen.getByLabelText('Title'));
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('answers a refused save of whoever lost it the same way, and leaves their text alone', async () => {
+    await open();
+    push({ ...ME, since: at(14, 14) });
+    push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name });
+    const title = screen.getByLabelText('Title');
+    fireEvent.pointerUp(title);
+    expect(title).not.toHaveFocus();
+    expect(screen.getByRole('alert')).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toHaveFocus();
+  });
+
+  it('takes over in one step after a confirmation that says what happens to the other person', async () => {
+    await open();
+    push({ ...QUINN, since: at(14, 14) });
+    await press('Take over');
+    expect(claimHold).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Take over from Quinn Ash? Quinn Ash’s editor stops saving at once. Anything they typed and did not save stays on their screen for them to copy.');
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    await press('Keep reading');
+    expect(screen.getByRole('status')).toHaveTextContent('Quinn Ash is editing this.');
+    expect(screen.getByRole('button', { name: 'Ask to edit' })).toBeInTheDocument();
+
+    await press('Take over');
+    screen.getByRole('button', { name: 'Take over' }).focus();
+    await press('Take over');
+    expect(claimHold).toHaveBeenLastCalledWith('cmsUpdates/u1', 'editor-1', { takeOver: true });
+    push({ ...ME, since: at(14, 30), takenFromUid: QUINN.uid, takenFromName: QUINN.name });
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getByText('You are editing this. Anyone else who opens it can only read it.')).toHaveFocus();
     expect(screen.getByLabelText('Title')).toBeEnabled();
   });
 
@@ -168,9 +227,9 @@ describe('one editor at a time', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Unsaved words' } });
 
     push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name, handedOver: true });
-    expect(screen.getByRole('alert')).toHaveTextContent('You gave this to Quinn Ash. Your changes are not saved; copy any you need.');
+    expect(screen.getByRole('alert')).toHaveTextContent('You gave this to Quinn Ash. Your changes here are not saved. Copy anything you need.');
     push({ ...QUINN, since: at(14, 30), takenFromUid: ME.uid, takenFromName: ME.name });
-    expect(screen.getByRole('alert')).toHaveTextContent('Quinn Ash took over editing at 2:30 PM. Your changes are not saved; copy any you need.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Quinn Ash took over editing at 2:30 PM. Your changes here are not saved. Copy anything you need.');
     const title = screen.getByLabelText('Title');
     expect(title).toBeEnabled();
     expect(title).toHaveValue('Unsaved words');
@@ -183,12 +242,20 @@ describe('one editor at a time', () => {
     expect(askHold).toHaveBeenCalledTimes(1);
   });
 
-  it('names a person with no display name as another organizer, and the same person in another tab as you', async () => {
+  it('names a person with no display name by their account, else as another organizer, and the same person in another tab as you', async () => {
+    vi.mocked(accountName).mockImplementation(async (uid) => (uid === 'kit' ? 'kit@example.test' : null));
     await open();
     push({ uid: 'kit', tab: 'tab-3', since: at(9, 5) });
-    expect(screen.getByRole('status')).toHaveTextContent('Another organizer has been editing this since 9:05 AM.');
+    await act(async () => {});
+    expect(screen.getByRole('status')).toHaveTextContent('kit@example.test is editing this.');
+    expect(screen.getByRole('status')).toHaveTextContent('They have had it open since 9:05 AM.');
+    push({ uid: 'sky', tab: 'tab-4', since: at(9, 5) });
+    await act(async () => {});
+    expect(screen.getByRole('status')).toHaveTextContent('Another organizer is editing this.');
+    expect(accountName).toHaveBeenCalledTimes(2);
     push({ ...ME, tab: 'tab-2', since: at(8, 0) });
-    expect(screen.getByRole('status')).toHaveTextContent('You are editing this in another tab since 8:00 AM.');
+    expect(screen.getByRole('status')).toHaveTextContent('You are editing this in another tab. This tab can only read it. That tab has had it open since 8:00 AM.');
+    expect(accountName).toHaveBeenCalledTimes(2);
   });
 
   it('gives a reader Close, and keeps words typed before the hold was known selectable', async () => {
@@ -217,7 +284,8 @@ describe('one editor at a time', () => {
     await press('Ask to edit');
     push({ ...QUINN, since: at(9, 5), ask: { ...ME, at: at(9, 6) } });
     vi.mocked(claimHold).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(screen.getByRole('button', { name: 'Take over now' }));
+    await press('Take over');
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
     await act(async () => {});
     view.unmount();
     expect(leaveHold).toHaveBeenCalledTimes(1);

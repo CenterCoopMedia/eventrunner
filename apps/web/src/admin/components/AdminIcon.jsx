@@ -9,6 +9,7 @@ export default function AdminIcon({ name, className = '' }) {
     collapse: <path d="m14 6-6 6 6 6" />,
     expand: <path d="m10 6 6 6-6 6" />,
     refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 6a8 8 0 0 1 14 6M18 18a8 8 0 0 1-14-6" /></>,
+    lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
     edit: <><path d="m15 4 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14v6Z" /></>,
     remove: <path d="M5 12h14" />,
     delete: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" /></>,
