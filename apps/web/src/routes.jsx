@@ -1,9 +1,10 @@
 import { routePage } from './lib/routePage.jsx';
+import { withPageBlocks } from './components/blocks/registry.jsx';
 import { loadSpecimenPage, SPECIMEN_PATH } from './pages/specimen/specimenRoute.js';
 import { loadPresetRemaps } from './lib/presetRemaps.js';
 
 function pageRoute(path, importer, label, chunkName, shape) {
-  return Object.assign(routePage(importer, { chunkName }), { path, label, shape });
+  return Object.assign(routePage(withPageBlocks(importer, path), { chunkName }), { path, label, shape });
 }
 
 // The admin brings its own shell and access gate. Theme remaps are code,
