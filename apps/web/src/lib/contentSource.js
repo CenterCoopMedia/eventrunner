@@ -48,11 +48,15 @@ export function subscribeSpeakersPublic(onNext) {
   if (IS_DEMO) return NO_OVERLAY;
   const saved = Boolean(readSavedPublicBuild());
   return subscribeToFirebase(({ db, collection, onSnapshot }) => {
-    const next = skipEmptyCache((snapshot) => {
-      if (saved) recordPublicRead('speakers_public', snapshot.metadata?.fromCache === false ? 'server' : 'cache');
+    // Every answer reports its read status; only the content is guarded.
+    const deliver = skipEmptyCache((snapshot) => {
       if (saved && snapshot.metadata?.fromCache === true) return;
       onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
     });
+    const next = (snapshot) => {
+      if (saved) recordPublicRead('speakers_public', snapshot.metadata?.fromCache === false ? 'server' : 'cache');
+      deliver(snapshot);
+    };
     const target = collection(db, 'speakers_public');
     return subscribeWithRetry(
       (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
@@ -97,12 +101,18 @@ export function subscribeContentCollection(name, readSource, onNext, onConfirmed
       readSource === 'draft'
         ? collection(db, `${name}_drafts`)
         : query(collection(db, name), where('visible', '==', true));
-    const next = skipEmptyCache((snapshot) => {
+    // Every answer reports its read status; only the content is guarded.
+    // A dropped answer delays no automatic language choice: that also needs
+    // live config, which a dropped config answer never gives (#1883 review).
+    const deliver = skipEmptyCache((snapshot) => {
+      if (!saved || snapshot.metadata?.fromCache !== true) onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+    });
+    const next = (snapshot) => {
       const fromCache = snapshot.metadata?.fromCache;
       if (saved) recordPublicRead(name, fromCache === false ? 'server' : 'cache');
-      if (!saved || fromCache !== true) onNext(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      deliver(snapshot);
       onConfirmed?.(fromCache === false);
-    });
+    };
     return subscribeWithRetry(
       (onError) => onSnapshot(target, SERVER_CONFIRMATION, next, onError),
       (error) => {
