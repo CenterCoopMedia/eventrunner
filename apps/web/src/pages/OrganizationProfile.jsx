@@ -95,7 +95,8 @@ export default function OrganizationProfile() {
     if (serverError) alertRef.current?.focus();
   }, [serverError]);
 
-  useRouteResult(Boolean(user) && load.status === 'ready' && Boolean(form));
+  // An organization not yet on the site is a refusal and says nothing.
+  useRouteResult(Boolean(user) && load.status === 'ready' && Boolean(load.view?.organization) && Boolean(form));
 
   if (!user) {
     return (

@@ -2,7 +2,8 @@
 // deliberate ambiguity between "private" and "does not exist" (issue #17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import DeferredPage from '../components/DeferredPage.jsx';
 
 let features;
 let badgesConfig;
@@ -63,6 +64,31 @@ beforeEach(() => {
 });
 
 describe('AttendeeProfile', () => {
+  it('holds the navigation open for the next profile on the same page (issue 957)', async () => {
+    fetchPublicProfileMock.mockResolvedValue({ id: 'u1', displayName: 'Amara Diallo', badges: [] });
+    function Routed() {
+      const { pathname } = useLocation();
+      return <DeferredPage component={AttendeeProfile} label="profile" routeKey={pathname} />;
+    }
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/attendees/u1']}>
+          <Link to="/attendees/u2">Next attendee</Link>
+          <Routes><Route path="/attendees/:uid" element={<Routed />} /></Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    await screen.findByRole('heading', { name: 'Amara Diallo' });
+    // The second read starts when the page asks and takes longer than the
+    // 300 ms below which a route says nothing.
+    fetchPublicProfileMock.mockImplementation(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ id: 'u2', displayName: 'Bo Lindqvist', badges: [] }), 350);
+    }));
+    fireEvent.click(screen.getByRole('link', { name: 'Next attendee' }));
+    await screen.findByRole('heading', { name: 'Bo Lindqvist' }, { timeout: 2000 });
+    await waitFor(() => expect(document.querySelector('[data-route-result]')).toHaveTextContent('Finished loading profile.'));
+  });
+
   it('renders the attendee photo the projection carries', async () => {
     fetchPublicProfileMock.mockResolvedValue({
       id: 'u1',

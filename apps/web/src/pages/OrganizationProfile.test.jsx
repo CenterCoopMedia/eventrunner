@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { createRouteAttempt, RouteLoadingContext } from '../lib/routeLoading.jsx';
 
 let authValue;
 const showToastMock = vi.fn();
@@ -83,6 +84,24 @@ describe('OrganizationProfile', () => {
     renderPage();
     expect(await screen.findByText('Your organization is not on the site yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send for review' })).not.toBeInTheDocument();
+  });
+
+  it('gives the route no result for an organization not on the site yet, and one for the form (issue 957)', async () => {
+    const renderWithAttempt = () => {
+      const attempt = createRouteAttempt({ startedAt: 0 });
+      const view = render(<RouteLoadingContext.Provider value={attempt}><MemoryRouter><OrganizationProfile /></MemoryRouter></RouteLoadingContext.Provider>);
+      return { attempt, view };
+    };
+    getOwnOrganizationMock.mockResolvedValue({ organizationId: 'new-grant', organization: null, pending: null });
+    const unpublished = renderWithAttempt();
+    await screen.findByText('Your organization is not on the site yet');
+    expect(unpublished.attempt.result).toBeNull();
+    unpublished.view.unmount();
+
+    getOwnOrganizationMock.mockResolvedValue(LIVE);
+    const live = renderWithAttempt();
+    await screen.findByRole('heading', { level: 1, name: 'Beacon Fund' });
+    expect(live.attempt.result).not.toBeNull();
   });
 
   it('fills the form from the live profile, names the organization, and links its public page', async () => {
