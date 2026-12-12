@@ -227,6 +227,20 @@ describe('block renderer registry', () => {
     }
   });
 
+  it('reads the demo catch-all route\'s page from the hash route', async () => {
+    vi.resetModules();
+    vi.doMock('../../lib/demoMode.js', () => ({ IS_DEMO: true }));
+    window.history.pushState({}, '', '/#/faq?from=home');
+    try {
+      const fresh = await import('./registry.jsx');
+      await fresh.withPageBlocks(() => Promise.resolve({ default: () => null }), '*')();
+      expect(fresh.loadBlockRenderers(['faq_item'])).toBeNull();
+    } finally {
+      vi.doUnmock('../../lib/demoMode.js');
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('opens the route when one of its renderers fails to load', async () => {
     vi.resetModules();
     vi.doMock('./FaqItemBlock.jsx', () => { throw new Error('chunk failed'); });

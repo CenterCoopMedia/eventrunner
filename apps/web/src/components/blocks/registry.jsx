@@ -20,6 +20,7 @@ import ListItemBlock from './ListItemBlock.jsx';
 import UnknownBlock from './UnknownBlock.jsx';
 import snapshotPages from '@generated/pagesData.js';
 import snapshotSiteContent from '@generated/siteContent.js';
+import { IS_DEMO } from '../../lib/demoMode.js';
 
 export const loadLatestUpdatesBlock = () => import('./LatestUpdatesBlock.jsx');
 export const BlockRecoveryContext = createContext(false);
@@ -85,7 +86,11 @@ export function loadBlockRenderers(types) {
  * could. Reading live content first would hold the route on that read. */
 export function withPageBlocks(importer, path) {
   return () => {
-    const at = path === '*' ? globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1) : `/${path}`;
+    // The demo routes on the hash (HashRouter), as in /demo/#/faq.
+    const opened = IS_DEMO
+      ? globalThis.location.hash.slice(1).split('?')[0] || '/'
+      : globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+    const at = path === '*' ? opened : `/${path}`;
     const sections = new Set(snapshotPages.find((page) => page.path === at)?.sections?.map((section) => section.id));
     return Promise.all([
       importer(),
