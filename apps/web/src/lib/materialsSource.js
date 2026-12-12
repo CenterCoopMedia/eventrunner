@@ -11,7 +11,7 @@
 // only signed-in attendees (functions/src/materials/access.cjs).
 import { subscribeToFirebase } from './firebaseLoader.js';
 import { functionsOrigin } from './firebaseSettings.js';
-import { subscribeWithRetry } from './retrySubscription.js';
+import { SERVER_CONFIRMATION, skipEmptyCache, subscribeWithRetry } from './retrySubscription.js';
 
 // --- shared collection-wide subscription (issue #23 follow-up) -------------
 //
@@ -51,7 +51,7 @@ function attachSharedListener() {
   };
   return subscribeToFirebase(({ db, collection, onSnapshot }) => {
   return subscribeWithRetry(
-    (onListenerError) => onSnapshot(collection(db, 'session_materials_public'), regroupSnapshot, onListenerError),
+    (onListenerError) => onSnapshot(collection(db, 'session_materials_public'), SERVER_CONFIRMATION, skipEmptyCache(regroupSnapshot), onListenerError),
     failed,
   );
   }, failed);
