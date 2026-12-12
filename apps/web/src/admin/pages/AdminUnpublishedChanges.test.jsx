@@ -224,6 +224,8 @@ beforeEach(() => {
   runs.recent = null;
   runs.failed = null;
   runs.active.clear();
+  // lib/announce.js appends its regions to the body, which outlives a test.
+  document.querySelectorAll('[data-announcer]').forEach((node) => node.remove());
   runs.lost.clear();
   runs.unconfirmed.clear();
   staff = false;
@@ -408,6 +410,24 @@ describe('the Unpublished changes page', () => {
       expect(resultText()).toBe('Published. No unpublished changes.');
       expect(document.activeElement).toBe(elsewhere);
       expect(announced()).toBe('Published. No unpublished changes.');
+    });
+
+    it('says the finished line inside a dialog the organizer opened during the run', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      fireEvent.click(within(main()).getByRole('button', { name: 'Open the site' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Open the site to visitors?' });
+      // The dialog's region is there, empty, before the line arrives.
+      const region = dialog.querySelector('[data-announcer]');
+      expect(region).not.toBeNull();
+      expect(region).toHaveTextContent('');
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(region.textContent).toBe('Published. No unpublished changes.');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      const bodyRegion = [...document.querySelectorAll('[data-announcer]')].find((node) => node.parentElement === document.body);
+      expect(bodyRegion?.textContent ?? '').toBe('');
     });
 
     it('leaves the remaining count to the count line when the count listener is failing', async () => {
