@@ -109,7 +109,11 @@ export default function PendingChangesCount({ hidden = false }) {
       heard.current ??= total;
       return;
     }
-    if (heard.current !== null && heard.current !== total && (!released || speakOnRelease)) {
+    if (released && !speakOnRelease) {
+      // The run's result line said this count. Empty the region, so a later
+      // return to the total it last held is a change and is said.
+      setAnnouncement('');
+    } else if (heard.current !== null && heard.current !== total) {
       setAnnouncement(total === 0 ? 'No unpublished changes.' : `${pendingCountWords(total)}.`);
     }
     heard.current = total;

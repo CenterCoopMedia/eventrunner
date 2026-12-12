@@ -305,6 +305,21 @@ export default function AdminUnpublishedChanges() {
     }
   });
 
+  // Another action is about to replace a "Published." that still waits for
+  // its run (a second publish, or the site-launch dialog). The line will not
+  // be completed: the count line says the count instead (statesRemaining is
+  // false once awaitingRef is), and "Published." is said now, where focus is,
+  // unless focus is on the line and the reader heard it there.
+  function endWaitingLine() {
+    completed.current = null;
+    if (!awaitingRef.current) return;
+    awaitingRef.current = false;
+    const active = document.activeElement;
+    if (active && active === resultRef.current) return;
+    takeBack.current?.();
+    takeBack.current = announce(active ?? resultRef.current, 'Published.');
+  }
+
   const resultKey = notice?.key ?? busyKey;
   const groups = groupPending(docsByCollection).map((group) => {
     const docs = new Map((docsByCollection[group.choice.id] ?? []).map((doc) => [doc.id, doc]));
@@ -323,10 +338,12 @@ export default function AdminUnpublishedChanges() {
     busyRef.current = true;
     pressedRef.current = event.currentTarget;
     resultShownRef.current = false;
-    awaitingRef.current = false;
-    completed.current = null;
-    takeBack.current?.();
-    takeBack.current = null;
+    if (awaitingRef.current) endWaitingLine();
+    else {
+      completed.current = null;
+      takeBack.current?.();
+      takeBack.current = null;
+    }
     setBusyKey(key);
     setNotice(null);
     let result;
@@ -356,6 +373,8 @@ export default function AdminUnpublishedChanges() {
     if (busyRef.current) return;
     const key = launchDialog;
     busyRef.current = true;
+    // Both outcomes below can replace the notice.
+    endWaitingLine();
     setBusyKey(key);
     setLaunchError(null);
     try {
