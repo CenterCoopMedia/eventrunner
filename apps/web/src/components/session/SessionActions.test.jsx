@@ -291,6 +291,19 @@ describe('BookmarkAction', () => {
     }
   });
 
+  it('keeps its glyph slot while the profile loads, so a long check still queues for the figure', () => {
+    renderActions({
+      features: { sessionBookmarks: true },
+      auth: { user: { uid: 'u1' } },
+      profile: { attendeeAccess: false, status: 'pending-account', profileConfirmed: false, profileReady: false },
+    });
+    const checking = screen.getByRole('button', { name: 'Checking your saved sessions…' });
+    expect(checking).toHaveAttribute('aria-busy', 'true');
+    expect(checking).toHaveAttribute('data-held-slot');
+    expect(checking.querySelector('[data-held-glyph]')).toHaveClass('w-[1em]');
+    expect(checking.querySelector('[data-held-glyph]').textContent).toBe('');
+  });
+
   it('lets an approved attendee toggle the bookmark, optimistically', () => {
     setSessionBookmarkedMock.mockResolvedValue({ bookmarked: true, count: 1 });
     const attendee = {

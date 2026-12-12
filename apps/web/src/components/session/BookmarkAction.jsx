@@ -104,16 +104,17 @@ export default function BookmarkAction({ session, bookmarked = false }) {
     <button
       type="button"
       className={rowActionClass}
-      data-held-slot={profileLoading ? undefined : ''}
+      data-held-slot=""
       onClick={onClick}
       aria-disabled={pending || importing || profileLoading || undefined}
       aria-busy={pending || importing || profileLoading || undefined}
       aria-pressed={profileLoading ? undefined : isBookmarked}
     >
       {/* A text control has no padding for the busy figure, so while this
-          control owns it, heldFigure.css draws the ampersand over the star
-          in this fixed 1em slot: the label and width stay the same (#618). */}
-      {!profileLoading ? <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{isBookmarked ? '★' : '☆'}</span> : null}
+          control owns it, heldFigure.css draws the ampersand in this fixed
+          1em slot, over the star or, while the profile loads, in its place:
+          the label and width stay the same (#618). */}
+      <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '' : isBookmarked ? '★' : '☆'}</span>
       {profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark'}
     </button>
   );
