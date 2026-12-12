@@ -110,7 +110,15 @@ export function useRegistrationLink() {
       // staff may have published since, and only this stalled lookup could
       // say so. A confirmed legacy provider has no catalog revision, so its
       // published is false too, and it keeps its external link.
-      if (active) {
+      // A deploy that found no published catalog skips the fallback: on a
+      // slow phone the App Check script alone outlasts the wait, so the
+      // fallback would draw a button that the "not published" answer then
+      // removes (#1580). The lookup still runs, and a catalog published
+      // since still draws its button when it answers. A lookup that fails
+      // still draws the fallback (the catch below), so a client that opened
+      // sales after its last deploy keeps the button in an outage
+      // (coordinator ruling on #1580, Dec. 12, 2026).
+      if (active && ticketing?.catalogPublished !== false) {
         setResolved((current) => (current?.key === key
           && (current.published !== false || LEGACY_PROVIDERS.includes(current.provider))
           ? current : { key, provider: null, published: null }));
