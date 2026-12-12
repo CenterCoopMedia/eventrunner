@@ -183,6 +183,11 @@ const resultLine = () => main().querySelector('.admin-action-feedback');
 const countSaid = () => [...document.querySelectorAll('span.sr-only[aria-live="polite"]')]
   .map((node) => node.textContent).filter((text) => /unpublished change/.test(text)).join(' | ');
 const announced = () => document.querySelector('[data-announcer]')?.textContent ?? '';
+// What the announcer regions a reader can hear hold now: attached, and not
+// inside a closed dialog.
+const heard = () => [...document.querySelectorAll('[data-announcer]')]
+  .filter((node) => node.isConnected && !node.closest('dialog:not([open])'))
+  .map((node) => node.textContent).filter(Boolean);
 const resultText = () => resultLine()?.querySelector('.inline-grid > span')?.textContent ?? resultLine()?.textContent;
 const figure = () => main().querySelector('p[data-pending-total]');
 
@@ -433,24 +438,65 @@ describe('the Unpublished changes page', () => {
       expect(bodyRegion?.textContent ?? '').toBe('');
     });
 
-    it('says "Published." when the site is opened before the run ends, and lets the count line say the count', async () => {
-      launch.comingSoon = true;
-      const run = await startPublish();
+    async function openLaunchDialog(run, launchAnswer) {
       await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
       expect(resultText()).toBe('Published.');
+      fetch.mockImplementation((url) => (/cmsSetSiteLaunch$/.test(String(url)) ? launchAnswer() : Promise.resolve(ok({}))));
       fireEvent.click(within(main()).getByRole('button', { name: 'Open the site' }));
       const dialog = await screen.findByRole('dialog', { name: 'Open the site to visitors?' });
-      const region = dialog.querySelector('[data-announcer]');
       await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Open the site' })); });
-      // The waiting line was said in the dialog before the launch replaced it.
-      expect(region.textContent).toBe('Published.');
+      return dialog;
+    }
+
+    it('says "Published." on the page after a fast launch closes the dialog, and lets the count line say the count', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      await openLaunchDialog(run, () => Promise.resolve(ok({ comingSoon: false, changed: true })));
       expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // Said after the close, in a region the reader can hear.
+      expect(heard()).toEqual(['Published.']);
       act(() => sendCounts(countDoc()));
       act(() => runs.active.get(run.requestId)?.(run.row(['home', 'about'], 'done')));
       // The run no longer completes a line; the count line says the count.
       expect(countSaid()).toBe('No unpublished changes.');
-      expect(announced()).not.toMatch(/remain|No unpublished/);
+      expect(heard()).toEqual(['Published.']);
       expect(within(main()).queryByText(/^Published\. /)).toBeNull();
+    });
+
+    it('says the finished line in the dialog when the run settles while the launch call is pending', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      let answerLaunch;
+      const dialog = await openLaunchDialog(run, () => new Promise((resolve) => { answerLaunch = resolve; }));
+      // Nothing is said at confirm.
+      expect(heard()).toEqual([]);
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(dialog.hasAttribute('open')).toBe(true);
+      expect(heard()).toEqual(['Published. No unpublished changes.']);
+      expect(dialog.querySelector('[data-announcer]').textContent).toBe('Published. No unpublished changes.');
+      expect(countSaid()).toBe('');
+      await act(async () => { answerLaunch(ok({ comingSoon: false, changed: true })); });
+      expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
+      // The line was heard; the close does not say it again.
+      expect(heard()).toEqual([]);
+    });
+
+    it('says the finished line in the dialog when the run settles after the launch failed', async () => {
+      launch.comingSoon = true;
+      const run = await startPublish();
+      const dialog = await openLaunchDialog(run, () => Promise.resolve({
+        ok: false, status: 403, json: async () => ({ error: { code: 'permission-denied', message: 'Admins only.' } }),
+      }));
+      expect(await within(dialog).findByText('The site could not be opened. Try again.')).toBeInTheDocument();
+      expect(heard()).toEqual([]);
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(dialog.hasAttribute('open')).toBe(true);
+      expect(heard()).toEqual(['Published. No unpublished changes.']);
+      expect(dialog.querySelector('[data-announcer]').textContent).toBe('Published. No unpublished changes.');
+      expect(countSaid()).toBe('');
     });
 
     it('says the first "Published." before a second publish starts during the settle', async () => {
