@@ -8,17 +8,26 @@ import { db } from '../firebase.js';
 import { afterServerConfirms, SERVER_CONFIRMATION, subscribeWithRetry } from '../lib/retrySubscription.js';
 import { listenWithRetry } from './pendingChangesSource.js';
 
-export function subscribePublishRun(id, onNext) {
+/**
+ * The row of one publish run. `onLost` hears that the listener lost the
+ * server: an error, or a snapshot from the cache after the server confirmed
+ * one. A caller waiting on the row's next server state stops waiting then.
+ */
+export function subscribePublishRun(id, onNext, onLost) {
   return subscribeWithRetry(
     (onError) => onSnapshot(
       doc(db, 'cmsPublishQueue', id),
       SERVER_CONFIRMATION,
       afterServerConfirms((snapshot) => {
+        if (snapshot.metadata?.fromCache) onLost?.();
         if (snapshot.exists()) onNext(snapshot.data());
       }),
       onError,
     ),
-    (error) => console.warn('cmsPublishQueue active admin subscription failed; retrying.', error),
+    (error) => {
+      console.warn('cmsPublishQueue active admin subscription failed; retrying.', error);
+      onLost?.();
+    },
   );
 }
 

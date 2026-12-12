@@ -89,21 +89,31 @@ export function PendingChangesCountView({ total }) {
  * @param {{ hidden?: boolean }} props
  */
 export default function PendingChangesCount({ hidden = false }) {
-  const { ready, total } = usePendingChanges();
+  const { ready, total, quiet, speakOnRelease } = usePendingChanges();
   // The router's own matcher: any case, a trailing slash allowed.
   const onOwnPage = matchPath(UNPUBLISHED_PATH, decodePathname(useLocation().pathname));
   const count = ready ? total : 0;
 
-  // Announce a change of the count once, never the first arrival.
+  // Announce a change of the count once, never the first arrival. While this
+  // tab's own publish holds the line, nothing is said and the last heard
+  // count stands. On release the line says the count it ends on, unless the
+  // run's result line has said it (#1866).
   const [announcement, setAnnouncement] = useState('');
   const heard = useRef(null);
+  const wasQuiet = useRef(false);
   useEffect(() => {
+    const released = wasQuiet.current && !quiet;
+    wasQuiet.current = quiet;
     if (!ready) return;
-    if (heard.current !== null && heard.current !== total) {
+    if (quiet) {
+      heard.current ??= total;
+      return;
+    }
+    if (heard.current !== null && heard.current !== total && (!released || speakOnRelease)) {
       setAnnouncement(total === 0 ? 'No unpublished changes.' : `${pendingCountWords(total)}.`);
     }
     heard.current = total;
-  }, [ready, total]);
+  }, [ready, total, quiet, speakOnRelease]);
 
   return (
     <>

@@ -24,7 +24,8 @@ import { useEventConfig } from '../../contexts/EventConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useAdminApi } from '../adminApi.js';
 import { useDirtyDrafts } from '../useDirtyDrafts.js';
-import { useRecountWhenDrifted } from '../PendingChangesContext.jsx';
+import { usePendingChanges, useRecountWhenDrifted } from '../PendingChangesContext.jsx';
+import { pendingCountWords } from '../components/PendingChangesCount.jsx';
 import usePublishRun from '../usePublishRun.js';
 import { subscribeFailedPublishRuns, subscribeRecentPublishRuns } from '../publishRunsSource.js';
 import { countWords } from '../collectionWords.js';
@@ -81,7 +82,24 @@ function errorText(err) {
   return 'The changes could not be published. Try again.';
 }
 
-function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun }) {
+// A publish's result line, said once its run has ended. The words for what
+// remains arrive after "Published.", so the line holds their box from the
+// start and nothing below it moves (#1866).
+const PUBLISHED_RESERVE = 'Published. 999 unpublished changes remain.';
+function remainingWords(total) {
+  if (total === 0) return 'No unpublished changes.';
+  return `${pendingCountWords(total)} ${total === 1 ? 'remains' : 'remain'}.`;
+}
+function PublishedLine({ rest }) {
+  return (
+    <span className="inline-grid">
+      <span className="[grid-area:1/1]">{rest ? `Published. ${rest}` : 'Published.'}</span>
+      <span aria-hidden="true" className="invisible [grid-area:1/1]">{PUBLISHED_RESERVE}</span>
+    </span>
+  );
+}
+
+function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice, resultRef, progressRun, quiet }) {
   const { choice, rows } = group;
   const key = `collection:${choice.id}`;
   // Past the server's cap the control stays, unavailable, and names why:
@@ -116,7 +134,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
     >
       {progressRun ? <PublishRunProgress run={progressRun} /> : null}
       <div ref={resultRef} tabIndex={-1} className="admin-row-result">
-        <ActionFeedback message={notice?.message} tone={notice?.tone} />
+        <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
       </div>
       {tooMany ? (
         <p id={whyId} className="px-md pb-sm text-admin-sm text-admin-ink-secondary">
@@ -126,6 +144,7 @@ function CollectionPanel({ group, pages, timeZone, busyKey, controlProps, notice
       {rows.length > 0 ? (
         <div role="region" aria-label={`${choice.label} with unpublished changes, newest first`} className="px-md pb-md" data-collection={choice.id}>
           <RecordList
+            quiet={quiet}
             name={`${choice.label} with unpublished changes, newest first`}
             noun={{ one: choice.singular, other: choice.plural }}
             items={rows}
@@ -206,7 +225,8 @@ export default function AdminUnpublishedChanges() {
   const [launchDialog, setLaunchDialog] = useState(null);
   const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
-  const { publish: publishTracked, run } = usePublishRun(call);
+  const { publish: publishTracked, run, settled, holding } = usePublishRun(call, { statesRemaining: true });
+  const { ready: pendingReady, total: pendingTotal } = usePendingChanges();
   const { showToast } = useToast();
 
   const [busyKey, setBusyKey] = useState(null);
@@ -237,6 +257,26 @@ export default function AdminUnpublishedChanges() {
       resultRef.current?.focus({ preventScroll: true });
       resultRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     }
+  });
+
+  // The run has ended: complete the line with the count the shell ends on,
+  // or, when the listener lost the server first, leave "Published." alone
+  // and let the count line speak its next change. Focus says the finished
+  // line once.
+  const focusResult = useRef(false);
+  useEffect(() => {
+    if (!settled) return;
+    const rest = settled.outcome === 'final' && pendingReady ? remainingWords(pendingTotal) : '';
+    setNotice((current) => {
+      if (!current?.awaiting) return current;
+      focusResult.current = true;
+      return { ...current, awaiting: false, message: <PublishedLine rest={rest} /> };
+    });
+  }, [settled, pendingReady, pendingTotal]);
+  useEffect(() => {
+    if (!focusResult.current || notice?.awaiting) return;
+    focusResult.current = false;
+    resultRef.current?.focus({ preventScroll: true });
   });
 
   const resultKey = notice?.key ?? busyKey;
@@ -271,7 +311,11 @@ export default function AdminUnpublishedChanges() {
       setBusyKey(null);
     }
     const message = result.ok && !resumeRow?.mediaReplacement ? 'Published.' : result.message;
-    setNotice({ key, tone: result.ok ? 'ok' : 'error', message });
+    // "Published." shows at once. It is said, with what remains, when the
+    // run's last count arrives (the effect below).
+    setNotice(message === 'Published.'
+      ? { key, tone: 'ok', message: <PublishedLine />, announce: false, awaiting: true }
+      : { key, tone: result.ok ? 'ok' : 'error', message });
     showToast(message, result.ok ? { announce: false } : { tone: 'error', announce: false });
   }
 
@@ -381,7 +425,7 @@ export default function AdminUnpublishedChanges() {
               </Link>
             ) : null}
             {!localResult ? <div ref={resultRef} tabIndex={-1} className="basis-full empty:hidden">
-              <ActionFeedback message={notice?.message} tone={notice?.tone} />
+              <ActionFeedback message={notice?.message} tone={notice?.tone} announce={notice?.announce !== false} />
             </div> : null}
           </>
         }
@@ -453,6 +497,7 @@ export default function AdminUnpublishedChanges() {
               notice={notice?.key === `collection:${group.choice.id}` ? notice : null}
               resultRef={resultKey === `collection:${group.choice.id}` ? resultRef : undefined}
               progressRun={resultKey === `collection:${group.choice.id}` ? run : null}
+              quiet={holding}
             />
           ))}
         </>

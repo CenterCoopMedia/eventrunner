@@ -34,7 +34,7 @@ vi.mock('../adminSource.js', () => ({
 // The page's two seams: the dirty drafts per collection, and the two run
 // reads. Callbacks are kept so each test delivers what a listener would.
 const drafts = new Map();
-const runs = { recent: null, failed: null, active: new Map() };
+const runs = { recent: null, failed: null, active: new Map(), lost: new Map() };
 vi.mock('../pendingChangesSource.js', () => ({
   subscribeDirtyDrafts: (collection, onNext, onError) => {
     drafts.set(collection, { onNext, onError });
@@ -42,9 +42,13 @@ vi.mock('../pendingChangesSource.js', () => ({
   },
 }));
 vi.mock('../publishRunsSource.js', () => ({
-  subscribePublishRun: (id, onNext) => {
+  subscribePublishRun: (id, onNext, onLost) => {
     runs.active.set(id, onNext);
-    return () => runs.active.delete(id);
+    runs.lost.set(id, onLost);
+    return () => {
+      runs.active.delete(id);
+      runs.lost.delete(id);
+    };
   },
   subscribeRecentPublishRuns: (count, onNext, onError) => {
     runs.recent = { count, onNext, onError };
@@ -170,6 +174,13 @@ function bodyOf(index) {
 }
 
 const main = () => screen.getByRole('main');
+// The result line, and the words it shows (its box also holds a hidden
+// reserve for the longest ending, #1866).
+const resultLine = () => main().querySelector('.admin-action-feedback');
+// What the shell's count line has said (it may render twice, bar and sheet).
+const countSaid = () => [...document.querySelectorAll('span.sr-only[aria-live="polite"]')]
+  .map((node) => node.textContent).filter((text) => /unpublished change/.test(text)).join(' | ');
+const resultText = () => resultLine()?.querySelector('.inline-grid > span')?.textContent ?? resultLine()?.textContent;
 const figure = () => main().querySelector('p[data-pending-total]');
 
 /** The count's three readings on this page: the figure, the rows, the panel buttons. */
@@ -276,8 +287,10 @@ describe('the Unpublished changes page', () => {
     expect(bodyOf(0)).toEqual({
       collection: 'cmsContent', docIds: ['hero__subtitle'], requestId: expect.any(String),
     });
-    const notice = await within(main()).findByText('Published.');
-    expect(notice).toHaveAttribute('role', 'status');
+    // "Published." shows at once and is not said yet: the run's last count
+    // has not arrived (#1866).
+    await waitFor(() => expect(resultText()).toBe('Published.'));
+    expect(resultLine()).not.toHaveAttribute('role');
     // The control is still here until the listener says the draft is clean.
     expect(document.activeElement).toBe(button);
     act(() => drafts.get('cmsContent').onNext([]));
@@ -285,8 +298,86 @@ describe('the Unpublished changes page', () => {
     expect(figure()).toHaveAttribute('data-pending-total', '1');
     expectPageAgrees();
     // The pressed control left with its panel; focus is on the result.
-    expect(document.activeElement).toBe(notice.parentElement);
-    expect(notice.parentElement).toHaveAttribute('tabindex', '-1');
+    const result = resultLine().parentElement;
+    expect(document.activeElement).toBe(result);
+    expect(result).toHaveAttribute('tabindex', '-1');
+    // The done row brings the count the shell ends on; the line says what
+    // remains, and focus says the finished line.
+    act(() => sendCounts(countDoc({ cmsPages: 1 })));
+    act(() => runs.active.get(bodyOf(0).requestId)({ status: 'done', progress: { cmsContent: { published: ['hero__subtitle'], skipped: [] } } }));
+    expect(resultText()).toBe('Published. 1 unpublished change remains.');
+    expect(document.activeElement).toBe(result);
+  });
+
+  describe("this tab's own publish speaks one line per chunk and one result (issue 1866)", () => {
+    async function startPublish() {
+      await renderAt('/admin/unpublished');
+      act(() => sendCounts(countDoc({ cmsPages: 2 })));
+      pushDrafts({ cmsPages: [{ id: 'home', status: 'dirty' }, { id: 'about', status: 'dirty' }] });
+      let answer;
+      fetch.mockImplementation((url) => (/cmsPublish$/.test(String(url))
+        ? new Promise((resolve) => { answer = resolve; })
+        : Promise.resolve(ok({}))));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Publish 2 pages' })); });
+      const { requestId } = bodyOf(0);
+      const row = (published, status = 'running') => ({
+        id: requestId, status, plannedChunks: 2, request: { cmsPages: ['home', 'about'] },
+        progress: { cmsPages: { published, skipped: [] } },
+      });
+      // What the count line said before the run (the change to 2 above).
+      const said = countSaid();
+      return { requestId, row, said, answer: (body) => act(async () => { answer(ok({ queueId: requestId, status: 'done', ...body })); }) };
+    }
+
+    it('keeps the count line quiet for a chunk, and says what remains once, with the result, when the last count comes after the answer', async () => {
+      const run = await startPublish();
+      act(() => runs.active.get(run.requestId)(run.row(['home'])));
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      expect(countSaid()).toBe(run.said);
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published.');
+      // The last chunk's count arrives after the answer, then the done row.
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(resultText()).toBe('Published. No unpublished changes.');
+      expect(document.activeElement).toBe(resultLine().parentElement);
+      expect(countSaid()).toBe(run.said);
+      // Released: a later change is said as usual.
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      expect(countSaid()).toBe('1 unpublished change.');
+    });
+
+    it('counts a draft another session added during the run in the result, said once', async () => {
+      const run = await startPublish();
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      act(() => sendCounts(countDoc({ cmsPages: 1, cmsContent: 1 })));
+      act(() => sendCounts(countDoc({ cmsContent: 1 })));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published. 1 unpublished change remains.');
+      expect(countSaid()).toBe(run.said);
+    });
+
+    it('says "Published." alone when the listener loses the server first, and lets the count line speak its next change', async () => {
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published.');
+      act(() => runs.lost.get(run.requestId)());
+      expect(resultText()).toBe('Published.');
+      expect(document.activeElement).toBe(resultLine().parentElement);
+      expect(runs.active.size).toBe(0);
+      act(() => sendCounts(countDoc()));
+      expect(countSaid()).toBe('No unpublished changes.');
+    });
+
+    it('quiets the page list status during the run and gives it back after', async () => {
+      const run = await startPublish();
+      const listStatus = within(main()).getByRole('region', { name: /^Pages with unpublished changes/ }).querySelector('p[role="status"]');
+      expect(listStatus).toHaveAttribute('aria-live', 'off');
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(listStatus).not.toHaveAttribute('aria-live');
+    });
   });
 
   it('moves focus to the result once it arrives when the panel left before the answer', async () => {
@@ -304,8 +395,8 @@ describe('the Unpublished changes page', () => {
     await act(async () => {
       answer(ok({ queueId: 'q6', status: 'done', results: { cmsPages: { published: ['home'], skipped: [] } } }));
     });
-    const notice = await within(main()).findByText('Published.');
-    await waitFor(() => expect(document.activeElement).toBe(notice.parentElement));
+    await waitFor(() => expect(resultText()).toBe('Published.'));
+    await waitFor(() => expect(document.activeElement).toBe(resultLine().parentElement));
   });
 
   it('opens a coming-soon site only after the confirmation', async () => {
@@ -384,9 +475,9 @@ describe('the Unpublished changes page', () => {
     fireEvent.click(button);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(bodyOf(0)).toEqual({ all: true, requestId: expect.any(String) });
-    expect(await within(main()).findByText('Published.')).toBeInTheDocument();
+    await waitFor(() => expect(resultText()).toBe('Published.'));
     pushDrafts();
-    expect(document.activeElement).toBe(within(main()).getByText('Published.').parentElement);
+    expect(document.activeElement).toBe(resultLine().parentElement);
   });
 
   it('labels committed counts, explains a stalled count, and resumes the same measured publish', async () => {
@@ -452,7 +543,8 @@ describe('the Unpublished changes page', () => {
     expect(screen.getByRole('progressbar', { name: '3 of 3 changes published.' })).toHaveAttribute('value', '3');
     await act(async () => { answer(ok({ queueId: requestId, status: 'done', results })); });
     expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(within(main()).getByText('Published.')).toBeInTheDocument();
+    // The done row came before the answer, so the line is finished at once.
+    expect(resultText()).toBe('Published. No unpublished changes.');
     expect(runs.active.size).toBe(0);
   });
 
