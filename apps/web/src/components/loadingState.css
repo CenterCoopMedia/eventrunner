@@ -265,3 +265,83 @@
     background: Canvas;
   }
 }
+
+/* Page shapes (components/PageShape.jsx): the page's own boxes in the
+   placeholder grays. A label keeps the real words' size and wrap. */
+.page-shape__label,
+.page-shape__bar,
+.page-shape__control,
+.page-shape__avatar {
+  border-radius: min(var(--radius-base), 0.25rem);
+  background: rgb(var(--color-text-secondary-rgb) / 0.16);
+}
+
+.page-shape__label {
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.page-shape__label::before {
+  content: attr(data-label);
+}
+
+.page-shape__bar {
+  display: inline-block;
+  inline-size: min(100%, 16rem);
+  block-size: 0.6em;
+  vertical-align: middle;
+}
+
+.page-shape__bar--short {
+  inline-size: min(60%, 9rem);
+}
+
+.page-shape__name .page-shape__bar {
+  inline-size: min(100%, 11em);
+  background: rgb(var(--color-accent-rgb) / 0.18);
+}
+
+.page-shape__control {
+  border-color: transparent;
+  box-shadow: none;
+  color: transparent;
+}
+
+.page-shape__control .page-shape__label {
+  background: none;
+}
+
+.schedule-search .page-shape__control {
+  flex: 1;
+  inline-size: 0;
+  min-inline-size: min(100%, 12rem);
+}
+
+.page-shape__avatar {
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 9999px;
+  align-self: center;
+}
+
+/* The status stands in the first row's text, where its bars would be. */
+.loading-state__row > .loading-state__content:has(> .loading-state)::before {
+  content: none;
+}
+
+@media (forced-colors: active) {
+  .page-shape__label,
+  .page-shape__bar,
+  .page-shape__control,
+  .page-shape__avatar {
+    border: var(--rule-hairline-width) solid GrayText;
+    background: Canvas;
+  }
+}
+
+/* A select's own arrow sits beside its longest option. */
+.page-shape__select {
+  padding-inline-end: calc(var(--space-sm) + 1.25rem);
+}

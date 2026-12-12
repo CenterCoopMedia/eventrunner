@@ -11,7 +11,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
-import { pageHeading } from 'shared/page';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { usePublicContent as useContent } from '../contexts/PublicLanguageProvider.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
@@ -61,6 +60,7 @@ import { downloadSchedulePdf } from '../lib/schedulePdf.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
 import { useRouteResult } from '../lib/routeResult.js';
+import { scheduleTitle } from '../lib/pageTitles.js';
 
 const NO_SESSIONS = [];
 const ScheduleResultsGrid = memo(ScheduleGrid);
@@ -446,7 +446,7 @@ export default function Schedule() {
       />
       <header className="schedule-page-header">
         <div>
-          <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{pageHeading(page) || text('Schedule', 'Programa')}</h1>
+          <h1 lang={page?.publicLanguage} className="font-heading text-h1 font-semibold text-text-primary">{scheduleTitle(page, text)}</h1>
           {dateline ? <p className="schedule-dateline mt-xs font-data text-caption text-text-secondary">{dateline}</p> : null}
           {IS_DEMO ? (
             <p className="mt-2xs text-body text-text-secondary">

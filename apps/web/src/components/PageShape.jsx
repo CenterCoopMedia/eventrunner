@@ -1,0 +1,265 @@
+// A route's loading frame drawn in its page's own boxes (#615): the real
+// title in its final place, and gray boxes where the page's parts will be,
+// built from the same classes so each lands where its element will. The
+// status line sits inside the first item's space, so it pushes nothing down.
+//
+// Only the gray text spans are hidden from assistive technology, and the
+// boxes are plain divs, so the status keeps its live region and the title
+// is the one heading. Facets beside a wide toolbar and the track grid are
+// not drawn: they exist only where an event has formats or tracks.
+import { getEventPhase } from 'shared/config/lifecycle';
+import { usePublicContent } from '../contexts/PublicLanguageProvider.jsx';
+import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
+import { useEventConfig } from '../contexts/EventConfigContext.jsx';
+import SystemPage from './SystemPage.jsx';
+import EventHero from './EventHero.jsx';
+import SectionHead from './editorial/SectionHead.jsx';
+import Marginalia from './editorial/Marginalia.jsx';
+import Rule from './editorial/Rule.jsx';
+import { PlateNumber } from './editorial/Plate.jsx';
+import { buildNameplate } from './editorial/Nameplate.jsx';
+import { inputClass, quietActionClass } from './controlClasses.js';
+import { demoHero } from '../lib/demoHero.js';
+import { IS_DEMO } from '../lib/demoMode.js';
+import { formatDayDate, zonedDateTime, zoneLabel } from '../lib/eventTime.js';
+import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
+import { scheduleTitle, speakersTitle } from '../lib/pageTitles.js';
+
+export const PAGE_SHAPES = new Set(['schedule-page', 'speakers', 'speaker', 'attendees']);
+
+const H1 = 'font-heading text-h1 font-semibold text-text-primary';
+
+/** Gray text at the real words' size and wrap; generated, so not page text. */
+const Label = ({ text }) => <span aria-hidden="true" className="page-shape__label" data-label={text} />;
+const Bar = ({ wide }) => <span aria-hidden="true" className={wide ? 'page-shape__bar' : 'page-shape__bar page-shape__bar--short'} />;
+const Control = ({ className, text }) => <span className={`${className} page-shape__control`}><Label text={text ?? ' '} /></span>;
+
+function ScheduleShape({ status }) {
+  const { scheduleData, getSectionBlocks, getPage } = usePublicContent();
+  const { eventConfig, features, theme } = useEventConfig();
+  const { text, language } = usePublicLanguage();
+  const compact = useMediaQuery('(max-width: 639px)');
+  const wide = useMediaQuery(WIDE_VIEWPORT);
+  const page = getPage?.('schedule');
+  const visible = scheduleData.filter((session) => session.visible);
+  const params = new URLSearchParams(globalThis.location?.search);
+  const days = Array.isArray(eventConfig.days) ? eventConfig.days.filter((day) => day && typeof day.id === 'string') : [];
+  const day = days.find((candidate) => candidate.id === params.get('day')) ?? days[0];
+  const nameplate = buildNameplate(eventConfig, { language });
+  const dateline = [nameplate.dates, nameplate.edition].filter(Boolean).join(' · ');
+  const zone = day ? zoneLabel(eventConfig.timezone, zonedDateTime(day.date, '12:00', eventConfig.timezone) ?? undefined) : null;
+  // The facets the page offers: formats from the sessions, tracks from config
+  // (lib/scheduleView.js collectFormats, lib/scheduleGrid.js resolveTracks).
+  const formats = new Map();
+  for (const session of visible) if (typeof session.type === 'string' && session.type.trim()) formats.set(session.type, (formats.get(session.type) ?? 0) + 1);
+  const letters = new Map();
+  for (const track of Array.isArray(eventConfig.tracks) ? eventConfig.tracks : []) {
+    const letter = typeof track?.letter === 'string' ? track.letter.trim().toUpperCase() : '';
+    if (letter && !letters.has(letter)) letters.set(letter, `${letter} · ${(typeof track.name === 'string' && track.name.trim()) || `Line ${letter}`}`);
+  }
+  const facets = [
+    [text('Format', 'Formato'), [...formats].map(([label, count]) => `${label} (${count})`)],
+    [text('Track', 'Tema'), [...letters].map(([letter, label]) => `${label} (${visible.filter((session) => String(session?.track ?? '').trim().toUpperCase() === letter).length})`)],
+  ].filter(([, options]) => options.length > 0);
+  const filters = facets.length > 0;
+  // A wide time-ordered day with tracks is the grid, under its track heads.
+  const grid = wide && letters.size > 0 && !(params.get('sort') === 'saved' && features.sessionBookmarks);
+  const date = day ? formatDayDate(day, eventConfig.timezone, language) : null;
+  const caption = 'font-data text-caption';
+  return (
+    <SystemPage pageId="schedule" aboveOnly>
+      <EventHero compact image={demoHero(theme, { compact: true }) ?? getSectionBlocks?.('hero')?.find((block) => block.blockType === 'image')} />
+      <header className="schedule-page-header">
+        <div>
+          <h1 lang={page?.publicLanguage} className={H1}>{scheduleTitle(page, text)}</h1>
+          {dateline ? <p className={`schedule-dateline mt-xs ${caption}`}><Label text={dateline} /></p> : null}
+          {IS_DEMO ? <p className="mt-2xs text-body"><Label text="Selected historical program. Tracks and format chips are demo groupings." /></p> : null}
+          {zone ? <p className={`mt-2xs ${caption}`}><Label text={text(`All times are shown in ${zone}.`, `El programa usa la zona horaria ${zone}.`)} /></p> : null}
+          {features.sessionBookmarks ? <p className="legend mt-2xs"><Label text="“Saved” is how many attendees bookmarked a session." /></p> : null}
+        </div>
+      </header>
+      {day && visible.length > 0 ? (
+        <div className="schedule-screen">
+          {days.length > 1 ? (
+            <div className="schedule-days mt-sm flex flex-wrap">
+              {days.map((each) => (
+                <span key={each.id} className={`touch-target inline-flex items-center border-b-strong border-b-transparent px-2xs py-xs font-data text-body${each === day ? ' font-semibold' : ''}`}>
+                  <Label text={each.label} />
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <div className="schedule-controls no-print mt-sm">
+            <div className="schedule-toolbar">
+              <div className="schedule-search">
+                <div className="flex flex-col gap-2xs">
+                  <span className={`${caption} font-semibold`}><Label text={text('Search this day', 'Buscar en este día')} /></span>
+                  <div className="flex flex-wrap items-center gap-xs"><Control className={`${inputClass} sm:w-auto sm:flex-1`} /></div>
+                  <p className={caption} />
+                </div>
+              </div>
+              <div className="schedule-toolbar__actions">
+                {features.sessionBookmarks ? (
+                  <div className="flex flex-col gap-2xs">
+                    <span className={`${caption} font-semibold`}><Label text={text('Sort sessions', 'Ordenar sesiones')} /></span>
+                    <Control className={`${inputClass} sm:w-auto page-shape__select`} text={text('Most saved', 'Más guardadas')} />
+                  </div>
+                ) : null}
+                {compact && filters ? (
+                  <span className={`${quietActionClass} schedule-filters-toggle page-shape__control`}>
+                    <Label text={text('Filters', 'Filtros')} />
+                    <svg className="schedule-filters-toggle__chevron" aria-hidden="true" viewBox="0 0 16 16" />
+                  </span>
+                ) : null}
+                {features.sessionBookmarks ? <Control className={quietActionClass} text={text('My schedule', 'Mi programa')} /> : null}
+                {features.icsExport && getEventPhase(eventConfig) !== 'archived' ? <Control className={quietActionClass} text={text('Download schedule (.ics)', 'Descargar el programa (.ics)')} /> : null}
+                <Control className={quietActionClass} text={text('Print the schedule', 'Imprimir el programa')} />
+                {features.schedulePdf ? <Control className={quietActionClass} text={text('Download schedule (PDF)', 'Descargar el programa (PDF)')} /> : null}
+              </div>
+            </div>
+            {filters && !compact ? (
+              <div className="schedule-facets" aria-hidden="true">
+                {facets.map(([legend, options]) => (
+                  <div key={legend} className="schedule-facet">
+                    <fieldset className="flex flex-col gap-xs border-t-hairline border-rule-hairline pt-sm">
+                      <legend className={`${caption} font-semibold`}><Label text={legend} /></legend>
+                      <div className="flex flex-col">
+                        {options.map((option) => (
+                          <label key={option} className="touch-target flex items-start gap-sm py-2xs font-body text-body">
+                            <span className="relative mt-3xs inline-flex"><span className="control-choice page-shape__control" /></span>
+                            <span><Label text={option} /></span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="map-grid mt-md">
+            <div aria-hidden="true">
+              <SectionHead variant="folio" level={2} title={<Label text={day.label} />}
+                folio={<><PlateNumber position={days.indexOf(day) + 1} />{date ? <Label text={date} /> : null}</>} />
+              <Marginalia mark="squiggle" className="mt-3xs" />
+              {grid ? (
+                <table className="schedule-grid mt-sm">
+                  <thead>
+                    <tr>
+                      <th className="schedule-grid__corner" />
+                      {[...letters.values()].map((label) => (
+                        <th key={label} className="schedule-grid__head"><span className="touch-target inline-flex w-full items-center"><Label text={label} /></span></th>
+                      ))}
+                    </tr>
+                  </thead>
+                </table>
+              ) : null}
+            </div>
+            <div className={grid ? 'schedule-route loading-state__placeholder' : 'schedule-route loading-state__placeholder mt-sm'} data-loading-shape="schedule">
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="loading-state__row">
+                  <div className="loading-state__lead" />
+                  <div className="loading-state__content">{index ? <div className="loading-state__details" /> : status}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : <div className="mt-lg">{status}</div>}
+    </SystemPage>
+  );
+}
+
+function SpeakersShape({ status }) {
+  const { getPage } = usePublicContent();
+  const { text, language } = usePublicLanguage();
+  const page = getPage?.('speakers');
+  return (
+    <SystemPage pageId="speakers" aboveOnly>
+      {({ arrangement }) => {
+        const grid = arrangement === 'grid';
+        return (
+          <>
+            <h1 lang={page?.publicLanguage} className={H1}>{speakersTitle(page, text, language)}</h1>
+            <div className={grid ? 'portrait-shelf mt-lg grid gap-x-lg sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'portrait-shelf mt-lg'}>
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className={grid ? 'portrait-shelf__plate' : 'portrait-shelf__plate sm:grid sm:grid-cols-[14rem,1fr] sm:gap-lg'}>
+                  <div className="portrait-shelf__frame" />
+                  <div className={grid ? 'mt-xs' : 'mt-xs sm:mt-0'}>
+                    {index ? (
+                      <>
+                        <div className="font-heading text-h3 font-semibold"><Bar wide /></div>
+                        <p className="mt-2xs font-data text-caption"><Bar /></p>
+                      </>
+                    ) : status}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        );
+      }}
+    </SystemPage>
+  );
+}
+
+function SpeakerShape({ status }) {
+  const { text } = usePublicLanguage();
+  const native = typeof globalThis.navigator?.share === 'function';
+  return (
+    <article>
+      <p className="mb-md"><span className="font-data text-caption font-semibold"><Label text="← Back to speakers" /></span></p>
+      <Rule weight="hairline" />
+      <div className="py-sm">
+        <div className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs">
+          <span className="h-14 w-14 shrink-0 self-center rounded-brand bg-surface-alt" />
+          {/* The name is unknown until the speakers load: one line at its size. */}
+          <div className={`${H1} page-shape__name`}><Bar wide /></div>
+        </div>
+        <p className="mt-2xs text-body"><Bar /></p>
+        <p className="mt-2xs font-data text-caption"><Bar wide /></p>
+        <div className="mt-sm flex flex-wrap items-center gap-xs">
+          <Control className={quietActionClass} text={native ? 'Share speaker' : text('Copy speaker link', 'Copiar enlace al perfil')} />
+        </div>
+      </div>
+      <Rule weight="hairline" />
+      <div className="mt-md">{status}</div>
+    </article>
+  );
+}
+
+/** The attendee index's own frame, used by the route and by the page's read. */
+export function IndexShape({ status }) {
+  return (
+    <div className="attendee-index mt-lg">
+      <div aria-hidden="true">
+        <SectionHead className="attendee-index__letter" variant="folio" level={2} title={<Label text="A" />} />
+      </div>
+      {Array.from({ length: 10 }, (_, index) => (
+        <div key={index} className="attendee-index__entry flex flex-wrap items-baseline gap-x-sm gap-y-3xs">
+          {index ? <><span className="page-shape__avatar" /><Bar /></> : status}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AttendeesShape({ status }) {
+  return (
+    <div className="grid gap-xl lg:grid-cols-[2fr_1fr]">
+      <SystemPage pageId="attendees" aboveOnly>
+        <h1 className={H1}>Attendees</h1>
+        {IS_DEMO ? <p className="mt-xs text-body"><Label text="A sample of fictional attendees. These profiles show how the directory works." /></p> : null}
+        <IndexShape status={status} />
+      </SystemPage>
+      <div />
+    </div>
+  );
+}
+
+const SHAPE_VIEWS = { 'schedule-page': ScheduleShape, speakers: SpeakersShape, speaker: SpeakerShape, attendees: AttendeesShape };
+
+export default function PageShape({ shape, status }) {
+  const View = SHAPE_VIEWS[shape];
+  return <View status={status} />;
+}

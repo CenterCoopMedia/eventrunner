@@ -42,12 +42,12 @@ const withSpeakers = (importer) => () => Promise.all([importer(), loadSpeakerSna
 // Reserved paths (speaker, ticket, profile, schedule) also receive links
 // from email and must take precedence over the CMS catch-all.
 export const publicRoutes = [
-  pageRoute('schedule', withSpeakers(() => import('./pages/Schedule.jsx')), 'schedule', 'Schedule', 'schedule'),
+  pageRoute('schedule', withSpeakers(() => import('./pages/Schedule.jsx')), 'schedule', 'Schedule', 'schedule-page'),
   pageRoute('schedule/mine', withSpeakers(() => import('./pages/MySchedule.jsx')), 'your schedule', 'MySchedule', 'schedule'),
   pageRoute('schedule/user/:uid', withSpeakers(() => import('./pages/SharedSchedule.jsx')), 'shared schedule', 'SharedSchedule', 'schedule'),
   pageRoute('schedule/:sessionId', withSpeakers(() => import('./pages/SessionDetail.jsx')), 'session', 'SessionDetail'),
-  pageRoute('speakers', withSpeakers(() => import('./pages/Speakers.jsx')), 'speakers', 'Speakers', 'directory'),
-  pageRoute('speakers/:slug', withSpeakers(() => import('./pages/SpeakerDetail.jsx')), 'speaker', 'SpeakerDetail'),
+  pageRoute('speakers', withSpeakers(() => import('./pages/Speakers.jsx')), 'speakers', 'Speakers', 'speakers'),
+  pageRoute('speakers/:slug', withSpeakers(() => import('./pages/SpeakerDetail.jsx')), 'speaker', 'SpeakerDetail', 'speaker'),
   pageRoute('sponsors', () => import('./pages/Sponsors.jsx'), 'sponsors', 'Sponsors', 'directory'),
   pageRoute('sponsors/:slug', () => import('./pages/SponsorDetail.jsx'), 'sponsor', 'SponsorDetail'),
   pageRoute('updates', () => import('./pages/Updates.jsx'), 'updates', 'Updates'),
@@ -66,7 +66,7 @@ export const publicRoutes = [
   pageRoute('profile/change-requests', () => import('./pages/MyChangeRequests.jsx'), 'your change requests', 'MyChangeRequests'),
   pageRoute('profile/organization', () => import('./pages/OrganizationProfile.jsx'), 'your organization', 'OrganizationProfile'),
   pageRoute('dashboard', () => import('./pages/Dashboard.jsx'), 'dashboard', 'Dashboard'),
-  pageRoute('attendees', () => import('./pages/Attendees.jsx'), 'attendees', 'Attendees', 'directory'),
+  pageRoute('attendees', () => import('./pages/Attendees.jsx'), 'attendees', 'Attendees', 'attendees'),
   pageRoute('attendees/:uid', () => import('./pages/AttendeeProfile.jsx'), 'attendee', 'AttendeeProfile'),
   pageRoute('attendees/posts/:postId', () => import('./pages/AttendeeThread.jsx'), 'thread', 'AttendeeThread'),
   ...(loadSpecimenPage ? [pageRoute(SPECIMEN_PATH, withSpeakers(loadSpecimenPage), 'specimen book')] : []),

@@ -121,6 +121,8 @@ function SlotSections({ pageId, sections, getSectionBlocks, renderSection }) {
  *   renderSection?: (section: object, blocks: object[], editLink: import('react').ReactNode) => import('react').ReactNode | undefined,
  *                                      // draw one section differently, in
  *                                      // its own place in the order
+ *   aboveOnly?: boolean,               // a loading shape draws only the
+ *                                      // sections above its core
  *   children: import('react').ReactNode
  *     | ((layout: ReturnType<typeof resolvePageLayout>) => import('react').ReactNode),
  * }} props the remaining props land on the <article>.
@@ -130,6 +132,7 @@ export default function SystemPage({
   exclude = [],
   renderSection,
   children,
+  aboveOnly = false,
   ...articleProps
 }) {
   const { getPage } = usePublicContent();
@@ -164,18 +167,22 @@ export default function SystemPage({
           renderSection={renderSection}
         />
         {core}
-        <SlotSections
-          pageId={page?.id}
-          sections={slots.main}
-          getSectionBlocks={getSectionBlocks}
-          renderSection={renderSection}
-        />
-        <SlotSections
-          pageId={page?.id}
-          sections={slots.below}
-          getSectionBlocks={getSectionBlocks}
-          renderSection={renderSection}
-        />
+        {aboveOnly ? null : (
+          <>
+            <SlotSections
+              pageId={page?.id}
+              sections={slots.main}
+              getSectionBlocks={getSectionBlocks}
+              renderSection={renderSection}
+            />
+            <SlotSections
+              pageId={page?.id}
+              sections={slots.below}
+              getSectionBlocks={getSectionBlocks}
+              renderSection={renderSection}
+            />
+          </>
+        )}
       </article>
     </PullQuoteBudget>
   );
