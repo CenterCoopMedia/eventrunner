@@ -198,7 +198,7 @@ export default function AdminOverview() {
               aria-busy={busy || undefined}
               aria-disabled={busy || undefined}
             >
-              <BusyLabel busy={busy} pending="Refreshing…" late="Still working…">Refresh figures</BusyLabel>
+              <BusyLabel busy={busy} pending="Refreshing…">Refresh figures</BusyLabel>
             </button>
             <Link to="/admin/unpublished" className={primaryButtonClass}>Review changes</Link>
           </>

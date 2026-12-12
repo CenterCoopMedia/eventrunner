@@ -441,7 +441,7 @@ describe('AdminAccess', () => {
       expect(screen.getByRole('button', { name: 'Loading the access list…' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByRole('button', { name: 'Still loading the access list…' })).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('button', { name: 'Still loading…' })).toHaveAttribute('aria-busy', 'true');
 
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(reads()).toBe(3);

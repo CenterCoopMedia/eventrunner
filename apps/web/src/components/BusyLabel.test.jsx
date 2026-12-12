@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import BusyLabel from './BusyLabel.jsx';
+import BusyLabel, { lateWords, shortLateWords } from './BusyLabel.jsx';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -64,7 +64,8 @@ describe('BusyLabel', () => {
     expect(announcer().textContent).toBe('');
 
     advance(1);
-    expect(button).toHaveAccessibleName('Still saving the session…');
+    // The visible words are the name, so voice control can say them.
+    expect(button).toHaveAccessibleName('Still saving…');
     expect(announcer()).toHaveAttribute('aria-live', 'polite');
     expect(announcer()).toHaveTextContent('Still saving the session. This is taking longer than usual.');
     expect(document.activeElement).toBe(button);
@@ -95,15 +96,40 @@ describe('BusyLabel', () => {
     expect(document.querySelectorAll('[data-announcer]')).toHaveLength(1);
   });
 
-  it('holds the pending words as the width while the late words wrap inside it', () => {
+  it('shows the short late words inside the width the pending words hold', () => {
     render(
       <BusyLabel busy pending="Saving the session…">Save</BusyLabel>,
     );
     advance(10000);
-    const late = screen.getByText('Still saving the session…');
-    expect(late).toHaveClass('w-0', 'min-w-full');
+    const late = screen.getByText('Still saving…');
+    expect(late).toHaveClass('w-0', 'min-w-full', 'self-start');
+    expect(screen.getByText('Saving the session…')).toHaveClass('self-start');
     expect(screen.getByText('Saving the session…')).toHaveClass('invisible');
     expect(screen.getByText('Save')).toHaveClass('invisible');
+  });
+
+  it('says Waiting… where Still <verb>… would take a second line, and keeps the full words for a screen reader', () => {
+    // jsdom has no layout: the late words measure taller than the one line
+    // the pending words hold, as "Still checking…" does in a narrow control.
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function measure() { return this.textContent.startsWith('Still') ? 40 : 20; });
+    try {
+      render(<button type="button" aria-busy="true"><BusyLabel busy pending="Checking…">Refresh</BusyLabel></button>);
+      advance(10000);
+      expect(screen.queryByText('Still checking…')).not.toBeInTheDocument();
+      expect(screen.getByRole('button')).toHaveAccessibleName('Waiting…');
+      expect(announcer()).toHaveTextContent('Still checking. This is taking longer than usual.');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('builds the short late words from the verb of the pending words', () => {
+    expect(shortLateWords('Saving the session…')).toBe('Still saving…');
+    expect(shortLateWords('Loading more orders…')).toBe('Still loading…');
+    expect(shortLateWords('Checking…')).toBe('Still checking…');
+    expect(shortLateWords('Checking…', false)).toBe('Waiting…');
+    expect(lateWords('Saving the session…')).toBe('Still saving the session…');
   });
 
   it('keeps measured work on its pending words, with no late line for a screen reader', () => {

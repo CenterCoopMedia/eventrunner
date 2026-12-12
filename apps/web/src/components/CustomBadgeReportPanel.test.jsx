@@ -40,7 +40,7 @@ describe('CustomBadgeReportPanel', () => {
       act(() => {
         vi.advanceTimersByTime(10_000);
       });
-      expect(button).toHaveAccessibleName('Still sending report…');
+      expect(button).toHaveAccessibleName('Still sending…');
       expect(button).toHaveFocus();
     } finally {
       vi.useRealTimers();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import TicketingConfirmation from './TicketingConfirmation.jsx';
 
 function confirmation(props = {}) {
@@ -82,5 +82,57 @@ describe('TicketingConfirmation keyboard boundaries', () => {
     view.unmount();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  it('keeps a measured batch count on the confirm button past ten seconds', () => {
+    vi.useFakeTimers();
+    try {
+      render(confirmation({ busy: true, measured: true, busyLabel: 'Issuing batch 2 of 5…' }));
+      act(() => vi.advanceTimersByTime(15_000));
+      expect(screen.getByRole('button', { name: 'Issuing batch 2 of 5…' })).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText(/^Still|^Waiting/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('states measured progress in a status line that is there before the press and follows each batch', () => {
+    const props = { measured: true, busyLabel: 'Issuing complimentary tickets…' };
+    const view = render(confirmation(props));
+    const line = screen.getByRole('status');
+    expect(line).toHaveTextContent(/^$/);
+    view.rerender(confirmation({ ...props, busy: true, busyLabel: 'Issuing batch 2 of 3…' }));
+    expect(screen.getByRole('status')).toBe(line);
+    expect(line).toHaveTextContent('Issuing batch 2 of 3…');
+    view.rerender(confirmation({ ...props, busy: true, busyLabel: 'Issuing batch 3 of 3…' }));
+    expect(line).toHaveTextContent('Issuing batch 3 of 3…');
+  });
+
+  it('adds the stall words to a count unchanged for ten seconds, and drops them on the next batch and after a failure', () => {
+    vi.useFakeTimers();
+    try {
+      const props = { measured: true, busy: true, busyLabel: 'Issuing batch 1 of 3…' };
+      const view = render(confirmation(props));
+      const line = screen.getByRole('status');
+      act(() => vi.advanceTimersByTime(9_999));
+      expect(line).toHaveTextContent(/^Issuing batch 1 of 3…$/);
+      act(() => vi.advanceTimersByTime(1));
+      expect(line).toHaveTextContent('Issuing batch 1 of 3… The count has not changed for ten seconds. You can keep waiting.');
+      view.rerender(confirmation({ ...props, busyLabel: 'Issuing batch 2 of 3…' }));
+      expect(line).toHaveTextContent(/^Issuing batch 2 of 3…$/);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(line).toHaveTextContent(/not changed for ten seconds/);
+      view.rerender(confirmation({ ...props, busy: false, busyLabel: 'Issuing batch 2 of 3…', error: 'The import stopped at batch 2.' }));
+      expect(line).toHaveTextContent(/^$/);
+      view.rerender(confirmation({ ...props, busyLabel: 'Issuing batch 2 of 3…' }));
+      expect(line).toHaveTextContent(/^Issuing batch 2 of 3…$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('adds no progress line to unmeasured work', () => {
+    render(confirmation({ busy: true }));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
