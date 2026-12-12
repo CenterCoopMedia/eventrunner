@@ -10,10 +10,12 @@ import { resolveRootAttributes } from './lib/themeAttributes.js';
 import { readDemoDisplay } from './components/DemoBanner.jsx';
 import { ViewportProvider, WIDE_VIEWPORT } from './lib/viewport.js';
 
-// Hash links must be identical to HashRouter's links at hydration.
-const routeNavigator = { createHref: (to) => `#${typeof to === 'string' ? to : createPath(to)}` };
+// Hash links must be identical to HashRouter's links at hydration. A hosted
+// build's links are BrowserRouter's: the path under the event's base.
+const hashNavigator = { createHref: (to) => `#${typeof to === 'string' ? to : createPath(to)}` };
+const pathNavigator = { createHref: (to) => typeof to === 'string' ? to : createPath(to) };
 
-function renderRoute(route, viewport) {
+function renderRoute(route, viewport, basename) {
   const view = { matchMedia: (query) => ({ matches:
     query === '(max-width: 639px)' ? viewport === 'compact'
       : query === WIDE_VIEWPORT && viewport === 'wide',
@@ -25,7 +27,7 @@ function renderRoute(route, viewport) {
     sink.on('error', reject);
     const stream = renderToPipeableStream(
       <React.StrictMode>
-        <Router location={route} navigator={routeNavigator} static>
+        <Router location={route} navigator={basename ? pathNavigator : hashNavigator} basename={basename} static>
           <ViewportProvider view={view}>
             <AppRoot />
           </ViewportProvider>
@@ -40,7 +42,7 @@ function renderRoute(route, viewport) {
   });
 }
 
-export async function renderSnapshots() {
+export async function renderSnapshots({ routes: paths = ['/', '/schedule', '/speakers'], basename } = {}) {
   const routes = [];
   // The same rich-text sanitizer runs here and in the browser. Supplying
   // just its DOM primitives avoids treating this build as a browser app.
@@ -48,9 +50,9 @@ export async function renderSnapshots() {
   const previous = { DOMParser: globalThis.DOMParser, Node: globalThis.Node };
   Object.assign(globalThis, { DOMParser: dom.window.DOMParser, Node: dom.window.Node });
   try {
-    for (const route of ['/', '/schedule', '/speakers']) {
+    for (const route of paths) {
       for (const viewport of ['compact', 'standard', 'wide']) {
-        routes.push({ route, viewport, html: await renderRoute(route, viewport) });
+        routes.push({ route, viewport, html: await renderRoute(basename ? `${basename.replace(/\/$/, '')}${route}` : route, viewport, basename) });
       }
     }
   } finally {

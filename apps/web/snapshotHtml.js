@@ -20,40 +20,88 @@ export function snapshotHtml() {
     apply: 'build',
     configResolved(resolved) { config = resolved; },
     async closeBundle() {
-      if (config.build.ssr || !isDemoModeFlag(process.env.VITE_DEMO_MODE)) return;
+      if (config.build.ssr) return;
+      if (!isDemoModeFlag(process.env.VITE_DEMO_MODE)) {
+        if (!process.env.HERO_PAINT) return;
+        const snapshots = await renderBuildSnapshots(config, { routes: ['/', '/schedule'], basename: config.base });
+        const index = path.resolve(config.root, config.build.outDir, 'index.html');
+        const before = await readFile(index, 'utf8');
+        const html = injectHeroPaint(before, snapshots, { base: config.base, heroOnly: process.env.HERO_PAINT === 'hero' });
+        await writeFile(index, html);
+        console.log(`Hero paint HTML (${process.env.HERO_PAINT}): +${Buffer.byteLength(html) - Buffer.byteLength(before)} raw / +${gzipSync(html).length - gzipSync(before).length} gzip bytes.`);
+        return;
+      }
       const { default: sharp } = await import('sharp');
       const hero = await sharp(path.join(config.root, 'public/hero/nclocal-summit.jpg'))
         .rotate()
         .avif({ quality: 60, effort: 6 })
         .toFile(path.resolve(config.root, config.build.outDir, 'hero/nclocal-summit.avif'));
       console.log(`Demo hero AVIF: ${hero.size} bytes (${hero.width} x ${hero.height}).`);
-      const temporary = await mkdtemp(path.join(config.root, '.snapshot-'));
-      try {
-        const { build } = await import('vite');
-        await build({
-          configFile: config.configFile,
-          root: config.root,
-          base: config.base,
-          logLevel: 'warn',
-          build: {
-            ssr: path.join(config.root, 'src/snapshot.jsx'),
-            outDir: temporary,
-            emptyOutDir: true,
-            copyPublicDir: false,
-            rolldownOptions: { output: { entryFileNames: 'render.mjs' } },
-          },
-        });
-        const { renderSnapshots } = await import(pathToFileURL(path.join(temporary, 'render.mjs')).href);
-        const snapshots = await renderSnapshots();
-        const index = path.resolve(config.root, config.build.outDir, 'index.html');
-        const html = injectSnapshotHtml(await readFile(index, 'utf8'), snapshots);
-        await writeFile(index, html);
-        console.log(`Static snapshot HTML: ${Buffer.byteLength(html)} raw / ${gzipSync(html).length} gzip bytes (${snapshots.routes.length} layouts).`);
-      } finally {
-        await rm(temporary, { recursive: true, force: true });
-      }
+      const snapshots = await renderBuildSnapshots(config);
+      const index = path.resolve(config.root, config.build.outDir, 'index.html');
+      const html = injectSnapshotHtml(await readFile(index, 'utf8'), snapshots);
+      await writeFile(index, html);
+      console.log(`Static snapshot HTML: ${Buffer.byteLength(html)} raw / ${gzipSync(html).length} gzip bytes (${snapshots.routes.length} layouts).`);
     },
   };
+}
+
+async function renderBuildSnapshots(config, options) {
+  const temporary = await mkdtemp(path.join(config.root, '.snapshot-'));
+  try {
+    const { build } = await import('vite');
+    await build({
+      configFile: config.configFile,
+      root: config.root,
+      base: config.base,
+      logLevel: 'warn',
+      build: {
+        ssr: path.join(config.root, 'src/snapshot.jsx'),
+        outDir: temporary,
+        emptyOutDir: true,
+        copyPublicDir: false,
+        rolldownOptions: { output: { entryFileNames: 'render.mjs' } },
+      },
+    });
+    const { renderSnapshots } = await import(pathToFileURL(path.join(temporary, 'render.mjs')).href);
+    return await renderSnapshots(options);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/**
+ * PROTOTYPE (#626): a hosted build paints its Home and Program markup from
+ * the deployed snapshot before the app's script runs, so the hero image
+ * starts with the HTML. heroOnly keeps every box but shows only the hero
+ * artwork. React replaces the markup on its first render.
+ */
+export function injectHeroPaint(html, { routes, attributes }, { base, heroOnly }) {
+  const templates = routes.map(({ route, viewport, html: markup }) =>
+    `<template data-snapshot-route="${route}" data-snapshot-viewport="${viewport}">${markup}</template>`).join('');
+  const style = heroOnly
+    ? '<style>#root[data-hero-paint]{visibility:hidden}#root[data-hero-paint] :is(.event-hero__figure,.event-hero__veil){visibility:visible}</style>'
+    : '';
+  const painter = `<script>(() => {
+  const base = ${JSON.stringify(base)};
+  const path = location.pathname;
+  const route = path === base || path + '/' === base ? '/' : path.startsWith(base) ? '/' + path.slice(base.length) : null;
+  if (!route${heroOnly ? '' : ' || location.search'}) return;
+  const viewport = (${snapshotViewport.toString()})(window);
+  const template = [...document.querySelectorAll('template[data-snapshot-route]')]
+    .find((item) => item.dataset.snapshotRoute === route && item.dataset.snapshotViewport === viewport);
+  if (!template) return;
+  const root = document.getElementById('root');
+  const boot = document.getElementById('app-boot');
+  if (boot) { boot.dataset.snapshot = 'true'; root.after(boot); }
+  root.replaceChildren(template.content.cloneNode(true));
+  root.dataset.snapshotRoute = route;
+  root.dataset.heroPaint = ${JSON.stringify(heroOnly ? 'hero' : 'page')};
+  for (const [name, value] of Object.entries(${JSON.stringify(attributes).replace(/</g, '\\u003c')})) {
+    if (value) document.documentElement.setAttribute(name, value);
+  }
+})();</script>`;
+  return html.replace('<script data-app-entry>', () => `${style}${templates}${painter}<script data-app-entry>`);
 }
 
 export function injectSnapshotHtml(html, { routes, attributes, display }) {

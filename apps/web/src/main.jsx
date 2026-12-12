@@ -78,7 +78,7 @@ function mount() {
   if (matchesSnapshot()) ReactDOM.hydrateRoot(root, app);
   else ReactDOM.createRoot(root).render(app);
 }
-if (matchesSnapshot()) {
+if (matchesSnapshot() || root.dataset.heroPaint) {
   // Resolve only the active lazy branches before hydrating. Provider effects
   // must not update a still-dehydrated route and replace its painted nodes.
   Promise.resolve().then(() => Promise.all([
