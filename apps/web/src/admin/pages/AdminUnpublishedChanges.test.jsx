@@ -479,8 +479,11 @@ describe('the Unpublished changes page', () => {
       expect(countSaid()).toBe('');
       await act(async () => { answerLaunch(ok({ comingSoon: false, changed: true })); });
       expect(await within(main()).findByText('The site is open. Visitors now see the full site.')).toBeInTheDocument();
-      // The line was heard; the close does not say it again.
-      expect(heard()).toEqual([]);
+      // The dialog's region left with the dialog, perhaps before it was
+      // read, so the page's region says the line once more.
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(heard()).toEqual(['Published. No unpublished changes.']);
+      expect(countSaid()).toBe('');
     });
 
     it('says the finished line in the dialog when the run settles after the launch failed', async () => {

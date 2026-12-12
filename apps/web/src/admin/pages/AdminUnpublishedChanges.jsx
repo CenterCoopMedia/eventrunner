@@ -224,7 +224,8 @@ export default function AdminUnpublishedChanges() {
   // same admins can put the coming-soon page back. Both ask first.
   const comingSoon = useComingSoon();
   const [launchDialog, setLaunchDialog] = useState(null);
-  const sayAfterClose = useRef(false);
+  // A result line to say in the page's region once the launch dialog closes.
+  const sayAfterClose = useRef(null);
   const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
   const { ready: pendingReady, total: pendingTotal, error: pendingError } = usePendingChanges();
@@ -284,9 +285,10 @@ export default function AdminUnpublishedChanges() {
     if (launchDialog) prepareAnnouncer(document.querySelector('dialog[open]'));
     else if (sayAfterClose.current) {
       // The launch dialog has closed, so the page's region is no longer inert.
-      sayAfterClose.current = false;
+      const text = sayAfterClose.current;
+      sayAfterClose.current = null;
       takeBack.current?.();
-      takeBack.current = announce(resultRef.current, 'Published.');
+      takeBack.current = announce(resultRef.current, text);
     }
   }, [launchDialog]);
   useEffect(() => {
@@ -309,6 +311,10 @@ export default function AdminUnpublishedChanges() {
     } else {
       // The region where focus is: an open dialog's, or the page's.
       takeBack.current = announce(active ?? result, text);
+      // A closing dialog takes its region with it, perhaps before the line
+      // is read, so it is said once more on the page after the close.
+      // Hearing it twice is accepted; missing it is not.
+      if (active?.closest?.('dialog[open]')) sayAfterClose.current = text;
     }
   });
 
@@ -323,7 +329,7 @@ export default function AdminUnpublishedChanges() {
     if (!awaitingRef.current) return;
     awaitingRef.current = false;
     if (afterClose) {
-      sayAfterClose.current = true;
+      sayAfterClose.current = 'Published.';
       return;
     }
     const active = document.activeElement;
