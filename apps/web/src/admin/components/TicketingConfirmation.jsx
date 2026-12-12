@@ -18,7 +18,9 @@ function tabStops(dialog) {
  * opener. `busyLabel` names the work the confirm button is doing; there is no
  * default, so every caller says what it does. `measured` work states its own
  * count in `busyLabel` ("Issuing batch 2 of 5…"), so the count stays on the
- * button and never gives way to late words.
+ * button and never gives way to late words. The same count shows in a
+ * progress line under the body, which a screen reader hears as it changes;
+ * the line is in place from the dialog's opening so its first words are heard.
  */
 export default function TicketingConfirmation({ title, children, confirmLabel, onConfirm, onClose, busy, error, destructive = false, busyLabel, measured = false }) {
   const dialogRef = useRef(null);
@@ -56,6 +58,7 @@ export default function TicketingConfirmation({ title, children, confirmLabel, o
       <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); if (!busy) onConfirm(); }}>
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-admin-xl font-bold">{title}</h2>
         <div id={bodyId} className="space-y-sm">{children}</div>
+        {measured ? <p role="status" aria-atomic="true" className="text-admin-sm text-admin-ink">{busy ? busyLabel : ''}</p> : null}
         {error ? <Notice tone="error" message={error} /> : null}
         <div className="flex flex-wrap gap-sm">
           <button type="submit" className={destructive ? dangerButtonClass : primaryButtonClass} aria-busy={busy} aria-disabled={busy}><BusyLabel busy={busy} measured={measured} pending={busyLabel}>{confirmLabel}</BusyLabel></button>

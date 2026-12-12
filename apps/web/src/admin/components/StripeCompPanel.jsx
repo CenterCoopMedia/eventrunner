@@ -151,7 +151,7 @@ export default function StripeCompPanel({ call, catalog, onComplete }) {
       {notice ? <Notice tone="ok" message={notice} /> : null}
       <button type="submit" className={secondaryButtonClass}>Review complimentary tickets</button>
     </form>
-    {confirmation?.action === 'issueCompCsv' ? <TicketingConfirmation title="Issue complimentary admission from CSV?" confirmLabel={`Issue ${confirmation.rows.length} complimentary tickets`} busyLabel={progress || 'Issuing complimentary tickets…'} measured={Boolean(progress)} busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
+    {confirmation?.action === 'issueCompCsv' ? <TicketingConfirmation title="Issue complimentary admission from CSV?" confirmLabel={`Issue ${confirmation.rows.length} complimentary tickets`} busyLabel={progress || 'Issuing complimentary tickets…'} measured busy={busy} error={error} onClose={() => { setConfirmation(null); setError(''); }} onConfirm={issue}>
       <p>{confirmation.rows.length} tickets in batches of {COMP_CSV_BATCH}. Charge: {formatTicketMoney(0, catalog.currency)}. These seats count against event and ticket-type capacity.</p>
       <ul>{confirmation.rows.map(({ row, ticketTypeId: rowType, attendee }) => <li key={row} className="wrap-anywhere">{attendee.firstName} {attendee.lastName} — {attendee.email} — {ticketTypeLabel(ticketTypes, rowType)}</li>)}</ul>
       <p>Each attendee must claim their own admission using a verified email.</p>

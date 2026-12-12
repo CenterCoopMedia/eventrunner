@@ -95,4 +95,21 @@ describe('TicketingConfirmation keyboard boundaries', () => {
       vi.useRealTimers();
     }
   });
+
+  it('states measured progress in a status line that is there before the press and follows each batch', () => {
+    const props = { measured: true, busyLabel: 'Issuing complimentary tickets…' };
+    const view = render(confirmation(props));
+    const line = screen.getByRole('status');
+    expect(line).toHaveTextContent(/^$/);
+    view.rerender(confirmation({ ...props, busy: true, busyLabel: 'Issuing batch 2 of 3…' }));
+    expect(screen.getByRole('status')).toBe(line);
+    expect(line).toHaveTextContent('Issuing batch 2 of 3…');
+    view.rerender(confirmation({ ...props, busy: true, busyLabel: 'Issuing batch 3 of 3…' }));
+    expect(line).toHaveTextContent('Issuing batch 3 of 3…');
+  });
+
+  it('adds no progress line to unmeasured work', () => {
+    render(confirmation({ busy: true }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });
