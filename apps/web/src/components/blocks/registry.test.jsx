@@ -169,6 +169,25 @@ describe('block renderer registry', () => {
     }
   });
 
+  it('loads a renderer again after an earlier load failed', async () => {
+    vi.resetModules();
+    let fail = true;
+    vi.doMock('./QuoteBlock.jsx', async (original) => {
+      if (fail) throw new Error('chunk failed');
+      return original();
+    });
+    try {
+      const fresh = await import('./registry.jsx');
+      expect((await fresh.loadBlockRenderers(['quote']))[0].status).toBe('rejected');
+      fail = false;
+      vi.resetModules();
+      render(<fresh.default block={{ blockType: 'quote', text: 'Said after a retry', attribution: 'A reader' }} />);
+      expect(await screen.findByText('Said after a retry')).toBeInTheDocument();
+    } finally {
+      vi.doUnmock('./QuoteBlock.jsx');
+    }
+  });
+
   it('makes a route import wait for the renderers its snapshot page uses', async () => {
     vi.resetModules();
     const fresh = await import('./registry.jsx');
