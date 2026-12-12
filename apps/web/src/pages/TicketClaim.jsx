@@ -20,7 +20,7 @@
 // sit in a hairline-ruled block tinted by --color-surface-alt, the same
 // device SignInPanel and the speaker-invite page use — never a shadowed,
 // rounded card.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHref, useSearchParams } from 'react-router';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -34,6 +34,8 @@ import { TicketClaimError, verifyTicketOrder } from '../lib/ticketClaim.js';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
+import { useRouteOwner, useRouteSpeaker, useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">
@@ -57,7 +59,7 @@ function PreparingAccount({ retryPath, stage }) {
   );
 }
 
-export default function TicketClaim({ routeAttempt }) {
+export default function TicketClaim() {
   const { user, loading: authLoading } = useAuth();
   const { profile, status } = useProfile();
   const [searchParams] = useSearchParams();
@@ -72,11 +74,15 @@ export default function TicketClaim({ routeAttempt }) {
   // Also reject a prior account's profile during the subscription transition.
   const preparing = !authLoading && !needsSignIn && (status !== 'ready' || profile?.id !== user.uid);
   const waiting = authLoading || preparing;
-  const { stage, clock } = useLoadingStage({ active: waiting, routeAttempt });
+  const route = useRouteWait(waiting);
+  const owned = useRouteOwner(route, waiting);
+  const { stage, clock } = useLoadingStage({ active: waiting, routeAttempt: owned ?? undefined });
+  const readyWords = needsSignIn ? 'Sign-in options are ready to claim your ticket.' : 'The ticket claim form is ready.';
+  // A wait on the navigation's clock hands these words to the route, said
+  // here if this region said a stage line; a later wait says them itself.
+  useRouteResult(true, readyWords);
+  const { said, spoke } = useRouteSpeaker(owned, readyWords);
   const waitLabel = authLoading ? 'Checking your sign-in…' : PREPARING_ACCOUNT;
-  useLayoutEffect(() => {
-    if (routeAttempt && !waiting) routeAttempt.settled = true;
-  }, [routeAttempt, waiting]);
 
   let feedback;
   if (authLoading) {
@@ -96,7 +102,8 @@ export default function TicketClaim({ routeAttempt }) {
         stage={stage}
         clock={clock}
         active={waiting}
-        completion={needsSignIn ? 'Sign-in options are ready to claim your ticket.' : 'The ticket claim form is ready.'}
+        completion={owned ? said : readyWords}
+        onAnnounce={spoke}
         prolongedAnnouncement={preparing ? RELOAD_CLAIM : undefined}
       />
       <section aria-label="Ticket claim" aria-busy={waiting}>

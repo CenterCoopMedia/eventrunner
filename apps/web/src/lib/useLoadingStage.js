@@ -54,5 +54,6 @@ export default function useLoadingStage({ active = true, routeAttempt, phase, re
     setWait(beginWait(active, shared && routeAttempt.clock, phase, stages));
   }
 
-  return { stage, clock, restart };
+  // `shared`: this wait runs on the route's clock, so the route speaks its result.
+  return { stage, clock, restart, shared: Boolean(wait.shared) };
 }

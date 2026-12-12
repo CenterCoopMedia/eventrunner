@@ -17,6 +17,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import SystemPage from '../components/SystemPage.jsx';
 import SponsorWall, { visibleOrganizations } from '../components/SponsorWall.jsx';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 export default function Sponsors() {
   const { text } = usePublicLanguage();
@@ -25,6 +26,8 @@ export default function Sponsors() {
   const page = getPage?.('sponsors');
   const pageTitle = pageHeading(page) || text('Sponsors', 'Patrocinadores');
   const visible = visibleOrganizations(organizationsData);
+
+  useRouteResult(features.sponsors);
 
   if (!features.sponsors) {
     return (

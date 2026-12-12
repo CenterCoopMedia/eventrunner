@@ -18,7 +18,8 @@ import { Suspense, useState } from 'react';
 import { lazyPage as lazy } from '../lib/routePage.jsx';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { blockEditorPath, pageSectionPath } from '../lib/adminPaths.js';
-import { RouteLoadingContext, RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoading.jsx';
+import { RouteLoadingContext } from '../lib/routeLoading.jsx';
+import { RouteLoadingReady, useRouteLoadingAttempt } from '../lib/routeLoadingReady.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from './components/adminChrome.jsx';
 import AdminLayout from './AdminLayout.jsx';
@@ -203,7 +204,8 @@ export function AdminGate({ children }) {
   return children;
 }
 
-export default function AdminApp({ routeAttempt }) {
+export default function AdminApp() {
+  const routeAttempt = useRouteLoadingAttempt();
   const { pathname } = useLocation();
   // The admin index redirects lead into the same pending navigation.
   const key = pathname.replace(/^\/admin(?:\/(reminders))?\/?$/, (_, reminders) =>

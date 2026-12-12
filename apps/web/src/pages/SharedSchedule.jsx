@@ -36,6 +36,7 @@ import { formatDayDate } from '../lib/eventTime.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { reloadPage } from '../lib/pageReload.js';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 export default function SharedSchedule() {
   const { language } = usePublicLanguage();
@@ -92,6 +93,9 @@ export default function SharedSchedule() {
     for (const [dayId, list] of grouped) grouped.set(dayId, sortSessions(list));
     return grouped;
   }, [share, scheduleData]);
+
+  useRouteResult(features.schedule && Boolean(share) && !denied
+    && (share.scheduleVisibility === 'public' || (share.scheduleVisibility === 'attendees_only' && Boolean(user) && Boolean(attendeeAccess))));
 
   if (!features.schedule) {
     return (

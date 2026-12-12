@@ -1,4 +1,5 @@
 import useLoadingStage from '../lib/useLoadingStage.js';
+import { useRouteOwner, useRouteSpeaker, useRouteWait } from '../lib/routeLoading.jsx';
 import { usePublicLanguage } from '../contexts/PublicLanguageContext.jsx';
 import { secondaryActionClass } from './controlClasses.js';
 import LoadingStatus from './LoadingStatus.jsx';
@@ -26,6 +27,7 @@ export function LoadingStateView({
   active = true,
   completion,
   pageLoad = false,
+  onAnnounce,
 }) {
   const layout = SHAPES.has(shape) ? shape : 'rows';
   const rowCount = Number.isFinite(rows) ? Math.max(0, Math.floor(rows)) : 3;
@@ -46,7 +48,7 @@ export function LoadingStateView({
         // back (index.css). An action's state on a drawn page leaves it.
         data-page-load={active && pageLoad ? '' : undefined}
       >
-        <LoadingStatus label={label} stage={stage} figure={figure} still={still} clock={clock} announce={announce} active={active && !showPlaceholder} completion={completion}
+        <LoadingStatus label={label} stage={stage} figure={figure} still={still} clock={clock} announce={announce} active={active && !showPlaceholder} completion={completion} onAnnounce={onAnnounce}
           stalledMessage={stalled ? recoveryMessage ?? text('This is taking longer than a minute. Check your connection and try again.', 'Esto está tardando más de un minuto. Comprueba tu conexión e inténtalo de nuevo.') : undefined} />
         {retryAvailable ? (
           <div className={stalled ? 'mt-sm' : 'loading-state__actions mt-sm'}>
@@ -77,13 +79,24 @@ export function LoadingStateView({
 }
 
 /** Retry is available only when a caller supplies an explicit, safe request. */
-export default function LoadingState({ onRetry, routeAttempt, active = true, phase, completion, placeholder, ...props }) {
-  const { stage, clock, restart } = useLoadingStage({ active, routeAttempt, phase, report: !placeholder });
+export default function LoadingState({ onRetry, routeAttempt, active = true, phase, completion, placeholder, pageLoad = false, ...props }) {
+  // A page-level wait holds the route open and continues the navigation's clock.
+  const route = useRouteWait(pageLoad && active);
+  const owned = useRouteOwner(pageLoad ? route : null, active);
+  const { stage, clock, restart } = useLoadingStage({
+    active, routeAttempt: routeAttempt ?? owned ?? undefined, phase, report: !placeholder,
+  });
+  // An owned wait's completion is the route's: said once when the whole page
+  // has settled, here if this region said a stage line, else by the route.
+  // An empty completion (a failure the page's alert reports) says nothing.
+  const routeOwned = routeAttempt ? null : owned;
+  const { said, spoke } = useRouteSpeaker(routeOwned, completion);
   const retry = typeof onRetry === 'function' ? () => {
     onRetry();
     restart();
   } : undefined;
   // Completion uses the same live region that was present before the read.
   // An empty completion lets the caller's existing alert announce a failure.
-  return <LoadingStateView {...props} stage={stage} clock={clock} onRetry={retry} active={active} completion={completion} placeholder={placeholder} />;
+  return <LoadingStateView {...props} pageLoad={pageLoad} stage={stage} clock={clock} onRetry={retry} active={active}
+    completion={routeOwned ? said : completion} onAnnounce={spoke} placeholder={placeholder} />;
 }

@@ -6,29 +6,40 @@ export const WAITING_DETAILS = {
   prolonged: 'We haven’t received a result after a minute. You can keep waiting.',
 };
 
-const COMPLETION_DELAY_MS = 300;
+export const COMPLETION_DELAY_MS = 300;
 
 export default function LoadingAnnouncement({
-  label, stage, clock, result, resultClassName, prolongedAnnouncement, active = true, completion,
+  label, stage, clock, result, resultClassName, prolongedAnnouncement, active = true, completion, onAnnounce,
 }) {
   const [announcement, setAnnouncement] = useState(null);
   const [completed, setCompleted] = useState('');
   const localClock = useRef({});
   const primed = useRef(false);
   const activeWait = useRef(null);
+  // Told each time this region writes a waiting line (lib/routeLoading.jsx).
+  const announced = useRef(onAnnounce);
+  announced.current = onAnnounce;
+  const toldResult = useRef(undefined);
+  // A wait that ended before its words were known: a route-owned wait gets
+  // them when the whole route settles (lib/routeLoading.jsx).
+  const untold = useRef(null);
 
   useEffect(() => {
     const previous = activeWait.current;
     if (!active) {
       activeWait.current = null;
-      if (previous) {
-        setCompleted(completion && performance.now() - previous.startedAt >= COMPLETION_DELAY_MS ? completion : '');
+      const ended = previous ?? (completion !== undefined ? untold.current : null);
+      if (previous) untold.current = completion === undefined ? previous : null;
+      else if (completion !== undefined) untold.current = null;
+      if (ended) {
+        setCompleted(completion && performance.now() - ended.startedAt >= COMPLETION_DELAY_MS ? completion : '');
       } else {
         setCompleted((message) => message === completion ? message : '');
       }
       primed.current = true;
       return undefined;
     }
+    untold.current = null;
     if (!previous) setCompleted('');
     if (clock) {
       // Changing work keeps the completion clock. Retrying the same work
@@ -38,6 +49,10 @@ export default function LoadingAnnouncement({
     }
 
     if (result !== undefined || stage === 'initial' || !label) {
+      // A result written into this region (a stalled wait's message) is a
+      // line the reader heard here.
+      if (result && toldResult.current !== result) announced.current?.();
+      toldResult.current = result;
       setAnnouncement(null);
       localClock.current.announcedStage = 0;
       primed.current = true;
@@ -59,6 +74,7 @@ export default function LoadingAnnouncement({
       if (stageNumber <= (attempt.announcedStage ?? 0)) return;
       attempt.announcedStage = stageNumber;
       setAnnouncement({ label, message });
+      announced.current?.();
     };
     if (primed.current) {
       announce();

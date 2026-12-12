@@ -33,6 +33,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { THREAD_PAGE_SIZE, isPostId, subscribeReplies, subscribeThreadRoot } from '../lib/socialThreadSource.js';
 import NotFound from './NotFound.jsx';
 import { FEED_ACCESS_REFUSED_TEXT } from '../lib/ticketAccess.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const PostComposer = lazy(() => import('../components/PostComposer.jsx'));
 
@@ -129,6 +130,9 @@ export default function AttendeeThread() {
   const visible = root.root ? [root.root, ...(entries ?? [])] : entries;
   const authorMap = useAuthorNames(feedKey, activeKey, visible);
   const reports = useSocialReports(feedKey, activeKey, user);
+
+  useRouteResult(!['closed', 'checking', 'denied'].includes(access) && !root.denied && !thread.denied && postId !== null
+    && root.root !== undefined && entries !== null);
 
   if (access === 'closed') {
     if (resolving) return <LoadingState pageLoad shape="rows" label="Loading the page…" />;

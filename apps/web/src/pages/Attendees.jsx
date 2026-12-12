@@ -61,6 +61,7 @@ import { primaryActionClass, textControlStateClass } from '../components/control
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
+import { useRouteResult } from '../lib/routeResult.js';
 
 /**
  * Render only strings. The rules type-check these fields and the projection
@@ -411,6 +412,8 @@ export default function Attendees() {
   // Conflating them tells a visitor nobody signed up while the query is
   // still in flight.
   const loading = profiles === null && !failed;
+
+  useRouteResult(directoryEnabled && !signedOutWithNothingToSee && !failed);
 
   if (!directoryEnabled) {
     return (
