@@ -61,11 +61,12 @@ async function opensTwice(page, trigger, selector, focus, companions = []) {
 }
 
 // A details disclosure animates its content slot (::details-content). That
-// animation fires no animationstart and is not in getAnimations(), so it
-// can't be paused: the first frame after the open is read instead. Nothing
-// here touches animations while the disclosure is closed, because such a
-// read makes Chromium update the closed content and hides an entrance that
-// runs on the first open only.
+// animation fires no animationstart and is not in getAnimations(), so a
+// style rule holds it at its first frame instead. Nothing here reads
+// animations while the disclosure is closed, because such a read makes
+// Chromium update the closed content and hides an entrance that runs on the
+// first open only.
+const HOLD_SLOT = 'details[open]::details-content { animation-play-state: paused !important; }';
 function readSlot(details, selector) {
   return details.evaluate((element, bodySelector) => new Promise((resolve) => {
     globalThis.requestAnimationFrame(() => {
@@ -82,19 +83,22 @@ async function slotEntersTwice(page, trigger, selector, focus) {
   const body = page.locator(selector);
   const details = body.locator('xpath=ancestor-or-self::details[1]');
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const hold = await page.addStyleTag({ content: HOLD_SLOT });
     await trigger.press('Enter');
     const first = await readSlot(details, selector);
     expect(first.name).toBe('motion-enter');
     expect(first.duration).toBe('0.16s');
-    expect(Number(first.opacity)).toBeLessThan(1);
+    expect(first.opacity).toBe('0');
     expect(first.x).toBe(0);
-    expect(Math.abs(first.y)).toBeLessThanOrEqual(8);
-    await expect(body).toBeVisible();
+    expect(first.y).toBe(8);
+    // Keyboard access while the entrance holds its first frame.
     for (let tabs = 0; tabs < 12; tabs += 1) {
       await page.keyboard.press('Tab');
       if (await focus.evaluate((element) => element.ownerDocument.activeElement === element)) break;
     }
     await expect(focus).toBeFocused();
+    expect((await readSlot(details, selector)).opacity).toBe('0');
+    await hold.evaluate((element) => element.remove());
     await expect.poll(async () => {
       const { opacity, transform } = await readSlot(details, selector);
       return { opacity, transform };
