@@ -23,7 +23,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { primaryActionClass } from '../components/controlClasses.js';
 import { IS_DEMO } from '../lib/demoMode.js';
 import { pageHeading } from 'shared/page';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 function paragraphs(value) {
   return typeof value === 'string' ? value.split(/\n\s*\n/).filter(Boolean) : [];

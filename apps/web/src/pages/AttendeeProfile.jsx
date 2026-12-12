@@ -35,7 +35,7 @@ import { primaryActionClass, textControlStateClass } from '../components/control
 import AuthContext from '../contexts/AuthContext.jsx';
 import CustomBadgeReportPanel from '../components/CustomBadgeReportPanel.jsx';
 import { badgeReportContact } from '../lib/badgeReportContact.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 /**
  * Render only strings — the projection coerces these fields and the rules

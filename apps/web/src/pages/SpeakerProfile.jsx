@@ -45,7 +45,7 @@ import { primaryActionClass, secondaryActionClass } from '../components/controlC
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const hrefFor = (step) => `/speaker/profile/${step.slug}`;
 const STEP_SAVES = Object.freeze(['about', 'bio', 'links', 'logistics']);

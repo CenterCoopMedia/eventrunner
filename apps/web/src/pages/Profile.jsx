@@ -48,7 +48,8 @@ import SectionHead from '../components/editorial/SectionHead.jsx';
 import { inputClass, primaryActionClass } from '../components/controlClasses.js';
 import { Checkbox, Radio } from '../components/forms/Choice.jsx';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult, useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const UNCONFIRMED_PROFILE_TOAST =
   'Your profile could not be confirmed. Reload the page to check it before you save again. Your changes are still on this form.';

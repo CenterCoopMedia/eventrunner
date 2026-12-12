@@ -42,7 +42,7 @@ import { blockMatchesQuery } from '../lib/blockSearchText.js';
 import { fieldVitalsEnabled } from '../lib/fieldVitals.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { inputClass, primaryActionClass, quietActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 // Pages seeded from the §5.5 legal templates. While
 // config/event.legal.reviewRequired is set, both carry a visible public

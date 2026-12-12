@@ -35,7 +35,8 @@ import { inputClass, primaryActionClass } from '../components/controlClasses.js'
 import useLoadingStage from '../lib/useLoadingStage.js';
 import { isUnconfirmedError } from '../lib/authedWrite.js';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult, useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteWait } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">

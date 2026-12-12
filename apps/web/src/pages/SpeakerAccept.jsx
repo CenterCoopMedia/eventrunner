@@ -39,7 +39,7 @@ import {
 import { IS_DEMO } from '../lib/demoMode.js';
 import { primaryActionClass, secondaryActionClass } from '../components/controlClasses.js';
 import BusyLabel from '../components/BusyLabel.jsx';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 const Panel = ({ children }) => (
   <div className="mt-lg space-y-md border-hairline border-rule-hairline bg-surface-alt p-lg">

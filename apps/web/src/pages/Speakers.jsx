@@ -27,7 +27,7 @@ import { PersonArt, useAvatarStyle } from '../components/editorial/Avatar.jsx';
 const SHELF_PORTRAIT_SIZES = '(min-width: 80rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw';
 const LIST_PORTRAIT_SIZES = '(min-width: 40rem) 14rem, 100vw';
 import { primaryActionClass } from '../components/controlClasses.js';
-import { useRouteResult } from '../lib/routeLoading.jsx';
+import { useRouteResult } from '../lib/routeResult.js';
 
 export default function Speakers() {
   const { language, text } = usePublicLanguage();
