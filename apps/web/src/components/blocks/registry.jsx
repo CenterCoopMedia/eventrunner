@@ -41,7 +41,12 @@ for (const type in LAZY_BLOCKS) {
   const importer = LAZY_BLOCKS[type];
   let loaded;
   let pending;
-  const load = () => loaded || (pending ||= importer().then((module) => (loaded = module)));
+  // A failed load is forgotten, so an abandoned route prefetch cannot hand
+  // its failure to a later render (routePage clears its speculation alike).
+  const load = () => loaded || (pending ||= importer().then(
+    (module) => (loaded = module),
+    (error) => { pending = null; throw error; },
+  ));
   LAZY_BLOCKS[type] = Object.assign(lazy(() => loaded ? { then: (resolve) => resolve(loaded) } : load()), { load });
 }
 
@@ -73,7 +78,11 @@ export function loadBlockRenderers(types) {
  * in the built snapshot (#1580), so the page's loading state covers them
  * and each block draws at its real height in the first frame. The
  * catch-all route reads the address it opens at; content that arrives live,
- * and a later page through the same importer, keep per-block placeholders. */
+ * and a later page through the same importer, keep per-block placeholders.
+ * It waits on the snapshot even when a live edit has since removed a block:
+ * the renderer chunks ship with the route chunk from the same build and
+ * origin, and a failure settles, so it holds no longer than the route chunk
+ * could. Reading live content first would hold the route on that read. */
 export function withPageBlocks(importer, path) {
   return () => {
     const at = path === '*' ? globalThis.location.pathname.slice(import.meta.env.BASE_URL.length - 1) : `/${path}`;
