@@ -96,7 +96,9 @@ describe('emailed-code sign-in', () => {
       clock.mockRestore();
     }
     expect(region).toHaveAttribute('aria-busy', 'false');
-    expect(status).toHaveTextContent('Sign-in options are ready.');
+    // The route says the page's result once, in its own region (#957).
+    expect(document.querySelector('[data-route-result]')).toHaveTextContent('Sign-in options are ready.');
+    expect(status).toBeEmptyDOMElement();
     expect(screen.queryByText('Checking your sign-in…')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
   });

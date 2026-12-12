@@ -37,6 +37,7 @@ import { formatSessionTimeRange } from '../lib/eventTime.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { sortSessions } from '../lib/scheduleView.js';
 import { primaryActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 function text(value) {
   return typeof value === 'string' ? value : '';
@@ -73,6 +74,8 @@ export default function SpeakerDetail() {
   // The server refuses the same route for the same reason.
   const speaker = speakers.find((candidate) => candidate.slug === slug);
   useDocumentTitle(features.speakers && speaker ? text(speaker.displayName) : null);
+
+  useRouteResult(features.speakers && Boolean(speaker));
 
   if (!features.speakers) {
     return (

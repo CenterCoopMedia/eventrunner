@@ -204,7 +204,9 @@ describe('signed out', () => {
 
       await act(async () => profileListeners.get(signedInUser.uid)({ id: signedInUser.uid }));
       expect(screen.getByLabelText('Order number')).toHaveValue('group-order-123');
-      expect(account).toHaveTextContent('The ticket claim form is ready.');
+      // The route says the page's result once, in its own region (#957).
+      expect(document.querySelector('[data-route-result]')).toHaveTextContent('The ticket claim form is ready.');
+      expect(account).toBeEmptyDOMElement();
       expect(claimRequests()).toHaveLength(0);
     } finally {
       globalThis.removeEventListener('eventrunner:held-up', heldUp);

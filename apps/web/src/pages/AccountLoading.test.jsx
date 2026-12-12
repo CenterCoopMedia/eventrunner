@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import DeferredPage from '../components/DeferredPage.jsx';
+import MyTicketsRoute from '../components/MyTicketsRoute.jsx';
 import MyTickets from './MyTickets.jsx';
 import TicketStatus from './TicketStatus.jsx';
 import MyChangeRequests from './MyChangeRequests.jsx';
@@ -18,12 +19,19 @@ vi.mock('../lib/changeRequestApi.js', async (original) => ({ ...await original()
 vi.mock('../lib/fieldVitals.js', async (original) => ({ ...await original(), reportHeldUp: vi.fn() }));
 
 const READER = { uid: 'reader', email: 'reader@example.test', emailVerified: true };
+// Every public route has a navigation attempt (App keys it on the pathname),
+// so each case renders behind DeferredPage as it does on the site. The wait
+// speaks in its own region; the route says the result once in its region.
 const CASES = [
-  { name: 'tickets', Page: MyTickets, path: '/tickets/mine', label: 'Loading your tickets…', region: 'Tickets', sharedWait: true,
+  { name: 'tickets', Page: MyTickets, path: '/tickets/mine', route: 'your tickets', label: 'Loading your tickets…', region: 'Tickets',
+    minute: 'This is taking longer than a minute.', retry: 'Try again',
     result: { tickets: [], nextCursor: null }, ready: 'No tickets found for this account', completion: 'You have no tickets for this account.' },
-  { name: 'order', Page: TicketStatus, path: '/tickets/status?orderId=order-1', label: 'Loading your order…', region: 'Order status content',
-    result: { orderId: 'order-1', status: 'free', paymentStatus: 'succeeded', totalAmount: 0, currency: 'usd', lines: [], tickets: [] }, ready: 'Your order is confirmed' },
-  { name: 'change requests', Page: MyChangeRequests, path: '/profile/change-requests', label: 'Loading your change requests…', region: 'Change requests',
+  { name: 'order', Page: TicketStatus, path: '/tickets/status?orderId=order-1', route: 'order status', label: 'Loading your order…', region: 'Order status content',
+    minute: 'We don’t know your order status yet.', retry: 'Check again',
+    result: { orderId: 'order-1', status: 'free', paymentStatus: 'succeeded', totalAmount: 0, currency: 'usd', lines: [], tickets: [] }, ready: 'Your order is confirmed',
+    completion: 'Finished loading order status.' },
+  { name: 'change requests', Page: MyChangeRequests, path: '/profile/change-requests', route: 'your change requests', label: 'Loading your change requests…', region: 'Change requests',
+    minute: 'We haven’t received a result after a minute. You can keep waiting.',
     result: { ok: true, requests: [] }, ready: 'You have not sent a change request.', completion: 'Your change requests are ready.' },
 ];
 
@@ -38,20 +46,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-function tree({ Page, path, sharedWait }) {
+function tree({ Page, path, route }) {
+  const Route = Page === MyTickets ? MyTicketsRoute : DeferredPage;
   return (
     <MemoryRouter initialEntries={[path]}>
-      {sharedWait ? <DeferredPage component={Page} label="your tickets" routeKey={path} /> : <Page />}
+      <Route component={Page} label={route} routeKey={path} />
     </MemoryRouter>
   );
 }
+const routeStatus = () => document.querySelector('[data-route-result]');
+const waitStatus = () => screen.queryByRole('status');
 
 it('announces only the error when refreshing a loaded ticket list fails', async () => {
   const page = CASES[0];
   render(tree(page));
   act(() => vi.advanceTimersByTime(1000));
   await act(async () => finish(page.result));
-  expect(screen.getByRole('status')).toHaveTextContent(page.completion);
+  expect(routeStatus()).toHaveTextContent(page.completion);
 
   let failRefresh;
   state.tickets.mockReturnValueOnce(new Promise((_, reject) => { failRefresh = reject; }));
@@ -60,14 +71,15 @@ it('announces only the error when refreshing a loaded ticket list fails', async 
   await act(async () => failRefresh(new Error('Could not refresh tickets.')));
 
   expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh tickets.');
-  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(waitStatus()).toBeEmptyDOMElement();
+  expect(routeStatus()).toHaveTextContent(page.completion);
   expect(screen.getByText(page.ready, { exact: true })).toBeInTheDocument();
 });
 
 describe.each(CASES)('$name loading feedback', (page) => {
-  it('names the wait, escalates outside the busy content and removes the indicator when the read resolves', async () => {
+  it('names the wait, escalates outside the busy content and says the result once when the read resolves', async () => {
     render(tree(page));
-    const status = screen.getByRole('status');
+    const status = waitStatus();
     const region = screen.getByRole('region', { name: page.region });
     expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(region).toHaveAttribute('aria-busy', 'true');
@@ -80,30 +92,24 @@ describe.each(CASES)('$name loading feedback', (page) => {
     act(() => vi.advanceTimersByTime(9000));
     expect(status.textContent).toBe('This is taking longer than usual. We’re still waiting for a response.');
     act(() => vi.advanceTimersByTime(50000));
-    if (page.name === 'tickets') {
-      expect(status).toHaveTextContent('This is taking longer than a minute.');
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-    } else if (page.name === 'order') {
-      expect(status).toHaveTextContent('We don’t know your order status yet.');
-      expect(screen.getByRole('button', { name: 'Check again' })).toBeVisible();
-      expect(region).toHaveAttribute('aria-busy', 'false');
-    } else {
-      expect(status.textContent).toBe('We haven’t received a result after a minute. You can keep waiting.');
-    }
+    expect(status).toHaveTextContent(page.minute);
+    if (page.retry) expect(screen.getByRole('button', { name: page.retry })).toBeVisible();
+    if (page.name === 'order') expect(region).toHaveAttribute('aria-busy', 'false');
     expect(state.tickets.mock.calls.length + state.changes.mock.calls.length).toBe(1);
+    expect(routeStatus()).toBeEmptyDOMElement();
 
     await act(async () => finish(page.result));
-    if (page.completion) expect(status).toHaveTextContent(page.completion);
-    else expect(status).not.toBeInTheDocument();
+    expect(routeStatus()).toHaveTextContent(page.completion);
+    expect([...document.querySelectorAll('[aria-live]')].filter((element) => element.textContent === page.completion)).toHaveLength(1);
     expect(screen.queryByText(page.label)).not.toBeInTheDocument();
     expect(region).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByText(page.ready, { exact: true })).toBeInTheDocument();
   });
 
-  it('names the data wait after sign-in and keeps the original deadline on shared routes', async () => {
+  it('names the data wait after sign-in and keeps the original deadline', async () => {
     state.user = null; state.loading = true;
     const view = render(tree(page));
-    const auth = screen.getByRole('status');
+    const auth = waitStatus();
     expect(auth).toBeEmptyDOMElement();
     act(() => vi.advanceTimersByTime(1000));
     expect(auth.textContent).toBe('Checking your sign-in…');
@@ -116,22 +122,73 @@ describe.each(CASES)('$name loading feedback', (page) => {
     view.rerender(tree(page));
     expect(screen.queryByText('Checking your sign-in…')).toBeNull();
     expect(screen.getByText(page.label)).toBeVisible();
-    const data = screen.getByRole('status');
-    expect(data.closest('.loading-state')).toHaveAttribute('data-loading-stage', page.sharedWait ? 'slow' : 'initial');
+    const data = waitStatus();
+    expect(data.closest('.loading-state')).toHaveAttribute('data-loading-stage', 'slow');
     expect(data.closest('[aria-busy="true"]')).toBeNull();
-    if (page.sharedWait) {
-      expect(data).toBeEmptyDOMElement();
-      expect(data.closest('.loading-state').querySelector('.loading-status__detail')).toHaveTextContent('This is taking longer than usual.');
-      act(() => vi.advanceTimersByTime(29_999));
-      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-      act(() => vi.advanceTimersByTime(1));
-      expect(data).toHaveTextContent('This is taking longer than a minute.');
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-    }
+    expect(data).toBeEmptyDOMElement();
+    expect(data.closest('.loading-state').querySelector('.loading-status__detail')).toHaveTextContent('This is taking longer than usual.');
+    act(() => vi.advanceTimersByTime(29_999));
+    if (page.retry) expect(screen.queryByRole('button', { name: page.retry })).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(data).toHaveTextContent(page.minute);
+    if (page.retry) expect(screen.getByRole('button', { name: page.retry })).toBeVisible();
     await act(async () => finish(page.result));
-    if (page.completion) expect(data).toHaveTextContent(page.sharedWait ? page.completion : '');
-    else expect(data).not.toBeInTheDocument();
+    expect(routeStatus()).toHaveTextContent(page.completion);
     expect(screen.queryByText(page.label)).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: page.region })).toHaveAttribute('aria-busy', 'false');
+  });
+});
+
+// #957: one result line per route, only for content, never for a fast load.
+describe('route result', () => {
+  function record() {
+    const spoken = [];
+    const observer = new MutationObserver(() => {
+      for (const region of document.querySelectorAll('[aria-live]')) {
+        if (region.textContent && !spoken.includes(region.textContent)) spoken.push(region.textContent);
+      }
+    });
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+    return { spoken, stop: () => observer.disconnect() };
+  }
+
+  it('says ready once when a quick read follows a long sign-in check', async () => {
+    const page = CASES[2];
+    state.user = null; state.loading = true;
+    const log = record();
+    const view = render(tree(page));
+    await act(async () => vi.advanceTimersByTime(2000));
+    state.user = READER; state.loading = false;
+    view.rerender(tree(page));
+    await act(async () => vi.advanceTimersByTime(100));
+    await act(async () => finish(page.result));
+    await act(async () => vi.advanceTimersByTime(60_000));
+    log.stop();
+    expect(log.spoken).toEqual(['Checking your sign-in…', page.completion]);
+  });
+
+  it('says no ready line when the read fails', async () => {
+    const page = CASES[2];
+    const log = record();
+    render(tree(page));
+    await act(async () => vi.advanceTimersByTime(2000));
+    await act(async () => finish({ ok: false, error: 'Your change requests could not be loaded.' }));
+    await act(async () => vi.advanceTimersByTime(1000));
+    log.stop();
+    expect(screen.getByRole('alert')).toHaveTextContent('Your change requests could not be loaded.');
+    expect(routeStatus()).toBeEmptyDOMElement();
+    expect(log.spoken).toEqual([page.label]);
+  });
+
+  it('says nothing for a fast load', async () => {
+    const page = CASES[2];
+    const log = record();
+    render(tree(page));
+    await act(async () => vi.advanceTimersByTime(100));
+    await act(async () => finish(page.result));
+    await act(async () => vi.advanceTimersByTime(1000));
+    log.stop();
+    expect(screen.getByText(page.ready, { exact: true })).toBeInTheDocument();
+    expect(log.spoken).toEqual([]);
   });
 });

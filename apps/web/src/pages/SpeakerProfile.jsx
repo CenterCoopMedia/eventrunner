@@ -45,6 +45,7 @@ import { primaryActionClass, secondaryActionClass } from '../components/controlC
 import { applyDraft, draftEntries, readStepperDraft, writeStepperDraft } from '../lib/stepperDraft.js';
 import { useMediaQuery, WIDE_VIEWPORT } from '../lib/viewport.js';
 import BusyLabel from '../components/BusyLabel.jsx';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const hrefFor = (step) => `/speaker/profile/${step.slug}`;
 const STEP_SAVES = Object.freeze(['about', 'bio', 'links', 'logistics']);
@@ -285,6 +286,8 @@ export default function SpeakerProfile() {
     if (!user || !speakerId || !form || draftBaseline?.owner !== draftOwner) return;
     writeStepperDraft(draftFlow, user.uid, draftEntries(draftValues(form, logistics), draftBaseline.values, comparable));
   }, [user, speakerId, draftFlow, draftOwner, form, logistics, draftBaseline]);
+
+  useRouteResult(Boolean(user) && accountStatus !== 'pending-account' && Boolean(speakerId) && load.status === 'ready' && form != null);
 
   if (!user) {
     // SignInPanel mounts INLINE rather than navigating to /signin (issue

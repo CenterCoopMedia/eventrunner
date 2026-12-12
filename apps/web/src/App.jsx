@@ -50,10 +50,12 @@ export function AppRoutes() {
             // to another route shows its loading state at the click. With
             // one shared boundary React kept the old page up until the code
             // arrived, and the late swap moved the footer (CLS 0.30, #1835).
+            // The pathname starts each navigation's clock; the page's own
+            // page-level waits continue it (#957).
             return {
               path, element: <Page key={path} component={Component} shape={shape} label={label}
                 recover={path === '*' || /^(schedule|speakers|sponsors|updates|pitch|tickets?|registration|attendees)(\/|$)/.test(path)}
-                routeKey={(path === 'schedule/mine' || path === 'tickets/mine' || path === 'ticket/claim') && pathname} />,
+                routeKey={pathname} />,
             };
           }),
         ],

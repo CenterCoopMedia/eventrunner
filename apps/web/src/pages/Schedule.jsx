@@ -60,6 +60,7 @@ import { SUPPRESS_STYLE_ID } from '../lib/modeRuntime.js';
 import { downloadSchedulePdf } from '../lib/schedulePdf.js';
 import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 const NO_SESSIONS = [];
 const ScheduleResultsGrid = memo(ScheduleGrid);
@@ -401,6 +402,8 @@ export default function Schedule() {
       matchedCount: matches.reduce((count, entry) => count + 1 + entry.children.length, 0),
     };
   }, [activeSessions, searchIndex, query, formats, tracks, sort, countsById]);
+
+  useRouteResult(features.schedule);
 
   if (!features.schedule) {
     return (

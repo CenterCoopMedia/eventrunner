@@ -40,6 +40,7 @@ import { IS_DEMO } from '../lib/demoMode.js';
 import LoadingState, { LoadingStateView } from '../components/LoadingState.jsx';
 import LoadingAnnouncement from '../components/LoadingAnnouncement.jsx';
 import useLoadingStage from '../lib/useLoadingStage.js';
+import { useRouteWait } from '../lib/routeLoading.jsx';
 
 const hrefFor = (step) => `/pitch/${step.slug}`;
 const FORM_STEPS = PITCH_STEPS.filter((step) => step.slug !== 'review');
@@ -47,13 +48,18 @@ const AVAILABILITY_UNKNOWN = 'We don’t know whether submissions are open yet.'
 
 function PitchAvailability({ checking, result, attempt, onRetry }) {
   const label = 'Checking submissions…';
-  const { stage, clock } = useLoadingStage({ active: checking, phase: attempt });
+  // The check holds the page, so it continues the navigation's clock. Its
+  // visible result line speaks for it; the route adds nothing.
+  const route = useRouteWait(checking);
+  const { stage, clock, restart } = useLoadingStage({ active: checking, phase: attempt, routeAttempt: route });
+  // A retry while the check is still open starts a fresh clock.
+  const retry = () => { onRetry(); restart(); };
   const stalled = checking && stage === 'prolonged';
   return (
     <>
       <LoadingAnnouncement label={label} stage={stage} clock={clock}
         result={stalled ? AVAILABILITY_UNKNOWN : checking ? undefined : result} resultClassName="font-semibold" />
-      {checking ? <LoadingStateView pageLoad label={label} stage={stage} rows={0} announce={false} recover onRetry={onRetry} /> : null}
+      {checking ? <LoadingStateView pageLoad label={label} stage={stage} rows={0} announce={false} recover onRetry={retry} /> : null}
     </>
   );
 }

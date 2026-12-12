@@ -4,7 +4,7 @@
 // Editorial base restyle (design brief §2.1, §5.1): the day head is the same
 // folio-on-a-rule SectionHead device Schedule.jsx uses, and the page actions
 // are ruled rectangles rather than filled pill buttons.
-import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { PublicLink as Link } from '../components/PublicLink.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
@@ -30,6 +30,7 @@ import { buildIcsCalendar, downloadIcs, icsFileName } from '../utils/calendar.js
 import { downloadMySchedulePdf } from '../lib/schedulePdf.js';
 import { sessionMovement } from 'shared/venue';
 import { primaryActionClass, quietActionClass } from '../components/controlClasses.js';
+import { useRouteResult } from '../lib/routeLoading.jsx';
 
 // THIS IS THE ONE LIST A TRANSFER BELONGS IN (design brief §4.6;
 // shared/venue.cjs).
@@ -47,7 +48,7 @@ import { primaryActionClass, quietActionClass } from '../components/controlClass
 // Where nothing was recorded the gap says nothing, which is what an
 // unrecorded route honestly looks like.
 
-export default function MySchedule({ routeAttempt }) {
+export default function MySchedule() {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
   const { scheduleData } = useContent();
@@ -60,10 +61,8 @@ export default function MySchedule({ routeAttempt }) {
   const available = features.schedule && features.sessionBookmarks;
   const checkingAccount = authLoading || profileLoading;
   const loadingSchedule = !deviceOnly && bookmarksLoading;
-  const routePending = available && (checkingAccount || ((user || device.available) && loadingSchedule));
-  useLayoutEffect(() => {
-    if (routeAttempt && !routePending) routeAttempt.settled = true;
-  }, [routeAttempt, routePending]);
+  // The schedule, or the empty state that says nothing is bookmarked, is the content.
+  useRouteResult(available);
   const bookmarkedIds = useMemo(() => new Set([
     ...(deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
   ]), [deviceOnly, accountBookmarkedIds, device.ids]);
@@ -143,7 +142,7 @@ export default function MySchedule({ routeAttempt }) {
   if (checkingAccount) {
     return (
       <div className="mt-lg">
-        <LoadingState pageLoad shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
+        <LoadingState pageLoad shape="schedule" label="Loading your schedule…" />
       </div>
     );
   }
@@ -220,7 +219,7 @@ export default function MySchedule({ routeAttempt }) {
 
       {loadingSchedule ? (
         <div className="mt-lg">
-          <LoadingState pageLoad shape="schedule" label="Loading your schedule…" routeAttempt={routeAttempt} />
+          <LoadingState pageLoad shape="schedule" label="Loading your schedule…" />
         </div>
       ) : mySessions.length === 0 ? (
         <div className="mt-lg">
