@@ -43,6 +43,147 @@ describe('Firebase startup', () => {
     expect(loadFirebase()).toBe(loadFirebase());
   });
 
+  describe('a loading hero image', () => {
+    afterEach(() => { document.body.replaceChildren(); });
+
+    function hero({ loading, visible = true } = {}) {
+      const img = document.createElement('img');
+      img.setAttribute('fetchpriority', 'high');
+      if (loading) img.loading = loading;
+      Object.defineProperty(img, 'complete', { configurable: true, value: false });
+      img.checkVisibility = () => visible;
+      document.body.append(img);
+      return img;
+    }
+    async function settle() { for (let i = 0; i < 5; i += 1) await Promise.resolve(); }
+
+    it.each(['load', 'error'])('holds the SDK until the hero fires %s, with no timer', async (event) => {
+      const img = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      img.dispatchEvent(new Event(event));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('waits for every high-priority image', async () => {
+      const first = hero();
+      const second = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      first.dispatchEvent(new Event('load'));
+      await settle();
+      expect(imported).toBe(0);
+      second.dispatchEvent(new Event('error'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('releases the wait when the hero is removed before it settles', async () => {
+      const img = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      img.replaceWith(document.createElement('img'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('waits for a loading hero that replaces the first one', async () => {
+      const first = hero();
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      const next = hero();
+      first.remove();
+      await settle();
+      expect(imported).toBe(0);
+      next.dispatchEvent(new Event('load'));
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('does not wait for a lazy hero or one in a hidden parent', async () => {
+      hero({ loading: 'lazy' });
+      hero({ visible: false });
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      await ready;
+      expect(imported).toBe(1);
+    });
+
+    it('attaches subscribers when another caller starts the SDK under a stalled hero', async () => {
+      hero();
+      const { loadFirebase, subscribeToFirebase } = await import('./firebaseLoader.js');
+      const attach = vi.fn();
+      subscribeToFirebase(attach);
+      paint();
+      await settle();
+      expect(attach).not.toHaveBeenCalled();
+      await loadFirebase();
+      await settle();
+      expect(attach).toHaveBeenCalledTimes(1);
+      expect(imported).toBe(1);
+    });
+
+    it('does not wait when the SDK started before startup was asked for', async () => {
+      hero();
+      const { firebaseReady, loadFirebase } = await import('./firebaseLoader.js');
+      await loadFirebase();
+      await firebaseReady();
+      expect(frames).toHaveLength(0);
+    });
+
+    it.each([
+      ['scroll', () => window.dispatchEvent(new Event('scroll'))],
+      ['pointerdown', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+      ['keydown', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))],
+    ])('starts live updates on the first %s under a stalled hero', async (_, interact) => {
+      hero();
+      const { firebaseReady, subscribeToFirebase } = await import('./firebaseLoader.js');
+      const attach = vi.fn();
+      subscribeToFirebase(attach);
+      paint();
+      await settle();
+      expect(imported).toBe(0);
+      interact();
+      await firebaseReady();
+      await settle();
+      expect(attach).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases once and stops listening after it settles', async () => {
+      const img = hero();
+      const removed = vi.spyOn(window, 'removeEventListener');
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      const ready = firebaseReady();
+      paint();
+      img.dispatchEvent(new Event('load'));
+      await ready;
+      window.dispatchEvent(new Event('scroll'));
+      img.dispatchEvent(new Event('error'));
+      await settle();
+      expect(imported).toBe(1);
+      expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown', 'scroll']);
+    });
+
+    it('does not wait on a signed-in route', async () => {
+      hero();
+      history.replaceState(null, '', '/profile');
+      const { firebaseReady } = await import('./firebaseLoader.js');
+      await firebaseReady();
+      expect(frames).toHaveLength(0);
+      expect(imported).toBe(1);
+    });
+  });
+
   it.each(['/admin', '/profile', '/dashboard', '/tickets/mine', '/signin'])('loads immediately on %s', async (path) => {
     history.replaceState(null, '', path);
     const { firebaseReady } = await import('./firebaseLoader.js');
