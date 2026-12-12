@@ -62,7 +62,9 @@ export default function MySchedule() {
   const checkingAccount = authLoading || profileLoading;
   const loadingSchedule = !deviceOnly && bookmarksLoading;
   // The schedule, or the empty state that says nothing is bookmarked, is the content.
-  useRouteResult(available);
+  // A signed-out reader whose browser keeps no bookmarks sees a sign-in
+  // prompt instead, which says nothing.
+  useRouteResult(available && (Boolean(user) || device.available));
   const bookmarkedIds = useMemo(() => new Set([
     ...(deviceOnly ? [] : accountBookmarkedIds), ...device.ids,
   ]), [deviceOnly, accountBookmarkedIds, device.ids]);
