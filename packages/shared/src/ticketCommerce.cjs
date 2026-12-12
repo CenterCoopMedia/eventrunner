@@ -104,6 +104,19 @@ function emailEndingsText(endings) {
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;
 }
 
+/**
+ * The catalog the public site sells from: a valid catalog that staff have
+ * published, or null. The public catalog read (functions
+ * ticketing/stripeCheckout.cjs) and the site generator, which tells the
+ * header whether to hold the ticket action's place, share this rule.
+ *
+ * @param {unknown} input the stored ticket_catalog/current document
+ */
+function publishedTicketCatalog(input) {
+  const result = validateTicketCatalog(input);
+  return result.ok && result.value.published ? result.value : null;
+}
+
 function validateTicketCatalog(input) {
   const issues = [];
   const problem = (path, message) => issues.push({ path, message });
@@ -423,6 +436,6 @@ module.exports = {
   MAX_TICKET_TYPES, MAX_ADD_ONS, MAX_ORDER_SEATS, MAX_CAPACITY, MAX_AMOUNT, MAX_ANSWERS_BYTES, MAX_STRIPE_TEXT,
   CURRENCY_EXPONENTS, CURRENCY_MINIMUMS, TAX_TREATMENTS,
   isTicketTypeId, isCommerceRequestId, isCommerceOrderId, normalizeAttendee, normalizePromoCode,
-  normalizeAddOnChoices, validateTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
+  normalizeAddOnChoices, validateTicketCatalog, publishedTicketCatalog, validateCheckoutRequest, isSalesWindowOpen, hasOpenPaidSales,
   MAX_EMAIL_ENDINGS, normalizeEmailEndings, emailMatchesEndings, emailEndingsText,
 };

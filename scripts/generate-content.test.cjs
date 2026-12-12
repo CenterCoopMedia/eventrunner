@@ -30,7 +30,14 @@ function readFake({ config = {}, collections = {}, failing = [] } = {}) {
   return {
     collection(name) {
       return {
-        doc: (id) => ({ _col: name, id }),
+        doc: (id) => ({
+          _col: name,
+          id,
+          async get() {
+            const doc = list(name).find((entry) => entry.id === id);
+            return { exists: Boolean(doc), data: () => doc?.data() };
+          },
+        }),
         async get() {
           const docs = list(name);
           return { docs, size: docs.length, empty: docs.length === 0 };
@@ -104,7 +111,8 @@ test('the snapshot names the deployed ticketing provider, or null when unset', a
     const snapshot = await readDeployment({ db: readFake({ config: CONFIG, collections: {} }), ticketingProvider: input });
     const source = emitAll(snapshot)['eventConfig.js'];
     const { ticketing } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
-    assert.deepEqual(ticketing, { provider });
+    // A Stripe site with no catalog document has none published.
+    assert.deepEqual(ticketing, { provider, catalogPublished: provider === 'stripe' ? false : null });
   }
 });
 
@@ -257,6 +265,24 @@ test('publishes organization logo dimensions so the sponsor page can hold the lo
   });
   assert.deepEqual(requested, ['cms-images/partners/_sizes/manifest.json']);
   assert.deepEqual(snapshot.imageDimensions, { [logo]: { width: 1200, height: 300 } });
+});
+
+test('records whether a Stripe catalog is published, with the public catalog rule', async () => {
+  const { publishedTicketCatalog } = require('shared/ticketCommerce');
+  const valid = {
+    currency: 'usd', capacity: 10, taxTreatment: 'not_collected', commercialTermsConfirmed: true, refundPolicy: 'No refunds.',
+    ticketTypes: [{ id: 'general', name: 'General', unitAmount: 0, capacity: 10 }],
+  };
+  assert.ok(publishedTicketCatalog({ ...valid, published: true }), 'fixture is a valid published catalog');
+  const read = (provider, catalog) => readDeployment({
+    db: readFake({ config: CONFIG, collections: catalog ? { ticket_catalog: [{ __id: 'current', ...catalog }] } : {} }),
+    ticketingProvider: provider,
+  });
+  assert.equal((await read('stripe', { ...valid, published: true })).catalogPublished, true);
+  assert.equal((await read('stripe', { ...valid, published: false })).catalogPublished, false);
+  assert.equal((await read('stripe', { published: true })).catalogPublished, false);
+  assert.equal((await read('stripe', null)).catalogPublished, false);
+  assert.equal((await read('eventbrite', { ...valid, published: true })).catalogPublished, null);
 });
 
 test('publishes the header logo dimensions first, so the header holds its box on first paint', async () => {

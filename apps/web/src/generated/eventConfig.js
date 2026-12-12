@@ -193,6 +193,7 @@ export const launch = {
 
 export const ticketing = {
   provider: null,
+  catalogPublished: null,
 };
 
 export default eventConfig;

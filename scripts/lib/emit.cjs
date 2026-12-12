@@ -112,7 +112,7 @@ function header(lines) {
  * @param {{ event: object, features: object, theme: object, launch?: object|null }} config
  * @returns {string}
  */
-function emitEventConfig({ event, features, theme, launch = null, ticketingProvider = null }) {
+function emitEventConfig({ event, features, theme, launch = null, ticketingProvider = null, catalogPublished = null }) {
   const themeProjection = {
     // The base look (design brief §4). EventConfigProvider writes it to
     // data-theme on <html>, and the theme editor seeds its preset picker
@@ -192,7 +192,9 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     // The functions' EVENT_TICKETING_PROVIDER, so the header's ticket action
     // is drawn on the first paint (lib/useRegistrationLink.js). Null when
     // unknown (the committed demo copy); the page then asks the catalog.
-    `export const ticketing = ${jsValue({ provider: ticketingProvider })};`,
+    // For Stripe, whether a catalog was published at this deploy: the header
+    // holds the action's place only then. Null when not read.
+    `export const ticketing = ${jsValue({ provider: ticketingProvider, catalogPublished })};`,
     '',
     'export default eventConfig;',
     '',

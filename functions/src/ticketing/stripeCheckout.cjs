@@ -4,7 +4,7 @@ const { registrationLanguage } = require('../email/attendeeLanguage.cjs');
 
 /** Server-authoritative catalog, reservations, Checkout, and purchaser recovery. */
 const {
-  CURRENCY_EXPONENTS, validateTicketCatalog, validateCheckoutRequest, isCommerceRequestId, isCommerceOrderId, isSalesWindowOpen,
+  CURRENCY_EXPONENTS, validateTicketCatalog, publishedTicketCatalog, validateCheckoutRequest, isCommerceRequestId, isCommerceOrderId, isSalesWindowOpen,
   isSettlingPayment, emailMatchesEndings, emailEndingsText,
 } = require('shared/ticketCommerce');
 const { answeredQuestions, checkAnswers, readRegistrationForm } = require('shared/registrationForm');
@@ -142,9 +142,8 @@ async function readTicketingCatalog({ db, provider, getConfig, now = () => new D
     db.collection(CATALOG).doc(CURRENT), db.collection(INVENTORY).doc(CURRENT), db.collection('config').doc('event'),
     db.collection(CATALOG).doc(CONNECTION),
   );
-  const result = validateTicketCatalog(catalogSnap.exists ? catalogSnap.data() : null);
-  if (!result.ok || !result.value.published) return closed;
-  const catalog = result.value;
+  const catalog = publishedTicketCatalog(catalogSnap.exists ? catalogSnap.data() : null);
+  if (!catalog) return closed;
   const event = eventSnap.exists ? eventSnap.data() : null;
   try { assertWritableEvent(event); } catch (err) { return { ...closed, closedReason: err.message }; }
   const inventory = normalizeInventory(inventorySnap.data(), scope.eventId);
