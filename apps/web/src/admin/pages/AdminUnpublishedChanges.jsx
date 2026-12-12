@@ -40,6 +40,7 @@ import { useAdminPages } from '../useAdminPages.js';
 import { formatPublishedAt } from '../versionHistory.js';
 import { versionAuthor, versionRecordName } from './versionDisplay.js';
 import { useComingSoon } from '../../lib/launchSource.js';
+import { announce, prepareAnnouncer } from '../../lib/announce.js';
 import TicketingConfirmation from '../components/TicketingConfirmation.jsx';
 import {
   Notice,
@@ -225,8 +226,15 @@ export default function AdminUnpublishedChanges() {
   const [launchDialog, setLaunchDialog] = useState(null);
   const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
-  const { publish: publishTracked, run, settled, holding } = usePublishRun(call, { statesRemaining: true });
-  const { ready: pendingReady, total: pendingTotal } = usePendingChanges();
+  const { ready: pendingReady, total: pendingTotal, error: pendingError } = usePendingChanges();
+  // Set while "Published." waits for the run's end (#1866).
+  const awaitingRef = useRef(false);
+  // The line states what remains only after a final count from a count
+  // listener that is not failing; otherwise the count line says it.
+  const countLive = pendingReady && !pendingError;
+  const { publish: publishTracked, run, settled, holding } = usePublishRun(call, {
+    statesRemaining: (outcome) => outcome === 'final' && awaitingRef.current && countLive,
+  });
   const { showToast } = useToast();
 
   const [busyKey, setBusyKey] = useState(null);
@@ -260,23 +268,35 @@ export default function AdminUnpublishedChanges() {
   });
 
   // The run has ended: complete the line with the count the shell ends on,
-  // or, when the listener lost the server first, leave "Published." alone
-  // and let the count line speak its next change. Focus says the finished
-  // line once.
-  const focusResult = useRef(false);
+  // or, when that count is not known, leave "Published." alone and let the
+  // count line say it. The finished line is said once: focus moves to it if
+  // focus is on the pressed control or has fallen to the page; if focus is
+  // already on the line, or the organizer has moved on, the announcer says it.
+  const completed = useRef(null);
+  const takeBack = useRef(null);
   useEffect(() => {
-    if (!settled) return;
-    const rest = settled.outcome === 'final' && pendingReady ? remainingWords(pendingTotal) : '';
-    setNotice((current) => {
-      if (!current?.awaiting) return current;
-      focusResult.current = true;
-      return { ...current, awaiting: false, message: <PublishedLine rest={rest} /> };
-    });
-  }, [settled, pendingReady, pendingTotal]);
+    if (notice?.awaiting) prepareAnnouncer(resultRef.current);
+  }, [notice]);
   useEffect(() => {
-    if (!focusResult.current || notice?.awaiting) return;
-    focusResult.current = false;
-    resultRef.current?.focus({ preventScroll: true });
+    if (!settled || !awaitingRef.current) return;
+    awaitingRef.current = false;
+    const rest = settled.remaining ? remainingWords(pendingTotal) : '';
+    completed.current = rest ? `Published. ${rest}` : 'Published.';
+    setNotice((current) => (current?.awaiting
+      ? { ...current, awaiting: false, message: <PublishedLine rest={rest} /> }
+      : current));
+  }, [settled, pendingTotal]);
+  useEffect(() => {
+    const text = completed.current;
+    const result = resultRef.current;
+    if (!text || notice?.awaiting || !result) return;
+    completed.current = null;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === pressedRef.current) {
+      result.focus({ preventScroll: true });
+    } else {
+      takeBack.current = announce(result, text);
+    }
   });
 
   const resultKey = notice?.key ?? busyKey;
@@ -297,6 +317,10 @@ export default function AdminUnpublishedChanges() {
     busyRef.current = true;
     pressedRef.current = event.currentTarget;
     resultShownRef.current = false;
+    awaitingRef.current = false;
+    completed.current = null;
+    takeBack.current?.();
+    takeBack.current = null;
     setBusyKey(key);
     setNotice(null);
     let result;
@@ -313,6 +337,7 @@ export default function AdminUnpublishedChanges() {
     const message = result.ok && !resumeRow?.mediaReplacement ? 'Published.' : result.message;
     // "Published." shows at once. It is said, with what remains, when the
     // run's last count arrives (the effect below).
+    awaitingRef.current = message === 'Published.';
     setNotice(message === 'Published.'
       ? { key, tone: 'ok', message: <PublishedLine />, announce: false, awaiting: true }
       : { key, tone: result.ok ? 'ok' : 'error', message });

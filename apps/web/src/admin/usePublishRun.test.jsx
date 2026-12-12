@@ -109,7 +109,7 @@ it('keeps two tabs publishing as the same staff member on separate queue documen
   expect(first.result.current.settled).toBeNull();
   expect([...listeners.keys()]).toEqual([firstId, secondId]);
   act(() => listeners.get(firstId)(documentSnapshot({ ...row, status: 'done' })));
-  expect(first.result.current.settled).toEqual({ attempt: expect.any(Object), outcome: 'final' });
+  expect(first.result.current.settled).toEqual({ attempt: expect.any(Object), outcome: 'final', remaining: false });
   expect([...listeners.keys()]).toEqual([secondId]);
   const unrelatedFailure = Object.assign(new Error('Different publish failed.'), { queueId: firstId });
   await act(async () => {

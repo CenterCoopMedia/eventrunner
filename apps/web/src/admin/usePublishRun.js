@@ -15,14 +15,15 @@ import { usePendingChanges } from './PendingChangesContext.jsx';
  * unmounts; never on a timer.
  *
  * `settled` names how the last run ended: `final` when the count it ends on
- * has arrived, `lost` when the listener lost the server first. A caller whose
- * result line states what remains passes `statesRemaining`; for any other
- * caller the count line says the final count itself.
+ * has arrived, `lost` when the listener lost the server first. At that point
+ * `statesRemaining(outcome)` asks the caller whether its result line will
+ * state what remains; `settled.remaining` records the answer. When it does
+ * not, the count line says the count the run ends on.
  *
  * @param {Function} call
- * @param {{ statesRemaining?: boolean }} [options]
+ * @param {{ statesRemaining?: (outcome: 'final' | 'lost') => boolean }} [options]
  */
-export default function usePublishRun(call, { statesRemaining = false } = {}) {
+export default function usePublishRun(call, { statesRemaining } = {}) {
   const { holdCountAnnouncements } = usePendingChanges();
   const [run, setRun] = useState(null);
   const [settled, setSettled] = useState(null);
@@ -58,8 +59,9 @@ export default function usePublishRun(call, { statesRemaining = false } = {}) {
     if (!run?.settling) return;
     const outcome = run.done || run.nothing ? 'final' : run.lost ? 'lost' : null;
     if (!outcome) return;
-    release.current?.({ speak: outcome === 'final' && !statesRemaining });
-    setSettled({ attempt: run.attempt, outcome });
+    const remaining = Boolean(statesRemaining?.(outcome));
+    release.current?.({ speak: !remaining });
+    setSettled({ attempt: run.attempt, outcome, remaining });
     setRun(null);
   }, [run, statesRemaining]);
 

@@ -102,6 +102,7 @@ import { waitForListener } from '../testListeners.js';
 
 const ALL = ['cmsContent', 'cmsPages', 'cmsSchedule', 'cmsOrganizations', 'cmsUpdates', 'cmsTimeline'];
 let sendCounts;
+let failCounts;
 const countDoc = (values = {}) => Object.fromEntries(ALL.map((id) => [id, values[id] ?? 0]));
 
 function ok(body) {
@@ -180,6 +181,7 @@ const resultLine = () => main().querySelector('.admin-action-feedback');
 // What the shell's count line has said (it may render twice, bar and sheet).
 const countSaid = () => [...document.querySelectorAll('span.sr-only[aria-live="polite"]')]
   .map((node) => node.textContent).filter((text) => /unpublished change/.test(text)).join(' | ');
+const announced = () => document.querySelector('[data-announcer]')?.textContent ?? '';
 const resultText = () => resultLine()?.querySelector('.inline-grid > span')?.textContent ?? resultLine()?.textContent;
 const figure = () => main().querySelector('p[data-pending-total]');
 
@@ -205,8 +207,9 @@ function expectPageAgrees() {
 }
 
 beforeEach(() => {
-  vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext) => {
+  vi.mocked(subscribePendingCounts).mockImplementation((_initialize, onNext, onError) => {
     sendCounts = onNext;
+    failCounts = onError;
     onNext(countDoc());
     return () => { sendCounts = null; };
   });
@@ -307,6 +310,9 @@ describe('the Unpublished changes page', () => {
     act(() => runs.active.get(bodyOf(0).requestId)({ status: 'done', progress: { cmsContent: { published: ['hero__subtitle'], skipped: [] } } }));
     expect(resultText()).toBe('Published. 1 unpublished change remains.');
     expect(document.activeElement).toBe(result);
+    // Focus was already on the line, so a second focus would say nothing;
+    // the announcer says the finished line.
+    expect(announced()).toBe('Published. 1 unpublished change remains.');
   });
 
   describe("this tab's own publish speaks one line per chunk and one result (issue 1866)", () => {
@@ -377,6 +383,51 @@ describe('the Unpublished changes page', () => {
       act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
       await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
       expect(listStatus).not.toHaveAttribute('aria-live');
+    });
+
+    it('leaves focus where the organizer moved it and says the finished line', async () => {
+      const run = await startPublish();
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      const elsewhere = within(main()).getAllByRole('link')[0];
+      elsewhere.focus();
+      act(() => sendCounts(countDoc()));
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(resultText()).toBe('Published. No unpublished changes.');
+      expect(document.activeElement).toBe(elsewhere);
+      expect(announced()).toBe('Published. No unpublished changes.');
+    });
+
+    it('leaves the remaining count to the count line when the count listener is failing', async () => {
+      const run = await startPublish();
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      act(() => failCounts(new Error('unavailable')));
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
+      expect(resultText()).toBe('Published.');
+      // The count it held is said at release, and the right one when it comes.
+      expect(countSaid()).toBe('1 unpublished change.');
+      act(() => sendCounts(countDoc()));
+      expect(countSaid()).toBe('No unpublished changes.');
+    });
+
+    it('says a count that changed during the run when the listener loses the server', async () => {
+      const run = await startPublish();
+      act(() => runs.active.get(run.requestId)(run.row(['home'])));
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      expect(countSaid()).toBe(run.said);
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      act(() => runs.lost.get(run.requestId)());
+      expect(resultText()).toBe('Published.');
+      expect(countSaid()).toBe('1 unpublished change.');
+    });
+
+    it('lets the count line say the final count after a partial publish', async () => {
+      const run = await startPublish();
+      act(() => sendCounts(countDoc({ cmsPages: 1 })));
+      await run.answer({ results: { cmsPages: { published: ['home'], skipped: [{ docId: 'about', reason: 'no-draft' }] } } });
+      expect(resultText()).not.toMatch(/^Published\.$/);
+      act(() => runs.active.get(run.requestId)(run.row(['home'], 'done')));
+      expect(countSaid()).toBe('1 unpublished change.');
     });
   });
 
