@@ -34,7 +34,7 @@ vi.mock('../adminSource.js', () => ({
 // The page's two seams: the dirty drafts per collection, and the two run
 // reads. Callbacks are kept so each test delivers what a listener would.
 const drafts = new Map();
-const runs = { recent: null, failed: null, active: new Map(), lost: new Map() };
+const runs = { recent: null, failed: null, active: new Map(), lost: new Map(), unconfirmed: new Map() };
 vi.mock('../pendingChangesSource.js', () => ({
   subscribeDirtyDrafts: (collection, onNext, onError) => {
     drafts.set(collection, { onNext, onError });
@@ -42,9 +42,10 @@ vi.mock('../pendingChangesSource.js', () => ({
   },
 }));
 vi.mock('../publishRunsSource.js', () => ({
-  subscribePublishRun: (id, onNext, onLost) => {
+  subscribePublishRun: (id, onNext, onLost, onUnconfirmed) => {
     runs.active.set(id, onNext);
     runs.lost.set(id, onLost);
+    runs.unconfirmed.set(id, onUnconfirmed);
     return () => {
       runs.active.delete(id);
       runs.lost.delete(id);
@@ -223,6 +224,8 @@ beforeEach(() => {
   runs.recent = null;
   runs.failed = null;
   runs.active.clear();
+  runs.lost.clear();
+  runs.unconfirmed.clear();
   staff = false;
   globalThis.fetch = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -383,6 +386,16 @@ describe('the Unpublished changes page', () => {
       act(() => runs.active.get(run.requestId)(run.row(['home', 'about'], 'done')));
       await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
       expect(listStatus).not.toHaveAttribute('aria-live');
+    });
+
+    it('ends on "Published." when the run listener was offline from the start', async () => {
+      const run = await startPublish();
+      act(() => runs.unconfirmed.get(run.requestId)(true));
+      act(() => sendCounts(countDoc()));
+      await run.answer({ results: { cmsPages: { published: ['home', 'about'], skipped: [] } } });
+      expect(resultText()).toBe('Published.');
+      expect(runs.active.size).toBe(0);
+      expect(countSaid()).toBe('No unpublished changes.');
     });
 
     it('leaves focus where the organizer moved it and says the finished line', async () => {

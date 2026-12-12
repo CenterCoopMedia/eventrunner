@@ -50,14 +50,19 @@ export default function usePublishRun(call, { statesRemaining } = {}) {
           || counts.skipped !== (current.counts?.skipped ?? 0);
         return { ...current, counts, countChangedAt: changed ? receivedAt : current.countChangedAt, done: row.status === 'done' };
       });
-    }, () => setRun((current) => (current?.attempt === tracked && !current.lost ? { ...current, lost: true } : current)));
+    }, () => setRun((current) => (current?.attempt === tracked && !current.lost ? { ...current, lost: true } : current)),
+    (unconfirmed) => setRun((current) => (current?.attempt === tracked && current.unconfirmed !== unconfirmed
+      ? { ...current, unconfirmed }
+      : current)));
   }, [tracked]);
 
   // The call has answered; the run ends when its last count has arrived or
-  // the listener can no longer bring it.
+  // the listener can no longer bring it. A listener that has given only a
+  // cache snapshot when the call answers is offline (see subscribePublishRun),
+  // whichever of the two came first.
   useEffect(() => {
     if (!run?.settling) return;
-    const outcome = run.done || run.nothing ? 'final' : run.lost ? 'lost' : null;
+    const outcome = run.done || run.nothing ? 'final' : run.lost || run.unconfirmed ? 'lost' : null;
     if (!outcome) return;
     const remaining = Boolean(statesRemaining?.(outcome));
     release.current?.({ speak: !remaining });
