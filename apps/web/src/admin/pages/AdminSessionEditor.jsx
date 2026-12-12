@@ -235,7 +235,7 @@ export default function AdminSessionEditor({ mode, sessionId, onCreated, session
   // The list's view (list or schedule) rides in the address; every way back keeps it.
   const { search } = useLocation();
   const formId = useId();
-  const call = useAdminApi({ warm: ['cmsCreateContent', 'cmsUpdateContent', 'cmsPublish', 'cmsDeleteContent'] });
+  const call = useAdminApi();
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { eventConfig, features } = useEventConfig();

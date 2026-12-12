@@ -94,6 +94,7 @@ import { markTourDone, readTourDone } from './tourState.js';
 import { DeletionUndoProvider } from './deletionUndo.jsx';
 import { SOCIAL_FEED_RELEASED } from './socialFeedRelease.js';
 import { observeSize } from '../lib/observeSize.js';
+import { warmAdminSection } from './adminWarmup.js';
 
 /** Every docket item is an ABSOLUTE path. A relative `to` resolves against
  * the current LOCATION inside this nested `<Routes>`, so on /admin/branding
@@ -546,6 +547,12 @@ function AdminDesk() {
   const refused = tierKnown && required !== null && !tierReaches(adminTier, required);
   useRouteLoadingAttempt(refused);
   const section = adminSection(pathname);
+  // Start this section's write endpoints before the first save or delete.
+  // Every navigation asks again, so an editor opened after its section sat
+  // idle is warm too; the idle window stops repeats.
+  useEffect(() => {
+    if (!refused) warmAdminSection(section);
+  }, [pathname, section, refused]);
   const activeSection = docket
     .flatMap((group) => group.items)
     .find((item) => item.to === section);

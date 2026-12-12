@@ -90,7 +90,7 @@ export function refusedBeforeDelete(error) {
 export default function AttendeeRecordPanel({
   row, registrationForm = null, answers = [], deleteError = null, draft = null, onDraftChange, onBusyChange, onDeleteStart, onDeleted, onDeleteFailed,
 }) {
-  const call = useAdminApi({ warm: ['updateAttendee', 'removeUserCustomBadge', 'deleteAttendee'] });
+  const call = useAdminApi();
   const { showToast } = useToast();
   const name = attendeeName(row);
   const badges = Array.isArray(row.customBadges)
