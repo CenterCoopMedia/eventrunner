@@ -196,4 +196,6 @@ export const ticketing = {
   catalogPublished: null,
 };
 
+export const pitchCall = null;
+
 export default eventConfig;

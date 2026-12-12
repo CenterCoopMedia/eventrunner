@@ -112,7 +112,7 @@ function header(lines) {
  * @param {{ event: object, features: object, theme: object, launch?: object|null }} config
  * @returns {string}
  */
-function emitEventConfig({ event, features, theme, launch = null, ticketingProvider = null, catalogPublished = null }) {
+function emitEventConfig({ event, features, theme, launch = null, ticketingProvider = null, catalogPublished = null, pitchCall = null }) {
   const themeProjection = {
     // The base look (design brief §4). EventConfigProvider writes it to
     // data-theme on <html>, and the theme editor seeds its preset picker
@@ -195,6 +195,11 @@ function emitEventConfig({ event, features, theme, launch = null, ticketingProvi
     // For Stripe, whether a catalog was published at this deploy: the header
     // holds the action's place only then. Null when not read.
     `export const ticketing = ${jsValue({ provider: ticketingProvider, catalogPublished })};`,
+    '',
+    // config/pitch_call as deployed (enabled and closesAt only), so the home
+    // hero's "Pitch a session" action is drawn on the first paint
+    // (lib/usePitchCallOpen.js). Null when not read; the live call decides.
+    `export const pitchCall = ${jsValue(pitchCall)};`,
     '',
     'export default eventConfig;',
     '',

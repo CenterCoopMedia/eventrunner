@@ -41,6 +41,7 @@ const { demoSnapshot } = require('./lib/demo-event.cjs');
 const { assertNoPitchPageCollisions } = require('./lib/pitch-route-check.cjs');
 const { imageSizePaths, readImageSizeManifest } = require('shared/imageSizes');
 const { publishedTicketCatalog } = require('shared/ticketCommerce');
+const { readClosesAt } = require('shared/pitch');
 const { isPublicPage } = require('shared/page');
 const { isMediaLibraryPath, storageObjectPath } = require('shared/venueFields');
 
@@ -151,15 +152,32 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
  * @param {{ db: object, storageBucket?: string, fetchImpl?: typeof fetch }} deps
  * @returns {Promise<object>}
  */
+/**
+ * The deployed call for sessions in the form isPitchCallOpen reads:
+ * `enabled`, and `closesAt` as a normalized RFC 3339 string or null for no
+ * deadline. A deadline the rule cannot read closes the call, as it does live.
+ */
+function deployedPitchCall(call) {
+  if (!call || call.enabled !== true) return { enabled: false, closesAt: null };
+  if (call.closesAt === null) return { enabled: true, closesAt: null };
+  const closesAt = readClosesAt(call.closesAt);
+  return closesAt ? { enabled: true, closesAt } : { enabled: false, closesAt: null };
+}
+
 async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl = fetch }) {
   const configIds = ['event', 'features', 'theme'];
   // config/launch rides the same read, and is optional: a site from before
   // the coming-soon page has no such document, and is open.
-  const [launchSnap, ...configSnaps] = await db.getAll(
+  const [launchSnap, pitchSnap, ...configSnaps] = await db.getAll(
     db.collection('config').doc('launch'),
+    db.collection('config').doc('pitch_call'),
     ...configIds.map((id) => db.collection('config').doc(id)),
   );
   const launch = launchSnap?.exists ? launchSnap.data() : null;
+  // The call for sessions as deployed, so the home hero draws its "Pitch a
+  // session" action on the first paint; the live listener corrects a change
+  // made after the deploy. Only the two fields the open rule reads ship.
+  const pitchCall = deployedPitchCall(pitchSnap?.exists ? pitchSnap.data() : null);
   const config = {};
   configIds.forEach((id, i) => {
     config[id] = configSnaps[i].exists ? configSnaps[i].data() : null;
@@ -235,6 +253,7 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
     launch,
     ticketingProvider: provider,
     catalogPublished,
+    pitchCall,
     pages,
     content,
     ...images,
