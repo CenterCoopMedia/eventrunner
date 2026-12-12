@@ -10,11 +10,12 @@
  * the collection totals. The unclaimed paid-ticket count joins admission,
  * payment and account records on the server through the staff read.
  *
- * The twenty-nine counts each use a whole collection or one
- * `==` filter, so the single-field indexes Firestore keeps by default serve
- * every one and firestore.indexes.json does not change:
+ * The thirty-five counts each use a whole collection or `==` filters only,
+ * so the single-field indexes Firestore keeps by default serve every one
+ * and firestore.indexes.json does not change:
  *
- *   users          total, one per REGISTRATION_STATUSES, profileComplete == true   6
+ *   users          total, one per REGISTRATION_STATUSES, profileComplete == true,
+ *                  each again with role == 'site_team' to subtract              12
  *   tickets        total, one per TICKET_STATUSES                                  5
  *   speakers       total, one per SPEAKER_STATUSES                                 6
  *   content        per PUBLISHABLE_COLLECTIONS: live `visible == true` (what the
@@ -25,6 +26,10 @@
  * counted here with no second list to keep in step. A total is the whole
  * collection, so a record whose status is missing or unknown still counts in
  * it: the parts need not add up to the total, and the page never says they do.
+ *
+ * THE SITE TEAM (issue #1850). An Owner's or an Editor's account has role
+ * 'site_team' (users/lifecycle.cjs). They run the site and do not attend,
+ * so each account figure is its count less the site team's share of it.
  *
  * THE FUNNEL (issue #181) is summed here from those counts, so the page
  * prints it and adds nothing: accounts (every account, revoked included),
@@ -53,6 +58,7 @@ const { internals: { TICKETS, TICKET_STATUSES } } = require('../ticketing/index.
 const { REGISTRATION_STATUSES } = require('shared/registration');
 const { SPEAKER_STATUSES } = require('shared/speaker');
 const { readUnclaimedPaidUids } = require('../users/staffRegistration.cjs');
+const { SITE_TEAM } = require('../users/lifecycle.cjs');
 
 const STATS_UNAVAILABLE = 'The event figures are not available right now. Try again.';
 
@@ -61,18 +67,22 @@ const STATS_UNAVAILABLE = 'The event figures are not available right now. Try ag
  * on. The order here is the key order of the answer.
  *
  * @param {FirebaseFirestore.Firestore} db
- * @returns {Array<{ path: string[], query: { count: () => { get: () => Promise<object> } } }>}
+ * @returns {Array<{ path: string[], query: { count: () => { get: () => Promise<object> } }, subtract?: true }>}
  */
 function aggregatePlan(db) {
   const plan = [];
   const add = (path, query) => plan.push({ path, query });
 
   const users = db.collection('users');
-  add(['registrations', 'total'], users);
+  const addAccounts = (path, query) => {
+    add(path, query);
+    plan.push({ path, query: query.where('role', '==', SITE_TEAM), subtract: true });
+  };
+  addAccounts(['registrations', 'total'], users);
   for (const status of REGISTRATION_STATUSES) {
-    add(['registrations', 'byStatus', status], users.where('registrationStatus', '==', status));
+    addAccounts(['registrations', 'byStatus', status], users.where('registrationStatus', '==', status));
   }
-  add(['registrations', 'profileComplete'], users.where('profileComplete', '==', true));
+  addAccounts(['registrations', 'profileComplete'], users.where('profileComplete', '==', true));
 
   const tickets = db.collection(TICKETS);
   add(['tickets', 'total'], tickets);
@@ -120,8 +130,8 @@ function setPath(target, path, value) {
  */
 async function readEventStats({ db, now = Date.now }) {
   const plan = aggregatePlan(db);
-  // One read-only transaction, so every count reads the same moment. Thirty
-  // separate queries could each see a different one: an account moving from
+  // One read-only transaction, so every count reads the same moment.
+  // Separate queries could each see a different one: an account moving from
   // ticketed to approved between two counts was counted twice, and a funnel
   // stage could exceed its total (connector review of PR 272). A read-only
   // transaction takes no locks and never retries for contention.
@@ -133,7 +143,11 @@ async function readEventStats({ db, now = Date.now }) {
     { readOnly: true },
   );
   const stats = { readAt: new Date(now()).toISOString() };
-  plan.forEach(({ path }, index) => setPath(stats, path, countOf(snapshots[index])));
+  // A subtracted count follows the count it comes off.
+  plan.forEach(({ path, subtract }, index) => {
+    const count = countOf(snapshots[index]);
+    setPath(stats, path, subtract ? path.reduce((node, key) => node[key], stats) - count : count);
+  });
   stats.registrations.pendingPaidClaim = unclaimedPaidUids.length;
   stats.funnel = funnelOf(stats.registrations);
   return stats;

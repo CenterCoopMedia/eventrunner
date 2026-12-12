@@ -6,6 +6,8 @@ const { ORDERS, isPaidSeat } = require('../ticketing/stripeCommerce.cjs');
 const { ANSWERS, HOLDS, holderAnswers } = require('../ticketing/ticketAnswers.cjs');
 
 const emailOf = (value) => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const { SITE_TEAM } = require('./lifecycle.cjs');
+
 const rowOf = (doc) => ({ id: doc.id, data: doc.data() });
 
 /** A claim is authoritative. Before claim, only a unique account email can match. */
@@ -80,7 +82,9 @@ async function readUnclaimedPaidUids({ db, tx }) {
     .where('status', '==', 'valid').select('provider', 'status', 'claimedByUid', 'email', 'orderId'));
   const tickets = snap.docs.map(rowOf).filter(({ data }) =>
     !data.claimedByUid && isCommerceOrderId(data.orderId) && emailOf(data.email));
-  const users = await documentsIn(tx, db.collection('users').select('email'), 'email', tickets.map(({ data }) => emailOf(data.email)));
+  // The overview counts no site-team account (issue #1850), so neither does this figure.
+  const users = (await documentsIn(tx, db.collection('users').select('email', 'role'), 'email', tickets.map(({ data }) => emailOf(data.email))))
+    .filter(({ data }) => data.role !== SITE_TEAM);
   const links = attendeeTicketLinks(users, tickets).filter(({ uid }) => uid);
   return paidClaimAccounts(links, await unclaimedOrders(db, tx, links));
 }

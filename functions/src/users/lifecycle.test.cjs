@@ -8,6 +8,7 @@ const { execFileSync } = require('node:child_process');
 const {
   buildNewUserDoc,
   createOnUserCreated,
+  syncSiteTeamRoles,
   createOnUserDeleted,
   createMaintainProfileComplete,
 } = require('./lifecycle.cjs');
@@ -29,6 +30,8 @@ function fakeDb(seed = {}) {
     async runTransaction(fn) {
       return fn({
         get: (target) => target.get(),
+        create: (ref, data) => ref.create(data),
+        update: (ref, patch) => ref.update(patch),
         delete: (ref) => ref.delete(),
       });
     },
@@ -39,7 +42,8 @@ function fakeDb(seed = {}) {
           return {
             async get() {
               const matches = [...docs.entries()]
-                .filter(([key, data]) => key.startsWith(`${name}/`) && op === '==' && data?.[field] === value)
+                .filter(([key, data]) => key.startsWith(`${name}/`)
+                  && (op === 'in' ? value.includes(data?.[field]) : op === '==' && data?.[field] === value))
                 .map(([key, data]) => ({ id: key.slice(name.length + 1), data: () => data, ref: collection.collection(name).doc(key.slice(name.length + 1)) }));
               return { docs: matches, empty: matches.length === 0, size: matches.length };
             },
@@ -488,8 +492,8 @@ test('real SDK emulator discovery declares no cloud runtime param and preserves 
   assert.deepEqual(result.retry, [true, true]);
 });
 
-test('an Owner or an Editor on config/bootstrap gets no welcome email, and the account is still written', async () => {
-  // The same rule as the ticket prompt: whoever runs the site is not welcomed to it.
+test('an Owner or Editor sign-in makes a site_team account with no welcome; an attendee sign-in makes an attendee', async () => {
+  // Issue #1850: the site team stays out of the attendee list and counts.
   const db = fakeDb({
     'config/bootstrap': { adminEmails: ['Owner@Example.org'], staffEmails: ['editor@example.org'] },
   });
@@ -498,9 +502,19 @@ test('an Owner or an Editor on config/bootstrap gets no welcome email, and the a
   await create({ uid: 'owner', email: 'owner@example.org' });
   await create({ uid: 'editor', email: 'Editor@example.org' });
   await create({ uid: 'attendee', email: 'rae@example.org' });
+  assert.equal(db.docs.get('users/owner').role, 'site_team');
+  assert.equal(db.docs.get('users/editor').role, 'site_team');
+  assert.equal(db.docs.get('users/attendee').role, 'attendee');
   assert.equal(db.docs.get('users/owner').registrationStatus, 'pending');
-  assert.equal(db.docs.get('users/editor').registrationStatus, 'pending');
   assert.deepEqual(mail.calls.map((m) => m.to), ['rae@example.org']);
+
+  // An access change moves existing accounts both ways.
+  db.docs.set('config/bootstrap', { adminEmails: ['owner@example.org'], staffEmails: ['rae@example.org'] });
+  assert.deepEqual(await syncSiteTeamRoles({ db }), { updated: 2 });
+  assert.equal(db.docs.get('users/editor').role, 'attendee');
+  assert.equal(db.docs.get('users/attendee').role, 'site_team');
+  assert.equal(db.docs.get('users/owner').role, 'site_team');
+  assert.deepEqual(await syncSiteTeamRoles({ db }), { updated: 0 });
 });
 
 test('a coming-soon site sends no welcome email', async () => {

@@ -147,6 +147,7 @@
   "syncScheduleShare": "./src/schedule/share.cjs",
   "syncScheduleShareOnAccountWrite": "./src/schedule/share.cjs",
   "syncSessionMaterialPublic": "./src/materials/projection.cjs",
+  "syncSiteTeamRoles": "./src/users/lifecycle.cjs",
   "syncUserPublic": "./src/users/projection.cjs",
   "ticketingCatalog": "./src/ticketing/commerceHttp.cjs",
   "ticketingCheckIn": "./src/ticketing/commerceAdmin.cjs",

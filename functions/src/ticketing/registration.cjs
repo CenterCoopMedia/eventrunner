@@ -405,17 +405,16 @@ function createTicketingVerifyOrderHandler({ db, provider, auth, now = () => new
  * `createUserFromTicket` — organizer path. Creates (or reuses) the account
  * for a ticket's email address and claims the ticket for it.
  *
- * `users/{uid}` is seeded with the SAME document the auth onCreate trigger
- * writes (users/lifecycle.cjs `buildNewUserDoc`), through create(), so the
- * two paths cannot produce different accounts and whichever runs second is
- * a no-op.
+ * `users/{uid}` is seeded through the SAME call the auth onCreate trigger
+ * makes (users/lifecycle.cjs `createAccount`), so the two paths cannot
+ * produce different accounts and whichever runs second is a no-op.
  *
  * @param {{ db: object, auth: object, getConfig: () => Promise<object>,
  *           now?: () => Date, log?: object }} deps
  */
 function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => new Date(), log = console }) {
   const { requireAdmin } = require('../core/auth.cjs');
-  const { buildNewUserDoc } = require('../users/lifecycle.cjs');
+  const { createAccount } = require('../users/lifecycle.cjs');
 
   return async function createUserFromTicket(req, res) {
     if (req.method !== 'POST') {
@@ -477,17 +476,8 @@ function createCreateUserFromTicketHandler({ db, auth, getConfig, now = () => ne
       created = true;
     }
 
-    try {
-      await db.collection(USERS).doc(user.uid).create(
-        buildNewUserDoc({ uid: user.uid, email, displayName: user.displayName || null }, now()),
-      );
-    } catch (err) {
-      // The auth trigger got there first: exactly the intended outcome.
-      if (!(err?.code === 6 || err?.code === 'already-exists' ||
-            /ALREADY_EXISTS/i.test(String(err?.message || '')))) {
-        throw err;
-      }
-    }
+    // When the auth trigger got there first, this is a no-op.
+    await createAccount({ db, authUser: { uid: user.uid, email, displayName: user.displayName || null }, now: now() });
 
     const result = await claimTicketsForUser({
       db, uid: user.uid, email, externalIds: [externalId], now,

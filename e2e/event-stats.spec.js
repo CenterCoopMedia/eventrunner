@@ -87,10 +87,10 @@ function dateInZone(timeZone, days) {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-/** `{ total, byStatus }` for a collection, counted from its documents. */
-async function byStatus(collection, field, statuses) {
+/** `{ total, byStatus }` for a collection, counted from its documents that `keep` passes. */
+async function byStatus(collection, field, statuses, keep = () => true) {
   const snap = await adminDb().collection(collection).get();
-  const rows = snap.docs.map((doc) => doc.data());
+  const rows = snap.docs.map((doc) => doc.data()).filter(keep);
   return {
     total: rows.length,
     byStatus: Object.fromEntries(statuses.map((status) => [status, rows.filter((row) => row[field] === status).length])),
@@ -135,10 +135,12 @@ test.describe.serial('the event statistics endpoint', () => {
       expect(response.status, JSON.stringify(response.body)).toBe(200);
       const stats = response.body;
 
-      const users = await byStatus('users', 'registrationStatus', REGISTRATION_STATUSES);
+      // The site team (the signed-in admin among them) is not counted (issue #1850).
+      const attendee = (data) => data.role !== 'site_team';
+      const users = await byStatus('users', 'registrationStatus', REGISTRATION_STATUSES, attendee);
       expect(stats.registrations).toEqual({
         ...users,
-        profileComplete: await countDocs('users', (data) => data.profileComplete === true),
+        profileComplete: await countDocs('users', (data) => attendee(data) && data.profileComplete === true),
         pendingPaidClaim: 0,
       });
       expect(stats.tickets).toEqual(await byStatus('tickets', 'status', TICKET_STATUSES));
