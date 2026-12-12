@@ -318,8 +318,6 @@ module.exports = {
   checkMarkdownLinks,
   checkPages,
   checkRepository,
-  extractTargets,
-  extractMarkdownTargets,
   isUnbuiltDeployTarget,
   localTargetPath,
   main,

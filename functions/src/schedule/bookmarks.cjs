@@ -201,25 +201,18 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
     checkSessionAccess: onRequest(
       { region },
-      withCors(async (req, res) => {
+      withEventCors(async (req, res) => {
         await createCheckSessionAccessHandler(buildDeps())(req, res);
       }),
     ),
     bookmarkSession: onRequest(
       { region },
-      withCors(async (req, res) => {
+      withEventCors(async (req, res) => {
         await createBookmarkSessionHandler(buildDeps())(req, res);
       }),
     ),

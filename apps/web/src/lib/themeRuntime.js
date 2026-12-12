@@ -16,6 +16,7 @@ import {
   ADMIN_SCHEME_IDS as THEME_ADMIN_SCHEME_IDS,
   DEFAULT_ADMIN_SCHEME as THEME_DEFAULT_ADMIN_SCHEME,
   resolveFontRoles,
+  hexToRgb,
   themePresetId,
 } from 'shared/theme';
 import { COLOR_PROPS, FONT_SETS, RADIUS_SCALES } from './themeCss.js';
@@ -83,54 +84,8 @@ export const NAV_PLACEMENT_LABELS = Object.freeze({
 });
 
 /**
- * Convert a hex color string (data from config/theme) to `[r, g, b]`.
- * Accepts #rgb, #rrggbb, and #rrggbbaa (alpha ignored — opacity comes from
- * Tailwind's <alpha-value> modifiers), with or without the leading hash.
- * Returns null for anything that is not a valid hex color.
- *
- * @param {unknown} value
- * @returns {number[]|null}
- */
-function hexToChannels(value) {
-  if (typeof value !== 'string') return null;
-  let digits = value.trim().toLowerCase();
-  if (digits.startsWith('#')) digits = digits.slice(1);
-  if (digits.length === 3) {
-    digits = digits
-      .split('')
-      .map((ch) => ch + ch)
-      .join('');
-  }
-  if (digits.length === 8) digits = digits.slice(0, 6);
-  if (digits.length !== 6) return null;
-
-  const nibbles = [];
-  for (const ch of digits) {
-    const n = HEX_DIGITS.indexOf(ch);
-    if (n === -1) return null;
-    nibbles.push(n);
-  }
-  const channel = (i) => nibbles[i] * 16 + nibbles[i + 1];
-  return [channel(0), channel(2), channel(4)];
-}
-
-/**
- * Convert a hex color string to the space-separated RGB triple form the
- * theme custom properties use. Returns null for anything that is not a
- * valid hex color, so a malformed Firestore value degrades to the
- * build-time snapshot value instead of producing broken CSS.
- *
- * @param {unknown} value
- * @returns {string|null}
- */
-export function hexToRgbTriple(value) {
-  const channels = hexToChannels(value);
-  return channels ? channels.join(' ') : null;
-}
-
-/**
- * Inverse of hexToRgbTriple: turn a space- or comma-separated RGB triple (the
- * form the theme custom properties hold) back into a hex color string. Used
+ * Turn a space- or comma-separated RGB triple (the form the theme custom
+ * properties hold) back into a hex color string. Used
  * by the admin Branding tab to seed its color inputs from the build-time
  * palette when config/theme carries no `colors` map yet. Returns null for
  * anything that is not three 0-255 channels. No color literals here either —
@@ -322,7 +277,7 @@ export function themeFallbackWarnings(themeDoc, { fontAvailable, documents } = {
 
   const colorWarning = (field, value, instead) => {
     if (typeof value !== 'string' || !value.trim()) return;
-    if (hexToChannels(value) !== null) return;
+    if (hexToRgb(value) !== null) return;
     warnings.push({
       kind: 'color',
       field,

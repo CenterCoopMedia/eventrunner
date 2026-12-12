@@ -1113,15 +1113,8 @@ function buildHandlers() {
     return { db, getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler, methods = ['GET']) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods,
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (handler, methods = ['GET']) => withEventCors(handler, methods);
 
   return {
     updatesMeta: onRequest({ region }, withCors(async (req, res) => {

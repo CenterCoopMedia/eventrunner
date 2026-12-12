@@ -310,14 +310,7 @@ function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const buildAdminDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
@@ -339,10 +332,10 @@ function buildHandlers() {
   const secrets = (SEND_SECRETS_BY_PROVIDER[(process.env.EVENT_EMAIL_PROVIDER || '').trim()] || []).map(defineSecret);
 
   return {
-    approveUser: onRequest({ region, secrets }, withCors(async (req, res) => {
+    approveUser: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       await createApproveUserHandler(buildAdminDeps())(req, res);
     })),
-    revokeUser: onRequest({ region }, withCors(async (req, res) => {
+    revokeUser: onRequest({ region }, withEventCors(async (req, res) => {
       await createRevokeUserHandler(buildAdminDeps())(req, res);
     })),
   };

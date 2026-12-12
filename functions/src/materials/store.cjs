@@ -631,14 +631,7 @@ function buildHandlers() {
     };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const withActor = (fn) => async (req, res) => {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -652,7 +645,7 @@ function buildHandlers() {
   return {
     addSessionMaterialLink: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withActor(async (req, res, { db }, actor) => {
           const { sessionId, url, label } = req.body || {};
           if (typeof sessionId !== 'string' || !sessionId) {
@@ -678,7 +671,7 @@ function buildHandlers() {
     ),
     uploadSessionMaterial: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withActor(async (req, res, { db, getBucket }, actor) => {
           try {
             const result = await uploadSessionMaterialRequest({
@@ -696,7 +689,7 @@ function buildHandlers() {
     ),
     updateSessionMaterial: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withActor(async (req, res, { db }, actor) => {
           const { materialId, filename, url, expected } = req.body || {};
           if (typeof materialId !== 'string' || !materialId) {
@@ -722,7 +715,7 @@ function buildHandlers() {
     ),
     deleteSessionMaterial: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withActor(async (req, res, { db }, actor) => {
           const { materialId } = req.body || {};
           if (typeof materialId !== 'string' || !materialId) {

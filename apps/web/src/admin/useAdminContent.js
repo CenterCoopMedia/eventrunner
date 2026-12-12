@@ -5,9 +5,9 @@
 // stay subscribed so publish state shows without a reload; listener errors
 // keep the last-known rows and carry a non-blocking notice.
 //
-// mergePageRevisions/publishStateOf (pageDoc.js) are written generically
-// over `{ id, order, status, visible }` — nothing in them is page-specific
-// — so they are reused here rather than re-implemented for cmsContent.
+// mergePageRevisions (pageDoc.js) is written generically over
+// `{ id, order, status, visible }` — nothing in it is page-specific — so it
+// is reused here rather than re-implemented for cmsContent.
 import { useRevisionPair } from './useRevisionPair.js';
 import { useMemo } from 'react';
 import { mergePageRevisions } from './pageDoc.js';

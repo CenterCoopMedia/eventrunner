@@ -57,6 +57,7 @@ import {
   THEME_AVATAR_STYLES,
   THEME_LOGO_ALT_MAX,
   THEME_SECTION_BANDS,
+  configuredThemeColor,
   contrastRatio,
   getPreset,
   findThemeContrastFailures,
@@ -73,7 +74,6 @@ import { useAdminContent } from '../useAdminContent.js';
 import HomeHeroImageEditor from '../components/HomeHeroImageEditor.jsx';
 import { useUnsavedNavigation } from '../useUnsavedNavigation.js';
 import { UnsavedChangesDialog } from '../components/UnsavedChanges.jsx';
-import { configuredThemeColor } from '../themeColors.js';
 import {
   ADMIN_SCHEME_IDS,
   ADMIN_SCHEME_LABELS,

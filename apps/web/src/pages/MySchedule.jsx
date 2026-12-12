@@ -50,7 +50,7 @@ import { primaryActionClass, quietActionClass } from '../components/controlClass
 export default function MySchedule({ routeAttempt }) {
   const { language, text } = usePublicLanguage();
   const { eventConfig, features } = useEventConfig();
-  const { scheduleData, loading } = useContent();
+  const { scheduleData } = useContent();
   const { user, loading: authLoading } = useAuth();
   const { attendeeAccess, profileReady } = useProfile();
   const profileLoading = Boolean(user && !profileReady);
@@ -59,7 +59,7 @@ export default function MySchedule({ routeAttempt }) {
   const deviceOnly = !user || !attendeeAccess;
   const available = features.schedule && features.sessionBookmarks;
   const checkingAccount = authLoading || profileLoading;
-  const loadingSchedule = loading || (!deviceOnly && bookmarksLoading);
+  const loadingSchedule = !deviceOnly && bookmarksLoading;
   const routePending = available && (checkingAccount || ((user || device.available) && loadingSchedule));
   useLayoutEffect(() => {
     if (routeAttempt && !routePending) routeAttempt.settled = true;
@@ -190,7 +190,7 @@ export default function MySchedule({ routeAttempt }) {
           {features.icsExport ? (
             <button
               type="button"
-              disabled={loading || (!deviceOnly && bookmarksLoading)}
+              disabled={loadingSchedule}
               onClick={() => downloadIcs(icsFileName('my-schedule'), buildIcsCalendar(eventConfig, mySessions))}
               className={quietActionClass}
             >
@@ -308,7 +308,7 @@ export default function MySchedule({ routeAttempt }) {
       {/* Optional Google Calendar sync (issue #177, ADR 0003): the flag
           gates the whole card, and the .ics download above it stays the
           answer whenever the grant is refused or the flag is off. */}
-      {features.calendarSync === true && features.icsExport === true && !deviceOnly && !loading && !bookmarksLoading ? (
+      {features.calendarSync === true && features.icsExport === true && !deviceOnly && !bookmarksLoading ? (
         <CalendarSyncCard key={user.uid} sessions={accountSessions} eventConfig={eventConfig} />
       ) : null}
     </article>

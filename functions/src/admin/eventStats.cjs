@@ -203,17 +203,10 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    getEventStats: onRequest({ region }, withCors(async (req, res) => {
+    getEventStats: onRequest({ region }, withEventCors(async (req, res) => {
       await createGetEventStatsHandler(buildDeps())(req, res);
     })),
   };

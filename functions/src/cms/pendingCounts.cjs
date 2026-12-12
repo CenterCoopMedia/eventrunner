@@ -136,15 +136,9 @@ function createEnsurePendingCountsHandler({ db, auth, getConfig, now = Date.now,
 function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (!handled) await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
   return {
-    cmsEnsurePendingCounts: onRequest({ region }, withCors(async (req, res) => {
+    cmsEnsurePendingCounts: onRequest({ region }, withEventCors(async (req, res) => {
       const { getDb } = require('../core/firestore.cjs');
       const { getAuth } = require('firebase-admin/auth');
       const { getEventConfig } = require('../core/config.cjs');

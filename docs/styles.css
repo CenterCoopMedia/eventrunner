@@ -299,7 +299,7 @@ img, video { height: auto; }
 .faq-list details p { padding-right: 1.5rem; color: rgb(var(--color-text-secondary-rgb)); }
 
 /* Marketing subpages and long-form legal pages. */
-.page-intro, .hero-single { padding-block: clamp(3rem, 6vw, 5rem); max-width: 60rem; }
+.page-intro { padding-block: clamp(3rem, 6vw, 5rem); max-width: 60rem; }
 .page-intro h1 { max-width: 16ch; }
 .page-intro .lede { max-width: 48rem; font-size: clamp(1.2rem, 2vw, 1.5rem); }
 .feature-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; padding-block: 3.5rem; border-top: 1px solid rgb(var(--rule-hairline-rgb)); }
@@ -325,7 +325,6 @@ img, video { height: auto; }
 .resource-list li > span { color: rgb(var(--color-text-secondary-rgb)); }
 .demo-options { display: grid; gap: 2rem; }
 .legal-page { max-width: var(--measure); margin-inline: auto; }
-.legal-page .hero-single { padding-bottom: 2rem; }
 .legal-page .section { padding-block: 1.4rem; }
 .legal-page h1 { font-size: clamp(2.4rem, 5vw, 4.25rem); }
 .legal-page h2 { font-size: 1.7rem; }
@@ -334,8 +333,6 @@ img, video { height: auto; }
 .section-head__rule { display: none; }
 .section-major { border-top: 1px solid rgb(var(--rule-hairline-rgb)); }
 .folio { font: 600 var(--text-caption)/1.4 var(--font-body); color: rgb(var(--folio-text-rgb)); }
-.folio-row { display: flex; gap: 1rem; align-items: center; }
-.folio-row__rule { flex: 1; border-top: 1px solid rgb(var(--rule-hairline-rgb)); }
 .video-section { padding-block: 3rem; border-top: 1px solid rgb(var(--rule-hairline-rgb)); }
 .players { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2rem; }
 .players figure { margin: 0; min-width: 0; }

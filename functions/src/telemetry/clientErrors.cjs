@@ -195,17 +195,10 @@ function buildHandlers() {
   // notifier (see systemErrorsInternals.notifierSecretNames).
   const secrets = systemErrorsInternals.notifierSecretNames(process.env).map(defineSecret);
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    logClientError: onRequest({ region, secrets }, withCors(async (req, res) => {
+    logClientError: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       const { db, notifyOperator } = systemErrorsInternals.buildNotifyDeps();
       await createLogClientErrorHandler({ db, notifyOperator })(req, res);
     })),

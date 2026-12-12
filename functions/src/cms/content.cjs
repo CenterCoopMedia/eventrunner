@@ -1021,15 +1021,8 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }), now: Date.now, log: console };
   };
 
-  const withCors = (methods, handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods,
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (methods, handler) => withEventCors(handler, methods);
 
   return {
     cmsCreateContent: onRequest({ region }, withCors(['POST'], async (req, res) => {

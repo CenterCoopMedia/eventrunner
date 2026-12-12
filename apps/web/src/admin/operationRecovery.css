@@ -7,16 +7,6 @@
   min-height: 13rem;
 }
 
-.admin-operation-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--admin-control-height);
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-}
-
 .admin-operation-result:focus {
   outline: 2px solid rgb(var(--admin-action-rgb));
   outline-offset: 4px;

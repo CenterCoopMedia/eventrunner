@@ -493,18 +493,11 @@ function buildHandlers() {
     return { db, getConfig, sendEmail: emailCore.send, notifyOperator: notifier.notify, sendCeilingMax };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   // Resolved lazily and per request: firebase-admin must not be touched at
   // module load, and an unconfigured deployment never loads it at all.
-  const gated = (handler) => withCors(withAppCheckGate(handler, {
+  const gated = (handler) => withEventCors(withAppCheckGate(handler, {
     enforced,
     getAppCheck: () => require('../core/firestore.cjs').getAppCheck(),
   }));

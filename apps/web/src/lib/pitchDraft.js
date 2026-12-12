@@ -1,12 +1,10 @@
 // The pitch stepper's draft (ADR 0008 §2). It lives in this browser tab's
 // session storage, as the one-page form's did, so a pitch on a shared
-// computer does not outlive the tab. A draft from the one-page form
-// (`session-pitch-draft-v1`) is read once and carried into the new shape.
+// computer does not outlive the tab.
 import { newSubmissionKey } from './submissionKey.js';
-import { eventStorageKey, mountedProjectId } from './eventBrowserState.js';
+import { eventStorageKey } from './eventBrowserState.js';
 
 export const DRAFT_KEY = eventStorageKey('session-pitch-draft-v2');
-const LEGACY_KEY = 'session-pitch-draft-v1';
 const KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const TEXT_FIELDS = ['title', 'summary', 'description', 'organization', 'format', 'track',
   'audienceLevel', 'leadName', 'leadRole', 'accessNeeds', 'notes'];
@@ -51,19 +49,12 @@ function shapeOf(value) {
 // default argument.
 const tabStorage = (storage) => storage ?? globalThis.sessionStorage;
 
-/** The saved draft, a carried-over one-page draft, or a blank pitch. */
+/** The saved draft, or a blank pitch. */
 export function restorePitch(given) {
   try {
     const storage = tabStorage(given);
     const current = shapeOf(JSON.parse(storage.getItem(DRAFT_KEY)));
     if (current) return current;
-    // The old form predates path hosting, so it can only belong to a root site.
-    if (mountedProjectId) return blankPitch();
-    const legacy = shapeOf(JSON.parse(storage.getItem(LEGACY_KEY)));
-    if (legacy) {
-      storage.removeItem(LEGACY_KEY);
-      return legacy;
-    }
   } catch { /* Storage may be unavailable; the mounted page still keeps entries. */ }
   return blankPitch();
 }

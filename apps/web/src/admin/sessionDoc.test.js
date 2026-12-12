@@ -5,7 +5,6 @@ import {
   publishSetForSession,
   lockSessionId,
   sessionFields,
-  sessionIdFromTitle,
 } from './sessionDoc.js';
 
 describe('session document helpers', () => {
@@ -91,8 +90,7 @@ describe('session document helpers', () => {
     expect(publishSetForSession(rows[1], rows)).toEqual(['parent', 'child']);
   });
 
-  it('normalizes ids and sends structural clears as null', () => {
-    expect(sessionIdFromTitle('Café: Opening Session')).toBe('cafe-opening-session');
+  it('sends structural clears as null', () => {
     expect(sessionFields({
       title: ' Session ', description: '', dayId: 'day-1', startTime: '09:00', endTime: '10:00',
       track: '', placeId: '', location: '', parentId: '', recordingUrl: '', visible: true,

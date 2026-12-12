@@ -432,23 +432,16 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }), now: Date.now, log: console };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   return {
-    cmsPublish: onRequest({ region, secrets }, withCors(async (req, res) => {
+    cmsPublish: onRequest({ region, secrets }, withEventCors(async (req, res) => {
       await createCmsPublishHandler(withPublisherNotifier(buildDeps()))(req, res);
     })),
-    cmsGetPublishQueue: onRequest({ region }, withCors(async (req, res) => {
+    cmsGetPublishQueue: onRequest({ region }, withEventCors(async (req, res) => {
       await createGetPublishQueueHandler(buildDeps())(req, res);
     })),
-    cmsUpdatePublishStatus: onRequest({ region }, withCors(async (req, res) => {
+    cmsUpdatePublishStatus: onRequest({ region }, withEventCors(async (req, res) => {
       await createUpdatePublishStatusHandler(buildDeps())(req, res);
     })),
   };

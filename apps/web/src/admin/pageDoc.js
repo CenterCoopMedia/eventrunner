@@ -278,21 +278,6 @@ export function assignPageIds(page, { pageIds = [], sectionIds = [] } = {}) {
 }
 
 /**
- * Publish state of one page, from its live doc and its draft sibling.
- * `dirty` is the draft's own status field (store.cjs writes 'dirty' on every
- * draft write and flips it to 'clean' at publish).
- *
- * The WORDS are the admin's three, and they live in one place
- * (admin/recordState.js) so pages, content, speakers, badges, and branding
- * cannot drift into four spellings of the same fact.
- *
- * @param {{ live: object|null, draft: object|null }} revisions
- */
-export function publishStateOf({ live, draft }) {
-  return recordStateOf({ live, draft });
-}
-
-/**
  * A live block held by a switched-off page section is stored hidden, with
  * its own choice in `blockVisible` (functions/src/cms/sectionVisibility.cjs).
  * The admin works with the block's own choice; the section says it is off.
@@ -323,7 +308,7 @@ export function mergePageRevisions(live, drafts) {
     .map((row) => ({
       ...row,
       current: row.draft ?? row.live,
-      state: publishStateOf(row),
+      state: recordStateOf(row),
     }))
     .sort((a, b) => {
       const orderA = a.current?.order ?? 0;

@@ -139,7 +139,6 @@ function myScheduleElement({
                   scheduleData: fixtureSessions,
                   speakers: [],
                   organizationsData: [],
-                  loading: false,
                   getBlock: () => null,
                 }}
               >

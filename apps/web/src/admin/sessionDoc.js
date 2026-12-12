@@ -136,17 +136,6 @@ export function lockSessionId(form, taken = []) {
   return { ...form, id };
 }
 
-export function sessionIdFromTitle(title) {
-  return String(title ?? '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-+/g, '-')
-    .slice(0, 100);
-}
-
 const optional = (value) => {
   const trimmed = String(value ?? '').trim();
   return trimmed || null;

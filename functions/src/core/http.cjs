@@ -57,4 +57,16 @@ function applyCors(req, res, { allowedOrigins, methods = ['POST'] }) {
   return false;
 }
 
-module.exports = { applyCors, eventAllowedOrigins, requestedContentLanguage };
+/**
+ * Wrap an HTTPS handler so it answers CORS for the event's allowed origins.
+ * An OPTIONS preflight ends at applyCors; every other request runs the
+ * handler. `methods` defaults to applyCors's own default.
+ */
+function withEventCors(handler, methods) {
+  return async (req, res) => {
+    if (applyCors(req, res, { allowedOrigins: eventAllowedOrigins(process.env), methods })) return;
+    await handler(req, res);
+  };
+}
+
+module.exports = { applyCors, eventAllowedOrigins, requestedContentLanguage, withEventCors };

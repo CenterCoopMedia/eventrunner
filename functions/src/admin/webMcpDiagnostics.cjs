@@ -361,15 +361,9 @@ function buildHandlers() {
       log: console,
     };
   };
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (!handled) await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
   const expose = (create, options = {}) =>
-    onRequest({ region, ...options }, withCors(async (req, res) => {
+    onRequest({ region, ...options }, withEventCors(async (req, res) => {
       await create(buildDeps())(req, res);
     }));
 
@@ -382,7 +376,7 @@ function buildHandlers() {
     webMcpCheckMediaUsage: expose(createCheckMediaUsageHandler),
     webMcpCheckTicketingHealth: onRequest(
       { region, secrets: ticketingSecrets },
-      withCors(async (req, res) => {
+      withEventCors(async (req, res) => {
         const deps = buildDeps();
         deps.provider = getTicketingProvider({
           env: process.env,

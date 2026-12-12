@@ -183,14 +183,7 @@ function buildHandlers() {
     return { db, auth: getAuth(), getConfig: () => getEventConfig({ db }) };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const withOptionalActor = (fn) => async (req, res) => {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -212,7 +205,7 @@ function buildHandlers() {
   return {
     getSessionMaterialUrl: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withOptionalActor(async (req, res, { db, getConfig }, actor) => {
           const { materialId } = req.body || {};
           if (typeof materialId !== 'string' || !materialId) {
@@ -234,7 +227,7 @@ function buildHandlers() {
     ),
     listSessionMaterials: onRequest(
       { region },
-      withCors(
+      withEventCors(
         withActor(async (req, res, { db }, actor) => {
           const { sessionId } = req.body || {};
           if (typeof sessionId !== 'string' || !sessionId) {

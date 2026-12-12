@@ -1072,15 +1072,8 @@ function buildHandlers() {
     };
   };
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-      methods: ['POST'],
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
+  const withCors = (handler) => withEventCors(handler, ['POST']);
 
   return {
     createSpeaker: onRequest({ region }, withCors(async (req, res) => {

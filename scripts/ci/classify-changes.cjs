@@ -336,11 +336,8 @@ if (require.main === module) {
 
 module.exports = {
   JOB_NAMES,
-  allJobs,
   changedPaths,
   classifyEvent,
   classifyPaths,
-  isDocsPath,
-  isDemoPath,
   main,
 };

@@ -14,19 +14,6 @@ import { useId } from 'react';
 import './Progress.css';
 
 /**
- * The stated fraction: "3 of 5 tasks done".
- *
- * @param {number} value
- * @param {number} max
- * @param {string} unit what is being counted, plural
- * @param {string} done the word for a finished one
- * @returns {string}
- */
-export function progressStatement(value, max, unit = 'tasks', done = 'done') {
-  return `${value} of ${max} ${unit} ${done}`.replace(/\s+/gu, ' ').trim();
-}
-
-/**
  * @param {{
  *   value: number,
  *   max: number,

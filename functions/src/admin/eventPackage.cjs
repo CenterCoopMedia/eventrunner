@@ -509,14 +509,7 @@ function buildHandlers() {
   const { onRequest } = require('../core/onRequest.cjs');
   const region = (process.env.EVENT_FIREBASE_REGION || '').trim() || 'us-central1';
 
-  const withCors = (handler) => async (req, res) => {
-    const { applyCors, eventAllowedOrigins } = require('../core/http.cjs');
-    const handled = applyCors(req, res, {
-      allowedOrigins: eventAllowedOrigins(process.env),
-    });
-    if (handled) return;
-    await handler(req, res);
-  };
+  const { withEventCors } = require('../core/http.cjs');
 
   const buildDeps = () => {
     const { getDb } = require('../core/firestore.cjs');
@@ -528,7 +521,7 @@ function buildHandlers() {
 
   return {
     // 1 GiB and 300 s: at the document cap the JSON is built in memory.
-    downloadEventPackage: onRequest({ region, memory: '1GiB', timeoutSeconds: 300 }, withCors(async (req, res) => {
+    downloadEventPackage: onRequest({ region, memory: '1GiB', timeoutSeconds: 300 }, withEventCors(async (req, res) => {
       await createDownloadEventPackageHandler(buildDeps())(req, res);
     })),
   };

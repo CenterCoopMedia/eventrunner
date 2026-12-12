@@ -106,9 +106,6 @@ export function placeStereo(target, pair, start, gain = 1) {
   const count = target.left.length, from = Math.max(0, -start), to = Math.min(pair[0].length, count - start);
   for (let i = from; i < to; i++) { target.left[start + i] += pair[0][i] * gain; target.right[start + i] += pair[1][i] * gain; }
 }
-export function addBus(target, source, gain = 1) {
-  for (let i = 0; i < target.left.length; i++) { target.left[i] += source.left[i] * gain; target.right[i] += source.right[i] * gain; }
-}
 
 // A delay line with taps, for the reverb.
 function line(length) {
