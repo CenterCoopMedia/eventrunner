@@ -127,6 +127,15 @@ describe('LoadingState', () => {
     expect(status).toBeEmptyDOMElement();
   });
 
+  it('marks only a page load, and only while it waits, so an action leaves the footer', () => {
+    const { container, rerender } = render(<LoadingState pageLoad label="Loading the page…" />);
+    expect(container.querySelector('[data-loading-stage]')).toHaveAttribute('data-page-load');
+    rerender(<LoadingState pageLoad active={false} label="Loading the page…" />);
+    expect(container.querySelector('[data-page-load]')).toBeNull();
+    rerender(<LoadingState label="Downloading the schedule…" rows={0} />);
+    expect(container.querySelector('[data-loading-stage]')).not.toHaveAttribute('data-page-load');
+  });
+
   it.each(['rows', 'schedule', 'directory'])('keeps %s placeholders decorative and reserves the requested rows', (shape) => {
     const { container } = render(<LoadingState label="Loading the schedule…" shape={shape} rows={3} />);
     const reserved = container.querySelector('.loading-state__placeholder');

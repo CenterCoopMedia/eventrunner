@@ -78,11 +78,12 @@ function usage() {
 }
 
 /**
- * Read dimensions for published Image blocks and organization logos, and
- * responsive copies for hero artwork. A logo's dimensions let its page hold
- * the logo's final box before the image arrives (pages/SponsorDetail.jsx).
+ * Read dimensions for published Image blocks, the header logo and
+ * organization logos, and responsive copies for hero artwork. A logo's
+ * dimensions let its page hold the logo's final box before the image arrives
+ * (components/Layout.jsx, pages/SponsorDetail.jsx).
  */
-async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths = []) {
+async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths = [], headerLogoPath = null) {
   const imageDimensions = {};
   const heroImageSizes = {};
   if (!storageBucket) return { imageDimensions, heroImageSizes };
@@ -96,6 +97,11 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
     manifests.set(object, paths.manifest);
     if (block.section === 'hero') heroPaths.add(object);
   }
+  // The header logo is on every page's first paint, so it ranks with the hero.
+  if (isMediaLibraryPath(headerLogoPath) && !manifests.has(headerLogoPath)) {
+    const paths = imageSizePaths(headerLogoPath);
+    if (paths) manifests.set(headerLogoPath, paths.manifest);
+  }
   // Logos wait behind every content image, so they never take the budget
   // that existing Image block reservations depend on.
   const logoOnly = new Set();
@@ -107,7 +113,7 @@ async function readPublishedImages(content, storageBucket, fetchImpl, logoPaths 
   }
 
   // Give the first-paint artwork the first chance at the shared lookup budget.
-  const rank = (object) => (heroPaths.has(object) ? 0 : logoOnly.has(object) ? 2 : 1);
+  const rank = (object) => (heroPaths.has(object) || object === headerLogoPath ? 0 : logoOnly.has(object) ? 2 : 1);
   const entries = [...manifests].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(storageBucket)}/o/`;
   // The lookup is optional. Missing copies or a slow bucket must not block publishing.
@@ -212,7 +218,8 @@ async function readDeployment({ db, storageBucket, ticketingProvider, fetchImpl 
   // collection, so carrying both would be two spellings of one value.
   const speakers = speakerProjections.map(({ speakerId: _speakerId, ...rest }) => rest);
   const logoPaths = organizations.map((organization) => organization.logoPath).filter((path) => typeof path === 'string');
-  const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths);
+  const headerLogoPath = storageObjectPath(config.theme?.logos?.primary);
+  const images = await readPublishedImages(content, storageBucket, fetchImpl, logoPaths, headerLogoPath);
 
   return {
     event: config.event,

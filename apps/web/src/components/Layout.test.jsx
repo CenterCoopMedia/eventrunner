@@ -60,6 +60,10 @@ vi.mock('../contexts/ContentContext.jsx', () => ({
 }));
 // The account control at the end of the nav is the one item that depends on
 // who is reading (M7 issue 2), so the shell reads the auth state too.
+vi.mock('@generated/siteContent.js', async (importOriginal) => ({
+  ...await importOriginal(),
+  imageDimensions: { 'branding/published/wide.png': { width: 480, height: 96 } },
+}));
 vi.mock('../contexts/AuthContext.jsx', () => ({
   useAuth: () => ({ user: authUser, loading: authLoading }),
 }));
@@ -442,6 +446,17 @@ describe('Layout header logo, issue 1167', () => {
     });
     fireEvent.load(img);
     expect(headerLogo(container).classList.contains('site-logo--banner')).toBe(banner);
+  });
+
+  it('draws a published logo at its final size before the file arrives', () => {
+    const { container } = renderShell({ primary: 'branding/published/wide.png' });
+    const img = headerLogo(container);
+    expect(img).toHaveAttribute('width', '480');
+    expect(img).toHaveAttribute('height', '96');
+    expect(img.classList.contains('site-logo--sized')).toBe(true);
+    expect(img.classList.contains('site-logo--banner')).toBe(true);
+    expect(img.style.getPropertyValue('--logo-ratio')).toBe('5');
+    expect(img.style.getPropertyValue('--logo-height')).toBe('96px');
   });
 });
 
