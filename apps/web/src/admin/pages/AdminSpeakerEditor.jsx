@@ -190,7 +190,7 @@ export default function AdminSpeakerEditor({ mode, speakerId, speaker, loading, 
   const navigate = useNavigate();
   const { state: arrival } = useLocation();
   const formId = useId();
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['createSpeaker', 'updateSpeaker', 'deleteSpeaker'] });
   const { user } = useAuth();
   const { showToast } = useToast();
   const { eventConfig, features } = useEventConfig();

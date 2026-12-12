@@ -17,7 +17,7 @@
 // that says so (lib/authedWrite.js, #1525). Forms never call it "not saved".
 import { isSiteReadCall } from 'shared/siteReadCalls';
 import { noteAdminWrite } from './adminWriteClock.js';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { functionsOrigin } from '../lib/firebaseSettings.js';
 import { CONFIRMED, UNCONFIRMED, UNCONFIRMED_MESSAGE, postAuthed } from '../lib/authedWrite.js';
@@ -170,12 +170,40 @@ function conflictOf(error) {
 }
 
 /**
+ * Ask each named endpoint to start now (core/onRequest.cjs warm-up). Every
+ * endpoint is its own service and an idle one stops, so the first write to
+ * one waited about 3 s for a cold start (#1749). A beacon carries no token
+ * and no data, needs no preflight, and its answer is not read.
+ *
+ * @param {string[]} names deployed function names
+ */
+export function warmAdminEndpoints(names, sendBeacon = globalThis.navigator?.sendBeacon?.bind(globalThis.navigator)) {
+  if (typeof sendBeacon !== 'function') return;
+  for (const name of names) {
+    try {
+      sendBeacon(`${functionsOrigin()}/${name}?warmup=1`);
+    } catch {
+      // A warm-up that cannot be sent leaves only the cold start.
+    }
+  }
+}
+
+/**
  * `call(name, body)` bound to the signed-in user's ID token. Throws
  * AdminApiError('unauthenticated') when there is no user rather than
  * fetching without credentials.
+ *
+ * `warm` names the writes this screen can make; they are warmed when it
+ * opens, so the first save or delete does not wait for a cold start.
+ *
+ * @param {{ warm?: string[] }} [options]
  */
-export function useAdminApi() {
+export function useAdminApi({ warm = [] } = {}) {
   const { user } = useAuth();
+  const warmKey = warm.join(' ');
+  useEffect(() => {
+    if (warmKey) warmAdminEndpoints(warmKey.split(' '));
+  }, [warmKey]);
   return useCallback(
     (name, body, { freshToken = false, alreadyDone } = {}) =>
       callAdminEndpoint(name, body, () => {

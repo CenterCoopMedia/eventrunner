@@ -9,7 +9,7 @@
 const { onRequest: firebaseOnRequest } = require('firebase-functions/v2/https');
 const { idempotencyKeyOf, withIdempotency } = require('shared/idempotency');
 const { isSiteReadCall } = require('shared/siteReadCalls');
-const { internals: { extractBearerToken } } = require('./auth.cjs');
+const { checkIdToken, internals: { extractBearerToken } } = require('./auth.cjs');
 const { applyCors, eventAllowedOrigins } = require('./http.cjs');
 
 // Firebase Auth's answers that a token is not valid, as opposed to a failure
@@ -24,9 +24,9 @@ const INVALID_TOKEN_CODES = new Set([
  * `unverified` for a token Firebase Auth says is not valid (the endpoint's
  * own check refuses it), or null when the token could not be checked now,
  * which the wrapper refuses with 503 auth-unavailable. This only names the
- * claim's scope. It never authorizes anything and is not cached on the
- * request, so each endpoint still runs its own, possibly stricter, check
- * (requestScreenshots.cjs freshScreenshotAuth).
+ * claim's scope and never authorizes anything. The endpoint still runs its
+ * own, possibly stricter, check; one with the same Auth instance reuses this
+ * remote lookup instead of asking again (auth.cjs checkIdToken).
  */
 function scopeOf(getAuth) {
   return async (req) => {
@@ -34,12 +34,32 @@ function scopeOf(getAuth) {
     if (!token) return 'public';
     try {
       // checkRevoked: a revoked token gets no claim under its user's scope.
-      const decoded = await getAuth().verifyIdToken(token, true);
+      const decoded = await checkIdToken(getAuth(), req, token);
       return decoded?.uid ? `uid:${decoded.uid}` : 'unverified';
     } catch (error) {
       return INVALID_TOKEN_CODES.has(error?.code) ? 'unverified' : null;
     }
   };
+}
+
+// A warm-up request (POST ?warmup=1, a browser beacon). Each function runs as its own Cloud Run
+// service whose idle instances stop, so the first write to one waits about
+// 3 s for a cold start. An admin screen warms its write endpoints when it
+// opens, so the first click does not wait (#1749). The answer comes only
+// after the Firestore client has loaded and its connection and Firebase
+// Auth's are open, because Cloud Run slows the CPU once an answer is sent.
+// It reads no request data and writes nothing; an instance warms once.
+function isWarmup(req) {
+  return req?.method === 'POST' && req.query?.warmup === '1';
+}
+
+async function warmup({ getDb, getAuth }) {
+  const db = getDb();
+  await Promise.allSettled([
+    db.collection('config').doc('bootstrap').get(),
+    // The token check's revocation lookup goes to the same Auth API.
+    getAuth().getUser('warmup'),
+  ]);
 }
 
 function idempotentHandler(handler, {
@@ -58,7 +78,7 @@ function idempotentHandler(handler, {
   }, handler);
   // `admit` (an App Check gate) runs before the claim, so a request the
   // endpoint refuses at the door writes nothing to Firestore.
-  return admit((req, res) => {
+  const admitted = admit((req, res) => {
     // A replayed or still-running answer returns before the handler sets its
     // CORS headers, and the site calls its functions cross-origin.
     if (req?.method === 'POST' && idempotencyKeyOf(req)) {
@@ -66,6 +86,13 @@ function idempotentHandler(handler, {
     }
     return once(req, res);
   });
+  let warmed = null;
+  return async (req, res) => {
+    if (!isWarmup(req)) return admitted(req, res);
+    warmed ||= warmup({ getDb, getAuth }).catch(() => {});
+    await warmed;
+    res.status(204).end();
+  };
 }
 
 /**

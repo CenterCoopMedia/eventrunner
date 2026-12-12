@@ -88,7 +88,7 @@ function mintId() {
  */
 export default function AdminTimelineEditor({ mode, entryId, timeline }) {
   const navigate = useNavigate();
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['cmsCreateContent', 'cmsUpdateContent', 'cmsPublish', 'cmsDeleteContent'] });
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { ready, error: listenerError, findRow } = timeline;

@@ -113,7 +113,7 @@ export function validateUpdateForm(form, { dateIncomplete = false } = {}) {
  */
 export default function AdminUpdateEditor({ mode, updateId, updates }) {
   const navigate = useNavigate();
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['cmsSaveUpdate', 'cmsPublish', 'cmsDeleteUpdate'] });
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { features, eventConfig } = useEventConfig();

@@ -30,7 +30,7 @@ const kindOf = (url) => (navigationLinkUrl(url).startsWith('https://') ? 'extern
 const openedLink = (link) => ({ ...link, visible: link?.visible === true });
 
 function NavigationLinkForm({ initial, rows, creating, state }) {
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['cmsSavePage', 'cmsDeletePage'] });
   const navigate = useNavigate();
   const { showToast } = useToast();
   const reportDeleted = useDeletedRecord();

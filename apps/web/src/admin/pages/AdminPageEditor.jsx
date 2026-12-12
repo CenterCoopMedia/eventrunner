@@ -274,7 +274,7 @@ function PageEditor({ mode, block, onCreated }) {
   const { key, pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['cmsSavePage', 'cmsPublish', 'cmsDeletePage'] });
   const reportDeleted = useDeletedRecord();
   const { rows, ready, error: listenerError, findRow } = useAdminPages({ includeNavigationLinks: mode === 'create' });
   const { rows: contentRows, ready: contentReady, error: contentError, lastServerRead: contentServerRead } = useAdminContent();

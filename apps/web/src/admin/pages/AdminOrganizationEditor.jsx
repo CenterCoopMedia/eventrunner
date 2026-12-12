@@ -119,7 +119,7 @@ function WhereThisShows({ docId, live }) {
  */
 export default function AdminOrganizationEditor({ mode, organizationId, organizations, representatives }) {
   const navigate = useNavigate();
-  const call = useAdminApi();
+  const call = useAdminApi({ warm: ['cmsCreateContent', 'cmsUpdateContent', 'cmsPublish', 'cmsDeleteContent'] });
   const reportDeleted = useDeletedRecord();
   const { showToast } = useToast();
   const { rows, loading, ready, error: listenerError, findRow } = organizations;

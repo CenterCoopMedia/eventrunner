@@ -257,3 +257,38 @@ test('an endpoint gate is passed as admit, never wrapped inside the claimed hand
     .map((file) => path.relative(SRC, file));
   assert.deepEqual(inside, []);
 });
+
+test('a warm-up opens Firestore and Auth once, runs no endpoint and writes nothing', async () => {
+  let runs = 0;
+  const reads = [];
+  const lookups = [];
+  const db = {
+    collection: (name) => ({ doc: (id) => ({ get: async () => { reads.push(`${name}/${id}`); return { exists: false }; } }) }),
+    runTransaction: () => assert.fail('a warm-up writes nothing'),
+  };
+  const auth = { getUser: async (uid) => { lookups.push(uid); throw Object.assign(new Error('none'), { code: 'auth/user-not-found' }); } };
+  const handler = idempotentHandler(async () => { runs += 1; }, { getDb: () => db, getAuth: () => auth });
+  const warm = () => {
+    const res = { statusCode: 200, ended: false, status(code) { res.statusCode = code; return res; }, end() { res.ended = true; return res; } };
+    return handler({ method: 'POST', query: { warmup: '1' }, headers: {}, body: {} }, res).then(() => res);
+  };
+  const [a, b] = await Promise.all([warm(), warm()]);
+  const c = await warm();
+  for (const res of [a, b, c]) assert.deepEqual([res.statusCode, res.ended], [204, true]);
+  assert.deepEqual(reads, ['config/bootstrap']);
+  assert.equal(lookups.length, 1);
+  assert.equal(runs, 0);
+});
+
+test('the replay scope and the endpoint gate share one token lookup', async () => {
+  const { verifyAuthToken } = require('./auth.cjs');
+  const auth = { calls: 0, verifyIdToken: async (token) => { auth.calls += 1; return { uid: token }; } };
+  let decoded = null;
+  const handler = idempotentHandler(async (req, res) => {
+    decoded = await verifyAuthToken({ auth }, req);
+    res.json({});
+  }, { getDb: () => fakeDb(), getAuth: () => auth });
+  await call(handler, { token: 'u1', key: 'k-0123456789abcdef' });
+  assert.equal(decoded.uid, 'u1');
+  assert.equal(auth.calls, 1);
+});
