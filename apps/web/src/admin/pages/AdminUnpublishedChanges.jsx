@@ -224,6 +224,7 @@ export default function AdminUnpublishedChanges() {
   // same admins can put the coming-soon page back. Both ask first.
   const comingSoon = useComingSoon();
   const [launchDialog, setLaunchDialog] = useState(null);
+  const sayAfterClose = useRef(false);
   const [launchError, setLaunchError] = useState(null);
   const call = useAdminApi();
   const { ready: pendingReady, total: pendingTotal, error: pendingError } = usePendingChanges();
@@ -281,6 +282,12 @@ export default function AdminUnpublishedChanges() {
   // gets its own region before the line can arrive (its effect has opened it).
   useEffect(() => {
     if (launchDialog) prepareAnnouncer(document.querySelector('dialog[open]'));
+    else if (sayAfterClose.current) {
+      // The launch dialog has closed, so the page's region is no longer inert.
+      sayAfterClose.current = false;
+      takeBack.current?.();
+      takeBack.current = announce(resultRef.current, 'Published.');
+    }
   }, [launchDialog]);
   useEffect(() => {
     if (!settled || !awaitingRef.current) return;
@@ -306,14 +313,19 @@ export default function AdminUnpublishedChanges() {
   });
 
   // Another action is about to replace a "Published." that still waits for
-  // its run (a second publish, or the site-launch dialog). The line will not
+  // its run (a second publish, or a site-launch result). The line will not
   // be completed: the count line says the count instead (statesRemaining is
-  // false once awaitingRef is), and "Published." is said now, where focus is,
-  // unless focus is on the line and the reader heard it there.
-  function endWaitingLine() {
+  // false once awaitingRef is), and "Published." is said where focus is,
+  // unless focus is on the line and the reader heard it there. A closing
+  // launch dialog defers it to the page's region, after the close.
+  function endWaitingLine(afterClose) {
     completed.current = null;
     if (!awaitingRef.current) return;
     awaitingRef.current = false;
+    if (afterClose) {
+      sayAfterClose.current = true;
+      return;
+    }
     const active = document.activeElement;
     if (active && active === resultRef.current) return;
     takeBack.current?.();
@@ -373,8 +385,6 @@ export default function AdminUnpublishedChanges() {
     if (busyRef.current) return;
     const key = launchDialog;
     busyRef.current = true;
-    // Both outcomes below can replace the notice.
-    endWaitingLine();
     setBusyKey(key);
     setLaunchError(null);
     try {
@@ -383,6 +393,7 @@ export default function AdminUnpublishedChanges() {
       if (err?.code === 'unconfirmed') {
         // The change may be stored, so it is not reported as failed. The
         // shared message says how to check (lib/authedWrite.js).
+        endWaitingLine(true);
         setLaunchDialog(null);
         setNotice({ key, tone: 'error', message: err.message });
         return;
@@ -398,6 +409,7 @@ export default function AdminUnpublishedChanges() {
     const message = key === 'open'
       ? 'The site is open. Visitors now see the full site.'
       : 'Visitors now see the coming-soon page.';
+    endWaitingLine(true);
     setLaunchDialog(null);
     setNotice({ key, tone: 'ok', message });
     showToast(message, { announce: false });
