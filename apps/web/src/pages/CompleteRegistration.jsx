@@ -168,7 +168,11 @@ export default function CompleteRegistration() {
 
   useFocusFirstError(formRef, errorTick);
 
-  useRouteResult(Boolean(user) && data.status !== 'error' && data.status !== 'loading');
+  // The page's result is the form, or the word that nothing needs answering.
+  // "You need a ticket first" is a refusal and says nothing.
+  const asksQuestions = Boolean(form && activeQuestions(form).length);
+  useRouteResult(Boolean(user) && data.status !== 'error' && data.status !== 'loading'
+    && (!asksQuestions || data.targets?.length > 0));
 
   if (loading) return <div className="mt-lg"><LoadingState pageLoad label="Checking your sign-in…" /></div>;
 
