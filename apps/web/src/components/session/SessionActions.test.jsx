@@ -301,7 +301,7 @@ describe('BookmarkAction', () => {
     expect(checking).toHaveAttribute('aria-busy', 'true');
     expect(checking).toHaveAttribute('data-held-slot');
     expect(checking.querySelector('[data-held-glyph]')).toHaveClass('w-[1em]');
-    expect(checking.querySelector('[data-held-glyph]').textContent).toBe('');
+    expect(checking.querySelector('[data-held-glyph]').textContent).toBe('\u00a0');
   });
 
   it('lets an approved attendee toggle the bookmark, optimistically', () => {

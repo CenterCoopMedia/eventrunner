@@ -112,9 +112,10 @@ export default function BookmarkAction({ session, bookmarked = false }) {
     >
       {/* A text control has no padding for the busy figure, so while this
           control owns it, heldFigure.css draws the ampersand in this fixed
-          1em slot, over the star or, while the profile loads, in its place:
+          1em slot, over the star or, while the profile loads, over a no-break
+          space that gives the slot the line's height:
           the label and width stay the same (#618). */}
-      <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '' : isBookmarked ? '★' : '☆'}</span>
+      <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{profileLoading ? '\u00a0' : isBookmarked ? '★' : '☆'}</span>
       {profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark'}
     </button>
   );
