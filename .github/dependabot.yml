@@ -12,11 +12,19 @@ updates:
           - "*"
   # npm: security updates only, one grouped PR per directory. Version updates
   # stay off (limit 0) so routine bumps do not spend CI minutes.
+  # List every npm workspace from the root package.json, including those that
+  # share the root lockfile. GitHub also sends each root-lockfile alert to a
+  # workspace directory; when that directory is not listed here, it runs as an
+  # ungrouped job that cannot see the root's dependencies and fails with
+  # security_update_dependency_not_found.
   - package-ecosystem: npm
     directories:
       - /
+      - /apps/web
       - /console/functions
+      - /console/web
       - /functions
+      - /packages/shared
       - /video
     schedule:
       interval: weekly
