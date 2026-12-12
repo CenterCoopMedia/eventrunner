@@ -124,6 +124,22 @@ describe('checking the link', () => {
     expect(screen.queryByRole('button', { name: 'Accept the invitation' })).not.toBeInTheDocument();
   });
 
+  it('says the route finished only for the invitation itself, not the sign-in panel (issue 957)', async () => {
+    const slowValidate = () => new Promise((resolve) => { setTimeout(() => resolve(jsonResponse(200, VALID_INVITE)), 350); });
+    routeFetch({ validate: slowValidate() });
+    const signedOut = renderAccept();
+    await screen.findByLabelText('Email address');
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^$/);
+    signedOut.unmount();
+
+    currentUser = signedInUser;
+    routeFetch({ validate: slowValidate() });
+    renderAccept();
+    await screen.findByText(/Rae Okonkwo, you are invited/);
+    await waitFor(() => expect(document.querySelector('[data-route-result]')).toHaveTextContent(/^Finished loading/));
+  });
+
   it('reads `valid: false` as the miss, even though the status is 200', async () => {
     routeFetch({ validate: jsonResponse(200, { valid: false, reason: 'invalid' }) });
     renderAccept();
