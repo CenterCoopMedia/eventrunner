@@ -11,6 +11,7 @@ import ProfileContext from '../../contexts/ProfileContext.jsx';
 import { ToastProvider } from '../../contexts/ToastContext.jsx';
 import SessionActions from './SessionActions.jsx';
 import { getDeviceBookmarks, removeDeviceBookmarks, setDeviceBookmarked } from '../../lib/deviceBookmarks.js';
+import { installBusyControlFigures } from '../../lib/busyControlFigures.js';
 
 const setSessionBookmarkedMock = vi.fn();
 vi.mock('../../lib/bookmarksSource.js', () => ({
@@ -254,8 +255,9 @@ describe('BookmarkAction', () => {
     }
   });
 
-  it('turns the star into the ampersand from one second of a held write, keeping the label (#618)', async () => {
+  it('joins the one-figure queue with its own 1em glyph slot during a held write, keeping the label (#618)', async () => {
     vi.useFakeTimers();
+    const uninstall = installBusyControlFigures(document.body);
     try {
       let finish;
       setSessionBookmarkedMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -267,18 +269,24 @@ describe('BookmarkAction', () => {
       });
       fireEvent.click(screen.getByRole('button', { name: /^Bookmark$/i }));
       const button = screen.getByRole('button', { name: /^Bookmarked$/i });
-      const glyph = () => button.querySelector('span[aria-hidden="true"]');
+      const glyph = button.querySelector('[data-held-glyph]');
       expect(button).toHaveAttribute('aria-busy', 'true');
-      act(() => { vi.advanceTimersByTime(999); });
-      expect(glyph().textContent).toBe('★');
-      act(() => { vi.advanceTimersByTime(1); });
-      expect(glyph().textContent).toBe('&');
-      expect(glyph()).toHaveClass('w-[1em]');
+      expect(button).toHaveAttribute('data-held-slot');
+      expect(glyph).toHaveClass('w-[1em]');
+      // Let the observer see the busy attribute before the clock moves.
+      await act(() => Promise.resolve());
+      await act(async () => { vi.advanceTimersByTime(999); });
+      expect(button).not.toHaveAttribute('data-held-stage');
+      await act(async () => { vi.advanceTimersByTime(1); });
+      // heldFigure.css draws the ampersand over the star from this stage.
+      expect(button).toHaveAttribute('data-held-stage', 'active');
+      expect(glyph.textContent).toBe('★');
       expect(button).toHaveAccessibleName('Bookmarked');
       await act(async () => { finish({ bookmarked: true, count: 1 }); });
       expect(button).not.toHaveAttribute('aria-busy');
-      expect(glyph().textContent).toBe('★');
+      expect(button).not.toHaveAttribute('data-held-stage');
     } finally {
+      uninstall();
       vi.useRealTimers();
     }
   });

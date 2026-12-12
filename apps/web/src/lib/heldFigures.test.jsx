@@ -71,7 +71,7 @@ describe('held-up figures', () => {
   });
 
   it('gives a busy text control no figure, and leaves the figure free for a busy button', async () => {
-    document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-text-control">Bookmark</button>');
+    document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-text-control">Show all</button>');
     const text = document.querySelector('.public-text-control');
     await flush();
     text.setAttribute('aria-busy', 'true');
@@ -81,6 +81,21 @@ describe('held-up figures', () => {
     await flush();
     await tick(1000);
     expect(text.hasAttribute('data-held-stage')).toBe(false);
+    expect(button.getAttribute('data-held-stage')).toBe('active');
+  });
+
+  it('queues a text control that carries its own glyph slot, which draws the figure', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<button type="button" class="public-text-control" data-held-slot=""><span data-held-glyph="">☆</span>Bookmark</button>');
+    const text = document.querySelector('.public-text-control');
+    await flush();
+    text.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-busy', 'true');
+    await flush();
+    await tick(1000);
+    expect(text.getAttribute('data-held-stage')).toBe('active');
+    expect(button.hasAttribute('data-held-stage')).toBe(false);
+    text.removeAttribute('aria-busy');
+    await flush();
     expect(button.getAttribute('data-held-stage')).toBe('active');
   });
 

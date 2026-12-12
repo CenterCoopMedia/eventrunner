@@ -14,7 +14,6 @@ import { ticketAccessState, ticketAccessText } from '../../lib/ticketAccess.js';
 import { rowActionClass } from './sessionActionClass.js';
 import TicketAccessNote from './TicketAccessNote.jsx';
 import { isUnconfirmedError } from '../../lib/authedWrite.js';
-import useLoadingStage from '../../lib/useLoadingStage.js';
 
 /**
  * @param {{ session: { id: string }, bookmarked?: boolean }} props
@@ -89,12 +88,6 @@ export default function BookmarkAction({ session, bookmarked = false }) {
     }
   }, [user, isBookmarked, session.id, showToast, pending, importing, profileLoading, deviceOnly, deviceSaved, setTicketDenial]);
 
-  // A text control has no padding for the busy figure (heldFigure.css), so
-  // past one second this control's own star turns into the ampersand, in the
-  // same 1em slot: the label and the control's width stay as they are (#618).
-  const { stage } = useLoadingStage({ active: pending || importing, action: true, report: false });
-  const held = (pending || importing) && stage !== 'initial';
-
   if (!profileLoading && deviceOnly && !device.available && !user) {
     return (
       <Link to="/signin" className={rowActionClass}>
@@ -111,16 +104,16 @@ export default function BookmarkAction({ session, bookmarked = false }) {
     <button
       type="button"
       className={rowActionClass}
+      data-held-slot={profileLoading ? undefined : ''}
       onClick={onClick}
       aria-disabled={pending || importing || profileLoading || undefined}
       aria-busy={pending || importing || profileLoading || undefined}
       aria-pressed={profileLoading ? undefined : isBookmarked}
     >
-      {!profileLoading ? (
-        <span aria-hidden="true" className={`inline-block w-[1em] text-center${held ? ' font-heading' : ''}`} data-held-glyph={held ? '' : undefined}>
-          {held ? '&' : isBookmarked ? '★' : '☆'}
-        </span>
-      ) : null}
+      {/* A text control has no padding for the busy figure, so while this
+          control owns it, heldFigure.css draws the ampersand over the star
+          in this fixed 1em slot: the label and width stay the same (#618). */}
+      {!profileLoading ? <span aria-hidden="true" className="inline-block w-[1em] text-center" data-held-glyph="">{isBookmarked ? '★' : '☆'}</span> : null}
       {profileLoading ? 'Checking your saved sessions…' : isBookmarked ? 'Bookmarked' : 'Bookmark'}
     </button>
   );

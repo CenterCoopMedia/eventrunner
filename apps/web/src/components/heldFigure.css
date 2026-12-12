@@ -67,8 +67,8 @@
    (#618). The figure's box is the whole end padding, read from the control's
    padding class, and the ampersand is centred in it at three quarters of
    that width, so it keeps equal room from the words and the border even at
-   px-sm. A text control has no padding to hold it and shows no figure (see
-   BookmarkAction for its own glyph). The figure is the control's own text
+   px-sm. A text control has no padding to hold it; one that carries its own
+   1em glyph slot (the bookmark) draws the ampersand over its glyph there. The figure is the control's own text
    colour, so a filled button draws it in the button's ink. The empty
    alternative text keeps it out of the accessible name; a browser without
    that syntax keeps the empty content and shows no figure. */
@@ -103,12 +103,31 @@
   --held-angle: -10deg;
 }
 
+.public-text-control[data-held-slot][aria-busy='true'][data-held-stage] [data-held-glyph] {
+  position: relative;
+  visibility: hidden;
+}
+
+.public-text-control[data-held-slot][aria-busy='true'][data-held-stage] [data-held-glyph]::after {
+  content: '&' / '';
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--weight-regular);
+  text-align: center;
+  transform-origin: 30% 85%;
+  --held-angle: -10deg;
+}
+
 .public-action[aria-busy='true'][data-held-stage]::after {
   content: '&' / '';
 }
 
 .public-action[aria-busy='true'][data-held-stage='slow']::after,
-.public-action[aria-busy='true'][data-held-stage='prolonged']::after {
+.public-action[aria-busy='true'][data-held-stage='prolonged']::after,
+.public-text-control[data-held-slot][aria-busy='true'][data-held-stage='slow'] [data-held-glyph]::after,
+.public-text-control[data-held-slot][aria-busy='true'][data-held-stage='prolonged'] [data-held-glyph]::after {
   --held-angle: 10deg;
   transform-origin: 70% 85%;
 }
@@ -116,7 +135,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .held-figure__glyph,
   .held-figure__part,
-  .public-action[aria-busy='true'][data-held-stage]::after {
+  .public-action[aria-busy='true'][data-held-stage]::after,
+  .public-text-control[data-held-slot][aria-busy='true'][data-held-stage] [data-held-glyph]::after {
     animation: held-figure-gesture 1.2s ease-in-out infinite;
   }
 
