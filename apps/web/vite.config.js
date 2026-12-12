@@ -13,10 +13,11 @@ import react from '@vitejs/plugin-react';
 import { parseEventPublicBase } from 'shared/config/publicBase';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveGeneratedDir } from './generatedDir.js';
 import { buildVersion } from './buildVersion.js';
 import { criticalFontTags } from './criticalFonts.js';
+import { storagePreconnectTags } from './storagePreconnect.js';
 import { snapshotHtml } from './snapshotHtml.js';
 import { specimenBoundary } from './specimenBoundary.js';
 import { isDemoModeFlag } from './src/lib/demoModeFlag.js';
@@ -98,6 +99,19 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     transformIndexHtml: {
       order: 'pre',
       handler: () => criticalFontTags(readFileSync(path.join(generatedDir, 'theme.css'), 'utf8')),
+    },
+  }, {
+    name: 'storage-preconnect',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      async handler() {
+        const env = loadEnv(mode, here, 'VITE_');
+        if (isDemoModeFlag(env.VITE_DEMO_MODE)) return [];
+        const read = (file) => import(pathToFileURL(path.join(generatedDir, file)).href);
+        const [{ siteContent }, { theme }] = await Promise.all([read('siteContent.js'), read('eventConfig.js')]);
+        return storagePreconnectTags({ siteContent, theme, bucket: env.VITE_FIREBASE_STORAGE_BUCKET });
+      },
     },
   }, nonBlockingEntry(), snapshotHtml(), specimenBoundary(), buildVersion(process.env.EVENT_BUILD_COMMIT),
   offlineBundle({
