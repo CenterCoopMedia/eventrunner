@@ -277,6 +277,11 @@ export default function AdminUnpublishedChanges() {
   useEffect(() => {
     if (notice?.awaiting) prepareAnnouncer(resultRef.current);
   }, [notice]);
+  // A modal makes the page's region inert, so a dialog opened during the run
+  // gets its own region before the line can arrive (its effect has opened it).
+  useEffect(() => {
+    if (launchDialog) prepareAnnouncer(document.querySelector('dialog[open]'));
+  }, [launchDialog]);
   useEffect(() => {
     if (!settled || !awaitingRef.current) return;
     awaitingRef.current = false;
@@ -295,7 +300,8 @@ export default function AdminUnpublishedChanges() {
     if (!active || active === document.body || active === pressedRef.current) {
       result.focus({ preventScroll: true });
     } else {
-      takeBack.current = announce(result, text);
+      // The region where focus is: an open dialog's, or the page's.
+      takeBack.current = announce(active ?? result, text);
     }
   });
 
