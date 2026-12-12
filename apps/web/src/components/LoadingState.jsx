@@ -9,6 +9,9 @@ const SHAPES = new Set(['rows', 'schedule', 'directory']);
 /**
  * The same renderer powers real requests and the specimen’s explicit previews.
  * Still text and portrait shapes reserve space without inventing content.
+ * `inline` is for a status that stands in the line its own result takes on a
+ * drawn page (the pitch page's "Submissions are open"): it drops the block
+ * padding, so the result replaces it without moving the rows below.
  */
 export function LoadingStateView({
   label,
@@ -28,6 +31,7 @@ export function LoadingStateView({
   completion,
   pageLoad = false,
   onAnnounce,
+  inline = false,
 }) {
   const layout = SHAPES.has(shape) ? shape : 'rows';
   const rowCount = Number.isFinite(rows) ? Math.max(0, Math.floor(rows)) : 3;
@@ -41,7 +45,7 @@ export function LoadingStateView({
     <>
       {showPlaceholder ? placeholder : null}
       <div
-        className={active && !showPlaceholder ? 'loading-state py-xl' : 'sr-only'}
+        className={active && !showPlaceholder ? `loading-state${inline ? '' : ' py-xl'}` : 'sr-only'}
         data-loading-stage={active ? stage : undefined}
         data-loading-shape={active ? layout : undefined}
         // A state that stands in for the page's content holds the site footer

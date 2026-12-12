@@ -33,6 +33,13 @@ describe('LoadingState', () => {
     expect(status.textContent).toBe('Loading the schedule…');
   });
 
+  it('drops the block padding for a status that stands in its result line', () => {
+    const { container, rerender } = render(<LoadingStateView label="Checking submissions…" rows={0} />);
+    expect(container.querySelector('.loading-state')).toHaveClass('py-xl');
+    rerender(<LoadingStateView inline label="Checking submissions…" rows={0} />);
+    expect(container.querySelector('.loading-state')).not.toHaveClass('py-xl');
+  });
+
   it('updates the same polite status after ten seconds and after a minute', () => {
     const { container } = render(<LoadingState label="Loading the schedule…" />);
     const status = screen.getByRole('status');
