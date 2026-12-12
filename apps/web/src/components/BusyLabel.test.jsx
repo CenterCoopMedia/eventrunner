@@ -102,7 +102,8 @@ describe('BusyLabel', () => {
     );
     advance(10000);
     const late = screen.getByText('Still saving…');
-    expect(late).toHaveClass('w-0', 'min-w-full');
+    expect(late).toHaveClass('w-0', 'min-w-full', 'self-start');
+    expect(screen.getByText('Saving the session…')).toHaveClass('self-start');
     expect(screen.getByText('Saving the session…')).toHaveClass('invisible');
     expect(screen.getByText('Save')).toHaveClass('invisible');
   });

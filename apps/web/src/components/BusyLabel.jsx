@@ -65,6 +65,8 @@ export default function BusyLabel({ busy, pending, measured = false, children })
 
   // Before the late words paint: if "Still saving…" would take a second
   // line, show "Waiting…" instead. A new press starts from the short words.
+  // Both spans align to the start, so each measures its own lines rather
+  // than the grid row they share.
   useLayoutEffect(() => {
     if (!isLate) {
       setFits(true);
@@ -88,10 +90,10 @@ export default function BusyLabel({ busy, pending, measured = false, children })
   return (
     <span ref={ref} className="inline-grid min-w-0">
       <span className={`[grid-area:1/1] ${busy ? 'invisible' : ''}`} aria-hidden={busy || undefined}>{children}</span>
-      <span ref={pendingRef} className={`[grid-area:1/1] ${busy && !isLate ? '' : 'invisible'}`} aria-hidden={!busy || isLate || undefined}>
+      <span ref={pendingRef} className={`[grid-area:1/1] self-start ${busy && !isLate ? '' : 'invisible'}`} aria-hidden={!busy || isLate || undefined}>
         {pending}
       </span>
-      {isLate ? <span ref={lateRef} className="[grid-area:1/1] w-0 min-w-full">{shortLateWords(pending, fits)}</span> : null}
+      {isLate ? <span ref={lateRef} className="[grid-area:1/1] w-0 min-w-full self-start">{shortLateWords(pending, fits)}</span> : null}
     </span>
   );
 }
