@@ -14,8 +14,9 @@ const PUBLIC_MODULES = new Set([
   // The drawn faces (#1830) load on demand; a site can turn them on after
   // its last deploy, so a saved site always carries them.
   'AvatarArt.jsx',
-  // Layout loads the back-to-top control on demand; a saved page renders it.
-  'BackToTop.jsx',
+  // The shell loads these on demand, and a saved public page still runs
+  // them: the back-to-top control, and a kept sign-in's profile source.
+  'BackToTop.jsx', 'profileSource.js',
   // A saved My schedule still starts the shared SDK before showing device saves.
   'firebase.js', 'SavedPublicNotice.jsx', 'FeedbackModal.jsx', 'busyControlFigures.js', 'leaflet-src.js',
 ]);
