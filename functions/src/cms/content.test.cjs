@@ -15,7 +15,7 @@ const {
 const { makeFakeDb: makeBareFakeDb } = require('./firestoreFake.cjs');
 const { createCmsPublishHandler } = require('./publish.cjs');
 const { publishDocs } = require('./store.cjs');
-const { BLOCK_TYPES } = require('./blockTypes.cjs');
+const { BLOCK_TYPES } = require('shared/blockTypes');
 
 // requireAdmin reads config/bootstrap LIVE from the db it is handed (issue
 // #186 review: it fails closed on an absent document), so every fake this

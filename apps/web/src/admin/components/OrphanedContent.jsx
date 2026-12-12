@@ -3,7 +3,7 @@ import { useListenerFailureReport } from '../useListenerFailureReport.js';
 import { Link } from 'react-router';
 import { heldBlockTypes, sectionBlockTypes, sectionHasRoom } from 'shared/page';
 import { useAdminApi } from '../adminApi.js';
-import { BLOCK_TYPE_IDS } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 import { pageSectionPath } from '../../lib/adminPaths.js';
 import { contentBlockTitle } from '../contentDoc.js';
 import { RECORD_STATE_WORDS } from '../recordState.js';

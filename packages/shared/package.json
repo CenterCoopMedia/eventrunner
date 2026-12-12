@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Shared config schema, lifecycle clock, and domain helpers for web + functions.",
   "type": "commonjs",
+  "files": ["src", "!src/**/*.test.*"],
   "exports": {
     ".": { "require": "./src/index.cjs", "import": "./src/index.mjs" },
     "./config": { "require": "./src/config/index.cjs", "import": "./src/config/index.mjs" },
@@ -42,6 +43,8 @@
     "./urlSafety": { "require": "./src/urlSafety.cjs", "import": "./src/urlSafety.mjs" },
     "./routing": { "require": "./src/routing.cjs", "import": "./src/routing.mjs" },
     "./page": { "require": "./src/page.cjs", "import": "./src/page.mjs" },
+    "./pageTemplates": { "require": "./src/pageTemplates.cjs", "import": "./src/pageTemplates.mjs" },
+    "./blockTypes": { "require": "./src/blockTypes.cjs", "import": "./src/blockTypes.mjs" },
     "./pageMetadata": { "require": "./src/pageMetadata.cjs", "import": "./src/pageMetadata.mjs" },
     "./homepageMetadata": { "require": "./src/homepageMetadata.mjs", "import": "./src/homepageMetadata.mjs" },
     "./homepageTitle": { "require": "./src/homepageTitle.mjs", "import": "./src/homepageTitle.mjs" },

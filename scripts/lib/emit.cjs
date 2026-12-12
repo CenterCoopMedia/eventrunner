@@ -223,7 +223,7 @@ function emitSiteContent(contentDocs, imageDimensions = {}, heroImageSizes = {})
       'Shape mirrors published cmsContent docs: keyed `<section>__<field>`, each',
       'doc carrying { section, field, blockType, ...block fields, visible, order,',
       'seeded }. blockType values come from the code-side BLOCK_TYPES registry',
-      '(functions/src/cms/blockTypes.cjs): text, richtext, image, cta, stat,',
+      '(packages/shared/src/blockTypes.cjs): text, richtext, image, cta, stat,',
       'list_item, faq_item, link_group.',
       '',
       'Client seeds use neutral `[Replace]` instructions. The demo fixture',

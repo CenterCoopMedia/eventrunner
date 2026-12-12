@@ -17,12 +17,10 @@ import {
   SECTION_LAYOUTS,
   SECTION_SLOTS,
 } from '../lib/pageLayout.js';
-import { PAGE_TEMPLATES, PAGE_TEMPLATE_IDS, templateLayout } from '../lib/pageTemplates.js';
+import { PAGE_TEMPLATES, PAGE_TEMPLATE_IDS } from 'shared/pageTemplates';
 import { recordStateOf } from './recordState.js';
-import * as templatesCjs from '../../../../functions/src/cms/pageTemplates.cjs';
 
 const backend = pagesCjs.default ?? pagesCjs;
-const templatesBackend = templatesCjs.default ?? templatesCjs;
 
 const STORED = {
   id: 'scholarships',
@@ -131,18 +129,6 @@ describe('cmsPages key parity with the server', () => {
 
   it('mirrors the section layouts the server accepts', () => {
     expect([...SECTION_LAYOUTS]).toEqual([...backend.SECTION_LAYOUTS]);
-  });
-
-  // A template is a named bundle of layout values, and the two copies of
-  // the catalogue must not drift: the server rejects an unknown id by name,
-  // and the editor is what applies the bundle. Same contract-by-test rule
-  // the block registry and the layout enums follow.
-  it('mirrors the page templates the server accepts, ids and bundles alike', () => {
-    expect([...PAGE_TEMPLATE_IDS]).toEqual([...templatesBackend.PAGE_TEMPLATE_IDS]);
-    expect([...PAGE_TEMPLATE_IDS]).toEqual([...backend.PAGE_TEMPLATE_IDS]);
-    for (const id of PAGE_TEMPLATE_IDS) {
-      expect(templateLayout(id)).toEqual({ ...templatesBackend.PAGE_TEMPLATE_LAYOUTS[id] });
-    }
   });
 
   it('gives every template an answer for every variant the system has', () => {

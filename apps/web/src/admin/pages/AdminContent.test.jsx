@@ -58,7 +58,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import App from '../../App.jsx';
-import { BLOCK_TYPE_IDS } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS } from 'shared/blockTypes';
 import { blockEditorPath, pageSectionPath } from '../../lib/adminPaths.js';
 import { waitForListener } from '../testListeners.js';
 

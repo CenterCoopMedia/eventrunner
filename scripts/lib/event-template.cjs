@@ -26,7 +26,7 @@
 const { APPROVAL_FEATURE_KEYS, KNOWN_FEATURE_KEYS } = require('shared/config');
 const { validatePageDoc } = require('../../functions/src/cms/pages.cjs');
 const { ownVisible } = require('../../functions/src/cms/sectionVisibility.cjs');
-const { BLOCK_TYPES } = require('../../functions/src/cms/blockTypes.cjs');
+const { BLOCK_TYPES } = require('shared/blockTypes');
 const { LEGAL_PAGE_IDS, defaultPages, internals: { CONFIG_SEEDS } } = require('./seed.cjs');
 const { BRANDING_ASSETS } = require('./branding.cjs');
 

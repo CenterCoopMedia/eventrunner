@@ -1,7 +1,45 @@
-import { FACT_HINTS, STAT_CONTRACT_HINTS } from './blockTypes.js';
 import { inferredHttpsDestination } from './contentDoc.js';
-import { SPONSOR_PACKAGE_HINTS } from './sponsorPackageHints.js';
 import { DEFAULT_LATEST_UPDATES_COUNT, MAX_LATEST_UPDATES_COUNT } from 'shared/update';
+
+/**
+ * What to write in each part of the stat contract (design brief §2.1.1),
+ * available from that field’s help tooltip in the block editor. The server enforces the same
+ * parts and rejects a write that misses one (functions/src/cms/blockTypes.cjs
+ * statContractErrors); contentFieldHelp.test.js pins the two field sets together,
+ * so the editor can never prompt for a part the server ignores, or stay
+ * silent about one it demands.
+ */
+export const STAT_CONTRACT_HINTS = Object.freeze({
+  value: 'The figure itself, as it should read. “420”, “2×”, “68%”.',
+  label: 'Caption the figure in a few words. “Attendees expected”.',
+  takeaway: 'State the finding in words. “Two thirds of sessions are workshops”, not “Session types”.',
+  description: 'Say what the number counts, and over what period.',
+  source: 'Name where the number came from, and the date you read it.',
+  alt: 'Describe the finding for a screen reader. Do not describe the shape of the chart.',
+});
+
+/**
+ * What to write in each part of a fact (#234), available from the field’s help tooltip in the
+ * block editor. The type is not enforced on write beyond its required
+ * fields; the hints exist because `label` and `value` are the registry's
+ * names and "the term" and "the description" are the operator's.
+ */
+export const FACT_HINTS = Object.freeze({
+  label: 'The term. “Where”, “Who”, “Format”.',
+  value: 'The fact itself. “The main hall”, “Local newsroom staff”.',
+  note: 'One line under the fact, if it needs one. An address, a way to get there.',
+});
+
+/**
+ * What to write in each part of a sponsor package (#193), available from
+ * the field’s help tooltip in the block editor. The package draws on the sponsors page, in
+ * the section the seed names Sponsorship packages.
+ */
+export const SPONSOR_PACKAGE_HINTS = Object.freeze({
+  name: 'The package’s name. “Presenting”, “Coffee break”.',
+  price: 'As it should read, with its currency. Leave it empty to show no price.',
+  limit: 'How many sponsors can take this package. Leave it empty for no limit.',
+});
 
 const destinationHelp = {
   text: 'Enter a web address such as example.org, or a page on this site such as /travel.',

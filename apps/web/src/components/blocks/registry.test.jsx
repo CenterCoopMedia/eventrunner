@@ -1,11 +1,10 @@
-// Registry contract tests: every BLOCK_TYPES id in the backend
-// registry has a frontend renderer — imported from the functions source so
-// the two halves of the contract cannot drift — and unknown ids hit the
+// Registry contract tests: every BLOCK_TYPES id in shared/blockTypes has a
+// frontend renderer, and unknown ids hit the
 // UnknownBlock fallback (labeled box in dev, nothing in production).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import * as blockTypesCjs from '../../../../../functions/src/cms/blockTypes.cjs';
+import { BLOCK_TYPES } from 'shared/blockTypes';
 import BlockRenderer, { BLOCK_RENDERERS, rendererFor, UnknownBlock } from './registry.jsx';
 import ContentContext from '../../contexts/ContentContext.jsx';
 
@@ -21,8 +20,6 @@ const venue = {
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({
   useEventConfig: () => ({ eventConfig: { venue } }),
 }));
-
-const { BLOCK_TYPES } = blockTypesCjs.default ?? blockTypesCjs;
 
 // One renderable sample block per backend block type.
 const SAMPLE_BLOCKS = {

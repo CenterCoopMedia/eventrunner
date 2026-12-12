@@ -13,7 +13,7 @@ import SectionBlocks from '../../components/blocks/SectionBlocks.jsx';
 import Timeline from '../../components/editorial/Timeline.jsx';
 import WayfindingIcon from '../../components/editorial/WayfindingIcon.jsx';
 import { usePublicThemeScope } from '../usePublicThemeScope.js';
-import { BLOCK_TYPE_IDS, blockTypeFor, blockTypeLabel } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS, blockTypeFor, blockTypeLabel } from 'shared/blockTypes';
 import './blockTypePicker.css';
 
 /** One plain line per type, in the words staff use. */

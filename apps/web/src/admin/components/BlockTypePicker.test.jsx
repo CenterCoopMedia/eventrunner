@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import BlockTypePicker from './BlockTypePicker.jsx';
-import { BLOCK_TYPE_IDS, blockTypeLabel } from '../blockTypes.js';
+import { BLOCK_TYPE_IDS, blockTypeLabel } from 'shared/blockTypes';
 
 vi.mock('../../contexts/EventConfigContext.jsx', () => ({ useEventConfig: () => ({ publicTheme: null }) }));
 

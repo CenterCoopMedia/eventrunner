@@ -66,7 +66,7 @@ import {
   PAGE_TEMPLATES,
   PAGE_TEMPLATE_IDS,
   templateLayout,
-} from '../../lib/pageTemplates.js';
+} from 'shared/pageTemplates';
 import { summarizePublish } from '../publishResult.js';
 import {
   CheckboxField,
@@ -108,7 +108,7 @@ import { useShownWhenHeld } from '../editHoldContext.js';
 // `arrangement` take" (a question about our code).
 //
 // So the main editor offers one control: which of six named tasks this page
-// is. Picking one sets the whole bundle at once (lib/pageTemplates.js). The
+// is. Picking one sets the whole bundle at once (shared/pageTemplates). The
 // individual variants moved behind the Advanced disclosure below, where a
 // page that genuinely needs to differ from its template can still say so —
 // the same place AdminBranding.jsx keeps its raw token overrides. Nothing

@@ -6,9 +6,8 @@
 // A list that drifts between the three means the editor can offer a value
 // the server rejects, or the generator silently drops.
 //
-// This is the same shape of test the admin block palette uses
-// (admin/blockTypes.test.js): import the other side's source directly and
-// compare, rather than restating either list here.
+// The test imports the other side's source directly and compares, rather
+// than restating either list here.
 import { describe, expect, it } from 'vitest';
 import * as sharedTheme from 'shared/theme';
 import * as generatorTheme from '../../../../scripts/lib/theme.cjs';

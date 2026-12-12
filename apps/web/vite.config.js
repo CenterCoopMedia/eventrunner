@@ -131,6 +131,8 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       'shared/config/socialAccounts',
       'shared/routing',
       'shared/page',
+      'shared/pageTemplates',
+      'shared/blockTypes',
       'shared/pageMetadata',
       'shared/homepageMetadata',
       'shared/homepageTitle',

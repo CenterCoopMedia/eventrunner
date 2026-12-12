@@ -34,10 +34,10 @@ const { ConfirmationConflict, mergeOpenedFields } = require('../core/confirmatio
  * admin sees which block id is wrong, not a generic shape error.
  */
 
-const { isKnownBlockType } = require('./blockTypes.cjs');
+const { isKnownBlockType } = require('shared/blockTypes');
 const { isAlreadyExistsError } = require('./store.cjs');
 const { pageChangeHolds, sectionTokenRef, ensureSectionToken } = require('./sectionVisibility.cjs');
-const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('./pageTemplates.cjs');
+const { PAGE_TEMPLATE_IDS, isKnownPageTemplate } = require('shared/pageTemplates');
 const { requireAdmin } = require('../core/auth.cjs');
 const { sendError, badRequest, notFound, forbidden, methodNotAllowed, internal } = require('../core/errors.cjs');
 const { PAGE_PATH_SEGMENT_RE, SYSTEM_PAGE_ROUTES, isReservedPathSegment } = require('shared/routing');
@@ -606,6 +606,5 @@ module.exports = {
   PAGE_LAYOUT_VALUES,
   SECTION_SLOTS,
   SECTION_LAYOUTS,
-  PAGE_TEMPLATE_IDS,
   internals: { writeAdminLog, DOC_ID_RE, PAGE_KEYS, SECTION_KEYS, DEFAULT_BLOCK_KEYS },
 };
