@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onSnapshot } from 'firebase/firestore';
 import PublishRunProgress from './components/PublishRunProgress.jsx';
 import usePublishRun from './usePublishRun.js';
@@ -118,4 +118,65 @@ it('keeps two tabs publishing as the same staff member on separate queue documen
   });
   expect(second.result.current.run).toBeNull();
   expect(listeners.size).toBe(0);
+});
+
+describe('a run listener that has not reached the server when the call answers (issue 1866)', () => {
+  function startRun(body = { all: true }) {
+    const listeners = [];
+    vi.mocked(onSnapshot).mockImplementation((ref, options, onNext) => {
+      listeners.push(onNext);
+      return () => {};
+    });
+    const answer = Promise.withResolvers();
+    const call = vi.fn().mockReturnValue(answer.promise);
+    const { result } = renderHook(() => usePublishRun(call));
+    act(() => { void result.current.publish(body); });
+    const id = body.queueId ?? call.mock.calls[0][1].requestId;
+    return {
+      result,
+      deliver: (data, fromCache) => act(() => listeners.at(-1)(documentSnapshot(data, fromCache))),
+      answer: () => act(async () => { answer.resolve({ queueId: id }); }),
+    };
+  }
+  const running = { status: 'running', plannedChunks: 1, request: { cmsPages: ['home'] }, progress: {} };
+  const done = { ...running, status: 'done', progress: { cmsPages: { published: ['home'], skipped: [] } } };
+
+  it('ends as lost when the cache snapshot came before the answer', async () => {
+    const run = startRun();
+    run.deliver(null, true);
+    expect(run.result.current.settled).toBeNull();
+    await run.answer();
+    expect(run.result.current.settled).toEqual({ attempt: expect.any(Object), outcome: 'lost', remaining: false });
+    expect(run.result.current.holding).toBe(false);
+  });
+
+  it('ends as lost when the cache snapshot comes after the answer', async () => {
+    const run = startRun();
+    await run.answer();
+    expect(run.result.current.settled).toBeNull();
+    expect(run.result.current.holding).toBe(true);
+    run.deliver(null, true);
+    expect(run.result.current.settled?.outcome).toBe('lost');
+  });
+
+  it('keeps waiting for the done row when a server snapshot followed the cache one', async () => {
+    const run = startRun();
+    run.deliver(null, true);
+    run.deliver(running, false);
+    await run.answer();
+    expect(run.result.current.settled).toBeNull();
+    expect(run.result.current.holding).toBe(true);
+    run.deliver(done, false);
+    expect(run.result.current.settled?.outcome).toBe('final');
+  });
+
+  it('keeps waiting on a resumed run whose cached row came first, once the server confirms it', async () => {
+    const run = startRun({ queueId: 'q-resume' });
+    run.deliver({ ...running, status: 'failed' }, true);
+    run.deliver(running, false);
+    await run.answer();
+    expect(run.result.current.settled).toBeNull();
+    run.deliver(done, false);
+    expect(run.result.current.settled?.outcome).toBe('final');
+  });
 });
